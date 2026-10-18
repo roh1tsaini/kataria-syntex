@@ -8,18 +8,21 @@ Before doing anything, ask the user **one** question:
 >
 > 1. Business app — `apps/app`
 > 2. Website — `apps/web`
-> 3. Something else — repo-level work or something newly added
+> 3. Something else
 
-Then work ONLY on that target until told otherwise. Never change the other
-workspace "while you're in there".
+- Then work ONLY on that target until told otherwise; never change the other
+  workspace "while you're in there".
 
-**Business-app exception — parity is always in scope.** The business app is
-one bundle in three shells: `apps/app` (web + Electron) and `apps/android`
-(a Capacitor 8 WebView that renders that same built bundle at the `≤sm`
-breakpoint). There is no separate Android UI, so a feature, UI, copy, motion,
-or business-flow change lands on every shell by landing on the web bundle
-(Section 2.3). The question picks where to start — it is never permission to fork.
-Only the owner can scope a change to one shell, in writing.
+**Business-app exception — parity is always in scope.**
+
+- The business app is one bundle in three shells: `apps/app` (web + Electron)
+  and `apps/android` (a Capacitor 8 WebView that renders that same built
+  bundle at the `≤sm` breakpoint)
+- There is no separate Android UI — a feature, UI, copy, motion, or
+  business-flow change lands on every shell by landing on the web bundle
+  (Section 2.3)
+- The question picks where to start — it is never permission to fork
+- Only the owner can scope a change to one shell, in writing
 
 ## 1. Communication style (mandatory)
 
@@ -29,7 +32,7 @@ Only the owner can scope a change to one shell, in writing.
 - Plain English everywhere: code, comments, copy, docs.
 - **No section sign.** Never write U+00A7 — in chat, docs, code, comments, or filenames. Cross-reference as `Section 2.4` or `spec.md` Section 5.1. The `U+00A7 2.4` shorthand form is a training-data habit, not a repo convention.
 - **UI copy & copywriting:** Real software only — zero marketing slop, promotional fluff, or conversational padding. Explain in 1–2 lines max, direct and to the point with no overexplanation.
-- **Visual choices are shown, never just described.** Whenever suggesting options or asking the owner to pick between visual variants (rings, colors, spacing, layouts), build a small standalone compare page (e.g. `apps/app/design-compare/<topic>-compare.html` — all variants visible at once, real `:focus`/`:hover` states, dark/light toggle) and surface it via SendUserFile `render`. Delete the file once the owner decides.
+- **Visual choices are shown, never just described.** Whenever suggesting options or asking the owner to pick between visual variants (rings, colors, spacing, layouts), build a small standalone compare page (e.g. `apps/app/design-compare/<topic>-compare.html` — all variants visible at once, real `:focus`/`:hover` states, dark/light toggle) and surface it to the owner. Delete the file once the owner decides.
 
 ## 1.1 Doc rules (mandatory — every doc, every workspace)
 
@@ -114,8 +117,8 @@ per line, nothing to hunt for.
 
 ## 2. Repo map
 
-Workspace layout and per-workspace stack: `README.md`. Session storage per
-shell and the owner-fixed build targets: `apps/app/spec.md` Section 5.
+- Workspace layout and per-workspace stack: `README.md`
+- Session storage per shell and the owner-fixed build targets: `apps/app/spec.md` Section 5
 
 ## 2.1 Platforms
 
@@ -160,13 +163,12 @@ shell and the owner-fixed build targets: `apps/app/spec.md` Section 5.
 
 ## 2.3 Web ↔ Android parity (mandatory for every business-app change)
 
-**One bundle, one UI.** The business app is ONE product: `apps/app` is a
-React 19 + Vite SPA served as web, wrapped by Electron (desktop), and
-wrapped by `apps/android` — a Capacitor 8 WebView that renders the same built
-bundle at the `≤sm` breakpoint. **There is no separate Android UI, nothing to
-port, nothing to mirror — parity is structural.** A UI change is a web
-change; it lands on Android the moment the bundle is rebuilt and `cap sync`
-copies it. Never write a second implementation.
+**One bundle, one UI**
+
+- The business app is ONE product: `apps/app` is a React 19 + Vite SPA served as web, wrapped by Electron (desktop), and wrapped by `apps/android` — a Capacitor 8 WebView that renders the same built bundle at the `≤sm` breakpoint
+- There is no separate Android UI, nothing to port, nothing to mirror — parity is structural
+- A UI change is a web change; it lands on Android the moment the bundle is rebuilt and `cap sync` copies it
+- Never write a second implementation
 
 ### What "same" means
 
@@ -299,7 +301,7 @@ bun run lint      # eslint .
    upgrade breaks something, fix it properly — never downgrade to escape.
 5. Docs/code conflict → ask the owner. Owner's word wins, then update both.
 6. Dead code and dead files get deleted outright. Nothing lingers.
-7. **Use web for latest info — always verify pricing/limits/docs via `webfetch`/`websearch` before claiming free/paid status; GCP/docs change (e.g. external IP pricing 2024-02-01). Never rely on training cutoff.**
+7. **Use web for latest info — always verify pricing/limits/docs via `webfetch`/`websearch` before claiming free/paid status. Never rely on training cutoff.**
 8. **Current state only.** Every file — code and docs alike — describes what
    IS, never what was. No "previously", "no longer", "legacy", "old",
    "was moved" narration; no change history; no stale references. When
@@ -368,16 +370,14 @@ Every part of this project must be:
 5. **Minimal maintenance** — boring, stable tech; few moving parts; strong
    typed codebase that doesn't need constant babysitting.
 
-Hosting baseline: **Cloudflare free tier** (Workers + D1, free
-Cloudflare hostnames). No VM, no Docker, no deSEC. Anything added on top of
-that baseline requires an explicit owner question first. D1 provisioning is
-automated in `.github/workflows/pipeline.yml`.
+- Hosting baseline: **Cloudflare free tier** — Workers + D1, free Cloudflare hostnames; no VM, no Docker
+- Anything added on top of that baseline requires an explicit owner question first
+- D1 provisioning is automated in `.github/workflows/pipeline.yml`
 
 ## 5. apps/app working agreement (owner-mandated, always applies)
 
-The business is written in `apps/app/spec.md` (screens, fields, data) and
-`apps/app/rules.md` (logic, calculations, numbering). The owner's word beats
-both.
+- The business is written in `apps/app/spec.md` — screens, fields, data, logic, calculations, numbering
+- The owner's word beats it
 
 - **The owner's spoken word is the single source of truth.** If a rule
   isn't written anywhere: ask the owner, then code it.
@@ -388,10 +388,10 @@ both.
   unwritten rule.
 - **Docs are maintained continuously — like code.** Every session that
   changes behavior updates the owning file in the same change.
-  Owner files: `apps/app/spec.md` (business screens, fields, data, and
-  tech: DB, API, auth) · `apps/app/rules.md` (business logic) ·
-  `apps/app/design.md` (UI) · `DEPLOY.md` (ops) · `AGENTS.md` (this
-  file). One fact lives in exactly one of them (Section 1.1).
+  Owner files: `apps/app/spec.md` (business screens, fields, data, rules,
+  and tech: DB, API, auth) · `apps/app/backlog.md` (planned and undecided) ·
+  `apps/app/design.md` (UI) · `DEPLOY.md` (ops) · `AGENTS.md` (this file).
+  One fact lives in exactly one of them (Section 1.1).
 - A feature/UI request on the business app is a one-bundle request — it
   reaches every shell (Section 2.3). Never scope one shell out on your own.
 - No shortcuts, no placeholders, no template code. Best practices + latest
@@ -449,33 +449,18 @@ both.
 
 - Every cache states its invalidation story in the same change — TTL,
   version key, or explicit wipe event. A cache with no story doesn't ship.
-- HTTP: content-hashed URLs may be `immutable`; everything else (HTML, SW
-  scripts, manifests) is revalidated (`max-age=0, must-revalidate`) or
-  short-TTL. API responses are always `no-store`. apps/app's concrete
-  policy lives in `apps/app/spec.md` Section 13.
-- Client caches (module-level, store, runtime) are keyed by account
-  and wiped on logout/401/account switch
-  (`packages/app-core/src/data-caches.ts`). Stale-while-revalidate UIs must
-  still refetch on mount.
-- There is no service worker. A deploy reaches a tab on its next navigation
-  through revalidated HTML; a blocking dialog is reserved for a required version
-  floor.
-- **Routine updates are background work, with no surface.** Browser and
-  Windows/Linux deploys apply on the next navigation (desktop installs on
-  quit); Android manifest checks stay silent and expose the APK action in
-  Settings, with one system notification per release pointing at it; only the
-  macOS dmg prompt announces. Only a server `426
-update_required` floor may block work. Keep HTML revalidated,
-  cache only content-hashed assets as immutable, and never make users clear
-  browser data to receive a normal release.
-- **A stale chunk is a reload, not an error.** Route chunks are hashed, so a
-  tab open across a deploy can request a chunk URL that no longer exists —
-  reload once (`lib/lazy-route.ts`), then let the ErrorBoundary take a second
-  failure.
-- **Native shells carry their own cache invalidation.** Electron's `app://`
-  handler sets cache headers explicitly (custom protocols are cached against
-  the URL otherwise); Android compares the native versionName with the
-  executing bundle at boot (`reloadOnStaleAndroidBundle`).
+- HTTP: content-hashed URLs may be `immutable`; everything else
+  (HTML, manifests) revalidates (`max-age=0, must-revalidate`) or is
+  short-TTL; API responses are always `no-store`.
+- Client caches (module-level, store, runtime) are keyed by account and
+  wiped on logout/401/account switch; stale-while-revalidate UIs still
+  refetch on mount (`packages/app-core/src/data-caches.ts`).
+- No service worker, anywhere.
+- **Routine updates are background work, with no surface.** No routine
+  release may require clearing browser data; only a server
+  `426 update_required` floor may block work. Per-shell surfaces:
+  `apps/app/spec.md` Section 5.3.
+- apps/app's concrete caching policy: `apps/app/spec.md` Section 13.
 
 **Style**
 

@@ -1,40 +1,32 @@
 # apps/web — product reference
 
-Public website for Kataria Syntex. Facts here are verified against code —
-update this doc in the same change as the code. Current state only.
+Public website for Kataria Syntex. Facts here are verified against code — update this doc in the same change as the code. Current state only.
 
-**Owns:** pages, routes, inquiry flow, images/fonts, SEO, env facts for
-this site.
-**Does not own:** design values (`design.md`) · ops/CI/deploy (`DEPLOY.md`)
-· agent rules (`AGENTS.md`) · repo layout (`README.md`).
+**Scope**
+
+- Owns: pages, routes, inquiry flow, images/fonts, SEO, env facts for this site
+- Does not own: design values (`design.md`) · ops/CI/deploy (`DEPLOY.md`) · agent rules (`AGENTS.md`) · repo layout (`README.md`)
 
 ---
 
 ## 1 · What it is
 
-The public showcase for Kataria Syntex — a B2B yarn dealer and sourcing
-partner in Surat. One brand, two surfaces: the light showcase here and the
-navy print identity (`design.md` Section 2.1, Section 6).
-
-- Not an ecommerce site — inquiries are the conversion: a buyer sends a
-  requirement, the team quotes directly.
-- No cart, no payment, no pricing.
+- Public showcase for Kataria Syntex — a B2B yarn dealer and sourcing partner in Surat
+- One brand, two surfaces: the light showcase here and the navy print identity (`design.md` Section 2.1, Section 6)
+- Not an ecommerce site — inquiries are the conversion: a buyer sends a requirement, the team quotes directly
+- No cart, no payment, no pricing
 
 ## 2 · Stack & place in the repo
 
-`apps/web` is a separate product from the business app (`apps/app`) — its
-own worker, own D1, own design identity.
+`apps/web` is a separate product from the business app (`apps/app`) — its own worker, own D1, own design identity.
 
-| Layer     | Tech                                                  |
-| --------- | ----------------------------------------------------- |
-| Framework | Next.js 16 (App Router) + React 19                    |
-| Styling   | Tailwind v4, self-hosted fonts (zero CDN)             |
-| Runtime   | vinext (beta) on Cloudflare Workers                   |
-| Build     | Vite via `@cloudflare/vite-plugin` (`vite.config.ts`) |
-| Data      | D1 `ks-web-db`, one table (`inquiries`)               |
-| Content   | `src/content/*` + `packages/shared`                   |
-
-Commands: `AGENTS.md` Section 3.
+- Framework: Next.js 16 (App Router) + React 19
+- Styling: Tailwind v4, self-hosted fonts (zero CDN)
+- Runtime: vinext (beta) on Cloudflare Workers
+- Build: Vite via `@cloudflare/vite-plugin` (`vite.config.ts`)
+- Data: D1 `ks-web-db`, one table (`inquiries`)
+- Content: `src/content/*` + `packages/shared`
+- Commands: `AGENTS.md` Section 3
 
 ## 3 · Source map
 
@@ -79,74 +71,49 @@ apps/web/
 
 ## 4 · Pages
 
-| Route              | What                                                                                                                        |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `/`                | showcase home — hero, process, markets, yarn index, shade strip, CTA                                                        |
-| `/about`           | company story                                                                                                               |
-| `/contact`         | inquiry form + details                                                                                                      |
-| `/products`        | product index                                                                                                               |
-| `/products/[slug]` | product detail (dynamic)                                                                                                    |
-| `/shade-card`      | online shade explorer                                                                                                       |
-| `/links`           | visiting-card page (dynamic) — open-now status rendered server-side, then refreshed client-side every 30 s and on tab focus |
-| `/api/inquiry`     | POST handler → D1 insert                                                                                                    |
+- `/` — showcase home: hero, process, markets, yarn index, shade strip, CTA
+- `/about` — company story
+- `/contact` — inquiry form + details
+- `/products` — product index
+- `/products/[slug]` — product detail (dynamic)
+- `/shade-card` — online shade explorer
+- `/links` — visiting-card page (dynamic): open-now status rendered server-side, then refreshed client-side every 30 s and on tab focus
+- `/api/inquiry` — POST handler → D1 insert
 
 ## 5 · Inquiry flow
 
-`src/app/api/inquiry/route.ts` — POST → validate → insert into the
-`inquiries` table (`ks-web-db`). No email or webhook notification —
-checking the table is a manual step.
+- `src/app/api/inquiry/route.ts` — POST → validate → insert into the `inquiries` table (`ks-web-db`)
+- No email or webhook notification — checking the table is a manual step
 
 ## 6 · Images and fonts
 
-- **Images** — `next.config.ts` sets `images: { unoptimized: true }`: the
-  Cloudflare adapter has no server-side optimizer behind `/_next/image`
-  (that needs the paid Images binding), so files are served as-is. Three
-  pre-optimized static WebP files live in `public/images/`
-  (`cotton-yarn.webp`, `polyester-yarn.webp`, `dyed-yarn.webp`) and
-  products share them — 6 product entries, 3 image files.
-- **Fonts** — three families self-hosted as woff2 in `src/app/fonts/`,
-  declared with `@font-face` in `globals.css`: Space Grotesk Variable
-  (display), Inter Variable (body), IBM Plex Mono (shade codes, stats,
-  fine print). Zero CDN, zero network font requests.
+- Images — `next.config.ts` sets `images: { unoptimized: true }`: the Cloudflare adapter has no server-side optimizer behind `/_next/image` (that needs the paid Images binding), so files are served as-is
+- Images — three pre-optimized static WebP files live in `public/images/` (`cotton-yarn.webp`, `polyester-yarn.webp`, `dyed-yarn.webp`); products share them — 6 product entries, 3 image files
+- Fonts — three families self-hosted as woff2 in `src/app/fonts/`, declared with `@font-face` in `globals.css`: Space Grotesk Variable (display), Inter Variable (body), IBM Plex Mono (shade codes, stats, fine print)
+- Fonts — zero CDN, zero network font requests
 
 ## 7 · SEO surfaces
 
-- `src/app/layout.tsx` — `metadataBase`, canonical `/`, title template
-  (`%s — <name>`), description, `openGraph` (`siteName`, `website`,
-  `en_IN`, 512×512 `/icon.svg` image) and a `summary` Twitter card.
-- `/products/[slug]` — per-product canonical, `article` openGraph and a
-  `summary_large_image` Twitter card; ships the site's only JSON-LD
-  (`Product` with `AggregateOffer`).
-- `src/app/sitemap.ts` — 6 static routes plus all 6 product slugs.
-- `src/app/robots.ts` — allow all, `disallow: ["/api/"]`; sitemap listed.
+- `src/app/layout.tsx` — `metadataBase`, canonical `/`, title template (`%s — <name>`), description, `openGraph` (`siteName`, `website`, `en_IN`, 512×512 `/icon.svg` image) and a `summary` Twitter card
+- `/products/[slug]` — per-product canonical, `article` openGraph and a `summary_large_image` Twitter card; ships the site's only JSON-LD (`Product` with `AggregateOffer`)
+- `src/app/sitemap.ts` — 6 static routes plus all 6 product slugs
+- `src/app/robots.ts` — allow all, `disallow: ["/api/"]`; sitemap listed
 
 ## 8 · Environment
 
-- `wrangler.jsonc` — worker `web`, `compatibility_date 2026-08-30`,
-  `nodejs_compat`, an `ASSETS` binding over `dist/client`, the
-  `INQUIRY_DB` binding, and observability. The D1 `database_id` is a zero
-  placeholder — CI provisions the real database and substitutes the id
-  before the build (`pipeline.yml`).
-- `NEXT_PUBLIC_SITE_URL` — set in `wrangler.jsonc` to
-  `https://web.katariasyntex.workers.dev`; `src/content/site.ts` repeats the
-  same value as its `??` fallback. It feeds `metadataBase`, the sitemap,
-  `robots.txt` and the `/links` Website row.
-- `pipeline.yml` supplies `NEXT_PUBLIC_SITE_URL` to the build from the repo
-  variable `NEXT_PUBLIC_SITE_URL`, else `SITE_URL`, else the production
-  worker domain — so a repo variable overrides the `wrangler.jsonc` value.
+- `wrangler.jsonc` — worker `web`, `compatibility_date 2026-08-30`, `nodejs_compat`, an `ASSETS` binding over `dist/client`, the `INQUIRY_DB` binding, and observability
+- `wrangler.jsonc` — the D1 `database_id` is a zero placeholder; CI provisions the real database and substitutes the id before the build (`pipeline.yml`)
+- `NEXT_PUBLIC_SITE_URL` — set in `wrangler.jsonc` to `https://web.katariasyntex.workers.dev`; `src/content/site.ts` repeats the same value as its `??` fallback; it feeds `metadataBase`, the sitemap, `robots.txt` and the `/links` Website row
+- `pipeline.yml` supplies `NEXT_PUBLIC_SITE_URL` to the build from the repo variable `NEXT_PUBLIC_SITE_URL`, else `SITE_URL`, else the production worker domain — a repo variable overrides the `wrangler.jsonc` value
 
 ## 9 · Deployment
 
-Owned by `DEPLOY.md`. Site-specific facts: the deploy job ensures
-`ks-web-db` exists, injects its id, applies `drizzle/`, then builds and
-deploys via `vinext-cloudflare`. The D1 id must be injected **before** the
-build — vinext bakes it into the worker. Migration path off the platform:
-`wrangler d1 export ks-web-db` (plain SQLite).
+Owned by `DEPLOY.md`. Site-specific facts:
 
-## 10 · Known gaps (current state)
+- The deploy job ensures `ks-web-db` exists, injects its id, applies `drizzle/`, then builds and deploys via `vinext-cloudflare`
+- The D1 id must be injected before the build — vinext bakes it into the worker
+- Migration path off the platform: `wrangler d1 export ks-web-db` (plain SQLite)
 
-- `/products/[slug]` has no `error.tsx` or `loading.tsx`; `/links` and
-  `/contact` have both.
-- Product images ship as-is at source size — 1024×1024 for
-  `cotton-yarn.webp` and `polyester-yarn.webp`, 1024×1536 for
-  `dyed-yarn.webp` — at every render size (Section 6).
+## 10 · Known gaps
+
+Tracked in `apps/app/backlog.md` (Website).

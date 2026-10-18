@@ -2,13 +2,12 @@
 
 What this file owns: the business app, in two parts.
 
-- Part 1 — Business: screens, fields and data. The owner's plan.
+- Part 1 — Business: screens, fields and data (the owner's plan), plus the rules — logic, calculations, numbering and edge cases.
 - Part 2 — Tech: database, API, auth, platforms, updates, infra, caching. Verified against code, current state only.
-- Logic, calculations, numbering and edge cases: `rules.md`.
 - UI values: `design.md`.
 - Ops, CI, secrets, backups: `DEPLOY.md`.
 - Section numbers (1 to 14) belong to Part 2. Links like "`spec.md` Section 5.1" mean Part 2.
-- Items under **Open** and **Conflicts** are not decided. Nothing in them is built.
+- Planned and undecided items: `backlog.md` — nothing there is built.
 
 ## Part 1 — Business
 
@@ -25,22 +24,21 @@ What this file owns: the business app, in two parts.
 
 **Auth**
 
-- Mechanics, limits and tables: Section 8
-- Methods: email OTP, phone OTP, required Argon2id password, QR login
-- OTP sender: Pingram, free tier only
-- Pingram free tier: 100 SMS or 3,000 emails per month (pricing page, checked 6 Oct 2026)
+- Methods, all shells: email OTP, phone OTP, password, QR login
+- Password is required at registration
+- OTP sender: Pingram, free tier only — monthly limits: Section 11
 - Telegram bot: the configured owner can pause or resume public registrations
 - Telegram bot: every OTP is copied to the configured owner with the full identifier
 - SMS monthly cap is set in settings
-- More channels and their priority: Open
+- Mechanics, limits and tables: Section 8
+- More channels and their priority: `backlog.md`
 
 **Roles and permissions**
 
-- Admin: everything. Can issue future invitations, makes all entries, edits saved entries, makes challans
+- Admin: everything. Makes all entries, edits saved entries, makes challans
 - Packer: packing screen only, can only add
 - Admin can give "make challans" to other users
-- Only admin edits anything saved
-- Every edit logs who, when and the old value
+- Only admin edits anything saved; every edit logs who, when and the old value
 - No other roles
 - Data: `users` gets `role` and `status`; new `permissions(user_id, key, on)`, `audit_log(id, user_id, action, entity, old, new, at)`
 
@@ -66,6 +64,10 @@ What this file owns: the business app, in two parts.
 - Batch: lot no, owner, holder, stage, denier/quality, color, cones, kg, parent links
 - Owner: one of my companies or a customer
 - Holder: my factory, a job worker, or in transit
+- Supplier delivers, owner owns — they are different things
+- Customer-owned yarn is job work only: processed and returned, never sold by us
+- "Change owner" is an action with history (a customer sells leftover yarn to us)
+- Stock views filter by owner: one company, all companies, one customer
 - Operations: receive, send, return, process, split, merge, reject, adjust, change owner
 - Every operation links parent to child
 - "History" button on any batch shows where it came from
@@ -90,7 +92,6 @@ What this file owns: the business app, in two parts.
 - Raw and soft are one stock, tracked in kg only
 - Soft yarn is packed in sacks and held with sack count and kg
 - Softening is not a separate stage
-- Sacking keeps the lot number
 
 **Send to job worker**
 
@@ -98,7 +99,6 @@ What this file owns: the business app, in two parts.
 - Color default: "white grey (undyed)"
 - Totals only, one row
 - Cones split into dye batches by worker capacity
-- Warns if cones are not a multiple of capacity, suggests topping up
 - Color per batch: one color for all (default) or a different color per batch
 - Challan prints as one summary row or one row per dye batch
 - Making the send-out challan moves stock to the job worker
@@ -125,7 +125,7 @@ What this file owns: the business app, in two parts.
 - Pick dyed lot, final cones prefilled with the dyed count, one tap to accept
 - Count can be changed
 - Optional rejected count with reason (color, damage, other)
-- Rejected cones go to reject stock, flow in `rules.md` (Reject loop)
+- Rejected cones go to reject stock (Reject loop below)
 - Re-soft is an entry: weight in kg, marked "re-dye"
 
 **Packing (packer screen)**
@@ -152,22 +152,19 @@ What this file owns: the business app, in two parts.
 - Each type has: heading text, series code (JW1, DC1), direction, item type (yarn or other), columns, stock effect, copies
 - Firm name is the same on every type, the heading carries the type
 - Fields: date, number, my company, party, deliver at, vehicle no, driver, remarks, e-way bill no (optional), hsn (optional)
-- Delivery rows: packed boxes, or kg from a lot at any stage
 - Send-out rows: totals
-- Totals are automatic
 - Copies: original, duplicate, triplicate
 - Print on A5, share as PDF
-- Making a challan moves the stock by itself, no second entry
 - Local deliveries go with the delivery challan, out of state goes with the party report attached to the e-way bill
 - Data: `challan_types(id, heading, series, direction, columns, stock_effect)`, `challans(id, company_id, type_id, number, date, party_id, location_id, vehicle, driver, remarks, eway_no, status)`, `challan_rows(id, challan_id, box_id, lot_no, denier, color_id, cones, gross, less, nett, bags)`
 
 **Orders and kanban**
 
 - Order: party, color, kg, denier/quality, due date, notes
-- On create the app checks stock and says what is missing
-- Matching stock is reserved
+- On create: check stock, show what is missing, reserve matching stock
+- Reserved stock cannot be claimed by another order
 - Status fills from linked batches, progress bar in kg
-- Partial delivery, change and cancel allowed
+- Partial delivery allowed (95 of 100 kg); change or cancel releases reserved stock
 - Kanban columns: raw/soft stock, sacks, at job worker, dyed, final coning, packed, delivered
 - Cards are batches tagged with their order, filter by order
 - Reject loop shows as an arrow from final coning back to soft
@@ -201,7 +198,7 @@ What this file owns: the business app, in two parts.
 
 **Alerts**
 
-- Triggers: `rules.md`
+- Triggers: yarn pending longer than the worker's limit; order due in n days
 - Shown as a badge in the app and sent to the admin's Telegram bot
 - A daily check runs them
 
@@ -210,6 +207,7 @@ What this file owns: the business app, in two parts.
 - App lists expected stock by lot
 - Tick "matches", type a count only where it differs
 - Last counted date shown per lot
+- A difference becomes an adjustment with a reason; an adjustment is its own entry, never overwrites history
 
 **Scan challan (optional)**
 
@@ -218,6 +216,9 @@ What this file owns: the business app, in two parts.
 - Step 2: if totals are not found, Workers AI free tier
 - Step 3: if that is used up for the day, type totals by hand
 - Raw material keeps totals only, rows are used for the check
+- Math check: gross − less = nett, and row sums against printed totals — a mismatch flags the row, never saves silently
+- Handwritten challans are typed by hand
+- Multi-page: page 2 totals are running totals, do not double count
 
 **Printing**
 
@@ -229,38 +230,114 @@ What this file owns: the business app, in two parts.
 - Alert limits, monthly SMS cap, Telegram bot link
 - Party list and color book have their own sections
 
-**Open**
+**Core**
 
-- Raw material in: record box count and box weight so raw can be sold in the supplier's boxes
-- Challan rows without a box: which fields they hold
-- Daily backup file sent to the admin's Telegram
-- Keep the scanned photo with the entry
-- Admin logs out any user's device
-- Which company a packer packs for
-- Other OTP channels and their priority
-- Pingram SMS to India numbers: free-tier coverage to check
-- Workers AI free allowance: verify before scan is built
-- HSN code on job work challans (ask your CA)
-- Meaning of "remarks" on the party report (ship-to?)
-- Sticker labels: content, fields, sheet size, who prints
-- Other challan types: heading, series, direction, columns, stock effect
-- Prices and billing
-- Dashboard draft, not approved:
-  - Today: boxes packed, challans made, kg delivered
-  - Yarn at job workers with days waiting, red when over the limit
-  - Orders due soon and overdue
-  - Stock by stage (kg and cones), filter by owner
-  - Reject stock count
-  - Alerts list
-  - Quick buttons: raw in, send, receive, pack, new challan
-  - Packer sees only the packing screen and his entries today
+- Stock changes only through entries
+- Stock is never edited directly
+- History is never overwritten
+- kg is the master unit, cones a softer count
+- No machine tracking at any stage
+- No offline data entry: a failed save keeps the entry on screen to retry
 
-**Conflicts (plan vs current app, owner decides)**
+**Calculations**
 
-- OTP cap
-  - Plan: monthly SMS cap set by admin in settings
-  - App: global cap of 300 sends per day (server default, Section 8)
-  - Pingram free tier: 100 SMS or 3,000 emails per month
+- less = (cones × tube wt) + (boxes × box wt) + (bags × bag wt)
+- nett = gross − less
+- Challan totals = sum of rows, never typed
+- gain/loss % = (kg back − kg sent) ÷ kg sent × 100
+- dye batches = cones sent ÷ worker capacity, last batch may be partial (320 ÷ 80 = 4)
+- pending days = today − send date
+- Tare weights are copied into each entry — a later weight change never alters old entries
+
+**Stage rules**
+
+- Raw and soft: kg only, cones not matched (one big cone becomes many)
+- Send to job worker: kg and cones both required
+- Receive back: cones and kg optional, "received in full" is one tap
+- Final coning: cone count is flexible — higher, lower or merged, no error
+- Packing: lot, color, denier, box no, gross, tare, cones all recorded
+
+**Lot numbers**
+
+- One running number per company, automatic, never typed, never reused, gaps fine
+- Lot is given when raw is received
+- Sacking keeps the lot
+- Every other new batch takes the next number
+- A send of 320 cones at capacity 80 returns 4 dyed batches, each with its own lot and color
+- Supplier lot is a separate field kept on raw material
+- Merge asks "keep main lot or make a new lot", default is the bigger lot
+- A small top-up (a few cones) keeps the main lot and records the source
+- Same color from two lots: separate batches, separate lots
+
+**Box numbers**
+
+- One global running number, unique, automatic when the packer saves
+- Gaps are fine (real challans already skip numbers)
+- A deleted box leaves a void gap, the number is never reused
+- Packer writes it on the cardboard, same number on sticker and challan
+- Challan "sr no" is separate and counts rows 1, 2, 3 inside each challan
+- A box with leftover cones from two lots: same box no on two lines, one per lot
+- Partial boxes are normal, less weight follows cones
+
+**Challan numbers**
+
+- Per company, per series code (JW1, DC1, RT1), continuous
+- Maximum 16 characters including the code
+- Allowed: letters, numbers, dash, slash
+- Optional reset each financial year, off by default
+- A cancelled challan stays as "cancelled", number never reused, stock effect reversed
+- An issued challan is locked, admin edits with a reason
+
+**Selling**
+
+- Delivery challan rows are packed boxes, or kg from a lot at any stage
+- Owner must be my company
+- Stock drops when the challan is made — no second entry
+- A delivery challan carries both bill-to party and deliver-at location
+
+**Job workers**
+
+- Each worker has capacity (cones per dye batch), pending alert days, kg basis
+- kg basis: their kg includes tubes yes, no or not sure
+- Not sure: gain/loss compares as is and is labeled "basis unknown"
+- Send not a multiple of capacity: warn, suggest topping up with other soft cones or reject stock
+- Return color different from plan: flag, do not block
+- Return cones or kg different from sent: show the difference, do not block
+- Their lot no is usually blank: match returns by worker and open send-out
+- Partial returns allowed, the rest stays pending
+- "In-house" is a built-in worker with its own capacity, no challan needed
+
+**Weight changes (normal, not errors)**
+
+- Oil added to yarn raises weight
+- Moisture after dyeing raises weight
+- Gain/loss report shows a normal range per worker, only odd batches are flagged
+- One sample challan showed tubes at 6% of gross, so never mix gross and net
+
+**Merge and split**
+
+- Split: one batch into many (400 kg raw, 100 kg sent, 300 stays)
+- Merge: many into one (80 + 20 soft cones to fill 100 for a dye batch)
+- Merging different color, shade or denier: warn, allow with confirm
+- Merging different supplier lots: warn (suppliers print "do not mix lots")
+- Every split and merge links parent to child, share kept (70% lot a, 30% lot b)
+- Tracing is per batch, not per cone
+
+**Reject loop**
+
+- Reject weight comes later; the count and reason (color, damage, other) are entered at final coning
+- Reject stock is grouped by denier and remembers its old color
+- Re-soft: rewind onto PVC, weigh in kg, new lot, same owner, marked "re-dye"
+- Then sacks, job worker, dyed, final coning like any batch
+- Dark colors are flagged, dark dye batches suggest reject stock of the same denier
+- Rejected cones can be kept for a later order (black case)
+
+**Data limits**
+
+- Free-tier numbers: Section 11
+- Every query uses an index
+- Reports are paginated
+- Dashboards never repeat full scans
 
 ## Part 2 — Tech
 
@@ -272,29 +349,24 @@ Contents: 1 What it is · 2 Tech stack · 3 Source map · 4 Commands · 5 Platfo
 
 **Overview**
 
-- Internal business app shell for Kataria Syntex.
-- One SPA bundle, three shells — web, Electron desktop, Android WebView
-  (contract in Section 5).
-- Backend — Hono on Cloudflare Workers + D1 (SQLite).
-- Shared core — `packages/app-core` (API client, auth store, network
-  reachability, data cache registry).
-- Signed-in users land on an empty home screen inside `AppShell` (`/`), with
-  navigation to Connected Devices (`/devices`) and Settings (`/settings`).
+- Internal business app shell for Kataria Syntex
+- One SPA bundle, three shells: web, Electron desktop, Android WebView (contract in Section 5)
+- Backend: Hono on Cloudflare Workers + D1 (SQLite)
+- Shared core: `packages/app-core` — API client, auth store, network reachability, data cache registry
+- Signed-in users land on an empty home screen inside `AppShell` (`/`), with navigation to Connected Devices (`/devices`) and Settings (`/settings`)
 
 ### 2 · Tech stack
 
-| Layer        | Tech                                                   |
-| ------------ | ------------------------------------------------------ |
-| Frontend     | React 19, Vite 8, Tailwind v4, Zustand                 |
-| UI           | shadcn/ui-style primitives (`ui/components/ui/*`)      |
-| Icons        | lucide-react (UI) + inline brand glyphs                |
-| Desktop      | Electron 43, electron-builder                          |
-| Android      | Capacitor 8 (`apps/android` — the shell project)       |
-| Backend      | Hono 4 on Cloudflare Workers (`nodejs_compat`)         |
-| DB           | D1 (SQLite) via Drizzle ORM (`drizzle-orm@1.0.0-rc.4`) |
-| Auth         | OTP (Pingram) + password + QR pairing, HttpOnly/Bearer |
-| Icons/assets | sharp                                                  |
-| Toolchain    | Bun 1.4.2 + Turborepo                                  |
+- Frontend: React 19, Vite 8, Tailwind v4, Zustand
+- UI: shadcn/ui-style primitives (`ui/components/ui/*`)
+- Icons: lucide-react (UI) + inline brand glyphs
+- Desktop: Electron 43, electron-builder
+- Android: Capacitor 8 (`apps/android` — the shell project)
+- Backend: Hono 4 on Cloudflare Workers (`nodejs_compat`)
+- DB: D1 (SQLite) via Drizzle ORM (`drizzle-orm@1.0.0-rc.4`)
+- Auth: OTP (Pingram) + password + QR pairing, HttpOnly/Bearer
+- Icons/assets: sharp
+- Toolchain: Bun 1.4.2 + Turborepo
 
 ### 3 · Source map
 
@@ -331,267 +403,190 @@ packages/shared/src/             # pure shared data & validation — no platform
 
 All commands: `AGENTS.md` Section 3. This app's build notes:
 
-- `electron:package` — local packaging command. CI builds one shared renderer
-  and reuses it for Electron, Android and Worker deployment (`DEPLOY.md`
-  Section 4).
-- `build:electron` bundles main/preload and bakes `APP_URL` into
-  `KC_API_ORIGIN`; it fails without `APP_URL`. `electron/dev.ts` deliberately
-  skips the bake and points at `localhost:3000`.
-- `release/` (400MB+ binaries) is excluded from `turbo.json` outputs —
-  CI artifacts, never cached. Artifact cleanup: `DEPLOY.md` Section 4.
-- Done = typecheck + lint + format + build green from repo root AND the
-  feature works when run (`AGENTS.md` Section 2.4).
-- Web, Electron and Android compile as one renderer bundle; `apps/android`
-  typechecks and syncs (`bunx cap sync android`) against `packages/app-core`.
+- `electron:package` — local packaging. CI builds one shared renderer and reuses it for Electron, Android and Worker deployment (`DEPLOY.md` Section 4).
+- `build:electron` bundles main/preload and bakes `APP_URL` into `KC_API_ORIGIN`; it fails without `APP_URL`. `electron/dev.ts` deliberately skips the bake and points at `localhost:3000`.
+- `release/` (400MB+ binaries) is excluded from `turbo.json` outputs — CI artifacts, never cached. Artifact cleanup: `DEPLOY.md` Section 4.
+- Done = typecheck + lint + format + build green from repo root AND the feature works when run (`AGENTS.md` Section 2.4).
+- Web, Electron and Android compile as one renderer bundle; `apps/android` typechecks and syncs (`bunx cap sync android`) against `packages/app-core`.
 
 ### 5 · Platforms
 
 **Shell matrix**
 
-- One bundle, three shells (`AGENTS.md` Section 2.3): `apps/app` (web +
-  Electron) + `apps/android` (Capacitor 8 WebView over the same built bundle
-  at the `≤sm` breakpoint).
-- No separate Android UI — a UI/feature change is a web change; it lands on
-  Android by rebuilding + `bunx cap sync android`.
-- UI verification happens once in the browser at the `≤sm` breakpoint.
-- iOS is out of scope — never scaffold for it.
-- Build targets (owner-fixed): Android universal APK · Windows x64 + arm64 ·
-  macOS arm64 dmg (Apple Silicon only) · Linux x64 + arm64 AppImage.
-- Platform branches live ONLY in `src/main/lib/platform.ts` behind
-  `detectHost()`. A platform `if` anywhere else is a bug.
+- One bundle, three shells — rules: `AGENTS.md` Sections 2.1 and 2.3
+- Shells: `apps/app` (web + Electron) · `apps/android` (Capacitor 8 WebView over the same built bundle at the `≤sm` breakpoint)
+- Build targets (owner-fixed): Android universal APK · Windows x64 + arm64 · macOS arm64 dmg (Apple Silicon only) · Linux x64 + arm64 AppImage
 
-| Shell   | Stack                                 | Session storage                                             |
-| ------- | ------------------------------------- | ----------------------------------------------------------- |
-| Web     | browser, revalidated HTML             | HttpOnly cookie                                             |
-| Desktop | Electron 43, `app://` custom protocol | OS keychain via IPC + safeStorage                           |
-| Android | Capacitor 8 WebView                   | AES-GCM under an Android Keystore key (`SecureTokenPlugin`) |
+**Session storage**
 
-An install upgrading from the plaintext token store has its old
-`auth.token.v1` preference deleted at first boot, then signs in once.
+- Web: browser, revalidated HTML — HttpOnly cookie
+- Desktop: Electron 43, `app://` custom protocol — OS keychain via IPC + safeStorage
+- Android: Capacitor 8 WebView — AES-GCM under an Android Keystore key (`SecureTokenPlugin`)
+- An install upgrading from the plaintext token store has its old `auth.token.v1` preference deleted at first boot, then signs in once
 
 #### 5.1 · Per-platform behaviour
 
 **Shell differences**
 
-- **Web** — session cookie; updates apply on next navigation (HTML always
-  revalidated, only content-hashed assets immutable). A lazy chunk gone
-  stale after a deploy reloads the page once (`lib/lazy-route.ts`), then
-  the ErrorBoundary takes a second failure. Only the live server's 426
-  response can require an update.
-- **Desktop** — Electron `app://` handler sets explicit cache headers
-  (custom protocols cache against the URL otherwise). Windows/Linux ship
-  x64 + arm64 installers; each feed lists both files and the app updates
-  from the one matching its own CPU (x64 file first as fallback).
-  Windows/Linux stage updates silently and install on quit. macOS uses a
-  manual DMG download from Settings.
-- **Android** — `apps/android` wraps the same bundle at `https://localhost`,
-  so the API origin is baked in at build (`VITE_API_URL`);
-  `apps/android/scripts/build-web.ts` fails the build if missing and
-  `platform.ts` throws at boot (`bakedApiOrigin`). Boot compares the native
-  `versionName` with the executing bundle (`reloadOnStaleAndroidBundle`) so
-  a replaced APK never runs a stale bundle.
+- Web: session cookie; updates apply on next navigation (HTML always revalidated, only content-hashed assets immutable)
+- Web: a lazy chunk gone stale after a deploy reloads the page once (`lib/lazy-route.ts`); the ErrorBoundary takes a second failure
+- Web: only the live server's 426 response can require an update
+- Desktop: Electron `app://` handler sets explicit cache headers — custom protocols cache against the URL otherwise
+- Desktop: Windows/Linux ship x64 + arm64 installers; each feed lists both files, the app updates from the one matching its own CPU (x64 file first as fallback)
+- Desktop: Windows/Linux stage updates silently and install on quit; macOS uses a manual DMG download from Settings
+- Android: `apps/android` wraps the same bundle at `https://localhost`, so the API origin is baked in at build (`VITE_API_URL`)
+- Android: `apps/android/scripts/build-web.ts` fails the build if the origin is missing; `platform.ts` throws at boot (`bakedApiOrigin`)
+- Android: boot compares the native `versionName` with the executing bundle (`reloadOnStaleAndroidBundle`) — a replaced APK never runs a stale bundle
 
 **Logged-out download page (web only)**
 
-- `/` redirects to `/downloads`, the single download page.
-- `/downloads` reads installer paths from the published manifest.
-- A detected supported OS and CPU target get the primary download. Other
-  builds appear as compact rows.
-- Unknown OS, CPU target, and iOS browsers get the web action and all six
-  installer rows without a recommendation.
-- `Use web version` opens `/auth`.
-- Signed-in users opening `/` get the app shell. Native shells redirect `/`
-  and `/downloads` to `/auth`.
+- `/` redirects to `/downloads`, the single download page
+- `/downloads` reads installer paths from the published manifest
+- A detected supported OS and CPU target get the primary download; other builds appear as compact rows
+- Unknown OS, CPU target, and iOS browsers get the web action and all six installer rows without a recommendation
+- `Use web version` opens `/auth`
+- Signed-in users opening `/` get the app shell; native shells redirect `/` and `/downloads` to `/auth`
 
 #### 5.2 · Android native project
 
 **Gradle & manifest**
 
-- `apps/android/android/` is a committed Capacitor Gradle project — native
-  config only (manifest permissions, signing, ABI filters), never UI.
-- `cap sync` copies the built bundle and the plugin list into it.
-- **Phone testing runs through CI, never a local build.**
-  `apps/android/scripts/build-web.ts` forces `https://` on the baked API
-  origin and fails without one, so a bundle aimed at a local `wrangler dev`
-  would speak TLS to a plain-HTTP server. Push, let the `android` job build
-  the signed APK against the deployed worker (`vars.APP_URL`), install the
-  artifact.
-- `app/build.gradle` reads `apps/app/package.json` for `versionName` and
-  derives `versionCode = major*1000000 + minor*1000 + patch`.
-- `major` is non-negative; `minor` and `patch` stay below 1000; the result
-  stays between 1 and 2100000000.
-- ARM-only: `abiFilters 'armeabi-v7a', 'arm64-v8a'`.
-- `manifestPlaceholders.APP_HOST` comes from `-PAPP_HOST` (CI passes the
-  bare FQDN from `vars.APP_URL`; local builds default to `localhost`). The
-  same value is a `buildConfigField` the installer plugin pins downloads to.
-- Release artifact is named `Kataria-Syntex-Biz-App-<version>.apk` so
-  immutable HTTP caches never serve a previous release's bytes.
-- `AndroidManifest.xml` sets `allowBackup="false"` and requests three
-  permissions: `INTERNET` (API calls), `CAMERA` (QR login + device-approval
-  scan), `REQUEST_INSTALL_PACKAGES` (in-app APK self-update).
-- Play Protect "App scan recommended" appears on first sideload of each new
-  version per device; tap "Scan app" once per device.
-- Signing reads `keystore.properties` written by CI from
-  `ANDROID_KEY_BASE64` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`.
-- Plugins: official `@capacitor/*` set plus local `InstallerPlugin.kt`
-  (streams APK to app-private `updates/` cache, verifies SHA-256 against the
-  manifest, fires `FileProvider` `ACTION_VIEW`).
-- Commands: `AGENTS.md` Section 3.
+- `apps/android/android/` is a committed Capacitor Gradle project — native config only (manifest permissions, signing, ABI filters), never UI
+- `cap sync` copies the built bundle and the plugin list into it
+- Phone testing runs through CI, never a local build — `apps/android/scripts/build-web.ts` forces `https://` on the baked API origin and fails without one, so a bundle aimed at a local `wrangler dev` would speak TLS to a plain-HTTP server
+- Phone testing: push, let the `android` job build the signed APK against the deployed worker (`vars.APP_URL`), install the artifact
+- `app/build.gradle` reads `apps/app/package.json` for `versionName` and derives `versionCode = major*1000000 + minor*1000 + patch`
+- `major` is non-negative; `minor` and `patch` stay below 1000; the result stays between 1 and 2100000000
+- ARM-only: `abiFilters 'armeabi-v7a', 'arm64-v8a'`
+- `manifestPlaceholders.APP_HOST` comes from `-PAPP_HOST` (CI passes the bare FQDN from `vars.APP_URL`; local builds default to `localhost`); the same value is a `buildConfigField` the installer plugin pins downloads to
+- Release artifact is named `Kataria-Syntex-Biz-App-<version>.apk`, so immutable HTTP caches never serve a previous release's bytes
+- `AndroidManifest.xml` sets `allowBackup="false"` and requests three permissions: `INTERNET` (API calls), `CAMERA` (QR login + device-approval scan), `REQUEST_INSTALL_PACKAGES` (in-app APK self-update)
+- Play Protect "App scan recommended" appears on first sideload of each new version per device; tap "Scan app" once per device
+- Signing reads `keystore.properties` written by CI from `ANDROID_KEY_BASE64` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`
+- Plugins: official `@capacitor/*` set plus local `InstallerPlugin.kt` — streams the APK to the app-private `updates/` cache, verifies SHA-256 against the manifest, fires `FileProvider` `ACTION_VIEW`
+- Commands: `AGENTS.md` Section 3
 
 #### 5.3 · Update mechanisms
 
-| Surface   | Check                                                    | Channel                          | UI                                                                                         |
-| --------- | -------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------ |
-| Web       | next navigation                                          | revalidated HTML                 | routine releases are silent; live server 426 is the only required-update signal            |
-| Win/Linux | launch/return, internet return, every 4 foreground hours | generated Electron feed          | notice once per release; download silently; install on quit; Settings can restart or retry |
-| macOS     | launch/return, internet return, every 4 foreground hours | shared `latest.json` (`mac`)     | notice once per release; download the DMG manually from Settings                           |
-| Android   | launch/return, internet return, every 4 foreground hours | shared `latest.json` (`android`) | auto-download on any connection; install only from Settings; failures have Retry           |
-| Server    | when a request is below the live version floor           | `426 update_required`            | undismissable `update-dialog.tsx` — host-appropriate action                                |
+**Per surface**
+
+- Web: check on next navigation · channel: revalidated HTML · routine releases are silent; live server 426 is the only required-update signal
+- Windows/Linux: check at launch/return, internet return, every 4 foreground hours · channel: generated Electron feed · notice once per release; download silently; install on quit; Settings can restart or retry
+- macOS: same checks · channel: shared `latest.json` (`mac`) · notice once per release; download the DMG manually from Settings
+- Android: same checks · channel: shared `latest.json` (`android`) · auto-download on any connection; install only from Settings; failures have Retry
+- Server: when a request is below the live version floor · `426 update_required` · undismissable `update-dialog.tsx` — host-appropriate action
 
 **Principles**
 
-- Android and Electron notices are in-app only and appear only while the app
-  is on screen. `updates.announcedVersion` prevents repeats after dismissal
-  or later launches.
-- Windows/Linux Electron and Android notices say the update is downloading.
-  macOS says the DMG is available from Settings.
-- Android installer opens only after a Settings tap. Its permission flow has
-  no fixed timeout; Settings offers Retry after a failure.
-- Electron uses one renderer-owned checker. Windows/Linux downloads stage in
-  the background, install on normal app close, and can restart from Settings.
-- macOS stays on a manual DMG download from Settings.
-- Android and Electron failures appear in Settings with Retry.
-- Routine web releases stay silent; only the live server's 426 can block work.
-- Web has no UI for routine deploys; revalidated HTML picks up the new build
-  on next navigation.
-- The 426 dialog action leads somewhere installable on every host.
-- Deep links (Android): `kataria://` and `https://<origin>/login/scan/<id>`
-  are routed by `initAndroidDeepLinks()`.
-- Network + lifecycle events: web/Electron read `window` online/offline and
-  `visibilitychange`; Android reads `@capacitor/network` and `@capacitor/app`
-  `appStateChange`.
-- Android bundle self-heal: `reloadOnStaleAndroidBundle()` compares native
-  `versionName` with `__APP_VERSION__` and reloads once if mismatched.
-- Electron window chrome: `desktopWindow()` exposes minimize/maximize/close
-  and the resolved theme background; one instance per installation; zoom
-  locked; camera granted to app origins for QR scan; packaged renderer served
-  at `app://bundle/` with SPA deep-link fallback.
+- Android and Electron notices are in-app only and appear only while the app is on screen; `updates.announcedVersion` prevents repeats after dismissal or later launches
+- Windows/Linux Electron and Android notices say the update is downloading; macOS says the DMG is available from Settings
+- Android installer opens only after a Settings tap; its permission flow has no fixed timeout; Settings offers Retry after a failure
+- Electron uses one renderer-owned checker; Windows/Linux downloads stage in the background, install on normal app close, and can restart from Settings
+- macOS stays on a manual DMG download from Settings
+- Android and Electron failures appear in Settings with Retry
+- Routine web releases stay silent; only the live server's 426 can block work
+- Web has no UI for routine deploys; revalidated HTML picks up the new build on next navigation
+- The 426 dialog action leads somewhere installable on every host
+- Deep links (Android): `kataria://` and `https://<origin>/login/scan/<id>` are routed by `initAndroidDeepLinks()`
+- Network + lifecycle events: web/Electron read `window` online/offline and `visibilitychange`; Android reads `@capacitor/network` and `@capacitor/app` `appStateChange`
+- Android bundle self-heal: `reloadOnStaleAndroidBundle()` compares native `versionName` with `__APP_VERSION__` and reloads once if mismatched
+- Electron window chrome: `desktopWindow()` exposes minimize/maximize/close and the resolved theme background; one instance per installation; zoom locked; camera granted to app origins for QR scan; packaged renderer served at `app://bundle/` with SPA deep-link fallback
 
 ### 6 · Database
 
 **Schema & migrations**
 
-- D1 (SQLite). Schema: `src/server/db/schema.ts` (7 tables).
-- Migrations: `drizzle/` (generated by `bun run db:generate`).
-- Apply migrations: `wrangler d1 migrations apply ks-biz-app-db` (CI applies
-  before deploy; `bun run db:migrate:local` locally).
-- Multi-statement invariants run inside a transaction with the sync `.run()`
-  pattern (`db.batch()` = one atomic transaction).
-- Local D1: `.wrangler/state/v3/d1/…sqlite` (plain SQLite).
-- Export off the platform: `wrangler d1 export` (`DEPLOY.md`).
+- D1 (SQLite); schema: `src/server/db/schema.ts` (7 tables)
+- Migrations: `drizzle/` (generated by `bun run db:generate`)
+- Apply: `wrangler d1 migrations apply ks-biz-app-db` (CI applies before deploy; `bun run db:migrate:local` locally)
+- Multi-statement invariants run inside a transaction with the sync `.run()` pattern (`db.batch()` = one atomic transaction)
+- Local D1: `.wrangler/state/v3/d1/…sqlite` (plain SQLite)
+- Export off the platform: `wrangler d1 export` (`DEPLOY.md`)
 
-| Table          | Purpose                                                                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `users`        | one row per person (unique email/phone, registration password hash; accounts created before passwords were required keep a sentinel and stay OTP-only) |
-| `devices`      | paired desktop/Android/web devices per user                                                                                                            |
-| `sessions`     | auth sessions (token hash, device link, expiry)                                                                                                        |
-| `otp_codes`    | login OTPs (single-use, 5-min TTL, attempt counter)                                                                                                    |
-| `qr_logins`    | short-lived QR login codes (10-min TTL, single-use claim, claim-secret hash, requesting device label)                                                  |
-| `rate_limits`  | per-key request budgets                                                                                                                                |
-| `app_settings` | one global public-registration switch                                                                                                                  |
+**Tables**
+
+- `users` — one row per person (unique email/phone, registration password hash; accounts created before passwords were required keep a sentinel and stay OTP-only)
+- `devices` — paired desktop/Android/web devices per user
+- `sessions` — auth sessions (token hash, device link, expiry)
+- `otp_codes` — login OTPs (single-use, 5-min TTL, attempt counter)
+- `qr_logins` — short-lived QR login codes (10-min TTL, single-use claim, claim-secret hash, requesting device label)
+- `rate_limits` — per-key request budgets
+- `app_settings` — one global public-registration switch
 
 ### 7 · API
 
 Hono app mounted on `/api/*` (`src/server/index.ts`).
 
-| Topic            | Rule                                                                                                                                                           |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Responses        | 200/201/304; errors `{ error: "<snake_code>" }` — shared codes in `packages/shared/src/errors.ts`, copy in `packages/app-core/src/errors.ts` (`friendlyError`) |
-| Request IDs      | `crypto.randomUUID` on every response; global error handler logs + 500 without leaking internals                                                               |
-| CORS             | fixed allowlist — the Android shell origin `https://localhost`; no third-party origins                                                                         |
-| Security headers | CSP, nosniff, DENY frame, no referrer, strict permissions policy (camera on for app origins — QR scan needs it)                                                |
-| Caching          | every `/api/*` response carries `Cache-Control: no-store`                                                                                                      |
-| Version gate     | `src/server/lib/version-gate.ts`; `/api/auth/*` and `/api/health` stay reachable under a floor so the update UI and sign-in work                               |
-| Rate limits      | per-route buckets on auth + OTP (JSON 429 with the code)                                                                                                       |
+**Rules**
+
+- Responses: 200/201/304; errors `{ error: "<snake_code>" }` — shared codes in `packages/shared/src/errors.ts`, copy in `packages/app-core/src/errors.ts` (`friendlyError`)
+- Request IDs: `crypto.randomUUID` on every response; a global error handler logs and returns 500 without leaking internals
+- CORS: fixed allowlist — the Android shell origin `https://localhost`; no third-party origins
+- Security headers: CSP, nosniff, DENY frame, no referrer, strict permissions policy (camera on for app origins — QR scan needs it)
+- Caching: every `/api/*` response carries `Cache-Control: no-store`
+- Version gate: `src/server/lib/version-gate.ts`; `/api/auth/*` and `/api/health` stay reachable under a floor so the update UI and sign-in work
+- Rate limits: per-route buckets on auth + OTP (JSON 429 with the code)
 
 **Routes (`src/server/routes/`)**
 
-| Route                                                                        | What                                      |
-| ---------------------------------------------------------------------------- | ----------------------------------------- |
-| `auth` (+ `auth-otp`/`auth-password`/`auth-qr`/`auth-session`/`auth-shared`) | lookup, OTP, password, QR login, sessions |
-| `health`                                                                     | `GET /api/health`                         |
+- `auth` (+ `auth-otp` / `auth-password` / `auth-qr` / `auth-session` / `auth-shared`) — lookup, OTP, password, QR login, sessions
+- `health` — `GET /api/health`
 
 ### 8 · Auth & security
 
-| Method    | Web | Desktop | Android |
-| --------- | --- | ------- | ------- |
-| Email OTP | ✓   | ✓       | ✓       |
-| Phone OTP | ✓   | ✓       | ✓       |
-| Password  | ✓   | ✓       | ✓       |
-| QR login  | ✓   | ✓       | ✓       |
+**Methods**
 
-| Topic               | Rule                                                                                                                                                                                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session             | opaque token in HttpOnly cookie (web) / `Authorization: Bearer` (native); 30-day TTL · storage per shell in Section 5                                                                                                                                                                 |
-| QR login            | 10-min TTL codes in `qr_logins`; single-use CAS claim; the QR payload URL carries the request id only — never the code                                                                                                                                                                |
-| QR claim secret     | the waiting device keeps a 32-byte secret; only its SHA-256 is stored and only the secret can claim — a screenshot or forwarded link is worthless                                                                                                                                     |
-| QR approve proof    | names the requesting device and the account it signs in as; approval needs the code's last 4 characters typed off the waiting screen (or the full code typed in the app) — a forwarded link alone cannot approve                                                                      |
-| QR limits           | 30 starts per IP per 15 min (D1, holds across isolates) · 120 starts per IP per 15 min in-memory · status 200 per code+IP / 2000 per IP per 15 min in-memory (over → 429, panel polls every 15s instead of 4s) · approve 10 per account / 30 per IP per 15 min (D1) · code space 2^79 |
-| OTP delivery        | Pingram API — `https://api.eu.pingram.io` (worker secret `PINGRAM_API_KEY`)                                                                                                                                                                                                           |
-| OTP expiry          | 5 min; 3 verify attempts per code (CAS update)                                                                                                                                                                                                                                        |
-| OTP resend cooldown | 30 s per identifier (429 `otp_resend_cooldown`)                                                                                                                                                                                                                                       |
-| OTP daily caps      | 5/hr and 12/day per identifier · 10 per IP per 15 min · 300 global/day (server default)                                                                                                                                                                                               |
-| Password login      | 10 attempts per device+identifier · 100 per identifier · 30 per IP per 15 min; D1 counters are atomic                                                                                                                                                                                 |
-| OTP copy            | Telegram owner receives sign-in, registration, password-change, and resend codes; delivery failure is logged and does not block OTP                                                                                                                                                   |
-| Registration        | opt-in: the D1 setting must read `on`, so a missing row blocks signup · `/registrations_on` and `/registrations_off` persist it                                                                                                                                                       |
-| Registration gate   | unknown accounts are blocked before OTP when disabled; the signup insert re-checks the switch in the same transaction                                                                                                                                                                 |
-| Telegram control    | owner numeric ID only, private chats only; webhook secret header required                                                                                                                                                                                                             |
-| Password            | required at registration; Argon2id v19 · 19,456 KiB · 2 passes · parallelism 1 · minimum 10 chars                                                                                                                                                                                     |
-| Password storage    | each stored hash labels its own settings; login verifies with those, then rewrites the hash with the current recipe; the login picker offers password only for a usable hash                                                                                                          |
-| Password change     | signed-in only; the current password or an OTP code sent to the account confirms the change, then the stored hash is rewritten · other sessions stay signed in · 10 per account / 30 per IP per 15 min                                                                                |
-| Native persistence  | desktop: OS keychain · Android: AES-GCM under a non-exportable Android Keystore key (`SecureTokenPlugin`); neither ever writes a credential to a plain file                                                                                                                           |
-| Framing             | the SPA document sends `X-Frame-Options: DENY` and `frame-ancestors 'none'` on web and desktop — the approve screen must not be clickjacked                                                                                                                                           |
-| Desktop logout      | wipes native keychain + cached session snapshot; requests omit credentials so no session cookie is ever stored                                                                                                                                                                        |
-| Devices management  | `/devices` and Settings → Devices list active sessions with current marker and per-device revoke                                                                                                                                                                                      |
+- All shells: email OTP, phone OTP, password, QR login
+
+**Rules**
+
+- Session: opaque token in HttpOnly cookie (web) / `Authorization: Bearer` (native); 30-day TTL · storage per shell: Section 5
+- QR login: 10-min TTL codes in `qr_logins`; single-use CAS claim; the QR payload URL carries the request id only — never the code
+- QR claim secret: the waiting device keeps a 32-byte secret; only its SHA-256 is stored and only the secret can claim — a screenshot or forwarded link is worthless
+- QR approve proof: names the requesting device and the account it signs in as; approval needs the code's last 4 characters typed off the waiting screen (or the full code typed in the app) — a forwarded link alone cannot approve
+- QR limits: 30 starts per IP per 15 min (D1, holds across isolates) · 120 starts per IP per 15 min in-memory
+- QR limits: status 200 per code+IP / 2000 per IP per 15 min in-memory (over → 429, panel polls every 15s instead of 4s) · approve 10 per account / 30 per IP per 15 min (D1) · code space 2^79
+- OTP: 6-digit code, valid 5 min, 3 verify attempts per code (CAS update)
+- OTP resend: 30 s cooldown per identifier (429 `otp_resend_cooldown`)
+- OTP caps: 5/hr and 12/day per identifier · 10 per IP per 15 min · 300 global/day (server default)
+- OTP delivery: Pingram API — `https://api.eu.pingram.io` (worker secret `PINGRAM_API_KEY`)
+- OTP copy: the Telegram owner receives sign-in, registration, password-change and resend codes; delivery failure is logged and does not block OTP
+- Password login: 10 attempts per device+identifier · 100 per identifier · 30 per IP per 15 min; D1 counters are atomic
+- Password: required at registration; Argon2id v19 · 19,456 KiB · 2 passes · parallelism 1 · minimum 10 chars
+- Password storage: each stored hash labels its own settings; login verifies with those, then rewrites the hash with the current recipe; the login picker offers password only for a usable hash
+- Password change: signed-in only; the current password or an OTP code sent to the account confirms the change, then the stored hash is rewritten · other sessions stay signed in · 10 per account / 30 per IP per 15 min
+- Registration: opt-in — the D1 setting must read `on`, so a missing row blocks signup · `/registrations_on` and `/registrations_off` persist it
+- Registration gate: unknown accounts are blocked before OTP when disabled; the signup insert re-checks the switch in the same transaction
+- Telegram control: owner numeric ID only, private chats only; webhook secret header required
+- Native persistence: desktop — OS keychain · Android — AES-GCM under a non-exportable Android Keystore key (`SecureTokenPlugin`); neither ever writes a credential to a plain file
+- Framing: the SPA document sends `X-Frame-Options: DENY` and `frame-ancestors 'none'` on web and desktop — the approve screen must not be clickjacked
+- Desktop logout: wipes native keychain + cached session snapshot; requests omit credentials so no session cookie is ever stored
+- Devices management: `/devices` and Settings → Devices list active sessions with current marker and per-device revoke
 
 **Flow**
 
-- `/auth` → enter phone/email (`POST /api/auth/lookup`) or scan QR code
-  (`POST /api/auth/qr/start`).
-- Existing user → OTP sent (`POST /api/auth/otp/request`), verify code
-  (`POST /api/auth/otp/verify`) or switch to password (`POST
-/api/auth/password/login`).
-- New user → lookup and OTP request check the global registration switch; if enabled, collect name + required password, send OTP, verify OTP, then submit the same code with `POST /api/auth/signup` for server-side recheck and one-time consumption.
-- Signed-in → Settings → Security changes the password (`POST
-/api/auth/password/change`) with either the current password or a code sent to
-  the account (`POST /api/auth/otp/request`); the proof is single-use and the
-  stored hash is rewritten.
-- Telegram webhook → owner-only private commands update the D1 switch; deployments register the webhook and fail if Telegram rejects setup. The switch starts off: a fresh database blocks signup until the owner runs `/registrations_on`.
+- `/auth` → enter phone/email (`POST /api/auth/lookup`) or scan QR (`POST /api/auth/qr/start`)
+- Existing user → OTP sent (`POST /api/auth/otp/request`), verify code (`POST /api/auth/otp/verify`) or switch to password (`POST /api/auth/password/login`)
+- New user → lookup and OTP request check the global registration switch; if enabled, collect name + required password, send OTP, verify OTP, then submit the same code with `POST /api/auth/signup` for server-side recheck and one-time consumption
+- Signed-in → Settings → Security changes the password (`POST /api/auth/password/change`) with the current password or a code sent to the account (`POST /api/auth/otp/request`); the proof is single-use and the stored hash is rewritten
+- Telegram webhook → owner-only private commands update the D1 switch; deployments register the webhook and fail if Telegram rejects setup; the switch starts off — a fresh database blocks signup until the owner runs `/registrations_on`
 
 ### 9 · Offline & reachability
 
-| Piece        | Behaviour                                                                                                               |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------- |
-| Session boot | `useAuth.bootstrap()` falls back to the cached user snapshot when `/auth/me` fails with a net error                     |
-| Reachability | `Network.getStatus()` (native) / `navigator.onLine` + `online`/`offline` events (web) — one adapter                     |
-| 401 handling | any 401 wipes client caches (`invalidateDataCaches`) and cached session snapshot (`clearSessionCache`), resets to guest |
-| Banner       | `OfflineBanner` shows a persistent warning strip while `useSync.online` is `false`                                      |
+- Session boot: `useAuth.bootstrap()` falls back to the cached user snapshot when `/auth/me` fails with a net error
+- Reachability: `Network.getStatus()` (native) / `navigator.onLine` + `online`/`offline` events (web) — one adapter
+- 401 handling: any 401 wipes client caches (`invalidateDataCaches`) and the cached session snapshot (`clearSessionCache`), resets to guest
+- Banner: `OfflineBanner` shows a persistent warning strip while `useSync.online` is `false`
 
 ### 10 · App UI
 
 **UI contract**
 
-- Design system — `design.md` (single source of truth; read before any UI
-  change, extend it before inventing a value).
-- One bundle, one UI — Android renders this same bundle at the `≤sm`
-  breakpoint.
-- Route-level code splitting (`React.lazy` + `lib/lazy-route.ts`) keeps
-  the entry lean; a stale chunk reloads once, then the ErrorBoundary.
-- Loading — skeleton shimmer blocks shaped like the content, no spinners
-  (`design.md` Section 3.1).
-- Errors/toasts — copy via `friendlyError`.
-- Update surfaces (notice, dialog) — visual contract in `design.md` Section
-  3.3; behaviour in Section 5.3.
+- Design system — `design.md` (single source of truth; read before any UI change, extend it before inventing a value)
+- Route-level code splitting (`React.lazy` + `lib/lazy-route.ts`) keeps the entry lean; stale chunk handling: Section 5.1
+- Loading — skeleton shimmer blocks shaped like the content, no spinners (`design.md` Section 3.1)
+- Errors/toasts — copy via `friendlyError`
+- Update surfaces (notice, dialog) — visual contract in `design.md` Section 3.3; behaviour in Section 5.3
 
 ### 11 · Infra facts
 
@@ -601,68 +596,51 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 - Webhook: `POST /api/telegram/webhook`; deployment sets the URL to `<APP_URL>/api/telegram/webhook`
 - Missing registration setting in D1 blocks public signup
 
-| Piece    | Choice                                                                                                                                            |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Worker   | one worker: static SPA + Hono API + `/releases/*` object serving (`run_worker_first` on both dynamic prefixes, so no static file can shadow them) |
-| Database | D1 `ks-biz-app-db`                                                                                                                                |
-| Releases | R2 `ks-releases` bucket — installers, APK, update manifests under `app/`, served publicly at `/releases/*`                                        |
-| Hostname | `app.katariasyntex.workers.dev` — custom domain parked (no purchase)                                                                              |
+**Infra**
 
-| Binding / var       | What                                        |
-| ------------------- | ------------------------------------------- |
-| `DB`                | D1 binding                                  |
-| `ASSETS`            | Worker static assets                        |
-| `RELEASES`          | R2 release bucket (`/releases/*` serving)   |
-| `PINGRAM_API_KEY`   | OTP sender (secret)                         |
-| `VITE_API_URL`      | native builds → deployed API origin         |
-| `VITE_PROXY_TARGET` | dev proxy target (default `localhost:3000`) |
+- Worker: one worker — static SPA + Hono API + `/releases/*` object serving (`run_worker_first` on both dynamic prefixes, so no static file can shadow them)
+- Database: D1 `ks-biz-app-db`
+- Releases: R2 `ks-releases` bucket — installers, APK, update manifests under `app/`, served publicly at `/releases/*`
+- Hostname: `app.katariasyntex.workers.dev` — custom domain parked (no purchase)
+
+**Bindings & vars**
+
+- `DB` — D1 binding
+- `ASSETS` — worker static assets
+- `RELEASES` — R2 release bucket (`/releases/*` serving)
+- `PINGRAM_API_KEY` — OTP sender (secret)
+- `VITE_API_URL` — native builds → deployed API origin
+- `VITE_PROXY_TARGET` — dev proxy target (default `localhost:3000`)
 
 **Free-tier limits** (Cloudflare — re-verify before claiming; limits change)
 
-| Service | Limit                                                                                                 |
-| ------- | ----------------------------------------------------------------------------------------------------- |
-| Workers | 100k requests/day · 10 ms CPU/invocation                                                              |
-| D1      | 500 MB · 5M reads + 100k writes/day · Time Travel 7 days                                              |
-| R2      | 10 GB · Class B 10M/mo · Class A 1M/mo · egress free (~400 MB/release set)                            |
-| Pingram | Free tier only: 100 SMS or 3,000 emails/month (pingram.io/pricing, checked 6 Oct 2026) — no paid plan |
+- Workers: 100k requests/day · 10 ms CPU/invocation
+- D1: 500 MB · 5M reads + 100k writes/day · Time Travel 7 days
+- R2: 10 GB · Class B 10M/mo · Class A 1M/mo · egress free (~400 MB/release set)
+- Pingram: free tier only — 100 SMS or 3,000 emails/month (pingram.io/pricing, checked 6 Oct 2026); no paid plan
 
 ### 12 · Updates & versioning
 
 **Version floor & manifest**
 
-- Single source of truth: `apps/app/package.json` — `version` (this release)
-  and `minAppVersion` (breaking-change floor; `0.0.0` = gate off).
-- Bumping `version` IS the release action — CI publishes only when it differs
-  from the published manifest.
-- The server answers `426 update_required` to any client whose
-  `X-App-Version` is below `minAppVersion` (`src/server/lib/version-gate.ts`).
-- A floor applies only to a client below it (`floorAppliesTo` in
-  `packages/shared/src/semver.ts`).
-- CI guards satisfiability: the gate job fails when `minAppVersion >
-version`, and `deploy-app` runs after `publish-r2` when a release is being
-  published.
-- One generated `app/android/latest.json` carries `version`, `releasedAt`,
-  per-platform paths (Windows/Linux carry x64 + arm64), and the APK's
-  `sha256`/`size`. The download page and app checks read it; Electron's
-  Windows/Linux feeds are generated from it.
-- Only the live server's `426 update_required` response makes an update
-  mandatory; the release-info file never carries an update floor.
+- Single source of truth: `apps/app/package.json` — `version` (this release) and `minAppVersion` (breaking-change floor; `0.0.0` = gate off)
+- Bumping `version` IS the release action — CI publishes only when it differs from the published manifest
+- The server answers `426 update_required` to any client whose `X-App-Version` is below `minAppVersion` (`src/server/lib/version-gate.ts`)
+- A floor applies only to a client below it (`floorAppliesTo` in `packages/shared/src/semver.ts`)
+- CI guards satisfiability: the gate job fails when `minAppVersion > version`, and `deploy-app` runs after `publish-r2` when a release is being published
+- One generated `app/android/latest.json` carries `version`, `releasedAt`, per-platform paths (Windows/Linux carry x64 + arm64), and the APK's `sha256`/`size`; the download page and app checks read it; Electron's Windows/Linux feeds are generated from it
+- Only the live server's `426 update_required` response makes an update mandatory; the release-info file never carries an update floor
 
 ### 13 · Caching
 
-| Layer                 | Owner / file                                         | Policy                                                                                                                                      |
-| --------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| HTTP — static         | `public/_headers` (deployed into `dist/` by Vite)    | `index.html` + unhashed files: `max-age=0, must-revalidate`. Hashed `/assets/*`: `max-age=31536000, immutable`.                             |
-| HTTP — API + releases | `src/server/index.ts` middleware · `lib/releases.ts` | Every `/api/*` response: `Cache-Control: no-store`. Release manifests `max-age=60`; versioned artifacts `immutable`.                        |
-| Client data           | `packages/app-core/src/data-caches.ts`               | Registered client caches (`invalidateDataCaches`) + cached auth user snapshot (`clearSessionCache`) are wiped on logout/401/account switch. |
+- HTTP static: `public/_headers` (deployed into `dist/` by Vite) — `index.html` + unhashed files `max-age=0, must-revalidate`; hashed `/assets/*` `max-age=31536000, immutable`
+- HTTP API + releases: `src/server/index.ts` middleware · `lib/releases.ts` — every `/api/*` response `Cache-Control: no-store`; release manifests `max-age=60`; versioned artifacts `immutable`
+- Client data: `packages/app-core/src/data-caches.ts` — registered client caches (`invalidateDataCaches`) + cached auth user snapshot (`clearSessionCache`) wiped on logout/401/account switch
 
 ### 14 · Dev & test
 
-- Local D1 — `.wrangler/state/v3/d1/…sqlite` (plain SQLite, readable);
-  `bun run db:migrate:local` applies migrations.
-- Local workerd verifies — `/api/health`, SPA serving,
-  JSON 404s, migrations.
-- OTP testing budget — limits in Section 8; an identifier at the daily cap
-  is locked out until the oldest row ages out (24 h).
-- QR login needs a second signed-in device (any camera) to approve; the approver types the last 4 characters of the code shown on the waiting screen.
-- Dev logs (`api*.log`) are throwaway and gitignored — never commit them.
+- Local D1 — `.wrangler/state/v3/d1/…sqlite` (plain SQLite, readable); `bun run db:migrate:local` applies migrations
+- Local workerd verifies — `/api/health`, SPA serving, JSON 404s, migrations
+- OTP testing budget — limits in Section 8; an identifier at the daily cap is locked out until the oldest row ages out (24 h)
+- QR login needs a second signed-in device (any camera) to approve; the approver types the last 4 characters of the code shown on the waiting screen
+- Dev logs (`api*.log`) are throwaway and gitignored — never commit them
