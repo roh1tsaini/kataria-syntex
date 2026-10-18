@@ -42,6 +42,8 @@ well-organized, short, and true.
 - **Short bullets, short sentences. No paragraphs.** One idea per bullet.
 - **Topic headings in bold follow one shape:** `**Topic**` then bullets.
   Tables allowed where they beat bullets.
+- **Shells: tag only differences.** No tag = all shells (`Android:`, `Web:`,
+  `Desktop:`). Never "phone" as a shell tag.
 - **One fact, one file.** A fact never appears twice — the other file links
   to the owner instead of repeating it.
 - **Minimal file count.** Merge small topics into the file that owns the
