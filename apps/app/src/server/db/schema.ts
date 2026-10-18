@@ -2,6 +2,7 @@ import {
   sqliteTable,
   text,
   integer,
+  real,
   index,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
@@ -119,3 +120,117 @@ export const appSettings = sqliteTable("app_settings", {
   value: text("value", { length: 200 }).notNull(),
   updatedAt: text("updated_at").notNull(),
 });
+
+// ── Business: companies, parties, qualities ────────────────────────────────
+
+export const companies = sqliteTable("companies", {
+  id: text("id", { length: 36 }).primaryKey(),
+  name: text("name", { length: 120 }).notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+});
+
+export const parties = sqliteTable("parties", {
+  id: text("id", { length: 36 }).primaryKey(),
+  name: text("name", { length: 120 }).notNull(),
+  // JSON array — preset tags (supplier, customer, job worker) plus customs;
+  // the system adds tags by use (a first purchase tags supplier).
+  tags: text("tags").notNull().default("[]"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+});
+
+/** The denier/quality list raw material picks from. */
+export const qualities = sqliteTable("qualities", {
+  id: text("id", { length: 36 }).primaryKey(),
+  name: text("name", { length: 60 }).notNull(),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+  deletedAt: text("deleted_at"),
+});
+
+// ── Business: stock ────────────────────────────────────────────────────────
+
+export const batches = sqliteTable(
+  "batches",
+  {
+    id: text("id", { length: 36 }).primaryKey(),
+    // Typed by hand at every stage; blank is allowed (spec.md Lot numbers).
+    lotNo: text("lot_no", { length: 40 }),
+    // The firm whose register the batch was created in.
+    companyId: text("company_id", { length: 36 })
+      .notNull()
+      .references(() => companies.id),
+    // Who owns the yarn — a company or a party (job work).
+    ownerId: text("owner_id", { length: 36 }).notNull(),
+    ownerType: text("owner_type", { length: 10 }).notNull(),
+    // Where the stock sits — the factory for raw material.
+    holderId: text("holder_id", { length: 36 }).notNull(),
+    holderType: text("holder_type", { length: 10 }).notNull(),
+    stage: text("stage", { length: 12 }).notNull(),
+    denier: text("denier", { length: 60 }),
+    colorId: text("color_id", { length: 36 }),
+    cones: integer("cones"),
+    // Stored stock weight; always kg.
+    kg: real("kg").notNull(),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    deletedAt: text("deleted_at"),
+  },
+  (t) => [
+    index("idx_batches_company").on(t.companyId),
+    index("idx_batches_owner").on(t.ownerId),
+  ],
+);
+
+// ── Business: raw material register ────────────────────────────────────────
+
+export const rawEntries = sqliteTable(
+  "raw_entries",
+  {
+    id: text("id", { length: 36 }).primaryKey(),
+    batchId: text("batch_id", { length: 36 })
+      .notNull()
+      .references(() => batches.id),
+    // YYYY-MM-DD, as entered; never a timestamp.
+    date: text("date", { length: 10 }).notNull(),
+    supplierId: text("supplier_id", { length: 36 })
+      .notNull()
+      .references(() => parties.id),
+    grossKg: real("gross_kg"),
+    supplierChallanNo: text("supplier_challan_no", { length: 60 }),
+    createdAt: text("created_at").notNull(),
+    updatedAt: text("updated_at").notNull(),
+    deletedAt: text("deleted_at"),
+  },
+  (t) => [
+    index("idx_raw_entries_batch").on(t.batchId),
+    index("idx_raw_entries_supplier").on(t.supplierId),
+    index("idx_raw_entries_date").on(t.date),
+  ],
+);
+
+// ── Business: version history ──────────────────────────────────────────────
+
+export const history = sqliteTable(
+  "history",
+  {
+    id: text("id", { length: 36 }).primaryKey(),
+    // Business table the version belongs to ("raw_entry", "company", ...).
+    entity: text("entity", { length: 24 }).notNull(),
+    recordId: text("record_id", { length: 36 }).notNull(),
+    version: integer("version").notNull(),
+    // "create" | "edit" | "delete" | "restore".
+    kind: text("kind", { length: 10 }).notNull(),
+    // Full snapshot of the record at this version, JSON.
+    data: text("data").notNull(),
+    // The user who made the change.
+    userId: text("user_id", { length: 36 }).notNull(),
+    at: text("at").notNull(),
+  },
+  (t) => [
+    uniqueIndex("idx_history_record").on(t.entity, t.recordId, t.version),
+  ],
+);

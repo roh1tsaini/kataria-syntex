@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useState } from "react";
+
+import { Trash2 } from "lucide-react";
+import { fmtDay, fmtRelative, type RecycleItem } from "@kataria-syntex/shared";
+import {
+  friendlyError,
+  toastError,
+  toastSuccess,
+} from "@kataria-syntex/app-core";
+
+import { listRecycleBin, restoreRecycleItem } from "@/lib/business-api";
+import { PageHeader } from "@/ui/components/page-header";
+import { RecycleItemRowSkeleton } from "@/ui/components/page-skeletons";
+import { Button } from "@/ui/components/ui/button";
+import { Card } from "@/ui/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
+
+/**
+ * Deleted records stay here for 30 days (spec.md "History and recycle bin").
+ * Restore is the only action — nothing is purged by hand; the purge runs
+ * inside the list call itself, so this page never needs a timer.
+ */
+export function RecycleBinPage() {
+  const [items, setItems] = useState<RecycleItem[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const load = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const res = await listRecycleBin();
+      setItems(res.items);
+    } catch (err) {
+      setLoadError(friendlyError(err, "Could not load the Recycle bin."));
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load, reloadTick]);
+
+  const onRestore = async (item: RecycleItem) => {
+    setRestoringId(item.id);
+    try {
+      await restoreRecycleItem(item.id);
+      toastSuccess("Restored.");
+      setReloadTick((t) => t + 1);
+    } catch (err) {
+      toastError("Could not restore", friendlyError(err));
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="General"
+        title="Recycle bin"
+        description="Deleted records stay here for 30 days, then they are purged with their versions."
+      />
+
+      <div className="mt-6 flex flex-col gap-4">
+        {loadError && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/8 px-4 py-3 text-sm text-destructive"
+          >
+            {loadError}
+            <Button
+              variant="outline"
+              onClick={() => setReloadTick((t) => t + 1)}
+            >
+              Try again
+            </Button>
+          </div>
+        )}
+
+        {!(loadError && items === null) && (
+          <Card className="overflow-hidden">
+            {items === null ? (
+              <div>
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <RecycleItemRowSkeleton key={i} />
+                ))}
+              </div>
+            ) : items.length === 0 ? (
+              <Empty className="px-4 py-12">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Trash2 aria-hidden />
+                  </EmptyMedia>
+                  <EmptyTitle>The bin is empty</EmptyTitle>
+                  <EmptyDescription>
+                    Deleted records stay here 30 days before they are purged.
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            ) : (
+              items.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center gap-3 border-b border-border/65 px-4 py-3 last:border-b-0 sm:px-5"
+                >
+                  <span className="content-icon-tile">
+                    <Trash2 className="size-5" aria-hidden />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-medium">
+                      {item.title}
+                    </div>
+                    <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {item.description}
+                    </div>
+                    <div className="mt-0.5 text-xs text-muted-foreground">
+                      Deleted{" "}
+                      {fmtRelative(item.deletedAt, { freshLabel: "just now" })}{" "}
+                      · purges {fmtDay(item.purgeAt)}
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    className="shrink-0"
+                    loading={restoringId === item.id}
+                    onClick={() => void onRestore(item)}
+                  >
+                    Restore
+                  </Button>
+                </div>
+              ))
+            )}
+          </Card>
+        )}
+      </div>
+    </>
+  );
+}

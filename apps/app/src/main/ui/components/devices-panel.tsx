@@ -9,7 +9,6 @@ import { Badge } from "@/ui/components/ui/badge";
 import { Card, CardContent } from "@/ui/components/ui/card";
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -132,14 +131,8 @@ function DevicesPanelSkeleton() {
   );
 }
 
-/** Signed-in sessions list — shared by the Devices page and the Settings
- * Devices section. One surface, no fork. Settings passes `sectionHeader` so
- * its card head sits inside the same card; the Devices page passes nothing. */
-export function DevicesPanel({
-  sectionHeader,
-}: {
-  sectionHeader?: React.ReactNode;
-}) {
+/** Signed-in sessions list for the Devices page — the surface's one home. */
+export function DevicesPanel() {
   const devices = useAuth((s) => s.devices);
   const refreshDevices = useAuth((s) => s.refreshDevices);
   const deleteDevice = useAuth((s) => s.deleteDevice);
@@ -211,7 +204,6 @@ export function DevicesPanel({
       )}
 
       <Card className="overflow-hidden">
-        {sectionHeader}
         <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2.5">
           <span className="micro-label">Signed-in sessions</span>
           <span className="flex items-center gap-2">
@@ -244,12 +236,6 @@ export function DevicesPanel({
                 Pair a new device to sign in from it.
               </EmptyDescription>
             </EmptyHeader>
-            <EmptyContent>
-              <Button onClick={() => setQrApproveOpen(true)}>
-                <Smartphone aria-hidden />
-                Approve a device
-              </Button>
-            </EmptyContent>
           </Empty>
         ) : (
           <CardContent className="p-0">

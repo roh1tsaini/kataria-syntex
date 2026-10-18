@@ -1,0 +1,165 @@
+import { useEffect, useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+
+import { fmtDay } from "@kataria-syntex/shared";
+
+import { Button } from "@/ui/components/ui/button";
+import { CircleButton } from "@/ui/components/ui/circle-button";
+import { Field, FieldLabel } from "@/ui/components/ui/field";
+import { cn } from "@/ui/lib/cn";
+
+/**
+ * The one date field (design.md "Date field"): Today / Tomorrow / Yesterday
+ * quick picks plus a built-in month calendar — never the OS picker. Values are
+ * local-time `YYYY-MM-DD` strings; `Date.prototype.toISOString` is banned here
+ * because it shifts the day for anyone east or west of UTC.
+ */
+
+export function toIsoDate(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+export function todayIso(): string {
+  return toIsoDate(new Date());
+}
+
+export function addDaysIso(iso: string, days: number): string {
+  const [year, month, day] = iso.split("-").map(Number);
+  const date = new Date(year, month - 1, day + days);
+  return toIsoDate(date);
+}
+
+function monthOf(iso: string): { year: number; month: number } {
+  const [year, month] = iso.split("-").map(Number);
+  return { year, month: month - 1 };
+}
+
+function isoOf(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+export function DateField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  onChange: (iso: string) => void;
+}) {
+  const today = useMemo(() => todayIso(), []);
+  const [view, setView] = useState(() => monthOf(value));
+
+  // Quick picks (and any outside change) move the calendar to that month.
+  useEffect(() => {
+    setView(monthOf(value));
+  }, [value]);
+
+  const quickPicks = [
+    { label: "Today", iso: today },
+    { label: "Tomorrow", iso: addDaysIso(today, 1) },
+    { label: "Yesterday", iso: addDaysIso(today, -1) },
+  ];
+
+  const cells = useMemo(() => {
+    const firstWeekday = new Date(view.year, view.month, 1).getDay();
+    const daysInMonth = new Date(view.year, view.month + 1, 0).getDate();
+    return [
+      ...Array.from({ length: firstWeekday }, () => null),
+      ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
+    ];
+  }, [view]);
+
+  const changeMonth = (delta: number) => {
+    setView((current) => {
+      const date = new Date(current.year, current.month + delta, 1);
+      return { year: date.getFullYear(), month: date.getMonth() };
+    });
+  };
+
+  const monthLabel = new Date(view.year, view.month, 1).toLocaleDateString(
+    "en-IN",
+    { month: "long", year: "numeric" },
+  );
+
+  return (
+    <Field>
+      <FieldLabel>{label}</FieldLabel>
+      <div className="flex flex-wrap items-center gap-2">
+        {quickPicks.map((pick) => (
+          <Button
+            key={pick.label}
+            type="button"
+            variant={value === pick.iso ? "default" : "outline"}
+            onClick={() => onChange(pick.iso)}
+            className="px-3 text-[13px]"
+          >
+            {pick.label}
+          </Button>
+        ))}
+      </div>
+      <div className="rounded-lg border border-border bg-card p-2">
+        <div className="flex items-center justify-between gap-2">
+          <CircleButton
+            onClick={() => changeMonth(-1)}
+            aria-label="Previous month"
+            title="Previous month"
+          >
+            <ChevronLeft aria-hidden />
+          </CircleButton>
+          <span className="text-[13px] font-semibold">{monthLabel}</span>
+          <CircleButton
+            onClick={() => changeMonth(1)}
+            aria-label="Next month"
+            title="Next month"
+          >
+            <ChevronRight aria-hidden />
+          </CircleButton>
+        </div>
+        <div className="mt-1 grid grid-cols-7 gap-1">
+          {WEEKDAYS.map((day, index) => (
+            <span
+              key={index}
+              aria-hidden
+              className="grid place-items-center py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground"
+            >
+              {day}
+            </span>
+          ))}
+          {cells.map((day, index) => {
+            if (day === null) return <span key={`blank-${index}`} />;
+            const iso = isoOf(view.year, view.month, day);
+            const selected = iso === value;
+            const isToday = iso === today;
+            return (
+              <button
+                key={iso}
+                type="button"
+                onClick={() => onChange(iso)}
+                aria-pressed={selected}
+                aria-label={fmtDay(iso)}
+                className={cn(
+                  "btn-motion grid aspect-square place-items-center rounded-md text-[13px] tabular-nums",
+                  selected
+                    ? "bg-accent font-semibold text-accent-foreground"
+                    : cn(
+                        "text-foreground active:bg-muted",
+                        !isToday && "[@media(hover:hover)]:hover:bg-muted",
+                        isToday && "ring-1 ring-border",
+                      ),
+                )}
+              >
+                {day}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </Field>
+  );
+}

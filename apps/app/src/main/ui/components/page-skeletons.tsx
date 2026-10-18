@@ -8,7 +8,7 @@ import { cn } from "@/ui/lib/cn";
  */
 
 /** PageHeader shape: eyebrow + clamp title + description left, action right. */
-function PageHeaderSkeleton() {
+function PageHeaderSkeleton({ action = true }: { action?: boolean }) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
@@ -16,9 +16,11 @@ function PageHeaderSkeleton() {
         <Skeleton className="mt-1.5 h-8 w-56" />
         <Skeleton className="mt-2 h-3 w-72" />
       </div>
-      <div className="flex flex-wrap items-center gap-2 sm:pb-1">
-        <Skeleton className="h-11 w-32 rounded-full sm:h-10 touch-44" />
-      </div>
+      {action && (
+        <div className="flex flex-wrap items-center gap-2 sm:pb-1">
+          <Skeleton className="h-11 w-32 rounded-full sm:h-10 touch-44" />
+        </div>
+      )}
     </div>
   );
 }
@@ -52,29 +54,68 @@ export function DeviceRowSkeleton({
   );
 }
 
-/** One centered column of stacked section cards (settings.tsx). */
-function SettingsSkeleton() {
+function DevicesSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[680px]">
-      <Skeleton className="h-4 w-24" />
-      <Skeleton className="mt-1.5 h-3 w-64" />
-      <div className="mt-6 flex flex-col gap-4">
-        <Skeleton className="h-40 w-full rounded-lg" />
-        <Skeleton className="h-44 w-full rounded-lg" />
-        <Skeleton className="h-80 w-full rounded-lg" />
-        <Skeleton className="h-60 w-full rounded-lg" />
+    <>
+      <PageHeaderSkeleton action={false} />
+      <div className="mt-6 rounded-lg border border-border bg-card p-4">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <DeviceRowSkeleton key={i} />
+        ))}
       </div>
+    </>
+  );
+}
+
+/** One raw-entry row, shared with the raw material page's loading state. */
+export function RawEntryRowSkeleton() {
+  return (
+    <div className="flex items-center gap-2 border-b border-border/65 px-4 py-3 last:border-b-0 sm:px-5">
+      <div className="min-w-0 flex-1 space-y-2">
+        <Skeleton className="h-4 w-40" />
+        <Skeleton className="h-3 w-52" />
+      </div>
+      <Skeleton className="h-4 w-16 shrink-0" />
+      <Skeleton className="size-11 shrink-0 rounded-full sm:h-10 sm:w-24 touch-44" />
     </div>
   );
 }
 
-function DevicesSkeleton() {
+/** One Recycle bin row, shared with the bin page's loading state. */
+export function RecycleItemRowSkeleton() {
+  return (
+    <div className="flex items-center gap-3 border-b border-border/65 px-4 py-3 last:border-b-0 sm:px-5">
+      <Skeleton className="size-10 shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <Skeleton className="h-4 w-44" />
+        <Skeleton className="h-3 w-56" />
+        <Skeleton className="h-3 w-40" />
+      </div>
+      <Skeleton className="h-11 w-24 shrink-0 rounded-full sm:h-10 touch-44" />
+    </div>
+  );
+}
+
+function RawMaterialSkeleton() {
   return (
     <>
       <PageHeaderSkeleton />
-      <div className="mt-6 rounded-lg border border-border bg-card p-4">
+      <div className="mt-6 rounded-lg border border-border bg-card">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <RawEntryRowSkeleton key={i} />
+        ))}
+      </div>
+    </>
+  );
+}
+
+function RecycleBinSkeleton() {
+  return (
+    <>
+      <PageHeaderSkeleton action={false} />
+      <div className="mt-6 rounded-lg border border-border bg-card">
         {Array.from({ length: 3 }).map((_, i) => (
-          <DeviceRowSkeleton key={i} />
+          <RecycleItemRowSkeleton key={i} />
         ))}
       </div>
     </>
@@ -124,6 +165,65 @@ export function ScanApproveSkeleton() {
   );
 }
 
+/** The settings overlay (settings-window.tsx): window at ≥sm, island at ≤sm.
+ *  App.tsx renders it while the overlay chunk loads, so the scrim-to-surface
+ *  step never jumps shape — same scrim, same wrapper geometry (the phone's
+ *  12px detach is the wrapper's bottom padding). */
+export function SettingsWindowSkeleton() {
+  return (
+    <>
+      <div
+        aria-hidden
+        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[4px]"
+      />
+      <div
+        aria-hidden
+        className={cn(
+          "fixed z-50 flex flex-col",
+          "bottom-10 left-11 right-11 top-10 mx-auto max-w-[1040px]",
+          "max-sm:inset-x-3 max-sm:bottom-0 max-sm:top-auto max-sm:mx-0 max-sm:max-h-[calc(100dvh-5rem)] max-sm:max-w-none max-sm:pb-[calc(0.75rem+var(--safe-area-inset-bottom))]",
+        )}
+      >
+        <div
+          className={cn(
+            "flex min-h-0 flex-col overflow-hidden rounded-xl border border-border bg-card shadow-overlay sm:flex-1",
+            "max-sm:rounded-[28px]",
+          )}
+        >
+          <div className="flex shrink-0 flex-col sm:hidden">
+            <div className="flex justify-center pb-1 pt-3">
+              <Skeleton className="h-1 w-9 rounded-full" />
+            </div>
+            <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 px-4 pb-2 pt-1">
+              <span aria-hidden />
+              <Skeleton className="h-4 w-16 justify-self-center" />
+              <Skeleton className="h-11 w-16 justify-self-end rounded-full" />
+            </div>
+          </div>
+          <div className="flex min-h-0 sm:flex-1">
+            <div className="hidden w-[260px] shrink-0 flex-col border-r border-border p-3 sm:flex">
+              <Skeleton className="h-8 w-full rounded-md" />
+              <div className="mt-2 flex flex-col gap-1">
+                <Skeleton className="h-10 w-full rounded-md" />
+                <Skeleton className="h-10 w-full rounded-md" />
+                <Skeleton className="h-10 w-full rounded-md" />
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-1 flex-col gap-5 p-4 sm:p-6">
+              <Skeleton className="h-5 w-32" />
+              <div className="flex flex-col gap-3">
+                <Skeleton className="h-11 w-full rounded-md sm:h-10" />
+                <Skeleton className="h-11 w-full rounded-md sm:h-10" />
+                <Skeleton className="h-11 w-full rounded-md sm:h-10" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
 /* Route mapping ------------------------------------------------------------ */
 
 /**
@@ -131,14 +231,20 @@ export function ScanApproveSkeleton() {
  * map below are typed against. A new route fails typecheck until
  * `SHELL_SKELETONS` has its skeleton, so no shell screen can ship without one.
  */
-export const SHELL_ROUTES = ["/", "/devices", "/settings"] as const;
+export const SHELL_ROUTES = [
+  "/",
+  "/devices",
+  "/raw-material",
+  "/recycle-bin",
+] as const;
 
 export type ShellRoute = (typeof SHELL_ROUTES)[number];
 
 const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/": <div className="min-h-[60vh]" />,
   "/devices": <DevicesSkeleton />,
-  "/settings": <SettingsSkeleton />,
+  "/raw-material": <RawMaterialSkeleton />,
+  "/recycle-bin": <RecycleBinSkeleton />,
 };
 
 /** `/devices/` resolves to the same screen as `/devices`; `/` stays `/`. */

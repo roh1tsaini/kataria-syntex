@@ -7,10 +7,15 @@ Planned and undecided items for the business app. Nothing here is built.
 **Planned (not built)**
 
 - Invitations: only admin issues; a valid invite bypasses the registration pause
+- Build order: raw material first (entry, edit, History view, Recycle bin), then the Masters pages
+- Roles and permissions: admin — everything, the only role that edits or deletes saved records; packer — packing screen only, add only; the admin's "make challans" grant; data plan: `users.role` + `users.status`, `permissions(user_id, key, on)`
+- Per-company access for users: when it lands, by-id business routes must also check the acting company — today any signed-in user reaches every company from the switcher
+- Bottom sheets: drag-to-dismiss — dragging a sheet down closes it
 
 **Open decisions (not decided)**
 
-- Raw material in: record box count and box weight so raw can be sold in the supplier's boxes
+- Raw material: record box count and box weight so raw material can be sold in the supplier's boxes
+- Raw material: the same supplier + lot no entered twice — warn like a repeated challan, or stay silent
 - Challan rows without a box: which fields they hold
 - Daily backup file sent to the admin's Telegram
 - Keep the scanned photo with the entry
@@ -25,6 +30,11 @@ Planned and undecided items for the business app. Nothing here is built.
 - Other challan types: heading, series, direction, columns, stock effect, numbering
 - Suggested start kg on an order = order kg ÷ (1 + typical gain %), shown as a hint only
 - Prices and billing: calculation
+- Where business setup lives: users and invites, challan types and series, alert limits, SMS cap, Telegram bot link — not Settings
+- Recycle bin: what happens when the deleted entry's batch already moved on (sent to worker, packed) — decide with those flows
+- Send to job worker: the color the form starts with — no built-in default; decide with that flow
+- Recycle bin rows: show which company each deleted record came from
+- Master records: what deleting a company, party or quality does — pickers stop offering it, and whether an entry may still reference a deleted master (decide with the Masters pages)
 
 **Dashboard draft (not approved)**
 
@@ -34,7 +44,7 @@ Planned and undecided items for the business app. Nothing here is built.
 - Stock by stage (kg and cones), filter by owner
 - Reject stock count
 - Alerts list
-- Quick buttons: raw in, send, receive, pack, new challan
+- Quick buttons: raw material, send, receive, pack, new challan
 - Packer sees only the packing screen and his entries today
 
 **Conflicts (plan vs current app, owner decides)**

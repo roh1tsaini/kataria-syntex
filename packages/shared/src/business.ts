@@ -1,0 +1,81 @@
+/**
+ * Business data shapes shared by the server routes and the app shells —
+ * one definition each, so a payload change fails typecheck on every side.
+ * UI-only shapes stay in `apps/app`.
+ */
+
+export type OwnerType = "company" | "party";
+
+export type Company = {
+  id: string;
+  name: string;
+};
+
+export type Party = {
+  id: string;
+  name: string;
+  tags: string[];
+};
+
+export type Quality = {
+  id: string;
+  name: string;
+};
+
+/** One raw material register row — the entry plus its stock batch mirrored. */
+export type RawEntry = {
+  id: string;
+  /** YYYY-MM-DD, as entered. */
+  date: string;
+  supplierId: string;
+  supplierName: string;
+  ownerId: string;
+  ownerType: OwnerType;
+  ownerName: string;
+  lotNo: string | null;
+  /** Stored stock weight; always kg. */
+  netKg: number;
+  grossKg: number | null;
+  denier: string | null;
+  challanNo: string | null;
+  createdAt: string;
+};
+
+/** The full snapshot every history version of a raw entry stores. */
+export type RawSnapshot = {
+  date: string;
+  supplierId: string;
+  ownerId: string;
+  lotNo: string | null;
+  netKg: number;
+  grossKg: number | null;
+  denier: string | null;
+  challanNo: string | null;
+};
+
+export type HistoryKind = "create" | "edit" | "delete" | "restore";
+
+export type HistoryVersion = {
+  version: number;
+  kind: HistoryKind;
+  byName: string;
+  at: string;
+  data: RawSnapshot;
+};
+
+/** History response — versions plus the id→name maps a diff renders with. */
+export type HistoryPayload = {
+  versions: HistoryVersion[];
+  companyNames: Record<string, string>;
+  partyNames: Record<string, string>;
+};
+
+export type RecycleItem = {
+  entity: "raw_entry";
+  id: string;
+  title: string;
+  description: string;
+  deletedAt: string;
+  /** When the record and its versions are purged for good. */
+  purgeAt: string;
+};

@@ -44,6 +44,7 @@ Contents: 1 Principles · 2 Foundations (2.1 spacing, 2.2 radius, 2.3 control he
 - `rounded-lg` 12px — cards, panels
 - `rounded-xl` 16px — dialogs
 - `rounded-2xl` 20px — bottom sheets (mobile drawers/dialogs)
+- `rounded-[28px]` 28px — detached floating island sheets (settings, Section 3)
 - `rounded-full` — avatars/dots, text-action pills, segmented controls, icon-button circles/capsules (Section 2.7)
 - Inputs and cards keep the ladder above; a control's radius never depends on its page
 
@@ -71,8 +72,9 @@ Tracking tightens as size grows; leading does the opposite.
 
 ### 2.4.1 Dates & numbers
 
-- Dates render through `fmtRelative` (`packages/shared/src/format.ts`), the one public date formatter: "Active now", "12 min ago", "3 hr ago", "Yesterday"; anything older falls back to a fixed `DD Mon YYYY` (`03 Sep 2026`) date
-- The fixed-date fallback parses timezone-safe: date-only strings build from parts, never UTC; one home, one wording, everywhere
+- Dates render through `packages/shared/src/format.ts`: `fmtRelative` — "Active now" (the default fresh label; a call site may pass its own, the Recycle bin reads "just now"), "12 min ago", "3 hr ago", "Yesterday", anything older falls back to the fixed date; `fmtDay` — the one fixed `DD Mon YYYY` calendar-day formatter (`03 Sep 2026`), used by the app and the server copy
+- `fmtDay` parses timezone-safe: date-only strings build from parts, never UTC; one home, one wording, everywhere
+- Weights render through `fmtKg` — up to 3 decimals, trailing zeros trimmed, en-IN grouping — the one formatter for every kg figure a person reads
 - Numbers that update render as static text with `tabular-nums`; no animated counter; under `prefers-reduced-motion` nothing animates anyway
 
 ### 2.5 Color & surfaces
@@ -92,9 +94,10 @@ Tracking tightens as size grows; leading does the opposite.
 - Frosted glass & blur surfaces:
   - Header chrome: `backdrop-blur-xl bg-background/85 supports-[backdrop-filter]:bg-background/70`
   - Floating capsule / circle navigation: `capsule-surface` / `menu-float-circle` with `backdrop-filter: blur(12px) saturate(1.4)` and `color-mix(in oklch, var(--card) 78%, transparent)`
+  - Settings island sheet: `island-surface` with `backdrop-filter: blur(16px) saturate(1.4)` and the same 78% card mix
   - Dialog scrims: `bg-black/40 backdrop-blur-[4px]`
   - Under `prefers-reduced-transparency: reduce`, all frosted glass surfaces collapse to solid background/card fills and remove backdrop filters
-- Header right side: the company name is bare muted text — no bordered chips, no boxed backgrounds in the chrome row
+- Header right side: the active company name is a bare muted text button that opens the company switcher — no bordered chips, no boxed backgrounds in the chrome row
 
 ### 2.7 Icon buttons & capsules (app-wide)
 
@@ -187,6 +190,30 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 - Focus = border-color goes accent (`--ring`) and nothing else: no `box-shadow` halo, no `outline`; the focus override lives in `@layer utilities` — a components-layer rule loses to the `border-input` utility regardless of specificity
 - Label 13px medium above, helper/error 12px below, `aria-invalid` on error
 
+**Date field**
+
+- Every date field offers `Today`, `Tomorrow`, `Yesterday` quick picks plus a built-in month calendar under the field for any other date (one app-designed calendar, identical on every shell — never the OS picker)
+- When a quick pick or a day is chosen it reads selected; the one selected day carries the accent fill, today keeps a hairline ring
+- The calendar header steps months (`CircleButton` prev/next around the month name); the grid is Sunday-first and weekday letters sit above it
+
+**Unit switch**
+
+- One kg ⇄ grams switch per form — every weight field on the open form flips together; the default is kg
+
+**Pickers**
+
+- Every reference picker (company, party, color, denier, tare) is a searchable list with a `+ Add` row at its end — except the Owner picker, which lists existing companies and parties without `+ Add`
+- Party picker rows carry their role chips (Badge, Section 3); no tag filtering — every party stays pickable
+- The picked row carries an accent check; an optional picker opens with a clear row at the top (`No denier`) that unsets the field
+- `+ Add` opens the thin create dialog — name only; saving selects the new record and closes it, and the open form keeps every other field as typed
+- The rest of the record is completed later in its Masters row — an entry is never blocked on missing master data
+
+**Company switcher (`company-switcher.tsx`)**
+
+- Two triggers, one dialog: the desktop header's right island shows the active company as a bare muted text button (company glyph + name + chevron), and the nav drawer's company line under the brand title is the same control — no bordered chips in the chrome
+- The dialog lists every company with an accent check on the active one and one `+ Add company` row (thin create, name only); picking a company closes the dialog and switches the register the pages show
+- Before the first company exists the trigger reads `No company`; creating one selects it, and the entry screens show their no-company empty state until then
+
 **Card**
 
 - radius 12px, hairline border, padding 16/20px, no shadow at rest
@@ -194,16 +221,25 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 **Dialog**
 
 - Desktop: centered, radius 16px, overlay scrim 40% + 4px backdrop blur, enter = fade + scale 0.96→1 + slight y
-- Mobile (≤sm): bottom sheet, radius 20px top, drag-to-dismiss
+- Mobile (≤sm): bottom sheet, radius 20px top
 - Exit mirrors entry exactly
 
-**Settings page (`settings.tsx`)**
+**History view**
 
-- App settings is a normal routed page in the shell's content area, like every screen — same page gutter, standard `PageHeader`, and PageTransition; no scrim, no dialog semantics, no close button
-- One centered column (680px max) of stacked cards — Appearance, Updates, Security, Devices
-- Each opens with a section head: 32px `rounded-sm` accent tile holding a 16px icon, 14px semibold name, 12px muted one-liner, hairline below
-- No section navigation, no search — every section is visible and the whole page scrolls in `.shell-scroll`
-- Identical at every width and on every shell; theme options sit three-across at `sm`+ and stack below
+- Opened by the History action on a record — a dialog with one version per row, newest first: version, who, when, and what changed (old → new)
+- Restore sits on every row except the current version — the current one carries the `Current` marker
+
+**Settings window (`settings-window.tsx`)**
+
+- Settings is one overlay surface on every shell, never a routed page: a floating window at ≥sm, a floating island sheet at ≤sm; one component, breakpoint-decided, no platform branch
+- Opens over the screen you are on: the sidebar/drawer row pushes `/settings` and keeps that screen behind (modal route, `App.tsx`); closing returns there, a direct load opens over Home
+- Desktop window: 40px top/bottom and 44px side insets, 1040px max width, 16px radius, `bg-card`, `shadow-overlay`; one 260px rail (search field + section rows, hairline) beside one scrolling content pane; 44px close circle top-right, `max-sm:hidden`
+- Island sheet: detached 12px plus safe area, `rounded-[28px]`, `island-surface` glass (16px blur), grabber + nav row (`Settings` title + `Done` capsule), scrolls inside, max height `calc(100dvh - 5rem)`
+- Rail rows filter in place as the search field is typed; rows are `.app-nav-row`-sized `rounded-md` buttons whose active row gets `bg-accent text-accent-foreground`
+- Panes: Appearance (theme segmented capsule, Section 2.7), Updates (version row + check/install), Security (`Change` row expanding the `security-panel.tsx` form in place via `MorphPanel`)
+- Rows: 13px medium label + 12px muted line left, control right, `py-3.5`, hairline separators between rows
+- Dismissed by ✕ / `Done` / scrim / Escape; the grabber is visual — no drag gesture (matches Dialog)
+- Motion is the Dialog contract (Section 5.1) on the Dialog scrim: the window fades in with a 0.96 scale + 8px rise, the island slides up from below; exits mirror entries
 
 **TabBar (`ui/tab-bar.tsx`)**
 
@@ -223,7 +259,8 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 **Empty states**
 
-- Centered, icon 40px muted, title 15px semibold, one-line description, one action; no illustrations
+- Centered, icon 40px muted, title 15px semibold, one-line description, no illustrations
+- One action, one home: an action renders exactly once in a view — the header carries it (`PageHeader` on entry screens, the card header on the Devices screen) and the empty state stays copy-only; only a view with no header action (404, the error boundary) puts its action in the empty state
 
 **Skeletons**
 
@@ -272,7 +309,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 **Change password (`security-panel.tsx`)**
 
-- Settings → Security, rendered inside the Security section card of the settings page
+- Settings → Security, rendered inside the Security pane of the settings window behind the `Change` row disclosure
 - Two proof modes toggled by a full-width link button, never tabs or a dialog: current password + new password, or a six-slot `InputOTP` code sent to the account identifier (same masking and 30s resend cooldown as the login code step)
 - New-password field keeps the registration contract (minimum 10, `new-password` autocomplete, submit disabled until valid)
 - Errors inline via `FieldError`; success is a toast `Password updated.` and a reset back to current-password mode
@@ -284,7 +321,7 @@ A skeleton stands in for real content, so it must mirror that screen's layout �
 - Route-level (chunk load): `src/main/ui/components/page-skeletons.tsx` holds one skeleton per screen plus `routeSkeleton(pathname)`; the shell's `InnerPageLoader` maps the current pathname to the matching skeleton and renders it inside the existing page gutter (PageTransition padding applies — skeletons never add their own page padding)
 - Standalone routes outside the shell (`/auth`, `/login/scan/:id`) wrap their own `Suspense` with `AuthSkeleton` / `ScanApproveSkeleton`
 - Page-level (data load): pages keep their own shaped skeletons in place of their real blocks; never a bare rectangle where structured content will appear
-- Building blocks: `PageHeaderSkeleton` (eyebrow `h-3 w-20`, title `h-8 w-56`, description `h-3 w-72`, action `h-11 w-32 rounded-full sm:h-10 touch-44`), `DeviceRowSkeleton` (shared by `DevicesSkeleton` and the devices panel's own loading state), `SettingsSkeleton`, `DevicesSkeleton`
+- Building blocks: `PageHeaderSkeleton` (eyebrow `h-3 w-20`, title `h-8 w-56`, description `h-3 w-72`, action `h-11 w-32 rounded-full sm:h-10 touch-44`), `DeviceRowSkeleton` (shared by `DevicesSkeleton` and the devices panel's own loading state), `RawEntryRowSkeleton` and `RecycleItemRowSkeleton` (each shared with its page's own loading state), `SettingsWindowSkeleton` (the settings overlay's own fallback in `App.tsx` — window/island frame, outside the shell gutter), `DevicesSkeleton`
 - Rules: every skeleton is `aria-hidden`; `animate-pulse` only (globals.css collapses it under `prefers-reduced-motion`); tokens only, no raw colors; a new screen ships with its own skeleton entry in `routeSkeleton` in the same change
 
 ### 3.2 Notification toast
@@ -321,18 +358,28 @@ A skeleton stands in for real content, so it must mirror that screen's layout �
 
 ## 4. Layout
 
-- Content max width: 1200px for data pages, 680px for settings, 640px for forms/auth
-- Page structure is always: `PageHeader` (eyebrow + title + description) → content; eyebrow, title, and description never repeat the same concept
+- Content max width: 1200px for data pages, 640px for forms/auth; the settings window is its own floating surface (1040px, Section 3), not a routed page column
+- One home per feature: every surface lives at exactly one route — Settings never repeats a screen that has its own nav destination. A shortcut points at the owner (TabBar, a link row); a copy of the surface never ships
+- Page structure is always: `PageHeader` (eyebrow + title + description + one optional right-aligned action) → content; eyebrow, title, and description never repeat the same concept
 - Mobile: single column, cards; ≥sm: grids (`minmax(0,1fr)`); ≥xl: data grids up to 4 columns; card grids keep equal heights (`grid` + stretch)
 - Mobile nav: floating shortcuts (Section 2.7.2) plus one full-screen nav drawer, opened from More or the header menu circle; desktop: left sidebar; drawer and sidebar share the same items, order and icons
 - Full-screen nav drawer: covers the viewport (`inset-0`, `bg-background`), slides from the left 280ms `EASE_DRAWER`, exits 20% faster, no scrim (nothing remains visible to tap); closed by X, Escape or navigation — nothing else, and never a swipe gesture
-- Drawer layout top→bottom: brand title (`text-2xl`, 700, −0.022em, "KS Biz App") with company line, a touch close circle top-right, the right-aligned List/Grid density toggle (44px circles, Section 2.7), the shared nav list, and a pinned footer: identity (avatar 36px + name + email/phone) left, a theme-toggle + log-out circle capsule right
+- Drawer layout top→bottom: brand title (`text-2xl`, 700, −0.022em, "KS Biz App") with the active company line (opens the company switcher), a touch close circle top-right, the right-aligned List/Grid density toggle (44px circles, Section 2.7), the shared nav list, and a pinned footer: identity (avatar 36px + name + email/phone) left, a theme-toggle + log-out circle capsule right
 - Drawer and sidebar text rows share `.app-nav-row`: 40px desktop, 44px below `sm` or on coarse pointers, 13px labels, 16px icons, and `rounded-md` selection; reduced-motion disables spatial movement and keeps fades within 200ms
 - Nav density — list or grid: the drawer's nav list has two renderings from one source; list (default) is the `.app-nav-row` column above; grid is a 2-column tile field where each destination is a `size` card (`rounded-lg`, hairline border, `bg-card`, icon over centred 13px label, min 5rem tall, badge pinned to the top-right corner); section labels span the full row in grid, never one cell
 - The list/grid choice is a real control, not a build-time flag: a segmented List/Grid switch on the page, remembered per account like every other display preference; same `.app-nav-row` sizing, same icons, same order in both renderings — only the arrangement changes
 - Sidebar search: the expanded desktop sidebar carries one filter field between the brand row and the nav — 32px tall, `bg-muted`, transparent border, `Search` icon left, a `⌘K` hint right; it narrows the nav list in place (items that don't match drop out, and a section left with no items disappears); `Ctrl/Cmd+K` focuses it (expanding the rail first if collapsed); Escape clears a non-empty field; it is not a command palette and never searches data; absent from the collapsed rail
 - A collapsed sidebar expands on hover as an overlay — the page underneath never moves; opening waits ~120ms of hover intent; closing waits ~180ms after the pointer leaves; the overlay carries no shadow — the hairline border is the only edge in the shell
 - Every screen answers: Where am I? (header) Where can I go? (nav) How do I get out? (back/close) — wayfinding is never optional
+
+**List pages — entry screens**
+
+- Every entry screen (raw material, send to job worker, receive from job worker, in-house dyeing, final coning, packing) uses one layout: `PageHeader` with a single `Add new` action, then the full list of entries (Tables, Section 3)
+- No entries yet: the empty state (Section 3) sits in the list area; the `Add new` action stays available
+- The page lists all entries — it is the register
+- Rows read newest first; the list footer carries the total net kg of the rows shown (`tabular-nums`); a row with no lot shows `—`
+- The table is the ≥sm rendering; below `sm` each row stacks — supplier and net kg on the first line, `date · lot · owner` muted underneath
+- The `Add new` form opens in the Dialog — centred on desktop, bottom sheet at `≤sm` (Section 5.1)
 
 ### 4.1 Android shell — phone scale
 
@@ -400,12 +447,20 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Stagger/Skeleton/PageTransition: `src/main/ui/components/motion.tsx`
 - Per-screen route skeletons (Section 3.1): `src/main/ui/components/page-skeletons.tsx`
 - Primitives (shadcn-style): `src/main/ui/components/ui/*`
+- Date field (Section 3): `src/main/ui/components/ui/date-field.tsx`
+- Pickers + thin create dialog (Section 3): `src/main/ui/components/ui/picker.tsx`
 - Morphing disclosure panels: `src/main/ui/components/ui/disclosure.tsx`
+- Reference data store — companies, parties, deniers, active company: `src/main/store/masters.ts`
+- Typed wrappers for the business routes: `src/main/lib/business-api.ts`
+- Raw material register + entry form: `src/main/ui/pages/raw-material.tsx`, `src/main/ui/components/raw-material-form.tsx`
+- History view (Section 3): `src/main/ui/components/history-dialog.tsx`
+- Recycle bin page: `src/main/ui/pages/recycle-bin.tsx`
+- Company switcher (Section 3): `src/main/ui/components/company-switcher.tsx`
 - Nav display preferences (density): `packages/app-core/src/nav-prefs.ts`
 - Circular icon buttons & capsules (Section 2.7): `src/main/ui/components/ui/circle-button.tsx`
 - Theme toggle (cross-rotate, Section 2.7): `src/main/ui/components/ui/theme-switch.tsx`
 - App frame (sidebar/header/nav drawer): `src/main/ui/components/app-shell.tsx`
-- Settings page (stacked sections, Section 3): `src/main/ui/pages/settings.tsx`
+- Settings window + its modal-route plumbing (Section 3): `src/main/ui/components/settings-window.tsx`, `src/main/ui/lib/modal-route.tsx`
 - Nav config (sections/items): `src/main/ui/components/nav-config.tsx`
 - Page scaffold: `src/main/ui/components/page-header.tsx`
 - Update surfaces (notice/gate): `src/main/ui/components/update-surface.tsx`
@@ -419,6 +474,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - [ ] Radii/heights/spacing match Section 2 — no new magic numbers.
 - [ ] Same-height, same-radius controls within each row/cluster.
 - [ ] One primary action per screen region; destructive gated by confirm.
+- [ ] One action, one home — no button or link renders twice in one view; a header action never repeats inside the empty state.
 - [ ] Loading = skeletons shaped like the content; empty = Empty pattern.
 - [ ] Motion uses presets, honors reduced-motion, exits mirror entries.
 - [ ] Dark mode checked (tokens only — no raw colors).

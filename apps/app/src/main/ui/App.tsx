@@ -11,8 +11,13 @@ import { UpdateSurface } from "@/ui/components/update-surface";
 import { ErrorBoundary } from "@/ui/components/error-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
 import {
+  BackgroundLocationProvider,
+  settingsBackground,
+} from "@/ui/lib/modal-route";
+import {
   AuthSkeleton,
   ScanApproveSkeleton,
+  SettingsWindowSkeleton,
   type ShellRoute,
 } from "@/ui/components/page-skeletons";
 import { NotFoundPage } from "@/ui/pages/not-found";
@@ -31,17 +36,31 @@ const ScanApprovePage = lazyRoute(() =>
 const DevicesPage = lazyRoute(() =>
   import("@/ui/pages/devices").then((m) => ({ default: m.DevicesPage })),
 );
-const SettingsPage = lazyRoute(() =>
-  import("@/ui/pages/settings").then((m) => ({ default: m.SettingsPage })),
+const SettingsRoute = lazyRoute(() =>
+  import("@/ui/components/settings-window").then((m) => ({
+    default: m.SettingsRoute,
+  })),
+);
+const RawMaterialPage = lazyRoute(() =>
+  import("@/ui/pages/raw-material").then((m) => ({
+    default: m.RawMaterialPage,
+  })),
+);
+const RecycleBinPage = lazyRoute(() =>
+  import("@/ui/pages/recycle-bin").then((m) => ({
+    default: m.RecycleBinPage,
+  })),
 );
 
 /** The shell's screens, keyed by the same union as the skeleton map
  * (page-skeletons.tsx): a route that isn't a `ShellRoute` cannot be declared
  * here, and every `ShellRoute` needs a skeleton there. "/" has its own
- * top-level route — HomeOrDownload picks the shell or the download page. */
+ * top-level route — HomeOrDownload picks the shell or the download page.
+ * `/settings` is a modal route (below), never a shell screen. */
 const SHELL_SCREENS: Record<Exclude<ShellRoute, "/">, ReactNode> = {
   "/devices": <DevicesPage />,
-  "/settings": <SettingsPage />,
+  "/raw-material": <RawMaterialPage />,
+  "/recycle-bin": <RecycleBinPage />,
 };
 
 function Home() {
@@ -73,8 +92,15 @@ function DownloadOrAuth() {
 
 export function App() {
   const bootstrap = useAuth((s) => s.bootstrap);
+  const status = useAuth((s) => s.status);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { pathname } = useLocation();
+  const location = useLocation();
+
+  // Modal route: while `/settings` is open the shell keeps rendering the
+  // screen it was opened from (`state.background`) and the overlay sits above
+  // it. Closing returns to that screen; a direct load opens over Home.
+  const background = settingsBackground(location);
+  const viewPathname = background?.pathname ?? location.pathname;
 
   useEffect(() => {
     // Bootstrap is fully self-contained: catches network errors, 401s, and
@@ -88,10 +114,11 @@ export function App() {
   // The desktop shell scrolls the routed view in .app-scroll (the document
   // itself never scrolls there) — reset it on navigation. On web this div
   // has no own scroll, so this is a no-op and AppShell's window.scrollTo
-  // stays the one that matters.
+  // stays the one that matters. The view pathname is the background's while
+  // the settings overlay is open — opening or closing it is not navigation.
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
-  }, [pathname]);
+  }, [viewPathname]);
 
   return (
     <>
@@ -100,65 +127,77 @@ export function App() {
             (title-bar.tsx explains why that position is the fix). */}
         <ChromeDragStrip />
         <UpdateSurface />
-        <div ref={scrollRef} className="app-scroll">
-          {/* Shell routes never reach this boundary — AppShell's inner
-               Suspense (page-skeletons.tsx routeSkeleton) sits closer to the
-               lazy page and shows a page-shaped fallback inside the chrome.
-               Only standalone routes below carry their own fallbacks. */}
-          <Suspense fallback={null}>
-            <Routes>
-              <Route
-                path="/auth"
-                element={
-                  <Suspense fallback={<AuthSkeleton />}>
-                    <GuestRoute>
-                      <AuthPage />
-                    </GuestRoute>
-                  </Suspense>
-                }
-              />
-              <Route
-                path="/login/scan/:id"
-                element={
-                  <Suspense fallback={<ScanApproveSkeleton />}>
-                    <ScanApprovePage />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="/downloads"
-                element={
-                  <Suspense fallback={null}>
-                    <DownloadOrAuth />
-                  </Suspense>
-                }
-              />
-              <Route
-                path="/"
-                element={
-                  <Suspense fallback={null}>
-                    <HomeOrDownload />
-                  </Suspense>
-                }
-              />
+        <BackgroundLocationProvider value={background}>
+          <div ref={scrollRef} className="app-scroll">
+            {/* Shell routes never reach this boundary — AppShell's inner
+                 Suspense (page-skeletons.tsx routeSkeleton) sits closer to the
+                 lazy page and shows a page-shaped fallback inside the chrome.
+                 Only standalone routes below carry their own fallbacks. */}
+            <Suspense fallback={null}>
+              <Routes location={background ?? location}>
+                <Route
+                  path="/auth"
+                  element={
+                    <Suspense fallback={<AuthSkeleton />}>
+                      <GuestRoute>
+                        <AuthPage />
+                      </GuestRoute>
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/login/scan/:id"
+                  element={
+                    <Suspense fallback={<ScanApproveSkeleton />}>
+                      <ScanApprovePage />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/downloads"
+                  element={
+                    <Suspense fallback={null}>
+                      <DownloadOrAuth />
+                    </Suspense>
+                  }
+                />
+                <Route
+                  path="/"
+                  element={
+                    <Suspense fallback={null}>
+                      <HomeOrDownload />
+                    </Suspense>
+                  }
+                />
 
-              {/* Persistent In-App Layout */}
-              <Route
-                element={
-                  <ProtectedRoute>
-                    <AppShell />
-                  </ProtectedRoute>
-                }
-              >
-                {Object.entries(SHELL_SCREENS).map(([path, element]) => (
-                  <Route key={path} path={path} element={element} />
-                ))}
-              </Route>
+                {/* Persistent In-App Layout */}
+                <Route
+                  element={
+                    <ProtectedRoute>
+                      <AppShell />
+                    </ProtectedRoute>
+                  }
+                >
+                  {Object.entries(SHELL_SCREENS).map(([path, element]) => (
+                    <Route key={path} path={path} element={element} />
+                  ))}
+                </Route>
 
-              <Route path="*" element={<NotFoundPage />} />
-            </Routes>
+                <Route path="*" element={<NotFoundPage />} />
+              </Routes>
+            </Suspense>
+          </div>
+        </BackgroundLocationProvider>
+
+        {/* The settings overlay (design.md Section 3), above the shell it
+            opened from. Guests never reach it: a direct load is either
+            redirected by HomeOrDownload or waiting on the auth splash. */}
+        {background && status === "authed" && (
+          <Suspense fallback={<SettingsWindowSkeleton />}>
+            <SettingsRoute />
           </Suspense>
-        </div>
+        )}
+
         {/* Mounted last: a fixed overlay above every route, so its no-drag
             rect is collected after whatever it covers. */}
         <WindowControls />

@@ -59,17 +59,32 @@ const fmtDate = (iso: string) => {
   });
 };
 
-/** Fresh end of a timestamp: "Active now", "12 min ago", "3 hr ago",
- * "Yesterday". Anything older falls back to fmtDate, so a stale device never
- * reads as a vague "long ago". */
-export const fmtRelative = (iso: string, now: Date = new Date()): string => {
+/** Fresh end of a timestamp: "Active now" (or the caller's `freshLabel`),
+ * "12 min ago", "3 hr ago", "Yesterday". Anything older falls back to
+ * fmtDate, so a stale device never reads as a vague "long ago". */
+export const fmtRelative = (
+  iso: string,
+  opts: { now?: Date; freshLabel?: string } = {},
+): string => {
+  const now = opts.now ?? new Date();
   const then = new Date(iso).getTime();
   if (!Number.isFinite(then)) return "Unknown";
   const mins = Math.floor((now.getTime() - then) / 60_000);
-  if (mins < 1) return "Active now";
+  if (mins < 1) return opts.freshLabel ?? "Active now";
   if (mins < 60) return `${mins} min ago`;
   const hrs = Math.floor(mins / 60);
   if (hrs < 24) return `${hrs} hr ago`;
   if (hrs < 48) return "Yesterday";
   return fmtDate(iso);
 };
+
+/** The one calendar-day formatter for stored `YYYY-MM-DD` values: "19 Oct
+ * 2026" (design.md Section 2.4.1 — date-only strings never parse as UTC).
+ * Timestamps pass through the same shape. */
+export const fmtDay = (iso: string): string => fmtDate(iso);
+
+/** Weights render up to 3 decimals, trailing zeros trimmed, en-IN grouping —
+ * one formatter for every kg figure a person reads. */
+const KG_FORMAT = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
+
+export const fmtKg = (kg: number): string => KG_FORMAT.format(kg);

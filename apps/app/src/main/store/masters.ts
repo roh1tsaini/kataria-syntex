@@ -1,0 +1,174 @@
+/**
+ * Companies, parties and the denier list — the shared reference data every
+ * entry form picks from (design.md "Pickers"). Loaded once per visit and kept
+ * across pages; the active company is a per-account preference, wiped with
+ * every account reset like the nav preferences (spec.md Section 13).
+ */
+import { create } from "zustand";
+
+import { registerDataCache, useAuth } from "@kataria-syntex/app-core";
+import type { Company, Party, Quality } from "@kataria-syntex/shared";
+
+import {
+  createCompany,
+  createParty,
+  createQuality,
+  listCompanies,
+  listParties,
+  listQualities,
+} from "@/lib/business-api";
+
+type MastersState = {
+  /** False until the first successful load — pages show skeletons under it. */
+  loaded: boolean;
+  companies: Company[];
+  parties: Party[];
+  qualities: Quality[];
+  /** The register and every new entry default to this company. */
+  activeCompanyId: string | null;
+  /** One shared flight; concurrent callers await the same fetch. Rejects on
+   *  failure, and the next call retries. */
+  load: () => Promise<void>;
+  setActiveCompany: (id: string) => void;
+  addCompany: (name: string) => Promise<Company>;
+  addParty: (name: string, tag?: string) => Promise<Party>;
+  addQuality: (name: string) => Promise<Quality>;
+};
+
+const ACTIVE_KEY = "ks-active-company";
+const OWNED_KEY = "ks-active-company.owned";
+
+function accountId(): string | null {
+  return useAuth.getState().user?.id ?? null;
+}
+
+function readActive(id: string): string | null {
+  try {
+    return localStorage.getItem(`${ACTIVE_KEY}.${id}`);
+  } catch {
+    return null;
+  }
+}
+
+/** Accounts that currently hold a stored choice, so a reset can clear them. */
+function ownedAccounts(): string[] {
+  try {
+    const raw = localStorage.getItem(OWNED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeActive(id: string, value: string | null): void {
+  try {
+    if (value) localStorage.setItem(`${ACTIVE_KEY}.${id}`, value);
+    else localStorage.removeItem(`${ACTIVE_KEY}.${id}`);
+    const owned = ownedAccounts();
+    if (value && !owned.includes(id)) {
+      localStorage.setItem(OWNED_KEY, JSON.stringify([...owned, id]));
+    }
+  } catch {
+    // storage refused — the choice still applies for this session
+  }
+}
+
+function clearStored(): void {
+  try {
+    for (const id of ownedAccounts()) {
+      localStorage.removeItem(`${ACTIVE_KEY}.${id}`);
+    }
+    localStorage.removeItem(OWNED_KEY);
+  } catch {
+    // nothing persisted to clear
+  }
+}
+
+const byName = <T extends { name: string }>(a: T, b: T) =>
+  a.name.localeCompare(b.name);
+
+let flight: Promise<void> | null = null;
+
+export const useMasters = create<MastersState>()((set, get) => ({
+  loaded: false,
+  companies: [],
+  parties: [],
+  qualities: [],
+  activeCompanyId: null,
+
+  load: () => {
+    if (flight) return flight;
+    // Reference data changes only through this store's own add* calls; once
+    // loaded it stays put until an account reset wipes it.
+    if (get().loaded) return Promise.resolve();
+    flight = (async () => {
+      const [companies, parties, qualities] = await Promise.all([
+        listCompanies(),
+        listParties(),
+        listQualities(),
+      ]);
+      const uid = accountId();
+      let active = uid ? readActive(uid) : null;
+      if (!active || !companies.companies.some((row) => row.id === active)) {
+        active = companies.companies[0]?.id ?? null;
+        if (uid && active) writeActive(uid, active);
+      }
+      set({
+        loaded: true,
+        companies: companies.companies,
+        parties: parties.parties,
+        qualities: qualities.qualities,
+        activeCompanyId: active,
+      });
+    })().finally(() => {
+      flight = null;
+    });
+    return flight;
+  },
+
+  setActiveCompany: (id) => {
+    set({ activeCompanyId: id });
+    const uid = accountId();
+    if (uid) writeActive(uid, id);
+  },
+
+  addCompany: async (name) => {
+    const { company } = await createCompany(name);
+    set((state) => ({
+      companies: [...state.companies, company].sort(byName),
+    }));
+    // A company the user just created is the one they are working in.
+    set({ activeCompanyId: company.id });
+    const uid = accountId();
+    if (uid) writeActive(uid, company.id);
+    return company;
+  },
+
+  addParty: async (name, tag) => {
+    const { party } = await createParty(name, tag);
+    set((state) => ({ parties: [...state.parties, party].sort(byName) }));
+    return party;
+  },
+
+  addQuality: async (name) => {
+    const { quality } = await createQuality(name);
+    set((state) => ({ qualities: [...state.qualities, quality].sort(byName) }));
+    return quality;
+  },
+}));
+
+// Logout, 401 and a fresh sign-in all invoke invalidateDataCaches() — the
+// snapshot and every stored company pointer die there, nowhere else.
+registerDataCache(() => {
+  clearStored();
+  useMasters.setState({
+    loaded: false,
+    companies: [],
+    parties: [],
+    qualities: [],
+    activeCompanyId: null,
+  });
+});

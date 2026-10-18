@@ -22,6 +22,13 @@ What this file owns: the business app, in two parts.
 - Simple fields, short forms, smart defaults, last picks remembered
 - Load: 4 to 10 users on a normal day, 20 to 50 challans on a busy day
 
+**Navigation**
+
+- Sidebar today: General (Home, Connected Devices, Settings, Recycle bin) · Operations (Raw material)
+- Planned, added as their screens are built: Operations (Send to job worker, Receive from job worker, In-house dyeing, Final coning, Packing) · Masters (Companies, Parties, Color book, Denier/quality list, Tare items) — build order: `backlog.md`
+- Every master can be created inline from a form's picker — name only, rest filled in Masters (the Owner picker is the exception: it lists existing companies and parties without `+ Add`)
+- Entry screens share one list layout: `design.md` Section 4
+
 **Auth**
 
 - Methods, all shells: email OTP, phone OTP, password, QR login
@@ -29,29 +36,40 @@ What this file owns: the business app, in two parts.
 - OTP sender: Pingram, free tier only — monthly limits: Section 11
 - Telegram bot: the configured owner can pause or resume public registrations
 - Telegram bot: every OTP is copied to the configured owner with the full identifier
-- SMS monthly cap is set in settings
+- SMS cap: no monthly cap exists; the global daily cap lives in Section 8 — the monthly-cap plan is an open conflict (`backlog.md`)
 - Mechanics, limits and tables: Section 8
 - More channels and their priority: `backlog.md`
 
 **Roles and permissions**
 
-- Admin: everything. Makes all entries, edits saved entries, makes challans
-- Packer: packing screen only, can only add
-- Admin can give "make challans" to other users
-- Only admin edits anything saved; every edit logs who, when and the old value
-- No other roles
-- Data: `users` gets `role` and `status`; new `permissions(user_id, key, on)`, `audit_log(id, user_id, action, entity, old, new, at)`
+- Every signed-in user can open every screen and add, edit or delete records — no role checks anywhere yet
+- Planned (not built): admin and packer roles, the "make challans" grant, admin-only edits and deletes — `apps/app/backlog.md`
+
+**History and recycle bin**
+
+- Every change to a record is kept in full — an edit adds a version, it never overwrites
+- Any earlier version can be viewed and restored — the History action on the record opens its version list (who, when, what changed)
+- A restore is itself a new change, so the chain stays complete
+- Deleting moves the record to the Recycle bin page in the sidebar — nothing is erased on the spot
+- One bin across all companies: every deleted record appears there, and restoring returns it to the company it came from
+- Deleting a stock entry takes its stock too — the batch leaves; restoring brings it back exactly
+- Deleting never blocks anything — sequences keep counting past binned records, duplicate warnings ignore the bin, and a restore keeps the number it had
+- The bin page offers restore only — nothing is purged by hand
+- A record in the bin can be restored within 30 days; after 30 days it and its versions are purged for good
+- Data: business tables get `deleted_at`; `history(id, entity, record_id, version, data, user_id, at, kind)` keeps every version (kind: create, edit, delete, restore)
 
 **Companies**
 
-- Admin adds own companies and switches from the top of the app
-- Per company: name, address, gstin, pan, mobile, terms text, challan series, stock, lot numbers
+- Own companies are added from the top-of-app switcher (`+ Add company`, name only) and every signed-in user can switch between them
+- Per company: name, address, gstin, pan, mobile, terms text, challan series, stock
 - Shared across companies: parties, color book, tare items, denier/quality list
 - Data: `companies(id, name, address, gstin, pan, mobile, terms)`
 
 **Parties (one list)**
 
 - One list for suppliers, customers and job workers, each with tags
+- Preset tags: supplier, customer, job worker; custom tags can be typed too
+- The system also tags by use — a first purchase tags supplier, a first delivery tags customer, a first job-work send tags job worker
 - Fields: name, tags, address, gstin, mobile
 - Many delivery locations per party, one default
 - Job worker extra: dye batch capacity (cones), pending alert days, kg basis (includes tubes: yes, no, not sure)
@@ -62,29 +80,35 @@ What this file owns: the business app, in two parts.
 
 - Unit of stock is a batch
 - Batch: lot no, owner, holder, stage, denier/quality, color, cones, kg, parent links
-- Owner: one of my companies or a customer
+- Owner: one of my companies or any party in the list
 - Holder: my factory, a job worker, or in transit
 - Supplier delivers, owner owns — they are different things
-- Customer-owned yarn is job work only: processed and returned, never sold by us
-- "Change owner" is an action with history (a customer sells leftover yarn to us)
-- Stock views filter by owner: one company, all companies, one customer
+- Stock owned by anyone but my company is job work only: processed and returned, never sold by us
+- "Change owner" is an action with history (a party sells leftover yarn to us)
+- Stock views filter by owner: one company, all companies, one party
 - Operations: receive, send, return, process, split, merge, reject, adjust, change owner
 - Every operation links parent to child
 - "History" button on any batch shows where it came from
 - Data: `batches(id, lot_no, company_id, owner_id, holder_id, stage, denier, color_id, cones, kg)`, `movements(id, type, from_batch, to_batch, kg, cones, by, at)`, `links(parent_id, child_id, share)`
 
-**Denier/quality list (settings)**
+**Denier/quality list**
 
 - Managed list, shared across companies
 - Forms pick from it
 
-**Raw material in**
+**Raw material**
 
 - Fields: date (today), supplier, owner, net kg
-- Optional: gross, supplier lot, denier, supplier challan no
-- Owner dropdown groups: my companies, customers
-- Owner type (own stock or customer yarn) fills itself from the pick
+- Optional: lot no (typed from the supplier's challan), gross, denier, supplier challan no
+- Gross below net is blocked with an inline error; gross can stay empty
+- A challan no already saved for the same supplier warns "already entered on <date>" (trimmed, capitals ignored) — the save still goes through
+- Owner defaults to the active company; the dropdown groups: my companies, parties
+- Owner type (own stock or a party's yarn) fills itself from the pick
+- Nothing else pre-fills — supplier, denier and other picks start empty every time
+- The raw batch keeps color blank — color is set when dyeing is planned
 - Totals only, no box rows
+- List rows show date, supplier, lot no and net kg — the owner appears when the yarn is a party's
+- The list shows the active company's entries only; switch at the top for another firm
 - Optional photo scan fills the form (see Scan challan)
 
 **Soft and sacks**
@@ -96,7 +120,6 @@ What this file owns: the business app, in two parts.
 **Send to job worker**
 
 - Fields: job worker, lot, denier, color, cones, gross, less (auto), nett, bags
-- Color default: "white grey (undyed)"
 - Totals only, one row
 - Cones split into dye batches by worker capacity
 - Color per batch: one color for all (default) or a different color per batch
@@ -137,9 +160,9 @@ What this file owns: the business app, in two parts.
 - A box with two lots uses the same box no on two lines
 - Data: `boxes(id, box_no, company_id, batch_id, lot_no, gross, tare, cones, nett, packed_by, packed_at, challan_id, status)`
 
-**Tare items (settings)**
+**Tare items**
 
-- List: type (tube, box, bag), name, weight per piece in grams
+- List: type (tube, box, bag), name, weight per piece — kg default, grams switch
 - Helper: weigh N pieces, enter the total, average fills in
 - Dropdowns on forms, last pick remembered per stage and denier
 - Manual less override allowed
@@ -176,7 +199,6 @@ What this file owns: the business app, in two parts.
 
 - One section
 - Color: name, code (like maroon-8016), party, sample photo (optional), notes, dark flag
-- Built-in "white grey (undyed)"
 - New color from an order or challan: type the name only, fill the rest later
 - Same color name from different parties stays separate
 - Recipes live inside each color, a color can have several
@@ -226,16 +248,15 @@ What this file owns: the business app, in two parts.
 
 **Settings**
 
-- Companies, users and invites, tare items, denier/quality list, challan types and series
-- Alert limits, monthly SMS cap, Telegram bot link
-- Party list and color book have their own sections
+- Account and app only: theme, password, updates — never business data
+- Opens as a window over the current screen (design.md Section 3): the sidebar and drawer rows keep that screen behind and closing returns to it; a direct `/settings` link opens over Home
 
 **Core**
 
 - Stock changes only through entries
 - Stock is never edited directly
 - History is never overwritten
-- kg is the master unit, cones a softer count
+- kg is the master unit, cones a softer count — weights default to kg (up to 3 decimals); each form carries one kg ⇄ grams switch; stock stays in kg
 - No machine tracking at any stage
 - No offline data entry: a failed save keeps the entry on screen to retry
 
@@ -259,12 +280,10 @@ What this file owns: the business app, in two parts.
 
 **Lot numbers**
 
-- One running number per company, automatic, never typed, never reused, gaps fine
-- Lot is given when raw is received
+- Lots are typed by hand at every stage — nothing is automatic
+- The raw lot is typed off the supplier's challan and can stay empty
 - Sacking keeps the lot
-- Every other new batch takes the next number
 - A send of 320 cones at capacity 80 returns 4 dyed batches, each with its own lot and color
-- Supplier lot is a separate field kept on raw material
 - Merge asks "keep main lot or make a new lot", default is the bigger lot
 - A small top-up (a few cones) keeps the main lot and records the source
 - Same color from two lots: separate batches, separate lots
@@ -377,14 +396,16 @@ apps/app/
 │   │   ├── worker.ts            # Worker entry: /api/*, /releases/* → Hono, else → assets
 │   │   ├── index.ts             # Hono app: logger, secureHeaders, CORS, routes
 │   │   ├── env.ts               # Env bindings type
-│   │   ├── db/schema.ts         # 7 auth tables (Drizzle)
+│   │   ├── db/schema.ts         # 13 tables — 7 auth + 6 business (Drizzle)
 │   │   ├── auth/                # session, otp, qr-login
-│   │   ├── routes/              # auth, auth-otp, auth-password, auth-qr, auth-session, auth-shared, health
-│   │   └── lib/                 # version-gate, releases, rate-limit, password, pingram…
+│   │   ├── routes/              # auth, auth-otp, auth-password, auth-qr, auth-session, auth-shared, health, companies, parties, qualities, raw-material, recycle-bin
+│   │   └── lib/                 # version-gate, releases, rate-limit, password, pingram…, db, history, validate, tags
 │   └── main/                    # SPA (web + electron + android share it)
 │       ├── lib/platform.ts      # host detection + configureWebCore (app-core seam)
 │       ├── lib/lazy-route.ts    # route chunk loader with stale-chunk reload
+│       ├── lib/business-api.ts  # typed wrappers for the business routes
 │       ├── store/updates.ts     # update state (deploys, 426 gate, progress)
+│       ├── store/masters.ts     # companies, parties, denier list, active company
 │       └── ui/                  # App.tsx routes, pages/, components/, globals.css
 ├── electron/                    # main.ts (keychain, net bridge, updater), preload, build
 ├── drizzle/                     # migrations (timestamped folders)
@@ -393,10 +414,10 @@ apps/app/
 
 packages/app-core/               # shared business core (all shells)
 ├── src/adapter.ts               # PlatformAdapter seam — configureCore()
-└── src/{api,id,network,progress,toast,data-caches,errors,store/auth,offline/*}
+└── src/{api,id,network,nav-prefs,toast,data-caches,errors,store/auth,offline/*}
 
 packages/shared/src/             # pure shared data & validation — no platform imports
-└── index.ts, cn.ts, errors.ts, format.ts, products.ts, releases.ts, semver.ts, shades.ts, validation.ts
+└── index.ts, business.ts, cn.ts, errors.ts, format.ts, products.ts, releases.ts, semver.ts, shades.ts, validation.ts
 ```
 
 ### 4 · Commands
@@ -496,7 +517,7 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 
 **Schema & migrations**
 
-- D1 (SQLite); schema: `src/server/db/schema.ts` (7 tables)
+- D1 (SQLite); schema: `src/server/db/schema.ts` (13 tables — 7 auth + 6 business)
 - Migrations: `drizzle/` (generated by `bun run db:generate`)
 - Apply: `wrangler d1 migrations apply ks-biz-app-db` (CI applies before deploy; `bun run db:migrate:local` locally)
 - Multi-statement invariants run inside a transaction with the sync `.run()` pattern (`db.batch()` = one atomic transaction)
@@ -512,6 +533,12 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 - `qr_logins` — short-lived QR login codes (10-min TTL, single-use claim, claim-secret hash, requesting device label)
 - `rate_limits` — per-key request budgets
 - `app_settings` — one global public-registration switch
+- `companies` — the owner's own companies; the entries and stock a session works on are scoped to one company
+- `parties` — suppliers and job workers; `tags` JSON array (preset tags plus tags added by use)
+- `qualities` — the shared denier list picked from in entry forms
+- `batches` — the stock batch behind each raw entry: lot no, owner (company or party), holder, stage, denier, kg
+- `raw_entries` — the raw register: date, supplier, batch link, gross kg, supplier challan no
+- `history` — every record version (entity, record id, version, kind, snapshot JSON, user, at); unique on (entity, record_id, version)
 
 ### 7 · API
 
@@ -519,8 +546,8 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 
 **Rules**
 
-- Responses: 200/201/304; errors `{ error: "<snake_code>" }` — shared codes in `packages/shared/src/errors.ts`, copy in `packages/app-core/src/errors.ts` (`friendlyError`)
-- Request IDs: `crypto.randomUUID` on every response; a global error handler logs and returns 500 without leaking internals
+- Responses: 200/201/204/304; errors `{ error: "<snake_code>" }` — shared codes in `packages/shared/src/errors.ts`, copy in `packages/app-core/src/errors.ts` (`friendlyError`)
+- Errors: a global error handler logs and returns 500 without leaking internals
 - CORS: fixed allowlist — the Android shell origin `https://localhost`; no third-party origins
 - Security headers: CSP, nosniff, DENY frame, no referrer, strict permissions policy (camera on for app origins — QR scan needs it)
 - Caching: every `/api/*` response carries `Cache-Control: no-store`
@@ -530,6 +557,9 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 **Routes (`src/server/routes/`)**
 
 - `auth` (+ `auth-otp` / `auth-password` / `auth-qr` / `auth-session` / `auth-shared`) — lookup, OTP, password, QR login, sessions
+- `companies` / `parties` / `qualities` — the reference lists: list + create
+- `raw-material` — the raw register: list per company, create, update, delete, duplicate-challan check, history, version restore
+- `recycle-bin` — deleted records list + restore; a list or restore purges anything past its 30 days
 - `health` — `GET /api/health`
 
 ### 8 · Auth & security
@@ -561,7 +591,7 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 - Native persistence: desktop — OS keychain · Android — AES-GCM under a non-exportable Android Keystore key (`SecureTokenPlugin`); neither ever writes a credential to a plain file
 - Framing: the SPA document sends `X-Frame-Options: DENY` and `frame-ancestors 'none'` on web and desktop — the approve screen must not be clickjacked
 - Desktop logout: wipes native keychain + cached session snapshot; requests omit credentials so no session cookie is ever stored
-- Devices management: `/devices` and Settings → Devices list active sessions with current marker and per-device revoke
+- Devices management: `/devices` lists active sessions with the current-session marker and per-device revoke
 
 **Flow**
 

@@ -27,7 +27,7 @@ type Mode = "password" | "code";
 
 /** Settings → Security. Change the password by proving either the current
  *  password or a code sent to the account. One surface for all shells. Renders
- *  the form only — the Settings page owns the section card around it. */
+ *  the form only — the settings window owns the pane around it. */
 export function SecurityPanel() {
   const user = useAuth((s) => s.user);
   const requestOtp = useAuth((s) => s.requestOtp);
@@ -111,7 +111,7 @@ export function SecurityPanel() {
   const masked = maskIdentifier(identifier);
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-4 p-4 sm:p-5">
+    <form onSubmit={submit} className="flex flex-col gap-4 pt-4">
       <FieldGroup className="gap-4">
         {mode === "password" ? (
           <Field data-invalid={!!error}>

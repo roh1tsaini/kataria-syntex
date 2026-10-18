@@ -11,21 +11,14 @@ import {
 } from "react";
 import { NavLink, useLocation, useNavigate, Outlet } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import {
-  Building2,
-  LayoutGrid,
-  List,
-  LogOut,
-  PanelLeft,
-  Search,
-  X,
-} from "lucide-react";
+import { LayoutGrid, List, LogOut, PanelLeft, Search, X } from "lucide-react";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 import { ButtonCapsule, CircleButton } from "@/ui/components/ui/circle-button";
 import { ThemeSwitch } from "@/ui/components/ui/theme-switch";
 import { TabBar, type TabBarItem } from "@/ui/components/ui/tab-bar";
 import { Avatar, AvatarFallback } from "@/ui/components/ui/avatar";
 import { BrandMark } from "@/ui/components/brand";
+import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { PageTransition } from "@/ui/components/motion";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import { OfflineBanner } from "@/ui/components/offline-banner";
@@ -36,12 +29,14 @@ import {
   writeNavDensity,
   type NavDensity,
 } from "@kataria-syntex/app-core";
+import { useViewPathname } from "@/ui/lib/modal-route";
 import {
   isItemActive,
   SECTIONS,
   SIDEBAR_STORAGE_KEY,
   type NavSection,
 } from "@/ui/components/nav-config";
+import { useMasters } from "@/store/masters";
 import { cn } from "@/ui/lib/cn";
 import { EASE_OUT, EASE_DRAWER, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
@@ -133,6 +128,9 @@ function NavList({
   const rowCls = "app-nav-row";
   const iconCls = "size-4";
   const grid = density === "grid";
+  // The real location, so a modal row captures the screen to keep behind it
+  // even while the overlay's own pathname is current.
+  const location = useLocation();
 
   const itemsCls = grid ? "grid grid-cols-2 gap-2" : "flex flex-col gap-0.5";
 
@@ -149,6 +147,7 @@ function NavList({
                   key={item.to}
                   to={item.to}
                   end={item.end}
+                  state={item.modal ? { background: location } : undefined}
                   onClick={onNavigate}
                   className={cn(
                     grid
@@ -246,6 +245,7 @@ function NavRail({
   pathname: string;
   onNavigate?: () => void;
 }) {
+  const location = useLocation();
   return (
     <nav className="flex flex-1 flex-col items-center gap-1 overflow-y-auto py-2 [scrollbar-width:none]">
       {sections
@@ -257,6 +257,7 @@ function NavRail({
               key={item.to}
               to={item.to}
               end={item.end}
+              state={item.modal ? { background: location } : undefined}
               onClick={onNavigate}
               title={item.label}
               aria-label={item.label}
@@ -396,8 +397,8 @@ function MobileDrawerContent({
             <div className="truncate text-2xl font-bold tracking-[-0.022em]">
               KS Biz App
             </div>
-            <div className="mt-1 truncate text-[13px] text-muted-foreground">
-              {COMPANY_DETAILS.name}
+            <div className="mt-1">
+              <CompanySwitcher variant="drawer" />
             </div>
           </div>
           <CircleButton
@@ -518,15 +519,7 @@ function HeaderBar({
         className="ml-auto flex min-w-0 items-center gap-3"
         style={noDragStyle}
       >
-        <span className="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <Building2 className="size-3 shrink-0" aria-hidden />
-          <span className="hidden truncate max-w-[140px] min-[380px]:inline">
-            {COMPANY_DETAILS.name}
-          </span>
-          <span className="truncate max-w-[72px] min-[380px]:hidden">
-            {COMPANY_DETAILS.name.split(" ")[0]}
-          </span>
-        </span>
+        <CompanySwitcher variant="header" />
       </div>
     </header>
   );
@@ -582,6 +575,10 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
 function AppShellInternal({ children }: { children?: ReactNode }) {
   const location = useLocation();
+  // Structural reads (transition key, skeleton, scroll resets) follow the
+  // background screen while the settings overlay is open — the overlay's own
+  // pathname must never remount or reset the screen behind it.
+  const viewPathname = useViewPathname();
   const reduceMotion = useReducedMotion();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(() => {
@@ -661,6 +658,15 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
 
   useNetworkState();
 
+  // Reference data for the company switcher and every entry form. Failures
+  // are the pages' business: they retry with their own error surfaces.
+  useEffect(() => {
+    useMasters
+      .getState()
+      .load()
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname, location.search]);
@@ -677,7 +683,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
     window.scrollTo(0, 0);
     // Desktop scroller lives below the header — reset it on navigation too.
     scrollRef.current?.scrollTo({ top: 0 });
-  }, [location.pathname]);
+  }, [viewPathname]);
 
   // Focus the drawer when it opens, keep Tab inside it while it is open, and
   // hand focus back to the trigger on close — `aria-modal` promises both.
@@ -726,11 +732,26 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
         (el.tagName === "INPUT" ||
           el.tagName === "TEXTAREA" ||
           el.isContentEditable);
-      if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+      // An open modal surface (the settings window; the nav drawer below) owns
+      // the keyboard — shell shortcuts target the screen behind it and stay
+      // off. Radix dialogs carry a plain `role="dialog"` (no `aria-modal`),
+      // so that is the whole selector.
+      const inModal = !!el?.closest('[role="dialog"]');
+      if (
+        !typing &&
+        !inModal &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "b"
+      ) {
         e.preventDefault();
         toggleRail();
       }
-      if (!typing && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if (
+        !typing &&
+        !inModal &&
+        (e.ctrlKey || e.metaKey) &&
+        e.key.toLowerCase() === "k"
+      ) {
         e.preventDefault();
         if (railCollapsed) toggleRail();
         window.setTimeout(
@@ -874,11 +895,11 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
             <main id="main-content" className="min-w-0" tabIndex={-1}>
               <AnimatePresence mode="wait" initial={false}>
                 <PageTransition
-                  key={location.pathname}
+                  key={viewPathname}
                   className="mx-auto w-full max-w-[75rem] px-4 pt-16 pb-28 sm:px-6 md:pt-6 md:pb-8 xl:px-8"
                 >
                   <Suspense
-                    fallback={<InnerPageLoader pathname={location.pathname} />}
+                    fallback={<InnerPageLoader pathname={viewPathname} />}
                   >
                     {children ?? <Outlet />}
                   </Suspense>

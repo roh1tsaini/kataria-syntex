@@ -34,7 +34,8 @@ export function Dialog({
   );
 }
 
-function useMobileSheet() {
+/** Shared with every ≤sm sheet rendering (dialog.tsx, settings-window.tsx). */
+export function useMobileSheet() {
   const subscribe = React.useCallback((onChange: () => void) => {
     const mq = window.matchMedia("(max-width: 639px)");
     mq.addEventListener("change", onChange);

@@ -5,6 +5,11 @@ import { cors } from "hono/cors";
 import type { Env } from "./env";
 import { healthRoute } from "./routes/health";
 import { authRoute } from "./routes/auth";
+import { companiesRoute } from "./routes/companies";
+import { partiesRoute } from "./routes/parties";
+import { qualitiesRoute } from "./routes/qualities";
+import { rawMaterialRoute } from "./routes/raw-material";
+import { recycleBinRoute } from "./routes/recycle-bin";
 import { apiError } from "./lib/api-error";
 import { versionGate } from "./lib/version-gate";
 import { telegramRoute } from "./routes/telegram";
@@ -78,6 +83,12 @@ app.route("/api/telegram", telegramRoute);
 // webhook register above it; /api/auth registers below but is exempt by path.
 app.use("/api/*", versionGate);
 app.route("/api/auth", authRoute);
+// Business routes — every one requireAuth inside its own module.
+app.route("/api/companies", companiesRoute);
+app.route("/api/parties", partiesRoute);
+app.route("/api/qualities", qualitiesRoute);
+app.route("/api/raw-material", rawMaterialRoute);
+app.route("/api/recycle-bin", recycleBinRoute);
 
 app.notFound((c) => {
   return apiError(c, "not_found", 404);
