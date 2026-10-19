@@ -155,7 +155,7 @@ function NavList({
                       : "btn-motion flex items-center",
                     grid ? null : rowCls,
                     active && grid
-                      ? "border-foreground bg-accent text-accent-foreground"
+                      ? "border-primary/30 bg-accent text-accent-foreground"
                       : "",
                     active && !grid
                       ? "bg-accent font-medium text-accent-foreground"
@@ -222,7 +222,7 @@ function NavSearch({
           placeholder="Search"
           aria-label="Search navigation"
           className={cn(
-            "h-8 w-full rounded-md border border-transparent bg-muted pl-9 pr-12 text-[13px]",
+            "h-8 w-full rounded-[10px] border border-border bg-background pl-9 pr-12 text-[13px]",
             "text-foreground placeholder:text-muted-foreground",
             "[&::-webkit-search-cancel-button]:appearance-none",
           )}
@@ -316,7 +316,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
   return (
     <div className="shrink-0 border-t border-border px-2.5 py-2.5">
       <div className="flex items-center gap-2.5">
-        <Avatar className="size-7 shrink-0 bg-muted text-xs font-medium text-foreground">
+        <Avatar className="size-7 shrink-0 bg-accent text-xs font-medium text-accent-foreground">
           <AvatarFallback>
             {user?.name.slice(0, 1).toUpperCase() ?? "K"}
           </AvatarFallback>
@@ -390,7 +390,7 @@ function MobileDrawerContent({
   };
 
   return (
-    <div className="flex h-full flex-col bg-background text-foreground">
+    <div className="flex h-full flex-col bg-card text-foreground">
       <div className="shrink-0 px-4 pb-3 pt-[calc(1.25rem+var(--safe-area-inset-top))]">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 pt-1">
@@ -425,7 +425,7 @@ function MobileDrawerContent({
       <div className="shrink-0 border-t border-border px-4 pt-3 pb-[calc(0.875rem+var(--safe-area-inset-bottom))]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar className="size-9 shrink-0 bg-muted text-sm font-semibold text-foreground">
+            <Avatar className="size-9 shrink-0 bg-accent text-sm font-semibold text-accent-foreground">
               <AvatarFallback>
                 {user?.name.slice(0, 1).toUpperCase() ?? "K"}
               </AvatarFallback>
@@ -498,7 +498,7 @@ function HeaderBar({
     // rect over it, so its free middle moves the window and every control
     // inside it is no-drag (nested island + the app-wide rule in globals.css).
     <header
-      className="sticky top-0 z-30 hidden items-center gap-2 border-b border-border bg-background/85 px-4 pr-[calc(1rem+var(--wc-w))] backdrop-blur-xl sm:pl-6 sm:pr-[calc(1.5rem+var(--wc-w))] supports-[backdrop-filter]:bg-background/70 md:flex"
+      className="sticky top-0 z-30 hidden items-center gap-2 border-b border-border bg-card px-4 pr-[calc(1rem+var(--wc-w))] sm:pl-6 sm:pr-[calc(1.5rem+var(--wc-w))] md:flex"
       style={{
         ...dragStyle,
         // Fixed h-14 plus the status-bar inset: paddingTop alone would shrink
@@ -680,9 +680,12 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
   }, [railCollapsed]);
 
   useEffect(() => {
-    window.scrollTo(0, 0);
+    // Instant reset, not the stylesheet's smooth scroll: the route has
+    // already changed, so a scroll animation would play under the page
+    // entrance and read as lag.
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     // Desktop scroller lives below the header — reset it on navigation too.
-    scrollRef.current?.scrollTo({ top: 0 });
+    scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [viewPathname]);
 
   // Focus the drawer when it opens, keep Tab inside it while it is open, and

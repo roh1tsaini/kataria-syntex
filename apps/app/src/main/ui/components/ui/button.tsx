@@ -8,12 +8,12 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/ui/lib/cn";
 
 const buttonVariants = cva(
-  "btn-motion inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 touch-44 sm:h-10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4",
+  "btn-motion inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 touch-44 sm:h-10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4",
   {
     variants: {
       variant: {
         default:
-          "bg-foreground text-background [@media(hover:hover)]:hover:bg-foreground/90 active:bg-foreground/85",
+          "bg-primary text-primary-foreground [@media(hover:hover)]:hover:bg-primary/90 active:bg-primary/85",
         outline:
           "border border-border bg-card [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted",
         secondary:

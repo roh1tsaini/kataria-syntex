@@ -12,8 +12,8 @@ export function BrandMark({
   return (
     <div
       className={cn(
-        "grid shrink-0 place-items-center bg-foreground text-background",
-        size === "lg" ? "size-11 rounded-xl" : "size-8 rounded-md",
+        "grid shrink-0 place-items-center bg-primary text-primary-foreground",
+        size === "lg" ? "size-11 rounded-xl" : "size-8 rounded-[10px]",
       )}
     >
       <span

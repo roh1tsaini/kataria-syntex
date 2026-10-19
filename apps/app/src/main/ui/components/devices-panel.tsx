@@ -28,9 +28,9 @@ import {
 
 function platformIcon(platform: string) {
   if (platform === "android")
-    return <Smartphone className="size-5" aria-hidden />;
-  if (platform === "web") return <Globe className="size-5" aria-hidden />;
-  return <Monitor className="size-5" aria-hidden />;
+    return <Smartphone className="size-[18px]" aria-hidden />;
+  if (platform === "web") return <Globe className="size-[18px]" aria-hidden />;
+  return <Monitor className="size-[18px]" aria-hidden />;
 }
 
 /** One session row: what it is, when it was last used, and the one action that
@@ -49,11 +49,15 @@ function DeviceRow({
   const platform = devicePlatformLabel(device.platform);
 
   return (
-    <div className="flex items-start gap-3 border-b border-border/65 px-4 py-3 last:border-b-0 sm:px-5">
-      <span className="content-icon-tile">{platformIcon(device.platform)}</span>
+    <div className="flex items-start gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0 sm:px-5">
+      <span className="content-icon-tile size-9 rounded-[10px]">
+        {platformIcon(device.platform)}
+      </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-sm font-semibold">{device.label}</span>
+          <span className="truncate text-[13px] font-semibold">
+            {device.label}
+          </span>
           {device.isCurrent && (
             <Badge
               variant="outline"
@@ -204,24 +208,21 @@ export function DevicesPanel() {
       )}
 
       <Card className="overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-border bg-muted px-4 py-2.5">
-          <span className="micro-label">Signed-in sessions</span>
-          <span className="flex items-center gap-2">
-            <Badge
-              variant="secondary"
-              className="font-medium tabular-nums whitespace-nowrap"
-            >
-              {ordered.length} {ordered.length === 1 ? "device" : "devices"}
-            </Badge>
-            <Button
-              variant="outline"
-              onClick={() => setQrApproveOpen(true)}
-              title="Scan the QR code or type the code shown on another device to sign it in as you"
-            >
-              <Smartphone className="size-3.5" aria-hidden />
-              Approve a device
-            </Button>
-          </span>
+        <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 sm:px-5">
+          <div className="flex items-center gap-2 text-[13px] font-semibold">
+            Signed-in sessions
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10.5px] font-semibold tabular-nums text-accent-foreground">
+              {ordered.length}
+            </span>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => setQrApproveOpen(true)}
+            title="Scan the QR code or type the code shown on another device to sign it in as you"
+          >
+            <Smartphone className="size-3.5" aria-hidden />
+            Approve a device
+          </Button>
         </div>
         {showSkeleton ? (
           <DevicesPanelSkeleton />

@@ -297,7 +297,7 @@ function FormSkeleton() {
     <div aria-hidden className="flex flex-col gap-3 pt-4">
       <Skeleton className="h-11 w-full rounded-md sm:h-10" />
       <Skeleton className="h-11 w-full rounded-md sm:h-10" />
-      <Skeleton className="h-11 w-36 rounded-full sm:h-10" />
+      <Skeleton className="h-11 w-36 rounded-[10px] sm:h-10" />
     </div>
   );
 }
@@ -459,7 +459,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                           onChange={(e) => setQuery(e.target.value)}
                           placeholder="Search"
                           aria-label="Search settings"
-                          className="h-8 w-full rounded-md border border-transparent bg-muted pl-9 pr-3 text-[13px] text-foreground placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
+                          className="h-8 w-full rounded-md border border-border bg-background pl-9 pr-3 text-[13px] text-foreground placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
                         />
                       </div>
                       <nav

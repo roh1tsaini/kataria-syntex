@@ -48,7 +48,7 @@ export function Toaster() {
         duration: 4000,
         classNames: {
           toast:
-            "!rounded-lg !border-border !bg-card !text-card-foreground !shadow-overlay",
+            "!rounded-xl !border-border !bg-card !text-card-foreground !shadow-overlay",
           title: "!text-sm !font-semibold",
           description: "!text-[13px] !text-muted-foreground",
           icon: "!size-4",

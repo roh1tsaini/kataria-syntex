@@ -456,6 +456,7 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 - Desktop: Windows/Linux ship x64 + arm64 installers; each feed lists both files, the app updates from the one matching its own CPU (x64 file first as fallback)
 - Desktop: Windows/Linux stage updates silently and install on quit; macOS uses a manual DMG download from Settings
 - Android: `apps/android` wraps the same bundle at `https://localhost`, so the API origin is baked in at build (`VITE_API_URL`)
+- Android: `platform.ts` sets `data-host="android"` before first render; `globals.css` renders glass solid and removes every backdrop filter (visual contract: `design.md` Section 4.1)
 - Android: `apps/android/scripts/build-web.ts` fails the build if the origin is missing; `platform.ts` throws at boot (`bakedApiOrigin`)
 - Android: boot compares the native `versionName` with the executing bundle (`reloadOnStaleAndroidBundle`) — a replaced APK never runs a stale bundle
 
@@ -657,7 +658,7 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 - Bumping `version` IS the release action — CI publishes only when it differs from the published manifest
 - The server answers `426 update_required` to any client whose `X-App-Version` is below `minAppVersion` (`src/server/lib/version-gate.ts`)
 - A floor applies only to a client below it (`floorAppliesTo` in `packages/shared/src/semver.ts`)
-- CI guards satisfiability: the gate job fails when `minAppVersion > version`, and `deploy-app` runs after `publish-r2` when a release is being published
+- CI guards satisfiability: the gate job fails when `minAppVersion > version`, and `release-tail` publishes to R2 before deploying the app when a release is being published
 - One generated `app/android/latest.json` carries `version`, `releasedAt`, per-platform paths (Windows/Linux carry x64 + arm64), and the APK's `sha256`/`size`; the download page and app checks read it; Electron's Windows/Linux feeds are generated from it
 - Only the live server's `426 update_required` response makes an update mandatory; the release-info file never carries an update floor
 

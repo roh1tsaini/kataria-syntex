@@ -18,7 +18,7 @@ import {
   FieldLabel,
 } from "@/ui/components/ui/field";
 import { SuffixInput } from "@/ui/components/suffix-input";
-import { Skeleton } from "@/ui/components/motion";
+import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { EASE_OUT } from "@/ui/lib/motion";
 
 type QrInfo = {
@@ -68,13 +68,7 @@ export function ScanApprovePage() {
       />
     );
 
-  if (status === "loading") {
-    return (
-      <div className="flex min-h-dvh items-center justify-center p-6">
-        <Skeleton className="h-64 w-full max-w-sm rounded-lg" />
-      </div>
-    );
-  }
+  if (status === "loading") return <ScanApproveSkeleton />;
 
   const ready = suffix.length === 4;
 

@@ -343,7 +343,7 @@ export function RawMaterialFormDialog({
                 <div
                   role="group"
                   aria-label="Weight unit"
-                  className="flex items-center gap-1 rounded-full bg-muted/60 p-1 shadow-[var(--specular)]"
+                  className="flex items-center gap-1 rounded-md bg-muted/60 p-1 shadow-[var(--specular)]"
                 >
                   {UNITS.map((option) => (
                     <button
@@ -353,7 +353,7 @@ export function RawMaterialFormDialog({
                       aria-label={option === "kg" ? "Kilograms" : "Grams"}
                       onClick={() => switchUnit(option)}
                       className={cn(
-                        "btn-motion grid h-10 min-w-12 touch-44 place-items-center rounded-full px-3 text-xs font-semibold",
+                        "btn-motion grid h-10 min-w-12 touch-44 place-items-center rounded-sm px-3 text-xs font-semibold",
                         unit === option
                           ? "bg-card text-foreground shadow-[var(--shadow-soft)]"
                           : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground active:text-foreground",

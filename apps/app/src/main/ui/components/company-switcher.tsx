@@ -15,10 +15,10 @@ import { ThinCreateDialog } from "@/ui/components/ui/picker";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * The active company, switched from the top of the app (design.md): a bare
- * muted text button in the desktop header and the company line in the nav
- * drawer — no bordered chips in the chrome row. Entries and stock are kept
- * per company, so this drives which register the pages show.
+ * The active company, switched from the top of the app (design.md): a
+ * bordered card pill in the desktop header and the company line in the nav
+ * drawer. Entries and stock are kept per company, so this drives which
+ * register the pages show.
  */
 export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
   const loaded = useMasters((s) => s.loaded);
@@ -39,11 +39,17 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         title="Switch company"
-        className="btn-motion inline-flex min-w-0 items-center gap-1.5 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground [@media(hover:hover)]:hover:text-foreground active:text-foreground"
+        className="btn-motion inline-flex h-8 min-w-0 items-center gap-1.5 rounded-[10px] border border-border bg-card px-2.5 text-xs font-medium text-foreground [@media(hover:hover)]:hover:bg-muted active:bg-muted"
       >
-        <Building2 className="size-3 shrink-0" aria-hidden />
+        <Building2
+          className="size-3.5 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
         <span className="max-w-[140px] truncate">{label}</span>
-        <ChevronDown className="size-3 shrink-0 opacity-60" aria-hidden />
+        <ChevronDown
+          className="size-3 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
       </button>
     ) : (
       <button
@@ -51,7 +57,7 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         title="Switch company"
-        className="btn-motion -ml-2 flex max-w-full min-w-0 items-center gap-1 rounded-md px-2 py-1 text-[13px] text-muted-foreground [@media(hover:hover)]:hover:text-foreground active:text-foreground"
+        className="btn-motion -ml-2 flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-md px-2 py-1 text-[13px] text-muted-foreground touch-44 [@media(hover:hover)]:hover:text-foreground active:text-foreground"
       >
         <span className="truncate">{label}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />

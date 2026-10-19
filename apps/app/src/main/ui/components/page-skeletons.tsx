@@ -7,18 +7,17 @@ import { cn } from "@/ui/lib/cn";
  * existing page gutter while a route chunk loads, so chrome never flashes.
  */
 
-/** PageHeader shape: eyebrow + clamp title + description left, action right. */
+/** PageHeader shape: title + description left, action right. */
 function PageHeaderSkeleton({ action = true }: { action?: boolean }) {
   return (
     <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="mt-1.5 h-8 w-56" />
-        <Skeleton className="mt-2 h-3 w-72" />
+        <Skeleton className="h-8 w-56" />
+        <Skeleton className="mt-1.5 h-3 w-72" />
       </div>
       {action && (
         <div className="flex flex-wrap items-center gap-2 sm:pb-1">
-          <Skeleton className="h-11 w-32 rounded-full sm:h-10 touch-44" />
+          <Skeleton className="h-11 w-32 rounded-[10px] sm:h-10 touch-44" />
         </div>
       )}
     </div>
@@ -36,19 +35,19 @@ export function DeviceRowSkeleton({
   return (
     <div
       className={cn(
-        "flex gap-3 border-b py-3 last:border-b-0",
+        "flex gap-3 border-b py-3.5 last:border-b-0",
         padded
           ? "items-start border-border/65 px-4 sm:px-5"
           : "items-center border-border",
       )}
     >
-      <Skeleton className="size-10 shrink-0 rounded-lg" />
+      <Skeleton className="size-9 shrink-0 rounded-[10px]" />
       <div className={cn("min-w-0 flex-1", padded && "space-y-2")}>
         <Skeleton className="h-4 w-40" />
         <Skeleton className={padded ? "h-3 w-52" : "mt-1.5 h-3 w-56"} />
       </div>
       {action && (
-        <Skeleton className="size-11 shrink-0 rounded-full sm:h-10 sm:w-24 touch-44" />
+        <Skeleton className="size-11 shrink-0 rounded-full sm:h-10 sm:w-24 sm:rounded-[10px] touch-44" />
       )}
     </div>
   );
@@ -58,10 +57,16 @@ function DevicesSkeleton() {
   return (
     <>
       <PageHeaderSkeleton action={false} />
-      <div className="mt-6 rounded-lg border border-border bg-card p-4">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <DeviceRowSkeleton key={i} />
-        ))}
+      <div className="mt-6 overflow-hidden rounded-xl border border-border bg-card shadow-soft">
+        <div className="flex h-14 items-center justify-between border-b border-border px-5">
+          <Skeleton className="h-4 w-36" />
+          <Skeleton className="h-10 w-32 rounded-[10px] touch-44" />
+        </div>
+        <div>
+          {Array.from({ length: 3 }).map((_, i) => (
+            <DeviceRowSkeleton key={i} padded action={i > 0} />
+          ))}
+        </div>
       </div>
     </>
   );
@@ -70,13 +75,15 @@ function DevicesSkeleton() {
 /** One raw-entry row, shared with the raw material page's loading state. */
 export function RawEntryRowSkeleton() {
   return (
-    <div className="flex items-center gap-2 border-b border-border/65 px-4 py-3 last:border-b-0 sm:px-5">
+    <div className="flex items-center gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0 sm:px-5">
+      <Skeleton className="size-[30px] shrink-0 rounded-[9px]" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-3 w-52" />
       </div>
       <Skeleton className="h-4 w-16 shrink-0" />
-      <Skeleton className="size-11 shrink-0 rounded-full sm:h-10 sm:w-24 touch-44" />
+      <Skeleton className="size-[30px] shrink-0 rounded-lg" />
+      <Skeleton className="size-[30px] shrink-0 rounded-lg" />
     </div>
   );
 }
@@ -84,14 +91,14 @@ export function RawEntryRowSkeleton() {
 /** One Recycle bin row, shared with the bin page's loading state. */
 export function RecycleItemRowSkeleton() {
   return (
-    <div className="flex items-center gap-3 border-b border-border/65 px-4 py-3 last:border-b-0 sm:px-5">
-      <Skeleton className="size-10 shrink-0 rounded-lg" />
+    <div className="flex items-center gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0 sm:px-5">
+      <Skeleton className="size-9 shrink-0 rounded-[10px]" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-44" />
         <Skeleton className="h-3 w-56" />
         <Skeleton className="h-3 w-40" />
       </div>
-      <Skeleton className="h-11 w-24 shrink-0 rounded-full sm:h-10 touch-44" />
+      <Skeleton className="h-11 w-24 shrink-0 rounded-[10px] sm:h-10 touch-44" />
     </div>
   );
 }
@@ -100,7 +107,11 @@ function RawMaterialSkeleton() {
   return (
     <>
       <PageHeaderSkeleton />
-      <div className="mt-6 rounded-lg border border-border bg-card">
+      <div className="mt-6 overflow-hidden rounded-xl border border-border bg-card shadow-soft">
+        <div className="flex h-14 items-center justify-between border-b border-border px-5">
+          <Skeleton className="h-4 w-28" />
+          <Skeleton className="h-3 w-20" />
+        </div>
         {Array.from({ length: 5 }).map((_, i) => (
           <RawEntryRowSkeleton key={i} />
         ))}
@@ -113,7 +124,11 @@ function RecycleBinSkeleton() {
   return (
     <>
       <PageHeaderSkeleton action={false} />
-      <div className="mt-6 rounded-lg border border-border bg-card">
+      <div className="mt-6 overflow-hidden rounded-xl border border-border bg-card shadow-soft">
+        <div className="flex h-14 items-center justify-between border-b border-border px-5">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-3 w-24" />
+        </div>
         {Array.from({ length: 3 }).map((_, i) => (
           <RecycleItemRowSkeleton key={i} />
         ))}
@@ -131,20 +146,20 @@ export function AuthSkeleton() {
         <Skeleton className="size-11 rounded-xl" />
         <Skeleton className="h-5 w-44" />
       </div>
-      <div className="w-full max-w-md overflow-hidden rounded-lg border border-border bg-card sm:max-w-2xl">
+      <div className="w-full max-w-md overflow-hidden rounded-xl border border-border bg-card shadow-soft sm:max-w-2xl">
         <div className="p-6">
           <Skeleton className="h-5 w-40" />
           <Skeleton className="mt-2 h-3 w-64" />
           <div className="mt-6 space-y-4">
             <div
               aria-hidden
-              className="grid grid-cols-2 gap-1 rounded-full border border-border bg-muted p-1 sm:hidden"
+              className="grid grid-cols-2 gap-1 rounded-md border border-border bg-muted p-1 sm:hidden"
             >
-              <Skeleton className="h-11 rounded-full" />
-              <Skeleton className="h-11 rounded-full" />
+              <Skeleton className="h-11 rounded-sm" />
+              <Skeleton className="h-11 rounded-sm" />
             </div>
             <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-11 w-full rounded-full sm:h-10 touch-44" />
+            <Skeleton className="h-11 w-full rounded-[10px] sm:h-10 touch-44" />
           </div>
         </div>
       </div>
@@ -155,11 +170,11 @@ export function AuthSkeleton() {
 export function ScanApproveSkeleton() {
   return (
     <div className="flex min-h-dvh items-center justify-center p-6">
-      <div className="w-full max-w-sm space-y-4 rounded-lg border border-border bg-card p-6">
+      <div className="w-full max-w-sm space-y-4 rounded-xl border border-border bg-card p-6 shadow-soft">
         <Skeleton className="h-5 w-44" />
         <Skeleton className="h-3 w-full" />
         <Skeleton className="h-16 w-full" />
-        <Skeleton className="h-11 w-full rounded-full sm:h-10 touch-44" />
+        <Skeleton className="h-11 w-full rounded-[10px] sm:h-10 touch-44" />
       </div>
     </div>
   );
@@ -197,7 +212,7 @@ export function SettingsWindowSkeleton() {
             <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 px-4 pb-2 pt-1">
               <span aria-hidden />
               <Skeleton className="h-4 w-16 justify-self-center" />
-              <Skeleton className="h-11 w-16 justify-self-end rounded-full" />
+              <Skeleton className="h-11 w-16 justify-self-end rounded-[10px]" />
             </div>
           </div>
           <div className="flex min-h-0 sm:flex-1">

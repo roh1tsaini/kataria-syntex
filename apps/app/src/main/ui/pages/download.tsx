@@ -167,7 +167,7 @@ function DownloadAction({
     return (
       <Skeleton
         className={cn(
-          "h-11 w-24 shrink-0 rounded-full sm:h-10",
+          "h-11 w-24 shrink-0 rounded-[10px] sm:h-10",
           recommended && "w-36",
         )}
       />

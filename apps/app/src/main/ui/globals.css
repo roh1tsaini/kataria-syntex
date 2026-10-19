@@ -94,8 +94,8 @@
 }
 
 /*
- * Design system — Apple × Vercel × Luma
- * Apple fluid motion + optical type, Vercel flat borders, generous Apple spacing.
+ * Design system — Studio
+ * Apple fluid motion + optical type, Luma airy surfaces, one indigo accent.
  */
 
 @theme inline {
@@ -129,9 +129,10 @@
   --radius-lg: 0.75rem;
   --radius-xl: 1rem;
   --radius-2xl: 1.25rem;
-  --shadow-soft: 0 1px 2px oklch(0 0 0 / 5%);
+  --shadow-soft:
+    0 1px 2px oklch(0 0 0 / 4%), 0 12px 32px -24px oklch(0 0 0 / 18%);
   --shadow-overlay:
-    0 8px 24px -8px oklch(0 0 0 / 14%), 0 4px 12px -4px oklch(0 0 0 / 8%);
+    0 2px 6px oklch(0 0 0 / 7%), 0 24px 64px -32px oklch(0 0 0 / 38%);
   /* Top specular edge on capsule materials — light catching lit glass (Section 2.7) */
   --specular: inset 0 1px 0 oklch(1 0 0 / 55%);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
@@ -205,70 +206,70 @@
   );
 }
 
-/* ── Accent — one neutral monochrome, no picker ─────────────────────────── */
+/* ── Accent — Studio indigo ─────────────────────────────────────────────── */
 
 :root {
-  --a-strong: oklch(0.22 0.005 260);
-  --a-fg: oklch(0.985 0 0);
-  --a-soft: oklch(0.22 0.005 260 / 7%);
-  --a-ink: oklch(0.32 0.008 260);
+  --a-strong: oklch(0.55 0.19 275);
+  --a-fg: oklch(0.99 0 0);
+  --a-soft: oklch(0.55 0.19 275 / 9%);
+  --a-ink: oklch(0.46 0.17 275);
 }
 .dark {
-  --a-strong: oklch(0.93 0 0);
-  --a-fg: oklch(0.16 0 0);
-  --a-soft: oklch(1 0 0 / 10%);
-  --a-ink: oklch(0.88 0 0);
+  --a-strong: oklch(0.72 0.13 275);
+  --a-fg: oklch(0.17 0.02 275);
+  --a-soft: oklch(0.72 0.13 275 / 14%);
+  --a-ink: oklch(0.82 0.09 275);
 }
 
-/* ── Neutral base — Vercel zinc ─────────────────────────────────────── */
+/* ── Neutral base — cool Studio grays ──────────────────────────────────── */
 
 :root {
   color-scheme: light;
-  --background: oklch(0.99 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: oklch(0.972 0.006 250);
+  --foreground: oklch(0.2 0.012 260);
   --qr-ink: var(--foreground);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.2 0.012 260);
   --primary: var(--a-strong);
   --primary-foreground: var(--a-fg);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --secondary: oklch(0.955 0.005 260);
+  --secondary-foreground: oklch(0.28 0.012 260);
+  --muted: oklch(0.955 0.005 260);
+  --muted-foreground: oklch(0.48 0.015 260);
   --accent: var(--a-soft);
   --accent-foreground: var(--a-ink);
   --destructive: oklch(0.577 0.216 27);
   --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.6 0.13 158);
+  --success: oklch(0.6 0.14 158);
   --warning: oklch(0.68 0.14 70);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
+  --border: oklch(0.915 0.007 260);
+  --input: oklch(0.915 0.007 260);
   --ring: var(--a-strong);
 }
 
 .dark {
   color-scheme: dark;
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
+  --background: oklch(0.165 0.008 260);
+  --foreground: oklch(0.965 0 0);
   /* Login QR modules stay near-black: the code sits on a fixed white canvas
      (quiet zone + scan contrast), so a light ink would vanish in dark mode. */
   --qr-ink: oklch(0.145 0 0);
   --specular: inset 0 1px 0 oklch(1 0 0 / 8%);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
+  --card: oklch(0.225 0.01 260);
+  --card-foreground: oklch(0.965 0 0);
   --primary: var(--a-strong);
   --primary-foreground: var(--a-fg);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --secondary: oklch(0.27 0.01 260);
+  --secondary-foreground: oklch(0.965 0 0);
+  --muted: oklch(0.27 0.01 260);
+  --muted-foreground: oklch(0.72 0.01 260);
   --accent: var(--a-soft);
   --accent-foreground: var(--a-ink);
   --destructive: oklch(0.704 0.191 22.2);
   --destructive-foreground: oklch(0.99 0 0);
   --success: oklch(0.72 0.14 158);
   --warning: oklch(0.79 0.14 75);
-  --border: oklch(1 0 0 / 10%);
+  --border: oklch(1 0 0 / 9%);
   --input: oklch(1 0 0 / 14%);
   --ring: var(--a-strong);
 }
@@ -438,33 +439,24 @@
 }
 
 @layer components {
-  /* Apple optical type — tracking tightens as size grows */
-  .page-eyebrow {
-    color: var(--muted-foreground);
-    font-size: 0.6875rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    line-height: 1;
-  }
   .page-title {
-    font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.25rem);
-    font-weight: 700;
-    letter-spacing: -0.022em;
+    font-size: clamp(1.75rem, 1.6rem + 0.6vw, 1.875rem);
+    font-weight: 650;
+    letter-spacing: -0.025em;
     line-height: 1.05;
     text-wrap: balance;
     font-optical-sizing: auto;
   }
   .page-desc {
-    font-size: 0.9375rem;
+    font-size: 0.8125rem;
     color: var(--muted-foreground);
-    line-height: 1.6;
+    line-height: 1.55;
     font-weight: 400;
-    letter-spacing: -0.006em;
+    letter-spacing: 0;
   }
 
   .micro-label {
-    font-size: 0.6875rem;
+    font-size: 0.625rem;
     font-weight: 600;
     letter-spacing: 0.06em;
     text-transform: uppercase;
@@ -521,8 +513,41 @@
     flex-shrink: 0;
     place-items: center;
     border-radius: var(--radius-lg);
-    background-color: var(--muted);
-    color: var(--muted-foreground);
+    background-color: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  /* Supplier identity tile — deterministic hue from the supplier name. */
+  .supplier-avatar {
+    display: grid;
+    width: 1.875rem;
+    height: 1.875rem;
+    flex: none;
+    place-items: center;
+    border-radius: 0.5625rem;
+    background: oklch(0.6 0.14 var(--tone) / 12%);
+    color: oklch(0.42 0.12 var(--tone));
+    font-size: 0.6875rem;
+    font-weight: 700;
+  }
+  .dark .supplier-avatar {
+    background: oklch(0.7 0.12 var(--tone) / 16%);
+    color: oklch(0.82 0.1 var(--tone));
+  }
+  .tone-1 {
+    --tone: 275;
+  }
+  .tone-2 {
+    --tone: 185;
+  }
+  .tone-3 {
+    --tone: 65;
+  }
+  .tone-4 {
+    --tone: 20;
+  }
+  .tone-5 {
+    --tone: 320;
   }
 
   .app-nav-row {
@@ -661,8 +686,8 @@
 @supports (backdrop-filter: blur(1px)) {
   .menu-float-circle {
     background: color-mix(in oklch, var(--card) 78%, transparent);
-    backdrop-filter: blur(12px) saturate(1.4);
     -webkit-backdrop-filter: blur(12px) saturate(1.4);
+    backdrop-filter: blur(12px) saturate(1.4);
   }
 }
 
@@ -674,8 +699,8 @@
 @supports (backdrop-filter: blur(1px)) {
   .capsule-surface {
     background: color-mix(in oklch, var(--card) 78%, transparent);
-    backdrop-filter: blur(12px) saturate(1.4);
     -webkit-backdrop-filter: blur(12px) saturate(1.4);
+    backdrop-filter: blur(12px) saturate(1.4);
   }
 }
 
@@ -690,8 +715,8 @@
 @supports (backdrop-filter: blur(1px)) {
   .island-surface {
     background: color-mix(in oklch, var(--card) 78%, transparent);
-    backdrop-filter: blur(16px) saturate(1.4);
     -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    backdrop-filter: blur(16px) saturate(1.4);
   }
 }
 
@@ -699,17 +724,39 @@
   header[class*="backdrop-blur"],
   nav[class*="backdrop-blur"],
   div[class*="backdrop-blur"] {
-    backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
     background-color: var(--background) !important;
   }
   .capsule-surface,
   .menu-float-circle,
   .island-surface {
-    backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
     background: var(--card) !important;
   }
+}
+
+/* Android WebView (design.md Section 4.1): a backdrop-filter on always-on
+   fixed chrome costs a full backdrop readback on every scroll frame, and the
+   settings island slides while its blur re-composites — both drop the phone
+   to a janky frame rate. The shell uses the same solid fallback as
+   reduced-transparency instead of blurring. */
+:root[data-host="android"] .capsule-surface,
+:root[data-host="android"] .menu-float-circle,
+:root[data-host="android"] .island-surface {
+  background: var(--card);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+:root[data-host="android"] [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* The desktop header only renders on Android in landscape/tablet widths. Its
+   70% fill assumes the blur hides the content underneath, so it goes solid. */
+:root[data-host="android"] header[class*="backdrop-blur"] {
+  background-color: var(--background) !important;
 }
 
 @media (prefers-contrast: more) {

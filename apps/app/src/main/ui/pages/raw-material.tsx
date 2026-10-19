@@ -12,6 +12,7 @@ import { deleteRawEntry, listRawEntries } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { HistoryDialog } from "@/ui/components/history-dialog";
+import { Skeleton } from "@/ui/components/motion";
 import { PageHeader } from "@/ui/components/page-header";
 import { RawEntryRowSkeleton } from "@/ui/components/page-skeletons";
 import { RawMaterialFormDialog } from "@/ui/components/raw-material-form";
@@ -26,6 +27,18 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
+import { cn } from "@/ui/lib/cn";
+
+const SUPPLIER_TONES = ["tone-1", "tone-2", "tone-3", "tone-4", "tone-5"];
+
+/** Deterministic tile tone so one supplier reads the same on every row. */
+function supplierTone(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) {
+    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  return SUPPLIER_TONES[hash % SUPPLIER_TONES.length];
+}
 
 /**
  * The raw material register — the standard entry-list layout (design.md):
@@ -143,8 +156,8 @@ export function RawMaterialPage() {
   return (
     <>
       <PageHeader
-        eyebrow="Operations"
         title="Raw material"
+        description="Every purchase in this register, newest first."
         action={headerAction}
       />
 
@@ -164,11 +177,17 @@ export function RawMaterialPage() {
         {showCard && (
           <Card className="overflow-hidden">
             {entries === null ? (
-              <div>
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <RawEntryRowSkeleton key={i} />
-                ))}
-              </div>
+              <>
+                <div className="flex h-14 items-center justify-between border-b border-border px-5">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-3 w-20" />
+                </div>
+                <div>
+                  {Array.from({ length: 5 }).map((_, i) => (
+                    <RawEntryRowSkeleton key={i} />
+                  ))}
+                </div>
+              </>
             ) : noCompany ? (
               <Empty className="px-4 py-12">
                 <EmptyHeader>
@@ -181,125 +200,168 @@ export function RawMaterialPage() {
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
-            ) : entries.length === 0 ? (
-              <Empty className="px-4 py-12">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <PackageOpen aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>No raw material yet</EmptyTitle>
-                  <EmptyDescription>
-                    Add the first purchase to start the register.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
             ) : (
               <>
-                {/* ≥sm: the register table (design.md "Tables"). */}
-                <table className="hidden w-full border-collapse text-left sm:table">
-                  <thead>
-                    <tr className="border-b border-border bg-muted/40">
-                      <th scope="col" className="micro-label px-4 py-2.5">
-                        Date
-                      </th>
-                      <th scope="col" className="micro-label px-4 py-2.5">
-                        Supplier
-                      </th>
-                      <th scope="col" className="micro-label px-4 py-2.5">
-                        Lot
-                      </th>
-                      <th
-                        scope="col"
-                        className="micro-label hidden px-4 py-2.5 lg:table-cell"
-                      >
-                        Owner
-                      </th>
-                      <th
-                        scope="col"
-                        className="micro-label px-4 py-2.5 text-right"
-                      >
-                        Net kg
-                      </th>
-                      <th scope="col" className="w-px px-2 py-2.5">
-                        <span className="sr-only">Actions</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {entries.map((entry) => (
-                      <tr
-                        key={entry.id}
-                        className="border-b border-border/65 text-[13px] last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
-                      >
-                        <td className="whitespace-nowrap px-4 py-2.5 text-muted-foreground">
-                          {fmtDay(entry.date)}
-                        </td>
-                        <td className="w-full max-w-0 px-4 py-2.5">
-                          <span className="block truncate font-medium">
-                            {entry.supplierName}
+                <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
+                  <div className="flex items-center gap-2 text-[13px] font-semibold">
+                    All entries
+                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10.5px] font-semibold tabular-nums text-accent-foreground">
+                      {entries.length}
+                    </span>
+                  </div>
+                  <div className="text-[11.5px] text-muted-foreground">
+                    Newest first
+                  </div>
+                </div>
+
+                {entries.length === 0 ? (
+                  <Empty className="px-4 py-12">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <PackageOpen aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>No raw material yet</EmptyTitle>
+                      <EmptyDescription>
+                        Add the first purchase to start the register.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : (
+                  <>
+                    {/* ≥sm: the register table (design.md "Tables"). */}
+                    <table className="hidden w-full border-collapse text-left sm:table">
+                      <thead>
+                        <tr className="border-b border-border">
+                          <th scope="col" className="micro-label px-5 py-2.5">
+                            Supplier
+                          </th>
+                          <th scope="col" className="micro-label px-4 py-2.5">
+                            Date
+                          </th>
+                          <th scope="col" className="micro-label px-4 py-2.5">
+                            Lot
+                          </th>
+                          <th
+                            scope="col"
+                            className="micro-label hidden px-4 py-2.5 lg:table-cell"
+                          >
+                            Owner
+                          </th>
+                          <th
+                            scope="col"
+                            className="micro-label px-4 py-2.5 text-right"
+                          >
+                            Net kg
+                          </th>
+                          <th
+                            scope="col"
+                            className="micro-label px-4 py-2.5 text-right"
+                          >
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {entries.map((entry) => (
+                          <tr
+                            key={entry.id}
+                            className="border-b border-border/65 text-[12.5px] last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
+                          >
+                            <td className="h-[58px] w-full max-w-0 px-5">
+                              <SupplierIdentity name={entry.supplierName} />
+                            </td>
+                            <td className="whitespace-nowrap px-4 text-muted-foreground">
+                              {fmtDay(entry.date)}
+                            </td>
+                            <td className="whitespace-nowrap px-4">
+                              <span className="inline-flex h-[22px] items-center rounded-sm bg-muted px-1.5 text-[10.5px] font-medium tabular-nums text-muted-foreground">
+                                {entry.lotNo ?? "—"}
+                              </span>
+                            </td>
+                            <td className="hidden whitespace-nowrap px-4 text-muted-foreground lg:table-cell">
+                              {entry.ownerType === "party"
+                                ? entry.ownerName
+                                : "—"}
+                            </td>
+                            <td className="whitespace-nowrap px-4 text-right">
+                              <span className="text-[13.5px] font-semibold tabular-nums">
+                                {fmtKg(entry.netKg)}
+                              </span>
+                              <span className="ml-0.5 text-[10px] font-medium text-muted-foreground">
+                                kg
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-4">
+                              <RowActions
+                                entry={entry}
+                                onEdit={openEdit}
+                                onHistory={setHistoryEntry}
+                              />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+
+                    {/* ≤sm: one row per entry, supplier and net on the first line. */}
+                    <div className="sm:hidden">
+                      {entries.map((entry) => (
+                        <div
+                          key={entry.id}
+                          className="flex items-center gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0"
+                        >
+                          <span
+                            className={cn(
+                              "supplier-avatar",
+                              supplierTone(entry.supplierName),
+                            )}
+                            aria-hidden
+                          >
+                            {entry.supplierName.slice(0, 1).toUpperCase()}
                           </span>
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-muted-foreground">
-                          {entry.lotNo ?? "—"}
-                        </td>
-                        <td className="hidden whitespace-nowrap px-4 py-2.5 text-muted-foreground lg:table-cell">
-                          {entry.ownerType === "party" ? entry.ownerName : "—"}
-                        </td>
-                        <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium tabular-nums">
-                          {fmtKg(entry.netKg)}
-                        </td>
-                        <td className="whitespace-nowrap px-1 py-0">
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-[13px] font-semibold">
+                              {entry.supplierName}
+                            </div>
+                            <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {fmtDay(entry.date)} ·{" "}
+                              {entry.lotNo ? `Lot ${entry.lotNo}` : "—"}
+                              {entry.ownerType === "party"
+                                ? ` · ${entry.ownerName}`
+                                : ""}
+                            </div>
+                          </div>
+                          <span className="shrink-0 text-[13.5px] font-semibold tabular-nums">
+                            {fmtKg(entry.netKg)}
+                            <span className="ml-0.5 text-[10px] font-medium text-muted-foreground">
+                              kg
+                            </span>
+                          </span>
                           <RowActions
                             entry={entry}
                             onEdit={openEdit}
                             onHistory={setHistoryEntry}
                           />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                        </div>
+                      ))}
+                    </div>
 
-                {/* ≤sm: one row per entry, supplier and net on the first line. */}
-                <div className="sm:hidden">
-                  {entries.map((entry) => (
-                    <div
-                      key={entry.id}
-                      className="flex items-center gap-2 border-b border-border/65 px-4 py-3 last:border-b-0"
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-sm font-medium">
-                          {entry.supplierName}
-                        </div>
-                        <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {fmtDay(entry.date)} ·{" "}
-                          {entry.lotNo ? `Lot ${entry.lotNo}` : "—"}
-                          {entry.ownerType === "party"
-                            ? ` · ${entry.ownerName}`
-                            : ""}
-                        </div>
-                      </div>
-                      <span className="shrink-0 text-sm font-semibold tabular-nums">
-                        {fmtKg(entry.netKg)}
-                        <span className="ml-1 text-[11px] font-normal text-muted-foreground">
-                          kg
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5">
+                      <span className="text-[13px] font-semibold tabular-nums text-muted-foreground">
+                        {entries.length}{" "}
+                        {entries.length === 1 ? "entry" : "entries"}
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-xs text-muted-foreground">
+                          Total net
+                        </span>
+                        <span className="text-[13px] font-semibold tabular-nums">
+                          {fmtKg(totalKg)} kg
                         </span>
                       </span>
-                      <RowActions
-                        entry={entry}
-                        onEdit={openEdit}
-                        onHistory={setHistoryEntry}
-                      />
                     </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-between gap-3 border-t border-border bg-muted/40 px-4 py-2.5">
-                  <span className="micro-label">Total net</span>
-                  <span className="text-[13px] font-semibold tabular-nums">
-                    {fmtKg(totalKg)} kg
-                  </span>
-                </div>
+                  </>
+                )}
               </>
             )}
           </Card>
@@ -336,7 +398,18 @@ export function RawMaterialPage() {
   );
 }
 
-/** History and Edit — ghost text on ≥sm, two 44px circles below it. */
+function SupplierIdentity({ name }: { name: string }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2.5">
+      <span className={cn("supplier-avatar", supplierTone(name))} aria-hidden>
+        {name.slice(0, 1).toUpperCase()}
+      </span>
+      <span className="min-w-0 truncate text-[13px] font-semibold">{name}</span>
+    </div>
+  );
+}
+
+/** History and Edit — 30px icon tiles on ≥sm, two 44px circles below it. */
 function RowActions({
   entry,
   onEdit,
@@ -347,27 +420,29 @@ function RowActions({
   onHistory: (entry: RawEntry) => void;
 }) {
   const label = `entry from ${entry.supplierName}`;
+  const tile =
+    "btn-motion grid size-[30px] place-items-center rounded-lg border border-border bg-card text-muted-foreground touch-44 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-accent-foreground active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
   return (
     <>
-      <span className="hidden items-center gap-1 sm:inline-flex">
-        <Button
-          variant="ghost"
-          className="px-2.5 text-[13px] text-muted-foreground"
+      <span className="hidden items-center justify-end gap-1 sm:inline-flex">
+        <button
+          type="button"
+          className={tile}
           aria-label={`History for ${label}`}
+          title="History"
           onClick={() => onHistory(entry)}
         >
-          <History aria-hidden />
-          History
-        </Button>
-        <Button
-          variant="ghost"
-          className="px-2.5 text-[13px] text-muted-foreground"
+          <History className="size-[13px]" aria-hidden />
+        </button>
+        <button
+          type="button"
+          className={tile}
           aria-label={`Edit ${label}`}
+          title="Edit"
           onClick={() => onEdit(entry)}
         >
-          <Pencil aria-hidden />
-          Edit
-        </Button>
+          <Pencil className="size-[13px]" aria-hidden />
+        </button>
       </span>
       <span className="flex items-center gap-1 sm:hidden">
         <CircleButton
