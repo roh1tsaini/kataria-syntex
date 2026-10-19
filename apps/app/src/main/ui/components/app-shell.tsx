@@ -11,9 +11,11 @@ import {
 } from "react";
 import { NavLink, useLocation, useNavigate, Outlet } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { LayoutGrid, List, LogOut, PanelLeft, Search, X } from "lucide-react";
+import { LayoutGrid, List, LogOut, PanelLeft, X } from "lucide-react";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
-import { ButtonCapsule, CircleButton } from "@/ui/components/ui/circle-button";
+import { Button, ButtonGroup } from "@/ui/components/ui/button";
+import { SearchField } from "@/ui/components/ui/search-field";
+import { SegmentedControl } from "@/ui/components/ui/segmented-control";
 import { ThemeSwitch } from "@/ui/components/ui/theme-switch";
 import { TabBar, type TabBarItem } from "@/ui/components/ui/tab-bar";
 import { Avatar, AvatarFallback } from "@/ui/components/ui/avatar";
@@ -41,8 +43,7 @@ import { cn } from "@/ui/lib/cn";
 import { EASE_OUT, EASE_DRAWER, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 
-/** List/Grid switch — the one control that changes how the nav itself reads.
- *  Two or more adjacent icon buttons share one capsule (design.md Section 2.7). */
+/** List/Grid switch — the shared segmented control (design.md Section 2.7). */
 function NavDensityToggle({
   value,
   onChange,
@@ -50,31 +51,26 @@ function NavDensityToggle({
   value: NavDensity;
   onChange: (next: NavDensity) => void;
 }) {
-  const options: { value: NavDensity; label: string; Icon: typeof List }[] = [
-    { value: "list", label: "List", Icon: List },
-    { value: "grid", label: "Grid", Icon: LayoutGrid },
-  ];
   return (
-    <div className="flex shrink-0 items-center gap-1 rounded-full bg-muted/60 p-1 shadow-[var(--specular)]">
-      {options.map(({ value: v, label, Icon }) => (
-        <button
-          key={v}
-          type="button"
-          onClick={() => onChange(v)}
-          aria-pressed={value === v}
-          title={`${label} layout`}
-          aria-label={`${label} layout`}
-          className={cn(
-            "btn-motion grid size-11 place-items-center rounded-full",
-            value === v
-              ? "bg-card text-foreground shadow-[var(--shadow-soft)]"
-              : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
-          )}
-        >
-          <Icon className="size-5" aria-hidden />
-        </button>
-      ))}
-    </div>
+    <SegmentedControl
+      label="Navigation layout"
+      value={value}
+      onChange={onChange}
+      options={[
+        {
+          value: "list",
+          label: "List layout",
+          ariaLabel: "List layout",
+          icon: List,
+        },
+        {
+          value: "grid",
+          label: "Grid layout",
+          ariaLabel: "Grid layout",
+          icon: LayoutGrid,
+        },
+      ]}
+    />
   );
 }
 
@@ -203,34 +199,19 @@ function NavSearch({
 }) {
   return (
     <div className="shrink-0 px-3 pt-3">
-      <div className="relative">
-        <Search
-          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-          aria-hidden
-        />
-        <input
-          ref={inputRef}
-          type="search"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape" && value) {
-              e.stopPropagation();
-              onChange("");
-            }
-          }}
-          placeholder="Search"
-          aria-label="Search navigation"
-          className={cn(
-            "h-8 w-full rounded-[10px] border border-border bg-background pl-9 pr-12 text-[13px]",
-            "text-foreground placeholder:text-muted-foreground",
-            "[&::-webkit-search-cancel-button]:appearance-none",
-          )}
-        />
-        <kbd className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded-[5px] border border-border bg-card px-1.5 py-px text-[10px] font-medium text-muted-foreground">
-          ⌘K
-        </kbd>
-      </div>
+      <SearchField
+        value={value}
+        onChange={onChange}
+        label="Search navigation"
+        inputRef={inputRef}
+        shortcut="⌘K"
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && value) {
+            e.stopPropagation();
+            onChange("");
+          }
+        }}
+      />
     </div>
   );
 }
@@ -262,7 +243,7 @@ function NavRail({
               title={item.label}
               aria-label={item.label}
               className={cn(
-                "btn-motion grid size-10 shrink-0 place-items-center rounded-md touch-44",
+                "btn-motion grid size-9 shrink-0 place-items-center rounded-md touch-44",
                 active
                   ? "bg-accent text-accent-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
@@ -297,9 +278,11 @@ function UserFooter({ compact }: { compact?: boolean }) {
   if (compact) {
     return (
       <div className="flex justify-center border-t border-border py-2">
-        <ButtonCapsule vertical>
+        <ButtonGroup vertical>
           <ThemeSwitch />
-          <CircleButton
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => void onLogout()}
             disabled={loggingOut}
             aria-label="Log out"
@@ -307,8 +290,8 @@ function UserFooter({ compact }: { compact?: boolean }) {
             className="[@media(hover:hover)]:hover:text-destructive"
           >
             <LogOut aria-hidden />
-          </CircleButton>
-        </ButtonCapsule>
+          </Button>
+        </ButtonGroup>
       </div>
     );
   }
@@ -331,9 +314,11 @@ function UserFooter({ compact }: { compact?: boolean }) {
             {user?.email ?? user?.phone ?? COMPANY_DETAILS.name}
           </div>
         </div>
-        <ButtonCapsule>
+        <ButtonGroup>
           <ThemeSwitch />
-          <CircleButton
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => void onLogout()}
             disabled={loggingOut}
             aria-label="Log out"
@@ -341,8 +326,8 @@ function UserFooter({ compact }: { compact?: boolean }) {
             className="[@media(hover:hover)]:hover:text-destructive"
           >
             <LogOut aria-hidden />
-          </CircleButton>
-        </ButtonCapsule>
+          </Button>
+        </ButtonGroup>
       </div>
     </div>
   );
@@ -401,14 +386,15 @@ function MobileDrawerContent({
               <CompanySwitcher variant="drawer" />
             </div>
           </div>
-          <CircleButton
-            size="touch"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={onClose}
             aria-label="Close navigation"
             title="Close navigation"
           >
             <X aria-hidden />
-          </CircleButton>
+          </Button>
         </div>
         <div className="mt-3 flex justify-end md:hidden">
           <NavDensityToggle value={density} onChange={changeDensity} />
@@ -439,9 +425,11 @@ function MobileDrawerContent({
               </div>
             </div>
           </div>
-          <ButtonCapsule className="shrink-0">
+          <ButtonGroup className="shrink-0">
             <ThemeSwitch />
-            <CircleButton
+            <Button
+              variant="ghost"
+              size="icon"
               onClick={() => void onLogout()}
               disabled={loggingOut}
               aria-label="Log out"
@@ -449,8 +437,8 @@ function MobileDrawerContent({
               className="[@media(hover:hover)]:hover:text-destructive"
             >
               <LogOut aria-hidden />
-            </CircleButton>
-          </ButtonCapsule>
+            </Button>
+          </ButtonGroup>
         </div>
       </div>
     </div>
@@ -471,15 +459,16 @@ function HeaderBar({
   if (floating) {
     return (
       <div className="phone-menu-float md:hidden">
-        <CircleButton
-          size="touch"
+        <Button
+          variant="ghost"
+          size="icon"
           aria-label="Open navigation menu"
           title="Open navigation menu"
           onClick={onOpenMobile}
-          className="menu-float-circle"
+          className="menu-float-circle size-11"
         >
           <PanelLeft className="size-5" aria-hidden />
-        </CircleButton>
+        </Button>
       </div>
     );
   }
@@ -824,13 +813,15 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
                   <Brand compact />
                 </div>
                 <div className="flex justify-center pb-1 pt-2">
-                  <CircleButton
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     onClick={toggleRail}
                     title="Expand sidebar (Ctrl+B)"
                     aria-label="Expand sidebar"
                   >
                     <PanelLeft aria-hidden />
-                  </CircleButton>
+                  </Button>
                 </div>
                 <NavRail sections={sections} pathname={location.pathname} />
                 <UserFooter compact />
@@ -848,14 +839,16 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
                   <div className="min-w-0 flex-1">
                     <Brand />
                   </div>
-                  <CircleButton
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     onClick={toggleRail}
                     title="Collapse sidebar (Ctrl+B)"
                     aria-label="Collapse sidebar"
                     style={noDragStyle}
                   >
                     <PanelLeft aria-hidden />
-                  </CircleButton>
+                  </Button>
                 </div>
                 <NavSearch
                   value={navQuery}

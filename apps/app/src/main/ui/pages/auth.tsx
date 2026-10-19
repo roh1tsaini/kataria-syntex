@@ -27,8 +27,8 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/ui/components/ui/field";
-import { EASE_OUT, MORPH, MORPH_EXIT, SPRING } from "@/ui/lib/motion";
-import { cn } from "@/ui/lib/cn";
+import { SegmentedControl } from "@/ui/components/ui/segmented-control";
+import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { maskIdentifier } from "@/ui/lib/text";
 import { safeNextPath } from "@kataria-syntex/shared";
 import {
@@ -438,51 +438,6 @@ function PasswordStep({
   );
 }
 
-function MethodTab({
-  active,
-  reduceMotion,
-  onClick,
-  icon: Icon,
-  label,
-}: {
-  active: boolean;
-  reduceMotion: boolean;
-  onClick: () => void;
-  icon: typeof Smartphone;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={cn(
-        "btn-motion relative flex h-11 items-center justify-center gap-1.5 rounded-sm px-2 text-[13px] font-medium touch-44 sm:h-10",
-        active
-          ? "text-foreground"
-          : "text-muted-foreground hover:text-foreground active:text-foreground",
-      )}
-    >
-      {active && (
-        <motion.span
-          layoutId="auth-method-thumb"
-          transition={reduceMotion ? { duration: 0 } : SPRING}
-          className="absolute inset-0 rounded-sm border border-border bg-card shadow-soft"
-          aria-hidden
-        />
-      )}
-      <Icon
-        className={cn(
-          "relative z-10 size-4 shrink-0",
-          active ? "text-foreground" : "text-muted-foreground",
-        )}
-        aria-hidden
-      />
-      <span className="relative z-10 truncate">{label}</span>
-    </button>
-  );
-}
-
 export function AuthPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -629,27 +584,26 @@ export function AuthPage() {
                 <div className="min-h-0 overflow-hidden">
                   {step === "home" && (
                     <div className="flex flex-col gap-5">
-                      {/* Phones: one method at a time behind the segmented switch */}
-                      <div
-                        role="group"
-                        aria-label="Sign-in method"
-                        className="grid grid-cols-2 gap-1 rounded-md border border-border bg-muted p-1 sm:hidden"
-                      >
-                        <MethodTab
-                          active={authMethod === "phone"}
-                          reduceMotion={!!reduceMotion}
-                          onClick={() => setAuthMethod("phone")}
-                          icon={Smartphone}
-                          label="Phone / Email"
-                        />
-                        <MethodTab
-                          active={authMethod === "qr"}
-                          reduceMotion={!!reduceMotion}
-                          onClick={() => setAuthMethod("qr")}
-                          icon={QrCode}
-                          label="Instant QR Login"
-                        />
-                      </div>
+                      {/* Phones: one method at a time behind the shared switch */}
+                      <SegmentedControl
+                        label="Sign-in method"
+                        variant="tab"
+                        className="w-full [&>button]:flex-1 sm:hidden"
+                        value={authMethod}
+                        onChange={setAuthMethod}
+                        options={[
+                          {
+                            value: "phone",
+                            label: "Phone / Email",
+                            icon: Smartphone,
+                          },
+                          {
+                            value: "qr",
+                            label: "Instant QR Login",
+                            icon: QrCode,
+                          },
+                        ]}
+                      />
                       <div className="sm:hidden">
                         {authMethod === "phone" ? (
                           <IdentifierStep

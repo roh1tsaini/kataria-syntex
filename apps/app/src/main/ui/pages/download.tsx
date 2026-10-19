@@ -167,7 +167,7 @@ function DownloadAction({
     return (
       <Skeleton
         className={cn(
-          "h-11 w-24 shrink-0 rounded-[10px] sm:h-10",
+          "h-11 w-24 shrink-0 rounded-4xl sm:h-9",
           recommended && "w-36",
         )}
       />
@@ -295,7 +295,7 @@ export function DownloadPage() {
               >
                 Recommended for this device
               </h2>
-              <Card className="border-accent/40">
+              <Card className="py-0 ring-accent/40">
                 <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
                   <span className="content-icon-tile">
                     <recommended.icon className="size-5" aria-hidden />
@@ -331,7 +331,7 @@ export function DownloadPage() {
               </div>
             </section>
           ) : (
-            <Card>
+            <Card className="py-0">
               <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
                 <span className="content-icon-tile">
                   <Globe className="size-5" aria-hidden />
@@ -366,7 +366,7 @@ export function DownloadPage() {
                 {recommended ? "Other devices" : "Available downloads"}
               </h2>
             </div>
-            <Card>
+            <Card className="py-0">
               <CardContent className="p-0">
                 <ul className="divide-y divide-border">
                   {otherTargets.map((key) => (

@@ -84,7 +84,7 @@ export function RecycleBinPage() {
         )}
 
         {!(loadError && items === null) && (
-          <Card className="overflow-hidden">
+          <Card className="gap-0 overflow-hidden py-0">
             {items === null ? (
               <>
                 <div className="flex h-14 items-center justify-between border-b border-border px-5">
@@ -130,7 +130,7 @@ export function RecycleBinPage() {
                       key={item.id}
                       className="flex items-center gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0 sm:px-5"
                     >
-                      <span className="content-icon-tile size-9 rounded-[10px]">
+                      <span className="content-icon-tile size-9 rounded-lg">
                         <Trash2 className="size-[18px]" aria-hidden />
                       </span>
                       <div className="min-w-0 flex-1">

@@ -12,6 +12,8 @@
   --tl-inset: 0px;
   --duration-morph-open: 380ms;
   --duration-morph-exit: 300ms;
+  /* Maia shape ladder base — every radius derives from this one value. */
+  --radius: 0.625rem;
   /* One window-control button — Windows 11 caption geometry, 46×32. The
      cluster reservation (--wc-w) derives from this, so the header can never
      reserve less room than the controls take. */
@@ -94,8 +96,8 @@
 }
 
 /*
- * Design system — Studio
- * Apple fluid motion + optical type, Luma airy surfaces, one indigo accent.
+ * Design system — Studio, built on the shadcn/ui Maia preset:
+ * soft radii, generous spacing, flat surfaces, one indigo accent.
  */
 
 @theme inline {
@@ -124,17 +126,16 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --radius-sm: 0.5rem;
-  --radius-md: 0.625rem;
-  --radius-lg: 0.75rem;
-  --radius-xl: 1rem;
-  --radius-2xl: 1.25rem;
-  --shadow-soft:
-    0 1px 2px oklch(0 0 0 / 4%), 0 12px 32px -24px oklch(0 0 0 / 18%);
-  --shadow-overlay:
-    0 2px 6px oklch(0 0 0 / 7%), 0 24px 64px -32px oklch(0 0 0 / 38%);
-  /* Top specular edge on capsule materials — light catching lit glass (Section 2.7) */
-  --specular: inset 0 1px 0 oklch(1 0 0 / 55%);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  /* Maia radius ladder — one base, continuous steps (design.md Section 2.2). */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
   /* SPRING as a curve — critically damped, settled at 380ms. CSS surfaces
@@ -230,6 +231,8 @@
   --qr-ink: var(--foreground);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2 0.012 260);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
   --primary: var(--a-strong);
   --primary-foreground: var(--a-fg);
   --secondary: oklch(0.955 0.005 260);
@@ -254,9 +257,10 @@
   /* Login QR modules stay near-black: the code sits on a fixed white canvas
      (quiet zone + scan contrast), so a light ink would vanish in dark mode. */
   --qr-ink: oklch(0.145 0 0);
-  --specular: inset 0 1px 0 oklch(1 0 0 / 8%);
   --card: oklch(0.225 0.01 260);
   --card-foreground: oklch(0.965 0 0);
+  --popover: var(--card);
+  --popover-foreground: var(--card-foreground);
   --primary: var(--a-strong);
   --primary-foreground: var(--a-fg);
   --secondary: oklch(0.27 0.01 260);
@@ -300,7 +304,7 @@
         transparent
       )
       transparent;
-    /* Apple: respect Dynamic Type — scale with rem, 100% = 16px base */
+    /* Fluid root type — scale with rem, 100% = 16px base */
     font-size: clamp(15px, 1rem + 0.12vw, 17px);
     font-optical-sizing: auto;
   }
@@ -317,7 +321,7 @@
     padding-top: var(--safe-area-inset-top);
     padding-bottom: var(--safe-area-inset-bottom);
     overflow-x: clip;
-    /* Apple: body tracking near 0, comfortable leading */
+    /* Body tracking near 0, comfortable leading */
     letter-spacing: -0.011em;
     font-size: 1rem;
     line-height: 1.6;
@@ -464,14 +468,15 @@
     line-height: 1;
   }
 
-  /* Press feedback (Section 5): the press swaps in a fill/tint — never motion.
-     Colors keep their 150ms pace. Shared by every tappable control. */
+  /* Press feedback (Section 5): Maia's 1px translation plus a fill/tint.
+     Colors and the micro-move share one 150ms pace. */
   .btn-motion {
     transition:
       background-color 150ms var(--ease-out),
       color 150ms var(--ease-out),
       border-color 150ms var(--ease-out),
-      box-shadow 150ms var(--ease-out);
+      box-shadow 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
   }
 
   /* Theme toggle (Section 2.7) — cross-rotate: both glyphs share one grid
@@ -552,7 +557,7 @@
 
   .app-nav-row {
     display: flex;
-    min-height: 2.75rem;
+    min-height: 2.25rem;
     align-items: center;
     gap: 0.5rem;
     border-radius: var(--radius-md);
@@ -560,9 +565,9 @@
     font-size: 0.8125rem;
   }
 
-  @media (min-width: 40rem) {
+  @media (max-width: 40rem) {
     .app-nav-row {
-      min-height: 2.5rem;
+      min-height: 2.75rem;
     }
   }
 
@@ -570,19 +575,6 @@
     .app-nav-row {
       min-height: 2.75rem;
     }
-  }
-
-  .field-control {
-    border-radius: var(--radius-md);
-    background-color: var(--card);
-    border-width: 1px;
-    transition:
-      border-color 140ms ease,
-      box-shadow 140ms ease,
-      background-color 140ms ease;
-  }
-  .field-control:hover {
-    border-color: color-mix(in oklch, var(--foreground) 18%, var(--border));
   }
 
   /* Indeterminate progress: a size the source can't know gets an honest
@@ -607,19 +599,6 @@
     100% {
       transform: scale(1);
     }
-  }
-}
-
-@layer utilities {
-  /* Input focus = thin border highlight only (no halo, nothing to clip).
-     Lives in the utilities layer so it beats the `border-input` utility;
-     a components-layer rule alone loses to it regardless of specificity. */
-  .field-control:focus-within,
-  .field-control:focus,
-  .field-control:focus-visible {
-    border-color: var(--ring);
-    box-shadow: none;
-    outline: none;
   }
 }
 
@@ -679,84 +658,27 @@
   left: 16px;
   z-index: 40;
 }
-.menu-float-circle {
-  background: var(--card);
-  box-shadow: var(--shadow-overlay), var(--specular);
-}
-@supports (backdrop-filter: blur(1px)) {
-  .menu-float-circle {
-    background: color-mix(in oklch, var(--card) 78%, transparent);
-    -webkit-backdrop-filter: blur(12px) saturate(1.4);
-    backdrop-filter: blur(12px) saturate(1.4);
-  }
-}
-
-.capsule-surface {
-  background: var(--card);
-  box-shadow: var(--shadow-overlay), var(--specular);
-}
-
-@supports (backdrop-filter: blur(1px)) {
-  .capsule-surface {
-    background: color-mix(in oklch, var(--card) 78%, transparent);
-    -webkit-backdrop-filter: blur(12px) saturate(1.4);
-    backdrop-filter: blur(12px) saturate(1.4);
-  }
-}
-
-/* Settings island sheet (design.md Section 3) — the phone rendering of the
-   settings window: the same glass recipe as the floating chrome, deeper blur
-   for the larger surface. */
+/* Floating chrome is flat Maia material: card fill, one hairline ring. */
+.menu-float-circle,
+.capsule-surface,
 .island-surface {
   background: var(--card);
-  box-shadow: var(--shadow-overlay), var(--specular);
-}
-
-@supports (backdrop-filter: blur(1px)) {
-  .island-surface {
-    background: color-mix(in oklch, var(--card) 78%, transparent);
-    -webkit-backdrop-filter: blur(16px) saturate(1.4);
-    backdrop-filter: blur(16px) saturate(1.4);
-  }
+  box-shadow: 0 0 0 1px var(--border);
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  header[class*="backdrop-blur"],
-  nav[class*="backdrop-blur"],
-  div[class*="backdrop-blur"] {
+  [class*="backdrop-blur"] {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
-    background-color: var(--background) !important;
-  }
-  .capsule-surface,
-  .menu-float-circle,
-  .island-surface {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-    background: var(--card) !important;
   }
 }
 
-/* Android WebView (design.md Section 4.1): a backdrop-filter on always-on
-   fixed chrome costs a full backdrop readback on every scroll frame, and the
-   settings island slides while its blur re-composites — both drop the phone
-   to a janky frame rate. The shell uses the same solid fallback as
-   reduced-transparency instead of blurring. */
-:root[data-host="android"] .capsule-surface,
-:root[data-host="android"] .menu-float-circle,
-:root[data-host="android"] .island-surface {
-  background: var(--card);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
+/* Android WebView (design.md Section 4.1): a backdrop-filter on a moving
+   sheet costs a full backdrop readback per frame. Scrims keep their dim,
+   lose the blur. */
 :root[data-host="android"] [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
-}
-/* The desktop header only renders on Android in landscape/tablet widths. Its
-   70% fill assumes the blur hides the content underneath, so it goes solid. */
-:root[data-host="android"] header[class*="backdrop-blur"] {
-  background-color: var(--background) !important;
 }
 
 @media (prefers-contrast: more) {

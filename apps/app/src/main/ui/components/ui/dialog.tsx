@@ -3,7 +3,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
-import { CircleButton } from "@/ui/components/ui/circle-button";
+import { Button } from "@/ui/components/ui/button";
 import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 
 type DialogContextType = { open: boolean };
@@ -89,7 +89,7 @@ export const DialogContent = React.forwardRef<
         <DialogPrimitive.Portal forceMount>
           <DialogPrimitive.Overlay asChild forceMount>
             <motion.div
-              className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[4px]"
+              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -100,10 +100,10 @@ export const DialogContent = React.forwardRef<
             <motion.div
               ref={ref}
               className={cn(
-                // Desktop: centered modal, 16px radius.
-                "fixed left-1/2 top-1/2 z-50 grid w-full max-w-md gap-4 rounded-xl border border-border bg-card p-6 shadow-overlay",
-                // Mobile: iOS bottom sheet.
-                "max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:max-w-none max-sm:rounded-b-none max-sm:rounded-t-2xl max-sm:border-b-0 max-sm:pb-[calc(1.5rem+var(--safe-area-inset-bottom))]",
+                // Desktop: centered dialog, Maia surface.
+                "fixed left-1/2 top-1/2 z-50 grid w-full max-w-md gap-6 rounded-4xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/5",
+                // Phone: bottom sheet.
+                "max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:max-w-none max-sm:rounded-b-none max-sm:rounded-t-4xl max-sm:pb-[calc(1.5rem+var(--safe-area-inset-bottom))]",
                 className,
               )}
               style={sheet ? undefined : { translate: "-50% -50%" }}
@@ -115,13 +115,15 @@ export const DialogContent = React.forwardRef<
               {children}
               {!hideClose && (
                 <DialogPrimitive.Close asChild>
-                  <CircleButton
-                    className="absolute right-4 top-4 z-10 bg-card/80 opacity-70 backdrop-blur-sm hover:opacity-100"
+                  <Button
+                    className="absolute right-4 top-4 z-10"
+                    variant="ghost"
+                    size="icon-sm"
                     aria-label="Close dialog"
                     title="Close dialog"
                   >
                     <X aria-hidden />
-                  </CircleButton>
+                  </Button>
                 </DialogPrimitive.Close>
               )}
             </motion.div>
@@ -137,12 +139,11 @@ export const DialogHeader = ({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col gap-1.5", className)} {...props} />
+  <div className={cn("flex flex-col gap-2", className)} {...props} />
 );
 
-/** Section-head type scale (Section 2.4) — Radix renders a bare `<h2>`, which
- * Tailwind's preflight resets to body text, so the size and weight live here
- * once instead of at every call site. */
+/** Radix renders a bare `<h2>`, which Tailwind's preflight resets to body
+ * text, so the Maia title style lives here once. */
 export const DialogTitle = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Title>,
   React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
@@ -150,7 +151,7 @@ export const DialogTitle = React.forwardRef<
   <DialogPrimitive.Title
     ref={ref}
     className={cn(
-      "text-[17px] font-semibold leading-[1.3] tracking-[-0.01em]",
+      "text-base font-medium leading-none tracking-tight",
       className,
     )}
     {...props}
@@ -164,10 +165,7 @@ export const DialogDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Description
     ref={ref}
-    className={cn(
-      "text-[13px] leading-relaxed text-muted-foreground",
-      className,
-    )}
+    className={cn("text-sm leading-relaxed text-muted-foreground", className)}
     {...props}
   />
 ));

@@ -11,6 +11,7 @@ import {
 import { useCountdown } from "@/ui/hooks/use-countdown";
 import { Button } from "@/ui/components/ui/button";
 import { Skeleton } from "@/ui/components/motion";
+import { cn } from "@/ui/lib/cn";
 
 const POLL_INTERVAL_MS = 4000;
 /** Cadence after the server's polling budgets trip (429). */
@@ -134,10 +135,15 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
               ? "Code no longer valid. Refresh."
               : "Scan with a signed-in device."}
       </p>
-      {/* QR frame — white interior merges with the drawing's white canvas so
-          the quiet zone reads as one surface (Telegram-style); the hairline
-          border still defines the card edge in both themes. */}
-      <div className="relative flex size-48 items-center justify-center rounded-lg border border-border bg-white p-2">
+      {/* The white interior only exists for the drawing's own white canvas, so
+          the quiet zone reads as one surface. Any other state uses the card
+          surface, or the panel's controls fight it for contrast. */}
+      <div
+        className={cn(
+          "relative flex size-48 items-center justify-center rounded-lg border border-border p-2",
+          error || !pairing ? "bg-card" : "bg-white",
+        )}
+      >
         {error ? (
           <div className="flex size-full flex-col items-center justify-center gap-2.5 p-2 text-center">
             <AlertCircle className="size-5 text-destructive" aria-hidden />

@@ -1,6 +1,6 @@
 import type { Transition, Variants } from "motion/react";
 
-/** Apple cubic-beziers - spatial consistency, symmetric paths */
+/** Shared cubic-beziers - spatial consistency, symmetric paths */
 export const EASE_OUT: readonly [number, number, number, number] = [
   0.16, 1, 0.3, 1,
 ] as const;
@@ -13,7 +13,7 @@ const DURATIONS = {
   base: 0.2,
 } as const;
 
-/** Apple springs - critically damped by default, bounce only for momentum */
+/** Critically damped springs - bounce only for momentum */
 export const SPRING: Transition = {
   type: "spring",
   bounce: 0,

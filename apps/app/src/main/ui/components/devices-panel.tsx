@@ -4,7 +4,6 @@ import { Globe, Monitor, Smartphone, Trash2 } from "lucide-react";
 import { QrApproveDialog } from "@/ui/components/qr-approve-dialog";
 import { MorphChevron, MorphPanel } from "@/ui/components/ui/disclosure";
 import { Button } from "@/ui/components/ui/button";
-import { CircleButton } from "@/ui/components/ui/circle-button";
 import { Badge } from "@/ui/components/ui/badge";
 import { Card, CardContent } from "@/ui/components/ui/card";
 import {
@@ -50,7 +49,7 @@ function DeviceRow({
 
   return (
     <div className="flex items-start gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0 sm:px-5">
-      <span className="content-icon-tile size-9 rounded-[10px]">
+      <span className="content-icon-tile size-9 rounded-lg">
         {platformIcon(device.platform)}
       </span>
       <div className="min-w-0 flex-1">
@@ -99,7 +98,9 @@ function DeviceRow({
       </div>
       {!device.isCurrent && (
         <>
-          <CircleButton
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={onDelete}
             disabled={deleting}
             className="text-destructive [@media(hover:hover)]:hover:text-destructive active:text-destructive sm:hidden"
@@ -107,7 +108,7 @@ function DeviceRow({
             title={`Revoke ${device.label}`}
           >
             <Trash2 aria-hidden />
-          </CircleButton>
+          </Button>
           <Button
             variant="ghost"
             onClick={onDelete}
@@ -207,7 +208,7 @@ export function DevicesPanel() {
         </p>
       )}
 
-      <Card className="overflow-hidden">
+      <Card className="gap-0 overflow-hidden py-0">
         <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 sm:px-5">
           <div className="flex items-center gap-2 text-[13px] font-semibold">
             Signed-in sessions

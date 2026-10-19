@@ -141,15 +141,15 @@ per line, nothing to hunt for.
 ## 2.2 Design language (mandatory for every screen, both apps)
 
 - **`apps/app/design.md` is the design system — the single source of truth
-  for the app UI.** Read it BEFORE any apps/app UI change. Apple/macOS/iOS
-  consistency: one radius ladder, one control-height ladder, one spacing grid,
-  one motion grammar. Never invent values it doesn't define — extend it first.
+  for the app UI.** Read it BEFORE any apps/app UI change. One radius ladder,
+  one control-height ladder, one spacing grid, one motion grammar. Never
+  invent values it doesn't define — extend it first.
 - **Living doc — always update it.** AFTER every apps/app UI change, update
   `apps/app/design.md` in the same change (new values/patterns first, then
   code; rewrite any section the change made untrue). The doc always describes
   the current state — that is how the app stays consistent.
-- **Apple × Luma × shadcn/ui** — minimal, generous whitespace, soft
-  borders/shadows, no visual noise. Tokens live in
+- **shadcn/ui Maia** — minimal, generous whitespace, flat surfaces with 1px
+  rings, no visual noise. Tokens live in
   `apps/app/src/main/ui/globals.css`; extend tokens there, never fork
   per-page styles.
 - shadcn/ui components + Tailwind v4 utilities only. Inter Variable, fluid
@@ -160,8 +160,8 @@ per line, nothing to hunt for.
 - Responsive first-class: mobile cards → desktop grids; 44px touch targets;
   safe-area aware; dark mode always considered.
 - Professionalism bar: every screen looks like a polished product, not an
-  admin demo. If a screen looks dated next to macOS System Settings, Linear
-  or Luma, it's not done.
+  admin demo. If a screen looks dated next to Linear or the shadcn/ui Maia
+  reference, it's not done.
 
 ## 2.3 Web ↔ Android parity (mandatory for every business-app change)
 

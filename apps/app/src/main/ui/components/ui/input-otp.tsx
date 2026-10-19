@@ -9,8 +9,9 @@ const InputOTP = React.forwardRef<
 >(({ className, containerClassName, ...props }, ref) => (
   <OTPInput
     ref={ref}
+    data-slot="input-otp"
     containerClassName={cn(
-      "flex items-center gap-2 has-[:disabled]:opacity-50",
+      "flex items-center has-disabled:opacity-50",
       containerClassName,
     )}
     className={cn("disabled:cursor-not-allowed", className)}
@@ -23,7 +24,15 @@ const InputOTPGroup = React.forwardRef<
   React.ElementRef<"div">,
   React.ComponentPropsWithoutRef<"div">
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("flex items-center", className)} {...props} />
+  <div
+    ref={ref}
+    data-slot="input-otp-group"
+    className={cn(
+      "flex items-center rounded-4xl has-aria-invalid:border-destructive has-aria-invalid:ring-[3px] has-aria-invalid:ring-destructive/20 dark:has-aria-invalid:ring-destructive/40",
+      className,
+    )}
+    {...props}
+  />
 ));
 InputOTPGroup.displayName = "InputOTPGroup";
 
@@ -37,11 +46,11 @@ const InputOTPSlot = React.forwardRef<
   return (
     <div
       ref={ref}
+      data-slot="input-otp-slot"
+      data-active={isActive}
       className={cn(
-        "relative flex size-11 touch-44 sm:size-10 items-center justify-center border-y border-r border-input bg-card text-base font-semibold tabular-nums transition-[border-color] duration-150 ease-[var(--ease-out)] first:rounded-l-md first:border-l last:rounded-r-md",
-        "[data-invalid=true]:border-destructive [data-invalid=true]:text-destructive",
-        isActive &&
-          "z-10 border-[color-mix(in_oklch,var(--foreground)_40%,var(--input))]",
+        "relative flex size-9 touch-44 items-center justify-center border-y border-r border-input bg-input/30 text-sm transition-all outline-none first:rounded-l-4xl first:border-l last:rounded-r-4xl",
+        "aria-invalid:border-destructive data-[active=true]:z-10 data-[active=true]:border-ring data-[active=true]:ring-[3px] data-[active=true]:ring-ring/50",
         className,
       )}
       {...props}

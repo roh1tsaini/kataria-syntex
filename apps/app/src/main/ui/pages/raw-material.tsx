@@ -18,7 +18,6 @@ import { RawEntryRowSkeleton } from "@/ui/components/page-skeletons";
 import { RawMaterialFormDialog } from "@/ui/components/raw-material-form";
 import { Button } from "@/ui/components/ui/button";
 import { Card } from "@/ui/components/ui/card";
-import { CircleButton } from "@/ui/components/ui/circle-button";
 import {
   Empty,
   EmptyDescription,
@@ -175,7 +174,7 @@ export function RawMaterialPage() {
         )}
 
         {showCard && (
-          <Card className="overflow-hidden">
+          <Card className="gap-0 overflow-hidden py-0">
             {entries === null ? (
               <>
                 <div className="flex h-14 items-center justify-between border-b border-border px-5">
@@ -420,45 +419,47 @@ function RowActions({
   onHistory: (entry: RawEntry) => void;
 }) {
   const label = `entry from ${entry.supplierName}`;
-  const tile =
-    "btn-motion grid size-[30px] place-items-center rounded-lg border border-border bg-card text-muted-foreground touch-44 [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-accent-foreground active:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2";
   return (
     <>
       <span className="hidden items-center justify-end gap-1 sm:inline-flex">
-        <button
-          type="button"
-          className={tile}
-          aria-label={`History for ${label}`}
-          title="History"
-          onClick={() => onHistory(entry)}
-        >
-          <History className="size-[13px]" aria-hidden />
-        </button>
-        <button
-          type="button"
-          className={tile}
-          aria-label={`Edit ${label}`}
-          title="Edit"
-          onClick={() => onEdit(entry)}
-        >
-          <Pencil className="size-[13px]" aria-hidden />
-        </button>
-      </span>
-      <span className="flex items-center gap-1 sm:hidden">
-        <CircleButton
+        <Button
+          variant="outline"
+          size="icon-sm"
           aria-label={`History for ${label}`}
           title="History"
           onClick={() => onHistory(entry)}
         >
           <History aria-hidden />
-        </CircleButton>
-        <CircleButton
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-sm"
           aria-label={`Edit ${label}`}
           title="Edit"
           onClick={() => onEdit(entry)}
         >
           <Pencil aria-hidden />
-        </CircleButton>
+        </Button>
+      </span>
+      <span className="flex items-center gap-1 sm:hidden">
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label={`History for ${label}`}
+          title="History"
+          onClick={() => onHistory(entry)}
+        >
+          <History aria-hidden />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          aria-label={`Edit ${label}`}
+          title="Edit"
+          onClick={() => onEdit(entry)}
+        >
+          <Pencil aria-hidden />
+        </Button>
       </span>
     </>
   );

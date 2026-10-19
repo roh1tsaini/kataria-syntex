@@ -1,5 +1,5 @@
 /**
- * APP ONLY — the business app's button (oklch accents, dark mode).
+ * APP ONLY — the business app's button (shadcn/ui Maia geometry, indigo accent).
  * Do NOT copy to apps/web — the website is its own blue brand system.
  */
 import * as React from "react";
@@ -8,25 +8,39 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/ui/lib/cn";
 
 const buttonVariants = cva(
-  "btn-motion inline-flex h-11 items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-4 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 touch-44 sm:h-10 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg]:size-4",
+  [
+    "btn-motion group/button inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-4xl border border-transparent bg-clip-padding text-sm font-medium outline-none select-none touch-44",
+    "transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+    "active:not-aria-[haspopup]:translate-y-px motion-reduce:active:translate-y-0",
+    "disabled:pointer-events-none disabled:opacity-50",
+    "aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
+    "[&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  ],
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground [@media(hover:hover)]:hover:bg-primary/90 active:bg-primary/85",
+          "bg-primary text-primary-foreground [@media(hover:hover)]:hover:bg-primary/80",
         outline:
-          "border border-border bg-card [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted",
+          "border-border bg-input/30 [@media(hover:hover)]:hover:bg-input/50 [@media(hover:hover)]:hover:text-foreground",
         secondary:
-          "bg-secondary text-secondary-foreground [@media(hover:hover)]:hover:bg-secondary/80 active:bg-secondary/70",
+          "bg-secondary text-secondary-foreground [@media(hover:hover)]:hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)]",
         ghost:
-          "[@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted",
+          "[@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground dark:[@media(hover:hover)]:hover:bg-muted/50",
         destructive:
-          "bg-destructive text-destructive-foreground [@media(hover:hover)]:hover:bg-destructive/90 active:bg-destructive/85",
-        link: "text-foreground underline-offset-4 [@media(hover:hover)]:hover:underline active:opacity-70",
+          "bg-destructive/10 text-destructive [@media(hover:hover)]:hover:bg-destructive/20 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:[@media(hover:hover)]:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+        link: "text-primary underline-offset-4 [@media(hover:hover)]:hover:underline",
       },
       size: {
-        default: "",
-        icon: "size-11 px-0 sm:size-10",
+        default:
+          "h-9 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5",
+        xs: "h-6 gap-1 px-2.5 text-xs has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2 [&_svg:not([class*='size-'])]:size-3",
+        sm: "h-8 gap-1 px-3 has-data-[icon=inline-end]:pr-2 has-data-[icon=inline-start]:pl-2",
+        lg: "h-10 gap-1.5 px-4 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
+        icon: "size-9",
+        "icon-xs": "size-6 [&_svg:not([class*='size-'])]:size-3",
+        "icon-sm": "size-8",
+        "icon-lg": "size-10",
       },
     },
     defaultVariants: { variant: "default", size: "default" },
@@ -64,6 +78,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       <Comp
         ref={ref}
         type={type}
+        data-slot="button"
+        data-variant={variant}
+        data-size={size}
         aria-busy={loading || undefined}
         className={cn(buttonVariants({ variant, size, className }))}
         disabled={disabled || loading}
@@ -75,3 +92,26 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   },
 );
 Button.displayName = "Button";
+
+/** Joins adjacent icon buttons into one grouped Maia surface. */
+export function ButtonGroup({
+  vertical = false,
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { vertical?: boolean }) {
+  return (
+    <div
+      data-slot="button-group"
+      data-orientation={vertical ? "vertical" : "horizontal"}
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1 rounded-4xl bg-muted/60 p-1",
+        "[&>button]:border-0 [&>button]:shadow-none",
+        vertical && "flex-col",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export { buttonVariants };

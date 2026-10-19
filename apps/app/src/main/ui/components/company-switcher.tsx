@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Building2, Check, ChevronDown, Plus } from "lucide-react";
+import { Building2, ChevronDown, Plus } from "lucide-react";
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 
 import { useMasters } from "@/store/masters";
+import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -12,7 +13,7 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
-import { cn } from "@/ui/lib/cn";
+import { RowButton } from "@/ui/components/ui/row-button";
 
 /**
  * The active company, switched from the top of the app (design.md): a
@@ -34,12 +35,13 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
 
   const trigger =
     variant === "header" ? (
-      <button
-        type="button"
+      <Button
+        variant="outline"
+        size="sm"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         title="Switch company"
-        className="btn-motion inline-flex h-8 min-w-0 items-center gap-1.5 rounded-[10px] border border-border bg-card px-2.5 text-xs font-medium text-foreground [@media(hover:hover)]:hover:bg-muted active:bg-muted"
+        className="min-w-0 gap-1.5 px-2.5 text-xs"
       >
         <Building2
           className="size-3.5 shrink-0 text-muted-foreground"
@@ -50,18 +52,18 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
           className="size-3 shrink-0 text-muted-foreground"
           aria-hidden
         />
-      </button>
+      </Button>
     ) : (
-      <button
-        type="button"
+      <Button
+        variant="ghost"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         title="Switch company"
-        className="btn-motion -ml-2 flex min-h-11 max-w-full min-w-0 items-center gap-1 rounded-md px-2 py-1 text-[13px] text-muted-foreground touch-44 [@media(hover:hover)]:hover:text-foreground active:text-foreground"
+        className="-ml-2 h-auto min-h-11 max-w-full min-w-0 justify-start gap-1 px-2 py-1 text-[13px] font-normal text-muted-foreground hover:text-foreground"
       >
         <span className="truncate">{label}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
-      </button>
+      </Button>
     );
 
   return (
@@ -84,45 +86,28 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
               companies.map((company) => {
                 const isActive = company.id === activeCompanyId;
                 return (
-                  <button
+                  <RowButton
                     key={company.id}
-                    type="button"
+                    selected={isActive}
+                    showCheck
                     onClick={() => {
                       setActiveCompany(company.id);
                       setOpen(false);
                     }}
-                    className={cn(
-                      "btn-motion flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left",
-                      !isActive &&
-                        "[@media(hover:hover)]:hover:bg-muted active:bg-muted",
-                    )}
                   >
-                    <span
-                      className={cn(
-                        "min-w-0 flex-1 truncate text-[13px]",
-                        isActive && "font-medium",
-                      )}
-                    >
-                      {company.name}
-                    </span>
-                    {isActive && (
-                      <Check
-                        className="size-4 shrink-0 text-primary"
-                        aria-hidden
-                      />
-                    )}
-                  </button>
+                    {company.name}
+                  </RowButton>
                 );
               })
             )}
-            <button
-              type="button"
+            <RowButton
+              accent
+              className="mt-1"
               onClick={() => setThinOpen(true)}
-              className="btn-motion mt-1 flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] font-medium text-primary [@media(hover:hover)]:hover:bg-muted active:bg-muted"
+              leading={<Plus className="size-4 shrink-0" aria-hidden />}
             >
-              <Plus className="size-4 shrink-0" aria-hidden />
               Add company
-            </button>
+            </RowButton>
           </div>
         </DialogContent>
       </Dialog>

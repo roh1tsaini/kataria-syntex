@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { Ellipsis, type LucideIcon } from "lucide-react";
+import { Button } from "@/ui/components/ui/button";
 import { SPRING } from "@/ui/lib/motion";
 import { cn } from "@/ui/lib/cn";
 
@@ -73,8 +74,7 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
       style={{ borderRadius: 999 }}
     />
   );
-  const itemClass =
-    "btn-motion relative grid size-11 shrink-0 place-items-center rounded-full active:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card";
+  const itemClass = "relative size-11 shrink-0 rounded-full p-0";
   const popClass =
     reduceMotion || popKey === null
       ? undefined
@@ -89,31 +89,41 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
       )}
     >
       <LayoutGroup id={id}>
-        <div className="capsule-surface pointer-events-auto flex items-center gap-1 rounded-full border border-border p-1">
+        <div className="capsule-surface pointer-events-auto flex items-center gap-1 rounded-4xl p-1">
           {items.map((item, index) => (
-            <Link
+            <Button
               key={item.to}
-              to={item.to}
-              aria-label={item.label}
-              title={item.label}
-              aria-current={active === index ? "page" : undefined}
+              asChild
+              variant="ghost"
+              size="icon"
               className={cn(
                 itemClass,
                 active === index
-                  ? "text-primary-foreground"
+                  ? "text-primary-foreground [@media(hover:hover)]:hover:text-primary-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
               )}
             >
-              {active === index && selection}
-              <item.icon
-                key={active === index ? `pop-${popKey}` : "idle"}
-                className={cn("relative size-5", active === index && popClass)}
-                aria-hidden
-              />
-            </Link>
+              <Link
+                to={item.to}
+                aria-label={item.label}
+                title={item.label}
+                aria-current={active === index ? "page" : undefined}
+              >
+                {active === index && selection}
+                <item.icon
+                  key={active === index ? `pop-${popKey}` : "idle"}
+                  className={cn(
+                    "relative size-5",
+                    active === index && popClass,
+                  )}
+                  aria-hidden
+                />
+              </Link>
+            </Button>
           ))}
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={onMore}
             aria-label="More navigation"
             aria-haspopup="dialog"
@@ -121,7 +131,7 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
             className={cn(
               itemClass,
               active < 0
-                ? "text-primary-foreground"
+                ? "text-primary-foreground [@media(hover:hover)]:hover:text-primary-foreground"
                 : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
             )}
           >
@@ -131,7 +141,7 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
               className={cn("relative size-5", active < 0 && popClass)}
               aria-hidden
             />
-          </button>
+          </Button>
         </div>
       </LayoutGroup>
     </nav>

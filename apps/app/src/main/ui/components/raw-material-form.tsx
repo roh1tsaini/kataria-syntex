@@ -25,7 +25,7 @@ import {
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import { cn } from "@/ui/lib/cn";
+import { SegmentedControl } from "@/ui/components/ui/segmented-control";
 
 /**
  * One dialog for adding and editing a raw entry (spec.md "Raw material").
@@ -340,29 +340,17 @@ export function RawMaterialFormDialog({
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="micro-label">Weights</span>
-                <div
-                  role="group"
-                  aria-label="Weight unit"
-                  className="flex items-center gap-1 rounded-md bg-muted/60 p-1 shadow-[var(--specular)]"
-                >
-                  {UNITS.map((option) => (
-                    <button
-                      key={option}
-                      type="button"
-                      aria-pressed={unit === option}
-                      aria-label={option === "kg" ? "Kilograms" : "Grams"}
-                      onClick={() => switchUnit(option)}
-                      className={cn(
-                        "btn-motion grid h-10 min-w-12 touch-44 place-items-center rounded-sm px-3 text-xs font-semibold",
-                        unit === option
-                          ? "bg-card text-foreground shadow-[var(--shadow-soft)]"
-                          : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground active:text-foreground",
-                      )}
-                    >
-                      {option}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  label="Weight unit"
+                  variant="text"
+                  value={unit}
+                  onChange={switchUnit}
+                  options={UNITS.map((option) => ({
+                    value: option,
+                    label: option,
+                    ariaLabel: option === "kg" ? "Kilograms" : "Grams",
+                  }))}
+                />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <WeightField

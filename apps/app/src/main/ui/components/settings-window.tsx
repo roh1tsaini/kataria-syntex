@@ -14,7 +14,6 @@ import {
   Moon,
   Palette,
   RefreshCw,
-  Search,
   Sun,
   X,
   type LucideIcon,
@@ -25,10 +24,11 @@ import { useTheme, type ThemePreference } from "@/ui/hooks/use-theme";
 import { Skeleton } from "@/ui/components/motion";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { Button } from "@/ui/components/ui/button";
-import { CircleButton } from "@/ui/components/ui/circle-button";
 import { MorphPanel } from "@/ui/components/ui/disclosure";
 import { useMobileSheet } from "@/ui/components/ui/dialog";
 import { Label } from "@/ui/components/ui/label";
+import { SearchField } from "@/ui/components/ui/search-field";
+import { SegmentedControl } from "@/ui/components/ui/segmented-control";
 import { cn } from "@/ui/lib/cn";
 import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { useCloseSettings } from "@/ui/lib/modal-route";
@@ -110,34 +110,18 @@ function AppearancePane() {
   const { preference, setTheme } = useTheme();
   return (
     <Row label="Theme" hint="Theme for this device.">
-      <div
-        role="radiogroup"
-        aria-label="Theme"
-        className="flex shrink-0 items-center gap-1 rounded-full bg-muted/60 p-1 shadow-[var(--specular)]"
-      >
-        {THEME_OPTIONS.map((opt) => {
-          const active = preference === opt.value;
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              aria-label={opt.label}
-              title={`${opt.label} — ${opt.hint}`}
-              onClick={() => setTheme(opt.value)}
-              className={cn(
-                "btn-motion grid size-11 place-items-center rounded-full",
-                active
-                  ? "bg-card text-foreground shadow-[var(--shadow-soft)]"
-                  : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
-              )}
-            >
-              <opt.icon className="size-5" aria-hidden />
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl
+        label="Theme"
+        value={preference}
+        onChange={setTheme}
+        options={THEME_OPTIONS.map((opt) => ({
+          value: opt.value,
+          label: opt.label,
+          ariaLabel: opt.label,
+          title: `${opt.label} — ${opt.hint}`,
+          icon: opt.icon,
+        }))}
+      />
     </Row>
   );
 }
@@ -295,9 +279,9 @@ function SecurityPane() {
 function FormSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-3 pt-4">
-      <Skeleton className="h-11 w-full rounded-md sm:h-10" />
-      <Skeleton className="h-11 w-full rounded-md sm:h-10" />
-      <Skeleton className="h-11 w-36 rounded-[10px] sm:h-10" />
+      <Skeleton className="h-9 w-full rounded-4xl" />
+      <Skeleton className="h-9 w-full rounded-4xl" />
+      <Skeleton className="h-9 w-36 rounded-4xl" />
     </div>
   );
 }
@@ -362,7 +346,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-black/40 backdrop-blur-[4px]"
+                className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -381,7 +365,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                 surfaceRef.current?.focus({ preventScroll: true });
               }}
               onEscapeKeyDown={(event) => {
-                // Escape clears the rail search first (NavSearch contract),
+                // Escape clears the rail search first (SearchField contract),
                 // and only while the field itself holds focus. Radix listens
                 // at document capture, so preventing here is the one way to
                 // hold the dialog open.
@@ -410,10 +394,10 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                   ref={surfaceRef}
                   tabIndex={-1}
                   className={cn(
-                    "relative flex min-h-0 flex-col overflow-hidden border border-border outline-none sm:flex-1",
+                    "relative flex min-h-0 flex-col overflow-hidden outline-none sm:flex-1",
                     sheet
-                      ? "island-surface rounded-[28px]"
-                      : "rounded-xl bg-card shadow-overlay",
+                      ? "island-surface rounded-4xl"
+                      : "rounded-4xl bg-card ring-1 ring-foreground/5",
                   )}
                 >
                   <DialogPrimitive.Title className="sr-only">
@@ -447,21 +431,13 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
 
                   <div className="flex min-h-0 sm:flex-1">
                     <aside className="hidden w-[260px] shrink-0 flex-col border-r border-border p-3 sm:flex">
-                      <div className="relative shrink-0">
-                        <Search
-                          className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                          aria-hidden
-                        />
-                        <input
-                          ref={searchRef}
-                          type="search"
-                          value={query}
-                          onChange={(e) => setQuery(e.target.value)}
-                          placeholder="Search"
-                          aria-label="Search settings"
-                          className="h-8 w-full rounded-md border border-border bg-background pl-9 pr-3 text-[13px] text-foreground placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
-                        />
-                      </div>
+                      <SearchField
+                        className="shrink-0"
+                        value={query}
+                        onChange={setQuery}
+                        label="Search settings"
+                        inputRef={searchRef}
+                      />
                       <nav
                         aria-label="Settings sections"
                         className="mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:thin]"
@@ -525,13 +501,15 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                     </div>
 
                     <DialogPrimitive.Close asChild>
-                      <CircleButton
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
                         className="absolute right-4 top-4 z-10 max-sm:hidden"
                         aria-label="Close settings"
                         title="Close settings"
                       >
                         <X aria-hidden />
-                      </CircleButton>
+                      </Button>
                     </DialogPrimitive.Close>
                   </div>
                 </div>

@@ -1,5 +1,5 @@
 import { Fragment, useId, useMemo, useState } from "react";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 
 import { friendlyError } from "@kataria-syntex/app-core";
 
@@ -13,7 +13,8 @@ import {
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
-import { Input } from "@/ui/components/ui/input";
+import { Input, inputVariants } from "@/ui/components/ui/input";
+import { RowButton } from "@/ui/components/ui/row-button";
 import { cn } from "@/ui/lib/cn";
 
 /**
@@ -142,32 +143,19 @@ function PickerRow({
   onClick: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <RowButton
+      selected={selected}
+      muted={muted}
+      showCheck
       onClick={onClick}
-      className={cn(
-        "btn-motion flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left",
-        !selected && "[@media(hover:hover)]:hover:bg-muted active:bg-muted",
-      )}
-    >
-      <span
-        className={cn(
-          "min-w-0 flex-1 truncate text-[13px]",
-          muted && "text-muted-foreground",
-          selected && "font-medium",
-        )}
-      >
-        {name}
-      </span>
-      {tags?.map((tag) => (
-        <Badge key={tag} variant="secondary" className="shrink-0 font-medium">
+      trailing={tags?.map((tag) => (
+        <Badge key={tag} variant="secondary" className="shrink-0">
           {tag}
         </Badge>
       ))}
-      {selected && (
-        <Check className="size-4 shrink-0 text-primary" aria-hidden />
-      )}
-    </button>
+    >
+      {name}
+    </RowButton>
   );
 }
 
@@ -228,7 +216,10 @@ export function PickerField({
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-invalid={error ? true : undefined}
-        className="field-control flex h-11 w-full items-center justify-between gap-2 rounded-md border border-input px-3 text-left text-[15px] touch-44 sm:h-10 sm:text-sm"
+        className={cn(
+          inputVariants(),
+          "flex items-center justify-between gap-2 text-left",
+        )}
       >
         <span
           className={cn(
@@ -259,14 +250,13 @@ export function PickerField({
               <DialogDescription>{dialogDescription}</DialogDescription>
             )}
           </DialogHeader>
-          <input
+          <Input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search"
             aria-label={`Search ${dialogTitle.toLowerCase()}`}
             autoComplete="off"
-            className="field-control h-11 w-full rounded-md border border-input bg-card px-3 text-[15px] placeholder:text-muted-foreground sm:h-10 sm:text-sm"
           />
           <div className="-mx-2 min-h-0 flex-1 overflow-y-auto">
             {optional && (
@@ -299,14 +289,14 @@ export function PickerField({
               </p>
             )}
             {onAdd && addLabel && (
-              <button
-                type="button"
+              <RowButton
+                accent
+                className="mt-1"
                 onClick={() => setThinOpen(true)}
-                className="btn-motion mt-1 flex min-h-11 w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[13px] font-medium text-primary [@media(hover:hover)]:hover:bg-muted active:bg-muted"
+                leading={<Plus className="size-4 shrink-0" aria-hidden />}
               >
-                <Plus className="size-4 shrink-0" aria-hidden />
                 {addLabel}
-              </button>
+              </RowButton>
             )}
           </div>
         </DialogContent>

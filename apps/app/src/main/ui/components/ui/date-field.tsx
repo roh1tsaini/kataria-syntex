@@ -4,7 +4,6 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { fmtDay } from "@kataria-syntex/shared";
 
 import { Button } from "@/ui/components/ui/button";
-import { CircleButton } from "@/ui/components/ui/circle-button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import { cn } from "@/ui/lib/cn";
 
@@ -105,21 +104,25 @@ export function DateField({
       </div>
       <div className="rounded-lg border border-border bg-card p-2">
         <div className="flex items-center justify-between gap-2">
-          <CircleButton
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => changeMonth(-1)}
             aria-label="Previous month"
             title="Previous month"
           >
             <ChevronLeft aria-hidden />
-          </CircleButton>
+          </Button>
           <span className="text-[13px] font-semibold">{monthLabel}</span>
-          <CircleButton
+          <Button
+            variant="ghost"
+            size="icon"
             onClick={() => changeMonth(1)}
             aria-label="Next month"
             title="Next month"
           >
             <ChevronRight aria-hidden />
-          </CircleButton>
+          </Button>
         </div>
         <div className="mt-1 grid grid-cols-7 gap-1">
           {WEEKDAYS.map((day, index) => (
