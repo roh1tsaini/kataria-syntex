@@ -1,7 +1,7 @@
 {
   "name": "@kataria-syntex/biz-app",
-  "version": "0.40.0",
-  "minAppVersion": "0.32.0",
+  "version": "0.41",
+  "minAppVersion": "0.32",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",
@@ -16,7 +16,7 @@
     "icons": "bun scripts/generate-icons.ts",
     "electron:dev": "bun electron/dev.ts",
     "build:electron": "bun electron/build.ts",
-    "electron:package": "bun run build && bun run build:electron && bunx electron-builder --config electron-builder.yml"
+    "electron:package": "bun run build && bun run build:electron && bun scripts/package-electron.ts"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.1",

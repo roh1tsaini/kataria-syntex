@@ -1,9 +1,12 @@
 /**
- * Semver (x.y.z) comparison for the update system — the server's
+ * Version comparison for the update system — the server's
  * `update_required` gate and every client's "is a newer version out?"
  * check run this. Deliberately dependency-free and strict: versions come
  * from package.json, never from user input, so anything unparseable
  * counts as "oldest" and a force-update wins.
+ *
+ * Release versions have two parts (0.41). Electron's packaging and updater
+ * require three, so those boundaries append `.0`; both forms compare equal.
  *
  * Returns a negative number when a < b, positive when a > b, 0 when equal.
  */
@@ -16,13 +19,27 @@ export function compareSemver(a: string, b: string): number {
   return 0;
 }
 
+/** Three-part form for electron-builder and electron-updater: 0.41 → 0.41.0. */
+export function semverVersion(version: string): string {
+  const trimmed = version.trim().replace(/^v/, "");
+  return /^\d+\.\d+$/.test(trimmed) ? `${trimmed}.0` : trimmed;
+}
+
+/** Two-part release form for display and manifests: 0.41.0 → 0.41. */
+export function releaseVersion(version: string): string {
+  return version
+    .trim()
+    .replace(/^v/, "")
+    .replace(/^(\d+\.\d+)\.0$/, "$1");
+}
+
 /**
  * `minAppVersion` when no breaking change has shipped — the package.json
- * default. `0.0.0` is falsy-looking but a TRUTHY string, so any code that
- * tests the raw value (rather than the predicate below) treats "no floor" as
- * a real one and arms the blocking update dialog on every client.
+ * default. `0.0` is truthy as a string, so any code that tests the raw value
+ * (rather than the predicate below) treats "no floor" as a real one and arms
+ * the blocking update dialog on every client.
  */
-const NO_UPDATE_FLOOR = "0.0.0";
+const NO_UPDATE_FLOOR = "0.0";
 
 /**
  * True only when a minVersion value actually forces an update. Anything

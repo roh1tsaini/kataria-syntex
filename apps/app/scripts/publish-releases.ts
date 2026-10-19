@@ -21,6 +21,10 @@
  * must carry VERSION, and VERSION must be at or above minAppVersion (a
  * release has to satisfy its own floor).
  *
+ * VERSION is two-part (0.41). Electron feeds carry semverVersion(VERSION)
+ * (0.41.0) because electron-updater rejects two-part versions; latest.json
+ * and both app UIs stay two-part.
+ *
  * Env:
  *   CF_ACCOUNT_ID, CF_API_TOKEN  — R2 edit token (Workers R2 Storage Edit)
  *   R2_BUCKET                    — bucket name (ks-releases)
@@ -55,6 +59,7 @@ import {
   compareSemver,
   hasUpdateFloor,
   releaseContentType,
+  semverVersion,
   type ReleaseManifest,
 } from "@kataria-syntex/shared";
 
@@ -78,6 +83,12 @@ if (!ACCOUNT || !TOKEN || !VERSION) {
 function fail(message: string): never {
   console.error(message);
   process.exit(1);
+}
+
+if (!/^\d+\.\d+$/.test(VERSION)) {
+  fail(
+    `VERSION must be the two-part release version (0.41). Got: "${VERSION}"`,
+  );
 }
 
 const OBJECTS_URL = `https://api.cloudflare.com/client/v4/accounts/${ACCOUNT}/r2/buckets/${BUCKET}/objects`;
@@ -387,9 +398,11 @@ function makeElectronFeed(platform: DesktopPlatform): Array<{
     };
   });
   const primary = entries[0];
+  // electron-updater rejects two-part versions, so the feed carries the
+  // pushed three-part form; latest.json and both app UIs stay two-part.
   const body = Buffer.from(
     [
-      `version: ${JSON.stringify(manifest.version)}`,
+      `version: ${JSON.stringify(semverVersion(manifest.version))}`,
       "files:",
       ...entries.flatMap((entry) => [
         `  - url: ${JSON.stringify(entry.filename)}`,

@@ -477,8 +477,8 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 - `cap sync` copies the built bundle and the plugin list into it
 - Phone testing runs through CI, never a local build — `apps/android/scripts/build-web.ts` forces `https://` on the baked API origin and fails without one, so a bundle aimed at a local `wrangler dev` would speak TLS to a plain-HTTP server
 - Phone testing: push, let the `android` job build the signed APK against the deployed worker (`vars.APP_URL`), install the artifact
-- `app/build.gradle` reads `apps/app/package.json` for `versionName` and derives `versionCode = major*1000000 + minor*1000 + patch`
-- `major` is non-negative; `minor` and `patch` stay below 1000; the result stays between 1 and 2100000000
+- `app/build.gradle` reads `apps/app/package.json` for `versionName` and derives `versionCode = major*1000000 + minor*1000`
+- Two numeric parts; `minor` stays below 1000; the result stays between 1 and 2100000000
 - ARM-only: `abiFilters 'armeabi-v7a', 'arm64-v8a'`
 - `manifestPlaceholders.APP_HOST` comes from `-PAPP_HOST` (CI passes the bare FQDN from `vars.APP_URL`; local builds default to `localhost`); the same value is a `buildConfigField` the installer plugin pins downloads to
 - Release artifact is named `Kataria-Syntex-Biz-App-<version>.apk`, so immutable HTTP caches never serve a previous release's bytes
@@ -654,8 +654,9 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 
 **Version floor & manifest**
 
-- Single source of truth: `apps/app/package.json` — `version` (this release) and `minAppVersion` (breaking-change floor; `0.0.0` = gate off)
+- Single source of truth: `apps/app/package.json` — `version` (this release, two numeric parts; bump rule: `AGENTS.md` Section 4.0.1) and `minAppVersion` (breaking-change floor; `0.0` = gate off)
 - Bumping `version` IS the release action — CI publishes only when it differs from the published manifest
+- Electron builds pass `0.41.0` to electron-builder and electron-updater (both reject two-part semver); `X-App-Version`, manifests and every UI show `0.41`
 - The server answers `426 update_required` to any client whose `X-App-Version` is below `minAppVersion` (`src/server/lib/version-gate.ts`)
 - A floor applies only to a client below it (`floorAppliesTo` in `packages/shared/src/semver.ts`)
 - CI guards satisfiability: the gate job fails when `minAppVersion > version`, and `release-tail` publishes to R2 before deploying the app when a release is being published

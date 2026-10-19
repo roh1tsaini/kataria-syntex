@@ -36,7 +36,9 @@ win:
   # and referenced by latest.yml — no renaming anywhere in the pipeline.
   # Both CPU targets share one feed, so the name must carry -${arch} to make
   # the two files distinct (the updater picks by process.arch in the name).
-  artifactName: Kataria-Syntex-Biz-App-Setup-${version}-${arch}.${ext}
+  # KC_RELEASE_VERSION is the two-part release version set by
+  # scripts/package-electron.ts; ${version} would carry the internal `.0`.
+  artifactName: Kataria-Syntex-Biz-App-Setup-${env.KC_RELEASE_VERSION}-${arch}.${ext}
   icon: resources/icon.png
 
 # One-click (per-user, silent): the updated installer runs without any UI, so
@@ -53,7 +55,7 @@ mac:
     - target: dmg
       arch: [arm64]
   # Same dash-named pattern as win/linux — one naming scheme everywhere.
-  artifactName: Kataria-Syntex-Biz-App-${version}-${arch}.${ext}
+  artifactName: Kataria-Syntex-Biz-App-${env.KC_RELEASE_VERSION}-${arch}.${ext}
   category: public.app-category.business
   icon: resources/icon.png
   # QR-code scan/approve uses the camera — macOS blocks capture without a
@@ -67,6 +69,6 @@ linux:
   # (getArtifactArchName) — CI globs and publish discovery match that.
   target:
     - target: AppImage
-  artifactName: Kataria-Syntex-Biz-App-${version}-${arch}.${ext}
+  artifactName: Kataria-Syntex-Biz-App-${env.KC_RELEASE_VERSION}-${arch}.${ext}
   category: Office
   icon: resources/icon.png

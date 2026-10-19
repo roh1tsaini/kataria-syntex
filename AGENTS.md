@@ -333,9 +333,9 @@ bun run lint      # eslint .
    `minAppVersion` in `apps/app/package.json` in the same change. Stale
    clients get `426 update_required` (server gate,
    `src/server/lib/version-gate.ts`) and show the blocking update dialog.
-2. **Bump `version` after coding.** Whenever an AI session finishes a
-   change that warrants a release, it bumps `apps/app/package.json`
-   `version` (patch for fixes, minor for features) as part of that change.
+2. **Bump `version` on every commit.** One increment only, two numeric
+   parts: `0.41` → `0.42`. Never skip a number, never bump twice for one
+   commit, never add a third dot. The bump is part of the same change.
    Why the bump is the release action: `apps/app/spec.md` Section 12.
 3. Releases ship from the `ks-releases` R2 bucket (`/releases/*` on the app
    Worker) — see `apps/app/spec.md` Section 12. Latest version only; the manifest

@@ -15,18 +15,17 @@ def APP_VERSION = new groovy.json.JsonSlurper()
     .version
 def appVersionParts = APP_VERSION.tokenize('.')
 if (
-    appVersionParts.size() != 3 ||
+    appVersionParts.size() != 2 ||
     !appVersionParts.every { it ==~ /(?:0|[1-9][0-9]*)/ }
 ) {
-    throw new GradleException("App version must use three numeric parts: '$APP_VERSION'")
+    throw new GradleException("App version must use two numeric parts: '$APP_VERSION'")
 }
 def appMajor = appVersionParts[0].toBigInteger()
 def appMinor = appVersionParts[1].toBigInteger()
-def appPatch = appVersionParts[2].toBigInteger()
-if (appMinor >= 1000 || appPatch >= 1000) {
-    throw new GradleException("App version minor and patch parts must be below 1000: '$APP_VERSION'")
+if (appMinor >= 1000) {
+    throw new GradleException("App version minor part must be below 1000: '$APP_VERSION'")
 }
-def appVersionCode = appMajor * 1000000L + appMinor * 1000L + appPatch
+def appVersionCode = appMajor * 1000000L + appMinor * 1000L
 if (appVersionCode < 1 || appVersionCode > 2100000000L) {
     throw new GradleException("Android versionCode must be between 1 and 2100000000: '$APP_VERSION'")
 }

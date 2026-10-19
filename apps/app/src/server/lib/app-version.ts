@@ -5,15 +5,16 @@
  * bump it when a deploy breaks older clients and every API call from a
  * client below it answers 426 update_required.
  */
+import { hasUpdateFloor } from "@kataria-syntex/shared";
 import pkg from "../../../package.json";
 
 const pkgVersion = (pkg as { version?: unknown }).version;
 const pkgMin = (pkg as { minAppVersion?: unknown }).minAppVersion;
 
 export const APP_VERSION: string =
-  typeof pkgVersion === "string" ? pkgVersion : "0.0.0";
+  typeof pkgVersion === "string" ? pkgVersion : "0.0";
 export const MIN_APP_VERSION: string =
-  typeof pkgMin === "string" ? pkgMin : "0.0.0";
+  typeof pkgMin === "string" ? pkgMin : "0.0";
 
-/** True when the API enforces the version floor (minAppVersion set > 0.0.0). */
-export const VERSION_GATE_ENABLED: boolean = MIN_APP_VERSION !== "0.0.0";
+/** True when the API enforces the version floor (minAppVersion above 0.0). */
+export const VERSION_GATE_ENABLED: boolean = hasUpdateFloor(MIN_APP_VERSION);

@@ -11,7 +11,7 @@
  */
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
 import { autoUpdater } from "electron-updater";
-import { compareSemver } from "@kataria-syntex/shared/semver";
+import { compareSemver, releaseVersion } from "@kataria-syntex/shared/semver";
 
 // Baked at build time by electron/build.ts alongside KC_API_ORIGIN —
 // the deployed Worker that serves /releases/*.
@@ -85,7 +85,10 @@ export function initUpdater(
     // A newer build supersedes whatever was staged — the old installer must
     // not be what a restart applies.
     staged = false;
-    broadcast({ kind: "available", version: info.version ?? "" });
+    broadcast({
+      kind: "available",
+      version: releaseVersion(info.version ?? ""),
+    });
   });
   autoUpdater.on("update-not-available", () =>
     broadcast({ kind: "not-available" }),
@@ -101,7 +104,7 @@ export function initUpdater(
   );
   autoUpdater.on("update-downloaded", (info) => {
     staged = true;
-    broadcast({ kind: "ready", version: info.version ?? "" });
+    broadcast({ kind: "ready", version: releaseVersion(info.version ?? "") });
   });
   autoUpdater.on("error", () => {
     broadcast({ kind: "error", message: "update_check_failed" });
@@ -114,7 +117,7 @@ export function initUpdater(
     const flight = (async (): Promise<UpdateStatus> => {
       try {
         const res = await autoUpdater.checkForUpdates();
-        const version = res?.updateInfo?.version ?? "";
+        const version = releaseVersion(res?.updateInfo?.version ?? "");
         return compareSemver(version, app.getVersion()) > 0
           ? { kind: "available", version }
           : { kind: "not-available" };

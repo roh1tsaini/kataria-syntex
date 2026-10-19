@@ -109,13 +109,14 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # AGENTS.md Section 4.0.1: version and minAppVersion bump together. A
-      # floor above the version being shipped can never be satisfied by any
-      # installable release — every client below it would be answered 426 with
-      # nothing to install. Runs before the build, so a bad floor fails the
-      # run in seconds. Also validates APP_URL for every non-PR run (native
-      # packaging and the app deploy read it) and resolves whether this run is
-      # a release (version bumped or workflow_dispatch).
+      # AGENTS.md Section 4.0.1: version and minAppVersion bump together. Both
+      # use two numeric parts (0.41); a third dot fails here. A floor above the
+      # version being shipped can never be satisfied by any installable
+      # release — every client below it would be answered 426 with nothing to
+      # install. Runs before the build, so a bad floor fails in seconds. Also
+      # validates APP_URL for every non-PR run (native packaging and the app
+      # deploy read it) and resolves whether this run is a release (version
+      # bumped or workflow_dispatch).
       - name: Resolve release targets
         id: version_info
         shell: bash
@@ -128,7 +129,15 @@ jobs:
             exit 1
           fi
           VERSION=$(jq -r .version apps/app/package.json)
-          MIN=$(jq -r '.minAppVersion // "0.0.0"' apps/app/package.json)
+          MIN=$(jq -r '.minAppVersion // "0.0"' apps/app/package.json)
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be two numeric parts (0.41), got '$VERSION'"
+            exit 1
+          fi
+          if [[ ! "$MIN" =~ ^[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::minAppVersion must be two numeric parts (0.32), got '$MIN'"
+            exit 1
+          fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
           if [ "$(printf '%s\n%s\n' "$VERSION" "$MIN" | sort -V | tail -1)" != "$VERSION" ]; then
@@ -317,13 +326,16 @@ jobs:
 
       # The gate's renderer artifact is shared across shells. This step builds
       # only Electron's main/preload and packages this platform's installer.
+      # package-electron.ts writes 0.41.0 into package.json for
+      # electron-builder, then restores 0.41 and names artifacts with
+      # KC_RELEASE_VERSION.
       - name: Build main/preload + package
         working-directory: apps/app
         env:
           APP_URL: ${{ vars.APP_URL }}
         run: |
           bun run build:electron
-          bunx electron-builder --config electron-builder.yml ${{ matrix.builder_args }}
+          bun scripts/package-electron.ts ${{ matrix.builder_args }}
 
       - name: Upload installers
         uses: actions/upload-artifact@v7

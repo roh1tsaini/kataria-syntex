@@ -34,6 +34,7 @@ import {
   visibleBounds,
   type DesktopState,
 } from "./state";
+import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { initUpdater } from "./updater";
 
 // The packaged SPA must not load from file:// — Chromium blocks ES-module
@@ -273,7 +274,7 @@ async function handleApi(raw: unknown) {
   const headers: Record<string, string> = { ...req.headers };
   // Version gate (server/lib/version-gate.ts): the packaged build always
   // announces itself — app.getVersion() beats anything the renderer claims.
-  headers["X-App-Version"] = app.getVersion();
+  headers["X-App-Version"] = releaseVersion(app.getVersion());
   const token = await readToken();
   if (token) headers.Authorization = `Bearer ${token}`;
   const ctrl = new AbortController();
