@@ -19,7 +19,7 @@ Add two secrets (repo → Settings → Secrets and variables → Actions):
 - `CLOUDFLARE_API_TOKEN` — token with D1 Edit + Workers Edit + Workers R2 Storage Edit
 - `CLOUDFLARE_ACCOUNT_ID` — your account id (Cloudflare dashboard → Workers)
 
-- The deploy jobs (`deploy-web` and `deploy-app` in `pipeline.yml`) auto-provision both D1 databases and inject their ids on the runner — no manual dashboard steps, no ids to paste
+- The deploy jobs (`deploy-web` and `release-tail` in `pipeline.yml`) auto-provision both D1 databases and inject their ids on the runner — no manual dashboard steps, no ids to paste
 
 ### 2. Set the origins
 
@@ -44,11 +44,10 @@ Create a bot with BotFather, then add these repository secrets and variable unde
 
 Push to `main`. One workflow (`pipeline.yml`) runs everything:
 
-- `gate` — typecheck + lint + format + build via Turbo; resolves whether the push introduces a new release version and uploads the shared `apps/app` renderer for later jobs; `prune-artifacts` deletes artifacts from completed Pipeline runs in parallel (skipped on PRs, which upload no artifacts)
+- `gate` — format + typecheck + lint + build via Turbo (Prettier runs alongside Turbo, not before it); validates `APP_URL` and the version floor, resolves whether the push introduces a new release version, and uploads the shared `apps/app` renderer for later jobs; `prune-artifacts` deletes artifacts from completed Pipeline runs in parallel (skipped on PRs, which upload no artifacts)
 - `deploy-web` — runs immediately in parallel on push: ensure website D1 (`ks-web-db`) → migrate → build Vinext → deploy website worker
 - `desktop` + `android` — download the shared renderer, then create the Windows and Linux installers (x64 + arm64, one CI job per CPU target; the Linux arm64 job runs on GitHub's free arm64 runner for public repos), the macOS Apple Silicon dmg, and the signed APK; runs on release pushes and manual dispatches (skipped on routine non-release commits and PRs)
-- `publish-r2` — ensures `ks-releases` bucket exists, uploads installers, generates one `app/android/latest.json` release-info file and derives the Windows/Linux Electron feeds from it; keeps only the current release
-- `deploy-app` — download the shared renderer → ensure D1 (`ks-biz-app-db`) → migrate → deploy Worker; release pushes and manual all-target runs deploy after `publish-r2` so clients never hit a version floor before the release is live
+- `release-tail` — downloads the shared renderer; when the push carries a new version (or a manual all-target run) publishes installers, release info and Electron feeds to R2 first; then ensures app D1 (`ks-biz-app-db`) → sets Telegram secrets → migrates → deploys the Worker → registers the webhook; a failed native build skips the whole tail, so the live Worker never outruns a release
 - `cleanup-artifacts` — deletes this run's GitHub Actions artifacts after all jobs finish; artifacts only hand files between jobs, published releases live in R2; one-day artifact retention is a fallback if cleanup cannot run
 
 - Manual dispatch (Actions → Pipeline) can rebuild only `desktop` or only `android` via the `targets` choice; `targets: all` is limited to `main` and also deploys the app Worker after R2 publication

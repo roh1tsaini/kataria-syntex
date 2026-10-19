@@ -2,13 +2,14 @@ name: Pipeline
 
 # One workflow for everything:
 #   gate (shared app renderer) → [deploy-web, desktop, android] in parallel
-#   [desktop, android] → publish-r2 → deploy-app
+#   [desktop, android] → release-tail (publish R2, then deploy app)
 #
 # Runs on GitHub-hosted runners. Temporary workflow artifacts are cleaned up
 # after all jobs finish; prune-artifacts and the cleanup jobs are parallel
 # housekeeping and never sit on any job's critical path.
-# Every job installs only the workspaces it uses (bun install --filter), and
-# desktop packaging restores the Electron toolchain from a per-platform cache.
+# Every job installs only the workspaces it uses (bun install --filter).
+# Windows desktop jobs warm Bun's package cache; desktop packaging restores
+# the Electron toolchain from a per-platform cache.
 # Native packaging (desktop installers + Android APK) is gated to release pushes
 # (when apps/app/package.json version differs from live R2 manifest) and manual
 # workflow_dispatch runs, avoiding ~15 min of wasted compute on routine PRs and
@@ -112,8 +113,9 @@ jobs:
       # floor above the version being shipped can never be satisfied by any
       # installable release — every client below it would be answered 426 with
       # nothing to install. Runs before the build, so a bad floor fails the
-      # run in seconds. Also resolves whether this run is a release (version
-      # bumped or workflow_dispatch).
+      # run in seconds. Also validates APP_URL for every non-PR run (native
+      # packaging and the app deploy read it) and resolves whether this run is
+      # a release (version bumped or workflow_dispatch).
       - name: Resolve release targets
         id: version_info
         shell: bash
@@ -121,6 +123,10 @@ jobs:
           APP_URL: ${{ vars.APP_URL }}
         run: |
           set -euo pipefail
+          if [ "${{ github.event_name }}" != "pull_request" ] && [ -z "$APP_URL" ]; then
+            echo "::error::Set the repository variable APP_URL (app FQDN, no trailing slash) before deploying or building native apps."
+            exit 1
+          fi
           VERSION=$(jq -r .version apps/app/package.json)
           MIN=$(jq -r '.minAppVersion // "0.0.0"' apps/app/package.json)
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -152,13 +158,23 @@ jobs:
           fi
           echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
 
-      - name: Format check
-        run: bun run format:check
-
-      - name: Typecheck, lint, and build
+      # Prettier and Turbo check independent things, so the gate pays for the
+      # slower of the two instead of running them back to back.
+      - name: Format check, typecheck, lint, and build
+        shell: bash
         env:
           VITE_API_URL: ${{ vars.APP_URL }}
-        run: bunx turbo run typecheck lint build
+        run: |
+          set -euo pipefail
+          bun run format:check &
+          format_pid=$!
+          turbo_status=0
+          bunx turbo run typecheck lint build || turbo_status=$?
+          format_status=0
+          wait "$format_pid" || format_status=$?
+          if [ "$turbo_status" -ne 0 ] || [ "$format_status" -ne 0 ]; then
+            exit 1
+          fi
 
       - name: Upload shared app renderer
         if: ${{ github.event_name != 'pull_request' }}
@@ -193,16 +209,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
-          AUTH="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
-          DB_ID=$(curl -fsS -H "$AUTH" "$API?per_page=100" | jq -r '.result[] | select(.name == "ks-web-db") | .uuid' | head -1)
-          if [ -z "$DB_ID" ]; then
-            DB_ID=$(curl -fsS -X POST -H "$AUTH" -H "Content-Type: application/json" --data '{"name":"ks-web-db"}' "$API" | jq -r '.result.uuid // empty')
-          fi
-          if [ -z "$DB_ID" ]; then echo "Failed to resolve ks-web-db database id" >&2; exit 1; fi
-          sed -i "s/00000000-0000-0000-0000-000000000000/$DB_ID/" wrangler.jsonc
+        run: bun "$GITHUB_WORKSPACE/scripts/ci/ensure-d1-database.ts" ks-web-db
 
       - name: Apply website D1 migrations (inquiry DB)
         working-directory: apps/web
@@ -260,16 +267,6 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - name: Require APP_URL variable
-        shell: bash
-        env:
-          APP_URL: ${{ vars.APP_URL }}
-        run: |
-          if [ -z "$APP_URL" ]; then
-            echo "::error::Set the repository variable APP_URL (app FQDN, no trailing slash) before building native apps."
-            exit 1
-          fi
-
       - name: Resolve packaging tool versions
         id: pkg_versions
         shell: bash
@@ -278,38 +275,29 @@ jobs:
           echo "eb=$(jq -r '.devDependencies["electron-builder"]' apps/app/package.json)" >> "$GITHUB_OUTPUT"
 
       # electron-builder downloads large toolchains on first use (the Electron
-      # zip, NSIS, winCodeSign). Restoring them per platform removes those
-      # downloads from every packaging run; the key follows the pinned tool
-      # versions, so an upgrade invalidates the cache.
-      - name: Cache Electron toolchain (Windows)
+      # zip, NSIS, winCodeSign). Restoring them removes those downloads from
+      # every packaging run; the key follows the pinned tool versions, so an
+      # upgrade invalidates the cache. The path expression picks the per-OS
+      # cache location so the matrix needs one step, not three.
+      - name: Cache Electron toolchain
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.os == 'Windows' && '~\AppData\Local\electron\Cache' || runner.os == 'macOS' && '~/Library/Caches/electron' || '~/.cache/electron' }}
+            ${{ runner.os == 'Windows' && '~\AppData\Local\electron-builder\Cache' || runner.os == 'macOS' && '~/Library/Caches/electron-builder' || '~/.cache/electron-builder' }}
+          key: electron-tools-${{ matrix.name }}-${{ steps.pkg_versions.outputs.electron }}-eb${{ steps.pkg_versions.outputs.eb }}
+          restore-keys: electron-tools-${{ matrix.name }}-
+
+      # Windows installs pay a download plus extraction cost that Linux and
+      # macOS do not. A warm Bun package cache removes the download half; it
+      # never caches node_modules, so workspace linking stays fresh.
+      - name: Cache Bun packages (Windows)
         if: runner.os == 'Windows'
         uses: actions/cache@v6
         with:
-          path: |
-            ~\AppData\Local\electron\Cache
-            ~\AppData\Local\electron-builder\Cache
-          key: electron-tools-${{ matrix.name }}-${{ steps.pkg_versions.outputs.electron }}-eb${{ steps.pkg_versions.outputs.eb }}
-          restore-keys: electron-tools-${{ matrix.name }}-
-
-      - name: Cache Electron toolchain (Linux)
-        if: runner.os == 'Linux'
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/.cache/electron
-            ~/.cache/electron-builder
-          key: electron-tools-${{ matrix.name }}-${{ steps.pkg_versions.outputs.electron }}-eb${{ steps.pkg_versions.outputs.eb }}
-          restore-keys: electron-tools-${{ matrix.name }}-
-
-      - name: Cache Electron toolchain (macOS)
-        if: runner.os == 'macOS'
-        uses: actions/cache@v6
-        with:
-          path: |
-            ~/Library/Caches/electron
-            ~/Library/Caches/electron-builder
-          key: electron-tools-${{ matrix.name }}-${{ steps.pkg_versions.outputs.electron }}-eb${{ steps.pkg_versions.outputs.eb }}
-          restore-keys: electron-tools-${{ matrix.name }}-
+          path: ~/.bun/install/cache
+          key: bun-packages-${{ runner.os }}-${{ hashFiles('bun.lock') }}
+          restore-keys: bun-packages-${{ runner.os }}-
 
       - name: Download shared app renderer
         uses: actions/download-artifact@v8
@@ -344,6 +332,8 @@ jobs:
           path: ${{ matrix.bundle_path }}
           if-no-files-found: error
           retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
+          # Installers are already compressed; a second zip pass only burns time.
+          compression-level: 0
 
   android:
     name: "Android APK (ARM phones)"
@@ -360,20 +350,15 @@ jobs:
           name: ks-biz-app-renderer
           path: apps/app/dist
 
-      # Fast fail: validate required variables and secrets immediately before heavy tool installs
-      - name: Validate environment and signing secrets
+      # Fast fail: validate signing secrets immediately before heavy tool installs.
+      - name: Validate signing secrets
         shell: bash
         env:
-          APP_URL: ${{ vars.APP_URL }}
           ANDROID_KEY_BASE64: ${{ secrets.ANDROID_KEY_BASE64 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "$APP_URL" ]; then
-            echo "::error::Set the repository variable APP_URL (app FQDN, no trailing slash) before building the Android app."
-            exit 1
-          fi
           if [ -z "$ANDROID_KEY_BASE64" ]; then
             echo "::error::ANDROID_KEY_BASE64 secret is missing."
             exit 1
@@ -446,15 +431,30 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
 
-  publish-r2:
-    name: "Publish releases to R2"
-    # Push builds publish only when package.json's version differs from what
-    # R2 hosts; manual dispatch publishes when all targets are selected.
-    if: ${{ !cancelled() && needs.gate.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped') && ((github.event_name == 'push' && needs.gate.outputs.is_release == 'true') || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all')) }}
+  release-tail:
+    name: "Publish releases and deploy app"
+    # One writer for releases: publish first when this run carries a new
+    # version, then deploy. A failed native build skips the whole tail, so the
+    # live worker never lands on top of a broken release. Routine pushes deploy
+    # only; manual all-target runs publish and deploy.
+    if: ${{ !cancelled() && needs.gate.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all' && github.ref == 'refs/heads/main')) }}
     needs: [gate, desktop, android]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+
+      # Push builds publish only when package.json's version differs from what
+      # R2 hosts (gate resolved is_release); manual all-target runs publish
+      # unconditionally.
+      - name: Resolve publish target
+        id: publish
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ needs.gate.outputs.is_release }}" = "true" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -464,38 +464,69 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --filter @kataria-syntex/biz-app
 
-      - name: Read app version
-        id: app_version
-        run: echo "version=$(jq -r .version apps/app/package.json)" >> "$GITHUB_OUTPUT"
+      - name: Download shared app renderer
+        uses: actions/download-artifact@v8
+        with:
+          name: ks-biz-app-renderer
+          path: apps/app/dist
+
+      # Every fallible check runs before the irreversible steps below: the R2
+      # publish, the D1 migration and the Worker deploy. A bad value fails the
+      # run while the database and the live release are still untouched.
+      - name: Validate deploy environment
+        shell: bash
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          [ -n "${APP_URL:-}" ] || { echo "::error::APP_URL is not set"; exit 1; }
+          case "$APP_URL" in
+            https://*) APP_ORIGIN="${APP_URL%/}" ;;
+            http://*) echo "::error::APP_URL must use HTTPS"; exit 1 ;;
+            *) APP_ORIGIN="https://${APP_URL%/}" ;;
+          esac
+          if [[ ! "$APP_ORIGIN" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+            echo "::error::APP_URL must be an HTTPS origin or bare hostname" >&2
+            exit 1
+          fi
+          [ -n "${TELEGRAM_ADMIN_ID:-}" ] || { echo "::error::TELEGRAM_ADMIN_ID variable is not set (Settings > Secrets and variables > Actions > Variables)"; exit 1; }
+          [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,19}$ ]] || { echo "::error::TELEGRAM_ADMIN_ID must be a bare numeric Telegram user id"; exit 1; }
+          [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || { echo "::error::TELEGRAM_BOT_TOKEN is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
+          [ -n "${TELEGRAM_WEBHOOK_SECRET:-}" ] || { echo "::error::TELEGRAM_WEBHOOK_SECRET is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
+          SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
+          if ! printf '%s' "$SECRET" | grep -qE '^[A-Za-z0-9_-]{1,256}$'; then
+            echo "::error::TELEGRAM_WEBHOOK_SECRET must be 1-256 characters from A-Z a-z 0-9 _ - only (length was ${#SECRET})"
+            exit 1
+          fi
 
       # Auto-provisions the R2 release bucket (installers + update manifests,
-      # served at /releases/*). The API token needs "Workers R2 Storage Edit"
-      # — a token without it fails here with Cloudflare's 403, loudly.
+      # served at /releases/*) before either publishing or the deploy needs it.
+      # The API token needs "Workers R2 Storage Edit" — a token without it
+      # fails here with Cloudflare's 403, loudly.
       - name: Ensure R2 release bucket exists
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets"
-          AUTH="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
-          EXISTS=$(curl -fsS -H "$AUTH" "$API?per_page=100" | jq -r '.result.buckets[]? | select(.name == "ks-releases") | .name' | head -1)
-          if [ -z "$EXISTS" ]; then
-            CREATED=$(curl -fsS -X POST -H "$AUTH" -H "Content-Type: application/json" \
-              --data '{"name":"ks-releases"}' "$API" | jq -r '.success')
-            if [ "$CREATED" != "true" ]; then echo "Failed to create ks-releases bucket (check token R2 permissions)" >&2; exit 1; fi
-          fi
+        run: bun scripts/ci/ensure-r2-bucket.ts
+
+      - name: Read app version
+        if: steps.publish.outputs.enabled == 'true'
+        id: app_version
+        shell: bash
+        run: echo "version=$(jq -r .version apps/app/package.json)" >> "$GITHUB_OUTPUT"
 
       - name: Download all bundles
+        if: steps.publish.outputs.enabled == 'true'
         uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
 
-      - name: Inspect downloaded files
-        run: ls -laR dist
-
       - name: Generate release info and Electron feeds, publish to R2
+        if: steps.publish.outputs.enabled == 'true'
         working-directory: apps/app
         env:
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -506,32 +537,6 @@ jobs:
           RELEASES_ORIGIN: ${{ vars.APP_URL }}
           ONLY_IF_VERSION_CHANGED: ${{ github.event_name == 'push' && '1' || '0' }}
         run: bun scripts/publish-releases.ts
-
-  deploy-app:
-    name: "Deploy App to Cloudflare"
-    # Deploys the business app worker. Release pushes and manual all-target
-    # runs deploy only after publish-r2 succeeds, so clients never receive 426
-    # update_required before the matching release is live. Failed native builds
-    # prevent the app deploy.
-    if: ${{ !cancelled() && needs.gate.result == 'success' && ((github.event_name == 'push' && (needs.gate.outputs.is_release != 'true' || needs.publish-r2.result == 'success')) || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all' && github.ref == 'refs/heads/main' && needs.publish-r2.result == 'success')) }}
-    needs: [gate, publish-r2]
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v6
-
-      - name: Download shared app renderer
-        uses: actions/download-artifact@v8
-        with:
-          name: ks-biz-app-renderer
-          path: apps/app/dist
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: package.json
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile --filter @kataria-syntex/biz-app
 
       # Auto-provisions the DB and injects its real id into wrangler.jsonc on
       # the runner, so a fresh Cloudflare account needs no manual dashboard
@@ -544,26 +549,9 @@ jobs:
           TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
         run: |
           set -euo pipefail
-          # Same rule as the Telegram step: a bare failing test prints nothing,
-          # so a missing variable looks identical to a broken deploy.
-          [ -n "${TELEGRAM_ADMIN_ID:-}" ] || { echo "::error::TELEGRAM_ADMIN_ID variable is not set (Settings > Secrets and variables > Actions > Variables)"; exit 1; }
-          [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,19}$ ]] || { echo "::error::TELEGRAM_ADMIN_ID must be a bare numeric Telegram user id"; exit 1; }
-          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database"
-          AUTH="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
-          DB_ID=$(curl -fsS -H "$AUTH" "$API?per_page=100" | jq -r '.result[] | select(.name == "ks-biz-app-db") | .uuid' | head -1)
-          if [ -z "$DB_ID" ]; then
-            DB_ID=$(curl -fsS -X POST -H "$AUTH" -H "Content-Type: application/json" --data '{"name":"ks-biz-app-db"}' "$API" | jq -r '.result.uuid // empty')
-          fi
-          if [ -z "$DB_ID" ]; then echo "Failed to resolve ks-biz-app-db database id" >&2; exit 1; fi
-          sed -i "s/00000000-0000-0000-0000-000000000000/$DB_ID/" wrangler.jsonc
+          bun "$GITHUB_WORKSPACE/scripts/ci/ensure-d1-database.ts" ks-biz-app-db
           sed -i "s/\"TELEGRAM_ADMIN_ID\": \"\"/\"TELEGRAM_ADMIN_ID\": \"$TELEGRAM_ADMIN_ID\"/" wrangler.jsonc
 
-      # Runs BEFORE the migration on purpose. A migration is the one step in
-      # this job that cannot be rolled back, so every fallible check that guards
-      # it has to pass first: with this order a bad Telegram secret leaves the
-      # database untouched. The reverse order is what produced the incident
-      # where the schema moved to 0.29 while the worker stayed on 0.25.3 and
-      # every failed password login returned 500.
       - name: Set Telegram Worker secrets
         working-directory: apps/app
         env:
@@ -573,19 +561,7 @@ jobs:
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
         run: |
           set -euo pipefail
-          # A bare `test -n` or `[[ =~ ]]` exits 1 with no output at all, which
-          # is how this step failed twice with no clue why. Every guard below
-          # names itself, and never echoes the value.
-          [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || { echo "::error::TELEGRAM_BOT_TOKEN is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
-          [ -n "${TELEGRAM_WEBHOOK_SECRET:-}" ] || { echo "::error::TELEGRAM_WEBHOOK_SECRET is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
-          # Telegram's secret_token accepts exactly A-Z a-z 0-9 _ - . A value
-          # pasted with a trailing newline or a stray character fails here and
-          # has to fail here, not at the webhook registration at the end.
           SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
-          if ! printf '%s' "$SECRET" | grep -qE '^[A-Za-z0-9_-]{1,256}$'; then
-            echo "::error::TELEGRAM_WEBHOOK_SECRET must be 1-256 characters from A-Z a-z 0-9 _ - only (length was ${#SECRET})"
-            exit 1
-          fi
           printf '%s' "$TELEGRAM_BOT_TOKEN" | bunx wrangler secret put TELEGRAM_BOT_TOKEN
           printf '%s' "$SECRET" | bunx wrangler secret put TELEGRAM_WEBHOOK_SECRET
           echo "Telegram Worker secrets set"
@@ -596,22 +572,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler d1 migrations apply ks-biz-app-db --remote
-
-      - name: Ensure R2 release bucket exists
-        working-directory: apps/app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets"
-          AUTH="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
-          EXISTS=$(curl -fsS -H "$AUTH" "$API?per_page=100" | jq -r '.result.buckets[]? | select(.name == "ks-releases") | .name' | head -1)
-          if [ -z "$EXISTS" ]; then
-            CREATED=$(curl -fsS -X POST -H "$AUTH" -H "Content-Type: application/json" \
-              --data '{"name":"ks-releases"}' "$API" | jq -r '.success')
-            if [ "$CREATED" != "true" ]; then echo "Failed to create ks-releases bucket (check token R2 permissions)" >&2; exit 1; fi
-          fi
 
       # Cloudflare's API intermittently answers 504 on deploy (the assets
       # upload session). A deploy is idempotent, so retry it here instead of
@@ -639,24 +599,13 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
-          TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
           APP_URL: ${{ vars.APP_URL }}
         run: |
           set -euo pipefail
-          test -n "$TELEGRAM_ADMIN_ID"
-          [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,19}$ ]]
-          test -n "$TELEGRAM_BOT_TOKEN"
-          test -n "$TELEGRAM_WEBHOOK_SECRET"
-          test -n "$APP_URL"
           case "$APP_URL" in
             https://*) APP_ORIGIN="${APP_URL%/}" ;;
-            http://*) echo "APP_URL must use HTTPS" >&2; exit 1 ;;
             *) APP_ORIGIN="https://${APP_URL%/}" ;;
           esac
-          if [[ ! "$APP_ORIGIN" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
-            echo "APP_URL must be an HTTPS origin or bare hostname" >&2
-            exit 1
-          fi
           WEBHOOK_URL="${APP_ORIGIN}/api/telegram/webhook"
           RESPONSE=$(curl -fsS --max-time 20 -X POST \
             "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
@@ -667,7 +616,7 @@ jobs:
   cleanup-history:
     name: "Keep the latest five Pipeline runs"
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-    needs: [gate, deploy-web, desktop, android, publish-r2, deploy-app]
+    needs: [gate, deploy-web, desktop, android, release-tail]
     runs-on: ubuntu-24.04
     permissions:
       actions: write
@@ -699,16 +648,7 @@ jobs:
   cleanup-artifacts:
     name: "Delete this run's temporary artifacts"
     if: ${{ always() && github.event_name != 'pull_request' }}
-    needs:
-      [
-        prune-artifacts,
-        gate,
-        deploy-web,
-        desktop,
-        android,
-        publish-r2,
-        deploy-app,
-      ]
+    needs: [prune-artifacts, gate, deploy-web, desktop, android, release-tail]
     runs-on: ubuntu-24.04
     permissions:
       actions: write
