@@ -38,8 +38,10 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
       : pathname === item.to || pathname.startsWith(`${item.to}/`),
   );
 
-  const activeKey = items[active]?.to ?? "more";
-  const [previousActive, setPreviousActive] = useState(activeKey);
+  const activeKey = items[active]?.to ?? null;
+  const [previousActive, setPreviousActive] = useState<string | null>(
+    activeKey,
+  );
   if (previousActive !== activeKey) {
     setPreviousActive(activeKey);
     setPopKey((key) => (key ?? 0) + 1);
@@ -71,7 +73,6 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
       initial={false}
       transition={reduceMotion ? { duration: 0 } : SPRING}
       className="absolute inset-0 rounded-full bg-primary"
-      style={{ borderRadius: 999 }}
     />
   );
   const itemClass = "relative size-11 shrink-0 rounded-full p-0";
@@ -130,17 +131,10 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
             title="More navigation"
             className={cn(
               itemClass,
-              active < 0
-                ? "text-primary-foreground [@media(hover:hover)]:hover:text-primary-foreground"
-                : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
+              "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
             )}
           >
-            {active < 0 && selection}
-            <Ellipsis
-              key={active < 0 ? `pop-${popKey}` : "idle"}
-              className={cn("relative size-5", active < 0 && popClass)}
-              aria-hidden
-            />
+            <Ellipsis className="relative size-5" aria-hidden />
           </Button>
         </div>
       </LayoutGroup>

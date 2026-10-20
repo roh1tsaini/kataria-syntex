@@ -12,8 +12,13 @@ import { listRecycleBin, restoreRecycleItem } from "@/lib/business-api";
 import { Skeleton } from "@/ui/components/motion";
 import { PageHeader } from "@/ui/components/page-header";
 import { RecycleItemRowSkeleton } from "@/ui/components/page-skeletons";
+import {
+  RegisterBar,
+  RegisterCard,
+  RegisterFooter,
+  RegisterFooterSkeleton,
+} from "@/ui/components/register-card";
 import { Button } from "@/ui/components/ui/button";
-import { Card } from "@/ui/components/ui/card";
 import {
   Empty,
   EmptyDescription,
@@ -21,6 +26,8 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+
+const RECORD_LABELS = { singular: "record", plural: "records" };
 
 /**
  * Deleted records stay here for 30 days (spec.md "History and recycle bin").
@@ -30,22 +37,32 @@ import {
 export function RecycleBinPage() {
   const [items, setItems] = useState<RecycleItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
   const load = useCallback(async () => {
-    setLoadError(null);
     try {
       const res = await listRecycleBin();
       setItems(res.items);
+      setLoadError(null);
     } catch (err) {
-      setLoadError(friendlyError(err, "Could not load the Recycle bin."));
+      setLoadError(friendlyError(err, "Could not load the recycle bin."));
     }
   }, []);
 
   useEffect(() => {
     void load();
   }, [load, reloadTick]);
+
+  const retry = async () => {
+    setRetrying(true);
+    try {
+      await load();
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   const onRestore = async (item: RecycleItem) => {
     setRestoringId(item.id);
@@ -76,7 +93,9 @@ export function RecycleBinPage() {
             {loadError}
             <Button
               variant="outline"
-              onClick={() => setReloadTick((t) => t + 1)}
+              onClick={() => void retry()}
+              disabled={retrying}
+              loading={retrying}
             >
               Try again
             </Button>
@@ -84,32 +103,32 @@ export function RecycleBinPage() {
         )}
 
         {!(loadError && items === null) && (
-          <Card className="gap-0 overflow-hidden py-0">
+          <RegisterCard>
             {items === null ? (
               <>
-                <div className="flex h-14 items-center justify-between border-b border-border px-5">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-24" />
-                </div>
+                <RegisterBar
+                  title={
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Skeleton className="h-4 w-32" />
+                      <Skeleton className="h-5 w-5 rounded-full" />
+                    </span>
+                  }
+                  note={<Skeleton className="h-3 w-24" />}
+                />
                 <div>
                   {Array.from({ length: 3 }).map((_, i) => (
                     <RecycleItemRowSkeleton key={i} />
                   ))}
                 </div>
+                <RegisterFooterSkeleton countOnly />
               </>
             ) : (
               <>
-                <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
-                  <div className="flex items-center gap-2 text-[13px] font-semibold">
-                    Recently deleted
-                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10.5px] font-semibold tabular-nums text-accent-foreground">
-                      {items.length}
-                    </span>
-                  </div>
-                  <div className="text-[11.5px] text-muted-foreground">
-                    Newest deleted first
-                  </div>
-                </div>
+                <RegisterBar
+                  title="Recently deleted"
+                  count={items.length}
+                  note="Newest deleted first"
+                />
 
                 {items.length === 0 ? (
                   <Empty className="px-4 py-12">
@@ -117,51 +136,121 @@ export function RecycleBinPage() {
                       <EmptyMedia variant="icon">
                         <Trash2 aria-hidden />
                       </EmptyMedia>
-                      <EmptyTitle>The bin is empty</EmptyTitle>
+                      <EmptyTitle>No deleted records yet</EmptyTitle>
                       <EmptyDescription>
-                        Deleted records stay here 30 days before they are
-                        purged.
+                        Delete a record to see it here.
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 ) : (
-                  items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0 sm:px-5"
-                    >
-                      <span className="content-icon-tile size-9 rounded-lg">
-                        <Trash2 className="size-[18px]" aria-hidden />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[13px] font-semibold">
-                          {item.title}
+                  <>
+                    {/* ≥sm: the register table (design.md "Tables"). */}
+                    <table className="hidden w-full border-collapse text-left sm:table">
+                      <thead>
+                        <tr className="border-b border-border">
+                          <th scope="col" className="micro-label px-5 py-2.5">
+                            Record
+                          </th>
+                          <th scope="col" className="micro-label px-4 py-2.5">
+                            Deleted
+                          </th>
+                          <th scope="col" className="micro-label px-4 py-2.5">
+                            Purges
+                          </th>
+                          <th
+                            scope="col"
+                            className="micro-label px-4 py-2.5 text-right"
+                          >
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {items.map((item) => (
+                          <tr
+                            key={item.id}
+                            className="border-b border-border/65 text-table last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
+                          >
+                            <td className="h-[58px] w-full max-w-0 px-5">
+                              <div className="truncate text-meta font-semibold">
+                                {item.title}
+                              </div>
+                              <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                                {item.description}
+                              </div>
+                            </td>
+                            <td className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
+                              {fmtRelative(item.deletedAt, {
+                                freshLabel: "just now",
+                              })}
+                            </td>
+                            <td className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
+                              {fmtDay(item.purgeAt)}
+                            </td>
+                            <td className="whitespace-nowrap px-4 text-right">
+                              <Button
+                                variant="outline"
+                                disabled={restoringId !== null}
+                                loading={restoringId === item.id}
+                                aria-label={`Restore ${item.title}`}
+                                onClick={() => void onRestore(item)}
+                              >
+                                Restore
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+
+                    {/* ≤sm: the stacked row, tile + record + restore. */}
+                    <div className="sm:hidden">
+                      {items.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex items-center gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0"
+                        >
+                          <span className="content-icon-tile size-9 rounded-lg">
+                            <Trash2 className="size-[18px]" aria-hidden />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-meta font-semibold">
+                              {item.title}
+                            </div>
+                            <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {item.description}
+                            </div>
+                            <div className="mt-0.5 text-sort-meta tabular-nums text-muted-foreground">
+                              Deleted{" "}
+                              {fmtRelative(item.deletedAt, {
+                                freshLabel: "just now",
+                              })}{" "}
+                              · purges on {fmtDay(item.purgeAt)}
+                            </div>
+                          </div>
+                          <Button
+                            variant="outline"
+                            className="shrink-0"
+                            disabled={restoringId !== null}
+                            loading={restoringId === item.id}
+                            aria-label={`Restore ${item.title}`}
+                            onClick={() => void onRestore(item)}
+                          >
+                            Restore
+                          </Button>
                         </div>
-                        <div className="mt-0.5 truncate text-xs text-muted-foreground">
-                          {item.description}
-                        </div>
-                        <div className="mt-0.5 text-[11.5px] text-muted-foreground">
-                          Deleted{" "}
-                          {fmtRelative(item.deletedAt, {
-                            freshLabel: "just now",
-                          })}{" "}
-                          · purges {fmtDay(item.purgeAt)}
-                        </div>
-                      </div>
-                      <Button
-                        variant="outline"
-                        className="shrink-0"
-                        loading={restoringId === item.id}
-                        onClick={() => void onRestore(item)}
-                      >
-                        Restore
-                      </Button>
+                      ))}
                     </div>
-                  ))
+
+                    <RegisterFooter
+                      count={items.length}
+                      labels={RECORD_LABELS}
+                    />
+                  </>
                 )}
               </>
             )}
-          </Card>
+          </RegisterCard>
         )}
       </div>
     </>

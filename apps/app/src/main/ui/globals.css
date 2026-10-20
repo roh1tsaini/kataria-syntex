@@ -22,6 +22,9 @@
   --wc-icon: rgb(0 0 0 / 89%);
   --wc-hover: rgb(0 0 0 / 3.73%);
   --wc-active: rgb(0 0 0 / 2.41%);
+  /* Windows 11 close-button states — the one destructive chrome control. */
+  --wc-close-hover: #c42b1c;
+  --wc-close-active: #b0271a;
 }
 @media (pointer: coarse) {
   :root {
@@ -123,6 +126,11 @@
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  /* Windows 11 close states and the fixed QR canvas (design.md Sections
+     2.7.1, 3). */
+  --color-wc-close-hover: var(--wc-close-hover);
+  --color-wc-close-active: var(--wc-close-active);
+  --color-qr-canvas: var(--qr-canvas);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -138,6 +146,13 @@
   --radius-4xl: calc(var(--radius) * 2.6);
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  /* Fixed type sizes (design.md Section 2.4) — roles that never follow the
+     fluid root: count pill, sort note, table data, meta, net weight. */
+  --text-count: 10.5px;
+  --text-sort-meta: 11.5px;
+  --text-table: 12.5px;
+  --text-meta: 13px;
+  --text-net-weight: 13.5px;
   /* SPRING as a curve — critically damped, settled at 380ms. CSS surfaces
      (grid-rows morphs, dialogs) share the exact curve motion/react springs
      produce; sampled once, no live physics. */
@@ -228,6 +243,8 @@
   color-scheme: light;
   --background: oklch(0.972 0.006 250);
   --foreground: oklch(0.2 0.012 260);
+  /* QR canvas stays white in both themes — quiet zone + scan contrast. */
+  --qr-canvas: #ffffff;
   --qr-ink: var(--foreground);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.2 0.012 260);

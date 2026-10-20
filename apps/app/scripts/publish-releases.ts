@@ -4,9 +4,20 @@
  * verifies every published URL resolves before declaring success.
  *
  * Runs in .github/workflows/pipeline.yml after the desktop/Android builds.
- * Latest-only retention: a new release replaces every previous object under
- * app/ (the 10 GB free tier stays empty; caches stay valid because artifact
- * filenames are versioned and only the manifests keep stable URLs).
+ * Everything is written and verified BEFORE app/android/latest.json: that
+ * file is the release switch and the last mandatory write. A failed smoke
+ * check or a cancelled run leaves the old manifest live, so the same version
+ * retries on the next push instead of being skipped as already published.
+ * Electron feed bodies are snapshotted before they are replaced and restored
+ * when the post-upload feed check fails. A failed feed check restores the
+ * previous feeds; a mid-upload failure can leave one feed updated until the
+ * next run, and latest.json never moves.
+ *
+ * Latest-only retention: after the switch moves, every previous object under
+ * app/ is pruned as best effort. A prune failure is logged, never fatal — the
+ * release is already live and the next publish retries the prune. Pruning
+ * after the switch also means the live manifest never points at a key that
+ * was just deleted.
  *
  * Artifact naming contract: electron-builder.yml's artifactName patterns and
  * the Android module's output name (app/build.gradle) all carry the version,
@@ -17,12 +28,14 @@
  * old app-release.apk) could be served from a cache long after a newer
  * release replaced it.
  *
- * Two pre-flight guards run before anything is written to R2: the APK's name
- * must carry VERSION, and VERSION must be at or above minAppVersion (a
- * release has to satisfy its own floor).
+ * Three pre-flight guards run before anything is written to R2: the APK's
+ * name must carry VERSION, VERSION must be at or above minAppVersion (a
+ * release has to satisfy its own floor), and a live version GREATER than
+ * VERSION is refused — publishing a downgrade would move every client's feed
+ * backwards.
  *
- * VERSION is two-part (0.41). Electron feeds carry semverVersion(VERSION)
- * (0.41.0) because electron-updater rejects two-part versions; latest.json
+ * VERSION is two-part (0.43). Electron feeds carry semverVersion(VERSION)
+ * (0.43.0) because electron-updater rejects two-part versions; latest.json
  * and both app UIs stay two-part.
  *
  * Env:
@@ -39,18 +52,18 @@
  *                                                      + latest-linux-arm64.yml
  *   app/desktop/mac/<*.dmg>                (no yml — unsigned, no updater)
  *   app/android/Kataria-Syntex-Biz-App-<version>.apk
- *   app/android/latest.json                — shared release info used by
- *                                            download and app checks; Electron
- *                                            feeds are generated from it
+ *   app/android/latest.json                — release switch, last mandatory
+ *                                            write; shared release info used
+ *                                            by download and app checks
  *
- * Windows and Linux each ship two CPU targets (x64 + arm64). Their feed
- * bodies list both installers, x64 first: electron-updater downloads the
- * file whose name carries the running machine's process.arch, falling back
- * to the first entry. Those suffixes are load-bearing — electron-builder
- * writes them, and a Linux x64 AppImage renders as -x86_64 (a name the x64
- * check misses, so x64 clients are served by the first-entry fallback).
- * Linux asks for latest-linux.yml (x64) and latest-linux-arm64.yml (arm64)
- * — both get the same body; Windows keeps its single latest.yml.
+ * Windows and Linux each ship two CPU targets (x64 + arm64). Every feed
+ * lists both installers — electron-updater downloads the file whose name
+ * carries the running machine's process.arch — and `path` names the
+ * installer for the feed's own arch. Windows keeps one latest.yml with the
+ * x64 setup as `path`. Linux serves latest-linux.yml with the x64 AppImage
+ * and latest-linux-arm64.yml with the arm64 AppImage, so an arm64 client is
+ * never pointed at an x64 build. The CPU suffixes are load-bearing:
+ * electron-builder writes them, and a Linux x64 AppImage renders as -x86_64.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -85,9 +98,14 @@ function fail(message: string): never {
   process.exit(1);
 }
 
+/** Message from an unknown thrown value for best-effort logging. */
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 if (!/^\d+\.\d+$/.test(VERSION)) {
   fail(
-    `VERSION must be the two-part release version (0.41). Got: "${VERSION}"`,
+    `VERSION must be the two-part release version (0.43). Got: "${VERSION}"`,
   );
 }
 
@@ -115,6 +133,18 @@ async function putObject(
   console.log(`uploaded ${key}`);
 }
 
+/** Reads one object's raw body. Returns null when the key does not exist, so
+ *  a rollback can tell "restore these bytes" apart from "delete the key". */
+async function getObject(key: string): Promise<Buffer | null> {
+  const res = await fetch(`${OBJECTS_URL}/${encodeURIComponent(key)}`, {
+    headers: authHeaders(),
+    cache: "no-store",
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) fail(`R2 GET ${key} failed: ${res.status} ${await res.text()}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
 /** Lists keys currently under the app/ prefix (all pages). */
 async function listKeys(): Promise<string[]> {
   const keys: string[] = [];
@@ -124,10 +154,11 @@ async function listKeys(): Promise<string[]> {
     url.searchParams.set("prefix", `${PREFIX}/`);
     if (cursor) url.searchParams.set("cursor", cursor);
     const res = await fetch(url, { headers: authHeaders() });
-    if (!res.ok) fail(`R2 list failed: ${res.status} ${await res.text()}`);
+    if (!res.ok)
+      throw new Error(`R2 list failed: ${res.status} ${await res.text()}`);
     const body: unknown = await res.json();
     if (body === null || typeof body !== "object")
-      fail("R2 list returned an unexpected body.");
+      throw new Error("R2 list returned an unexpected body.");
     const root = body as {
       result?: unknown;
       result_info?: { cursor?: unknown };
@@ -156,8 +187,8 @@ async function deleteObject(key: string): Promise<void> {
     headers: authHeaders(),
   });
   if (!res.ok && res.status !== 404)
-    fail(`R2 delete ${key} failed: ${res.status}`);
-  console.log(`pruned ${key}`);
+    throw new Error(`R2 delete ${key} failed: ${res.status}`);
+  console.log(`deleted ${key}`);
 }
 
 function walk(dir: string): string[] {
@@ -237,27 +268,46 @@ const macDmg = findArtifact(".dmg");
 const macBlockmap = findArtifact(".dmg.blockmap");
 const apk = findArtifact(".apk");
 
-// Push builds only publish when the version actually changed (bumping
-// package.json is the release action). Manual dispatch always publishes.
-if (process.env.ONLY_IF_VERSION_CHANGED === "1") {
-  const current = await fetch(
+/** Version currently live at app/android/latest.json, or null when nothing
+ *  readable is published yet. */
+async function fetchPublishedVersion(): Promise<string | null> {
+  const res = await fetch(
     `${OBJECTS_URL}/${encodeURIComponent(`${PREFIX}/android/latest.json`)}`,
     { headers: authHeaders() },
   );
-  if (current.ok) {
-    const body: unknown = await current.json();
-    const published =
+  if (!res.ok) return null;
+  try {
+    const body: unknown = await res.json();
+    const version =
       body !== null && typeof body === "object"
         ? (body as { version?: unknown }).version
         : undefined;
-    if (published === VERSION) {
-      console.log(
-        `v${VERSION} is already published — skipping (version unchanged on push).`,
-      );
-      process.exit(0);
-    }
+    return typeof version === "string" && version !== "" ? version : null;
+  } catch {
+    return null;
   }
-  // 404 / unparsable: nothing published yet — continue.
+}
+
+// Push builds publish only when the version actually changed (bumping
+// package.json is the release action). Manual dispatch always publishes.
+// A live version ABOVE this one is a downgrade for every caller and is
+// refused: it would move latest.json and every feed backwards, so installed
+// clients would never see a newer release again.
+const publishedVersion = await fetchPublishedVersion();
+if (publishedVersion !== null) {
+  const order = compareSemver(VERSION, publishedVersion);
+  if (order < 0) {
+    fail(
+      `refusing to publish a downgrade: v${publishedVersion} is already live ` +
+        `and this build is v${VERSION} — bump version above the live release.`,
+    );
+  }
+  if (order === 0 && process.env.ONLY_IF_VERSION_CHANGED === "1") {
+    console.log(
+      `v${VERSION} is already published — skipping (version unchanged on push).`,
+    );
+    process.exit(0);
+  }
 }
 
 const missing = [
@@ -302,6 +352,9 @@ if (
 
 // 1) Upload versioned installers and blockmaps.
 const ARTIFACT_CACHE = "public, max-age=31536000, immutable";
+// Feeds change every release under a fixed name; a short TTL keeps the
+// electron-updater channel close to live without a purge step.
+const FEED_CACHE = "public, max-age=60";
 const uploads: Array<{ key: string; file: string }> = [];
 for (const [file, folder] of [
   [winX64, "desktop/win"],
@@ -328,11 +381,13 @@ await mapLimit(uploads, 4, ({ key, file }) =>
   ),
 );
 
-// 2) The unified release info — Android, macOS Electron and /downloads read it.
-// Paths are the public /releases/* URLs every client resolves directly.
-// Required updates come only from the live app server. The package floor is
-// still checked against this release above, but is not published in this file.
-// Android carries APK SHA-256 + size so the stager can verify the download.
+// Build the unified release info — Android, macOS Electron and /downloads
+// read it. It is the last mandatory write; old-object pruning runs after it as
+// best effort. Paths are the public /releases/* URLs every client
+// resolves directly. Required updates come only from the live app server. The
+// package floor is still checked against this release above, but is not
+// published in this file. Android carries APK SHA-256 + size so the stager can
+// verify the download.
 const apkBytes = apk === undefined ? null : readFileCached(apk);
 /** Public /releases/* path for a built artifact, or undefined when absent —
  *  JSON.stringify drops undefined keys, so the manifest lists only real builds. */
@@ -368,28 +423,36 @@ const manifest: ReleaseManifest = {
   },
 };
 
-type DesktopPlatform = "win" | "linux";
-/** Channel files electron-updater requests per platform — Linux names the
- *  file after a non-x64 CPU (Provider getChannelFilePrefix): x64 asks for
- *  latest-linux.yml, arm64 for latest-linux-arm64.yml. Both get the same
- *  body listing every CPU target. */
-function feedFileNames(platform: DesktopPlatform): string[] {
-  return platform === "win"
-    ? ["latest.yml"]
-    : ["latest-linux.yml", "latest-linux-arm64.yml"];
-}
+/** The release switch: written after every mandatory check has passed. */
+const releaseInfoKey = `${PREFIX}/android/latest.json`;
 
-function makeElectronFeed(platform: DesktopPlatform): Array<{
+interface ElectronFeed {
   key: string;
   body: Buffer;
-}> {
-  // x64 first: a client that cannot match its own arch falls back to the
-  // first entry (electron-updater Provider findFile).
-  const artifacts =
-    platform === "win" ? [winX64, winArm64] : [linuxX64, linuxArm64];
-  const folder = platform === "win" ? "desktop/win" : "desktop/linux";
-  const entries = artifacts.map((file) => {
-    if (!file) fail(`Cannot make ${platform} feed without its installer.`);
+  /** Filename `path` points at — the installer for the feed's own arch. */
+  primary: string;
+  /** Every installer filename listed under `files`. */
+  installers: string[];
+}
+
+/** The validated installer list. The missing-artifact check above already
+ *  rejected absent builds; this narrows the types for feed generation. */
+function presentFiles(files: ReadonlyArray<string | undefined>): string[] {
+  return files.map((file) => {
+    if (!file) fail("Cannot build a feed without every listed installer.");
+    return file;
+  });
+}
+
+const winInstallers = presentFiles([winX64, winArm64]);
+const linuxInstallers = presentFiles([linuxX64, linuxArm64]);
+
+/** One electron-updater feed body. `installers` is the complete `files` list —
+ *  clients match the running machine's arch against those names — while
+ *  `path` names the installer for the arch that requested this feed: an arm64
+ *  client handed an x64 `path` would install the wrong build. */
+function makeFeedBody(installers: string[], primary: string): Buffer {
+  const entries = installers.map((file) => {
     const bytes = readFileCached(file);
     return {
       filename: basename(file),
@@ -397,10 +460,13 @@ function makeElectronFeed(platform: DesktopPlatform): Array<{
       sha512: createHash("sha512").update(bytes).digest("base64"),
     };
   });
-  const primary = entries[0];
+  const primaryEntry = entries.find(
+    (entry) => entry.filename === basename(primary),
+  );
+  if (!primaryEntry) fail(`Feed primary ${basename(primary)} is not listed.`);
   // electron-updater rejects two-part versions, so the feed carries the
   // pushed three-part form; latest.json and both app UIs stay two-part.
-  const body = Buffer.from(
+  return Buffer.from(
     [
       `version: ${JSON.stringify(semverVersion(manifest.version))}`,
       "files:",
@@ -409,63 +475,62 @@ function makeElectronFeed(platform: DesktopPlatform): Array<{
         `    sha512: ${entry.sha512}`,
         `    size: ${entry.size}`,
       ]),
-      `path: ${JSON.stringify(primary.filename)}`,
-      `sha512: ${primary.sha512}`,
+      `path: ${JSON.stringify(primaryEntry.filename)}`,
+      `sha512: ${primaryEntry.sha512}`,
       `releaseDate: ${JSON.stringify(manifest.releasedAt)}`,
       "",
     ].join("\n"),
     "utf8",
   );
-  return feedFileNames(platform).map((name) => ({
-    key: `${PREFIX}/${folder}/${name}`,
-    body,
-  }));
 }
 
-// 3) Electron requires fixed per-platform feed filenames. Derive them from
-// the installers' bytes — every feed lists both CPU targets — then publish
-// release info last.
-const winFeeds = makeElectronFeed("win");
-const linuxFeeds = makeElectronFeed("linux");
-const electronFeeds = [...winFeeds, ...linuxFeeds];
-for (const feed of electronFeeds) {
-  await putObject(
-    feed.key,
-    feed.body,
-    releaseContentType(basename(feed.key)),
-    "public, max-age=60",
-  );
-}
-const releaseInfoKey = `${PREFIX}/android/latest.json`;
-await putObject(
-  releaseInfoKey,
-  Buffer.from(JSON.stringify(manifest, null, 2), "utf8"),
-  "application/json",
-  "public, max-age=60",
-);
-
-// 4) Latest-only retention: delete everything under app/ that this release
-// did not just upload.
-const keep = new Set<string>(uploads.map(({ key }) => key));
-keep.add(releaseInfoKey);
-for (const feed of electronFeeds) keep.add(feed.key);
-await mapLimit(
-  (await listKeys()).filter((key) => !keep.has(key)),
-  4,
-  deleteObject,
-);
-
-// 5) Smoke check — every advertised URL and generated Electron feed resolves.
-// A release that fails here is broken for real clients; exit non-zero.
-const publicUrls = [
-  ...uploads
-    .filter(({ key }) => !key.endsWith(".blockmap"))
-    .map(({ key }) => releaseUrl(key)),
-  ...electronFeeds.map(({ key }) => releaseUrl(key)),
-  releaseUrl(releaseInfoKey),
+// 2) Electron requires fixed per-platform feed filenames. Windows keeps one
+// latest.yml (electron-updater matches the setup by arch in the filename).
+// Linux asks for latest-linux.yml on x64 and latest-linux-arm64.yml on arm64
+// (Provider getChannelFilePrefix), so each channel names its own installer as
+// `path` while still listing both in `files`.
+const electronFeeds: ElectronFeed[] = [
+  {
+    key: `${PREFIX}/desktop/win/latest.yml`,
+    primary: winInstallers[0],
+    installers: winInstallers,
+    body: makeFeedBody(winInstallers, winInstallers[0]),
+  },
+  {
+    key: `${PREFIX}/desktop/linux/latest-linux.yml`,
+    primary: linuxInstallers[0],
+    installers: linuxInstallers,
+    body: makeFeedBody(linuxInstallers, linuxInstallers[0]),
+  },
+  {
+    key: `${PREFIX}/desktop/linux/latest-linux-arm64.yml`,
+    primary: linuxInstallers[1],
+    installers: linuxInstallers,
+    body: makeFeedBody(linuxInstallers, linuxInstallers[1]),
+  },
 ];
+
+// A feed must point `path` at the installer for the arch in its filename.
+// Electron's x64 names carry no suffix (the AppImage renders as -x86_64), so
+// "does not contain arm64" identifies x64. This fails before upload when a
+// feed is wired to the wrong installer.
+for (const feed of electronFeeds) {
+  const wantsArm64 = feed.key.endsWith("-arm64.yml");
+  if (feed.primary.includes("arm64") !== wantsArm64) {
+    fail(
+      `${basename(feed.key)} must point path at the ${wantsArm64 ? "arm64" : "x64"} installer.`,
+    );
+  }
+}
+
+// 2) Smoke every artifact URL before any feed moves. A feed advertises these
+// files, so a broken upload fails while the previous release is fully intact —
+// no feed and no manifest write has happened yet.
+const artifactUrls = uploads
+  .filter(({ key }) => !key.endsWith(".blockmap"))
+  .map(({ key }) => releaseUrl(key));
 let smokeFailed = false;
-await mapLimit(publicUrls, 8, async (url) => {
+await mapLimit(artifactUrls, 8, async (url) => {
   const res = await fetch(url, { method: "HEAD" });
   if (res.ok) {
     console.log(`ok ${url}`);
@@ -474,25 +539,124 @@ await mapLimit(publicUrls, 8, async (url) => {
     console.error(`SMOKE FAIL ${res.status} ${url}`);
   }
 });
-for (const [feeds, artifacts] of [
-  [winFeeds, [winX64, winArm64]],
-  [linuxFeeds, [linuxX64, linuxArm64]],
-] as const) {
-  for (const feed of feeds) {
-    const text = feed.body.toString("utf8");
-    for (const artifact of artifacts) {
-      if (!artifact) continue;
-      if (!text.includes(basename(artifact))) {
-        smokeFailed = true;
+if (smokeFailed) fail("Release smoke check failed — see errors above.");
+
+// 3) Snapshot the live feed bodies before they are replaced. Rolling back on a
+// failed post-upload check keeps desktop clients on the last good feed while
+// latest.json still advertises the previous release.
+const previousFeeds = new Map<string, Buffer | null>();
+await mapLimit(electronFeeds, 4, async (feed) => {
+  previousFeeds.set(feed.key, await getObject(feed.key));
+});
+
+// 4) Publish the new feed bodies.
+for (const feed of electronFeeds) {
+  await putObject(
+    feed.key,
+    feed.body,
+    releaseContentType(basename(feed.key)),
+    FEED_CACHE,
+  );
+}
+
+// 5) GET-smoke each live feed: the stored body lists every installer by
+// basename and `path` names the primary basename. Full paths are used only to
+// read bytes locally; the feed itself stores filenames the updater resolves.
+let feedSmokeFailed = false;
+await mapLimit(electronFeeds, 4, async (feed) => {
+  try {
+    const res = await fetch(releaseUrl(feed.key), { cache: "no-store" });
+    if (!res.ok) {
+      feedSmokeFailed = true;
+      console.error(`SMOKE FAIL ${res.status} ${releaseUrl(feed.key)}`);
+      return;
+    }
+    const text = await res.text();
+    for (const installer of feed.installers) {
+      const name = basename(installer);
+      if (!text.includes(`url: ${JSON.stringify(name)}`)) {
+        feedSmokeFailed = true;
         console.error(
-          `SMOKE FAIL ${basename(feed.key)} does not reference ${basename(artifact)} — updater would 404.`,
+          `SMOKE FAIL ${basename(feed.key)} does not list ${name} — updater would 404.`,
         );
       }
     }
+    const primary = basename(feed.primary);
+    if (!text.includes(`path: ${JSON.stringify(primary)}`)) {
+      feedSmokeFailed = true;
+      console.error(
+        `SMOKE FAIL ${basename(feed.key)} points path away from ${primary}.`,
+      );
+    }
+  } catch (error) {
+    // A thrown fetch or body read must reach the rollback below instead of
+    // rejecting mapLimit and exiting with the new feeds still live.
+    feedSmokeFailed = true;
+    console.error(
+      `SMOKE FAIL ${basename(feed.key)} could not be read: ${errorMessage(error)}`,
+    );
   }
+});
+
+// 6) Roll the feeds back before failing: a smoke failure leaves the new bodies
+// live while latest.json is still old, and the next client poll would offer a
+// release this run refused to vouch for. Restore the exact previous bytes, or
+// delete the key when the feed did not exist before.
+if (feedSmokeFailed) {
+  await mapLimit(electronFeeds, 4, async (feed) => {
+    const previous = previousFeeds.get(feed.key) ?? null;
+    try {
+      if (previous === null) {
+        await deleteObject(feed.key);
+        console.log(`rollback: removed ${feed.key} (no previous feed)`);
+      } else {
+        await putObject(
+          feed.key,
+          previous,
+          releaseContentType(basename(feed.key)),
+          FEED_CACHE,
+        );
+        console.log(`rollback: restored the previous ${feed.key}`);
+      }
+    } catch (error) {
+      console.error(`rollback failed for ${feed.key}: ${errorMessage(error)}`);
+    }
+  });
+  fail(
+    "Release smoke check failed — Electron feeds rolled back. See errors above.",
+  );
 }
-if (smokeFailed) fail("Release smoke check failed — see errors above.");
+
+// 7) Release switch — the last mandatory write. Every fallible step above has
+// already passed, so a failure never leaves this version marked live; the next
+// push sees the unreleased version and retries the whole publish. Pruning runs
+// only after this succeeds, so the live manifest never points at a deleted key.
+await putObject(
+  releaseInfoKey,
+  Buffer.from(JSON.stringify(manifest, null, 2), "utf8"),
+  "application/json",
+  "public, max-age=60",
+);
+
+// 8) Latest-only retention, best effort. A prune failure must never fail the
+// run after the switch is live: the release is already advertised, and a red
+// build would only hide that fact. Log it and let the next publish retry.
+const keep = new Set<string>(uploads.map(({ key }) => key));
+keep.add(releaseInfoKey);
+for (const feed of electronFeeds) keep.add(feed.key);
+try {
+  const stale = (await listKeys()).filter((key) => !keep.has(key));
+  await mapLimit(stale, 4, async (key) => {
+    try {
+      await deleteObject(key);
+    } catch (error) {
+      console.error(`prune failed for ${key}: ${errorMessage(error)}`);
+    }
+  });
+} catch (error) {
+  console.error(`prune skipped: ${errorMessage(error)}`);
+}
 
 console.log(
-  `v${VERSION} published and verified (latest-only retention applied)`,
+  `v${VERSION} published and verified; old objects pruned best effort.`,
 );

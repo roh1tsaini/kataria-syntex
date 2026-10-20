@@ -1,4 +1,4 @@
-import { Fragment, useId, useMemo, useState } from "react";
+import { Fragment, useId, useMemo, useRef, useState } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 
 import { friendlyError } from "@kataria-syntex/app-core";
@@ -9,12 +9,14 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input, inputVariants } from "@/ui/components/ui/input";
 import { RowButton } from "@/ui/components/ui/row-button";
+import { SearchField } from "@/ui/components/ui/search-field";
 import { cn } from "@/ui/lib/cn";
 
 /**
@@ -53,9 +55,12 @@ export function ThinCreateDialog({
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const fieldId = useId();
 
+  // A save closes on its own; every user dismissal waits for it to land.
   const handleOpenChange = (next: boolean) => {
+    if (!next && savingRef.current) return;
     if (!next) {
       setName("");
       setError(null);
@@ -64,11 +69,13 @@ export function ThinCreateDialog({
   };
 
   const submit = async () => {
+    if (savingRef.current) return;
     const trimmed = name.trim();
     if (!trimmed) {
       setError("Enter a name.");
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     setError(null);
     try {
@@ -78,6 +85,7 @@ export function ThinCreateDialog({
     } catch (err) {
       setError(friendlyError(err, "Could not save. Try again."));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -85,7 +93,7 @@ export function ThinCreateDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-sm">
-        <DialogHeader className="pr-8">
+        <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <form
@@ -104,25 +112,29 @@ export function ThinCreateDialog({
             <Input
               id={fieldId}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => {
+                setName(e.target.value);
+                if (error) setError(null);
+              }}
               placeholder={placeholder}
               autoComplete="off"
               aria-invalid={error ? true : undefined}
             />
             {error && <FieldError>{error}</FieldError>}
           </Field>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button
               variant="outline"
               type="button"
               onClick={() => handleOpenChange(false)}
+              disabled={saving}
             >
               Cancel
             </Button>
             <Button type="submit" loading={saving}>
               {submitLabel}
             </Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -244,19 +256,17 @@ export function PickerField({
         }}
       >
         <DialogContent className="flex max-h-[min(32rem,calc(100dvh-2rem))] max-w-sm flex-col gap-4 max-sm:max-h-[85dvh]">
-          <DialogHeader className="pr-8">
+          <DialogHeader>
             <DialogTitle>{dialogTitle}</DialogTitle>
             {dialogDescription && (
               <DialogDescription>{dialogDescription}</DialogDescription>
             )}
           </DialogHeader>
-          <Input
-            type="search"
+          <SearchField
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={setQuery}
+            label={`Search ${dialogTitle.toLowerCase()}`}
             placeholder="Search"
-            aria-label={`Search ${dialogTitle.toLowerCase()}`}
-            autoComplete="off"
           />
           <div className="-mx-2 min-h-0 flex-1 overflow-y-auto">
             {optional && (
@@ -284,7 +294,7 @@ export function PickerField({
               </Fragment>
             ))}
             {filtered.length === 0 && (
-              <p className="px-3 py-6 text-center text-[13px] text-muted-foreground">
+              <p className="px-3 py-6 text-center text-meta text-muted-foreground">
                 No matches.
               </p>
             )}

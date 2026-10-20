@@ -26,6 +26,15 @@ extraMetadata:
 
 asar: true
 
+# electron-builder writes resources/app-update.yml (electron-updater's feed
+# descriptor) only when a publish block exists. The app calls setFeedURL at
+# runtime with the baked KC_UPDATE_FEED, so this URL is a placeholder that
+# only makes that file appear. CI publishes the real per-OS feeds elsewhere;
+# package-electron.ts defaults to --publish never.
+publish:
+  provider: generic
+  url: https://app.katariasyntex.workers.dev/releases/app/desktop
+
 win:
   # CPU targets come from the CLI — one arch per CI job (--x64 / --arm64);
   # a plain local build packages the host CPU. An arch list here would be

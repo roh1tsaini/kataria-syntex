@@ -11,7 +11,7 @@
  * Nothing else crosses the boundary.
  */
 import { contextBridge, ipcRenderer } from "electron";
-import type { UpdateStatus } from "./updater";
+import type { UpdateRestartResult, UpdateStatus } from "./updater";
 
 type DesktopApiInit = {
   method?: string;
@@ -58,7 +58,8 @@ const desktop = {
       ipcRenderer.removeListener("kc:update:status", listener);
     };
   },
-  restartToUpdate: (): Promise<void> => ipcRenderer.invoke("kc:update:restart"),
+  restartToUpdate: (): Promise<UpdateRestartResult> =>
+    ipcRenderer.invoke("kc:update:restart"),
   /** /releases/* URLs only (main-validated) — macOS dmg download flow. */
   openReleaseUrl: (url: string): Promise<void> =>
     ipcRenderer.invoke("kc:open-external", url),

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 
 import { fmtDay, type RawEntry } from "@kataria-syntex/shared";
 import {
@@ -19,6 +19,7 @@ import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
@@ -63,25 +64,47 @@ function convertText(text: string, from: WeightUnit, to: WeightUnit): string {
   return String(Math.round(out * 1000) / 1000);
 }
 
+/** Label with the muted optional marker — placeholders stay for formats. */
+function OptionalFieldLabel({
+  htmlFor,
+  label,
+}: {
+  htmlFor: string;
+  label: string;
+}) {
+  return (
+    <FieldLabel htmlFor={htmlFor}>
+      <span>
+        {label}{" "}
+        <span className="font-normal text-muted-foreground">(optional)</span>
+      </span>
+    </FieldLabel>
+  );
+}
+
 function WeightField({
   label,
   value,
   onChange,
   unit,
-  placeholder,
+  optional,
   error,
 }: {
   label: string;
   value: string;
   onChange: (next: string) => void;
   unit: WeightUnit;
-  placeholder?: string;
+  optional?: boolean;
   error?: string;
 }) {
   const fieldId = useId();
   return (
     <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
+      {optional ? (
+        <OptionalFieldLabel htmlFor={fieldId} label={label} />
+      ) : (
+        <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
+      )}
       <div className="relative">
         <Input
           id={fieldId}
@@ -89,7 +112,6 @@ function WeightField({
           onChange={(e) => onChange(e.target.value)}
           inputMode="decimal"
           autoComplete="off"
-          placeholder={placeholder}
           aria-invalid={error ? true : undefined}
           className="pr-10 tabular-nums"
         />
@@ -118,6 +140,7 @@ export function RawMaterialFormDialog({
   editing,
   onSaved,
   onDelete,
+  deleting = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -127,6 +150,8 @@ export function RawMaterialFormDialog({
   onSaved: () => void;
   /** Delete from the edit dialog; the page owns the confirm and the call. */
   onDelete: (entry: RawEntry) => void;
+  /** The page's delete is in flight; the Delete action shows its busy state. */
+  deleting?: boolean;
 }) {
   const companies = useMasters((s) => s.companies);
   const parties = useMasters((s) => s.parties);
@@ -146,15 +171,22 @@ export function RawMaterialFormDialog({
   const [challanNo, setChallanNo] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   const [dupDate, setDupDate] = useState<string | null>(null);
 
-  // A field's error clears the moment its value changes — a corrected value
-  // never keeps a stale message.
-  const clearError = (key: keyof FormErrors) => {
+  // A save closes on its own; every user dismissal waits for it to land.
+  const handleOpenChange = (next: boolean) => {
+    if (!next && savingRef.current) return;
+    onOpenChange(next);
+  };
+
+  // Only the field that changed drops its message — untouched fields keep the
+  // error from the last submit.
+  const clearError = (...keys: (keyof FormErrors)[]) => {
     setErrors((prev) => {
-      if (!prev[key]) return prev;
+      if (!keys.some((key) => prev[key] !== undefined)) return prev;
       const next = { ...prev };
-      delete next[key];
+      for (const key of keys) delete next[key];
       return next;
     });
   };
@@ -235,9 +267,12 @@ export function RawMaterialFormDialog({
     setNetText(convertText(netText, unit, next));
     setGrossText(convertText(grossText, unit, next));
     setUnit(next);
+    // Both numbers were rewritten, so both weight messages are stale.
+    clearError("net", "gross");
   };
 
   const submit = async () => {
+    if (savingRef.current) return;
     const nextErrors: FormErrors = {};
     if (!supplierId) nextErrors.supplier = "Choose a supplier.";
     if (!ownerId) nextErrors.owner = "Choose an owner.";
@@ -271,6 +306,7 @@ export function RawMaterialFormDialog({
       challanNo: challanNo.trim() || null,
     };
 
+    savingRef.current = true;
     setSaving(true);
     try {
       if (editing) {
@@ -284,14 +320,15 @@ export function RawMaterialFormDialog({
     } catch (err) {
       toastError("Could not save entry", friendlyError(err));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="flex max-h-[min(46rem,calc(100dvh-2rem))] max-w-md flex-col gap-4 max-sm:max-h-[92dvh]">
-        <DialogHeader className="shrink-0 pr-8">
+        <DialogHeader className="shrink-0">
           <DialogTitle>
             {editing ? "Edit raw entry" : "New raw entry"}
           </DialogTitle>
@@ -309,7 +346,13 @@ export function RawMaterialFormDialog({
           className="flex min-h-0 flex-1 flex-col gap-4"
         >
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-            <DateField label="Date" value={date} onChange={setDate} />
+            <DateField
+              label="Date"
+              value={date}
+              onChange={(value) => {
+                setDate(value);
+              }}
+            />
             <PickerField
               label="Supplier"
               value={supplierId}
@@ -339,7 +382,9 @@ export function RawMaterialFormDialog({
             />
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="micro-label">Weights</span>
+                <span className="text-[15px] font-semibold tracking-tight">
+                  Weights
+                </span>
                 <SegmentedControl
                   label="Weight unit"
                   variant="text"
@@ -371,18 +416,19 @@ export function RawMaterialFormDialog({
                     clearError("gross");
                   }}
                   unit={unit}
-                  placeholder="Optional"
+                  optional
                   error={errors.gross}
                 />
               </div>
             </div>
             <Field>
-              <FieldLabel htmlFor="raw-lot-no">Lot no</FieldLabel>
+              <OptionalFieldLabel htmlFor="raw-lot-no" label="Lot no" />
               <Input
                 id="raw-lot-no"
                 value={lotNo}
-                onChange={(e) => setLotNo(e.target.value)}
-                placeholder="Optional"
+                onChange={(e) => {
+                  setLotNo(e.target.value);
+                }}
                 maxLength={40}
                 autoComplete="off"
               />
@@ -391,7 +437,9 @@ export function RawMaterialFormDialog({
               label="Denier"
               value={denier}
               options={qualityOptions}
-              onChange={setDenier}
+              onChange={(value) => {
+                setDenier(value);
+              }}
               placeholder="Choose denier"
               dialogTitle="Denier"
               addLabel="Add denier"
@@ -400,14 +448,16 @@ export function RawMaterialFormDialog({
               clearLabel="No denier"
             />
             <Field>
-              <FieldLabel htmlFor="raw-challan-no">
-                Supplier challan no
-              </FieldLabel>
+              <OptionalFieldLabel
+                htmlFor="raw-challan-no"
+                label="Supplier challan no"
+              />
               <Input
                 id="raw-challan-no"
                 value={challanNo}
-                onChange={(e) => setChallanNo(e.target.value)}
-                placeholder="Optional"
+                onChange={(e) => {
+                  setChallanNo(e.target.value);
+                }}
                 maxLength={60}
                 autoComplete="off"
               />
@@ -418,32 +468,30 @@ export function RawMaterialFormDialog({
               )}
             </Field>
           </div>
-          <div className="flex shrink-0 items-center justify-between gap-2 pt-1">
-            {editing ? (
+          <DialogFooter className="shrink-0 pt-1">
+            {editing && (
               <Button
-                variant="ghost"
+                variant="destructive"
                 type="button"
                 onClick={() => onDelete(editing)}
-                className="text-destructive [@media(hover:hover)]:hover:text-destructive"
+                loading={deleting}
+                className="mr-auto"
               >
                 Delete
               </Button>
-            ) : (
-              <span />
             )}
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                type="button"
-                onClick={() => onOpenChange(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" loading={saving}>
-                {editing ? "Save changes" : "Add entry"}
-              </Button>
-            </div>
-          </div>
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() => handleOpenChange(false)}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" loading={saving}>
+              {editing ? "Save changes" : "Add entry"}
+            </Button>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>

@@ -23,6 +23,11 @@ type CodeEntryFormProps = {
   success?: ReactNode;
 };
 
+/** Stored login-code shape — 16 chars grouped into fours (server/lib/token.ts). */
+const CODE_PLACEHOLDER = "XXXX-XXXX-XXXX-XXXX";
+/** Dashes are display separators; the server stores the 16 characters. */
+const CODE_LENGTH = CODE_PLACEHOLDER.replace(/-/g, "").length;
+
 /** Uppercase alphanumerics regrouped into 4s with dashes — the exact stored shape. */
 function canonicalCode(value: string): string {
   const alnum = value.replace(/[^A-Z0-9]/gi, "").toUpperCase();
@@ -88,7 +93,7 @@ export function CodeEntryForm({
   const scanned = scannedId !== null;
   const canSubmit = scanned
     ? suffix.length === 4
-    : code.replace(/[^A-Z0-9]/g, "").length >= 4;
+    : code.replace(/[^A-Z0-9]/g, "").length === CODE_LENGTH;
 
   if (approved) {
     return (
@@ -116,7 +121,10 @@ export function CodeEntryForm({
             <SuffixInput
               id="code-suffix"
               value={suffix}
-              onChange={setSuffix}
+              onChange={(next) => {
+                setSuffix(next);
+                setError(null);
+              }}
               error={error}
               describedBy="code-entry-error"
             />
@@ -124,6 +132,7 @@ export function CodeEntryForm({
               QR scanned. Type the last 4 characters of the code shown on the
               other device.
             </FieldDescription>
+            {error && <FieldError id="code-entry-error">{error}</FieldError>}
           </Field>
         ) : (
           <Field>
@@ -131,11 +140,14 @@ export function CodeEntryForm({
             <Input
               id="code-entry"
               value={code}
-              onChange={(e) =>
-                setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))
-              }
-              placeholder="XXXX-XXXX-XXXX-XXXX"
-              maxLength={19}
+              onChange={(e) => {
+                setCode(
+                  e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""),
+                );
+                setError(null);
+              }}
+              placeholder={CODE_PLACEHOLDER}
+              maxLength={CODE_PLACEHOLDER.length}
               autoCapitalize="characters"
               autoCorrect="off"
               spellCheck={false}
@@ -143,6 +155,7 @@ export function CodeEntryForm({
               aria-describedby={error ? "code-entry-error" : undefined}
             />
             <FieldDescription>{description}</FieldDescription>
+            {error && <FieldError id="code-entry-error">{error}</FieldError>}
           </Field>
         )}
       </FieldGroup>
@@ -163,8 +176,6 @@ export function CodeEntryForm({
       {scanError && (
         <p className="text-xs text-muted-foreground">{scanError}</p>
       )}
-
-      {error && <FieldError id="code-entry-error">{error}</FieldError>}
 
       <div className="flex gap-2">
         <Button
@@ -204,7 +215,7 @@ export function CodeEntryForm({
             setError(null);
           }}
         >
-          Enter the full code instead
+          Use the full code
         </Button>
       )}
     </form>

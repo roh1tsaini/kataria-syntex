@@ -18,15 +18,15 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { isPlainBrowser, updateAction } from "@/lib/platform";
+import { updateAction } from "@/lib/platform";
 import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
+import { UPDATE_ACTION_COPY } from "@/ui/components/update-dialog";
 import { useTheme, type ThemePreference } from "@/ui/hooks/use-theme";
 import { Skeleton } from "@/ui/components/motion";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { Button } from "@/ui/components/ui/button";
 import { MorphPanel } from "@/ui/components/ui/disclosure";
-import { useMobileSheet } from "@/ui/components/ui/dialog";
-import { Label } from "@/ui/components/ui/label";
+import { DIALOG_SCRIM_CLASS, useMobileSheet } from "@/ui/components/ui/dialog";
 import { SearchField } from "@/ui/components/ui/search-field";
 import { SegmentedControl } from "@/ui/components/ui/segmented-control";
 import { cn } from "@/ui/lib/cn";
@@ -98,7 +98,7 @@ function Row({
       )}
     >
       <div className="min-w-0 flex-1">
-        <Label>{label}</Label>
+        <p className="text-meta font-medium leading-snug">{label}</p>
         {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
       </div>
       {children}
@@ -109,7 +109,7 @@ function Row({
 function AppearancePane() {
   const { preference, setTheme } = useTheme();
   return (
-    <Row label="Theme" hint="Theme for this device.">
+    <Row label="Theme">
       <SegmentedControl
         label="Theme"
         value={preference}
@@ -130,7 +130,7 @@ function UpdatesPane() {
   return (
     <>
       <Row label="Version">
-        <span className="font-mono text-[13px] font-semibold tabular-nums text-primary">
+        <span className="font-mono text-meta font-semibold tabular-nums text-primary">
           v{__APP_VERSION__}
         </span>
       </Row>
@@ -139,7 +139,7 @@ function UpdatesPane() {
   );
 }
 
-/** Manual check, Retry after failure, and each shell's update action. */
+/** Manual check, Try again after failure, and each shell's update action. */
 function UpdateRow() {
   const checkNow = useUpdates((s) => s.checkNow);
   const retryUpdate = useUpdates((s) => s.retryUpdate);
@@ -152,16 +152,13 @@ function UpdateRow() {
   const [result, setResult] = useState<string | null>(null);
   const [retryInFlight, setRetryInFlight] = useState(false);
 
-  const web = isPlainBrowser();
   const action = updateAction();
-  const installable = !web && latestVersion !== null && status === "ready";
+  const installable = latestVersion !== null && status === "ready";
   const downloading = status === "downloading";
   const installing = status === "installing";
   const busy = downloading || installing;
   const retrying = failure !== null || retryInFlight;
-  // A deploy streaming on web is a readout, not an action — there is nothing
-  // to install.
-  const showAction = !retryInFlight && (installable || (busy && !web));
+  const showAction = !retryInFlight && (installable || busy);
 
   useEffect(() => {
     if (retryInFlight && !checking && !busy) setRetryInFlight(false);
@@ -171,11 +168,7 @@ function UpdateRow() {
     setResult(null);
     const outcome = await checkNow();
     setResult(
-      outcome === "up-to-date"
-        ? "You're on the latest version."
-        : outcome === "available" && web
-          ? "A new version is ready — it applies the next time you open the app."
-          : null,
+      outcome === "up-to-date" ? "You're on the latest version." : null,
     );
   };
 
@@ -220,11 +213,7 @@ function UpdateRow() {
             disabled={busy}
             loading={busy}
           >
-            {action === "restart"
-              ? "Restart to update"
-              : action === "download"
-                ? "Download update"
-                : "Update"}
+            {UPDATE_ACTION_COPY[action].cta}
           </Button>
         ) : (
           <Button
@@ -235,7 +224,7 @@ function UpdateRow() {
             loading={checking || retryInFlight}
           >
             <RefreshCw className="size-3.5" aria-hidden />
-            {retrying ? "Retry" : "Check"}
+            {retrying ? "Try again" : "Check for updates"}
           </Button>
         )}
       </div>
@@ -249,10 +238,7 @@ function SecurityPane() {
     <div>
       <div className="flex min-h-11 items-center gap-4 border-b border-border py-3.5">
         <div className="min-w-0 flex-1">
-          <Label>Password</Label>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Change the password for this account.
-          </p>
+          <p className="text-meta font-medium leading-snug">Password</p>
         </div>
         <Button
           variant="outline"
@@ -346,7 +332,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
           <DialogPrimitive.Portal forceMount>
             <DialogPrimitive.Overlay asChild forceMount>
               <motion.div
-                className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs"
+                className={DIALOG_SCRIM_CLASS}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
@@ -466,7 +452,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                           );
                         })}
                         {railSections.length === 0 && (
-                          <p className="px-2.5 py-2 text-[13px] text-muted-foreground">
+                          <p className="px-2.5 py-2 text-meta text-muted-foreground">
                             No matches.
                           </p>
                         )}

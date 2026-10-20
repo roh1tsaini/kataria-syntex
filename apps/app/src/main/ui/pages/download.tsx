@@ -120,47 +120,60 @@ function asReleaseManifest(value: unknown): ReleaseManifest | null {
   return value as ReleaseManifest;
 }
 
-async function fetchRelease(): Promise<ReleaseInfo | null> {
+/** "absent" is the server answering 404 — no release is published. Everything
+ *  else that fails stays a transient failure, so a network blip never reads as
+ *  "the release was removed". */
+type ReleaseFetchResult =
+  | { status: "ok"; release: ReleaseInfo }
+  | { status: "absent" }
+  | { status: "failed" };
+
+async function fetchRelease(): Promise<ReleaseFetchResult> {
   try {
     const response = await fetch(
       `${apiOrigin()}/releases/app/android/latest.json`,
       {
-        cache: "default",
+        // A cached manifest can point at artifacts a newer release pruned.
+        cache: "no-store",
         signal: AbortSignal.timeout(20_000),
       },
     );
-    if (!response.ok) return null;
+    if (response.status === 404) return { status: "absent" };
+    if (!response.ok) return { status: "failed" };
 
     const manifest = asReleaseManifest(await response.json());
-    if (!manifest) return null;
+    if (!manifest) return { status: "failed" };
 
     return {
-      version: manifest.version,
-      paths: {
-        "win-x64": releasePath(manifest.desktop?.win?.x64),
-        "win-arm64": releasePath(manifest.desktop?.win?.arm64),
-        "mac-arm64": releasePath(manifest.desktop?.mac),
-        "linux-x64": releasePath(manifest.desktop?.linux?.x64),
-        "linux-arm64": releasePath(manifest.desktop?.linux?.arm64),
-        android: releasePath(manifest.android?.apk),
+      status: "ok",
+      release: {
+        version: manifest.version,
+        paths: {
+          "win-x64": releasePath(manifest.desktop?.win?.x64),
+          "win-arm64": releasePath(manifest.desktop?.win?.arm64),
+          "mac-arm64": releasePath(manifest.desktop?.mac),
+          "linux-x64": releasePath(manifest.desktop?.linux?.x64),
+          "linux-arm64": releasePath(manifest.desktop?.linux?.arm64),
+          android: releasePath(manifest.android?.apk),
+        },
       },
     };
   } catch {
-    return null;
+    return { status: "failed" };
   }
 }
 
 function DownloadAction({
   href,
   label,
+  ariaLabel,
   loading,
-  releaseLoaded,
   recommended = false,
 }: {
   href: string | null;
   label: string;
+  ariaLabel: string;
   loading: boolean;
-  releaseLoaded: boolean;
   recommended?: boolean;
 }) {
   if (loading) {
@@ -174,10 +187,12 @@ function DownloadAction({
     );
   }
 
+  // The loading branch above owns the pre-fetch state, so a disabled action
+  // here always means the release (or this target's build) is absent.
   if (!href) {
     return (
       <Button variant="outline" disabled className="shrink-0">
-        {releaseLoaded ? "Unavailable" : label}
+        Unavailable
       </Button>
     );
   }
@@ -188,7 +203,7 @@ function DownloadAction({
       variant={recommended ? "default" : "outline"}
       className="shrink-0"
     >
-      <a href={href} download>
+      <a href={href} download aria-label={ariaLabel}>
         <Download aria-hidden />
         {label}
       </a>
@@ -200,12 +215,10 @@ function TargetRow({
   target,
   href,
   loading,
-  releaseLoaded,
 }: {
   target: DownloadTargetKey;
   href: string | null;
   loading: boolean;
-  releaseLoaded: boolean;
 }) {
   const meta = TARGET_META[target];
   const Icon = meta.icon;
@@ -219,15 +232,15 @@ function TargetRow({
         <span className="block text-[15px] font-semibold leading-tight">
           {meta.name}
         </span>
-        <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
+        <span className="mt-0.5 block truncate text-meta text-muted-foreground">
           {meta.file}
         </span>
       </span>
       <DownloadAction
         href={href}
         label="Download"
+        ariaLabel={`Download ${meta.name} ${meta.file}`}
         loading={loading}
-        releaseLoaded={releaseLoaded}
       />
     </li>
   );
@@ -240,17 +253,39 @@ export function DownloadPage() {
 
   useEffect(() => {
     let alive = true;
+    let inFlight = false;
+
     void detectDownloadTarget().then((detected) => {
       if (alive) setTarget(detected ? targetKeyFor(detected) : null);
     });
-    void fetchRelease().then((nextRelease) => {
+
+    const loadRelease = async (initial: boolean) => {
+      if (inFlight) return;
+      inFlight = true;
+      const result = await fetchRelease();
+      inFlight = false;
       if (!alive) return;
-      setRelease(nextRelease);
-      setLoading(false);
-    });
+      // A failed refresh keeps the last good release on screen — download links
+      // that already worked must survive a dropped connection. Only a 404
+      // (the manifest is really gone) clears them; a failed first load leaves
+      // `release` null, which renders the unavailable state.
+      if (result.status === "ok") setRelease(result.release);
+      else if (result.status === "absent") setRelease(null);
+      if (initial) setLoading(false);
+    };
+
+    void loadRelease(true);
+    const revalidate = () => void loadRelease(false);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") revalidate();
+    };
+    window.addEventListener("focus", revalidate);
+    document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       alive = false;
+      window.removeEventListener("focus", revalidate);
+      document.removeEventListener("visibilitychange", onVisibility);
     };
   }, []);
 
@@ -262,7 +297,7 @@ export function DownloadPage() {
   const otherTargets = TARGET_ORDER.filter((key) => key !== target);
 
   return (
-    <main className="min-h-dvh bg-background px-4 py-10 sm:px-6">
+    <main className="min-h-dvh bg-background px-4 py-10 sm:px-6 xl:px-8">
       <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-8">
         <div className="flex items-center justify-between gap-4">
           <BrandLockup />
@@ -279,7 +314,7 @@ export function DownloadPage() {
             {loading ? (
               <Skeleton className="mt-1 h-3 w-36" />
             ) : release ? (
-              `Latest version ${release.version}`
+              `Version ${release.version}`
             ) : (
               "Release info is unavailable right now."
             )}
@@ -291,11 +326,11 @@ export function DownloadPage() {
             <section className="space-y-3" aria-labelledby="recommended-title">
               <h2
                 id="recommended-title"
-                className="text-[13px] font-medium text-muted-foreground"
+                className="text-[15px] font-semibold tracking-tight"
               >
                 Recommended for this device
               </h2>
-              <Card className="py-0 ring-accent/40">
+              <Card className="py-0 ring-primary/30">
                 <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
                   <span className="content-icon-tile">
                     <recommended.icon className="size-5" aria-hidden />
@@ -304,15 +339,15 @@ export function DownloadPage() {
                     <span className="block text-[15px] font-semibold leading-tight">
                       {recommended.name}
                     </span>
-                    <span className="mt-0.5 block text-[13px] text-muted-foreground">
+                    <span className="mt-0.5 block text-meta text-muted-foreground">
                       {recommended.file}
                     </span>
                   </span>
                   <DownloadAction
                     href={target ? hrefFor(target) : null}
                     label={`Download for ${recommended.name}`}
+                    ariaLabel={`Download for ${recommended.name} (${recommended.file})`}
                     loading={loading}
-                    releaseLoaded={release !== null}
                     recommended
                   />
                 </CardContent>
@@ -323,7 +358,7 @@ export function DownloadPage() {
                   variant="link"
                   className="text-muted-foreground"
                 >
-                  <Link to="/auth" className="gap-1.5 text-[13px]">
+                  <Link to="/auth" className="gap-1.5 text-meta">
                     Use web version
                     <ArrowRight aria-hidden className="size-3.5" />
                   </Link>
@@ -340,7 +375,7 @@ export function DownloadPage() {
                   <span className="block text-[15px] font-semibold leading-tight">
                     Use the web version
                   </span>
-                  <span className="mt-0.5 block text-[13px] text-muted-foreground">
+                  <span className="mt-0.5 block text-meta text-muted-foreground">
                     Choose an installer or open the web app.
                   </span>
                 </span>
@@ -375,7 +410,6 @@ export function DownloadPage() {
                       target={key}
                       href={hrefFor(key)}
                       loading={loading}
-                      releaseLoaded={release !== null}
                     />
                   ))}
                 </ul>

@@ -25,6 +25,14 @@ import {
 
 type Mode = "password" | "code";
 
+/** OTP failures that belong to the verification-code field, not the form. */
+const CODE_FIELD_ERRORS: ReadonlySet<string> = new Set([
+  "invalid_code",
+  "otp_expired",
+  "otp_attempts_exhausted",
+  "otp_not_found",
+]);
+
 /** Settings → Security. Change the password by proving either the current
  *  password or a code sent to the account. One surface for all shells. Renders
  *  the form only — the settings window owns the pane around it. */
@@ -41,7 +49,11 @@ export function SecurityPanel() {
   const [cooldown, setCooldown] = useState(0);
   const [busy, setBusy] = useState(false);
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{
+    field: "current" | "code";
+    message: string;
+  } | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -57,12 +69,14 @@ export function SecurityPanel() {
     setNewPassword("");
     setCode("");
     setCodeSent(false);
-    setError(null);
+    setFieldError(null);
+    setFormError(null);
   };
 
   const sendCode = async () => {
     if (!identifier || cooldown > 0) return;
-    setError(null);
+    setFieldError(null);
+    setFormError(null);
     setSending(true);
     try {
       await requestOtp(identifier);
@@ -81,7 +95,8 @@ export function SecurityPanel() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFieldError(null);
+    setFormError(null);
     setBusy(true);
     try {
       await changePassword(
@@ -92,7 +107,21 @@ export function SecurityPanel() {
       toastSuccess("Password updated.");
       reset();
     } catch (err) {
-      setError(friendlyError(err));
+      if (
+        err instanceof ApiError &&
+        mode === "password" &&
+        err.code === "wrong_password"
+      ) {
+        setFieldError({ field: "current", message: friendlyError(err) });
+      } else if (
+        err instanceof ApiError &&
+        mode === "code" &&
+        CODE_FIELD_ERRORS.has(err.code)
+      ) {
+        setFieldError({ field: "code", message: friendlyError(err) });
+      } else {
+        setFormError(friendlyError(err));
+      }
     } finally {
       setBusy(false);
     }
@@ -108,13 +137,17 @@ export function SecurityPanel() {
       ? currentPassword.length > 0
       : codeSent && code.length === 6);
 
+  const currentPasswordError =
+    fieldError?.field === "current" ? fieldError.message : null;
+  const codeError = fieldError?.field === "code" ? fieldError.message : null;
+
   const masked = maskIdentifier(identifier);
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4 pt-4">
       <FieldGroup className="gap-4">
         {mode === "password" ? (
-          <Field data-invalid={!!error}>
+          <Field data-invalid={!!currentPasswordError}>
             <FieldLabel htmlFor="sec-current">Current password</FieldLabel>
             <Input
               id="sec-current"
@@ -123,12 +156,20 @@ export function SecurityPanel() {
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               maxLength={200}
-              aria-invalid={!!error}
+              aria-invalid={!!currentPasswordError}
+              aria-describedby={
+                currentPasswordError ? "sec-current-error" : undefined
+              }
               autoFocus
             />
+            {currentPasswordError && (
+              <FieldError id="sec-current-error">
+                {currentPasswordError}
+              </FieldError>
+            )}
           </Field>
         ) : codeSent ? (
-          <Field data-invalid={!!error}>
+          <Field data-invalid={!!codeError}>
             <FieldLabel htmlFor="sec-code">Verification code</FieldLabel>
             <InputOTP
               id="sec-code"
@@ -137,14 +178,15 @@ export function SecurityPanel() {
               maxLength={6}
               value={code}
               onChange={setCode}
-              aria-invalid={!!error}
+              aria-invalid={!!codeError}
+              aria-describedby={codeError ? "sec-code-error" : undefined}
             >
               <InputOTPGroup>
                 {Array.from({ length: 6 }).map((_, i) => (
                   <InputOTPSlot
                     key={i}
                     index={i}
-                    data-invalid={error ? true : undefined}
+                    data-invalid={codeError ? true : undefined}
                   />
                 ))}
               </InputOTPGroup>
@@ -152,14 +194,17 @@ export function SecurityPanel() {
             <FieldDescription>
               Sent to {masked}, expires in 5 minutes.
             </FieldDescription>
+            {codeError && (
+              <FieldError id="sec-code-error">{codeError}</FieldError>
+            )}
           </Field>
         ) : (
-          <p className="text-[13px] leading-relaxed text-muted-foreground">
+          <p className="text-meta leading-relaxed text-muted-foreground">
             We'll send a code to {masked} to confirm the change.
           </p>
         )}
 
-        <Field data-invalid={!!error}>
+        <Field>
           <FieldLabel htmlFor="sec-new">New password</FieldLabel>
           <Input
             id="sec-new"
@@ -169,13 +214,12 @@ export function SecurityPanel() {
             onChange={(e) => setNewPassword(e.target.value)}
             minLength={10}
             maxLength={200}
-            aria-invalid={!!error}
           />
           <FieldDescription>Minimum 10 characters.</FieldDescription>
         </Field>
-
-        {error && <FieldError>{error}</FieldError>}
       </FieldGroup>
+
+      {formError && <FieldError id="sec-form-error">{formError}</FieldError>}
 
       {mode === "password" ? (
         <Button type="submit" disabled={!ready} loading={busy}>
@@ -214,7 +258,8 @@ export function SecurityPanel() {
         disabled={busy || sending}
         onClick={() => {
           setMode(mode === "password" ? "code" : "password");
-          setError(null);
+          setFieldError(null);
+          setFormError(null);
         }}
         className="w-full text-muted-foreground underline"
       >

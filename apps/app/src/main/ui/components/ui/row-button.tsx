@@ -38,7 +38,7 @@ export const RowButton = React.forwardRef<
       type={type}
       aria-pressed={selected}
       className={cn(
-        "btn-motion flex min-h-9 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-[13px] outline-none touch-44 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "btn-motion flex min-h-9 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-meta outline-none touch-44 focus-visible:ring-[3px] focus-visible:ring-ring/50",
         !selected && "[@media(hover:hover)]:hover:bg-muted active:bg-muted",
         selected && "font-medium",
         muted && "text-muted-foreground",

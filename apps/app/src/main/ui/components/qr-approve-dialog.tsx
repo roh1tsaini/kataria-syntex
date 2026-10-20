@@ -32,16 +32,11 @@ export function QrApproveDialog({
           label="Login code"
           description="Open the login page on the other device and scan its QR code, or type the full code shown below it."
           scanHint="Point the camera at the QR code on the other device"
-          buttonLabel="Approve login"
+          buttonLabel="Approve device"
           success={
-            <>
-              <p className="text-sm font-medium">
-                Approved. The other device is now logged in.
-              </p>
-              <p className="text-xs text-muted-foreground">
-                You can close this dialog.
-              </p>
-            </>
+            <p className="text-sm font-medium">
+              Approved. The other device is now signed in.
+            </p>
           }
         />
       </DialogContent>

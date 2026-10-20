@@ -41,7 +41,7 @@ export function SegmentedControl<T extends string>({
       ? "size-9 touch-44"
       : variant === "text"
         ? "h-9 touch-44 min-w-12 px-3 text-xs font-semibold"
-        : "h-9 touch-44 gap-1.5 px-2 text-[13px] font-medium";
+        : "h-9 touch-44 gap-1.5 px-2 text-meta font-medium";
 
   return (
     <div

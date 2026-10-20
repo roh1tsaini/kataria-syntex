@@ -90,7 +90,7 @@ function ControlButton({
         "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         // Windows close-button red, full bleed to the corner
         destructive &&
-          "hover:bg-[#c42b1c] hover:text-white active:bg-[#b0271a] active:text-white",
+          "hover:bg-wc-close-hover hover:text-white active:bg-wc-close-active active:text-white",
       )}
     >
       {children}

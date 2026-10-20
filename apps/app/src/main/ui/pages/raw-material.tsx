@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { History, PackageOpen, Pencil, Plus } from "lucide-react";
 import { fmtDay, fmtKg, type RawEntry } from "@kataria-syntex/shared";
@@ -16,8 +16,13 @@ import { Skeleton } from "@/ui/components/motion";
 import { PageHeader } from "@/ui/components/page-header";
 import { RawEntryRowSkeleton } from "@/ui/components/page-skeletons";
 import { RawMaterialFormDialog } from "@/ui/components/raw-material-form";
+import {
+  RegisterBar,
+  RegisterCard,
+  RegisterFooter,
+  RegisterFooterSkeleton,
+} from "@/ui/components/register-card";
 import { Button } from "@/ui/components/ui/button";
-import { Card } from "@/ui/components/ui/card";
 import {
   Empty,
   EmptyDescription,
@@ -58,6 +63,9 @@ export function RawMaterialPage() {
   const [editing, setEditing] = useState<RawEntry | null>(null);
   const [historyEntry, setHistoryEntry] = useState<RawEntry | null>(null);
   const [companyOpen, setCompanyOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
+  const loadSequence = useRef(0);
   const { confirm, dialog } = useConfirm();
 
   const loadMasters = useCallback(async () => {
@@ -69,16 +77,34 @@ export function RawMaterialPage() {
   }, []);
 
   const loadEntries = useCallback(async () => {
+    const sequence = ++loadSequence.current;
     const state = useMasters.getState();
     if (!state.loaded) return;
-    if (!state.activeCompanyId) {
+    const companyId = state.activeCompanyId;
+    if (!companyId) {
       setEntries([]);
+      setLoadError(null);
       return;
     }
     try {
-      const res = await listRawEntries(state.activeCompanyId);
+      const res = await listRawEntries(companyId);
+      // The latest request for the company on screen wins: a slow reply for
+      // the previous company must never paint this register.
+      if (
+        sequence !== loadSequence.current ||
+        useMasters.getState().activeCompanyId !== companyId
+      ) {
+        return;
+      }
       setEntries(res.entries);
+      setLoadError(null);
     } catch (err) {
+      if (
+        sequence !== loadSequence.current ||
+        useMasters.getState().activeCompanyId !== companyId
+      ) {
+        return;
+      }
       setLoadError(friendlyError(err, "Could not load entries."));
     }
   }, []);
@@ -114,21 +140,33 @@ export function RawMaterialPage() {
   };
 
   const onDelete = async (entry: RawEntry) => {
-    const ok = await confirm({
-      title: "Delete this entry?",
-      description:
-        "It moves to the Recycle bin for 30 days. Its stock leaves with it.",
-      confirmLabel: "Delete",
-      destructive: true,
-    });
-    if (!ok) return;
+    if (deletingRef.current) return;
+    deletingRef.current = true;
     try {
-      await deleteRawEntry(entry.id);
-      toastSuccess("Entry deleted.");
-      setFormOpen(false);
-      setReloadTick((t) => t + 1);
-    } catch (err) {
-      toastError("Could not delete entry", friendlyError(err));
+      const lot = entry.lotNo ?? "—";
+      await confirm({
+        title: `Delete ${entry.supplierName} · Lot ${lot} · ${fmtKg(entry.netKg)} kg?`,
+        description:
+          "It moves to the Recycle bin for 30 days, and its stock leaves with it.",
+        confirmLabel: "Delete",
+        destructive: true,
+        onConfirm: async () => {
+          setDeleting(true);
+          try {
+            await deleteRawEntry(entry.id);
+            toastSuccess("Entry deleted.");
+            setFormOpen(false);
+            setReloadTick((t) => t + 1);
+          } catch (err) {
+            toastError("Could not delete entry", friendlyError(err));
+            throw err;
+          } finally {
+            setDeleting(false);
+          }
+        },
+      });
+    } finally {
+      deletingRef.current = false;
     }
   };
 
@@ -156,7 +194,7 @@ export function RawMaterialPage() {
     <>
       <PageHeader
         title="Raw material"
-        description="Every purchase in this register, newest first."
+        description="Every purchase in this register."
         action={headerAction}
       />
 
@@ -174,46 +212,46 @@ export function RawMaterialPage() {
         )}
 
         {showCard && (
-          <Card className="gap-0 overflow-hidden py-0">
+          <RegisterCard>
             {entries === null ? (
               <>
-                <div className="flex h-14 items-center justify-between border-b border-border px-5">
-                  <Skeleton className="h-4 w-28" />
-                  <Skeleton className="h-3 w-20" />
-                </div>
+                <RegisterBar
+                  title={
+                    <>
+                      <Skeleton className="h-4 w-28" />
+                      <Skeleton className="h-5 w-5 rounded-full" />
+                    </>
+                  }
+                  note={<Skeleton className="h-3 w-20" />}
+                />
                 <div>
                   {Array.from({ length: 5 }).map((_, i) => (
                     <RawEntryRowSkeleton key={i} />
                   ))}
                 </div>
+                <RegisterFooterSkeleton />
               </>
-            ) : noCompany ? (
-              <Empty className="px-4 py-12">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <PackageOpen aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>No company yet</EmptyTitle>
-                  <EmptyDescription>
-                    Add your company, then start entering raw material.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
             ) : (
               <>
-                <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3 sm:px-5">
-                  <div className="flex items-center gap-2 text-[13px] font-semibold">
-                    All entries
-                    <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10.5px] font-semibold tabular-nums text-accent-foreground">
-                      {entries.length}
-                    </span>
-                  </div>
-                  <div className="text-[11.5px] text-muted-foreground">
-                    Newest first
-                  </div>
-                </div>
+                <RegisterBar
+                  title="All entries"
+                  count={entries.length}
+                  note="Newest first"
+                />
 
-                {entries.length === 0 ? (
+                {noCompany ? (
+                  <Empty className="px-4 py-12">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <PackageOpen aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>No company yet</EmptyTitle>
+                      <EmptyDescription>
+                        Add your company, then start entering raw material.
+                      </EmptyDescription>
+                    </EmptyHeader>
+                  </Empty>
+                ) : entries.length === 0 ? (
                   <Empty className="px-4 py-12">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
@@ -264,16 +302,16 @@ export function RawMaterialPage() {
                         {entries.map((entry) => (
                           <tr
                             key={entry.id}
-                            className="border-b border-border/65 text-[12.5px] last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
+                            className="border-b border-border/65 text-table last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
                           >
                             <td className="h-[58px] w-full max-w-0 px-5">
                               <SupplierIdentity name={entry.supplierName} />
                             </td>
-                            <td className="whitespace-nowrap px-4 text-muted-foreground">
+                            <td className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
                               {fmtDay(entry.date)}
                             </td>
                             <td className="whitespace-nowrap px-4">
-                              <span className="inline-flex h-[22px] items-center rounded-sm bg-muted px-1.5 text-[10.5px] font-medium tabular-nums text-muted-foreground">
+                              <span className="inline-flex h-[22px] items-center rounded-sm bg-muted px-1.5 text-count font-medium tabular-nums text-muted-foreground">
                                 {entry.lotNo ?? "—"}
                               </span>
                             </td>
@@ -283,7 +321,7 @@ export function RawMaterialPage() {
                                 : "—"}
                             </td>
                             <td className="whitespace-nowrap px-4 text-right">
-                              <span className="text-[13.5px] font-semibold tabular-nums">
+                              <span className="text-net-weight font-semibold tabular-nums">
                                 {fmtKg(entry.netKg)}
                               </span>
                               <span className="ml-0.5 text-[10px] font-medium text-muted-foreground">
@@ -319,10 +357,10 @@ export function RawMaterialPage() {
                             {entry.supplierName.slice(0, 1).toUpperCase()}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-[13px] font-semibold">
+                            <div className="truncate text-meta font-semibold">
                               {entry.supplierName}
                             </div>
-                            <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                            <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
                               {fmtDay(entry.date)} ·{" "}
                               {entry.lotNo ? `Lot ${entry.lotNo}` : "—"}
                               {entry.ownerType === "party"
@@ -330,7 +368,7 @@ export function RawMaterialPage() {
                                 : ""}
                             </div>
                           </div>
-                          <span className="shrink-0 text-[13.5px] font-semibold tabular-nums">
+                          <span className="shrink-0 text-net-weight font-semibold tabular-nums">
                             {fmtKg(entry.netKg)}
                             <span className="ml-0.5 text-[10px] font-medium text-muted-foreground">
                               kg
@@ -345,25 +383,12 @@ export function RawMaterialPage() {
                       ))}
                     </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5">
-                      <span className="text-[13px] font-semibold tabular-nums text-muted-foreground">
-                        {entries.length}{" "}
-                        {entries.length === 1 ? "entry" : "entries"}
-                      </span>
-                      <span className="flex items-center gap-1.5">
-                        <span className="text-xs text-muted-foreground">
-                          Total net
-                        </span>
-                        <span className="text-[13px] font-semibold tabular-nums">
-                          {fmtKg(totalKg)} kg
-                        </span>
-                      </span>
-                    </div>
+                    <RegisterFooter count={entries.length} totalKg={totalKg} />
                   </>
                 )}
               </>
             )}
-          </Card>
+          </RegisterCard>
         )}
       </div>
 
@@ -373,6 +398,7 @@ export function RawMaterialPage() {
         editing={editing}
         onSaved={() => setReloadTick((t) => t + 1)}
         onDelete={(entry) => void onDelete(entry)}
+        deleting={deleting}
       />
       <HistoryDialog
         entry={historyEntry}
@@ -403,7 +429,7 @@ function SupplierIdentity({ name }: { name: string }) {
       <span className={cn("supplier-avatar", supplierTone(name))} aria-hidden>
         {name.slice(0, 1).toUpperCase()}
       </span>
-      <span className="min-w-0 truncate text-[13px] font-semibold">{name}</span>
+      <span className="min-w-0 truncate text-meta font-semibold">{name}</span>
     </div>
   );
 }

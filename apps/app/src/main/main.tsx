@@ -12,6 +12,7 @@ import {
   initAndroidDeepLinks,
   isAndroid,
 } from "@/lib/platform";
+import { reloadOnStaleChunk } from "@/lib/lazy-route";
 import "@/ui/globals.css";
 
 initTheme();
@@ -66,6 +67,12 @@ if (desktop) {
 
 // No service worker anywhere: web freshness rides the HTTP cache headers
 // (public/_headers) — index.html revalidates on every navigation.
+
+// Vite fires this before React's lazy catch sees the failure. Route it
+// through the same per-asset guard so one deploy gets one reload.
+window.addEventListener("vite:preloadError", (event) => {
+  if (reloadOnStaleChunk(event.payload)) event.preventDefault();
+});
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("Root element #root not found");

@@ -1,7 +1,7 @@
 /** Shared update state for the web, Electron and Android shells.
  *
- * - Web releases apply silently on the next navigation. Only a live server
- *   426 response can require an update.
+ * - Web checks on focus, return to the tab, and every thirty minutes. A
+ *   newer release shows a reload notice; only a live server 426 blocks work.
  * - Electron and Android check on launch, return to the screen, network
  *   return, and every four foreground hours.
  * - Android stages APK bytes in the background; Settings starts installation.
@@ -22,6 +22,7 @@ import {
 } from "@kataria-syntex/shared";
 import { apiOrigin, setUpdateRequiredHandler } from "@kataria-syntex/app-core";
 import {
+  androidResumeVersion,
   clearStagedApkVersion,
   desktopBridge,
   ensureAndroidStaging,
@@ -30,11 +31,13 @@ import {
   isAndroid,
   isPlainBrowser,
   pluginErrorCode,
+  readNativeAndroidVersion,
   readStagedApkVersion,
   reloadOnStaleAndroidBundle,
   retryUpdateUsesAction,
   updateNoticeCopy,
   usesManifestUpdateFlow,
+  watchAndroidResume,
   watchUpdateCheckTriggers,
 } from "@/lib/platform";
 
@@ -54,14 +57,18 @@ type UpdateFailure =
   | "storage_full"
   /** Bytes arrived but failed verification. */
   | "integrity_failed"
+  /** This build was pinned to a different server than the release feed. */
+  | "build_mismatch"
   /** Android needs permission to install this APK. */
   | "install_blocked"
-  /** Android could not open the package installer. */
+  /** Android did not install the staged package. */
   | "install_failed"
   /** An update operation is still active or was interrupted. */
   | "stalled"
   /** The Electron updater feed errored. */
-  | "check_failed";
+  | "check_failed"
+  /** This packaged build was shipped without an update feed. */
+  | "update_feed_missing";
 
 export const UPDATE_FAILURE_COPY: Record<UpdateFailure, string> = {
   manifest_unavailable:
@@ -72,11 +79,15 @@ export const UPDATE_FAILURE_COPY: Record<UpdateFailure, string> = {
     "The required update is still publishing. Try again shortly.",
   download_failed: "The update download failed. Try again.",
   integrity_failed: "The update file could not be verified. Try again.",
+  build_mismatch:
+    "This build points at the wrong server. Reinstall from the download page.",
   storage_full:
     "Not enough storage on the phone to install the update. Free some space, then try again.",
   install_blocked: "Allow app installs in Android Settings, then try again.",
-  install_failed: "Android could not open the installer. Try again.",
+  install_failed: "The update did not install. Try again.",
   stalled: "The update was interrupted. Try again.",
+  update_feed_missing:
+    "This build has no update feed. Reinstall from the download page.",
 };
 
 type UpdateState = {
@@ -137,8 +148,9 @@ function artifactFor(manifest: ReleaseManifest): string | null {
     : null;
 }
 
-/** Foreground check cadence. */
-const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+/** Foreground check cadence: browser tabs poll often, native shells rarely. */
+const WEB_CHECK_INTERVAL_MS = 30 * 60 * 1000;
+const NATIVE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 const ANNOUNCED_VERSION_KEY = "updates.announcedVersion";
 let announcedVersionInMemory: string | null = null;
@@ -161,7 +173,18 @@ function flushUpdateNotice(): void {
     pendingNotice = null;
     return;
   }
-  toast.info(copy.title, { description: copy.description, duration: 4000 });
+  toast.info(copy.title, {
+    description: copy.description,
+    duration: isPlainBrowser() ? 8000 : 4000,
+    ...(isPlainBrowser()
+      ? {
+          action: {
+            label: "Reload",
+            onClick: () => window.location.reload(),
+          },
+        }
+      : {}),
+  });
   announcedVersionInMemory = pending.version;
   try {
     localStorage.setItem(ANNOUNCED_VERSION_KEY, pending.version);
@@ -227,50 +250,54 @@ async function stageAndroidInBackground(
   }
 }
 
-/** Native reject codes → the failure vocabulary the dialog renders. Anything
- *  unmapped is a download failure, the only step with no better name. */
-const ANDROID_FAILURES: Record<string, UpdateFailure> = {
+/** Native reject codes → the failure vocabulary the dialog renders. The
+ *  literal keys keep every code from InstallerPlugin.kt (plus the JS-side
+ *  manifest_unavailable) explicit, so a rename on either side fails the
+ *  build instead of silently becoming a generic download failure. Codes with
+ *  no better name fall through to download_failed. */
+const ANDROID_FAILURES = {
   manifest_unavailable: "manifest_unavailable",
+  host_mismatch: "build_mismatch",
   artifact_missing: "download_failed",
   download_failed: "download_failed",
+  storage_full: "storage_full",
   integrity_failed: "integrity_failed",
-  storage_unavailable: "storage_full",
-  install_permission_required: "install_blocked",
-  install_unavailable: "install_failed",
   not_staged: "download_failed",
   already_in_progress: "stalled",
+  install_blocked: "install_blocked",
+  install_failed: "install_failed",
   stalled: "stalled",
-};
+} as const satisfies Record<string, UpdateFailure>;
+
+type AndroidFailureCode = keyof typeof ANDROID_FAILURES;
+
+function isAndroidFailureCode(code: string): code is AndroidFailureCode {
+  // hasOwn, not `in`: a prototype key must never resolve to a function.
+  return Object.hasOwn(ANDROID_FAILURES, code);
+}
 
 function androidFailure(error: unknown): UpdateFailure {
   const code = pluginErrorCode(error);
-  return (code && ANDROID_FAILURES[code]) || "download_failed";
+  if (code && isAndroidFailureCode(code)) return ANDROID_FAILURES[code];
+  return "download_failed";
 }
 
-/** Floor version a silent web reload already attempted, per tab session. */
-const FLOOR_RELOAD_KEY = "updates.floorReloadedFor";
-
-function floorReloadAttempted(minVersion: string): boolean {
-  try {
-    return sessionStorage.getItem(FLOOR_RELOAD_KEY) === minVersion;
-  } catch {
-    // Storage unavailable — no way to guard against a reload loop, so never
-    // auto-reload; the blocking dialog stays the fallback.
-    return true;
-  }
+/** Version of a staged Android APK that is ahead of the running bundle. */
+function stagedAndroidVersion(): string | null {
+  if (!isAndroid()) return null;
+  const staged = readStagedApkVersion();
+  return staged && compareSemver(staged, __APP_VERSION__) > 0 ? staged : null;
 }
 
-function markFloorReloadAttempted(minVersion: string): void {
-  try {
-    sessionStorage.setItem(FLOOR_RELOAD_KEY, minVersion);
-  } catch {
-    // Best effort — the in-memory pending flag below still guards this load.
-  }
-}
+/** Version handed to the Android package installer, awaiting a resume check. */
+let pendingInstallVersion: string | null = null;
 
-/** True once this page load triggered the silent floor reload — the document
- *  is going away, so later floors from in-flight requests stay quiet. */
-let floorReloadPending = false;
+/** Main's updater error message → the failure vocabulary. */
+function desktopFailure(message: string): UpdateFailure {
+  return message === "update_feed_missing"
+    ? "update_feed_missing"
+    : "check_failed";
+}
 
 // Wire the api client's 426 classifier to the blocking-dialog state. Module
 // scope: the handler exists before the first bootstrap request can 426.
@@ -322,7 +349,15 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             return "available";
           }
           if (res.kind === "error") {
-            set({ status: "error", failure: "check_failed" });
+            if (get().status === "ready") {
+              set({ progress: null, failure: null });
+            } else {
+              set({
+                status: "error",
+                progress: null,
+                failure: desktopFailure(res.message),
+              });
+            }
             return "error";
           }
           set({ status: "idle", failure: null });
@@ -331,7 +366,13 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
 
         const manifest = await fetchManifest();
         if (!manifest) {
-          set({ status: "error", failure: "manifest_unavailable" });
+          if (!preserveReadyUpdate()) {
+            set({
+              status: "error",
+              progress: null,
+              failure: "manifest_unavailable",
+            });
+          }
           return "error";
         }
         const downloadUrl = artifactFor(manifest);
@@ -339,7 +380,13 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         if (compareSemver(manifest.version, __APP_VERSION__) > 0) {
           if (usesManifestUpdateFlow()) {
             if (!downloadUrl) {
-              set({ status: "error", failure: "download_failed" });
+              if (!preserveReadyUpdate()) {
+                set({
+                  status: "error",
+                  progress: null,
+                  failure: "download_failed",
+                });
+              }
               return "error";
             }
             set({ status: "ready" });
@@ -354,6 +401,12 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
               if (staged) clearStagedApkVersion();
               void stageAndroidInBackground(manifest);
             }
+          }
+          if (isPlainBrowser()) {
+            // A browser cannot install into itself. "ready" means the reload
+            // action is available, not that bytes were staged.
+            set({ status: "ready", progress: null, failure: null });
+            announceRelease(manifest.version, "found");
           }
           return "available";
         }
@@ -373,13 +426,16 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         set({ failure: null });
         return "up-to-date";
       } catch {
-        set({
-          status: "error",
-          failure:
-            desktopBridge() && !usesManifestUpdateFlow()
-              ? "check_failed"
-              : "manifest_unavailable",
-        });
+        if (!preserveReadyUpdate()) {
+          set({
+            status: "error",
+            progress: null,
+            failure:
+              desktopBridge() && !usesManifestUpdateFlow()
+                ? "check_failed"
+                : "manifest_unavailable",
+          });
+        }
         return "error";
       } finally {
         set({ checking: false });
@@ -413,6 +469,12 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
   },
 
   installUpdate: async () => {
+    if (isPlainBrowser()) {
+      // The reload is the update. index.html revalidates, so the fresh shell
+      // runs. A 426 floor only blocked work until this tap.
+      window.location.reload();
+      return;
+    }
     if (checkInFlight) await checkInFlight;
     if (isAndroid()) {
       // Tap-driven: installs the staged APK, staging first when nothing is
@@ -478,9 +540,18 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           set({ latestVersion: manifest.version });
           await ensureAndroidStaging(apiOrigin(), manifest, onProgress);
         }
+        const expected = get().latestVersion ?? readStagedApkVersion();
+        if (!expected) {
+          // Staging should have recorded the version; without it the resume
+          // check has nothing to compare, so show a retry instead of an
+          // "installing" state nobody can resolve.
+          set({ status: "error", progress: null, failure: "stalled" });
+          drainDeferredCheck();
+          return;
+        }
         set({ status: "installing", progress: null });
         try {
-          await installStagedAndroidApk();
+          await handOffAndroidInstall(expected);
         } catch (error) {
           // App-private cache evicted since staging — drop the stale marker,
           // stage once more from the manifest, then install. Any other
@@ -505,12 +576,8 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           });
           await ensureAndroidStaging(apiOrigin(), manifest, onProgress);
           set({ status: "installing", progress: null });
-          await installStagedAndroidApk();
+          await handOffAndroidInstall(manifest.version);
         }
-        // The system installer owns the screen from here. Keep the Settings
-        // action available if the user backs out of it.
-        set({ status: "ready", progress: null, failure: null });
-        drainDeferredCheck();
       } catch (error) {
         set({
           status: "error",
@@ -551,9 +618,16 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
       // to "ready", and the next tap restarts into the new build.
       if (get().status === "ready") {
         try {
-          await desktop.restartToUpdate();
+          const result = await desktop.restartToUpdate();
+          if (!result.ok) {
+            // Main refused because nothing is staged after all. Start a
+            // fresh check so the download can begin instead of leaving a
+            // button that visibly does nothing.
+            set({ status: "error", progress: null, failure: "stalled" });
+            await get().checkNow(true);
+          }
         } catch {
-          set({ status: "error", failure: "check_failed" });
+          set({ status: "error", progress: null, failure: "check_failed" });
         }
         return;
       }
@@ -581,20 +655,19 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
           // Feed says current: nothing to stage. Back to idle so the next
           // tap retries instead of spinning on a download that never comes.
           set({ status: "idle", progress: null, failure: null });
+        } else if (res.kind === "error") {
+          set({
+            status: "error",
+            progress: null,
+            failure: desktopFailure(res.message),
+          });
         } else {
           set({ status: "error", progress: null, failure: "check_failed" });
         }
       } catch {
         set({ status: "error", progress: null, failure: "check_failed" });
       }
-      return;
     }
-    // Web: routine deploys apply on their own — index.html revalidates on
-    // every navigation, so the next load runs the fresh shell with no prompt
-    // and no forced reload. The only case left is a server-required (426)
-    // floor, where the shell on screen cannot reach the API at all: one
-    // clean reload picks up the deployed build and re-arms the gate.
-    if (get().requiredMinVersion) window.location.reload();
   },
 
   markRequired: (minVersion) => {
@@ -608,20 +681,6 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
     }
     // The server's live 426 response is the only setter of this floor.
     if (!floorAppliesTo(minVersion, __APP_VERSION__)) return;
-    // Web heals a floor silently: the fresh shell is one reload away
-    // (index.html revalidates), so reload once per floor version instead of
-    // blocking. Native shells cannot self-refresh — they fall through to
-    // the dialog. So does a web client that already reloaded for this floor
-    // and still gets 426 (the deploy hasn't reached the edge yet).
-    if (isPlainBrowser()) {
-      if (floorReloadPending) return;
-      if (!floorReloadAttempted(minVersion)) {
-        floorReloadPending = true;
-        markFloorReloadAttempted(minVersion);
-        window.location.reload();
-        return;
-      }
-    }
     const current = get().requiredMinVersion;
     // Keep the highest floor ever seen this session.
     if (!current || compareSemver(minVersion, current) > 0) {
@@ -629,6 +688,77 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
     }
   },
 }));
+
+/** A routine check that fails must never hide an update already downloaded.
+ *  Android gets the same guarantee from its staged marker, because the native
+ *  version only changes after the package installer runs. */
+function preserveReadyUpdate(): boolean {
+  const staged = stagedAndroidVersion();
+  if (staged) {
+    useUpdates.setState({
+      status: "ready",
+      progress: null,
+      failure: null,
+      latestVersion: staged,
+    });
+    return true;
+  }
+  if (useUpdates.getState().status === "ready") {
+    useUpdates.setState({ progress: null, failure: null });
+    return true;
+  }
+  return false;
+}
+
+/** Hands the staged APK to the installer and arms the resume check. Resolves
+ *  when the installer screen opened — never on a completed install, because
+ *  the OS owns that. A resume that lands before this result is delivered is
+ *  caught by the resume counter so the UI cannot stay on "installing". */
+async function handOffAndroidInstall(expected: string): Promise<void> {
+  const resumesBefore = androidResumeVersion();
+  await installStagedAndroidApk();
+  pendingInstallVersion = expected;
+  useUpdates.setState({ status: "installing", progress: null, failure: null });
+  if (androidResumeVersion() !== resumesBefore) {
+    // The app already came back while this result was in flight, so no
+    // further resume will fire for this handoff. Verify now.
+    void verifyAndroidInstall();
+    return;
+  }
+  drainDeferredCheck();
+}
+
+/** Runs on the first Android resume after the installer was opened. The
+ *  native version moving forward is the only success signal available; an
+ *  unchanged version means the user cancelled or Android rejected the APK,
+ *  which must surface as a retry instead of a stuck "installing" state. */
+async function verifyAndroidInstall(): Promise<void> {
+  const expected = pendingInstallVersion;
+  if (!expected) return;
+  pendingInstallVersion = null;
+  const nativeVersion = await readNativeAndroidVersion();
+  if (
+    nativeVersion &&
+    compareSemver(nativeVersion, __APP_VERSION__) > 0 &&
+    compareSemver(nativeVersion, expected) >= 0
+  ) {
+    useUpdates.setState({ status: "idle", progress: null, failure: null });
+    // The WebView may still run the replaced bundle; the existing
+    // one-per-native-version heal reloads it.
+    void reloadOnStaleAndroidBundle();
+    return;
+  }
+  // Cancel or failed install: the staged APK and its marker stay, so Retry
+  // hands the same file to the installer again. Drop the routine check queued
+  // for this resume — it would flip the state straight back to "ready" and
+  // hide the retry guidance behind a fresh-looking Update button.
+  deferredCheck = false;
+  useUpdates.setState({
+    status: "error",
+    progress: null,
+    failure: "install_failed",
+  });
+}
 
 /** StrictMode mounts App twice in dev — wire update checks exactly once. */
 let updateChecksWired = false;
@@ -641,6 +771,7 @@ export function initUpdateChecks(): void {
     // replaced (its cached copy is not invalidated by an install) — self-heal
     // before the 426 handshake.
     void reloadOnStaleAndroidBundle();
+    watchAndroidResume(() => void verifyAndroidInstall());
   }
   const desktop = desktopBridge();
   if (desktop?.onUpdateStatus) {
@@ -672,19 +803,22 @@ export function initUpdateChecks(): void {
         useUpdates.setState({ status: "idle", progress: null, failure: null });
         drainDeferredCheck();
       } else if (s.kind === "error") {
-        useUpdates.setState({
-          status: "error",
-          progress: null,
-          failure: "check_failed",
-        });
+        if (useUpdates.getState().status === "ready") {
+          useUpdates.setState({ progress: null, failure: null });
+        } else {
+          useUpdates.setState({
+            status: "error",
+            progress: null,
+            failure: desktopFailure(s.message),
+          });
+        }
         drainDeferredCheck();
       }
     });
   }
-  if (isPlainBrowser()) return;
   watchUpdateCheckTriggers(
     (queueIfInFlight) => void useUpdates.getState().checkNow(queueIfInFlight),
-    CHECK_INTERVAL_MS,
+    isPlainBrowser() ? WEB_CHECK_INTERVAL_MS : NATIVE_CHECK_INTERVAL_MS,
     flushUpdateNotice,
   );
   flushUpdateNotice();

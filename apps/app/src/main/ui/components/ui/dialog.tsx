@@ -10,6 +10,10 @@ type DialogContextType = { open: boolean };
 
 const DialogContext = React.createContext<DialogContextType | null>(null);
 
+/** Dialog scrim (design.md Section 3): one home for the dim + blur. */
+export const DIALOG_SCRIM_CLASS =
+  "fixed inset-0 z-50 bg-black/80 backdrop-blur-xs";
+
 /**
  * Root that shares its open state with the content. Radix unmounts content
  * the moment it closes, which kills exit animations — so the animated
@@ -89,7 +93,7 @@ export const DialogContent = React.forwardRef<
         <DialogPrimitive.Portal forceMount>
           <DialogPrimitive.Overlay asChild forceMount>
             <motion.div
-              className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs"
+              className={DIALOG_SCRIM_CLASS}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -118,7 +122,7 @@ export const DialogContent = React.forwardRef<
                   <Button
                     className="absolute right-4 top-4 z-10"
                     variant="ghost"
-                    size="icon-sm"
+                    size="icon"
                     aria-label="Close dialog"
                     title="Close dialog"
                   >
@@ -139,7 +143,16 @@ export const DialogHeader = ({
   className,
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex flex-col gap-2", className)} {...props} />
+  // pr-8 keeps the title clear of the shared close control.
+  <div className={cn("flex flex-col gap-2 pr-8", className)} {...props} />
+);
+
+/** Right-aligned action row; DialogContent's gap-6 supplies the 24px above. */
+export const DialogFooter = ({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) => (
+  <div className={cn("flex justify-end gap-2", className)} {...props} />
 );
 
 /** Radix renders a bare `<h2>`, which Tailwind's preflight resets to body

@@ -77,7 +77,7 @@ function NavDensityToggle({
 function Brand({ compact }: { compact?: boolean }) {
   if (compact) {
     return (
-      <div title={`${COMPANY_DETAILS.name} Biz App`}>
+      <div title="KS Biz App">
         <BrandMark label="KS" />
       </div>
     );
@@ -89,7 +89,7 @@ function Brand({ compact }: { compact?: boolean }) {
         <span className="absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full bg-success ring-2 ring-card" />
       </div>
       <div className="min-w-0 overflow-hidden leading-tight">
-        <div className="flex items-center gap-1 truncate text-[13px] font-semibold tracking-tight">
+        <div className="flex items-center gap-1 truncate text-meta font-semibold tracking-tight">
           <span>KS</span>
           <span className="font-medium text-muted-foreground">Biz App</span>
         </div>
@@ -147,7 +147,7 @@ function NavList({
                   onClick={onNavigate}
                   className={cn(
                     grid
-                      ? "btn-motion flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card p-3 text-center text-[13px] [@media(hover:hover)]:hover:bg-muted active:bg-muted"
+                      ? "btn-motion flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card p-3 text-center text-meta [@media(hover:hover)]:hover:bg-muted active:bg-muted"
                       : "btn-motion flex items-center",
                     grid ? null : rowCls,
                     active && grid
@@ -306,7 +306,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
         </Avatar>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-[13px] font-medium text-foreground">
+            <span className="truncate text-meta font-medium text-foreground">
               {user?.name}
             </span>
           </div>
@@ -417,9 +417,7 @@ function MobileDrawerContent({
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-[13px] font-medium">
-                {user?.name}
-              </div>
+              <div className="truncate text-meta font-medium">{user?.name}</div>
               <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                 {user?.email ?? user?.phone ?? COMPANY_DETAILS.name}
               </div>
@@ -497,7 +495,7 @@ function HeaderBar({
       }}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <div className="truncate text-[13px] font-medium tracking-tight text-foreground">
+        <div className="truncate text-meta font-medium tracking-tight text-foreground">
           {currentLabel}
         </div>
       </div>
@@ -579,6 +577,20 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
   });
   const drawerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Radix dialogs portal to <body> above the drawer, and the drawer itself is
+  // a role="dialog" — so a dialog "on top" is any dialog outside the drawer.
+  // While one is open it owns Tab, Escape and initial focus.
+  const dialogOnTop = useCallback((): HTMLElement | null => {
+    const drawer = drawerRef.current;
+    if (!drawer) return null;
+    for (const node of document.querySelectorAll<HTMLElement>(
+      '[role="dialog"]',
+    )) {
+      if (node !== drawer && !drawer.contains(node)) return node;
+    }
+    return null;
+  }, []);
 
   const sections = SECTIONS;
 
@@ -690,10 +702,15 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
         ) ?? [],
       ).filter((node) => node.offsetParent !== null);
     const id = window.setTimeout(() => {
+      // A dialog opened over the drawer owns initial focus.
+      if (dialogOnTop()) return;
       (focusables()[0] ?? el)?.focus({ preventScroll: true });
     }, 120);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Tab") return;
+      // The dialog traps Tab itself; wrapping here would yank focus back to
+      // the drawer's first row.
+      if (dialogOnTop()) return;
       const items = focusables();
       const first = items[0];
       const last = items[items.length - 1];
@@ -714,7 +731,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
         opener.focus({ preventScroll: true });
       }
     };
-  }, [mobileOpen]);
+  }, [mobileOpen, dialogOnTop]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -751,12 +768,20 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
           railCollapsed ? 220 : 0,
         );
       }
-      if (e.key === "Escape" && mobileOpen) setMobileOpen(false);
+      if (e.key === "Escape" && mobileOpen) {
+        // A dialog opened from the drawer owns Escape: one press closes the
+        // dialog only, never both surfaces.
+        const openDialog = dialogOnTop();
+        const targetDialog = el?.closest<HTMLElement>('[role="dialog"]');
+        const targetInOpenDialog =
+          !!targetDialog && !drawerRef.current?.contains(targetDialog);
+        if (!openDialog && !targetInOpenDialog) setMobileOpen(false);
+      }
       if (e.key === "Escape" && railHot) setRailHot(false);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mobileOpen, toggleRail, railHot]);
+  }, [mobileOpen, toggleRail, railHot, dialogOnTop]);
 
   // Lock body scroll while the drawer is open.
   useEffect(() => {

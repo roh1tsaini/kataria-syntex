@@ -37,7 +37,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
             <EmptyHeader>
               <EmptyTitle>Something went wrong</EmptyTitle>
               <EmptyDescription>
-                The page crashed. Tap below to reload this view.
+                The page crashed; reload this view to try again.
               </EmptyDescription>
             </EmptyHeader>
             <Button

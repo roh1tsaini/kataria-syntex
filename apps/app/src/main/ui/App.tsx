@@ -7,7 +7,7 @@ import { isNative } from "@/lib/platform";
 import { GuestRoute, ProtectedRoute } from "@/ui/components/protected-route";
 import { AppShell } from "@/ui/components/app-shell";
 import { Toaster } from "@/ui/components/toast";
-import { UpdateSurface } from "@/ui/components/update-surface";
+import { UpdateDialog } from "@/ui/components/update-dialog";
 import { ErrorBoundary } from "@/ui/components/error-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/ui/lib/modal-route";
 import {
   AuthSkeleton,
+  DownloadSkeleton,
   ScanApproveSkeleton,
   SettingsWindowSkeleton,
   type ShellRoute,
@@ -126,7 +127,7 @@ export function App() {
         {/* FIRST element in the app root, always: the window's only drag rect
             (title-bar.tsx explains why that position is the fix). */}
         <ChromeDragStrip />
-        <UpdateSurface />
+        <UpdateDialog />
         <BackgroundLocationProvider value={background}>
           <div ref={scrollRef} className="app-scroll">
             {/* Shell routes never reach this boundary — AppShell's inner
@@ -156,7 +157,7 @@ export function App() {
                 <Route
                   path="/downloads"
                   element={
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<DownloadSkeleton />}>
                       <DownloadOrAuth />
                     </Suspense>
                   }

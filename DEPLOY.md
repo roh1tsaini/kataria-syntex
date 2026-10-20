@@ -19,7 +19,7 @@ Add two secrets (repo → Settings → Secrets and variables → Actions):
 - `CLOUDFLARE_API_TOKEN` — token with D1 Edit + Workers Edit + Workers R2 Storage Edit
 - `CLOUDFLARE_ACCOUNT_ID` — your account id (Cloudflare dashboard → Workers)
 
-- The deploy jobs (`deploy-web` and `release-tail` in `pipeline.yml`) auto-provision both D1 databases and inject their ids on the runner — no manual dashboard steps, no ids to paste
+- `deploy-web` and `deploy-app` auto-provision both D1 databases and inject their ids on the runner — no manual dashboard steps, no ids to paste
 
 ### 2. Set the origins
 
@@ -44,14 +44,16 @@ Create a bot with BotFather, then add these repository secrets and variable unde
 
 Push to `main`. One workflow (`pipeline.yml`) runs everything:
 
-- `gate` — format + typecheck + lint + build via Turbo (Prettier runs alongside Turbo, not before it); validates `APP_URL` and the version floor, resolves whether the push introduces a new release version, and uploads the shared `apps/app` renderer for later jobs; `prune-artifacts` deletes artifacts from completed Pipeline runs in parallel (skipped on PRs, which upload no artifacts)
+- `gate` — format + typecheck + lint + build via Turbo (Prettier runs alongside Turbo, not before it); validates `APP_URL` and the version floor, resolves whether the run is a release, refuses a downgrade, enforces the version bump on `main` pushes, and uploads the shared `apps/app` renderer for later jobs; `prune-artifacts` deletes artifacts from completed Pipeline runs in parallel (skipped on PRs, which upload no artifacts)
 - `deploy-web` — runs immediately in parallel on push: ensure website D1 (`ks-web-db`) → migrate → build Vinext → deploy website worker
 - `desktop` + `android` — download the shared renderer, then create the Windows and Linux installers (x64 + arm64, one CI job per CPU target; the Linux arm64 job runs on GitHub's free arm64 runner for public repos), the macOS Apple Silicon dmg, and the signed APK; runs on release pushes and manual dispatches (skipped on routine non-release commits and PRs)
-- `release-tail` — downloads the shared renderer; when the push carries a new version (or a manual all-target run) publishes installers, release info and Electron feeds to R2 first; then ensures app D1 (`ks-biz-app-db`) → sets Telegram secrets → migrates → deploys the Worker → registers the webhook; a failed native build skips the whole tail, so the live Worker never outruns a release
-- `cleanup-artifacts` — deletes this run's GitHub Actions artifacts after all jobs finish; artifacts only hand files between jobs, published releases live in R2; one-day artifact retention is a fallback if cleanup cannot run
+- `publish-releases` — needs both native legs; publish order: artifacts → artifact smoke → Electron feeds → feed smoke → `latest.json` → best-effort prune; the only writer of R2 release state
+- `latest.json` is the release switch: a failed artifact or feed check never moves it; a failed feed check restores the previous feeds; a cancel before the manifest write leaves the previous release live; once `latest.json` is written the release is complete and prune is best effort
+- `deploy-app` — needs `gate` + `publish-releases` (success or skipped) and runs on every push: downloads the shared renderer, ensures app D1 (`ks-biz-app-db`) → sets Telegram secrets → migrates → deploys the Worker → registers the webhook; a floor-raising release polls up to 10 minutes for a `latest.json` at or above `minAppVersion`
+- `cleanup-artifacts` + `cleanup-history` — delete this run's artifacts after all jobs finish and keep the latest five Pipeline runs; artifacts only hand files between jobs, published releases live in R2; one-day artifact retention is a fallback if cleanup cannot run
 
 - Manual dispatch (Actions → Pipeline) can rebuild only `desktop` or only `android` via the `targets` choice; `targets: all` is limited to `main` and also deploys the app Worker after R2 publication
-- Manual runs wait behind an active push; a newer push cancels an older manual run; manual build artifacts are deleted when the run finishes
+- Pushes never cancel each other; a newer push or manual run waits behind the active run. Only PR runs cancel in progress. Manual build artifacts are deleted when the run finishes
 - After the first app deploy, set `APP_URL` (step 2) so native builds can reach the API
 
 ### 5. Production secrets (business app only)
@@ -108,10 +110,12 @@ Keep exports somewhere durable (GitHub private repo, Google Drive).
 
 ### Releases (desktop/Android)
 
-Bump `version` in `apps/app/package.json`, push, then Repo → Actions → **Pipeline** → Run workflow:
+Bump `version` in `apps/app/package.json` and push to `main` — the release publishes automatically; a manual dispatch is only for a rebuild.
 
 - `targets: all | desktop | android` — desktop-only skips the 90-min APK job
-- Push or dispatch on `main` with `targets: all` uploads the `.exe` / `.dmg` / `.AppImage` / `.apk` files and publishes release info plus Electron feeds to R2; the app Worker deploy follows successful publication; re-releasing requires a new `version`
+- A `main` push the gate marks as a release (new version, or no readable live manifest) builds both native legs, publishes the `.exe` / `.dmg` / `.AppImage` / `.apk` files, the Electron feeds and `latest.json` to R2, then deploys the app Worker; a dispatch with `targets: all` does the same
+- A `main` push with an unchanged version does not republish; a manual dispatch publishes unconditionally; a version below the live release is refused as a downgrade
+- Windows/Linux installs shipped without `resources/app-update.yml` (versions up to `0.42`) cannot see updates — reinstall once from the download page
 - Android signing uses the secrets from first-time setup step 6 — the APK job fails fast when they are absent
 - The APK job downloads the `apps/app` renderer (the shared artifact built by the gate with `VITE_API_URL`), runs `bunx cap sync android` from `apps/android`, then gradle; the signing config is read from `apps/android/android/keystore.properties` written by CI
 - Version floor, `versionCode` and manifest fields: `apps/app/spec.md` Section 12

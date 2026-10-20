@@ -3,33 +3,68 @@
  *
  * Every deploy replaces every content-hashed chunk, so a tab left open across
  * one can ask for a chunk URL that no longer exists on the edge — the classic
- * "Failed to fetch dynamically imported module" crash. The industry-standard
- * fix (React Router / Vite apps from every large shop) is to reload once: the
- * shell that comes back IS the current deploy, so the retry resolves. A second
- * failure is not a stale-build problem, so it reaches the ErrorBoundary
- * instead of reloading forever.
+ * "Failed to fetch dynamically imported module" crash. Reloading once brings
+ * back the shell for the current deploy, so the retry resolves. The guard is
+ * keyed by the failed asset URL: the same missing chunk never reloads twice,
+ * while a second deploy in the same tab gets its own single reload. An error
+ * with no asset URL falls back to one reload per tab session. Vite's
+ * `vite:preloadError` path (main.tsx) uses this same guard.
  */
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
 /** Per-tab-session marker — survives the reload, dies with the tab. */
-const RELOAD_KEY = "routes.chunkReloaded";
+const RELOAD_KEY = "routes.chunkReloadFor";
+/** Key for an error with no asset URL: one reload per tab session, never a
+ *  window that keeps granting fresh reloads to the same broken route. */
+const FALLBACK_KEY = "fallback";
+/** A blocked reload never replaces the document, so the pending flag needs a
+ *  reset or the guard stays shut for the rest of the session. On a successful
+ *  reload the timer dies with the old document. */
+const RELOAD_RESET_MS = 5_000;
+
+/** True from the moment a reload is requested until the document goes away. */
+let reloadPending = false;
+
+/** Pull the failed asset URL out of Vite's import/preload error message. */
+function failedAssetUrl(error: unknown): string | null {
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === "string"
+        ? error
+        : "";
+  const match = message.match(/https?:\/\/\S+?\.(?:js|mjs|css)(?:\?\S*)?/i);
+  return match ? match[0] : null;
+}
+
+/** Reload once for a failed chunk. Returns false when this failure already
+ *  spent its reload, so the caller can surface the error instead of looping. */
+export function reloadOnStaleChunk(error?: unknown): boolean {
+  if (reloadPending) return false;
+  const url = failedAssetUrl(error);
+  const key = url ?? FALLBACK_KEY;
+  try {
+    if (sessionStorage.getItem(RELOAD_KEY) === key) return false;
+    sessionStorage.setItem(RELOAD_KEY, key);
+  } catch {
+    // Storage unavailable — no way to guarantee a single reload, so surface
+    // the error rather than risking a loop.
+    return false;
+  }
+  reloadPending = true;
+  window.setTimeout(() => {
+    reloadPending = false;
+  }, RELOAD_RESET_MS);
+  window.location.reload();
+  return true;
+}
 
 export function lazyRoute<T extends ComponentType<object>>(
   load: () => Promise<{ default: T }>,
 ): LazyExoticComponent<T> {
   return lazy(() =>
     load().catch((error: unknown) => {
-      let alreadyReloaded: boolean;
-      try {
-        alreadyReloaded = sessionStorage.getItem(RELOAD_KEY) === "1";
-        if (!alreadyReloaded) sessionStorage.setItem(RELOAD_KEY, "1");
-      } catch {
-        // Storage unavailable — no way to guarantee a single reload, so the
-        // error surfaces rather than risking a loop.
-        throw error;
-      }
-      if (alreadyReloaded) throw error;
-      window.location.reload();
+      if (!reloadOnStaleChunk(error)) throw error;
       // Never resolves: the reload owns the document from here.
       return new Promise<{ default: T }>(() => {});
     }),

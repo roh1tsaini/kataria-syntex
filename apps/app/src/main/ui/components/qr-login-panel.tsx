@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { AlertCircle, RefreshCw } from "lucide-react";
 import { StyledQrCode } from "@/ui/components/styled-qr";
 import {
@@ -8,6 +8,7 @@ import {
   type QrLoginCode,
   friendlyError,
 } from "@kataria-syntex/app-core";
+import { safeNextPath } from "@kataria-syntex/shared";
 import { useCountdown } from "@/ui/hooks/use-countdown";
 import { Button } from "@/ui/components/ui/button";
 import { Skeleton } from "@/ui/components/motion";
@@ -22,22 +23,43 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
   const pollQrLogin = useAuth((s) => s.pollQrLogin);
   const authed = useAuth((s) => s.status === "authed");
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNextPath(params.get("next"));
   const [pairing, setPairing] = useState<QrLoginCode | null>(null);
   const [polling, setPolling] = useState<
     "pending" | "expired" | "not_found" | null
   >(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{
+    message: string;
+    network: boolean;
+  } | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [throttled, setThrottled] = useState(false);
+  const [visible, setVisible] = useState(
+    () => typeof IntersectionObserver === "undefined",
+  );
   const slowRef = useRef(false);
+  const startedRef = useRef(false);
+  const containerRef = useRef<HTMLDivElement>(null);
   const { mm, ss } = useCountdown(pairing?.expiresAt ?? null);
   const secondsLeft = mm * 60 + ss;
   const identRef = useRef(identifier);
   identRef.current = identifier;
 
   useEffect(() => {
-    if (authed) navigate("/", { replace: true });
-  }, [authed, navigate]);
+    if (authed) navigate(next, { replace: true });
+  }, [authed, navigate, next]);
+
+  useEffect(() => {
+    const node = containerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => setVisible(entries.some((entry) => entry.isIntersecting)),
+      { threshold: 0 },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
 
   const start = useCallback(async () => {
     setError(null);
@@ -45,23 +67,30 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
     setPairing(null);
     try {
       const res = await startQrLogin(identRef.current || undefined);
+      // A fresh code has its own fresh server-side budget — start at pace.
+      slowRef.current = false;
+      setThrottled(false);
       setPairing(res);
     } catch (err) {
-      setError(friendlyError(err, "Could not start QR login. Try again."));
+      setError({
+        message: friendlyError(err, "Could not start QR login. Try again."),
+        network:
+          err instanceof TypeError ||
+          (err instanceof ApiError && err.code === "network_error"),
+      });
     }
   }, [startQrLogin]);
 
   useEffect(() => {
+    if (!visible || startedRef.current) return;
+    startedRef.current = true;
     void start();
-  }, [start]);
+  }, [start, visible]);
 
   useEffect(() => {
-    if (!pairing) return;
+    if (!pairing || !visible) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    // A fresh code has its own fresh server-side budget — start at pace.
-    slowRef.current = false;
-    setThrottled(false);
 
     const schedule = () => {
       if (cancelled) return;
@@ -110,7 +139,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [pairing, pollQrLogin]);
+  }, [pairing, pollQrLogin, visible]);
 
   const expired = pairing !== null && secondsLeft <= 0;
 
@@ -124,16 +153,16 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
   };
 
   return (
-    <div className="flex w-full flex-col items-center gap-4">
+    <div ref={containerRef} className="flex w-full flex-col items-center gap-4">
       {/* Hint — short, plain words */}
       <p className="max-w-[260px] text-center text-xs leading-relaxed text-muted-foreground">
         {error
-          ? "No connection. Try again."
-          : expired
-            ? "Code expired. Refresh for a new one."
-            : polling === "not_found" || polling === "expired"
-              ? "Code no longer valid. Refresh."
-              : "Scan with a signed-in device."}
+          ? error.network
+            ? "No connection. Try again."
+            : null
+          : expired || polling === "not_found" || polling === "expired"
+            ? "Code expired. Refresh."
+            : "Scan with a signed-in device."}
       </p>
       {/* The white interior only exists for the drawing's own white canvas, so
           the quiet zone reads as one surface. Any other state uses the card
@@ -141,14 +170,14 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
       <div
         className={cn(
           "relative flex size-48 items-center justify-center rounded-lg border border-border p-2",
-          error || !pairing ? "bg-card" : "bg-white",
+          error || !pairing ? "bg-card" : "bg-qr-canvas",
         )}
       >
         {error ? (
           <div className="flex size-full flex-col items-center justify-center gap-2.5 p-2 text-center">
             <AlertCircle className="size-5 text-destructive" aria-hidden />
             <p className="line-clamp-3 text-xs leading-tight text-destructive">
-              {error}
+              {error.message}
             </p>
             <Button
               variant="outline"
@@ -165,7 +194,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
             {expired && (
               <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-lg bg-card/95 p-4 text-center">
                 <p className="text-xs font-semibold text-foreground">
-                  QR code expired
+                  Code expired
                 </p>
                 <Button
                   variant="outline"
@@ -188,6 +217,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
       {/* Alphanumeric Pairing Code & Countdown */}
       {!error && (
         <div className="flex flex-col items-center gap-1">
+          <span className="text-meta text-muted-foreground">Login code</span>
           {pairing ? (
             <code className="rounded-md border border-border bg-muted/70 px-3.5 py-1.5 font-mono text-[15px] font-bold tracking-[0.18em] text-primary">
               {pairing.code}
@@ -204,7 +234,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
                 ? "Code expired"
                 : `Code expires in ${mm} minutes ${ss} seconds`
             }
-            className="text-[13px] tabular-nums text-muted-foreground"
+            className="text-meta tabular-nums text-muted-foreground"
           >
             {expired
               ? "Code expired"
@@ -213,9 +243,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
                 : "Loading pairing…"}
           </p>
           {throttled && !expired && !polling && (
-            <p className="text-xs text-muted-foreground">
-              Network is busy — still checking.
-            </p>
+            <p className="text-xs text-muted-foreground">Still checking…</p>
           )}
         </div>
       )}

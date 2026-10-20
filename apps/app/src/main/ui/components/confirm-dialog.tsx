@@ -5,6 +5,7 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
@@ -14,6 +15,9 @@ type ConfirmOptions = {
   description?: string;
   confirmLabel?: string;
   destructive?: boolean;
+  /** Runs before the dialog closes, with the action showing its busy state.
+   *  A rejection leaves the dialog open; the caller owns the error surface. */
+  onConfirm?: () => Promise<void>;
 };
 
 type ConfirmRequest = {
@@ -59,8 +63,38 @@ function ConfirmDialog({
   onResolve: (value: boolean) => void;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const [pending, setPending] = useState(false);
+  const pendingRef = useRef(false);
+
+  const handleConfirm = async () => {
+    if (pendingRef.current) return;
+    const action = options.onConfirm;
+    if (!action) {
+      onResolve(true);
+      return;
+    }
+    pendingRef.current = true;
+    setPending(true);
+    try {
+      await action();
+    } catch {
+      // The caller showed its own error; keep the dialog open to retry.
+      pendingRef.current = false;
+      setPending(false);
+      return;
+    }
+    pendingRef.current = false;
+    setPending(false);
+    onResolve(true);
+  };
+
   return (
-    <Dialog open onOpenChange={(open) => !open && onResolve(false)}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !pendingRef.current) onResolve(false);
+      }}
+    >
       <DialogContent
         className="max-w-sm"
         onOpenAutoFocus={(e) => {
@@ -89,22 +123,24 @@ function ConfirmDialog({
             )}
           </DialogHeader>
         </div>
-        <div className="flex justify-end gap-2">
+        <DialogFooter>
           <Button
             type="button"
             variant="outline"
             onClick={() => onResolve(false)}
+            disabled={pending}
           >
             Cancel
           </Button>
           <Button
             type="button"
             variant={options.destructive ? "destructive" : "default"}
-            onClick={() => onResolve(true)}
+            onClick={() => void handleConfirm()}
+            loading={pending}
           >
             {options.confirmLabel ?? "Confirm"}
           </Button>
-        </div>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

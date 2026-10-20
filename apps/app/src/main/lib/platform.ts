@@ -121,7 +121,12 @@ export function updateNoticeCopy(
   phase: UpdateNoticePhase,
 ): { title: string; description: string } | null {
   const host = detectHost();
-  if (host === "web") return null;
+  if (host === "web") {
+    return {
+      title: `Version ${version} is available.`,
+      description: "Reload to update.",
+    };
+  }
   if (host === "android") {
     return phase === "found"
       ? {
@@ -150,11 +155,17 @@ export function updateNoticeCopy(
       };
 }
 
-/** Retry the same user action after an Android or macOS handoff failed. */
+/** Retry the same user action after an Android or macOS handoff failed.
+ *  Android install failures retry the installer because the staged APK is
+ *  still in cache; macOS retries the dmg download. */
 export function retryUpdateUsesAction(failure: string | null): boolean {
   const host = detectHost();
   if (host === "android") {
-    return failure === "install_blocked" || failure === "install_failed";
+    return (
+      failure === "install_blocked" ||
+      failure === "install_failed" ||
+      failure === "stalled"
+    );
   }
   return (
     host === "electron" &&
@@ -403,6 +414,10 @@ function windowNetworkListener(
   };
 }
 
+/** A refocus fires visibilitychange and focus back to back, so foreground
+ *  triggers closer than this share one update check. */
+const FOREGROUND_DEDUPE_MS = 1_000;
+
 /** Checks only while the app is visible; returning and reconnecting check now. */
 export function watchUpdateCheckTriggers(
   checkNow: (queueIfInFlight?: boolean) => void,
@@ -412,6 +427,10 @@ export function watchUpdateCheckTriggers(
   let foreground = document.visibilityState === "visible";
   let online = navigator.onLine;
   let timer: number | null = null;
+  /** A refocus fires visibilitychange and focus back to back, so the shared
+   *  foreground path runs once per window instead of fetching twice. 0 keeps
+   *  the first genuine check. */
+  let lastForegroundCheck = 0;
 
   const clearTimer = () => {
     if (timer === null) return;
@@ -423,14 +442,18 @@ export function watchUpdateCheckTriggers(
     if (foreground)
       timer = window.setInterval(() => checkNow(true), intervalMs);
   };
+  const foregroundCheck = () => {
+    const now = Date.now();
+    if (now - lastForegroundCheck < FOREGROUND_DEDUPE_MS) return;
+    lastForegroundCheck = now;
+    onForeground?.();
+    checkNow(true);
+  };
   const setForeground = (next: boolean, forceCheck = false) => {
     const changed = foreground !== next;
     foreground = next;
     schedule();
-    if (foreground && (changed || forceCheck)) {
-      onForeground?.();
-      checkNow(true);
-    }
+    if (foreground && (changed || forceCheck)) foregroundCheck();
   };
   const onVisibilityChange = () =>
     setForeground(document.visibilityState === "visible");
@@ -442,6 +465,13 @@ export function watchUpdateCheckTriggers(
 
   document.addEventListener("visibilitychange", onVisibilityChange);
   const host = detectHost();
+  // Browser tabs get no visibility event when the window is already visible,
+  // so focus is the trigger that catches a deploy while the tab stays open.
+  const onFocus = () => {
+    if (document.visibilityState !== "visible") return;
+    foregroundCheck();
+  };
+  if (host === "web") window.addEventListener("focus", onFocus);
   let removeNetworkListener: () => void;
   let removeAppListener = () => {};
   if (host === "android") {
@@ -471,9 +501,47 @@ export function watchUpdateCheckTriggers(
   return () => {
     clearTimer();
     document.removeEventListener("visibilitychange", onVisibilityChange);
+    if (host === "web") window.removeEventListener("focus", onFocus);
     removeNetworkListener();
     removeAppListener();
   };
+}
+
+/** Counts Android foreground returns. The install handoff compares two reads
+ *  so a resume that lands before the plugin result finishes is still acted
+ *  on instead of leaving the UI stuck on "installing". */
+let androidResumeCount = 0;
+
+export function androidResumeVersion(): number {
+  return androidResumeCount;
+}
+
+/** Runs on every Android return to the foreground. The fallback covers a
+ *  bundle previewed in a browser with no native bridge. */
+export function watchAndroidResume(onResume: () => void): () => void {
+  if (detectHost() !== "android") return () => {};
+  return nativeListener(
+    () =>
+      import("@capacitor/app").then(({ App }) =>
+        App.addListener("appStateChange", ({ isActive }) => {
+          if (isActive) {
+            androidResumeCount += 1;
+            onResume();
+          }
+        }),
+      ),
+    () => {
+      const onVisibility = () => {
+        if (document.visibilityState === "visible") {
+          androidResumeCount += 1;
+          onResume();
+        }
+      };
+      document.addEventListener("visibilitychange", onVisibility);
+      return () =>
+        document.removeEventListener("visibilitychange", onVisibility);
+    },
+  );
 }
 
 // ── app-core adapter ────────────────────────────────────────────────────────
@@ -709,6 +777,45 @@ function markHealAttempted(nativeVersion: string): void {
   }
 }
 
+/** Capacitor rejects an unregistered plugin or method with ExceptionCode
+ *  UNIMPLEMENTED; every other rejection is a native read failure. */
+function isPluginUnavailable(error: unknown): boolean {
+  return (
+    error instanceof Error && "code" in error && error.code === "UNIMPLEMENTED"
+  );
+}
+
+/** Installed APK version name. The Installer plugin owns this read because it
+ *  is the same package manager lookup the update flow compares against;
+ *  App.getInfo() answers only when that plugin is unavailable. A native read
+ *  failure stays null: a stale fallback value could otherwise make a
+ *  cancelled install look successful. */
+export async function readNativeAndroidVersion(): Promise<string | null> {
+  if (detectHost() !== "android") return null;
+  let plugin: InstallerPlugin | null = null;
+  try {
+    plugin = await installer();
+  } catch {
+    // Capacitor core itself is missing — no plugin can answer, so the
+    // App.getInfo() fallback below is the only read available.
+  }
+  if (plugin) {
+    try {
+      const { version } = await plugin.getInstalledVersion();
+      if (version) return version;
+    } catch (error) {
+      if (!isPluginUnavailable(error)) return null;
+    }
+  }
+  try {
+    const { App } = await import("@capacitor/app");
+    const info = await App.getInfo();
+    return info.version || null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Android serves the bundle from the APK's assets through synthetic
  * https://localhost responses, and the WebView keeps a cached copy that an APK
@@ -719,19 +826,13 @@ function markHealAttempted(nativeVersion: string): void {
  * WebView re-reads the new APK's assets.
  */
 export async function reloadOnStaleAndroidBundle(): Promise<void> {
-  if (detectHost() !== "android") return;
-  try {
-    const { App } = await import("@capacitor/app");
-    const info = await App.getInfo();
-    if (!info.version || info.version === __APP_VERSION__) return;
-    if (healAlreadyAttempted(info.version)) return;
-    markHealAttempted(info.version);
-    const url = new URL(window.location.href);
-    url.searchParams.set("v", info.version);
-    window.location.replace(url.toString());
-  } catch {
-    // Bridge unavailable (bundle previewed in a browser) — nothing to check.
-  }
+  const nativeVersion = await readNativeAndroidVersion();
+  if (!nativeVersion || nativeVersion === __APP_VERSION__) return;
+  if (healAlreadyAttempted(nativeVersion)) return;
+  markHealAttempted(nativeVersion);
+  const url = new URL(window.location.href);
+  url.searchParams.set("v", nativeVersion);
+  window.location.replace(url.toString());
 }
 
 // ── Android APK self-update (InstallerPlugin) ─────────────────────────────────
@@ -748,6 +849,7 @@ type InstallerPlugin = {
     sha256?: string;
   }): Promise<void>;
   installApk(options: { filename?: string }): Promise<void>;
+  getInstalledVersion(): Promise<{ version: string; versionCode: number }>;
   addListener(
     event: "progress",
     listener: (progress: ApkProgress) => void,
@@ -831,6 +933,7 @@ async function installer(): Promise<InstallerPlugin> {
   return {
     downloadApk: (options) => plugin.downloadApk(options),
     installApk: (options) => plugin.installApk(options),
+    getInstalledVersion: () => plugin.getInstalledVersion(),
     addListener: (event, listener) => plugin.addListener(event, listener),
   };
 }
@@ -865,8 +968,9 @@ function apkUrl(apiBase: string, manifest: ReleaseManifest): string {
  * settings, never launches the installer — safe from the background poller
  * with no user gesture. Skips the download when this exact version is
  * already staged. onProgress fires as chunks land. Throws
- * "manifest_unavailable" / "artifact_missing" / "download_failed" /
- * "integrity_failed".
+ * "manifest_unavailable" / "host_mismatch" / "artifact_missing" /
+ * "download_failed" / "storage_full" / "integrity_failed" /
+ * "already_in_progress" / "stalled".
  */
 export async function ensureAndroidStaging(
   apiBase: string,
@@ -897,9 +1001,9 @@ export async function ensureAndroidStaging(
 /**
  * Tap-driven install: hands the staged APK to the system package installer.
  * The unknown-sources settings page opens exclusively from here — never from
- * a background poll. Throws "not_staged" (cache evicted since staging —
- * stage again, then retry) / "install_permission_required" (user must allow
- * installs from this app, then retry) / "install_unavailable".
+ * a background poll. Throws "not_staged" (cache evicted since staging — stage
+ * again, then retry) / "install_blocked" (user must allow installs from this
+ * app, then retry) / "install_failed" / "already_in_progress" / "stalled".
  */
 export async function installStagedAndroidApk(): Promise<void> {
   if (detectHost() !== "android") throw new Error("android_only");

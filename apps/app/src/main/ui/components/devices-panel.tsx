@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Globe, Monitor, Smartphone, Trash2 } from "lucide-react";
 import { QrApproveDialog } from "@/ui/components/qr-approve-dialog";
 import { MorphChevron, MorphPanel } from "@/ui/components/ui/disclosure";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
-import { Card, CardContent } from "@/ui/components/ui/card";
+import { CardContent } from "@/ui/components/ui/card";
+import { RegisterBar, RegisterCard } from "@/ui/components/register-card";
 import {
   Empty,
   EmptyDescription,
@@ -38,11 +39,15 @@ function platformIcon(platform: string) {
 function DeviceRow({
   device,
   onDelete,
-  deleting,
+  revoking,
+  mutationPending,
 }: {
   device: Device;
   onDelete: () => void;
-  deleting: boolean;
+  /** This row is the one in flight. */
+  revoking: boolean;
+  /** Any revoke in this list is in flight. */
+  mutationPending: boolean;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const platform = devicePlatformLabel(device.platform);
@@ -54,7 +59,7 @@ function DeviceRow({
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-[13px] font-semibold">
+          <span className="truncate text-meta font-semibold">
             {device.label}
           </span>
           {device.isCurrent && (
@@ -66,7 +71,7 @@ function DeviceRow({
             </Badge>
           )}
         </div>
-        <div className="mt-0.5 text-xs text-muted-foreground">
+        <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
           {platform} · {fmtRelative(device.lastSeenAt)}
         </div>
         {device.userAgent && (
@@ -78,7 +83,7 @@ function DeviceRow({
               onClick={() => setDetailsOpen((v) => !v)}
               aria-expanded={detailsOpen}
               aria-controls={`device-details-${device.id}`}
-              className="-ml-2 mt-1 w-fit max-w-full justify-start gap-1 px-2 text-[13px] text-muted-foreground"
+              className="-ml-2 mt-1 w-fit max-w-full justify-start gap-1 px-2 text-meta text-muted-foreground"
             >
               <MorphChevron open={detailsOpen} className="size-3.5" />
               <span className="truncate">Technical details</span>
@@ -102,7 +107,8 @@ function DeviceRow({
             variant="ghost"
             size="icon"
             onClick={onDelete}
-            disabled={deleting}
+            disabled={mutationPending}
+            loading={revoking}
             className="text-destructive [@media(hover:hover)]:hover:text-destructive active:text-destructive sm:hidden"
             aria-label={`Revoke ${device.label}`}
             title={`Revoke ${device.label}`}
@@ -112,7 +118,8 @@ function DeviceRow({
           <Button
             variant="ghost"
             onClick={onDelete}
-            disabled={deleting}
+            disabled={mutationPending}
+            loading={revoking}
             className="hidden shrink-0 text-destructive sm:inline-flex"
             aria-label={`Revoke ${device.label}`}
           >
@@ -136,6 +143,35 @@ function DevicesPanelSkeleton() {
   );
 }
 
+/** One load-failure notice, two placements: standalone when no list is cached,
+ *  inline above the rows when a refresh fails with sessions already on screen. */
+function LoadErrorNotice({
+  message,
+  loading,
+  onRetry,
+}: {
+  message: string;
+  loading: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <p
+      role="alert"
+      className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/8 px-4 py-3 text-sm text-destructive"
+    >
+      {message}
+      <Button
+        variant="outline"
+        onClick={onRetry}
+        disabled={loading}
+        loading={loading}
+      >
+        Try again
+      </Button>
+    </p>
+  );
+}
+
 /** Signed-in sessions list for the Devices page — the surface's one home. */
 export function DevicesPanel() {
   const devices = useAuth((s) => s.devices);
@@ -144,6 +180,11 @@ export function DevicesPanel() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // The row whose confirmation is open. Gates every revoke while it is set.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  // Synchronous guard: a second click in the same tick must not queue a second
+  // confirmation (state only gates after a re-render).
+  const revokeInFlight = useRef(false);
   const [qrApproveOpen, setQrApproveOpen] = useState(false);
   const { confirm, dialog } = useConfirm();
 
@@ -163,21 +204,27 @@ export function DevicesPanel() {
   }, [load]);
 
   const onDelete = async (id: string) => {
-    const device = devices.find((d) => d.id === id);
-    const ok = await confirm({
-      title: `Revoke ${device?.label ?? "this device"}?`,
-      description: "That session ends immediately, and it can sign in again.",
-      confirmLabel: "Revoke",
-      destructive: true,
-    });
-    if (!ok) return;
-    setDeletingId(id);
+    if (revokeInFlight.current) return;
+    revokeInFlight.current = true;
+    setConfirmingId(id);
     try {
+      const device = devices.find((d) => d.id === id);
+      const label = device?.label ?? "this device";
+      const ok = await confirm({
+        title: `Revoke ${label}?`,
+        description: `The session on ${label} ends now, and the device can sign in again.`,
+        confirmLabel: "Revoke",
+        destructive: true,
+      });
+      if (!ok) return;
+      setDeletingId(id);
       await deleteDevice(id);
       toastSuccess("Device session ended.");
     } catch (err) {
       toastError("Could not revoke device", friendlyError(err));
     } finally {
+      revokeInFlight.current = false;
+      setConfirmingId(null);
       setDeletingId(null);
     }
   };
@@ -188,44 +235,42 @@ export function DevicesPanel() {
     a.isCurrent === b.isCurrent ? 0 : a.isCurrent ? -1 : 1,
   );
   const showSkeleton = loading && devices.length === 0;
+  const mutationPending = deletingId !== null || confirmingId !== null;
 
   return (
     <>
-      {loadError && (
-        <p
-          role="alert"
-          className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/8 px-4 py-3 text-sm text-destructive"
-        >
-          {loadError}
-          <Button
-            variant="outline"
-            onClick={() => void load()}
-            disabled={loading}
-            loading={loading}
-          >
-            Try again
-          </Button>
-        </p>
-      )}
-
-      <Card className="gap-0 overflow-hidden py-0">
-        <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 sm:px-5">
-          <div className="flex items-center gap-2 text-[13px] font-semibold">
-            Signed-in sessions
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-[10.5px] font-semibold tabular-nums text-accent-foreground">
-              {ordered.length}
-            </span>
+      <RegisterCard>
+        <RegisterBar
+          title="Signed-in sessions"
+          count={ordered.length}
+          action={
+            <Button
+              onClick={() => setQrApproveOpen(true)}
+              title="Scan the QR code or type the code shown on another device to sign it in as you"
+            >
+              <Smartphone className="size-3.5" aria-hidden />
+              Approve a device
+            </Button>
+          }
+        />
+        {loadError && ordered.length > 0 && (
+          <div className="px-4 pt-4 sm:px-5">
+            <LoadErrorNotice
+              message={loadError}
+              loading={loading}
+              onRetry={() => void load()}
+            />
           </div>
-          <Button
-            variant="outline"
-            onClick={() => setQrApproveOpen(true)}
-            title="Scan the QR code or type the code shown on another device to sign it in as you"
-          >
-            <Smartphone className="size-3.5" aria-hidden />
-            Approve a device
-          </Button>
-        </div>
-        {showSkeleton ? (
+        )}
+        {loadError && ordered.length === 0 ? (
+          <div className="px-4 py-4 sm:px-5">
+            <LoadErrorNotice
+              message={loadError}
+              loading={loading}
+              onRetry={() => void load()}
+            />
+          </div>
+        ) : showSkeleton ? (
           <DevicesPanelSkeleton />
         ) : ordered.length === 0 ? (
           <Empty className="px-4 py-10">
@@ -233,9 +278,9 @@ export function DevicesPanel() {
               <EmptyMedia variant="icon">
                 <Smartphone aria-hidden />
               </EmptyMedia>
-              <EmptyTitle>No devices found</EmptyTitle>
+              <EmptyTitle>No devices yet</EmptyTitle>
               <EmptyDescription>
-                Pair a new device to sign in from it.
+                Approve a new device to sign in on it.
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -246,7 +291,8 @@ export function DevicesPanel() {
                 <StaggerItem key={d.id}>
                   <DeviceRow
                     device={d}
-                    deleting={deletingId === d.id}
+                    revoking={deletingId === d.id}
+                    mutationPending={mutationPending}
                     onDelete={() => void onDelete(d.id)}
                   />
                 </StaggerItem>
@@ -254,7 +300,7 @@ export function DevicesPanel() {
             </Stagger>
           </CardContent>
         )}
-      </Card>
+      </RegisterCard>
       <QrApproveDialog open={qrApproveOpen} onOpenChange={setQrApproveOpen} />
       {dialog}
     </>

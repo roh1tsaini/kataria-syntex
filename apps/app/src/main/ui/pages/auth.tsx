@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { QrCode, Smartphone } from "lucide-react";
@@ -28,6 +28,7 @@ import {
   FieldLabel,
 } from "@/ui/components/ui/field";
 import { SegmentedControl } from "@/ui/components/ui/segmented-control";
+import { cn } from "@/ui/lib/cn";
 import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { maskIdentifier } from "@/ui/lib/text";
 import { safeNextPath } from "@kataria-syntex/shared";
@@ -51,14 +52,15 @@ type Draft = {
 function IdentifierStep({
   busy,
   error,
+  autoFocus,
   onNext,
 }: {
   busy: boolean;
   error: string | null;
+  autoFocus: boolean;
   onNext: (identifier: string) => void;
 }) {
   const [identifier, setIdentifier] = useState("");
-  const reduceMotion = useReducedMotion();
 
   const filled = identifier.trim().length >= 5;
 
@@ -84,21 +86,10 @@ function IdentifierStep({
             aria-invalid={!!error}
             aria-describedby={error ? "identifier-error" : undefined}
             required
-            autoFocus
+            autoFocus={autoFocus}
           />
+          {error && <FieldError id="identifier-error">{error}</FieldError>}
         </Field>
-        {error && (
-          <motion.p
-            id="identifier-error"
-            initial={reduceMotion ? false : { opacity: 0, y: -4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: reduceMotion ? 0 : 0.18, ease: EASE_OUT }}
-            role="alert"
-            className="text-sm text-destructive"
-          >
-            {error}
-          </motion.p>
-        )}
       </FieldGroup>
       <Button type="submit" disabled={busy || !filled} loading={busy}>
         Continue
@@ -132,6 +123,8 @@ function OtpStep({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  const [sending, setSending] = useState(false);
+  const [resendError, setResendError] = useState<string | null>(null);
   const [showQrFallback, setShowQrFallback] = useState(startWithQrFallback);
   const verifyOtp = useAuth((s) => s.verifyOtp);
   const requestOtp = useAuth((s) => s.requestOtp);
@@ -147,6 +140,7 @@ function OtpStep({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setResendError(null);
     setBusy(true);
     try {
       const res = await verifyOtp(identifier, code);
@@ -180,17 +174,30 @@ function OtpStep({
   };
 
   const resend = async () => {
+    if (sending || cooldown > 0) return;
     setError(null);
+    setResendError(null);
+    setSending(true);
     try {
       await requestOtp(identifier);
+      // Only a sent code starts the wait; a failed request must not burn it.
       setCooldown(30);
     } catch (err) {
       if (err instanceof ApiError && err.code === "registration_closed") {
         onRegistrationClosed();
         return;
       }
+      if (err instanceof ApiError && err.code === "otp_resend_cooldown") {
+        // A code went out moments ago — mirror the server's wait locally.
+        setCooldown(30);
+        setResendError(friendlyError(err));
+        return;
+      }
       // Quota/sender trouble — offer the QR scan fallback instead.
       setShowQrFallback(true);
+      setResendError(friendlyError(err));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -207,7 +214,6 @@ function OtpStep({
               maxLength={6}
               value={code}
               onChange={setCode}
-              autoFocus
               aria-invalid={!!error}
               containerClassName="justify-center"
             >
@@ -238,8 +244,9 @@ function OtpStep({
           <Button
             type="button"
             variant="outline"
-            onClick={resend}
-            disabled={cooldown > 0}
+            onClick={() => void resend()}
+            disabled={sending || cooldown > 0}
+            loading={sending}
             className="flex-1"
           >
             {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
@@ -253,6 +260,7 @@ function OtpStep({
             Back
           </Button>
         </div>
+        {resendError && <FieldError>{resendError}</FieldError>}
         {hasPassword && (
           <Button
             variant="link"
@@ -342,9 +350,7 @@ function CreateStep({
             id="create-name"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Full name"
             required
-            autoFocus
             aria-invalid={!!error}
             aria-describedby={error ? "create-error" : undefined}
           />
@@ -423,19 +429,25 @@ function PasswordStep({
             aria-invalid={!!error}
             required
             maxLength={200}
-            autoFocus
           />
         </Field>
         {error && <FieldError>{error}</FieldError>}
       </FieldGroup>
       <Button type="submit" disabled={busy || !password} loading={busy}>
-        Log in
+        Sign in
       </Button>
       <Button type="button" variant="outline" onClick={onBack}>
         Use a verification code instead
       </Button>
     </form>
   );
+}
+
+function stepTitle(step: Step): string {
+  if (step === "home") return "Sign in";
+  if (step === "create") return "Set up account";
+  if (step === "password") return "Enter password";
+  return "Verification";
 }
 
 export function AuthPage() {
@@ -457,15 +469,30 @@ export function AuthPage() {
   const [homeBusy, setHomeBusy] = useState(false);
   const [homeError, setHomeError] = useState<string | null>(null);
   const [registrationClosed, setRegistrationClosed] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const [homeAutoFocus, setHomeAutoFocus] = useState(true);
+  const stepRef = useRef(step);
 
   const done = () => navigate(next, { replace: true });
+
+  const changeStep = (nextStep: Step) => {
+    if (nextStep === step) return;
+    setStep(nextStep);
+    setAnnouncement(stepTitle(nextStep));
+    setHomeAutoFocus(false);
+  };
+
   const showRegistrationClosed = () => {
     setDraft(null);
-    setStep("home");
+    // Route through changeStep so the step change is announced; the dialog
+    // owns focus while open, and closes onto the home title (below).
+    changeStep("home");
     setRegistrationClosed(true);
   };
 
   const handleIdentifier = async (value: string) => {
+    if (homeBusy) return;
+    setHomeBusy(true);
     setHomeError(null);
     setOtpFallback(false);
     try {
@@ -479,10 +506,9 @@ export function AuthPage() {
       }
       if (result.exists) {
         setDraft(null);
-        setHomeBusy(true);
         try {
           await requestOtp(value);
-          setStep("otp");
+          changeStep("otp");
         } catch (err) {
           if (err instanceof ApiError && err.code === "registration_closed") {
             showRegistrationClosed();
@@ -491,26 +517,19 @@ export function AuthPage() {
           // The registration switch can change after lookup. The OTP endpoint
           // enforces it again; other delivery errors keep the QR fallback.
           setOtpFallback(true);
-          setStep("otp");
-        } finally {
-          setHomeBusy(false);
+          changeStep("otp");
         }
       } else {
-        setStep("create");
+        changeStep("create");
       }
     } catch (err) {
       setHomeError(friendlyError(err));
+    } finally {
+      setHomeBusy(false);
     }
   };
 
-  const title =
-    step === "home"
-      ? "Sign in"
-      : step === "create"
-        ? "Set up account"
-        : step === "password"
-          ? "Enter password"
-          : "Verification";
+  const title = stepTitle(step);
 
   const description =
     step === "home"
@@ -521,10 +540,26 @@ export function AuthPage() {
           ? "Enter your account password."
           : null;
 
+  useEffect(() => {
+    if (stepRef.current === step) return;
+    stepRef.current = step;
+    if (!registrationClosed) {
+      document.getElementById("auth-step-title")?.focus();
+    }
+  }, [registrationClosed, step]);
+
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background p-4 sm:p-6">
       <Dialog open={registrationClosed} onOpenChange={setRegistrationClosed}>
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            // The trigger (an OTP/create form) unmounts as the step returns
+            // home, so Radix's restore-to-trigger would drop focus. Land on
+            // the home title instead.
+            event.preventDefault();
+            document.getElementById("auth-step-title")?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Registration closed</DialogTitle>
             <DialogDescription>
@@ -534,6 +569,9 @@ export function AuthPage() {
         </DialogContent>
       </Dialog>
       <BrandLockup />
+      <p className="sr-only" role="status" aria-live="polite">
+        {announcement}
+      </p>
       {isPlainBrowser() && (
         <Button asChild variant="link" className="text-muted-foreground">
           <Link to="/downloads">Get the app for desktop or Android</Link>
@@ -551,7 +589,13 @@ export function AuthPage() {
       >
         <Card className="overflow-hidden">
           <CardHeader>
-            <CardTitle>{title}</CardTitle>
+            <CardTitle
+              id="auth-step-title"
+              tabIndex={-1}
+              className="outline-none"
+            >
+              {title}
+            </CardTitle>
             {description && <CardDescription>{description}</CardDescription>}
           </CardHeader>
 
@@ -594,45 +638,41 @@ export function AuthPage() {
                         options={[
                           {
                             value: "phone",
-                            label: "Phone / Email",
+                            label: "Phone or email",
                             icon: Smartphone,
                           },
                           {
                             value: "qr",
-                            label: "Instant QR Login",
+                            label: "QR login",
                             icon: QrCode,
                           },
                         ]}
                       />
-                      <div className="sm:hidden">
-                        {authMethod === "phone" ? (
+                      <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start sm:gap-6">
+                        <div
+                          className={cn(
+                            "min-w-0",
+                            authMethod === "qr" && "max-sm:hidden",
+                          )}
+                        >
                           <IdentifierStep
                             busy={homeBusy}
                             error={homeError}
-                            onNext={(value) => void handleIdentifier(value)}
-                          />
-                        ) : (
-                          <div className="flex flex-col items-center justify-center py-2">
-                            <QrLoginPanel />
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Desktop: email/phone box left, QR always right */}
-                      <div className="hidden gap-6 sm:grid sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
-                        <div className="min-w-0">
-                          <IdentifierStep
-                            busy={homeBusy}
-                            error={homeError}
+                            autoFocus={homeAutoFocus}
                             onNext={(value) => void handleIdentifier(value)}
                           />
                         </div>
                         <div
                           aria-hidden
-                          className="w-px self-stretch bg-border"
+                          className="hidden w-px self-stretch bg-border sm:block"
                         />
-                        <div className="min-w-0">
-                          <div className="flex flex-col items-center justify-center">
+                        <div
+                          className={cn(
+                            "min-w-0",
+                            authMethod === "phone" && "max-sm:hidden",
+                          )}
+                        >
+                          <div className="flex flex-col items-center justify-center max-sm:py-2">
                             <QrLoginPanel />
                           </div>
                         </div>
@@ -649,13 +689,13 @@ export function AuthPage() {
                       onVerified={done}
                       onNeedsSignup={(code) => {
                         setDraft({ identifier, code });
-                        setStep("create");
+                        changeStep("create");
                       }}
-                      onUsePassword={() => setStep("password")}
+                      onUsePassword={() => changeStep("password")}
                       onRegistrationClosed={showRegistrationClosed}
                       onBack={() => {
                         setDraft(null);
-                        setStep("home");
+                        changeStep("home");
                       }}
                     />
                   )}
@@ -666,11 +706,11 @@ export function AuthPage() {
                       verifiedCode={draft?.code}
                       onReady={(d) => {
                         setDraft(d);
-                        setStep("otp");
+                        changeStep("otp");
                       }}
                       onComplete={done}
                       onRegistrationClosed={showRegistrationClosed}
-                      onBack={() => setStep("home")}
+                      onBack={() => changeStep("home")}
                     />
                   )}
 
@@ -678,7 +718,7 @@ export function AuthPage() {
                     <PasswordStep
                       identifier={identifier}
                       onDone={done}
-                      onBack={() => setStep("otp")}
+                      onBack={() => changeStep("otp")}
                     />
                   )}
                 </div>

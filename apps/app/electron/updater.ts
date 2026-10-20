@@ -32,16 +32,22 @@ export type UpdateStatus =
   | { kind: "ready"; version: string }
   | { kind: "error"; message: string };
 
-/** True once update-downloaded fires for the current staging. The renderer
- *  only asks for a restart when its own state says "ready" (same event), so
- *  this is the second half of that handshake: a restart with nothing staged
- *  would just quit into the same old build, so it is ignored instead. */
-let staged = false;
+export type UpdateRestartResult =
+  { ok: true } | { ok: false; reason: "not_staged" };
+
+/** Release version whose installer finished downloading, or null. Holding
+ *  the version (not a boolean) keeps a repeat check for the same release from
+ *  discarding a staged installer that is still on disk. */
+let stagedVersion: string | null = null;
 
 /** True when the packaged feed exists (KC_UPDATE_FEED baked). Dev builds
- * and misconfigured bundles stay idle instead of spamming errors. */
+ *  stay idle; a packaged build without it reports update_feed_missing. */
 function feedConfigured(): boolean {
   return typeof __KC_UPDATE_FEED__ === "string" && __KC_UPDATE_FEED__ !== "";
+}
+
+function nothingStaged(): UpdateRestartResult {
+  return { ok: false, reason: "not_staged" };
 }
 
 function broadcast(status: UpdateStatus): void {
@@ -53,13 +59,22 @@ function broadcast(status: UpdateStatus): void {
 export function initUpdater(
   isTrusted: (event: IpcMainInvokeEvent) => boolean,
 ): void {
-  // macOS + dev builds: the renderer's manifest check owns updates.
-  // Idle is the only answer on this path, trusted or not.
-  if (process.platform === "darwin" || !feedConfigured()) {
+  // macOS never self-installs (unsigned builds): the renderer's manifest
+  // check owns updates and only the DMG download path is used.
+  if (process.platform === "darwin") {
     ipcMain.handle("kc:update:check", () => ({ kind: "idle" }) as UpdateStatus);
-    ipcMain.handle("kc:update:restart", (event) => {
-      if (!isTrusted(event)) return;
-    });
+    ipcMain.handle("kc:update:restart", () => nothingStaged());
+    return;
+  }
+
+  // A packaged build without the baked feed cannot update at all. Report the
+  // packaging bug instead of claiming the app is current; dev stays idle.
+  if (!feedConfigured()) {
+    const status: UpdateStatus = app.isPackaged
+      ? { kind: "error", message: "update_feed_missing" }
+      : { kind: "idle" };
+    ipcMain.handle("kc:update:check", () => status);
+    ipcMain.handle("kc:update:restart", () => nothingStaged());
     return;
   }
 
@@ -82,13 +97,16 @@ export function initUpdater(
 
   autoUpdater.on("checking-for-update", () => broadcast({ kind: "checking" }));
   autoUpdater.on("update-available", (info) => {
-    // A newer build supersedes whatever was staged — the old installer must
-    // not be what a restart applies.
-    staged = false;
-    broadcast({
-      kind: "available",
-      version: releaseVersion(info.version ?? ""),
-    });
+    const version = releaseVersion(info.version ?? "");
+    // The same release is already staged: keep its installer and report it
+    // ready. Only a newer release supersedes it, so a restart never applies
+    // the superseded download.
+    if (stagedVersion !== null && compareSemver(version, stagedVersion) <= 0) {
+      broadcast({ kind: "ready", version: stagedVersion });
+      return;
+    }
+    stagedVersion = null;
+    broadcast({ kind: "available", version });
   });
   autoUpdater.on("update-not-available", () =>
     broadcast({ kind: "not-available" }),
@@ -103,8 +121,8 @@ export function initUpdater(
     }),
   );
   autoUpdater.on("update-downloaded", (info) => {
-    staged = true;
-    broadcast({ kind: "ready", version: releaseVersion(info.version ?? "") });
+    stagedVersion = releaseVersion(info.version ?? "");
+    broadcast({ kind: "ready", version: stagedVersion });
   });
   autoUpdater.on("error", () => {
     broadcast({ kind: "error", message: "update_check_failed" });
@@ -118,9 +136,18 @@ export function initUpdater(
       try {
         const res = await autoUpdater.checkForUpdates();
         const version = releaseVersion(res?.updateInfo?.version ?? "");
-        return compareSemver(version, app.getVersion()) > 0
-          ? { kind: "available", version }
-          : { kind: "not-available" };
+        if (compareSemver(version, app.getVersion()) <= 0) {
+          return { kind: "not-available" };
+        }
+        // The download finished for this exact release — report it ready
+        // instead of pretending a fresh download is starting.
+        if (
+          stagedVersion !== null &&
+          compareSemver(version, stagedVersion) <= 0
+        ) {
+          return { kind: "ready", version: stagedVersion };
+        }
+        return { kind: "available", version };
       } catch {
         return { kind: "error", message: "update_check_failed" };
       }
@@ -136,12 +163,15 @@ export function initUpdater(
     );
     return flight;
   });
-  ipcMain.handle("kc:update:restart", (event) => {
-    if (!isTrusted(event)) return;
+  ipcMain.handle("kc:update:restart", (event): UpdateRestartResult => {
+    if (!isTrusted(event)) return nothingStaged();
     // Restart only into a staged build. Without this a restart raced with a
     // failed or superseded download just quits into the same old build —
     // on a force-update floor that reads as "the update button closed my
-    // app and changed nothing".
-    if (staged) autoUpdater.quitAndInstall();
+    // app and changed nothing". The renderer acts on the result instead of
+    // assuming the app is about to quit.
+    if (stagedVersion === null) return nothingStaged();
+    autoUpdater.quitAndInstall();
+    return { ok: true };
   });
 }

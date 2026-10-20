@@ -76,6 +76,7 @@ Tracking tightens as size grows; leading does the opposite.
 - Table data: 12.5px; net kg 13.5px · 600 · tabular-nums
 - Micro/table label: 10px uppercase · 600 · +0.06em · 1
 - Count pill: 10.5px · 600 · tabular-nums
+- Fixed tokens: `--text-count` 10.5px · `--text-sort-meta` 11.5px · `--text-table` 12.5px · `--text-meta` 13px · `--text-net-weight` 13.5px
 - Data/numbers: inherits · 500+ · tabular-nums
 - Form labels (`FieldLabel` in `ui/components/ui/field.tsx`) follow Small/meta: 13px, weight 500 (`text-[13px] font-medium leading-snug`)
 - Page totals use the page-title size; section totals use the section-head size; pairing codes keep wide tracking (+0.18em) with tabular-nums — the one legibility exception
@@ -143,7 +144,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
   - Belt: inside `[data-shell="desktop"]` every control (`button`, `a[href]`, `input`, `select`, `textarea`, `label`, `summary`, `[role=button]`, `[role=tab]`, `[contenteditable="true"]`) is `no-drag`, so a new control is clickable without anyone remembering the rule
 - Controls (Windows/Linux): a floating cluster pinned flush into the top-right corner (`fixed top-0 right-0`, `z-[60]`) — three no-drag buttons in Windows 11 caption geometry: `--wc-btn-w` (46px fine, 48px coarse) × 32px (`h-8`), top-aligned, leaving the rest of the 56px header row draggable
 - Glyphs are inline Fluent SVGs — 16px, 1px hairline strokes, never an icon font
-- Icon ink `rgb(0 0 0/89%)` light, `rgb(255 255 255/79%)` dark; flat hover fill `rgb(0 0 0/3.73%)` / `rgb(255 255 255/6.05%)`; pressed `rgb(0 0 0/2.41%)` / `rgb(255 255 255/4.19%)` (tokens: `--wc-icon`, `--wc-hover`, `--wc-active`); close hover `#C42B1C`, pressed `#B0271A`, white glyph, full bleed into the corner (no gap — the corner click must land)
+- Icon ink `rgb(0 0 0/89%)` light, `rgb(255 255 255/79%)` dark; flat hover fill `rgb(0 0 0/3.73%)` / `rgb(255 255 255/6.05%)`; pressed `rgb(0 0 0/2.41%)` / `rgb(255 255 255/4.19%)` (tokens: `--wc-icon`, `--wc-hover`, `--wc-active`); close hover `#C42B1C` (`--wc-close-hover`), pressed `#B0271A` (`--wc-close-active`), white glyph, full bleed into the corner (no gap — the corner click must land)
 - A coarse pointer grows the buttons to 48×44 (`touch-44` floor)
 - Reservation: `--wc-w` (3 × `--wc-btn-w`) is set on `documentElement` by the entry before first paint when `window.desktop` exists and platform ≠ darwin; 0px otherwise
 - `--wc-btn-w` is `2.875rem`, `3rem` under `pointer: coarse`; the reservation derives from the same token, so the header always reserves exactly the space the controls take
@@ -208,6 +209,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 - Height 36px on fine pointers, 44px on coarse pointers or below `sm`, `rounded-4xl`, 1px `input` border, `bg-input/30`
 - Focus = accent border + 3px `ring-ring/50`; no offset halo
 - Label 13px medium above, helper/error 12px below, `aria-invalid` on error
+- Optional fields append a muted `(optional)` to the label; placeholders carry examples only
 
 **Date field**
 
@@ -244,7 +246,8 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 - One card holds the whole register: a 56px bar, the table or phone rows, and the footer
 - Bar: `All entries` 13px semibold + count pill (20px tall, accent soft, 10.5px semibold tabular), sort note `Newest first` 11.5px muted right; hairline bottom border
-- Footer: entry count left, `Total net X kg` right, 13px semibold tabular; hairline top border
+- Footer: count left with the register's noun (`entry`/`entries` for Raw material, `record`/`records` for Recycle bin), `Total net X kg` right, 13px semibold tabular; hairline top border
+- Recycle bin: count-only footer — deleted records carry no kg total, so no `Total net` figure
 
 **Dialog**
 
@@ -265,7 +268,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 - Island sheet: detached 12px plus safe area, `rounded-4xl`, solid `island-surface`, grabber + nav row (`Settings` title + `Done` button), scrolls inside, max height `calc(100dvh - 5rem)`
 - Rail search: 36px tall, `rounded-4xl`, hairline border, `bg-background`
 - Rail rows filter in place as the search field is typed; rows are `.app-nav-row`-sized `rounded-md` buttons whose active row gets `bg-accent text-accent-foreground`
-- Panes: Appearance (theme `SegmentedControl` of icon options, Section 2.7), Updates (version row + check/install), Security (`Change` row expanding the `security-panel.tsx` form in place via `MorphPanel`)
+- Panes: Appearance (theme `SegmentedControl` of icon options, Section 2.7), Updates (version row + check/install; web shows `Reload now`), Security (`Change` row expanding the `security-panel.tsx` form in place via `MorphPanel`)
 - Rows: 13px medium label + 12px muted line left, control right, `py-3.5`, hairline separators between rows
 - Dismissed by ✕ / `Done` / scrim / Escape; the grabber is visual — no drag gesture (matches Dialog)
 - Motion is the Dialog contract (Section 5.1) on the Dialog scrim: the window fades in with a 0.96 scale + 8px rise, the island slides up from below; exits mirror entries
@@ -309,7 +312,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 - Notification toast (Section 3.2) — full visual contract in Section 3.3
 
-**Update gate (`update-surface.tsx`, `update-dialog.tsx`)**
+**Update gate (`update-dialog.tsx`)**
 
 - The one undismissable dialog — full contract in Section 3.3
 
@@ -335,7 +338,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 **QR login panel (`qr-login-panel.tsx`)**
 
-- Frame is `size-48`, radius 10px, 1px border; the white interior exists only while the QR drawing shows, so its white canvas and the quiet zone read as one surface
+- Frame is `size-48`, radius 10px, 1px border; the white interior (`--qr-canvas`, `#ffffff`) exists only while the QR drawing shows, so its white canvas and the quiet zone read as one surface
 - Loading and error states sit on the card surface, keeping the error's outline button readable in both themes
 
 **QR approve (`scan-approve.tsx`)**
@@ -359,9 +362,9 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 A skeleton stands in for real content, so it must mirror that screen's layout — never one generic shape for all pages.
 
 - Route-level (chunk load): `src/main/ui/components/page-skeletons.tsx` holds one skeleton per screen plus `routeSkeleton(pathname)`; the shell's `InnerPageLoader` maps the current pathname to the matching skeleton and renders it inside the existing page gutter (PageTransition padding applies — skeletons never add their own page padding)
-- Standalone routes outside the shell (`/auth`, `/login/scan/:id`) wrap their own `Suspense` with `AuthSkeleton` / `ScanApproveSkeleton`
+- Standalone routes outside the shell (`/auth`, `/downloads`, `/login/scan/:id`) wrap their own `Suspense` with `AuthSkeleton` / `DownloadSkeleton` / `ScanApproveSkeleton`
 - Page-level (data load): pages keep their own shaped skeletons in place of their real blocks; never a bare rectangle where structured content will appear
-- Building blocks: `PageHeaderSkeleton` (title `h-8 w-56`, description `h-3 w-72`, action `h-11 w-32 rounded-4xl sm:h-9 touch-44`), `DeviceRowSkeleton` (36px tile, two text lines — shared by `DevicesSkeleton` and the devices panel's own loading state), `RawEntryRowSkeleton` (30px avatar, two lines, kg, two 32px action tiles) and `RecycleItemRowSkeleton` (36px tile, three lines — each shared with its page's own loading state), `SettingsWindowSkeleton` (the settings overlay's own fallback in `App.tsx` — window/island frame, outside the shell gutter), `DevicesSkeleton` / `RawMaterialSkeleton` / `RecycleBinSkeleton` (card + 56px bar)
+- Building blocks: `PageHeaderSkeleton` (title `h-8 w-56`, description `h-3 w-72`, action `h-11 w-32 rounded-4xl sm:h-9 touch-44`), `DeviceRowSkeleton` (36px tile, two text lines — shared by `DevicesSkeleton` and the devices panel's own loading state), `RawEntryRowSkeleton` (30px avatar, two lines, kg, two 32px action tiles) and `RecycleItemRowSkeleton` (36px tile, three lines — each shared with its page's own loading state), `SettingsWindowSkeleton` (the settings overlay's own fallback in `App.tsx` — window/island frame, outside the shell gutter), `DownloadSkeleton` (lockup line, title + status, recommended card, compact list card), `DevicesSkeleton` / `RawMaterialSkeleton` / `RecycleBinSkeleton` (card + 56px bar)
 - Rules: every skeleton is `aria-hidden`; `animate-pulse` only (globals.css collapses it under `prefers-reduced-motion`); tokens only, no raw colors; a new screen ships with its own skeleton entry in `routeSkeleton` in the same change
 
 ### 3.2 Notification toast
@@ -376,8 +379,8 @@ A skeleton stands in for real content, so it must mirror that screen's layout �
 
 ### 3.3 Update surfaces
 
-- Routine update notice — uses the notification toast from Section 3.2; a short title and one-line description, with no action; the update schedule and per-shell copy live in `spec.md` Section 5.3
-- Update gate (`update-dialog.tsx`) — the one undismissable dialog: `hideClose`, no outside/Escape dismiss, icon + title + one-line description + single action button
+- Routine update notice — uses the notification toast from Section 3.2; a short title and one-line description, with no action on native shells; web adds one `Reload` action; the update schedule and per-shell copy live in `spec.md` Section 5.3
+- Update gate (`update-dialog.tsx`, mounted once in `ui/App.tsx`) — the one undismissable dialog: `hideClose`, no outside/Escape dismiss, icon + title + one-line description + single action button
 - Gate action AND copy come from the host's update action (`updateAction()` in platform.ts, never a host check in the component): web `Reload now`, Windows/Linux `Restart and update`, macOS `Download update` (manual DMG), Android `Update app`
 - While the update downloads it gains a centered 12px tabular readout (`formatUpdateProgress`: percent · size) and the button dims via `loading` — the label never changes
 - A failed attempt renders one honest line from the store's `failure` (the release is still publishing; the download failed verification; Android needs install permission or could not open the installer) — a connection message appears only when the update service could not be reached
@@ -401,6 +404,7 @@ A skeleton stands in for real content, so it must mirror that screen's layout �
 - Content max width: 1200px for data pages, 640px for forms/auth; the settings window is its own floating surface (1040px, Section 3), not a routed page column
 - One home per feature: every surface lives at exactly one route — Settings never repeats a screen that has its own nav destination. A shortcut points at the owner (TabBar, a link row); a copy of the surface never ships
 - Page structure is always: `PageHeader` (title + optional description + one optional right-aligned action) → content; the page has no eyebrow, and title and description never repeat the same concept
+- Not found (404) and scan approve are chrome-less: `p-4 sm:p-6` gutter and the `BrandLockup` header; scan approve adds a visible `Back` action to `/`
 - Mobile: single column, cards; ≥sm: grids (`minmax(0,1fr)`); ≥xl: data grids up to 4 columns; card grids keep equal heights (`grid` + stretch)
 - Mobile nav: floating shortcuts (Section 2.7.2) plus one full-screen nav drawer, opened from More or the header menu button; desktop: left sidebar; drawer and sidebar share the same items, order and icons
 - Full-screen nav drawer: covers the viewport, `bg-card`, slides from the left 280ms `EASE_DRAWER`, exits 20% faster, no scrim (nothing remains visible to tap); closed by X, Escape or navigation — nothing else, and never a swipe gesture
@@ -497,6 +501,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Raw material register + entry form: `src/main/ui/pages/raw-material.tsx`, `src/main/ui/components/raw-material-form.tsx`
 - History view (Section 3): `src/main/ui/components/history-dialog.tsx`
 - Recycle bin page: `src/main/ui/pages/recycle-bin.tsx`
+- Register chrome (Section 3): `src/main/ui/components/register-card.tsx` (`RegisterCard`, `RegisterBar`, `CountPill`, `RegisterFooter`, `RegisterFooterSkeleton`)
 - Company switcher (Section 3): `src/main/ui/components/company-switcher.tsx`
 - Nav display preferences (density): `packages/app-core/src/nav-prefs.ts`
 - Icon buttons & groups (Section 2.7): `button.tsx` (`Button`, `ButtonGroup`)
@@ -505,9 +510,9 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Settings window + its modal-route plumbing (Section 3): `src/main/ui/components/settings-window.tsx`, `src/main/ui/lib/modal-route.tsx`
 - Nav config (sections/items): `src/main/ui/components/nav-config.tsx`
 - Page scaffold: `src/main/ui/components/page-header.tsx`
-- Update surfaces (notice/gate): `src/main/ui/components/update-surface.tsx`
+- Update gate (Section 3.3): `src/main/ui/components/update-dialog.tsx` — mounted once in `ui/App.tsx`
 - Notification toast (Section 3.2): `src/main/ui/components/toast.tsx`, configured in `main.tsx`, mounted in `ui/App.tsx`
-- Brand mark + lockup (sidebar, auth, download): `src/main/ui/components/brand.tsx`
+- Brand mark + lockup (sidebar, auth, download, scan approve, 404): `src/main/ui/components/brand.tsx`
 - OS brand glyphs (download/entry): `src/main/ui/components/brand-icons.tsx`
 - Error-code → human copy: `packages/app-core/src/errors.ts` (`friendlyError`)
 

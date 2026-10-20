@@ -1,12 +1,13 @@
 package com.katariasyntex.bizapp
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.activity.result.ActivityResult
 import androidx.core.content.FileProvider
 import com.getcapacitor.JSObject
@@ -18,6 +19,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.MalformedURLException
 import java.net.URL
@@ -27,22 +29,31 @@ import java.security.MessageDigest
  * In-app APK self-update. A WebView cannot fire the Android package
  * installer, so this plugin streams the release APK into app-private cache
  * and hands it to the system installer through the FileProvider content URI
- * (no external-storage permission needed — the URI grant carries access).
+ * (no external-storage permission needed - the URI grant carries access).
  *
  * Two steps, split on purpose:
  * - downloadApk stages bytes only. It never opens settings and never
  *   launches the installer, so the JS poller can call it from the background
- *   with no user gesture. Bytes land on a .part file and are renamed only
- *   after they verify, and the URL must be the app's own release origin
- *   (BuildConfig.APP_HOST) over https — a tampered renderer cannot point the
- *   installer at an arbitrary APK.
+ *   with no user gesture. The manifest must carry a SHA-256: bytes land on a
+ *   .part file, are verified over the closed file, and only then renamed into
+ *   the staged slot. Release builds accept only https on the build's own
+ *   origin under /releases/; redirects are followed by hand so every hop is
+ *   checked again.
  * - installApk hands a staged file to the system installer. It is tap-driven
  *   only: the unknown-sources settings page opens exclusively from here.
+ *   The system installer is asynchronous, so this resolves as soon as the
+ *   installer screen opens; getInstalledVersion lets the renderer spot a
+ *   cancelled or rejected install when the app resumes.
  *
  * Single-flight: a second op while one is live is rejected, so the JS store
  * never runs two downloads against one progress surface. Android may keep the
  * permission settings open for an unknown length of time, so the active call
  * stays pending until Android returns or destroys the activity.
+ *
+ * Cleanup: a failed .part is removed immediately, stale .part files and a
+ * staged APK that is no longer newer than the running build are removed when
+ * the plugin loads. That covers both a confirmed install (the app restarts on
+ * the new version) and a newer artifact replacing an older staged one.
  */
 @CapacitorPlugin(name = "Installer")
 class InstallerPlugin : Plugin() {
@@ -52,9 +63,46 @@ class InstallerPlugin : Plugin() {
         const val BUFFER_SIZE = 64 * 1024
         const val PROGRESS_THROTTLE_MS = 200L
         const val DEFAULT_FILENAME = "ks-biz-app.apk"
+        const val UPDATES_DIR = "updates"
+        const val STAGED_VERSION_SUFFIX = ".version"
+        const val RELEASE_PATH_PREFIX = "/releases/"
+        const val MAX_REDIRECTS = 5
+
+        // Stable plugin codes. The renderer maps these to user copy; renaming
+        // one silently turns it into a generic download failure.
+        const val CODE_HOST_MISMATCH = "host_mismatch"
+        const val CODE_ARTIFACT_MISSING = "artifact_missing"
+        const val CODE_DOWNLOAD_FAILED = "download_failed"
+        const val CODE_STORAGE_FULL = "storage_full"
+        const val CODE_INTEGRITY_FAILED = "integrity_failed"
+        const val CODE_NOT_STAGED = "not_staged"
+        const val CODE_ALREADY_IN_PROGRESS = "already_in_progress"
+        const val CODE_INSTALL_FAILED = "install_failed"
+        const val CODE_INSTALL_BLOCKED = "install_blocked"
+        const val CODE_STALLED = "stalled"
     }
 
     private var activeOp: PluginCall? = null
+
+    /** Serializes the staged-slot swap with startup cleanup. The download
+     *  itself stays outside the lock; only the final rename and marker write
+     *  need to be atomic with pruneStagedArtifact. */
+    private val stagingLock = Any()
+
+    /**
+     * A call rejected with a stable code. Keeping expected failures typed
+     * stops an arbitrary exception message from becoming a plugin code.
+     */
+    private class InstallerFailure(
+        val code: String,
+        cause: Throwable? = null,
+    ) : Exception(code, cause)
+
+    override fun load() {
+        // File work stays off the main thread. This runs before the WebView
+        // can call a plugin method, so no download can be active yet.
+        execute { pruneStagedArtifact() }
+    }
 
     /**
      * Claims the single-flight slot; rejects a second call while the first
@@ -64,7 +112,7 @@ class InstallerPlugin : Plugin() {
     private fun claimOp(call: PluginCall): Boolean {
         val current = activeOp
         if (current != null) {
-            call.reject("already_in_progress")
+            call.reject(CODE_ALREADY_IN_PROGRESS)
             return false
         }
         activeOp = call
@@ -72,21 +120,25 @@ class InstallerPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
-        // The plugin is going away — release the slot so the next launch can
+        // The plugin is going away - release the slot so the next launch can
         // stage and install again, and settle the call that was waiting.
         val pending = synchronized(this) {
             val p = activeOp
             activeOp = null
             p
         }
-        pending?.reject("stalled")
+        pending?.reject(CODE_STALLED)
         super.handleOnDestroy()
     }
 
+    private fun updatesDir(): File = File(context.cacheDir, UPDATES_DIR)
+
     private fun stagedFile(filename: String?): File {
         val name = filename?.takeIf { it.isNotEmpty() } ?: DEFAULT_FILENAME
-        return File(File(context.cacheDir, "updates"), name)
+        return File(updatesDir(), name)
     }
+
+    private fun stagedMarker(apk: File): File = File(apk.path + STAGED_VERSION_SUFFIX)
 
     /**
      * The bare release hostname this build may install from, derived from
@@ -111,24 +163,30 @@ class InstallerPlugin : Plugin() {
     }
 
     /**
-     * Only the app's own release origin may feed the system installer. The JS
-     * side checks the path, but this is the boundary that counts: a renderer
-     * that has been tampered with must not be able to point the installer at
+     * Only the app's own release origin under /releases/ may feed the system
+     * installer. The JS side checks the path, but this is the boundary that
+     * counts: a tampered renderer must not be able to point the installer at
      * an arbitrary APK. APP_HOST is the same FQDN the bundle bakes and CI
-     * passes (app/build.gradle); debug builds keep talking to whatever origin
-     * they were built against.
+     * passes (app/build.gradle). Debug builds stay permissive so a local
+     * server works, but no build may use a non-http(s) scheme.
      */
     private fun isReleaseUrl(url: String): Boolean {
         return try {
             val parsed = URL(url)
-            val protocol = parsed.protocol
-            val secure = protocol.equals("https", ignoreCase = true) ||
-                (BuildConfig.DEBUG && protocol.equals("http", ignoreCase = true))
-            if (!secure) return false
+            val protocol = parsed.protocol.lowercase()
+            val host = parsed.host
+            if (host == null || host.isEmpty()) return false
+            if (protocol != "https" && !(BuildConfig.DEBUG && protocol == "http")) {
+                return false
+            }
             if (BuildConfig.DEBUG) return true
             val expected = releaseHost ?: return false
-            val host = parsed.host
-            host != null && host.equals(expected, ignoreCase = true)
+            if (!host.equals(expected, ignoreCase = true)) return false
+            if (parsed.userInfo != null) return false
+            // APP_HOST is a bare FQDN: an explicit non-default port would
+            // escape the origin the build was pinned to.
+            if (parsed.port != -1 && parsed.port != parsed.defaultPort) return false
+            parsed.path.startsWith(RELEASE_PATH_PREFIX)
         } catch (_: MalformedURLException) {
             false
         }
@@ -142,58 +200,62 @@ class InstallerPlugin : Plugin() {
 
     /**
      * Background staging: streams the release APK into app-private cache and
-     * verifies its SHA-256 when the manifest carries one. Never opens
-     * settings, never launches the installer. Rejects
-     * "artifact_missing" / "download_failed" / "storage_unavailable" /
-     * "integrity_failed" / "already_in_progress".
+     * verifies the manifest SHA-256. Never opens settings, never launches the
+     * installer. Rejects host_mismatch / artifact_missing / download_failed /
+     * storage_full / integrity_failed / already_in_progress.
      */
     @PluginMethod
     fun downloadApk(call: PluginCall) {
         val url = call.getString("url")
         if (url == null || !isReleaseUrl(url)) {
-            call.reject("artifact_missing")
+            call.reject(CODE_HOST_MISMATCH)
             return
         }
         val filename = call.getString("filename", DEFAULT_FILENAME)
         // The explicit null check smart-casts filename to String for the rest
-        // of the method (PluginCall.getString is @Nullable) — without it,
+        // of the method (PluginCall.getString is @Nullable) - without it,
         // stageToCache below would not compile.
         if (filename == null || !isSafeFilename(filename)) {
-            call.reject("artifact_missing")
+            call.reject(CODE_ARTIFACT_MISSING)
+            return
+        }
+        // The manifest always carries a checksum. Refusing an unverified APK
+        // here keeps a compromised or buggy feed from skipping verification.
+        val sha256 = normalizeSha256(call.getString("sha256", ""))
+        if (sha256 == null) {
+            call.reject(CODE_INTEGRITY_FAILED)
             return
         }
         if (!claimOp(call)) return
-        val sha256 = call.getString("sha256", "").orEmpty()
-        // Plugin.execute runs on the bridge background executor — the method
+        // Plugin.execute runs on the bridge background executor - the method
         // itself was called on the main thread, which must never block.
         execute {
             try {
-                val apk = stageToCache(url, filename, sha256)
-                if (apk == null) {
-                    // A corrupt or substituted artifact must never reach the
-                    // installer — nothing was staged, so the next attempt
-                    // downloads fresh.
-                    finishCall(call, "integrity_failed", null)
-                } else {
-                    finishCall(call, null, null)
-                }
-            } catch (e: IllegalStateException) {
-                // stageToCache throws its own plugin codes in the message
-                // ("storage_unavailable", "download_failed") — pass them
-                // through so the renderer can show storage-full copy.
-                finishCall(call, e.message ?: "download_failed", e)
+                stageToCache(url, filename, sha256)
+                finishCall(call, null, null)
+            } catch (e: InstallerFailure) {
+                finishCall(call, e.code, e)
             } catch (e: Exception) {
-                finishCall(call, "download_failed", e)
+                finishCall(
+                    call,
+                    if (isStorageFull(e)) CODE_STORAGE_FULL else CODE_DOWNLOAD_FAILED,
+                    e,
+                )
             }
         }
     }
 
     /**
      * Tap-driven install: hands the staged APK to the system package
-     * installer. Rejects "not_staged" when the cache no longer holds the
-     * file (evicted since staging — the caller stages again, then retries),
-     * "install_permission_required" when the user must allow installs from
-     * this app first, and "install_unavailable" / "already_in_progress".
+     * installer. Rejects not_staged when the cache no longer holds the file
+     * (evicted since staging - the caller stages again, then retries),
+     * install_blocked when the user must allow installs from this app first,
+     * and install_failed / already_in_progress.
+     *
+     * The call resolves as soon as the installer screen opens. The system
+     * installer is asynchronous and owns every signature, downgrade and parse
+     * check from there; getInstalledVersion tells the renderer whether the
+     * running build actually changed after a resume.
      */
     @PluginMethod
     fun installApk(call: PluginCall) {
@@ -202,12 +264,12 @@ class InstallerPlugin : Plugin() {
         // staging directory, so the installer can never be pointed at an
         // arbitrary path (File.getParentFile() is ignored for absolute names).
         if (!isSafeFilename(filename)) {
-            call.reject("not_staged")
+            call.reject(CODE_NOT_STAGED)
             return
         }
         val apk = stagedFile(filename)
         if (!apk.isFile) {
-            call.reject("not_staged")
+            call.reject(CODE_NOT_STAGED)
             return
         }
         if (!claimOp(call)) return
@@ -219,6 +281,35 @@ class InstallerPlugin : Plugin() {
             return
         }
         launchInstaller(call, apk)
+    }
+
+    /**
+     * Running package version. The renderer compares this with the manifest
+     * after resuming: installApk resolves before the system installer has
+     * finished, so an unchanged version means the user cancelled or Android
+     * rejected the APK.
+     */
+    @PluginMethod
+    @Suppress("DEPRECATION")
+    fun getInstalledVersion(call: PluginCall) {
+        execute {
+            try {
+                val info = context.packageManager.getPackageInfo(context.packageName, 0)
+                val data = JSObject()
+                data.put("version", info.versionName ?: "")
+                data.put(
+                    "versionCode",
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        info.longVersionCode
+                    } else {
+                        info.versionCode.toLong()
+                    },
+                )
+                call.resolve(data)
+            } catch (e: Exception) {
+                call.reject(CODE_INSTALL_FAILED, e)
+            }
+        }
     }
 
     private fun canInstallPackages(): Boolean {
@@ -234,91 +325,169 @@ class InstallerPlugin : Plugin() {
                 Uri.parse("package:" + context.packageName)
             )
             startActivityForResult(call, settings, "onUnknownSourcesReturn")
-        } catch (_: ActivityNotFoundException) {
-            finishCall(call, "install_unavailable", null)
+        } catch (e: Exception) {
+            // Missing activity, a denied intent or a destroyed bridge all mean
+            // the installer handoff could not start.
+            finishCall(call, CODE_INSTALL_FAILED, e)
         }
     }
 
     @ActivityCallback
     private fun onUnknownSourcesReturn(call: PluginCall, result: ActivityResult) {
-        // The settings page never reports back a result — re-read the op and
+        // The settings page never reports back a result - re-read the op and
         // either proceed or surface the allow-in-settings copy in the dialog.
         if (canInstallPackages()) {
-            val apk = stagedFile(call.getString("filename", DEFAULT_FILENAME))
+            val filename = call.getString("filename", DEFAULT_FILENAME)
+            if (!isSafeFilename(filename)) {
+                finishCall(call, CODE_NOT_STAGED, null)
+                return
+            }
+            val apk = stagedFile(filename)
             if (!apk.isFile) {
-                finishCall(call, "not_staged", null)
+                finishCall(call, CODE_NOT_STAGED, null)
                 return
             }
             launchInstaller(call, apk)
         } else {
-            finishCall(call, "install_permission_required", null)
+            finishCall(call, CODE_INSTALL_BLOCKED, null)
         }
     }
 
     /**
-     * Streams the artifact into app-private cache and returns the staged file,
-     * or null when the bytes failed verification.
+     * Streams the artifact into app-private cache and returns the staged file.
      *
      * The download lands on a .part file and is renamed into the staged name
-     * only after it verifies, so neither a dropped connection nor a corrupt
-     * artifact can ever leave something at the path installApk reads. A
-     * manifest without a sha256 still gets the zero-byte guard.
+     * only after the closed file matches the manifest checksum. A truncated
+     * body is rejected against Content-Length, so a clean early close cannot
+     * pass as a complete APK. The old staged release is replaced in the same
+     * locked step; the .part is always removed on failure.
      */
-    private fun stageToCache(url: String, filename: String, expectedSha: String): File? {
-        val dir = File(context.cacheDir, "updates")
-        if (!dir.exists() && !dir.mkdirs()) throw IllegalStateException("storage_unavailable")
+    private fun stageToCache(url: String, filename: String, expectedSha: String): File {
+        val dir = updatesDir()
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw InstallerFailure(CODE_STORAGE_FULL)
+        }
         val target = File(dir, filename)
-        val partial = File(dir, "$filename.part")
-        val written = streamToFile(url, partial)
-        if (written <= 0) {
-            partial.delete()
-            throw IllegalStateException("download_failed")
-        }
-        if (expectedSha.isNotEmpty() && !verifySha256(partial, expectedSha)) {
-            partial.delete()
-            return null
-        }
-        // Same-directory rename: atomic on every Android filesystem we ship to.
-        if (!partial.renameTo(target)) {
-            partial.delete()
-            throw IllegalStateException("storage_unavailable")
-        }
-        return target
-    }
-
-    /** Streams url into target, reporting progress; returns the bytes written. */
-    private fun streamToFile(url: String, target: File): Long {
-        val conn = URL(url).openConnection() as HttpURLConnection
+        // Unique per attempt: a plugin reload can prune an older attempt while
+        // its stream is still open, and the two must never share a path.
+        val partial = File(dir, "$filename.${System.nanoTime()}.part")
         try {
-            conn.connectTimeout = 20_000
-            conn.readTimeout = 60_000
-            conn.connect()
-            if (conn.responseCode < 200 || conn.responseCode >= 300) {
-                throw IllegalStateException("download_failed")
+            val written = try {
+                streamToFile(url, partial)
+            } catch (e: IOException) {
+                // ENOSPC arrives as an IOException from write() or open().
+                // Without this mapping the UI never reaches its storage copy.
+                if (isStorageFull(e)) throw InstallerFailure(CODE_STORAGE_FULL, e)
+                throw e
             }
-            val total = conn.contentLengthLong
-            var written = 0L
-            var lastEmit = 0L
-            conn.inputStream.use { input ->
-                FileOutputStream(target).use { output ->
-                    val buffer = ByteArray(BUFFER_SIZE)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        output.write(buffer, 0, read)
-                        written += read
-                        val now = System.currentTimeMillis()
-                        if (now - lastEmit >= PROGRESS_THROTTLE_MS) {
-                            lastEmit = now
-                            emitProgress(written, total)
-                        }
+            if (written <= 0) throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+            if (!verifySha256(partial, expectedSha)) {
+                throw InstallerFailure(CODE_INTEGRITY_FAILED)
+            }
+            val stagedVersion = apkVersionName(partial)
+            synchronized(stagingLock) {
+                // rename replaces the previous release in one step on the
+                // Android filesystem; if it refuses, drop the old file once
+                // and retry so one stale APK cannot block the update.
+                if (!partial.renameTo(target)) {
+                    // A pruned .part (plugin reload) must not delete a newer
+                    // staged file during the retry path.
+                    if (!partial.exists()) throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+                    target.delete()
+                    if (!partial.renameTo(target)) {
+                        throw InstallerFailure(CODE_STORAGE_FULL)
+                    }
+                }
+                val marker = stagedMarker(target)
+                marker.delete()
+                if (stagedVersion != null) {
+                    // The marker is best effort: a staged APK without it is
+                    // still installable, only startup cleanup loses its hint.
+                    try {
+                        marker.writeText(stagedVersion)
+                    } catch (_: Exception) {
+                        // Cleanup falls back to the next staging attempt.
                     }
                 }
             }
-            emitProgress(written, total)
-            return written
+            return target
         } finally {
-            conn.disconnect()
+            // Covers every failure path and a verification return. A verified
+            // file was renamed, so only an abandoned download is removed.
+            if (partial.exists()) partial.delete()
+        }
+    }
+
+    /**
+     * Streams url into target, reporting progress; returns the bytes written.
+     * Redirects are followed by hand so each hop is checked against
+     * isReleaseUrl - HttpURLConnection would otherwise follow a cross-host
+     * redirect without asking.
+     */
+    private fun streamToFile(url: String, target: File): Long {
+        if (!isReleaseUrl(url)) throw InstallerFailure(CODE_HOST_MISMATCH)
+        var current = url
+        var redirects = 0
+        while (true) {
+            val conn = URL(current).openConnection() as HttpURLConnection
+            try {
+                conn.instanceFollowRedirects = false
+                conn.connectTimeout = 20_000
+                conn.readTimeout = 60_000
+                // Keep Content-Length equal to the bytes on the wire; a
+                // transparent gzip decode would break the truncation check.
+                conn.setRequestProperty("Accept-Encoding", "identity")
+                conn.connect()
+                val code = conn.responseCode
+                if (code in 300..399) {
+                    val location = conn.getHeaderField("Location")
+                    if (location.isNullOrBlank() || redirects >= MAX_REDIRECTS) {
+                        throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+                    }
+                    val next = try {
+                        URL(URL(current), location).toString()
+                    } catch (_: MalformedURLException) {
+                        throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+                    }
+                    if (!isReleaseUrl(next)) {
+                        throw InstallerFailure(CODE_HOST_MISMATCH)
+                    }
+                    current = next
+                    redirects++
+                    continue
+                }
+                if (code < 200 || code >= 300) {
+                    throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+                }
+                val total = conn.contentLengthLong
+                var written = 0L
+                var lastEmit = 0L
+                conn.inputStream.use { input ->
+                    FileOutputStream(target).use { output ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            written += read
+                            val now = System.currentTimeMillis()
+                            if (now - lastEmit >= PROGRESS_THROTTLE_MS) {
+                                lastEmit = now
+                                emitProgress(written, total)
+                            }
+                        }
+                    }
+                }
+                if (total >= 0 && written != total) {
+                    // A clean EOF before Content-Length is a truncated body,
+                    // not a complete download.
+                    throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+                }
+                emitProgress(written, total)
+                return written
+            } finally {
+                conn.disconnect()
+            }
         }
     }
 
@@ -335,9 +504,101 @@ class InstallerPlugin : Plugin() {
                 }
             }
             val hex = digest.digest().joinToString("") { "%02x".format(it) }
-            hex.equals(expected.trim(), ignoreCase = true)
+            hex.equals(expected, ignoreCase = true)
         } catch (_: Exception) {
             false
+        }
+    }
+
+    /** A manifest checksum is 64 hex characters; anything else is a bad feed. */
+    private fun normalizeSha256(raw: String?): String? {
+        val value = raw?.trim()?.lowercase().orEmpty()
+        if (value.length != 64) return null
+        if (!value.all { it in '0'..'9' || it in 'a'..'f' }) return null
+        return value
+    }
+
+    /** True when the throwable chain reports the filesystem is out of space. */
+    private fun isStorageFull(error: Throwable): Boolean {
+        var current: Throwable? = error
+        while (current != null) {
+            if (current is ErrnoException && current.errno == OsConstants.ENOSPC) {
+                return true
+            }
+            val message = current.message?.lowercase().orEmpty()
+            if (message.contains("enospc") ||
+                message.contains("no space left") ||
+                message.contains("disk full")
+            ) {
+                return true
+            }
+            current = current.cause
+        }
+        return false
+    }
+
+    /**
+     * Removes files that can no longer be used: .part files from a killed
+     * process, and a staged APK whose version the running build already
+     * matches or exceeds. The latter is the only reliable success signal -
+     * a successful install restarts the app on the new version, while a
+     * cancelled or rejected install leaves the old version running.
+     */
+    private fun pruneStagedArtifact() {
+        val dir = updatesDir()
+        val files = dir.listFiles() ?: return
+        synchronized(stagingLock) {
+            for (file in files) {
+                if (file.name.endsWith(".part")) {
+                    file.delete()
+                    continue
+                }
+                if (file.name.endsWith(STAGED_VERSION_SUFFIX)) {
+                    val apk = File(file.path.removeSuffix(STAGED_VERSION_SUFFIX))
+                    if (!apk.isFile) file.delete()
+                    continue
+                }
+                if (!file.name.endsWith(".apk")) continue
+                val staged = try {
+                    stagedMarker(file).readText().trim()
+                } catch (_: IOException) {
+                    continue
+                }
+                if (staged.isEmpty()) continue
+                if (isVersionAtLeast(BuildConfig.VERSION_NAME, staged)) {
+                    file.delete()
+                    stagedMarker(file).delete()
+                }
+            }
+        }
+    }
+
+    /** Numeric version comparison for the two-part versions this build uses. */
+    private fun isVersionAtLeast(installed: String, staged: String): Boolean {
+        val left = installed.split('.').map { it.toIntOrNull() ?: return false }
+        val right = staged.split('.').map { it.toIntOrNull() ?: return false }
+        for (index in 0 until maxOf(left.size, right.size)) {
+            val a = left.getOrElse(index) { 0 }
+            val b = right.getOrElse(index) { 0 }
+            if (a != b) return a > b
+        }
+        return true
+    }
+
+    /**
+     * Version name inside a downloaded APK. Used only for cleanup, so a parse
+     * failure is not fatal - without a marker the file is simply kept.
+     */
+    @Suppress("DEPRECATION")
+    private fun apkVersionName(apk: File): String? {
+        return try {
+            context.packageManager
+                .getPackageArchiveInfo(apk.absolutePath, 0)
+                ?.versionName
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+        } catch (_: Exception) {
+            null
         }
     }
 
@@ -351,7 +612,7 @@ class InstallerPlugin : Plugin() {
     private fun launchInstaller(call: PluginCall, apk: File) {
         val activity: Activity? = activity
         if (activity == null) {
-            finishCall(call, "install_unavailable", null)
+            finishCall(call, CODE_INSTALL_FAILED, null)
             return
         }
         activity.runOnUiThread {
@@ -366,21 +627,26 @@ class InstallerPlugin : Plugin() {
                 install.flags = Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_GRANT_READ_URI_PERMISSION
                 context.startActivity(install)
-                // The system installer owns the screen from here — resolve so
+                // The system installer owns the screen from here - resolve so
                 // the JS store drops its progress readout.
                 finishCall(call, null, null)
-            } catch (_: ActivityNotFoundException) {
-                finishCall(call, "install_unavailable", null)
-            } catch (_: IllegalArgumentException) {
-                finishCall(call, "install_unavailable", null)
+            } catch (e: Exception) {
+                // Includes SecurityException from the URI grant or
+                // startActivity: a denied installer must not crash the app.
+                finishCall(call, CODE_INSTALL_FAILED, e)
             }
         }
     }
 
     private fun finishCall(call: PluginCall, code: String?, e: Exception?) {
-        synchronized(this) {
-            if (activeOp == call) activeOp = null
+        val owned = synchronized(this) {
+            val isActive = activeOp === call
+            if (isActive) activeOp = null
+            isActive
         }
+        // handleOnDestroy clears the slot and rejects the call. A late
+        // activity callback must not settle the same call twice.
+        if (!owned) return
         when {
             code == null -> call.resolve()
             e == null -> call.reject(code)

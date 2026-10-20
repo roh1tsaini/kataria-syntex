@@ -1,8 +1,14 @@
 name: Pipeline
 
 # One workflow for everything:
-#   gate (shared app renderer) → [deploy-web, desktop, android] in parallel
-#   [desktop, android] → release-tail (publish R2, then deploy app)
+#   gate (shared app renderer) → [deploy-web, desktop, android]
+#   [desktop, android] → publish-releases → deploy-app
+#
+# deploy-web is independent. deploy-app waits for publish-releases when it
+# runs, but a skipped publish (routine push or failed native build) still lets
+# the app deploy; a floor-raising release is stopped only by the minAppVersion
+# guard in deploy-app. publish-releases is the only writer of R2 release state
+# and runs after both native legs so it never publishes half a release.
 #
 # Runs on GitHub-hosted runners. Temporary workflow artifacts are cleaned up
 # after all jobs finish; prune-artifacts and the cleanup jobs are parallel
@@ -33,9 +39,12 @@ on:
 
 concurrency:
   group: pipeline-${{ github.ref }}
-  # A manual run must not cancel a push already deploying this branch. A newer
-  # push can still cancel an older manual run so the newest commit wins.
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  # PR runs cancel each other — only the newest commit matters. Pushes to main
+  # and manual runs must never cancel each other mid-publish: a cancelled run
+  # can stop between R2 writes and leave a half-published release. The
+  # trade-off is that a newer push waits for the running release instead of
+  # killing it.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -89,10 +98,13 @@ jobs:
     name: "Gate: typecheck, lint, format, build"
     runs-on: ubuntu-24.04
     outputs:
-      version: ${{ steps.version_info.outputs.version }}
       is_release: ${{ steps.version_info.outputs.is_release }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          # The version-cadence guard diffs the pushed range on main; PR runs
+          # only need the merge head.
+          fetch-depth: ${{ github.event_name == 'push' && 0 || 1 }}
 
       - name: Require main for release publication
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.targets == 'all' && github.ref != 'refs/heads/main' }}
@@ -115,13 +127,16 @@ jobs:
       # release — every client below it would be answered 426 with nothing to
       # install. Runs before the build, so a bad floor fails in seconds. Also
       # validates APP_URL for every non-PR run (native packaging and the app
-      # deploy read it) and resolves whether this run is a release (version
-      # bumped or workflow_dispatch).
+      # deploy read it), resolves whether this run is a release (version above
+      # the live one, or workflow_dispatch), refuses a downgrade, and enforces
+      # the version bump on main pushes.
       - name: Resolve release targets
         id: version_info
         shell: bash
         env:
           APP_URL: ${{ vars.APP_URL }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           if [ "${{ github.event_name }}" != "pull_request" ] && [ -z "$APP_URL" ]; then
@@ -150,19 +165,34 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             IS_RELEASE="true"
           elif [ "${{ github.event_name }}" = "push" ]; then
-            if [ -n "$APP_URL" ]; then
-              APP_HOST="${APP_URL#*://}"
-              APP_HOST="${APP_HOST%/}"
-              MANIFEST="https://$APP_HOST/releases/app/android/latest.json"
-              LIVE_VERSION=$(curl -fsS --max-time 10 "$MANIFEST" 2>/dev/null | jq -r '.version // empty' || true)
-              if [ "$LIVE_VERSION" != "$VERSION" ]; then
-                echo "Live release version (${LIVE_VERSION:-none}) differs from repo version ($VERSION) — triggering native release."
-                IS_RELEASE="true"
-              else
-                echo "Version $VERSION is already live on R2 — skipping native packaging."
-              fi
-            else
+            APP_HOST="${APP_URL#*://}"
+            APP_HOST="${APP_HOST%/}"
+            MANIFEST="https://$APP_HOST/releases/app/android/latest.json"
+            LIVE_VERSION=$(curl -fsS --max-time 10 "$MANIFEST" 2>/dev/null | jq -r '.version // empty' || true)
+            if [ -z "$LIVE_VERSION" ]; then
+              echo "No readable live release — triggering native release."
               IS_RELEASE="true"
+            elif [ "$VERSION" = "$LIVE_VERSION" ]; then
+              echo "Version $VERSION is already live on R2 — skipping native packaging."
+
+              # AGENTS.md 4.0.1: every commit that changes app code bumps the
+              # version. Without the bump this push redeploys web and every
+              # installed native app drifts silently behind it. The pushed
+              # range is the authority; an all-zero or missing before SHA
+              # (new branch, rewritten history) skips the check.
+              if [ -n "$PUSH_BEFORE" ] && [[ ! "$PUSH_BEFORE" =~ ^0+$ ]] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
+                CHANGED=$(git diff --name-only "$PUSH_BEFORE" "$PUSH_SHA")
+                if printf '%s\n' "$CHANGED" | grep -qE '^(apps/app|packages)/'; then
+                  echo "::error::apps/app version $VERSION is already live, but this push changed apps/app/** or packages/**. Bump apps/app version in this commit so native apps rebuild."
+                  exit 1
+                fi
+              fi
+            elif [ "$(printf '%s\n%s\n' "$VERSION" "$LIVE_VERSION" | sort -V | tail -1)" = "$VERSION" ]; then
+              echo "Repo version $VERSION is above live $LIVE_VERSION — triggering native release."
+              IS_RELEASE="true"
+            else
+              echo "::error::Live release v$LIVE_VERSION is above repo version v$VERSION — refusing to publish a downgrade. Bump apps/app version above the live release."
+              exit 1
             fi
           fi
           echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
@@ -239,6 +269,204 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx vinext-cloudflare deploy --skip-build
+
+  deploy-app:
+    name: "Deploy app to Cloudflare"
+    # Runs after publish-releases so a floor-raising release cannot deploy a
+    # worker before its manifest is installable. A skipped publish (routine
+    # push or failed native build) still deploys the web fix; the minAppVersion
+    # guard below is the only release gate. A hard publish failure stays a
+    # failure and never ships a worker against half-written release state.
+    # always() keeps a skipped publish from skipping the deploy; !cancelled()
+    # keeps an aborted run from deploying after the cancel.
+    if: ${{ !cancelled() && always() && needs.gate.result == 'success' && (needs['publish-releases'].result == 'success' || needs['publish-releases'].result == 'skipped') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all')) }}
+    needs: [gate, publish-releases]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile --filter @kataria-syntex/biz-app
+
+      # The gate built the renderer once for every shell; this job ships that
+      # exact bundle.
+      - name: Download shared app renderer
+        uses: actions/download-artifact@v8
+        with:
+          name: ks-biz-app-renderer
+          path: apps/app/dist
+
+      # Every fallible check runs before the irreversible steps below: the D1
+      # migration and the Worker deploy. A bad value fails the run while the
+      # database and the live worker are still untouched.
+      - name: Validate deploy environment
+        shell: bash
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          [ -n "${APP_URL:-}" ] || { echo "::error::APP_URL is not set"; exit 1; }
+          case "$APP_URL" in
+            https://*) APP_ORIGIN="${APP_URL%/}" ;;
+            http://*) echo "::error::APP_URL must use HTTPS"; exit 1 ;;
+            *) APP_ORIGIN="https://${APP_URL%/}" ;;
+          esac
+          if [[ ! "$APP_ORIGIN" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+            echo "::error::APP_URL must be an HTTPS origin or bare hostname" >&2
+            exit 1
+          fi
+          [ -n "${TELEGRAM_ADMIN_ID:-}" ] || { echo "::error::TELEGRAM_ADMIN_ID variable is not set (Settings > Secrets and variables > Actions > Variables)"; exit 1; }
+          [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,19}$ ]] || { echo "::error::TELEGRAM_ADMIN_ID must be a bare numeric Telegram user id"; exit 1; }
+          [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || { echo "::error::TELEGRAM_BOT_TOKEN is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
+          [ -n "${TELEGRAM_WEBHOOK_SECRET:-}" ] || { echo "::error::TELEGRAM_WEBHOOK_SECRET is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
+          SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
+          if ! printf '%s' "$SECRET" | grep -qE '^[A-Za-z0-9_-]{1,256}$'; then
+            echo "::error::TELEGRAM_WEBHOOK_SECRET must be 1-256 characters from A-Z a-z 0-9 _ - only (length was ${#SECRET})"
+            exit 1
+          fi
+
+      # A release commit that raises minAppVersion must never deploy a worker
+      # whose floor no installable release satisfies. publish-releases is a
+      # dependency, so its manifest is normally live before this job starts.
+      # When publish was skipped (failed native build), poll for the manifest a
+      # retry may land; fail rather than deploy an unsatisfiable floor.
+      - name: Wait for live release to satisfy minAppVersion
+        shell: bash
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          set -euo pipefail
+          MIN=$(jq -r '.minAppVersion // "0.0"' apps/app/package.json)
+          case "$APP_URL" in
+            https://*) APP_ORIGIN="${APP_URL%/}" ;;
+            *) APP_ORIGIN="https://${APP_URL%/}" ;;
+          esac
+          MANIFEST="${APP_ORIGIN}/releases/app/android/latest.json"
+          # latest.json is served with max-age=60. A unique query string makes
+          # every poll a cache miss, so a just-published version is visible
+          # immediately instead of up to a minute later.
+          live_version() {
+            curl -fsS --max-time 10 -H "Cache-Control: no-cache" \
+              "$MANIFEST?check=$(date +%s)-$RANDOM$RANDOM" 2>/dev/null \
+              | jq -r '.version // empty' || true
+          }
+          version_at_least() {
+            [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$2" ]
+          }
+          LIVE=$(live_version)
+          if version_at_least "$MIN" "${LIVE:-0.0}"; then
+            echo "minAppVersion $MIN is satisfied by live release ${LIVE:-none}."
+            exit 0
+          fi
+          echo "minAppVersion $MIN is above live release ${LIVE:-none} — waiting up to 10 minutes for publish-releases."
+          DEADLINE=$((SECONDS + 600))
+          while [ "$SECONDS" -lt "$DEADLINE" ]; do
+            sleep 15
+            LIVE=$(live_version)
+            if version_at_least "$MIN" "${LIVE:-0.0}"; then
+              echo "Live release $LIVE now satisfies minAppVersion $MIN."
+              exit 0
+            fi
+            echo "live release ${LIVE:-unreadable}; still waiting for a version >= $MIN."
+          done
+          echo "::error::minAppVersion $MIN is not installable: latest live release is ${LIVE:-unreadable} after 10 minutes. publish-releases did not land a version >= $MIN."
+          exit 1
+
+      # Auto-provisions the R2 release bucket (installers + update manifests,
+      # served at /releases/*) that the deployed worker binds. The API token
+      # needs "Workers R2 Storage Edit" — a token without it fails here with
+      # Cloudflare's 403, loudly. publish-releases runs first when it runs and
+      # ensures the bucket itself; this copy covers routine pushes where
+      # publish is skipped. needs serializes the jobs, and the ensure script
+      # treats a duplicate create as success, so the loser never fails.
+      - name: Ensure R2 release bucket exists
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bun scripts/ci/ensure-r2-bucket.ts
+
+      # Auto-provisions the DB and injects its real id into wrangler.jsonc on
+      # the runner, so a fresh Cloudflare account needs no manual dashboard
+      # step.
+      - name: Ensure app D1 database exists
+        working-directory: apps/app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
+        run: |
+          set -euo pipefail
+          bun "$GITHUB_WORKSPACE/scripts/ci/ensure-d1-database.ts" ks-biz-app-db
+          sed -i "s/\"TELEGRAM_ADMIN_ID\": \"\"/\"TELEGRAM_ADMIN_ID\": \"$TELEGRAM_ADMIN_ID\"/" wrangler.jsonc
+
+      - name: Set Telegram Worker secrets
+        working-directory: apps/app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+        run: |
+          set -euo pipefail
+          SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
+          printf '%s' "$TELEGRAM_BOT_TOKEN" | bunx wrangler secret put TELEGRAM_BOT_TOKEN
+          printf '%s' "$SECRET" | bunx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+          echo "Telegram Worker secrets set"
+
+      - name: Apply app D1 migrations
+        working-directory: apps/app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler d1 migrations apply ks-biz-app-db --remote
+
+      # Cloudflare's API intermittently answers 504 on deploy (the assets
+      # upload session). A deploy is idempotent, so retry it here instead of
+      # letting one transient hiccup fail the release.
+      - name: Deploy app worker
+        working-directory: apps/app
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if bunx wrangler deploy; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "wrangler deploy attempt $attempt/3 failed; retrying in 20s"
+              sleep 20
+            fi
+          done
+          echo "::error::wrangler deploy failed after 3 attempts"
+          exit 1
+
+      - name: Register Telegram webhook
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          APP_URL: ${{ vars.APP_URL }}
+        run: |
+          set -euo pipefail
+          case "$APP_URL" in
+            https://*) APP_ORIGIN="${APP_URL%/}" ;;
+            *) APP_ORIGIN="https://${APP_URL%/}" ;;
+          esac
+          WEBHOOK_URL="${APP_ORIGIN}/api/telegram/webhook"
+          RESPONSE=$(curl -fsS --max-time 20 -X POST \
+            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+            -H 'Content-Type: application/json' \
+            --data "$(jq -n --arg url "$WEBHOOK_URL" --arg secret "$TELEGRAM_WEBHOOK_SECRET" '{url:$url,secret_token:$secret}')")
+          echo "$RESPONSE" | jq -e '.ok == true' >/dev/null
 
   desktop:
     name: "Desktop (${{ matrix.name }})"
@@ -326,8 +554,8 @@ jobs:
 
       # The gate's renderer artifact is shared across shells. This step builds
       # only Electron's main/preload and packages this platform's installer.
-      # package-electron.ts writes 0.41.0 into package.json for
-      # electron-builder, then restores 0.41 and names artifacts with
+      # package-electron.ts writes 0.43.0 into package.json for
+      # electron-builder, then restores 0.43 and names artifacts with
       # KC_RELEASE_VERSION.
       - name: Build main/preload + package
         working-directory: apps/app
@@ -443,30 +671,17 @@ jobs:
           if-no-files-found: error
           retention-days: ${{ env.RELEASE_ARTIFACT_RETENTION_DAYS }}
 
-  release-tail:
-    name: "Publish releases and deploy app"
-    # One writer for releases: publish first when this run carries a new
-    # version, then deploy. A failed native build skips the whole tail, so the
-    # live worker never lands on top of a broken release. Routine pushes deploy
-    # only; manual all-target runs publish and deploy.
-    if: ${{ !cancelled() && needs.gate.result == 'success' && (needs.desktop.result == 'success' || needs.desktop.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped') && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all' && github.ref == 'refs/heads/main')) }}
+  publish-releases:
+    name: "Publish releases to R2"
+    # The only writer of release state. Both native legs must succeed:
+    # publishing with a missing installer would advertise an updater feed that
+    # 404s. Routine pushes where the gate saw no new version skip this job;
+    # manual all-target runs publish unconditionally.
+    if: ${{ !cancelled() && needs.gate.result == 'success' && needs.desktop.result == 'success' && needs.android.result == 'success' && ((github.event_name == 'push' && needs.gate.outputs.is_release == 'true') || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all' && github.ref == 'refs/heads/main')) }}
     needs: [gate, desktop, android]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
-
-      # Push builds publish only when package.json's version differs from what
-      # R2 hosts (gate resolved is_release); manual all-target runs publish
-      # unconditionally.
-      - name: Resolve publish target
-        id: publish
-        shell: bash
-        run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "${{ needs.gate.outputs.is_release }}" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-          fi
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -476,48 +691,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile --filter @kataria-syntex/biz-app
 
-      - name: Download shared app renderer
-        uses: actions/download-artifact@v8
-        with:
-          name: ks-biz-app-renderer
-          path: apps/app/dist
-
-      # Every fallible check runs before the irreversible steps below: the R2
-      # publish, the D1 migration and the Worker deploy. A bad value fails the
-      # run while the database and the live release are still untouched.
-      - name: Validate deploy environment
-        shell: bash
-        env:
-          APP_URL: ${{ vars.APP_URL }}
-          TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
-        run: |
-          set -euo pipefail
-          [ -n "${APP_URL:-}" ] || { echo "::error::APP_URL is not set"; exit 1; }
-          case "$APP_URL" in
-            https://*) APP_ORIGIN="${APP_URL%/}" ;;
-            http://*) echo "::error::APP_URL must use HTTPS"; exit 1 ;;
-            *) APP_ORIGIN="https://${APP_URL%/}" ;;
-          esac
-          if [[ ! "$APP_ORIGIN" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
-            echo "::error::APP_URL must be an HTTPS origin or bare hostname" >&2
-            exit 1
-          fi
-          [ -n "${TELEGRAM_ADMIN_ID:-}" ] || { echo "::error::TELEGRAM_ADMIN_ID variable is not set (Settings > Secrets and variables > Actions > Variables)"; exit 1; }
-          [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,19}$ ]] || { echo "::error::TELEGRAM_ADMIN_ID must be a bare numeric Telegram user id"; exit 1; }
-          [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || { echo "::error::TELEGRAM_BOT_TOKEN is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
-          [ -n "${TELEGRAM_WEBHOOK_SECRET:-}" ] || { echo "::error::TELEGRAM_WEBHOOK_SECRET is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
-          SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
-          if ! printf '%s' "$SECRET" | grep -qE '^[A-Za-z0-9_-]{1,256}$'; then
-            echo "::error::TELEGRAM_WEBHOOK_SECRET must be 1-256 characters from A-Z a-z 0-9 _ - only (length was ${#SECRET})"
-            exit 1
-          fi
-
-      # Auto-provisions the R2 release bucket (installers + update manifests,
-      # served at /releases/*) before either publishing or the deploy needs it.
-      # The API token needs "Workers R2 Storage Edit" — a token without it
-      # fails here with Cloudflare's 403, loudly.
+      # The publisher PUTs into this bucket. deploy-app ensures it too, but
+      # only after this job completes, so the two ensures never overlap.
       - name: Ensure R2 release bucket exists
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -525,20 +700,21 @@ jobs:
         run: bun scripts/ci/ensure-r2-bucket.ts
 
       - name: Read app version
-        if: steps.publish.outputs.enabled == 'true'
         id: app_version
         shell: bash
         run: echo "version=$(jq -r .version apps/app/package.json)" >> "$GITHUB_OUTPUT"
 
       - name: Download all bundles
-        if: steps.publish.outputs.enabled == 'true'
         uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
 
+      # latest.json is written last inside the script: a failed artifact or
+      # feed check never moves it, and a cancel before the write leaves the
+      # previous release live. Once it is written the release is complete and
+      # prune is best effort.
       - name: Generate release info and Electron feeds, publish to R2
-        if: steps.publish.outputs.enabled == 'true'
         working-directory: apps/app
         env:
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -550,85 +726,10 @@ jobs:
           ONLY_IF_VERSION_CHANGED: ${{ github.event_name == 'push' && '1' || '0' }}
         run: bun scripts/publish-releases.ts
 
-      # Auto-provisions the DB and injects its real id into wrangler.jsonc on
-      # the runner, so a fresh Cloudflare account needs no manual dashboard
-      # step.
-      - name: Ensure app D1 database exists
-        working-directory: apps/app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
-        run: |
-          set -euo pipefail
-          bun "$GITHUB_WORKSPACE/scripts/ci/ensure-d1-database.ts" ks-biz-app-db
-          sed -i "s/\"TELEGRAM_ADMIN_ID\": \"\"/\"TELEGRAM_ADMIN_ID\": \"$TELEGRAM_ADMIN_ID\"/" wrangler.jsonc
-
-      - name: Set Telegram Worker secrets
-        working-directory: apps/app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
-        run: |
-          set -euo pipefail
-          SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
-          printf '%s' "$TELEGRAM_BOT_TOKEN" | bunx wrangler secret put TELEGRAM_BOT_TOKEN
-          printf '%s' "$SECRET" | bunx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-          echo "Telegram Worker secrets set"
-
-      - name: Apply app D1 migrations
-        working-directory: apps/app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx wrangler d1 migrations apply ks-biz-app-db --remote
-
-      # Cloudflare's API intermittently answers 504 on deploy (the assets
-      # upload session). A deploy is idempotent, so retry it here instead of
-      # letting one transient hiccup fail the release.
-      - name: Deploy app worker
-        working-directory: apps/app
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          for attempt in 1 2 3; do
-            if bunx wrangler deploy; then
-              exit 0
-            fi
-            if [ "$attempt" -lt 3 ]; then
-              echo "wrangler deploy attempt $attempt/3 failed; retrying in 20s"
-              sleep 20
-            fi
-          done
-          echo "::error::wrangler deploy failed after 3 attempts"
-          exit 1
-
-      - name: Register Telegram webhook
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
-          APP_URL: ${{ vars.APP_URL }}
-        run: |
-          set -euo pipefail
-          case "$APP_URL" in
-            https://*) APP_ORIGIN="${APP_URL%/}" ;;
-            *) APP_ORIGIN="https://${APP_URL%/}" ;;
-          esac
-          WEBHOOK_URL="${APP_ORIGIN}/api/telegram/webhook"
-          RESPONSE=$(curl -fsS --max-time 20 -X POST \
-            "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
-            -H 'Content-Type: application/json' \
-            --data "$(jq -n --arg url "$WEBHOOK_URL" --arg secret "$TELEGRAM_WEBHOOK_SECRET" '{url:$url,secret_token:$secret}')")
-          echo "$RESPONSE" | jq -e '.ok == true' >/dev/null
-
   cleanup-history:
     name: "Keep the latest five Pipeline runs"
     if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-    needs: [gate, deploy-web, desktop, android, release-tail]
+    needs: [gate, deploy-web, deploy-app, desktop, android, publish-releases]
     runs-on: ubuntu-24.04
     permissions:
       actions: write
@@ -660,7 +761,16 @@ jobs:
   cleanup-artifacts:
     name: "Delete this run's temporary artifacts"
     if: ${{ always() && github.event_name != 'pull_request' }}
-    needs: [prune-artifacts, gate, deploy-web, desktop, android, release-tail]
+    needs:
+      [
+        prune-artifacts,
+        gate,
+        deploy-web,
+        deploy-app,
+        desktop,
+        android,
+        publish-releases,
+      ]
     runs-on: ubuntu-24.04
     permissions:
       actions: write

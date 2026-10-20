@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { useParams, Navigate } from "react-router-dom";
+import { useParams, Navigate, Link } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { CheckCircle2, ShieldCheck } from "lucide-react";
+import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
+import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
 import {
   Card,
@@ -17,8 +18,9 @@ import {
   FieldError,
   FieldLabel,
 } from "@/ui/components/ui/field";
-import { SuffixInput } from "@/ui/components/suffix-input";
+import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
+import { SuffixInput } from "@/ui/components/suffix-input";
 import { EASE_OUT } from "@/ui/lib/motion";
 
 type QrInfo = {
@@ -44,10 +46,13 @@ export function ScanApprovePage() {
   const [infoError, setInfoError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [suffix, setSuffix] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     if (status !== "authed" || !id) return;
     let cancelled = false;
+    setInfo(null);
+    setInfoError(null);
     api<QrInfo>(`/auth/qr/info?id=${encodeURIComponent(id)}`)
       .then((res) => {
         if (!cancelled) setInfo(res);
@@ -58,7 +63,7 @@ export function ScanApprovePage() {
     return () => {
       cancelled = true;
     };
-  }, [status, id]);
+  }, [status, id, reloadToken]);
 
   if (!id || status === "guest")
     return (
@@ -70,7 +75,15 @@ export function ScanApprovePage() {
 
   if (status === "loading") return <ScanApproveSkeleton />;
 
-  const ready = suffix.length === 4;
+  const infoLoaded = info !== null && !infoError;
+  const ready = infoLoaded && suffix.length === 4;
+
+  const retryInfo = () => {
+    setInfo(null);
+    setInfoError(null);
+    setSubmitError(null);
+    setReloadToken((token) => token + 1);
+  };
 
   const approve = async () => {
     setSubmitError(null);
@@ -92,114 +105,158 @@ export function ScanApprovePage() {
   const alreadyApproved = info?.status === "approved";
 
   return (
-    <div className="flex min-h-dvh items-center justify-center p-4 sm:p-6">
-      <motion.div
-        initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: reduceMotion ? 0.2 : 0.24, ease: EASE_OUT }}
-        className="w-full max-w-sm"
-      >
-        <Card>
-          <CardHeader>
-            <div className="content-icon-tile bg-accent text-accent-foreground">
-              {approvedAs ? (
-                <CheckCircle2 className="size-5" aria-hidden />
-              ) : (
-                <ShieldCheck className="size-5" aria-hidden />
-              )}
-            </div>
-            <CardTitle className="mt-3">
-              {approvedAs
-                ? "Approved"
-                : expiredOrUsed
-                  ? "Code no longer valid"
-                  : alreadyApproved
-                    ? "Already approved"
-                    : "Approve this login?"}
-            </CardTitle>
-            <CardDescription>
-              {approvedAs ? (
-                <>
-                  {info?.deviceLabel || "That device"} is now signed in as{" "}
-                  <span className="font-medium text-foreground">
-                    {approvedAs}
-                  </span>
-                  .
-                </>
-              ) : expiredOrUsed ? (
-                "Ask the other device to show a fresh QR code."
-              ) : alreadyApproved ? (
-                "This code was already approved."
-              ) : (
-                "Check the device, then type the code from its screen."
-              )}
-            </CardDescription>
-          </CardHeader>
-          {!approvedAs && !expiredOrUsed && !alreadyApproved && (
-            <CardContent className="flex flex-col gap-3">
-              {infoError && (
-                <p role="alert" className="text-sm text-destructive">
-                  {infoError}
-                </p>
-              )}
-              {/* Name the requesting device, not just the account. A prompt
-                  that only reads "log in as <you>" looks identical whether the
-                  QR came from your own second device or from a stranger's
-                  link. The label is the requester's own claim, taken off an
-                  unauthenticated header — so the row says "Claims to be".
-                  "Signs in as" is server-derived; the typed suffix beneath the
-                  block is the proof that this person can see the waiting
-                  device's screen. */}
-              <dl className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 px-3 py-2.5 text-sm">
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted-foreground">Claims to be</dt>
-                  <dd className="truncate font-medium text-foreground">
-                    {info?.deviceLabel || "unknown device"}
-                  </dd>
-                </div>
-                <div className="flex items-baseline justify-between gap-3">
-                  <dt className="text-muted-foreground">Signs in as</dt>
-                  <dd className="truncate font-medium text-foreground">
-                    {info?.targetName || "you"}
-                  </dd>
-                </div>
-              </dl>
-              <form
-                className="flex flex-col gap-3"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (ready && !busy) void approve();
-                }}
-              >
-                <Field>
-                  <FieldLabel htmlFor="code-suffix">Code ends in</FieldLabel>
-                  <SuffixInput
-                    id="code-suffix"
-                    value={suffix}
-                    onChange={setSuffix}
-                    error={submitError}
-                    describedBy="code-suffix-error"
-                  />
-                  <FieldDescription>
-                    The last 4 characters of the code shown on the other device.
-                  </FieldDescription>
-                </Field>
-                {submitError && (
-                  <FieldError id="code-suffix-error">{submitError}</FieldError>
+    <main className="flex min-h-dvh flex-col p-4 sm:p-6">
+      <header className="mx-auto flex w-full max-w-sm flex-wrap items-center justify-between gap-3">
+        <BrandLockup />
+        <Button asChild variant="outline">
+          <Link to="/">
+            <ArrowLeft aria-hidden />
+            Back
+          </Link>
+        </Button>
+      </header>
+      <div className="flex flex-1 items-center justify-center py-6">
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduceMotion ? 0.2 : 0.24, ease: EASE_OUT }}
+          className="w-full max-w-sm"
+        >
+          <Card>
+            <CardHeader>
+              <div className="content-icon-tile bg-accent text-accent-foreground">
+                {approvedAs ? (
+                  <CheckCircle2 className="size-5" aria-hidden />
+                ) : (
+                  <ShieldCheck className="size-5" aria-hidden />
                 )}
-                <Button
-                  type="submit"
-                  disabled={!ready}
-                  loading={busy}
-                  className="w-full"
-                >
-                  Approve login
-                </Button>
-              </form>
-            </CardContent>
-          )}
-        </Card>
-      </motion.div>
-    </div>
+              </div>
+              <CardTitle className="mt-3">
+                {approvedAs
+                  ? "Approved"
+                  : expiredOrUsed
+                    ? "Code no longer valid"
+                    : alreadyApproved
+                      ? "Already approved"
+                      : "Approve this login?"}
+              </CardTitle>
+              <CardDescription>
+                {approvedAs ? (
+                  <>
+                    {info?.deviceLabel || "That device"} is now signed in as{" "}
+                    <span className="font-medium text-foreground">
+                      {approvedAs}
+                    </span>
+                    .
+                  </>
+                ) : expiredOrUsed ? (
+                  "Ask the other device to show a fresh QR code."
+                ) : alreadyApproved ? (
+                  "This code was already approved."
+                ) : (
+                  "Check the device, then type the code from its screen."
+                )}
+              </CardDescription>
+            </CardHeader>
+            {!approvedAs && !expiredOrUsed && !alreadyApproved && (
+              <CardContent className="flex flex-col gap-3">
+                {infoError ? (
+                  <>
+                    <FieldError>{infoError}</FieldError>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={retryInfo}
+                      className="w-full"
+                    >
+                      <RefreshCw className="size-4" aria-hidden />
+                      Try again
+                    </Button>
+                  </>
+                ) : (
+                  <>
+                    {/* Name the requesting device, not just the account. A prompt
+                      that only reads "log in as <you>" looks identical whether
+                      the QR came from your own second device or from a
+                      stranger's link. The label is the requester's own claim,
+                      taken off an unauthenticated header — so the row says
+                      "Claims to be". "Signs in as" is server-derived; the typed
+                      suffix beneath the block is the proof that this person can
+                      see the waiting device's screen. */}
+                    <dl
+                      aria-busy={info === null}
+                      className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-meta"
+                    >
+                      <div className="flex items-baseline justify-between gap-3">
+                        <dt className="text-muted-foreground">Claims to be</dt>
+                        <dd className="truncate font-medium text-foreground">
+                          {info === null ? (
+                            <Skeleton className="h-3 w-28" />
+                          ) : (
+                            info.deviceLabel || "unknown device"
+                          )}
+                        </dd>
+                      </div>
+                      <div className="flex items-baseline justify-between gap-3">
+                        <dt className="text-muted-foreground">Signs in as</dt>
+                        <dd className="truncate font-medium text-foreground">
+                          {info === null ? (
+                            <Skeleton className="h-3 w-20" />
+                          ) : (
+                            info.targetName || "you"
+                          )}
+                        </dd>
+                      </div>
+                    </dl>
+                    {info !== null && (
+                      <form
+                        className="flex flex-col gap-3"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (ready && !busy) void approve();
+                        }}
+                      >
+                        <Field>
+                          <FieldLabel htmlFor="code-suffix">
+                            Code ends in
+                          </FieldLabel>
+                          <SuffixInput
+                            id="code-suffix"
+                            value={suffix}
+                            onChange={(next) => {
+                              setSuffix(next);
+                              setSubmitError(null);
+                            }}
+                            error={submitError}
+                            describedBy="code-suffix-error"
+                          />
+                          <FieldDescription>
+                            The last 4 characters of the code shown on the other
+                            device.
+                          </FieldDescription>
+                        </Field>
+                        {submitError && (
+                          <FieldError id="code-suffix-error">
+                            {submitError}
+                          </FieldError>
+                        )}
+                        <Button
+                          type="submit"
+                          disabled={!ready}
+                          loading={busy}
+                          className="w-full"
+                        >
+                          Approve login
+                        </Button>
+                      </form>
+                    )}
+                  </>
+                )}
+              </CardContent>
+            )}
+          </Card>
+        </motion.div>
+      </div>
+    </main>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { fmtDay } from "@kataria-syntex/shared";
@@ -52,6 +52,7 @@ export function DateField({
   onChange: (iso: string) => void;
 }) {
   const today = useMemo(() => todayIso(), []);
+  const labelId = useId();
   const [view, setView] = useState(() => monthOf(value));
 
   // Quick picks (and any outside change) move the calendar to that month.
@@ -87,16 +88,21 @@ export function DateField({
   );
 
   return (
-    <Field>
-      <FieldLabel>{label}</FieldLabel>
+    <Field aria-labelledby={labelId}>
+      <FieldLabel id={labelId}>{label}</FieldLabel>
       <div className="flex flex-wrap items-center gap-2">
         {quickPicks.map((pick) => (
           <Button
             key={pick.label}
             type="button"
-            variant={value === pick.iso ? "default" : "outline"}
+            variant="outline"
+            aria-pressed={value === pick.iso}
             onClick={() => onChange(pick.iso)}
-            className="px-3 text-[13px]"
+            className={cn(
+              "px-3 text-meta",
+              value === pick.iso &&
+                "border-transparent bg-accent font-semibold text-accent-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-accent-foreground",
+            )}
           >
             {pick.label}
           </Button>
@@ -113,7 +119,7 @@ export function DateField({
           >
             <ChevronLeft aria-hidden />
           </Button>
-          <span className="text-[13px] font-semibold">{monthLabel}</span>
+          <span className="text-meta font-semibold">{monthLabel}</span>
           <Button
             variant="ghost"
             size="icon"
@@ -129,7 +135,7 @@ export function DateField({
             <span
               key={index}
               aria-hidden
-              className="grid place-items-center py-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground"
+              className="micro-label grid place-items-center py-1"
             >
               {day}
             </span>
@@ -147,7 +153,7 @@ export function DateField({
                 aria-pressed={selected}
                 aria-label={fmtDay(iso)}
                 className={cn(
-                  "btn-motion grid aspect-square place-items-center rounded-md text-[13px] tabular-nums",
+                  "btn-motion grid aspect-square place-items-center rounded-md text-meta tabular-nums",
                   selected
                     ? "bg-accent font-semibold text-accent-foreground"
                     : cn(

@@ -30,7 +30,10 @@ import {
 import { RefreshCw } from "lucide-react";
 
 /** One line per host: what the tap does, and therefore what it must say. */
-const COPY: Record<UpdateAction, { description: string; cta: string }> = {
+export const UPDATE_ACTION_COPY: Record<
+  UpdateAction,
+  { description: string; cta: string }
+> = {
   reload: {
     description:
       "A required update is ready to install. Reload the page to continue.",
@@ -60,7 +63,7 @@ export function UpdateDialog() {
   const progress = useUpdates((s) => s.progress);
   const failure = useUpdates((s) => s.failure);
   const action = updateAction();
-  const copy = COPY[action];
+  const copy = UPDATE_ACTION_COPY[action];
   const busy = status === "downloading" || status === "installing";
 
   return (
@@ -88,8 +91,12 @@ export function UpdateDialog() {
           />
         )}
         {status === "error" && (
-          <p className="text-center text-xs text-muted-foreground">
-            {failure ? UPDATE_FAILURE_COPY[failure] : "Tap to retry."}
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-center text-xs text-muted-foreground"
+          >
+            {failure ? UPDATE_FAILURE_COPY[failure] : "Try again."}
           </p>
         )}
         <Button

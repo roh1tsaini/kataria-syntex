@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   fmtDay,
@@ -96,13 +96,17 @@ function VersionRow({
   payload,
   isCurrent,
   restoring,
+  mutationPending,
   onRestore,
 }: {
   version: HistoryVersion;
   previous: HistoryVersion | null;
   payload: HistoryPayload;
   isCurrent: boolean;
+  /** This version is the one in flight. */
   restoring: boolean;
+  /** Any restore in this list is in flight. */
+  mutationPending: boolean;
   onRestore: () => void;
 }) {
   const changes =
@@ -117,7 +121,7 @@ function VersionRow({
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[13px] font-semibold">
+        <span className="text-meta font-semibold">
           Version {version.version}
         </span>
         <Badge variant="outline" className={KIND_CLASS[version.kind]}>
@@ -158,6 +162,7 @@ function VersionRow({
           <Button
             variant="outline"
             onClick={onRestore}
+            disabled={mutationPending}
             loading={restoring}
             aria-label={`Restore version ${version.version}`}
           >
@@ -185,6 +190,7 @@ export function HistoryDialog({
   const [payload, setPayload] = useState<HistoryPayload | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState<number | null>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   const load = useCallback(async (id: string) => {
     setLoadError(null);
@@ -206,7 +212,7 @@ export function HistoryDialog({
     setRestoring(version);
     try {
       await restoreVersion(entry.id, version);
-      toastSuccess("Version restored.");
+      toastSuccess("Restored.");
       onRestored();
       await load(entry.id);
     } catch (err) {
@@ -218,9 +224,19 @@ export function HistoryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[min(40rem,calc(100dvh-2rem))] max-w-md flex-col gap-4 max-sm:max-h-[88dvh]">
+      <DialogContent
+        className="flex max-h-[min(40rem,calc(100dvh-2rem))] max-w-md flex-col gap-4 max-sm:max-h-[88dvh]"
+        onOpenAutoFocus={(event) => {
+          // The first tabbable control is a Restore button, and one Enter
+          // would restore with no confirmation. Announce the title first.
+          event.preventDefault();
+          titleRef.current?.focus();
+        }}
+      >
         <DialogHeader className="shrink-0 pr-8">
-          <DialogTitle>History</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
+            History
+          </DialogTitle>
           {entry && (
             <DialogDescription>
               {entry.supplierName} ·{" "}
@@ -267,6 +283,7 @@ export function HistoryDialog({
                   payload={payload}
                   isCurrent={index === 0}
                   restoring={restoring === version.version}
+                  mutationPending={restoring !== null}
                   onRestore={() => void onRestore(version.version)}
                 />
               ))}

@@ -449,15 +449,18 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 
 **Shell differences**
 
-- Web: session cookie; updates apply on next navigation (HTML always revalidated, only content-hashed assets immutable)
-- Web: a lazy chunk gone stale after a deploy reloads the page once (`lib/lazy-route.ts`); the ErrorBoundary takes a second failure
-- Web: only the live server's 426 response can require an update
+- Web: session cookie; a routine release shows one reload toast per version (HTML always revalidated, only content-hashed assets immutable)
+- Web: a lazy chunk gone stale after a deploy reloads the page once (`lib/lazy-route.ts`); the ErrorBoundary shows a second failure of the same chunk
+- Web: only the live server's 426 response can require an update; it always opens the blocking dialog, never a silent reload
 - Desktop: Electron `app://` handler sets explicit cache headers — custom protocols cache against the URL otherwise
+- Desktop: Windows/Linux packaged builds carry `resources/app-update.yml` and a baked feed URL; a packaged build without the baked feed reports `update_feed_missing`, not "up to date"
 - Desktop: Windows/Linux ship x64 + arm64 installers; each feed lists both files, the app updates from the one matching its own CPU (x64 file first as fallback)
-- Desktop: Windows/Linux stage updates silently and install on quit; macOS uses a manual DMG download from Settings
+- Desktop: Windows/Linux stage updates in the background, keep a staged release across re-checks, and install on quit; macOS uses a manual DMG download from Settings
 - Android: `apps/android` wraps the same bundle at `https://localhost`, so the API origin is baked in at build (`VITE_API_URL`)
 - Android: `platform.ts` sets `data-host="android"` before first render; `globals.css` renders glass solid and removes every backdrop filter (visual contract: `design.md` Section 4.1)
 - Android: `apps/android/scripts/build-web.ts` fails the build if the origin is missing; `platform.ts` throws at boot (`bakedApiOrigin`)
+- Android: updates require the manifest SHA-256 and a `Content-Length` match; a full disk maps to `storage_full`; downloads stay on `APP_HOST` + `/releases/` with every redirect revalidated
+- Android: the install handoff sets `installing`; the next resume reads native `getInstalledVersion` and a cancel or failure shows Retry; staged and partial files are pruned
 - Android: boot compares the native `versionName` with the executing bundle (`reloadOnStaleAndroidBundle`) — a replaced APK never runs a stale bundle
 
 **Logged-out download page (web only)**
@@ -492,22 +495,24 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 
 **Per surface**
 
-- Web: check on next navigation · channel: revalidated HTML · routine releases are silent; live server 426 is the only required-update signal
-- Windows/Linux: check at launch/return, internet return, every 4 foreground hours · channel: generated Electron feed · notice once per release; download silently; install on quit; Settings can restart or retry
+- Web: check on window focus, return to the tab, and every 30 minutes · channel: shared `latest.json`, fetched with `no-store` · one toast per version with a Reload action; Settings → Updates offers the same Reload
+- Windows/Linux: check at launch/return, internet return, every 4 foreground hours · channel: generated Electron feed · notice once per release; download silently; install on quit; Settings can restart, retry, or check
 - macOS: same checks · channel: shared `latest.json` (`mac`) · notice once per release; download the DMG manually from Settings
 - Android: same checks · channel: shared `latest.json` (`android`) · auto-download on any connection; install only from Settings; failures have Retry
 - Server: when a request is below the live version floor · `426 update_required` · undismissable `update-dialog.tsx` — host-appropriate action
 
 **Principles**
 
-- Android and Electron notices are in-app only and appear only while the app is on screen; `updates.announcedVersion` prevents repeats after dismissal or later launches
+- Web notices use the notification toast and carry one Reload action; `updates.announcedVersion` keeps a version to one notice
+- A live 426 always opens the blocking dialog; web never auto-reloads for an update — the dialog's Reload is the only web update action
+- Settings → Updates shows the version, a manual Check, Retry after a failure, and the host's update action
+- Android and Electron notices are in-app only and appear only while the app is on screen; `updates.announcedVersion` prevents a repeat for the same version, including later launches
 - Windows/Linux Electron and Android notices say the update is downloading; macOS says the DMG is available from Settings
 - Android installer opens only after a Settings tap; its permission flow has no fixed timeout; Settings offers Retry after a failure
 - Electron uses one renderer-owned checker; Windows/Linux downloads stage in the background, install on normal app close, and can restart from Settings
+- A Windows/Linux restart with nothing staged reports `stalled` and re-checks instead of quitting into the same build
 - macOS stays on a manual DMG download from Settings
 - Android and Electron failures appear in Settings with Retry
-- Routine web releases stay silent; only the live server's 426 can block work
-- Web has no UI for routine deploys; revalidated HTML picks up the new build on next navigation
 - The 426 dialog action leads somewhere installable on every host
 - Deep links (Android): `kataria://` and `https://<origin>/login/scan/<id>` are routed by `initAndroidDeepLinks()`
 - Network + lifecycle events: web/Electron read `window` online/offline and `visibilitychange`; Android reads `@capacitor/network` and `@capacitor/app` `appStateChange`
@@ -655,13 +660,28 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 **Version floor & manifest**
 
 - Single source of truth: `apps/app/package.json` — `version` (this release, two numeric parts; bump rule: `AGENTS.md` Section 4.0.1) and `minAppVersion` (breaking-change floor; `0.0` = gate off)
-- Bumping `version` IS the release action — CI publishes only when it differs from the published manifest
-- Electron builds pass `0.41.0` to electron-builder and electron-updater (both reject two-part semver); `X-App-Version`, manifests and every UI show `0.41`
+- Current release: `version` `0.43`, `minAppVersion` `0.32`
+- Bumping `version` IS the release action on `main` — a push publishes only when the version differs from the published manifest; a manual all-target dispatch publishes unconditionally
+- On `main` pushes, `gate` fails when the version is already live but `apps/app/**` or `packages/**` changed
+- A repo version below the live release is refused — no downgrade publication
+- `gate` fails when `minAppVersion > version`
+- Electron builds pass `0.43.0` to electron-builder and electron-updater (both reject two-part semver); `X-App-Version`, manifests and every UI show `0.43`
 - The server answers `426 update_required` to any client whose `X-App-Version` is below `minAppVersion` (`src/server/lib/version-gate.ts`)
 - A floor applies only to a client below it (`floorAppliesTo` in `packages/shared/src/semver.ts`)
-- CI guards satisfiability: the gate job fails when `minAppVersion > version`, and `release-tail` publishes to R2 before deploying the app when a release is being published
 - One generated `app/android/latest.json` carries `version`, `releasedAt`, per-platform paths (Windows/Linux carry x64 + arm64), and the APK's `sha256`/`size`; the download page and app checks read it; Electron's Windows/Linux feeds are generated from it
+- Linux feeds are per arch: `latest-linux.yml` (x64) and `latest-linux-arm64.yml` (arm64)
 - Only the live server's `426 update_required` response makes an update mandatory; the release-info file never carries an update floor
+- Windows/Linux installs shipped without `resources/app-update.yml` (versions up to `0.42`) cannot see updates — reinstall once from the download page
+
+**Pipeline**
+
+- Jobs: `gate` → `deploy-web`, `deploy-app`, `desktop`, `android`; `publish-releases` needs both native legs; `deploy-app` needs `gate` + `publish-releases` (success or skipped)
+- `deploy-app` runs on every push; a floor-raising release polls up to 10 minutes for a published manifest at or above `minAppVersion`
+- `publish-releases` is the only writer of R2 release state and runs only when both native legs succeed
+- Publish order: artifacts → artifact smoke → Electron feeds → feed smoke → `latest.json` → best-effort prune
+- `latest.json` is the release switch: a failed artifact or feed check never moves it; a failed feed check restores the previous feeds; a cancel before the manifest write leaves the previous release live; once `latest.json` is written the release is complete and prune is best effort
+- Pushes never cancel each other; only PR runs cancel in progress. A push or dispatch waits behind an active run
+- Native packaging runs on release pushes and manual dispatches, never on routine non-release commits or PRs
 
 ### 13 · Caching
 

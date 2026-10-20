@@ -27,6 +27,15 @@ function resolveInk(): string {
   return "CanvasText";
 }
 
+/** Reads the --qr-canvas token as the canvas background. The token is always
+ * present at :root; if a shell ever drops it, omitting the option leaves the
+ * renderer's own white default in place. */
+function resolveCanvas(): string {
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue("--qr-canvas")
+    .trim();
+}
+
 export function StyledQrCode({ data }: { data: string }) {
   const { theme } = useTheme();
   const hostRef = useRef<HTMLDivElement>(null);
@@ -35,6 +44,7 @@ export function StyledQrCode({ data }: { data: string }) {
     const host = hostRef.current;
     if (!host) return;
     const ink = resolveInk();
+    const canvas = resolveCanvas();
     const qr = new QRCodeStyling({
       type: "svg",
       shape: "square",
@@ -46,9 +56,11 @@ export function StyledQrCode({ data }: { data: string }) {
       dotsOptions: { type: "rounded", color: ink },
       cornersSquareOptions: { type: "extra-rounded", color: ink },
       cornersDotOptions: { type: "dot", color: ink },
-      // Fixed white canvas: the quiet zone must survive dark mode, and
-      // scanners need dark-on-light contrast whatever the theme.
-      backgroundOptions: { color: "#ffffff" },
+      // Token-driven white canvas (--qr-canvas): the quiet zone must survive
+      // dark mode, and scanners need dark-on-light contrast whatever the
+      // theme. Omitted when the token is absent, so the renderer's own
+      // default stands in.
+      ...(canvas ? { backgroundOptions: { color: canvas } } : {}),
     });
     qr.append(host);
     return () => {
