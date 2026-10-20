@@ -131,7 +131,7 @@ export function RecycleBinPage() {
                 />
 
                 {items.length === 0 ? (
-                  <Empty className="px-4 py-12">
+                  <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <Trash2 aria-hidden />
@@ -148,7 +148,7 @@ export function RecycleBinPage() {
                     <table className="hidden w-full border-collapse text-left sm:table">
                       <thead>
                         <tr className="border-b border-border">
-                          <th scope="col" className="micro-label px-5 py-2.5">
+                          <th scope="col" className="micro-label px-4 py-2.5">
                             Record
                           </th>
                           <th scope="col" className="micro-label px-4 py-2.5">
@@ -171,7 +171,7 @@ export function RecycleBinPage() {
                             key={item.id}
                             className="border-b border-border/65 text-table last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
                           >
-                            <td className="h-[58px] w-full max-w-0 px-5">
+                            <td className="h-10 w-full max-w-0 px-4 leading-tight">
                               <div className="truncate text-meta font-semibold">
                                 {item.title}
                               </div>
@@ -208,7 +208,7 @@ export function RecycleBinPage() {
                       {items.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0"
+                          className="flex items-center gap-3 border-b border-border/65 p-4 last:border-b-0"
                         >
                           <span className="content-icon-tile size-9 rounded-lg">
                             <Trash2 className="size-[18px]" aria-hidden />

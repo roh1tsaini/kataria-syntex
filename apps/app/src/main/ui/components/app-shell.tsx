@@ -243,7 +243,7 @@ function NavRail({
               title={item.label}
               aria-label={item.label}
               className={cn(
-                "btn-motion grid size-9 shrink-0 place-items-center rounded-md touch-44",
+                "btn-motion grid size-8 shrink-0 place-items-center rounded-md touch-44",
                 active
                   ? "bg-accent text-accent-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
@@ -299,7 +299,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
   return (
     <div className="shrink-0 border-t border-border px-2.5 py-2.5">
       <div className="flex items-center gap-2.5">
-        <Avatar className="size-7 shrink-0 bg-accent text-xs font-medium text-accent-foreground">
+        <Avatar className="size-8 shrink-0 bg-accent text-xs font-medium text-accent-foreground">
           <AvatarFallback>
             {user?.name.slice(0, 1).toUpperCase() ?? "K"}
           </AvatarFallback>
@@ -485,12 +485,12 @@ function HeaderBar({
     // rect over it, so its free middle moves the window and every control
     // inside it is no-drag (nested island + the app-wide rule in globals.css).
     <header
-      className="sticky top-0 z-30 hidden items-center gap-2 border-b border-border bg-card px-4 pr-[calc(1rem+var(--wc-w))] sm:pl-6 sm:pr-[calc(1.5rem+var(--wc-w))] md:flex"
+      className="sticky top-0 z-30 hidden items-center gap-2 border-b border-border bg-card px-4 pr-[calc(1rem+var(--wc-w))] sm:pl-5 sm:pr-[calc(1.25rem+var(--wc-w))] xl:pl-6 xl:pr-[calc(1.5rem+var(--wc-w))] md:flex"
       style={{
         ...dragStyle,
-        // Fixed h-14 plus the status-bar inset: paddingTop alone would shrink
+        // Fixed h-12 plus the status-bar inset: paddingTop alone would shrink
         // the content box and push a 44px touch target over the hairline.
-        height: "calc(3.5rem + var(--safe-area-inset-top))",
+        height: "calc(3rem + var(--safe-area-inset-top))",
         paddingTop: "var(--safe-area-inset-top)",
       }}
     >
@@ -578,7 +578,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
   const drawerRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Radix dialogs portal to <body> above the drawer, and the drawer itself is
+  // Base UI dialogs portal to <body> above the drawer, and the drawer itself is
   // a role="dialog" — so a dialog "on top" is any dialog outside the drawer.
   // While one is open it owns Tab, Escape and initial focus.
   const dialogOnTop = useCallback((): HTMLElement | null => {
@@ -743,8 +743,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
           el.isContentEditable);
       // An open modal surface (the settings window; the nav drawer below) owns
       // the keyboard — shell shortcuts target the screen behind it and stay
-      // off. Radix dialogs carry a plain `role="dialog"` (no `aria-modal`),
-      // so that is the whole selector.
+      // off. Base UI dialogs use `role="dialog"`, so that is the selector.
       const inModal = !!el?.closest('[role="dialog"]');
       if (
         !typing &&
@@ -824,7 +823,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
             // Full window height — the brand row is the top-left corner of
             // the window; --tl-inset clears the macOS traffic lights above it.
             "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-border bg-card pt-[var(--tl-inset)] md:flex",
-            railOpen ? "w-60" : "w-14",
+            railOpen ? "w-[14.5rem]" : "w-14",
           )}
         >
           <AnimatePresence mode="wait" initial={false}>
@@ -832,7 +831,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
               <RailCrossfade key="rail">
                 {/* Rail brand row: the window's top-left drag band. */}
                 <div
-                  className="flex h-14 shrink-0 items-center justify-center border-b border-border"
+                  className="flex h-12 shrink-0 items-center justify-center border-b border-border"
                   style={dragStyle}
                 >
                   <Brand compact />
@@ -858,7 +857,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
                     nested no-drag island (plus the app-wide control rule), so
                     the window never drags out from under the click. */}
                 <div
-                  className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-2.5"
+                  className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2.5"
                   style={dragStyle}
                 >
                   <div className="min-w-0 flex-1">
@@ -896,7 +895,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
         <div
           className={cn(
             "app-shell-col flex min-h-dvh flex-col transition-[padding-left] morph-layout motion-reduce:transition-none",
-            railCollapsed ? "md:pl-14" : "morph-open md:pl-60",
+            railCollapsed ? "md:pl-14" : "morph-open md:pl-[14.5rem]",
           )}
         >
           <HeaderBar
@@ -917,7 +916,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
               <AnimatePresence mode="wait" initial={false}>
                 <PageTransition
                   key={viewPathname}
-                  className="mx-auto w-full max-w-[75rem] px-4 pt-16 pb-28 sm:px-6 md:pt-6 md:pb-8 xl:px-8"
+                  className="mx-auto w-full max-w-[75rem] px-4 pt-16 pb-28 sm:px-5 md:pt-6 md:pb-8 xl:px-6"
                 >
                   <Suspense
                     fallback={<InnerPageLoader pathname={viewPathname} />}

@@ -3,7 +3,7 @@
  * Do NOT copy to apps/app — app uses the Luma system (oklch accents).
  */
 import * as React from "react";
-import { Slot } from "@radix-ui/react-slot";
+import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@kataria-syntex/shared";
 
@@ -31,20 +31,18 @@ const buttonVariants = cva(
   },
 );
 
-function Button({
-  className,
-  variant,
-  size,
-  asChild = false,
-  ...props
-}: React.ComponentProps<"button"> &
-  VariantProps<typeof buttonVariants> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot : "button";
+type ButtonProps = Omit<
+  React.ComponentProps<typeof ButtonPrimitive>,
+  "className"
+> &
+  VariantProps<typeof buttonVariants> & { className?: string };
+
+function Button({ className, variant, size, ...props }: ButtonProps) {
   return (
-    <Comp
+    <ButtonPrimitive
+      {...props}
       data-slot="button"
       className={cn(buttonVariants({ variant, size, className }))}
-      {...props}
     />
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { X } from "lucide-react";
 import { cn } from "@kataria-syntex/shared";
 
@@ -12,12 +12,14 @@ const DialogPortal = DialogPrimitive.Portal;
 function DialogOverlay({
   className,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Backdrop>, "className"> & {
+  className?: string;
+}) {
   return (
-    <DialogPrimitive.Overlay
+    <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 z-50 bg-navy/70 backdrop-blur-sm transition-opacity duration-300 ease-[var(--ease-out)] data-[state=open]:opacity-100 data-[state=closed]:opacity-0",
+        "fixed inset-0 z-50 bg-navy/70 backdrop-blur-sm transition-opacity duration-300 ease-[var(--ease-out)] data-[starting-style]:opacity-0 data-[ending-style]:opacity-0",
         className,
       )}
       {...props}
@@ -29,14 +31,16 @@ function DialogContent({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Popup>, "className"> & {
+  className?: string;
+}) {
   return (
     <DialogPortal>
       <DialogOverlay />
-      <DialogPrimitive.Content
+      <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "fixed inset-0 z-50 flex flex-col overflow-y-auto bg-navy ks-aurora-dark text-paper outline-none transition-[opacity,translate] duration-[var(--dur-cinema)] ease-[var(--ease-cinema)] data-[state=open]:translate-y-0 data-[state=open]:opacity-100 data-[state=closed]:translate-y-3 data-[state=closed]:opacity-0",
+          "fixed inset-0 z-50 flex flex-col overflow-y-auto bg-navy ks-aurora-dark text-paper outline-none transition-[opacity,translate] duration-[var(--dur-cinema)] ease-[var(--ease-cinema)] data-[starting-style]:translate-y-3 data-[starting-style]:opacity-0 data-[ending-style]:translate-y-3 data-[ending-style]:opacity-0",
           className,
         )}
         {...props}
@@ -46,11 +50,13 @@ function DialogContent({
           className="pointer-events-none absolute inset-0 ks-noise opacity-[0.16] mix-blend-overlay"
         />
         {children}
-        <DialogPrimitive.Close className="absolute right-5 top-5 cursor-pointer p-2.5 text-paper transition-colors hover:text-sky">
+        <DialogPrimitive.Close
+          aria-label="Close dialog"
+          className="absolute right-5 top-5 cursor-pointer p-2.5 text-paper transition-colors hover:text-sky"
+        >
           <X className="size-6" aria-hidden />
-          <span className="sr-only">Close</span>
         </DialogPrimitive.Close>
-      </DialogPrimitive.Content>
+      </DialogPrimitive.Popup>
     </DialogPortal>
   );
 }
@@ -58,7 +64,9 @@ function DialogContent({
 function DialogTitle({
   className,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Title>) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Title>, "className"> & {
+  className?: string;
+}) {
   return (
     <DialogPrimitive.Title
       data-slot="dialog-title"
@@ -71,7 +79,10 @@ function DialogTitle({
 function DialogDescription({
   className,
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Description>) {
+}: Omit<
+  React.ComponentProps<typeof DialogPrimitive.Description>,
+  "className"
+> & { className?: string }) {
   return (
     <DialogPrimitive.Description
       data-slot="dialog-description"

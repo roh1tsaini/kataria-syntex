@@ -90,11 +90,19 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
       )}
     >
       <LayoutGroup id={id}>
-        <div className="capsule-surface pointer-events-auto flex items-center gap-1 rounded-4xl p-1">
+        <div className="capsule-surface pointer-events-auto flex items-center gap-1 rounded-full p-1">
           {items.map((item, index) => (
             <Button
               key={item.to}
-              asChild
+              render={
+                <Link
+                  to={item.to}
+                  aria-label={item.label}
+                  title={item.label}
+                  aria-current={active === index ? "page" : undefined}
+                />
+              }
+              nativeButton={false}
               variant="ghost"
               size="icon"
               className={cn(
@@ -104,22 +112,12 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
                   : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
               )}
             >
-              <Link
-                to={item.to}
-                aria-label={item.label}
-                title={item.label}
-                aria-current={active === index ? "page" : undefined}
-              >
-                {active === index && selection}
-                <item.icon
-                  key={active === index ? `pop-${popKey}` : "idle"}
-                  className={cn(
-                    "relative size-5",
-                    active === index && popClass,
-                  )}
-                  aria-hidden
-                />
-              </Link>
+              {active === index && selection}
+              <item.icon
+                key={active === index ? `pop-${popKey}` : "idle"}
+                className={cn("relative size-5", active === index && popClass)}
+                aria-hidden
+              />
             </Button>
           ))}
           <Button

@@ -114,7 +114,7 @@ export function CodeEntryForm({
         else void run(code);
       }}
     >
-      <FieldGroup className="gap-4">
+      <FieldGroup>
         {scanned ? (
           <Field>
             <FieldLabel htmlFor="code-suffix">Code ends in</FieldLabel>
@@ -180,6 +180,7 @@ export function CodeEntryForm({
       <div className="flex gap-2">
         <Button
           type="submit"
+          size="lg"
           className="flex-1"
           disabled={!canSubmit}
           loading={busy}
@@ -190,7 +191,7 @@ export function CodeEntryForm({
           <Button
             type="button"
             variant="outline"
-            size="icon"
+            size="icon-lg"
             onClick={() => setScanning((s) => !s)}
             disabled={busy}
             aria-label={scanning ? "Stop camera" : "Scan QR with camera"}

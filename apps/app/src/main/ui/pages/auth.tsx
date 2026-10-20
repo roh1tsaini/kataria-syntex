@@ -72,7 +72,7 @@ function IdentifierStep({
       }}
       className="flex flex-col gap-4"
     >
-      <FieldGroup className="gap-4">
+      <FieldGroup>
         <Field data-invalid={!!error}>
           <FieldLabel htmlFor="identifier">Phone number or email</FieldLabel>
           <Input
@@ -91,7 +91,7 @@ function IdentifierStep({
           {error && <FieldError id="identifier-error">{error}</FieldError>}
         </Field>
       </FieldGroup>
-      <Button type="submit" disabled={busy || !filled} loading={busy}>
+      <Button type="submit" size="lg" disabled={busy || !filled} loading={busy}>
         Continue
       </Button>
     </form>
@@ -204,7 +204,7 @@ function OtpStep({
   return (
     <div className="flex flex-col gap-4">
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <FieldGroup className="gap-4">
+        <FieldGroup>
           <Field data-invalid={!!error}>
             <FieldLabel htmlFor="otp">Verification code</FieldLabel>
             <InputOTP
@@ -235,6 +235,7 @@ function OtpStep({
         </FieldGroup>
         <Button
           type="submit"
+          size="lg"
           disabled={busy || code.length !== 6}
           loading={busy}
         >
@@ -244,6 +245,7 @@ function OtpStep({
           <Button
             type="button"
             variant="outline"
+            size="lg"
             onClick={() => void resend()}
             disabled={sending || cooldown > 0}
             loading={sending}
@@ -254,6 +256,7 @@ function OtpStep({
           <Button
             type="button"
             variant="outline"
+            size="lg"
             onClick={onBack}
             className="flex-1"
           >
@@ -272,9 +275,9 @@ function OtpStep({
         )}
       </form>
       {showQrFallback && (
-        <div className="rounded-lg border border-border bg-muted/40 p-4">
+        <div className="rounded-xl border border-border bg-muted/40 p-4">
           <p className="text-sm font-medium">Can't receive the code?</p>
-          <p className="mt-1 text-xs text-muted-foreground">
+          <p className="mt-1 text-meta text-muted-foreground">
             Show this QR to a signed-in device — scanning it logs this device in
             without any SMS.
           </p>
@@ -343,7 +346,7 @@ function CreateStep({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <FieldGroup className="gap-4">
+      <FieldGroup>
         <Field data-invalid={!!error}>
           <FieldLabel htmlFor="create-name">Your name</FieldLabel>
           <Input
@@ -375,12 +378,19 @@ function CreateStep({
       </FieldGroup>
       <Button
         type="submit"
+        size="lg"
         disabled={busy || !name.trim() || password.length < 10}
         loading={busy}
       >
         Send verification code
       </Button>
-      <Button type="button" variant="outline" onClick={onBack} disabled={busy}>
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        onClick={onBack}
+        disabled={busy}
+      >
         Back
       </Button>
     </form>
@@ -417,7 +427,7 @@ function PasswordStep({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4">
-      <FieldGroup className="gap-4">
+      <FieldGroup>
         <Field data-invalid={!!error}>
           <FieldLabel htmlFor="pw-password">Password</FieldLabel>
           <Input
@@ -433,10 +443,15 @@ function PasswordStep({
         </Field>
         {error && <FieldError>{error}</FieldError>}
       </FieldGroup>
-      <Button type="submit" disabled={busy || !password} loading={busy}>
+      <Button
+        type="submit"
+        size="lg"
+        disabled={busy || !password}
+        loading={busy}
+      >
         Sign in
       </Button>
-      <Button type="button" variant="outline" onClick={onBack}>
+      <Button type="button" variant="outline" size="lg" onClick={onBack}>
         Use a verification code instead
       </Button>
     </form>
@@ -549,15 +564,13 @@ export function AuthPage() {
   }, [registrationClosed, step]);
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-6 bg-background p-4 sm:p-6">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-4 sm:p-5 xl:p-6">
       <Dialog open={registrationClosed} onOpenChange={setRegistrationClosed}>
         <DialogContent
-          onCloseAutoFocus={(event) => {
+          finalFocus={() => {
             // The trigger (an OTP/create form) unmounts as the step returns
-            // home, so Radix's restore-to-trigger would drop focus. Land on
-            // the home title instead.
-            event.preventDefault();
-            document.getElementById("auth-step-title")?.focus();
+            // home, so restore focus to the home title instead.
+            return document.getElementById("auth-step-title");
           }}
         >
           <DialogHeader>
@@ -573,8 +586,14 @@ export function AuthPage() {
         {announcement}
       </p>
       {isPlainBrowser() && (
-        <Button asChild variant="link" className="text-muted-foreground">
-          <Link to="/downloads">Get the app for desktop or Android</Link>
+        <Button
+          render={<Link to="/downloads" />}
+          nativeButton={false}
+          variant="link"
+          size="lg"
+          className="text-muted-foreground"
+        >
+          Get the app for desktop or Android
         </Button>
       )}
       <motion.div
@@ -627,7 +646,7 @@ export function AuthPage() {
               >
                 <div className="min-h-0 overflow-hidden">
                   {step === "home" && (
-                    <div className="flex flex-col gap-5">
+                    <div className="flex flex-col gap-4">
                       {/* Phones: one method at a time behind the shared switch */}
                       <SegmentedControl
                         label="Sign-in method"
@@ -648,7 +667,7 @@ export function AuthPage() {
                           },
                         ]}
                       />
-                      <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start sm:gap-6">
+                      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
                         <div
                           className={cn(
                             "min-w-0",

@@ -16,19 +16,23 @@ export function CtaBand() {
           lede="Send counts, quantity, and destination. The desk replies with commercial options — usually within one working day."
           actions={
             <>
-              <Button asChild variant="on-dark" size="lg">
-                <Link href="/contact">
-                  Send an inquiry
-                  <ArrowRight aria-hidden="true" />
-                </Link>
+              <Button
+                render={<Link href="/contact" />}
+                nativeButton={false}
+                variant="on-dark"
+                size="lg"
+              >
+                Send an inquiry
+                <ArrowRight aria-hidden="true" />
               </Button>
               <Button
-                asChild
+                render={<Link href="/products" />}
+                nativeButton={false}
                 variant="ghost"
                 size="lg"
                 className="text-cornflower"
               >
-                <Link href="/products">Browse the yarns first</Link>
+                Browse the yarns first
               </Button>
             </>
           }

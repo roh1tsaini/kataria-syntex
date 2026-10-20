@@ -255,7 +255,7 @@ export function PickerField({
           if (!next) setQuery("");
         }}
       >
-        <DialogContent className="flex max-h-[min(32rem,calc(100dvh-2rem))] max-w-sm flex-col gap-4 max-sm:max-h-[85dvh]">
+        <DialogContent className="flex max-h-[min(32rem,calc(100dvh-2rem))] max-w-sm flex-col gap-2 max-sm:max-h-[85dvh]">
           <DialogHeader>
             <DialogTitle>{dialogTitle}</DialogTitle>
             {dialogDescription && (
@@ -268,7 +268,7 @@ export function PickerField({
             label={`Search ${dialogTitle.toLowerCase()}`}
             placeholder="Search"
           />
-          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto">
+          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto p-2">
             {optional && (
               <PickerRow
                 selected={value === null}
@@ -281,7 +281,7 @@ export function PickerField({
               <Fragment key={option.id}>
                 {option.group &&
                   option.group !== filtered[index - 1]?.group && (
-                    <div className="px-3 pb-1 pt-3">
+                    <div className="px-2 pb-1 pt-2">
                       <span className="micro-label">{option.group}</span>
                     </div>
                   )}
@@ -294,14 +294,14 @@ export function PickerField({
               </Fragment>
             ))}
             {filtered.length === 0 && (
-              <p className="px-3 py-6 text-center text-meta text-muted-foreground">
+              <p className="px-2 py-6 text-center text-meta text-muted-foreground">
                 No matches.
               </p>
             )}
             {onAdd && addLabel && (
               <RowButton
                 accent
-                className="mt-1"
+                className="mt-1.5"
                 onClick={() => setThinOpen(true)}
                 leading={<Plus className="size-4 shrink-0" aria-hidden />}
               >

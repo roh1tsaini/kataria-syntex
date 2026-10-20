@@ -113,11 +113,11 @@ function WeightField({
           inputMode="decimal"
           autoComplete="off"
           aria-invalid={error ? true : undefined}
-          className="pr-10 tabular-nums"
+          className="pr-8 tabular-nums"
         />
         <span
           aria-hidden
-          className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground"
+          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground"
         >
           {unit}
         </span>
@@ -380,7 +380,7 @@ export function RawMaterialFormDialog({
               dialogDescription="Own stock, or a party's yarn for job work."
               error={errors.owner}
             />
-            <div className="flex flex-col gap-2">
+            <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[15px] font-semibold tracking-tight">
                   Weights

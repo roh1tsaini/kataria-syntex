@@ -7,7 +7,7 @@ import { Card } from "@/ui/components/ui/card";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * The one register chrome (design.md Section 3 "Register card"): a 56px bar,
+ * The one register chrome (design.md Section 3 "Register card"): a 48px bar,
  * the list area, and an optional footer. Every entry list renders through
  * these primitives so the bar, count, note and footer never drift per page.
  */
@@ -40,7 +40,7 @@ export function CountPill({
 }
 
 /**
- * The 56px register bar. `title` and `note` accept nodes so a loading state
+ * The 48px register bar. `title` and `note` accept nodes so a loading state
  * keeps this exact row and just swaps in skeletons; `action` and `children`
  * are the optional right-side slot (Devices places its action there).
  */
@@ -62,7 +62,7 @@ export function RegisterBar({
   return (
     <div
       className={cn(
-        "flex min-h-14 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 sm:px-5",
+        "flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2",
         className,
       )}
     >
@@ -100,7 +100,7 @@ export function RegisterFooter({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5",
+        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5",
         className,
       )}
     >
@@ -132,7 +132,7 @@ export function RegisterFooterSkeleton({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3 sm:px-5",
+        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5",
         className,
       )}
     >

@@ -120,11 +120,7 @@ export default function AboutPage() {
             title="Asked before every first order."
           />
           <Reveal delay={100} className="md:col-span-8">
-            <Accordion
-              type="single"
-              collapsible
-              className="border-t border-line"
-            >
+            <Accordion className="border-t border-line">
               {faqs.map((faq) => (
                 <AccordionItem key={faq.question} value={faq.question}>
                   <AccordionTrigger>{faq.question}</AccordionTrigger>
@@ -142,11 +138,14 @@ export default function AboutPage() {
             lede="No account managers, no ticket queues — the same people who quote your yarn follow it to dispatch."
             kicker="The front desk"
             actions={
-              <Button asChild variant="on-dark" size="lg">
-                <Link href="/contact">
-                  Send an inquiry
-                  <ArrowRight aria-hidden="true" />
-                </Link>
+              <Button
+                render={<Link href="/contact" />}
+                nativeButton={false}
+                variant="on-dark"
+                size="lg"
+              >
+                Send an inquiry
+                <ArrowRight aria-hidden="true" />
               </Button>
             }
           />

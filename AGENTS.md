@@ -148,7 +148,7 @@ per line, nothing to hunt for.
   `apps/app/design.md` in the same change (new values/patterns first, then
   code; rewrite any section the change made untrue). The doc always describes
   the current state — that is how the app stays consistent.
-- **shadcn/ui Maia** — minimal, generous whitespace, flat surfaces with 1px
+- **shadcn/ui Base UI Rhea** — minimal, generous whitespace, flat surfaces with 1px
   rings, no visual noise. Tokens live in
   `apps/app/src/main/ui/globals.css`; extend tokens there, never fork
   per-page styles.
@@ -160,7 +160,7 @@ per line, nothing to hunt for.
 - Responsive first-class: mobile cards → desktop grids; 44px touch targets;
   safe-area aware; dark mode always considered.
 - Professionalism bar: every screen looks like a polished product, not an
-  admin demo. If a screen looks dated next to Linear or the shadcn/ui Maia
+  admin demo. If a screen looks dated next to Linear or the shadcn/ui Rhea
   reference, it's not done.
 
 ## 2.3 Web ↔ Android parity (mandatory for every business-app change)

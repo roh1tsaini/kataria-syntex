@@ -32,7 +32,7 @@ export function BrandMark({
 /** One-line lockup — mark + product name (auth, download). */
 export function BrandLockup() {
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2.5">
       <BrandMark size="lg" />
       <div className="text-[17px] font-semibold tracking-tight">
         {COMPANY_DETAILS.name} Biz App

@@ -177,12 +177,12 @@ export function RawMaterialPage() {
 
   const noCompany = loaded && companies.length === 0;
   const headerAction = !loaded ? undefined : noCompany ? (
-    <Button onClick={() => setCompanyOpen(true)}>
+    <Button size="lg" onClick={() => setCompanyOpen(true)}>
       <Plus aria-hidden />
       Add company
     </Button>
   ) : (
-    <Button onClick={openCreate}>
+    <Button size="lg" onClick={openCreate}>
       <Plus aria-hidden />
       Add new
     </Button>
@@ -240,7 +240,7 @@ export function RawMaterialPage() {
                 />
 
                 {noCompany ? (
-                  <Empty className="px-4 py-12">
+                  <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <PackageOpen aria-hidden />
@@ -252,7 +252,7 @@ export function RawMaterialPage() {
                     </EmptyHeader>
                   </Empty>
                 ) : entries.length === 0 ? (
-                  <Empty className="px-4 py-12">
+                  <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <PackageOpen aria-hidden />
@@ -269,7 +269,7 @@ export function RawMaterialPage() {
                     <table className="hidden w-full border-collapse text-left sm:table">
                       <thead>
                         <tr className="border-b border-border">
-                          <th scope="col" className="micro-label px-5 py-2.5">
+                          <th scope="col" className="micro-label px-4 py-2.5">
                             Supplier
                           </th>
                           <th scope="col" className="micro-label px-4 py-2.5">
@@ -304,7 +304,7 @@ export function RawMaterialPage() {
                             key={entry.id}
                             className="border-b border-border/65 text-table last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
                           >
-                            <td className="h-[58px] w-full max-w-0 px-5">
+                            <td className="h-10 w-full max-w-0 px-4">
                               <SupplierIdentity name={entry.supplierName} />
                             </td>
                             <td className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
@@ -345,7 +345,7 @@ export function RawMaterialPage() {
                       {entries.map((entry) => (
                         <div
                           key={entry.id}
-                          className="flex items-center gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0"
+                          className="flex items-center gap-3 border-b border-border/65 p-4 last:border-b-0"
                         >
                           <span
                             className={cn(
@@ -434,7 +434,7 @@ function SupplierIdentity({ name }: { name: string }) {
   );
 }
 
-/** History and Edit — 30px icon tiles on ≥sm, two 44px circles below it. */
+/** History and Edit — 28px icon tiles on ≥sm, two 44px circles below it. */
 function RowActions({
   entry,
   onEdit,

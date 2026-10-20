@@ -30,7 +30,7 @@ import { cn } from "@/ui/lib/cn";
  * sibling. Last-rect-wins then always lands on the surface, never on the
  * strip:
  *
- * - `ChromeDragStrip`: the one invisible drag rect across the top 3.5rem,
+ * - `ChromeDragStrip`: the one invisible drag rect across the top 3rem,
  *   rendered first in App. Its free space moves the window; double-click
  *   toggles maximize via HTCAPTION.
  * - Owned bands: the header row and the sidebar brand row are `drag` too, so
@@ -98,7 +98,7 @@ function ControlButton({
   );
 }
 
-/** The window's single drag rect, across the top 3.5rem. Rendered FIRST in
+/** The window's single drag rect, across the top 3rem. Rendered FIRST in
  * the App root — that position is the whole correctness argument: every other
  * app-region surface (sidebar brand row, header, overlays,
  * window controls) is a descendant or a later sibling, so last-rect-wins
@@ -109,7 +109,7 @@ export function ChromeDragStrip() {
   if (!win) return null;
   return (
     <div
-      className="fixed inset-x-0 top-0 z-20 h-14 print:hidden"
+      className="fixed inset-x-0 top-0 z-20 h-12 print:hidden"
       style={dragStyle}
     />
   );

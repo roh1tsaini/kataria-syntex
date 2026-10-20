@@ -6,8 +6,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { motion, useReducedMotion } from "motion/react";
 import {
   KeyRound,
   Monitor,
@@ -67,11 +67,7 @@ const THEME_OPTIONS: {
 ];
 
 function PaneTitle({ children }: { children: ReactNode }) {
-  return (
-    <h2 className="text-[17px] font-semibold leading-[1.3] tracking-[-0.01em]">
-      {children}
-    </h2>
-  );
+  return <h2 className="micro-label">{children}</h2>;
 }
 
 /** One grouped row — label (+ optional hint) left, control right. `wide`
@@ -91,10 +87,10 @@ function Row({
   return (
     <div
       className={cn(
-        "border-b border-border py-3.5 last:border-b-0",
+        "touch-44 border-b border-border py-3 last:border-b-0",
         wide
           ? "flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4"
-          : "flex min-h-11 items-center gap-4",
+          : "flex min-h-10 items-center gap-4",
       )}
     >
       <div className="min-w-0 flex-1">
@@ -208,6 +204,7 @@ function UpdateRow() {
         ) : null}
         {showAction ? (
           <Button
+            size="sm"
             className="shrink-0"
             onClick={() => void installUpdate()}
             disabled={busy}
@@ -217,6 +214,7 @@ function UpdateRow() {
           </Button>
         ) : (
           <Button
+            size="sm"
             variant="outline"
             className="shrink-0"
             onClick={() => void (retrying ? retry() : check())}
@@ -236,11 +234,12 @@ function SecurityPane() {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <div className="flex min-h-11 items-center gap-4 border-b border-border py-3.5">
+      <div className="flex min-h-10 touch-44 items-center gap-4 border-b border-border py-3">
         <div className="min-w-0 flex-1">
           <p className="text-meta font-medium leading-snug">Password</p>
         </div>
         <Button
+          size="sm"
           variant="outline"
           className="shrink-0"
           onClick={() => setOpen((v) => !v)}
@@ -265,9 +264,9 @@ function SecurityPane() {
 function FormSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-3 pt-4">
-      <Skeleton className="h-9 w-full rounded-4xl" />
-      <Skeleton className="h-9 w-full rounded-4xl" />
-      <Skeleton className="h-9 w-36 rounded-4xl" />
+      <Skeleton className="h-8 w-full rounded-lg" />
+      <Skeleton className="h-8 w-full rounded-lg" />
+      <Skeleton className="h-8 w-36 rounded-lg" />
     </div>
   );
 }
@@ -286,9 +285,9 @@ function PaneBody({ id }: { id: SectionId }) {
 /**
  * The settings surface (design.md Section 3): one component, breakpoint
  * decided — a floating window over the app at ≥sm, a floating island sheet at
- * ≤sm. Radix supplies the modal contract (focus trap, Escape, outside
- * press), AnimatePresence runs the dialog's exit, and `onClose` fires after
- * it. Mount it through `SettingsRoute` (below) — that is what App.tsx mints.
+ * ≤sm. Base UI supplies the modal contract; motion runs the shared enter and
+ * exit paths. Mount it through `SettingsRoute` (below) — that is what
+ * App.tsx mints.
  */
 function SettingsWindow({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState(true);
@@ -323,187 +322,174 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
   return (
     <DialogPrimitive.Root
       open={open}
-      onOpenChange={(next) => {
+      onOpenChange={(next, details) => {
+        if (
+          !next &&
+          details.reason === "escape-key" &&
+          query &&
+          document.activeElement === searchRef.current
+        ) {
+          details.cancel();
+          setQuery("");
+          return;
+        }
         if (!next) setOpen(false);
       }}
+      onOpenChangeComplete={(next) => {
+        if (!next) onClose();
+      }}
     >
-      <AnimatePresence onExitComplete={onClose}>
-        {open && (
-          <DialogPrimitive.Portal forceMount>
-            <DialogPrimitive.Overlay asChild forceMount>
-              <motion.div
-                className={DIALOG_SCRIM_CLASS}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: reduce ? 0 : 0.2, ease: EASE_OUT }}
-              />
-            </DialogPrimitive.Overlay>
-            <DialogPrimitive.Content
-              asChild
-              forceMount
-              aria-describedby={undefined}
-              onOpenAutoFocus={(event) => {
-                // Desktop: the rail search takes focus (first tabbable).
-                // Phone: focus the surface itself — not the Done button.
-                if (!sheet) return;
-                event.preventDefault();
-                surfaceRef.current?.focus({ preventScroll: true });
-              }}
-              onEscapeKeyDown={(event) => {
-                // Escape clears the rail search first (SearchField contract),
-                // and only while the field itself holds focus. Radix listens
-                // at document capture, so preventing here is the one way to
-                // hold the dialog open.
-                if (!query || document.activeElement !== searchRef.current) {
-                  return;
-                }
-                event.preventDefault();
-                setQuery("");
-              }}
-            >
-              {/* Outer wrapper owns only geometry, and on the phone it is the
-                  island's 12px detach as padding — so the sheet's exit slides
-                  the surface fully off-screen. */}
-              <motion.div
-                className={cn(
-                  "fixed z-50 flex flex-col",
-                  "bottom-10 left-11 right-11 top-10 mx-auto max-w-[1040px]",
-                  "max-sm:inset-x-3 max-sm:bottom-0 max-sm:top-auto max-sm:mx-0 max-sm:max-h-[calc(100dvh-5rem)] max-sm:max-w-none max-sm:pb-[calc(0.75rem+var(--safe-area-inset-bottom))]",
-                )}
-                initial={initial}
-                animate={animate}
-                exit={exit}
-                transition={MORPH}
-              >
-                <div
-                  ref={surfaceRef}
-                  tabIndex={-1}
-                  className={cn(
-                    "relative flex min-h-0 flex-col overflow-hidden outline-none sm:flex-1",
-                    sheet
-                      ? "island-surface rounded-4xl"
-                      : "rounded-4xl bg-card ring-1 ring-foreground/5",
-                  )}
-                >
-                  <DialogPrimitive.Title className="sr-only">
-                    Settings
-                  </DialogPrimitive.Title>
+      <DialogPrimitive.Portal keepMounted>
+        <DialogPrimitive.Backdrop
+          className={DIALOG_SCRIM_CLASS}
+          render={
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: open ? 1 : 0 }}
+              transition={{ duration: reduce ? 0 : 0.2, ease: EASE_OUT }}
+            />
+          }
+        />
+        <DialogPrimitive.Popup
+          aria-describedby={undefined}
+          initialFocus={sheet ? surfaceRef : searchRef}
+          className={cn(
+            "fixed z-50 flex flex-col",
+            "bottom-10 left-11 right-11 top-10 mx-auto max-w-[65rem]",
+            "max-sm:inset-x-3 max-sm:bottom-0 max-sm:top-auto max-sm:mx-0 max-sm:max-h-[calc(100dvh-5rem)] max-sm:max-w-none max-sm:pb-[calc(0.75rem+var(--safe-area-inset-bottom))]",
+          )}
+          render={
+            <motion.div
+              initial={initial}
+              animate={open ? animate : exit}
+              transition={reduce ? { duration: 0 } : MORPH}
+            />
+          }
+        >
+          <div
+            ref={surfaceRef}
+            tabIndex={-1}
+            className={cn(
+              "relative flex min-h-0 flex-col overflow-hidden outline-none sm:flex-1",
+              sheet
+                ? "island-surface rounded-4xl"
+                : "rounded-xl bg-card ring-1 ring-foreground/5",
+            )}
+          >
+            <DialogPrimitive.Title className="sr-only">
+              Settings
+            </DialogPrimitive.Title>
 
-                  {/* Phone nav row — the window has no title bar; its name
+            {/* Phone nav row — the window has no title bar; its name
                       reaches screen readers through the sr-only title. */}
-                  <div className="flex shrink-0 flex-col sm:hidden">
-                    <div className="flex justify-center pb-1 pt-3">
-                      <span
-                        aria-hidden
-                        className="h-1 w-9 rounded-full bg-muted-foreground/30"
-                      />
-                    </div>
-                    <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 px-4 pb-2 pt-1">
-                      <span aria-hidden />
-                      <h2
-                        aria-hidden
-                        className="text-center text-[15px] font-semibold tracking-[-0.01em]"
-                      >
-                        Settings
-                      </h2>
-                      <div className="flex justify-end">
-                        <DialogPrimitive.Close asChild>
-                          <Button variant="outline">Done</Button>
-                        </DialogPrimitive.Close>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex min-h-0 sm:flex-1">
-                    <aside className="hidden w-[260px] shrink-0 flex-col border-r border-border p-3 sm:flex">
-                      <SearchField
-                        className="shrink-0"
-                        value={query}
-                        onChange={setQuery}
-                        label="Search settings"
-                        inputRef={searchRef}
-                      />
-                      <nav
-                        aria-label="Settings sections"
-                        className="mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:thin]"
-                      >
-                        {railSections.map((id) => {
-                          const current = id === active;
-                          const Icon = SECTION_META[id].icon;
-                          return (
-                            <button
-                              key={id}
-                              type="button"
-                              onClick={() => setActive(id)}
-                              aria-current={current ? "true" : undefined}
-                              className={cn(
-                                "app-nav-row btn-motion flex items-center gap-2.5",
-                                current
-                                  ? "bg-accent font-medium text-accent-foreground"
-                                  : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
-                              )}
-                            >
-                              <Icon className="size-4 shrink-0" aria-hidden />
-                              <span className="min-w-0 flex-1 truncate">
-                                {SECTION_META[id].label}
-                              </span>
-                            </button>
-                          );
-                        })}
-                        {railSections.length === 0 && (
-                          <p className="px-2.5 py-2 text-meta text-muted-foreground">
-                            No matches.
-                          </p>
-                        )}
-                      </nav>
-                    </aside>
-
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <div className="min-h-0 overflow-y-auto p-4 sm:flex-1 sm:p-6">
-                        {sheet ? (
-                          <div className="flex flex-col gap-7">
-                            {SECTION_ORDER.map((id) => (
-                              <section
-                                key={id}
-                                aria-label={SECTION_META[id].label}
-                              >
-                                <PaneTitle>{SECTION_META[id].label}</PaneTitle>
-                                <div className="mt-3">
-                                  <PaneBody id={id} />
-                                </div>
-                              </section>
-                            ))}
-                          </div>
-                        ) : (
-                          <>
-                            <PaneTitle>{SECTION_META[active].label}</PaneTitle>
-                            <div className="mt-3">
-                              <PaneBody id={active} />
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    </div>
-
-                    <DialogPrimitive.Close asChild>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        className="absolute right-4 top-4 z-10 max-sm:hidden"
-                        aria-label="Close settings"
-                        title="Close settings"
-                      >
-                        <X aria-hidden />
-                      </Button>
-                    </DialogPrimitive.Close>
-                  </div>
+            <div className="flex shrink-0 flex-col sm:hidden">
+              <div className="flex justify-center pb-1 pt-3">
+                <span
+                  aria-hidden
+                  className="h-1 w-9 rounded-full bg-muted-foreground/30"
+                />
+              </div>
+              <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 px-4 pb-2 pt-1">
+                <span aria-hidden />
+                <h2
+                  aria-hidden
+                  className="text-center text-[15px] font-semibold tracking-[-0.01em]"
+                >
+                  Settings
+                </h2>
+                <div className="flex justify-end">
+                  <DialogPrimitive.Close render={<Button variant="outline" />}>
+                    Done
+                  </DialogPrimitive.Close>
                 </div>
-              </motion.div>
-            </DialogPrimitive.Content>
-          </DialogPrimitive.Portal>
-        )}
-      </AnimatePresence>
+              </div>
+            </div>
+
+            <div className="flex min-h-0 sm:flex-1">
+              <aside className="hidden w-[14.5rem] shrink-0 flex-col border-r border-border p-3 sm:flex">
+                <SearchField
+                  className="shrink-0"
+                  value={query}
+                  onChange={setQuery}
+                  label="Search settings"
+                  inputRef={searchRef}
+                />
+                <nav
+                  aria-label="Settings sections"
+                  className="mt-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto [scrollbar-width:thin]"
+                >
+                  {railSections.map((id) => {
+                    const current = id === active;
+                    const Icon = SECTION_META[id].icon;
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setActive(id)}
+                        aria-current={current ? "true" : undefined}
+                        className={cn(
+                          "app-nav-row btn-motion flex items-center gap-2.5",
+                          current
+                            ? "bg-accent font-medium text-accent-foreground"
+                            : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
+                        )}
+                      >
+                        <Icon className="size-4 shrink-0" aria-hidden />
+                        <span className="min-w-0 flex-1 truncate">
+                          {SECTION_META[id].label}
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {railSections.length === 0 && (
+                    <p className="px-2.5 py-2 text-meta text-muted-foreground">
+                      No matches.
+                    </p>
+                  )}
+                </nav>
+              </aside>
+
+              <div className="flex min-w-0 flex-1 flex-col">
+                <div className="min-h-0 overflow-y-auto p-4 sm:flex-1 sm:p-6">
+                  {sheet ? (
+                    <div className="flex flex-col gap-4">
+                      {SECTION_ORDER.map((id) => (
+                        <section key={id} aria-label={SECTION_META[id].label}>
+                          <PaneTitle>{SECTION_META[id].label}</PaneTitle>
+                          <div className="mt-4">
+                            <PaneBody id={id} />
+                          </div>
+                        </section>
+                      ))}
+                    </div>
+                  ) : (
+                    <>
+                      <PaneTitle>{SECTION_META[active].label}</PaneTitle>
+                      <div className="mt-4">
+                        <PaneBody id={active} />
+                      </div>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              <DialogPrimitive.Close
+                aria-label="Close settings"
+                title="Close settings"
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute right-4 top-4 z-10 max-sm:hidden"
+                  />
+                }
+              >
+                <X aria-hidden />
+              </DialogPrimitive.Close>
+            </div>
+          </div>
+        </DialogPrimitive.Popup>
+      </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
 }

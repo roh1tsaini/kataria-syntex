@@ -208,27 +208,7 @@
   );
   --dur-cinema: 600ms;
 
-  --animate-accordion-down: accordion-down var(--dur-cinema) var(--ease-cinema);
-  --animate-accordion-up: accordion-up var(--dur-cinema) var(--ease-cinema);
-
   --breakpoint-xs: 30rem;
-}
-
-@keyframes accordion-down {
-  from {
-    height: 0;
-  }
-  to {
-    height: var(--radix-accordion-content-height);
-  }
-}
-@keyframes accordion-up {
-  from {
-    height: var(--radix-accordion-content-height);
-  }
-  to {
-    height: 0;
-  }
 }
 
 @layer base {

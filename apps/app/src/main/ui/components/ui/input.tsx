@@ -1,43 +1,21 @@
 import * as React from "react";
-import { cva, type VariantProps } from "class-variance-authority";
-
+import { Input as InputPrimitive } from "@base-ui/react/input";
+import { cva } from "class-variance-authority";
 import { cn } from "@/ui/lib/cn";
 
-/** One control recipe for every text input, picker trigger and search field. */
-export const inputVariants = cva(
-  [
-    "w-full min-w-0 rounded-4xl border border-input bg-input/30 px-3 py-1 text-base text-foreground transition-colors outline-none touch-44 md:text-sm",
-    "placeholder:text-muted-foreground",
-    "focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
-    "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
-    "aria-invalid:border-destructive aria-invalid:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
-  ],
-  {
-    variants: {
-      size: {
-        default: "h-9",
-        sm: "h-8 text-sm",
-        lg: "h-10",
-      },
-    },
-    defaultVariants: { size: "default" },
-  },
+const inputVariants = cva(
+  "h-8 w-full min-w-0 rounded-2xl border border-transparent bg-input/50 px-2.5 py-1 text-base transition-[color,box-shadow] duration-200 outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium file:text-foreground placeholder:text-muted-foreground touch-44 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40",
 );
 
-type InputProps = React.ComponentProps<"input"> &
-  VariantProps<typeof inputVariants>;
-
-const Input = React.forwardRef<HTMLInputElement, InputProps>(
-  ({ className, type, size, ...props }, ref) => (
-    <input
+function Input({ className, type, ...props }: React.ComponentProps<"input">) {
+  return (
+    <InputPrimitive
       type={type}
-      ref={ref}
       data-slot="input"
-      className={cn(inputVariants({ size, className }))}
+      className={cn(inputVariants(), className)}
       {...props}
     />
-  ),
-);
-Input.displayName = "Input";
+  );
+}
 
-export { Input };
+export { Input, inputVariants };

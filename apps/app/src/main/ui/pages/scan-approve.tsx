@@ -105,14 +105,17 @@ export function ScanApprovePage() {
   const alreadyApproved = info?.status === "approved";
 
   return (
-    <main className="flex min-h-dvh flex-col p-4 sm:p-6">
+    <main className="flex min-h-dvh flex-col p-4 sm:p-5 xl:p-6">
       <header className="mx-auto flex w-full max-w-sm flex-wrap items-center justify-between gap-3">
         <BrandLockup />
-        <Button asChild variant="outline">
-          <Link to="/">
-            <ArrowLeft aria-hidden />
-            Back
-          </Link>
+        <Button
+          render={<Link to="/" />}
+          nativeButton={false}
+          variant="outline"
+          size="lg"
+        >
+          <ArrowLeft aria-hidden />
+          Back
         </Button>
       </header>
       <div className="flex flex-1 items-center justify-center py-6">
@@ -166,6 +169,7 @@ export function ScanApprovePage() {
                     <Button
                       type="button"
                       variant="outline"
+                      size="lg"
                       onClick={retryInfo}
                       className="w-full"
                     >
@@ -242,6 +246,7 @@ export function ScanApprovePage() {
                         )}
                         <Button
                           type="submit"
+                          size="lg"
                           disabled={!ready}
                           loading={busy}
                           className="w-full"

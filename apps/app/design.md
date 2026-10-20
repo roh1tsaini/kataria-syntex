@@ -2,7 +2,7 @@
 
 **Scope**
 
-- Studio — shadcn/ui Maia: one shape language, one spacing grid, one motion grammar
+- Studio — shadcn/ui Base UI Rhea: one shape language, one spacing grid, one motion grammar
 - Every screen must look like the same product built by one hand
 - A value not in this document is not invented — extend this document first (owner approves), then use it
 - Applies to `apps/app` ONLY — `apps/web` has its own identity
@@ -29,38 +29,37 @@ Contents: 1 Principles · 2 Foundations (2.1 spacing, 2.2 radius, 2.3 control he
 ### 2.1 Spacing grid — 4px base, never break it
 
 - Inline gaps (icons↔text): `gap-1.5` (6px) / `gap-2` (8px)
-- Control padding-x: 12px (`px-3`) / 16px (`px-4`)
-- Card padding: 24px (`--card-spacing`) standard, 16px for compact cards
+- Control padding-x: 10px (`px-2.5`) standard, with per-variant overrides
+- Card padding: 16px standard, 12px for `size="sm"`
 - Between related fields: 12–16px (`space-y-3`/`4`)
 - Section spacing: 24px (`gap-6`/`space-y-6`)
-- Page gutter: 16px mobile, 24px ≥sm, 32px ≥xl
+- Page gutter: 16px mobile, 20px ≥sm, 24px ≥xl
 - Grid gaps: 12px mobile, 16px desktop
-- Rows: list rows `py-3.5` (14px); register rows are 58px tall
+- Rows: register rows are 40px tall on ≥sm; phone rows use 16px padding
 - Rules: related items 8–12px apart, groups 16–24px apart, sections 24–32px; never mix two spacings for the same relationship on one screen
 
-### 2.2 Radius ladder (Maia: one base, continuous feel)
+### 2.2 Radius ladder (explicit Nova steps)
 
-- Base `--radius: 0.625rem` (10px); every step derives from it
-- `rounded-sm` 6px — tiny chips and inner marks
-- `rounded-md` 8px — navigation rows, inline tags
-- `rounded-lg` 10px — inner panels, icon tiles, row-action tiles
-- `rounded-xl` 14px — inset panels and nested surfaces
-- `rounded-2xl` 18px — cards
-- `rounded-3xl` 22px — segmented-control segments
-- `rounded-4xl` 26px — buttons, inputs, badges, dialogs, sheets, floating islands
+- `rounded-sm` 4px — tiny chips and inner marks
+- `rounded-md` 6px — navigation rows and inline tags
+- `rounded-lg` 10px — nav rows, icon tiles, row-action tiles, action groups
+- `rounded-xl` 12px — inset panels
+- `rounded-2xl` 16px — buttons, inputs, badges, segments
+- `rounded-3xl` 18px — empty surfaces and larger nested surfaces
+- `rounded-4xl` 22px — cards, dialogs, floating islands, control frames
 - `rounded-full` — avatars/dots, count pills, progress bars, status dots
-- Supplier avatars are 30px with a 9px radius (Section 3 "Tables")
+- Supplier avatars are 30px with a 6px radius (Section 3 "Tables")
 - Every control uses the step for its role; radius never depends on its page
 
 ### 2.3 Control heights (one ladder, everywhere)
 
-- Standard: 36px (`h-9`) — all text buttons and inputs on fine pointers
-- Small: 32px (`h-8`) — compact triggers and inline actions
-- Touch: min 44px — every tappable element on coarse pointers and below `sm`
-- Large: 40px (`h-10`) — page-level primary actions
-- Every button uses one radius and press response; inputs in one row share the same height
-- Icon buttons are 36px on fine pointers, 44px on coarse pointers (Section 2.7)
-- Header company pill: 32px; sidebar search: 36px
+- Standard: 32px (`h-8`) — text buttons and inputs
+- Small: 28px (`h-7`) — compact actions
+- Touch: min 44px on coarse pointers; `.app-nav-row` also reaches 44px below 640px
+- Large: 36px (`h-9`) — page-level primary actions
+- Extra small: 24px (`h-6`)
+- Icon buttons are 32px standard, 28px small, 36px large; coarse pointers get a 44px minimum
+- Header company trigger: 32px; sidebar search: 32px
 
 ### 2.4 Type scale (Inter Variable, optical sizing on)
 
@@ -107,22 +106,23 @@ Tracking tightens as size grows; leading does the opposite.
 
 ### 2.6 Surfaces & materials
 
-- Flat Maia surfaces: no drop shadows, no specular highlights, no glass fills
-- Cards and panels: `bg-card`, `rounded-2xl`, hairline ring `ring-1 ring-foreground/10`
+- Flat Nova surfaces: no specular highlights or glass fills
+- `Card`: `bg-card`, 22px radius, `shadow-sm`, 1px ring
+- Custom panels: `bg-card`, radius from the ladder, hairline ring
 - Floating chrome (phone bar, menu button, settings island): solid `bg-card` with a 1px ring; no backdrop blur
-- The desktop header is a solid `bg-card` band with a hairline bottom border — the same surface as the sidebar, one continuous plane
+- The desktop header is a solid `bg-card` 48px band with a hairline bottom border — the same surface as the sidebar, one continuous plane
 - Dialog scrim: `bg-black/80 backdrop-blur-xs`; Android removes the blur and keeps the dim; `prefers-reduced-transparency` removes every backdrop filter
-- Header right side: the active company is a bordered card pill — 32px tall, `rounded-4xl`, hairline border, company glyph + name + chevron (Section 3 "Company switcher")
+- Header right side: the active company is a bordered card trigger — 32px tall, `rounded-md`, hairline border, company glyph + name + chevron (Section 3 "Company switcher")
 
 ### 2.7 Icon buttons & groups (app-wide)
 
-Maia control grammar: one rounded button primitive, soft corners, actions that sit together share one grouped background.
+Rhea control grammar: one button primitive with 16px corners; adjacent actions share one grouped background.
 
-- Lone icon-only action = `Button size="icon"` — 36px on fine pointers, 44px on coarse; `rounded-4xl`, `ghost` or `outline`, `bg-muted` press fill
+- Lone icon-only action = `Button size="icon"` — 32px by default, 44px minimum on coarse pointers; `rounded-lg`, `ghost` or `outline`
 - The OS tap highlight is transparent globally (`globals.css`)
 - The theme toggle keeps both glyphs mounted: sun and moon share one grid cell inside the button (`theme-switch.tsx`) and cross-rotate through the swap (Section 5.2); `html.dark` drives the state, so the motion is pure CSS
-- Two or more adjacent icon buttons = one `ButtonGroup`: `rounded-4xl` container, `bg-muted/60`, `p-1`, `gap-1`; children use `ghost` and carry no individual border; vertical action stacks use the vertical variant; navigation rail items remain separate links
-- Text actions are `rounded-4xl` buttons (Section 3 "Button"), never capsules
+- Two or more adjacent icon buttons = one `ButtonGroup`: `rounded-lg` container, `bg-muted/60`, `p-0.5`, `gap-0.5`; children use `ghost` and carry no individual border; vertical action stacks use the vertical variant; navigation rail items remain separate links
+- Text actions are `rounded-lg` buttons (Section 3 "Button"), never capsules
 - Never mix a circle and a squared button in one cluster
 - Nav selection rows (sidebar items, drawer items) use the shared `.app-nav-row` sizing and keep `rounded-md`; icon rail items are square at the same height; rounded icon buttons are for actions, not navigation
 - Applies across desktop and mobile: shell actions, page actions, form row actions and dialog close controls; icon actions have equal width and height; inputs and cards keep their radius ladder
@@ -134,15 +134,15 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 - Layout: the sidebar is full window height (its brand row is the window's top-left corner); the header is the full-height content column's top row
 - Desktop only — below `md` there is no header bar, just a `panel-left` icon button fixed at the top-left over content with 16px padding plus the status-bar inset, so page content needs `pt-16` clearance
-- Their `h-14` bottom borders form one continuous line across the window
-- On phones with a status-bar inset the header grows by `var(--safe-area-inset-top)` (inline height, paddingTop inset) so the content box stays 56px — padding alone would shrink it under border-box and push touch targets over the hairline
+- Their `h-12` bottom borders form one continuous line across the window
+- On phones with a status-bar inset the header grows by `var(--safe-area-inset-top)` (inline height, paddingTop inset) so the content box stays 48px — padding alone would shrink it under border-box and push touch targets over the hairline
 - The Android shell injects the `--safe-area-inset-*` values inline on `<html>` (Capacitor SystemBars, css mode); browsers and Electron resolve the `env()` defaults declared once in `globals.css`
 - Drag regions — one rule: the drag strip is the first element in the app root, and every other app-region surface is a descendant of it or a later sibling; a `drag` rect swallows every pointer event inside it (the OS, not the page, takes the click), and rects resolve last-wins in layout-tree order with z-index ignored, so that single position is what makes every control clickable:
   - `ChromeDragStrip`: the one invisible fixed strip (`h-14`, `z-20`) across the top, rendered first in App; its free space moves the window; double-click toggles maximize via HTCAPTION
   - Owned bands: the header row and the sidebar brand row are `drag` as well, so the band reads as one continuous title area on shell routes (the sidebar's brand text drags; its `panel-left` toggle is a nested `no-drag` island); the rest of the sidebar carries no app-region at all
   - Subtractions: the header's right text stack is a `no-drag` island collected after the strip; `dragStyle`/`noDragStyle` (`title-bar.tsx`) are the only definitions — no surface keeps a private copy
   - Belt: inside `[data-shell="desktop"]` every control (`button`, `a[href]`, `input`, `select`, `textarea`, `label`, `summary`, `[role=button]`, `[role=tab]`, `[contenteditable="true"]`) is `no-drag`, so a new control is clickable without anyone remembering the rule
-- Controls (Windows/Linux): a floating cluster pinned flush into the top-right corner (`fixed top-0 right-0`, `z-[60]`) — three no-drag buttons in Windows 11 caption geometry: `--wc-btn-w` (46px fine, 48px coarse) × 32px (`h-8`), top-aligned, leaving the rest of the 56px header row draggable
+- Controls (Windows/Linux): a floating cluster pinned flush into the top-right corner (`fixed top-0 right-0`, `z-[60]`) — three no-drag buttons in Windows 11 caption geometry: `--wc-btn-w` (46px fine, 48px coarse) × 32px (`h-8`), top-aligned, leaving the rest of the 48px header row draggable
 - Glyphs are inline Fluent SVGs — 16px, 1px hairline strokes, never an icon font
 - Icon ink `rgb(0 0 0/89%)` light, `rgb(255 255 255/79%)` dark; flat hover fill `rgb(0 0 0/3.73%)` / `rgb(255 255 255/6.05%)`; pressed `rgb(0 0 0/2.41%)` / `rgb(255 255 255/4.19%)` (tokens: `--wc-icon`, `--wc-hover`, `--wc-active`); close hover `#C42B1C` (`--wc-close-hover`), pressed `#B0271A` (`--wc-close-active`), white glyph, full bleed into the corner (no gap — the corner click must land)
 - A coarse pointer grows the buttons to 48×44 (`touch-44` floor)
@@ -178,36 +178,36 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 - Full: `Kataria Syntex Biz App` — document `<title>`, Electron product name, auth header, release names
 - Never: `Kataria Challan` etc. — does not exist
 - `Kataria Syntex` alone is the company name — sidebar subtitle, placeholders, fallbacks, and the Android app label; never the full app name
-- Brand mark: solid indigo tile with the `primary-foreground` letter; 32px/10px radius in the sidebar, 44px/14px in the auth and download lockups
+- Brand mark: solid indigo tile with the `primary-foreground` letter; 32px/10px radius in the sidebar, 44px/12px in the auth and download lockups
 
 ## 3. Component specs (ui/*)
 
 **Button**
 
-- Maia sizes: 36px default (`h-9`), 32px `sm`, 40px `lg`, 36px `icon`; 44px minimum on coarse pointers; `rounded-4xl`
-- Press: Maia's 1px `:active` translation plus a fill via `.btn-motion`; filled variants fade, `outline`/`ghost` fill `muted`; reduced motion drops the translation
+- Sizes: 32px default (`h-8`), 24px `xs`, 28px `sm`, 36px `lg`, 32px `icon`, 24px `icon-xs`, 28px `icon-sm`, 36px `icon-lg`; coarse pointers get a 44px minimum; `rounded-2xl`
+- Press: 1px `:active` translation; filled variants fade, `outline`/`ghost` tint their surfaces
 - Variants change surface treatment, not size or press response: `default` (indigo `primary` fill), `secondary`, `outline` (`bg-input/30` + hairline), `ghost`, `destructive` (soft destructive fill + ink), `link`
-- Focus: accent border + 3px `ring-ring/50`
+- Focus: accent border + 3px `ring-ring/30`
 - Max one `default` per cluster; destructive always confirm-gated
 - `loading` = disabled + dim + `aria-busy`; the label never changes and nothing is injected — no pulsing pill inside buttons
 
 **Navigation rows (`.app-nav-row`)**
 
-- Sidebar and drawer text rows share one size: 36px desktop and 44px below `sm` or on coarse pointers, with 13px text, 8px radius, and the shared `:active` press tint
+- Sidebar and drawer text rows have a 32px minimum height, growing to 44px below 640px or on coarse pointers, with 13px text and 6px radius
 - Active row: `bg-accent text-accent-foreground`, medium weight
 - Grid density tiles: `rounded-lg`, card fill, hairline border, icon over label; active state `border-primary/30 bg-accent text-accent-foreground`
-- Icon rail items are 36px squares, 44px below `sm` or on coarse pointers
+- Icon rail items are 32px squares, with a 44px minimum below 640px or on coarse pointers
 
 **ButtonGroup (icon actions)**
 
-- App-wide icon actions (Section 2.7); lone = `Button size="icon"` (36px fine / 44px coarse), `rounded-4xl`, `ghost` or `outline`, `bg-muted` press fill
-- Adjacent icon actions join in a `ButtonGroup` (`bg-muted/60`, `p-1`, `gap-1`, vertical variant for the rail); children are `ghost` with no individual borders
+- App-wide icon actions (Section 2.7); lone = `Button size="icon"` (32px default, 44px minimum coarse), `rounded-lg`, `ghost` or `outline`
+- Adjacent icon actions join in a `ButtonGroup` (`bg-muted/60`, `p-0.5`, `gap-0.5`, vertical variant for the rail); children are `ghost` with no individual borders
 - Never for navigation rows
 
 **Input**
 
-- Height 36px on fine pointers, 44px on coarse pointers or below `sm`, `rounded-4xl`, 1px `input` border, `bg-input/30`
-- Focus = accent border + 3px `ring-ring/50`; no offset halo
+- Height 32px default; `rounded-2xl`, transparent border, `bg-input/50`
+- Focus = accent border + 3px `ring-ring/30`; no offset halo
 - Label 13px medium above, helper/error 12px below, `aria-invalid` on error
 - Optional fields append a muted `(optional)` to the label; placeholders carry examples only
 
@@ -220,7 +220,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 **Unit switch**
 
 - One kg ⇄ grams switch per form — every weight field on the open form flips together; the default is kg
-- Shared `SegmentedControl`: `rounded-4xl` frame, `bg-muted/60`, `p-1`; each segment `rounded-3xl`, selected segment card fill, no shadow
+- Shared `SegmentedControl`: `rounded-4xl` (22px) frame, `bg-muted/60`, `p-0.5`; each segment `rounded-2xl` (16px), selected segment card fill, no shadow
 
 **Pickers**
 
@@ -233,26 +233,26 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 **Company switcher (`company-switcher.tsx`)**
 
-- Two triggers, one dialog: the desktop header's right island shows the active company as a bordered card pill (32px tall, `rounded-4xl`, company glyph + name + chevron), and the nav drawer's company line under the brand title is a plain muted text button — one dialog behind both
+- Two triggers, one dialog: the desktop header's right side shows the active company as a bordered card trigger (32px tall, `rounded-md`, company glyph + name + chevron), and the nav drawer's company line under the brand title is a plain muted text button — one dialog behind both
 - The dialog lists every company with an accent check on the active one and one `+ Add company` row (thin create, name only); picking a company closes the dialog and switches the register the pages show
 - Before the first company exists the trigger reads `No company`; creating one selects it, and the entry screens show their no-company empty state until then
 
 **Card**
 
-- 18px radius (`rounded-2xl`), card fill, hairline ring `ring-1 ring-foreground/10`; no shadow
-- Padding 24px (`--card-spacing`), 16px for `size="sm"`
+- 22px radius (`rounded-4xl`), card fill, `shadow-sm`, hairline ring
+- Padding 16px standard, 12px for `size="sm"`
 
 **Register card (entry screens)**
 
-- One card holds the whole register: a 56px bar, the table or phone rows, and the footer
+- One card holds the whole register: a 48px minimum bar, the table or phone rows, and the footer
 - Bar: `All entries` 13px semibold + count pill (20px tall, accent soft, 10.5px semibold tabular), sort note `Newest first` 11.5px muted right; hairline bottom border
 - Footer: count left with the register's noun (`entry`/`entries` for Raw material, `record`/`records` for Recycle bin), `Total net X kg` right, 13px semibold tabular; hairline top border
 - Recycle bin: count-only footer — deleted records carry no kg total, so no `Total net` figure
 
 **Dialog**
 
-- Desktop: centered, `rounded-4xl` (26px), `bg-popover`, `ring-1 ring-foreground/5`, scrim `bg-black/80 backdrop-blur-xs`; enter = fade + scale 0.96→1 + slight y
-- Mobile (≤sm): bottom sheet, top corners `rounded-t-4xl`
+- Desktop: centered, 22px radius, `bg-popover`, shadow and 1px ring; scrim `bg-black/80 backdrop-blur-xs`; enter = fade + scale 0.96→1 + slight y
+- Mobile (≤sm): bottom sheet, top corners 22px
 - Exit mirrors entry exactly
 
 **History view**
@@ -264,18 +264,18 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 - Settings is one overlay surface on every shell, never a routed page: a floating window at ≥sm, a floating island sheet at ≤sm; one component, breakpoint-decided, no platform branch
 - Opens over the screen you are on: the sidebar/drawer row pushes `/settings` and keeps that screen behind (modal route, `App.tsx`); closing returns there, a direct load opens over Home
-- Desktop window: 40px top/bottom and 44px side insets, 1040px max width, `rounded-4xl`, `bg-card`, 1px ring; one 260px rail (search field + section rows, hairline) beside one scrolling content pane; 32px close icon button top-right, `max-sm:hidden`
+- Desktop window: 40px top/bottom and 44px side insets, 1040px max width, `rounded-xl`, `bg-card`, 1px ring; one 232px rail (search field + section rows, hairline) beside one scrolling content pane; 28px close icon button, `max-sm:hidden`
 - Island sheet: detached 12px plus safe area, `rounded-4xl`, solid `island-surface`, grabber + nav row (`Settings` title + `Done` button), scrolls inside, max height `calc(100dvh - 5rem)`
-- Rail search: 36px tall, `rounded-4xl`, hairline border, `bg-background`
+- Rail search: 32px tall, `rounded-lg`, hairline border, `bg-background`
 - Rail rows filter in place as the search field is typed; rows are `.app-nav-row`-sized `rounded-md` buttons whose active row gets `bg-accent text-accent-foreground`
 - Panes: Appearance (theme `SegmentedControl` of icon options, Section 2.7), Updates (version row + check/install; web shows `Reload now`), Security (`Change` row expanding the `security-panel.tsx` form in place via `MorphPanel`)
-- Rows: 13px medium label + 12px muted line left, control right, `py-3.5`, hairline separators between rows
+- Rows: 13px medium label + 12px muted line left, control right, at least 40px tall, hairline separators between rows
 - Dismissed by ✕ / `Done` / scrim / Escape; the grabber is visual — no drag gesture (matches Dialog)
 - Motion is the Dialog contract (Section 5.1) on the Dialog scrim: the window fades in with a 0.96 scale + 8px rise, the island slides up from below; exits mirror entries
 
 **TabBar (`ui/tab-bar.tsx`)**
 
-- `md:hidden` bottom navigation: a `fixed inset-x-0 bottom-0` bar holding one `.capsule-surface` tray (solid card + 1px ring, `rounded-4xl`, `p-1`, `gap-1`)
+- `md:hidden` bottom navigation: a `fixed inset-x-0 bottom-0` bar holding one `.capsule-surface` tray (solid card + 1px ring, `rounded-full`, `p-1`, `gap-1`)
 - Items are 44px circular `Button size="icon"` controls carrying a single 20px stroke icon — no text label; `label` reaches users via `aria-label`/`title`
 - Press uses the same `:active` fill and 1px translation as app buttons
 - The active item gets a shared `layoutId="selection"` pill (`bg-primary`, `SPRING`) plus a 260ms `tab-pop` icon pulse; reduced motion drops both
@@ -283,7 +283,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 **Badge**
 
-- 12px medium, `rounded-4xl` pill, soft tint + ink in tables; solid fills stay outside tables; height 20px
+- 12px medium, `rounded-full` pill, soft tint + ink in tables; solid fills stay outside tables; height 20px
 
 **Notification toast**
 
@@ -291,7 +291,7 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 **Empty states**
 
-- Maia empty: centered, `p-12`, gap 16px; icon 40px accent-soft tile, title 18px medium, one-line description, no illustrations
+- Empty: centered, `p-8`, gap 16px; icon 40px accent-soft tile, title 18px medium, one-line description, no illustrations
 - One action, one home: an action renders exactly once in a view — the header carries it (`PageHeader` on entry screens, the card header on the Devices screen) and the empty state stays copy-only; only a view with no header action (404, the error boundary) puts its action in the empty state
 
 **Skeletons**
@@ -300,13 +300,13 @@ Frameless window, blended app-drawn chrome like Claude/VS Code: there is no titl
 
 **Tables**
 
-- Container card radius 18px, 1px ring, overflow hidden
+- Container card radius 12px, 1px ring, overflow hidden
 - Header row: 10px uppercase muted labels; hairline bottom border
-- Rows: 58px tall, 12.5px data, hairline separators `border-border/65`, hover `muted/40`; numbers tabular + right-aligned
-- Supplier cell: 30px deterministic-hue avatar (9px radius, 11px/700 initial) + 13px semibold name; five tones 275 / 185 / 65 / 20 / 320, hash of the name, same supplier same tone on every row
-- Lot chip: inline 22px chip, 8px radius, muted fill, 10.5px medium tabular muted ink; `—` when empty
+- Rows: 40px tall, 12.5px data, hairline separators `border-border/65`, hover `muted/40`; numbers tabular + right-aligned
+- Supplier cell: 30px deterministic-hue avatar (6px radius, 11px/700 initial) + 13px semibold name; five tones 275 / 185 / 65 / 20 / 320, hash of the name, same supplier same tone on every row
+- Lot chip: inline 22px chip, 6px radius, muted fill, 10.5px medium tabular muted ink; `—` when empty
 - Net kg: 13.5px semibold + 10px `kg` suffix in muted
-- Actions: two 32px `Button size="icon-sm" variant="outline"` controls (History, Edit) with 16px icons, hover accent; below `sm` two 44px icon buttons
+- Actions: two 28px `Button size="icon-sm" variant="outline"` controls (History, Edit) with 16px icons; coarse pointers get a 44px minimum
 
 **Update notice (`updates.ts`, `toast.tsx`)**
 
@@ -364,12 +364,12 @@ A skeleton stands in for real content, so it must mirror that screen's layout �
 - Route-level (chunk load): `src/main/ui/components/page-skeletons.tsx` holds one skeleton per screen plus `routeSkeleton(pathname)`; the shell's `InnerPageLoader` maps the current pathname to the matching skeleton and renders it inside the existing page gutter (PageTransition padding applies — skeletons never add their own page padding)
 - Standalone routes outside the shell (`/auth`, `/downloads`, `/login/scan/:id`) wrap their own `Suspense` with `AuthSkeleton` / `DownloadSkeleton` / `ScanApproveSkeleton`
 - Page-level (data load): pages keep their own shaped skeletons in place of their real blocks; never a bare rectangle where structured content will appear
-- Building blocks: `PageHeaderSkeleton` (title `h-8 w-56`, description `h-3 w-72`, action `h-11 w-32 rounded-4xl sm:h-9 touch-44`), `DeviceRowSkeleton` (36px tile, two text lines — shared by `DevicesSkeleton` and the devices panel's own loading state), `RawEntryRowSkeleton` (30px avatar, two lines, kg, two 32px action tiles) and `RecycleItemRowSkeleton` (36px tile, three lines — each shared with its page's own loading state), `SettingsWindowSkeleton` (the settings overlay's own fallback in `App.tsx` — window/island frame, outside the shell gutter), `DownloadSkeleton` (lockup line, title + status, recommended card, compact list card), `DevicesSkeleton` / `RawMaterialSkeleton` / `RecycleBinSkeleton` (card + 56px bar)
+- Building blocks: `PageHeaderSkeleton` (title `h-8 w-56`, description `h-3 w-72`, action `h-11 w-32 rounded-lg sm:h-9 touch-44`), `DeviceRowSkeleton` (36px tile, two text lines — shared by `DevicesSkeleton` and the devices panel's own loading state), `RawEntryRowSkeleton` (30px avatar, two lines, kg, two 28px action tiles) and `RecycleItemRowSkeleton` (36px tile, three lines — each shared with its page's own loading state), `SettingsWindowSkeleton` (the settings overlay's own fallback in `App.tsx` — window/island frame, outside the shell gutter), `DownloadSkeleton` (lockup line, title + status, recommended card, compact list card), `DevicesSkeleton` / `RawMaterialSkeleton` / `RecycleBinSkeleton` (card + 48px bar)
 - Rules: every skeleton is `aria-hidden`; `animate-pulse` only (globals.css collapses it under `prefers-reduced-motion`); tokens only, no raw colors; a new screen ships with its own skeleton entry in `routeSkeleton` in the same change
 
 ### 3.2 Notification toast
 
-- Card stack: `rounded-4xl`, card surface, 1px ring, no shadow, auto-dismiss
+- Card stack: `rounded-xl`, card surface, 1px ring, no shadow, auto-dismiss
 - Top-centre on phones (≤sm), top-right on wider screens — 16px inset from the top and, at ≥sm, the right edge
 - Drops from the top edge on `EASE_OUT` — 380ms in, 300ms out (overrides sonner's 400ms `ease`; see Section 5); exits mirror entries
 - A tinted status glyph sits left of a 14px semibold title with an optional 13px muted description, and that second line always renders
@@ -409,10 +409,10 @@ A skeleton stands in for real content, so it must mirror that screen's layout �
 - Mobile nav: floating shortcuts (Section 2.7.2) plus one full-screen nav drawer, opened from More or the header menu button; desktop: left sidebar; drawer and sidebar share the same items, order and icons
 - Full-screen nav drawer: covers the viewport, `bg-card`, slides from the left 280ms `EASE_DRAWER`, exits 20% faster, no scrim (nothing remains visible to tap); closed by X, Escape or navigation — nothing else, and never a swipe gesture
 - Drawer layout top→bottom: brand title (`text-2xl`, 700, −0.022em, "KS Biz App") with the active company line (opens the company switcher), a touch close button top-right, the right-aligned List/Grid `SegmentedControl` (Section 2.7), the shared nav list, and a pinned footer: identity (avatar 36px + name + email/phone) left, a theme-toggle + log-out `ButtonGroup` right
-- Drawer and sidebar text rows share `.app-nav-row`: 36px desktop, 44px below `sm` or on coarse pointers, 13px labels, 16px icons, 8px radius, and `bg-accent text-accent-foreground` selection; reduced-motion disables spatial movement and keeps fades within 200ms
+- Drawer and sidebar text rows share `.app-nav-row`: 32px minimum height, 44px below 640px or on coarse pointers, 13px labels, 16px icons, 6px radius, and `bg-accent text-accent-foreground` selection; reduced-motion disables spatial movement and keeps fades within 200ms
 - Nav density — list or grid: the drawer's nav list has two renderings from one source; list (default) is the `.app-nav-row` column above; grid is a 2-column tile field where each destination is a card (`rounded-lg`, hairline border, `bg-card`, icon over centred 13px label, min 5rem tall, badge pinned to the top-right corner, active border `primary/30` + accent fill); section labels span the full row in grid, never one cell
 - The list/grid choice is a real control, not a build-time flag: a segmented List/Grid switch on the page, remembered per account like every other display preference; same `.app-nav-row` sizing, same icons, same order in both renderings — only the arrangement changes
-- Sidebar search: the expanded desktop sidebar carries one filter field between the brand row and the nav — 36px tall, `rounded-4xl`, hairline border, `bg-background`, `Search` icon left, a `⌘K` hint right; it narrows the nav list in place (items that don't match drop out, and a section left with no items disappears); `Ctrl/Cmd+K` focuses it (expanding the rail first if collapsed); Escape clears a non-empty field; it is not a command palette and never searches data; absent from the collapsed rail
+- Sidebar search: the expanded desktop sidebar carries one filter field between the brand row and the nav — 32px tall, `rounded-lg`, hairline border, `bg-background`, `Search` icon left, a `⌘K` hint right; it narrows the nav list in place (items that don't match drop out, and a section left with no items disappears); `Ctrl/Cmd+K` focuses it (expanding the rail first if collapsed); Escape clears a non-empty field; it is not a command palette and never searches data; absent from the collapsed rail
 - A collapsed sidebar expands on hover as an overlay — the page underneath never moves; opening waits ~120ms of hover intent; closing waits ~180ms after the pointer leaves; the overlay carries no shadow — the hairline border is the only edge in the shell
 - Every screen answers: Where am I? (header) Where can I go? (nav) How do I get out? (back/close) — wayfinding is never optional
 
@@ -451,7 +451,7 @@ Presets live in `src/main/ui/lib/motion.ts` — import them, never re-derive.
 - Enter and exit are the same path reversed: slide in from right → dismiss to right; morph exits use 300ms, entries use 380ms
 - Bounce only after momentum: dialogs, sheets, fades — bounce 0; flicked sheets ≤0.12; nothing else
 - Choreography: stagger siblings 40ms (max ~5 items staggered), page entrance = fade + 4–6px rise ≤240ms; no parallax, no looping animations (one exception: the pre-auth wash drift — 38–47s alternate, transform only, stills under `prefers-reduced-motion`), no hover scale >1, no emoji/confetti
-- Press feedback is Maia's 1px `:active` translation plus a fill: filled buttons fade, `outline`/`ghost`/rows tint `muted`, through the shared `.btn-motion` transition (150ms, globals.css); nothing scales on press, and reduced motion keeps the fill, drops the translation
+- Press feedback is Nova's 1px `:active` translation plus a fill: filled buttons fade, `outline`/`ghost`/rows tint their surfaces, through the shared `.btn-motion` transition (150ms, globals.css); nothing scales on press, and reduced motion keeps the fill, drops the translation
 - Interruptibility: anything a user can grab uses springs (motion/react); re-target from current value, carry velocity
 - When in doubt, don't animate: motion earns its place by explaining where things came from or where they went
 - `prefers-reduced-motion`: spatial movement is disabled; remaining fades and color changes stay within 200ms (handled centrally in globals.css + `useReducedMotion()` in components)
@@ -465,10 +465,10 @@ Presets live in `src/main/ui/lib/motion.ts` — import them, never re-derive.
 Dialogs enter and exit on one curve pair, never a cut.
 
 - Timing: `MORPH` in, `MORPH_EXIT` out (`src/main/ui/lib/motion.ts`); both use the critically damped SPRING curve; entries are 380ms and exits 300ms
-- Desktop dialog: `opacity 0→1`, `scale 0.96→1`, `y 8→0`, centred with a `-50% -50%` translate; radius is static (`rounded-xl`, 16px) — no radius step while open
-- At `≤sm` the same dialog becomes a phone bottom sheet: `y 100%→0` slides the full path, top corners `rounded-t-4xl`, safe-area bottom padding; one component, breakpoint-decided, no platform branch (Section 4.1)
+- Desktop dialog: `opacity 0→1`, `scale 0.96→1`, `y 8→0`, centred with a `-50% -50%` translate; radius is static at 22px
+- At `≤sm` the same dialog becomes a phone bottom sheet: `y 100%→0` slides the full path, top corners 22px, safe-area bottom padding; one component, breakpoint-decided, no platform branch (Section 4.1)
 - Scrim: `bg-black/80` + `backdrop-blur-xs`, `opacity` on a fixed 0.2s `EASE_OUT`
-- Reduced motion collapses every surface to a bare `opacity` fade, with `duration: 0` on exit
+- Reduced motion collapses every surface to a bare `opacity` fade with `duration: 0`
 - CSS-only disclosures use `MorphPanel` and `grid-template-rows` with `--ease-morph` (the SPRING curve, sampled once in globals.css) — never a raw CSS width/height tween
 
 ### 5.2 Theme switch & screen flip
@@ -478,8 +478,8 @@ Dialogs enter and exit on one curve pair, never a cut.
 
 ## 6. Accessibility floor (non-negotiable)
 
-- 44×44px touch targets on coarse pointers; dense 30/40px sizes stay on desktop
-- Visible focus ring (2px accent, 2px offset) alongside the hairline brighten
+- 44×44px minimum touch targets on coarse pointers; dense sizes stay on fine pointers
+- Visible 3px accent focus ring alongside the hairline brighten
 - `aria-invalid` + inline error text; labels on every input (no placeholder-only labels)
 - Contrast ≥ 4.5:1 body / 3:1 large; safe-area insets honored; `tabular-nums` for anything numeric that updates
 
@@ -491,7 +491,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Motion presets: `src/main/ui/lib/motion.ts`
 - Stagger/Skeleton/PageTransition: `src/main/ui/components/motion.tsx`
 - Per-screen route skeletons (Section 3.1): `src/main/ui/components/page-skeletons.tsx`
-- Primitives (shadcn/ui Maia): `src/main/ui/components/ui/*`
+- Primitives (shadcn/ui Base UI Rhea): `src/main/ui/components/ui/*`
 - Shared controls: `src/main/ui/components/ui/segmented-control.tsx`, `search-field.tsx`, `row-button.tsx`
 - Date field (Section 3): `src/main/ui/components/ui/date-field.tsx`
 - Pickers + thin create dialog (Section 3): `src/main/ui/components/ui/picker.tsx`
@@ -523,12 +523,12 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - [ ] One primary action per screen region; destructive gated by confirm.
 - [ ] One action, one home — no button or link renders twice in one view; a header action never repeats inside the empty state.
 - [ ] Loading = skeletons shaped like the content; empty = Empty pattern.
-- [ ] List screens render the register card: 56px bar + count pill, 58px rows on ≥sm, stacked rows below, footer totals.
+- [ ] List screens render the register card: 48px minimum bar + count pill, 40px rows on ≥sm, stacked rows below, footer totals.
 - [ ] Color comes from semantic tokens; indigo marks primary actions and selection only.
 - [ ] Motion uses presets, honors reduced-motion, exits mirror entries.
 - [ ] Dark mode checked (tokens only — no raw colors).
 - [ ] 44px targets + focus rings + labels verified on the mobile breakpoint.
-- [ ] Looks at home next to Linear and the shadcn/ui Maia reference. If it reads as "admin template", it is not done.
+- [ ] Matches the Studio Nova tokens and component primitives in this document.
 - [ ] This document updated in the same change (Section 9).
 
 ## 9. Keeping this document current

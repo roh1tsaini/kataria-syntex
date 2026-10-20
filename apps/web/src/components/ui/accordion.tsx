@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import * as AccordionPrimitive from "@radix-ui/react-accordion";
+import { Accordion as AccordionPrimitive } from "@base-ui/react/accordion";
 import { Plus } from "lucide-react";
 import { cn } from "@kataria-syntex/shared";
 
@@ -16,12 +16,14 @@ const Accordion = AccordionPrimitive.Root;
 function AccordionItem({
   className,
   ...props
-}: React.ComponentProps<typeof AccordionPrimitive.Item>) {
+}: Omit<React.ComponentProps<typeof AccordionPrimitive.Item>, "className"> & {
+  className?: string;
+}) {
   return (
     <AccordionPrimitive.Item
       data-slot="accordion-item"
       className={cn(
-        "rounded-[var(--radius-chip)] border border-transparent transition-[background-color,border-color,border-radius,box-shadow] duration-[var(--dur-cinema)] ease-[var(--ease-cinema)] data-[state=open]:rounded-[var(--radius-card)] data-[state=open]:border-line data-[state=open]:bg-white data-[state=open]:shadow-xs",
+        "rounded-[var(--radius-chip)] border border-transparent transition-[background-color,border-color,border-radius,box-shadow] duration-[var(--dur-cinema)] ease-[var(--ease-cinema)] data-[open]:rounded-[var(--radius-card)] data-[open]:border-line data-[open]:bg-white data-[open]:shadow-xs",
         className,
       )}
       {...props}
@@ -33,7 +35,12 @@ function AccordionTrigger({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof AccordionPrimitive.Trigger>) {
+}: Omit<
+  React.ComponentProps<typeof AccordionPrimitive.Trigger>,
+  "className"
+> & {
+  className?: string;
+}) {
   return (
     <AccordionPrimitive.Header className="flex">
       <AccordionPrimitive.Trigger
@@ -47,7 +54,7 @@ function AccordionTrigger({
         {children}
         <Plus
           aria-hidden="true"
-          className="size-4 shrink-0 text-ink-soft transition-transform duration-[var(--dur-cinema)] ease-[var(--ease-cinema)] group-data-[state=open]:rotate-45"
+          className="size-4 shrink-0 text-ink-soft transition-transform duration-[var(--dur-cinema)] ease-[var(--ease-cinema)] group-data-[panel-open]:rotate-45"
         />
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
@@ -58,17 +65,19 @@ function AccordionContent({
   className,
   children,
   ...props
-}: React.ComponentProps<typeof AccordionPrimitive.Content>) {
+}: Omit<React.ComponentProps<typeof AccordionPrimitive.Panel>, "className"> & {
+  className?: string;
+}) {
   return (
-    <AccordionPrimitive.Content
+    <AccordionPrimitive.Panel
       data-slot="accordion-content"
-      className="overflow-hidden text-sm text-ink-soft data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down"
+      className="h-[var(--accordion-panel-height)] overflow-hidden text-sm text-ink-soft transition-[height] duration-[var(--dur-cinema)] ease-[var(--ease-cinema)] data-[starting-style]:h-0 data-[ending-style]:h-0"
       {...props}
     >
       <div className={cn("px-4 pb-5 leading-relaxed", className)}>
         {children}
       </div>
-    </AccordionPrimitive.Content>
+    </AccordionPrimitive.Panel>
   );
 }
 

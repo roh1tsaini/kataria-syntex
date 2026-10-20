@@ -155,7 +155,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
   return (
     <div ref={containerRef} className="flex w-full flex-col items-center gap-4">
       {/* Hint — short, plain words */}
-      <p className="max-w-[260px] text-center text-xs leading-relaxed text-muted-foreground">
+      <p className="max-w-[260px] text-center text-meta leading-relaxed text-muted-foreground">
         {error
           ? error.network
             ? "No connection. Try again."
@@ -169,14 +169,14 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           surface, or the panel's controls fight it for contrast. */}
       <div
         className={cn(
-          "relative flex size-48 items-center justify-center rounded-lg border border-border p-2",
+          "relative flex size-48 items-center justify-center rounded-xl border border-border p-4",
           error || !pairing ? "bg-card" : "bg-qr-canvas",
         )}
       >
         {error ? (
           <div className="flex size-full flex-col items-center justify-center gap-2.5 p-2 text-center">
             <AlertCircle className="size-5 text-destructive" aria-hidden />
-            <p className="line-clamp-3 text-xs leading-tight text-destructive">
+            <p className="line-clamp-3 text-meta leading-tight text-destructive">
               {error.message}
             </p>
             <Button
@@ -192,8 +192,8 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           <>
             <StyledQrCode data={pairing.payload} />
             {expired && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-lg bg-card/95 p-4 text-center">
-                <p className="text-xs font-semibold text-foreground">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-xl bg-card/95 p-4 text-center">
+                <p className="text-meta font-semibold text-foreground">
                   Code expired
                 </p>
                 <Button
@@ -243,7 +243,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
                 : "Loading pairing…"}
           </p>
           {throttled && !expired && !polling && (
-            <p className="text-xs text-muted-foreground">Still checking…</p>
+            <p className="text-meta text-muted-foreground">Still checking…</p>
           )}
         </div>
       )}

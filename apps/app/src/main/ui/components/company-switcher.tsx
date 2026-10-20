@@ -17,7 +17,7 @@ import { RowButton } from "@/ui/components/ui/row-button";
 
 /**
  * The active company, switched from the top of the app (design.md): a
- * bordered card pill in the desktop header and the company line in the nav
+ * bordered card trigger in the desktop header and the company line in the nav
  * drawer. Entries and stock are kept per company, so this drives which
  * register the pages show.
  */
@@ -37,19 +37,18 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
     variant === "header" ? (
       <Button
         variant="outline"
-        size="sm"
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         title="Switch company"
-        className="min-w-0 gap-1.5 border-border bg-card px-3 text-meta [@media(hover:hover)]:hover:bg-muted"
+        className="min-w-0 gap-1.5 rounded-md border-border bg-card px-2.5 text-meta [@media(hover:hover)]:hover:bg-muted"
       >
         <Building2
-          className="size-3.5 shrink-0 text-muted-foreground"
+          className="size-[18px] shrink-0 text-muted-foreground"
           aria-hidden
         />
         <span className="max-w-[140px] truncate">{label}</span>
         <ChevronDown
-          className="size-3 shrink-0 text-muted-foreground"
+          className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
         />
       </Button>

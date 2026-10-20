@@ -38,10 +38,8 @@ export function RouteError({
         <Button variant="primary" onClick={() => reset()}>
           <RotateCw className="size-4" /> {retryLabel}
         </Button>
-        <Button asChild variant="ghost">
-          <Link href="/">
-            <ArrowLeft className="size-4" /> Home
-          </Link>
+        <Button render={<Link href="/" />} nativeButton={false} variant="ghost">
+          <ArrowLeft className="size-4" /> Home
         </Button>
       </div>
     </div>

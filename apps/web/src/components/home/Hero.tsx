@@ -59,14 +59,22 @@ export function Hero() {
             className="ks-enter mt-9 flex flex-wrap items-center gap-3"
             style={{ animationDelay: "210ms" }}
           >
-            <Button asChild variant="primary" size="lg">
-              <Link href="/contact">
-                Send an inquiry
-                <ArrowRight aria-hidden="true" />
-              </Link>
+            <Button
+              render={<Link href="/contact" />}
+              nativeButton={false}
+              variant="primary"
+              size="lg"
+            >
+              Send an inquiry
+              <ArrowRight aria-hidden="true" />
             </Button>
-            <Button asChild variant="ghost" size="lg">
-              <Link href="/products">Browse the yarns</Link>
+            <Button
+              render={<Link href="/products" />}
+              nativeButton={false}
+              variant="ghost"
+              size="lg"
+            >
+              Browse the yarns
             </Button>
           </div>
           <p

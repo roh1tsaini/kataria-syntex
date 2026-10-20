@@ -1,42 +1,15 @@
 import * as React from "react";
-import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
+import { motion, useReducedMotion } from "motion/react";
 import { X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
+
 import { Button } from "@/ui/components/ui/button";
 import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 
 type DialogContextType = { open: boolean };
 
 const DialogContext = React.createContext<DialogContextType | null>(null);
-
-/** Dialog scrim (design.md Section 3): one home for the dim + blur. */
-export const DIALOG_SCRIM_CLASS =
-  "fixed inset-0 z-50 bg-black/80 backdrop-blur-xs";
-
-/**
- * Root that shares its open state with the content. Radix unmounts content
- * the moment it closes, which kills exit animations — so the animated
- * surface reads the state from here and runs its own exit inside
- * AnimatePresence. Same API as Radix Root, controlled.
- */
-export function Dialog({
-  open,
-  onOpenChange,
-  children,
-}: {
-  open: boolean;
-  onOpenChange?: (open: boolean) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <DialogContext.Provider value={{ open }}>
-      <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-        {children}
-      </DialogPrimitive.Root>
-    </DialogContext.Provider>
-  );
-}
 
 /** Shared with every ≤sm sheet rendering (dialog.tsx, settings-window.tsx). */
 export function useMobileSheet() {
@@ -52,22 +25,69 @@ export function useMobileSheet() {
   );
 }
 
-/**
- * Morphing dialog surface (design.md Section 5.1): the panel springs open —
- * desktop scales 0.96→1 from center, ≤sm slides up as a bottom sheet — and
- * exits on the same path ~20% faster. The centering translate lives in the
- * CSS `translate` property (Tailwind classes), so motion's `transform`
- * never fights it.
- */
-export const DialogContent = React.forwardRef<
-  React.ComponentRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
-    /** Blocking dialogs (update gate) render no close affordance. */
-    hideClose?: boolean;
-  }
->(({ className, children, hideClose, ...props }, ref) => {
-  const ctx = React.useContext(DialogContext);
-  const open = ctx?.open ?? false;
+/** Shared scrim for dialogs, settings and route transitions. */
+export const DIALOG_SCRIM_CLASS =
+  "fixed inset-0 z-50 bg-black/80 backdrop-blur-xs";
+
+function Dialog({
+  open,
+  children,
+  ...props
+}: DialogPrimitive.Root.Props & { open: boolean }) {
+  return (
+    <DialogContext.Provider value={{ open }}>
+      <DialogPrimitive.Root data-slot="dialog" open={open} {...props}>
+        {children}
+      </DialogPrimitive.Root>
+    </DialogContext.Provider>
+  );
+}
+
+function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
+  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
+}
+
+function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
+  return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />;
+}
+
+function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
+  return <DialogPrimitive.Close data-slot="dialog-close" {...props} />;
+}
+
+function DialogOverlay({
+  className,
+  ...props
+}: DialogPrimitive.Backdrop.Props) {
+  const reduce = useReducedMotion();
+  const open = React.useContext(DialogContext)?.open ?? false;
+
+  return (
+    <DialogPrimitive.Backdrop
+      {...props}
+      data-slot="dialog-overlay"
+      className={cn(DIALOG_SCRIM_CLASS, className)}
+      render={
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: open ? 1 : 0 }}
+          transition={{ duration: reduce ? 0 : 0.2, ease: EASE_OUT }}
+        />
+      }
+    />
+  );
+}
+
+function DialogContent({
+  className,
+  children,
+  showCloseButton = true,
+  style,
+  ...props
+}: DialogPrimitive.Popup.Props & {
+  showCloseButton?: boolean;
+}) {
+  const open = React.useContext(DialogContext)?.open ?? false;
   const reduce = useReducedMotion();
   const sheet = useMobileSheet();
 
@@ -88,98 +108,119 @@ export const DialogContent = React.forwardRef<
       : { opacity: 0, scale: 0.96, y: 8, transition: MORPH_EXIT };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <DialogPrimitive.Portal forceMount>
-          <DialogPrimitive.Overlay asChild forceMount>
-            <motion.div
-              className={DIALOG_SCRIM_CLASS}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: reduce ? 0 : 0.2, ease: EASE_OUT }}
-            />
-          </DialogPrimitive.Overlay>
-          <DialogPrimitive.Content asChild forceMount {...props}>
-            <motion.div
-              ref={ref}
-              className={cn(
-                // Desktop: centered dialog, Maia surface.
-                "fixed left-1/2 top-1/2 z-50 grid w-full max-w-md gap-6 rounded-4xl bg-popover p-6 text-sm text-popover-foreground ring-1 ring-foreground/5",
-                // Phone: bottom sheet.
-                "max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:max-w-none max-sm:rounded-b-none max-sm:rounded-t-4xl max-sm:pb-[calc(1.5rem+var(--safe-area-inset-bottom))]",
-                className,
-              )}
-              style={sheet ? undefined : { translate: "-50% -50%" }}
-              initial={initial}
-              animate={animate}
-              exit={exit}
-              transition={MORPH}
-            >
-              {children}
-              {!hideClose && (
-                <DialogPrimitive.Close asChild>
-                  <Button
-                    className="absolute right-4 top-4 z-10"
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Close dialog"
-                    title="Close dialog"
-                  >
-                    <X aria-hidden />
-                  </Button>
-                </DialogPrimitive.Close>
-              )}
-            </motion.div>
-          </DialogPrimitive.Content>
-        </DialogPrimitive.Portal>
-      )}
-    </AnimatePresence>
+    <DialogPortal keepMounted>
+      <DialogOverlay />
+      <DialogPrimitive.Popup
+        {...props}
+        data-slot="dialog-content"
+        className={cn(
+          "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] gap-6 rounded-[min(var(--radius-4xl),24px)] bg-popover p-6 text-sm text-popover-foreground shadow-xl ring-1 ring-foreground/5 outline-none sm:max-w-md",
+          "max-sm:inset-x-0 max-sm:bottom-0 max-sm:top-auto max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:rounded-t-[min(var(--radius-4xl),24px)] max-sm:pb-[calc(1.5rem+var(--safe-area-inset-bottom))]",
+          className,
+        )}
+        style={sheet ? style : { ...style, translate: "-50% -50%" }}
+        render={
+          <motion.div
+            initial={initial}
+            animate={open ? animate : exit}
+            transition={reduce ? { duration: 0 } : MORPH}
+          />
+        }
+      >
+        {children}
+        {showCloseButton && (
+          <DialogPrimitive.Close
+            data-slot="dialog-close"
+            aria-label="Close dialog"
+            title="Close dialog"
+            render={
+              <Button
+                variant="ghost"
+                className="absolute top-4 right-4 z-10 bg-secondary"
+                size="icon-sm"
+              />
+            }
+          >
+            <X aria-hidden />
+          </DialogPrimitive.Close>
+        )}
+      </DialogPrimitive.Popup>
+    </DialogPortal>
   );
-});
-DialogContent.displayName = "DialogContent";
+}
 
-export const DialogHeader = ({
+function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      data-slot="dialog-header"
+      className={cn("flex flex-col gap-1.5 pr-10", className)}
+      {...props}
+    />
+  );
+}
+
+function DialogFooter({
+  className,
+  showCloseButton = false,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  showCloseButton?: boolean;
+}) {
+  return (
+    <div
+      data-slot="dialog-footer"
+      className={cn(
+        "flex flex-col-reverse gap-2 sm:flex-row sm:justify-end",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      {showCloseButton && (
+        <DialogPrimitive.Close render={<Button variant="outline" />}>
+          Close
+        </DialogPrimitive.Close>
+      )}
+    </div>
+  );
+}
+
+function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
+  return (
+    <DialogPrimitive.Title
+      data-slot="dialog-title"
+      className={cn(
+        "font-heading text-base leading-none font-medium",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+function DialogDescription({
   className,
   ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
-  // pr-8 keeps the title clear of the shared close control.
-  <div className={cn("flex flex-col gap-2 pr-8", className)} {...props} />
-);
+}: DialogPrimitive.Description.Props) {
+  return (
+    <DialogPrimitive.Description
+      data-slot="dialog-description"
+      className={cn("text-sm text-muted-foreground", className)}
+      {...props}
+    />
+  );
+}
 
-/** Right-aligned action row; DialogContent's gap-6 supplies the 24px above. */
-export const DialogFooter = ({
-  className,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn("flex justify-end gap-2", className)} {...props} />
-);
-
-/** Radix renders a bare `<h2>`, which Tailwind's preflight resets to body
- * text, so the Maia title style lives here once. */
-export const DialogTitle = React.forwardRef<
-  React.ComponentRef<typeof DialogPrimitive.Title>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Title
-    ref={ref}
-    className={cn(
-      "text-base font-medium leading-none tracking-tight",
-      className,
-    )}
-    {...props}
-  />
-));
-DialogTitle.displayName = DialogPrimitive.Title.displayName;
-
-export const DialogDescription = React.forwardRef<
-  React.ComponentRef<typeof DialogPrimitive.Description>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Description
-    ref={ref}
-    className={cn("text-sm leading-relaxed text-muted-foreground", className)}
-    {...props}
-  />
-));
-DialogDescription.displayName = DialogPrimitive.Description.displayName;
+export {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogOverlay,
+  DialogPortal,
+  DialogTitle,
+  DialogTrigger,
+};

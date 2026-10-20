@@ -119,7 +119,7 @@ function VersionRow({
         });
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+    <div className="flex min-h-10 flex-col gap-2 rounded-lg border border-border p-3 touch-44">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-meta font-semibold">
           Version {version.version}
@@ -226,12 +226,7 @@ export function HistoryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className="flex max-h-[min(40rem,calc(100dvh-2rem))] max-w-md flex-col gap-4 max-sm:max-h-[88dvh]"
-        onOpenAutoFocus={(event) => {
-          // The first tabbable control is a Restore button, and one Enter
-          // would restore with no confirmation. Announce the title first.
-          event.preventDefault();
-          titleRef.current?.focus();
-        }}
+        initialFocus={titleRef}
       >
         <DialogHeader className="shrink-0 pr-8">
           <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
@@ -266,7 +261,7 @@ export function HistoryDialog({
               {Array.from({ length: 3 }).map((_, i) => (
                 <div
                   key={i}
-                  className="space-y-2 rounded-lg border border-border p-3"
+                  className="flex h-10 items-center gap-3 rounded-lg border border-border px-3 touch-44"
                 >
                   <Skeleton className="h-4 w-32" />
                   <Skeleton className="h-3 w-48" />

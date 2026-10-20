@@ -157,14 +157,22 @@ export default async function ProductPage({
           </ul>
 
           <div className="mt-10 flex flex-wrap gap-3">
-            <Button asChild variant="primary" size="lg">
-              <Link href={inquiryHref}>
-                Inquire about this yarn
-                <ArrowRight aria-hidden="true" />
-              </Link>
+            <Button
+              render={<Link href={inquiryHref} />}
+              nativeButton={false}
+              variant="primary"
+              size="lg"
+            >
+              Inquire about this yarn
+              <ArrowRight aria-hidden="true" />
             </Button>
-            <Button asChild variant="ghost" size="lg">
-              <Link href="/shade-card">Match a shade</Link>
+            <Button
+              render={<Link href="/shade-card" />}
+              nativeButton={false}
+              variant="ghost"
+              size="lg"
+            >
+              Match a shade
             </Button>
           </div>
         </div>

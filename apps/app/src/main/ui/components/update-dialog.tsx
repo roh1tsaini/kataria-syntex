@@ -67,14 +67,14 @@ export function UpdateDialog() {
   const busy = status === "downloading" || status === "installing";
 
   return (
-    <Dialog open={!!requiredMinVersion}>
-      <DialogContent
-        className="max-w-sm"
-        onEscapeKeyDown={(e) => e.preventDefault()}
-        onPointerDownOutside={(e) => e.preventDefault()}
-        onInteractOutside={(e) => e.preventDefault()}
-        hideClose
-      >
+    <Dialog
+      open={!!requiredMinVersion}
+      disablePointerDismissal
+      onOpenChange={(next, details) => {
+        if (!next && details.reason === "escape-key") details.cancel();
+      }}
+    >
+      <DialogContent className="max-w-sm" showCloseButton={false}>
         <div className="flex items-start gap-3">
           <div className="content-icon-tile bg-primary/10 text-primary">
             <RefreshCw className="size-5" aria-hidden />

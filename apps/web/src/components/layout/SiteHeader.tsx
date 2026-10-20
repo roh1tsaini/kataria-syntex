@@ -86,8 +86,13 @@ export function SiteHeader() {
             </Link>
           ))}
           <div className="ml-2">
-            <Button asChild variant="primary" size="sm">
-              <Link href="/contact">Send inquiry</Link>
+            <Button
+              render={<Link href="/contact" />}
+              nativeButton={false}
+              variant="primary"
+              size="sm"
+            >
+              Send inquiry
             </Button>
           </div>
         </nav>
@@ -95,14 +100,16 @@ export function SiteHeader() {
         {/* Mobile nav */}
         <div className="flex items-center md:hidden">
           <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
-            <DialogTrigger asChild>
-              <button
-                type="button"
-                aria-label="Open menu"
-                className="cursor-pointer rounded-full p-2.5 text-navy transition-colors hover:bg-navy/[0.05]"
-              >
-                <Menu className="size-6" />
-              </button>
+            <DialogTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Open menu"
+                  className="cursor-pointer rounded-full p-2.5 text-navy transition-colors hover:bg-navy/[0.05]"
+                />
+              }
+            >
+              <Menu className="size-6" />
             </DialogTrigger>
             <DialogContent className="gap-0 p-0">
               <DialogTitle className="sr-only">Menu</DialogTitle>
@@ -133,10 +140,18 @@ export function SiteHeader() {
                   className="ks-enter flex flex-col gap-4"
                   style={{ animationDelay: "220ms" }}
                 >
-                  <Button asChild variant="on-dark" size="lg">
-                    <Link href="/contact" onClick={() => setMenuOpen(false)}>
-                      Send inquiry
-                    </Link>
+                  <Button
+                    render={
+                      <Link
+                        href="/contact"
+                        onClick={() => setMenuOpen(false)}
+                      />
+                    }
+                    nativeButton={false}
+                    variant="on-dark"
+                    size="lg"
+                  >
+                    Send inquiry
                   </Button>
                   <p className="font-mono text-[11px] tracking-wide text-ice-soft">
                     {site.contact.phone} · {site.contact.email}

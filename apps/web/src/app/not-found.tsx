@@ -28,16 +28,26 @@ export default function NotFound() {
             card instead.
           </p>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Button asChild variant="primary">
-              <Link href="/">
-                <ArrowLeft /> Back to front desk
-              </Link>
+            <Button
+              render={<Link href="/" />}
+              nativeButton={false}
+              variant="primary"
+            >
+              <ArrowLeft /> Back to front desk
             </Button>
-            <Button asChild variant="ghost">
-              <Link href="/products">Yarn index</Link>
+            <Button
+              render={<Link href="/products" />}
+              nativeButton={false}
+              variant="ghost"
+            >
+              Yarn index
             </Button>
-            <Button asChild variant="ghost">
-              <Link href="/shade-card">Shade card</Link>
+            <Button
+              render={<Link href="/shade-card" />}
+              nativeButton={false}
+              variant="ghost"
+            >
+              Shade card
             </Button>
           </div>
         </div>

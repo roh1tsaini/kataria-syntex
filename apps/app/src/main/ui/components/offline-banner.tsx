@@ -34,7 +34,7 @@ export function OfflineBanner() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduceMotion ? 0 : -8 }}
             transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/10 py-2 pr-4 pl-16 text-sm font-medium text-warning md:px-4 md:pl-4"
+            className="flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/10 py-1.5 pr-4 pl-16 text-meta leading-5 font-medium text-warning md:px-4 md:pl-4"
             aria-hidden
           >
             <CloudOff className="size-4" aria-hidden />

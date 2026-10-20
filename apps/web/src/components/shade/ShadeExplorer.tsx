@@ -162,8 +162,13 @@ export function ShadeExplorer({
             send us the shade you need — custom lab dips are part of the job.
           </p>
           <div className="mt-4">
-            <Button asChild variant="primary" size="sm">
-              <Link href="/contact">Ask for a custom shade</Link>
+            <Button
+              render={<Link href="/contact" />}
+              nativeButton={false}
+              variant="primary"
+              size="sm"
+            >
+              Ask for a custom shade
             </Button>
           </div>
         </div>

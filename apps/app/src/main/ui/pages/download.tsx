@@ -180,7 +180,7 @@ function DownloadAction({
     return (
       <Skeleton
         className={cn(
-          "h-11 w-24 shrink-0 rounded-4xl sm:h-9",
+          "h-11 w-24 shrink-0 rounded-lg sm:h-9 touch-44",
           recommended && "w-36",
         )}
       />
@@ -191,7 +191,7 @@ function DownloadAction({
   // here always means the release (or this target's build) is absent.
   if (!href) {
     return (
-      <Button variant="outline" disabled className="shrink-0">
+      <Button variant="outline" size="lg" disabled className="shrink-0">
         Unavailable
       </Button>
     );
@@ -199,14 +199,14 @@ function DownloadAction({
 
   return (
     <Button
-      asChild
+      render={<a href={href} download aria-label={ariaLabel} />}
+      nativeButton={false}
       variant={recommended ? "default" : "outline"}
+      size="lg"
       className="shrink-0"
     >
-      <a href={href} download aria-label={ariaLabel}>
-        <Download aria-hidden />
-        {label}
-      </a>
+      <Download aria-hidden />
+      {label}
     </Button>
   );
 }
@@ -224,7 +224,7 @@ function TargetRow({
   const Icon = meta.icon;
 
   return (
-    <li className="flex min-h-16 items-center gap-3 px-4 py-2">
+    <li className="flex min-h-14 items-center gap-3 px-4 py-2">
       <span className="content-icon-tile">
         <Icon className="size-5" aria-hidden />
       </span>
@@ -297,9 +297,9 @@ export function DownloadPage() {
   const otherTargets = TARGET_ORDER.filter((key) => key !== target);
 
   return (
-    <main className="min-h-dvh bg-background px-4 py-10 sm:px-6 xl:px-8">
-      <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-8">
-        <div className="flex items-center justify-between gap-4">
+    <main className="min-h-dvh bg-background px-4 py-10 sm:px-5 xl:px-6">
+      <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-6">
+        <div className="flex items-center justify-between gap-3">
           <BrandLockup />
           <ThemeSwitch />
         </div>
@@ -307,7 +307,7 @@ export function DownloadPage() {
         <header className="space-y-2">
           <h1 className="page-title">Get the app</h1>
           <div
-            className="min-h-5 text-sm tabular-nums text-muted-foreground"
+            className="min-h-5 text-meta tabular-nums text-muted-foreground"
             role="status"
             aria-live="polite"
           >
@@ -321,7 +321,7 @@ export function DownloadPage() {
           </div>
         </header>
 
-        <div className="flex flex-col gap-6" aria-busy={loading}>
+        <div className="flex flex-col gap-4" aria-busy={loading}>
           {recommended ? (
             <section className="space-y-3" aria-labelledby="recommended-title">
               <h2
@@ -331,7 +331,7 @@ export function DownloadPage() {
                 Recommended for this device
               </h2>
               <Card className="py-0 ring-primary/30">
-                <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+                <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
                   <span className="content-icon-tile">
                     <recommended.icon className="size-5" aria-hidden />
                   </span>
@@ -354,20 +354,20 @@ export function DownloadPage() {
               </Card>
               <div className="flex justify-center pt-1">
                 <Button
-                  asChild
+                  render={<Link to="/auth" className="gap-1.5 text-meta" />}
+                  nativeButton={false}
                   variant="link"
+                  size="lg"
                   className="text-muted-foreground"
                 >
-                  <Link to="/auth" className="gap-1.5 text-meta">
-                    Use web version
-                    <ArrowRight aria-hidden className="size-3.5" />
-                  </Link>
+                  Use web version
+                  <ArrowRight aria-hidden className="size-3.5" />
                 </Button>
               </div>
             </section>
           ) : (
             <Card className="py-0">
-              <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+              <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
                 <span className="content-icon-tile">
                   <Globe className="size-5" aria-hidden />
                 </span>
@@ -379,11 +379,14 @@ export function DownloadPage() {
                     Choose an installer or open the web app.
                   </span>
                 </span>
-                <Button asChild className="shrink-0">
-                  <Link to="/auth">
-                    Open web app
-                    <ArrowRight aria-hidden />
-                  </Link>
+                <Button
+                  render={<Link to="/auth" />}
+                  nativeButton={false}
+                  size="lg"
+                  className="shrink-0"
+                >
+                  Open web app
+                  <ArrowRight aria-hidden />
                 </Button>
               </CardContent>
             </Card>

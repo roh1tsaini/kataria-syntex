@@ -95,15 +95,7 @@ function ConfirmDialog({
         if (!open && !pendingRef.current) onResolve(false);
       }}
     >
-      <DialogContent
-        className="max-w-sm"
-        onOpenAutoFocus={(e) => {
-          // Announce the title first — keyboard/AT focus lands on the heading,
-          // not a random action button.
-          e.preventDefault();
-          titleRef.current?.focus();
-        }}
-      >
+      <DialogContent className="max-w-sm" initialFocus={titleRef}>
         <div className="flex items-start gap-3">
           <div
             className={`content-icon-tile ${

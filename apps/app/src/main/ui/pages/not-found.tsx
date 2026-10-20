@@ -13,12 +13,12 @@ import { Button } from "@/ui/components/ui/button";
 
 export function NotFoundPage() {
   return (
-    <main className="flex min-h-dvh w-full flex-col p-4 sm:p-6">
+    <main className="flex min-h-dvh w-full flex-col p-4 sm:p-5 xl:p-6">
       <header className="mx-auto flex w-full max-w-md items-center">
         <BrandLockup />
       </header>
       <div className="flex flex-1 items-center justify-center py-6">
-        <Empty className="max-w-md">
+        <Empty className="max-w-md rounded-xl">
           <EmptyMedia variant="icon">
             <FileQuestion className="size-5" aria-hidden />
           </EmptyMedia>
@@ -29,8 +29,8 @@ export function NotFoundPage() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button asChild>
-              <Link to="/">Go home</Link>
+            <Button render={<Link to="/" />} nativeButton={false} size="lg">
+              Go home
             </Button>
           </EmptyContent>
         </Empty>

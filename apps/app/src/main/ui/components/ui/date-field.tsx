@@ -90,29 +90,29 @@ export function DateField({
   return (
     <Field aria-labelledby={labelId}>
       <FieldLabel id={labelId}>{label}</FieldLabel>
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="inline-flex w-fit items-center gap-0.5 rounded-4xl bg-muted/60 p-0.5">
         {quickPicks.map((pick) => (
           <Button
             key={pick.label}
             type="button"
-            variant="outline"
+            variant="ghost"
             aria-pressed={value === pick.iso}
             onClick={() => onChange(pick.iso)}
             className={cn(
-              "px-3 text-meta",
+              "h-7 rounded-2xl px-2.5 text-meta",
               value === pick.iso &&
-                "border-transparent bg-accent font-semibold text-accent-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-accent-foreground",
+                "bg-accent font-semibold text-accent-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-accent-foreground",
             )}
           >
             {pick.label}
           </Button>
         ))}
       </div>
-      <div className="rounded-lg border border-border bg-card p-2">
+      <div className="rounded-xl border border-border bg-card p-2">
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             onClick={() => changeMonth(-1)}
             aria-label="Previous month"
             title="Previous month"
@@ -122,7 +122,7 @@ export function DateField({
           <span className="text-meta font-semibold">{monthLabel}</span>
           <Button
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             onClick={() => changeMonth(1)}
             aria-label="Next month"
             title="Next month"
@@ -153,7 +153,7 @@ export function DateField({
                 aria-pressed={selected}
                 aria-label={fmtDay(iso)}
                 className={cn(
-                  "btn-motion grid aspect-square place-items-center rounded-md text-meta tabular-nums",
+                  "btn-motion grid h-7 touch-44 place-items-center rounded-md text-meta tabular-nums",
                   selected
                     ? "bg-accent font-semibold text-accent-foreground"
                     : cn(
