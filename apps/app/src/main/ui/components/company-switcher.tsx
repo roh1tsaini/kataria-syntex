@@ -6,19 +6,20 @@ import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxItem,
+  ComboboxList,
+  ComboboxTrigger,
+  ComboboxValue,
+} from "@/ui/components/ui/combobox";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
-import { RowButton } from "@/ui/components/ui/row-button";
 
 /**
- * The active company, switched from the top of the app (design.md): a
- * bordered card trigger in the desktop header and the company line in the nav
- * drawer. Entries and stock are kept per company, so this drives which
+ * The active company, switched from the top of the app (design.md "Option
+ * lists"): a bordered trigger in the desktop header and the company line in
+ * the nav drawer. Entries and stock are kept per company, so this drives which
  * register the pages show.
  */
 export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
@@ -37,79 +38,74 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
     variant === "header" ? (
       <Button
         variant="outline"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
         title="Switch company"
+        aria-label={`Company: ${label}`}
         className="min-w-0 gap-1.5"
       >
         <Building2
           className="size-4 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="max-w-36 truncate">{label}</span>
-        <ChevronDown
-          className="size-3.5 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
+        <span className="max-w-36 truncate">
+          <ComboboxValue placeholder={label} />
+        </span>
+        <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
       </Button>
     ) : (
       <Button
         variant="ghost"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
         title="Switch company"
+        aria-label={`Company: ${label}`}
         className="-ml-2 max-w-full min-w-0 justify-start gap-1 font-normal text-muted-foreground hover:text-foreground"
       >
-        <span className="truncate">{label}</span>
-        <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
+        <span className="truncate">
+          <ComboboxValue placeholder={label} />
+        </span>
+        <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
       </Button>
     );
 
   return (
     <>
-      {trigger}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex max-h-[min(32rem,calc(100dvh-2rem))] max-w-sm flex-col gap-4 max-sm:max-h-[85dvh]">
-          <DialogHeader className="pr-8">
-            <DialogTitle>Company</DialogTitle>
-            <DialogDescription>
-              Entries and stock stay per company.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="-mx-2 min-h-0 overflow-y-auto">
-            {companies.length === 0 ? (
-              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                No company yet. Add one to start entering stock.
-              </p>
-            ) : (
-              companies.map((company) => {
-                const isActive = company.id === activeCompanyId;
-                return (
-                  <RowButton
-                    key={company.id}
-                    selected={isActive}
-                    showCheck
-                    onClick={() => {
-                      setActiveCompany(company.id);
-                      setOpen(false);
-                    }}
-                  >
-                    {company.name}
-                  </RowButton>
-                );
-              })
+      <Combobox
+        items={companies}
+        value={active}
+        open={open}
+        onOpenChange={setOpen}
+        itemToStringLabel={(company) => company.name}
+        itemToStringValue={(company) => company.id}
+        isItemEqualToValue={(company, current) => company.id === current.id}
+        onValueChange={(next) => {
+          setOpen(false);
+          if (next) setActiveCompany(next.id);
+        }}
+      >
+        <ComboboxTrigger render={trigger} />
+        <ComboboxContent className="min-w-56">
+          <ComboboxEmpty>
+            No company yet. Add one to start entering stock.
+          </ComboboxEmpty>
+          <ComboboxList>
+            {(company) => (
+              <ComboboxItem value={company}>{company.name}</ComboboxItem>
             )}
-            <RowButton
-              accent
-              className="mt-1"
-              onClick={() => setThinOpen(true)}
-              leading={<Plus className="size-4 shrink-0" aria-hidden />}
+          </ComboboxList>
+          <div className="border-t border-border p-1.5">
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full justify-start"
+              onClick={() => {
+                setOpen(false);
+                setThinOpen(true);
+              }}
             >
+              <Plus className="size-4" aria-hidden />
               Add company
-            </RowButton>
+            </Button>
           </div>
-        </DialogContent>
-      </Dialog>
+        </ComboboxContent>
+      </Combobox>
       <ThinCreateDialog
         open={thinOpen}
         onOpenChange={setThinOpen}
@@ -117,7 +113,6 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
         placeholder="Company name"
         onSubmit={async (name) => {
           await addCompany(name);
-          setOpen(false);
         }}
       />
     </>

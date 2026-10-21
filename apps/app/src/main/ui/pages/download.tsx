@@ -10,7 +10,7 @@ import type { ReleaseManifest } from "@kataria-syntex/shared";
 import { detectDownloadTarget, type DownloadTarget } from "@/lib/platform";
 import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
-import { ThemeSwitch } from "@/ui/components/ui/theme-switch";
+import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { Card, CardContent } from "@/ui/components/ui/card";
 import { Skeleton } from "@/ui/components/motion";
 import {
@@ -301,7 +301,7 @@ export function DownloadPage() {
       <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-6">
         <div className="flex items-center justify-between gap-3">
           <BrandLockup />
-          <ThemeSwitch />
+          <ThemeSelect variant="icon" />
         </div>
 
         <header className="space-y-2">

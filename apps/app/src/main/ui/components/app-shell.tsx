@@ -11,12 +11,25 @@ import {
 } from "react";
 import { NavLink, useLocation, useNavigate, Outlet } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { LayoutGrid, List, LogOut, PanelLeft, X } from "lucide-react";
+import {
+  LayoutGrid,
+  List,
+  LogOut,
+  PanelLeft,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 import { Button, ButtonGroup } from "@/ui/components/ui/button";
 import { SearchField } from "@/ui/components/ui/search-field";
-import { SegmentedControl } from "@/ui/components/ui/segmented-control";
-import { ThemeSwitch } from "@/ui/components/ui/theme-switch";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/ui/components/ui/select";
+import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { TabBar, type TabBarItem } from "@/ui/components/ui/tab-bar";
 import { Avatar, AvatarFallback } from "@/ui/components/ui/avatar";
 import { BrandMark } from "@/ui/components/brand";
@@ -43,7 +56,21 @@ import { cn } from "@/ui/lib/cn";
 import { EASE_OUT, EASE_DRAWER, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 
-/** List/Grid switch — the shared segmented control (design.md Section 3). */
+const NAV_LAYOUTS: {
+  value: NavDensity;
+  label: string;
+  icon: LucideIcon;
+}[] = [
+  { value: "list", label: "List", icon: List },
+  { value: "grid", label: "Grid", icon: LayoutGrid },
+];
+
+const NAV_LAYOUT_ITEMS = NAV_LAYOUTS.map(({ value, label }) => ({
+  value,
+  label,
+}));
+
+/** List/Grid dropdown (design.md "Option lists"). */
 function NavDensityToggle({
   value,
   onChange,
@@ -51,26 +78,34 @@ function NavDensityToggle({
   value: NavDensity;
   onChange: (next: NavDensity) => void;
 }) {
+  const active =
+    NAV_LAYOUTS.find((option) => option.value === value) ?? NAV_LAYOUTS[0];
+  const ActiveIcon = active.icon;
+
   return (
-    <SegmentedControl
-      label="Navigation layout"
+    <Select
+      items={NAV_LAYOUT_ITEMS}
       value={value}
-      onChange={onChange}
-      options={[
-        {
-          value: "list",
-          label: "List layout",
-          ariaLabel: "List layout",
-          icon: List,
-        },
-        {
-          value: "grid",
-          label: "Grid layout",
-          ariaLabel: "Grid layout",
-          icon: LayoutGrid,
-        },
-      ]}
-    />
+      onValueChange={(next) => {
+        if (next) onChange(next);
+      }}
+    >
+      <SelectTrigger
+        size="sm"
+        aria-label={`Navigation layout: ${active.label}`}
+      >
+        <ActiveIcon className="size-4" aria-hidden />
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent align="end">
+        {NAV_LAYOUTS.map((option) => (
+          <SelectItem key={option.value} value={option.value}>
+            <option.icon className="size-4" aria-hidden />
+            {option.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 
@@ -282,7 +317,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
     return (
       <div className="flex justify-center border-t border-border py-2">
         <ButtonGroup vertical>
-          <ThemeSwitch />
+          <ThemeSelect variant="icon" />
           <Button
             variant="ghost"
             size="icon"
@@ -318,7 +353,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
           </div>
         </div>
         <ButtonGroup>
-          <ThemeSwitch />
+          <ThemeSelect variant="icon" />
           <Button
             variant="ghost"
             size="icon"
@@ -427,7 +462,7 @@ function MobileDrawerContent({
             </div>
           </div>
           <ButtonGroup className="shrink-0">
-            <ThemeSwitch />
+            <ThemeSelect variant="icon" />
             <Button
               variant="ghost"
               size="icon"

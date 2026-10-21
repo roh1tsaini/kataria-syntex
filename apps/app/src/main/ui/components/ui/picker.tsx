@@ -1,10 +1,23 @@
-import { Fragment, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { useId, useMemo, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 
 import { friendlyError } from "@kataria-syntex/app-core";
 
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
+import {
+  Combobox,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxTrigger,
+  ComboboxValue,
+} from "@/ui/components/ui/combobox";
 import {
   Dialog,
   DialogContent,
@@ -13,17 +26,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/ui/components/ui/field";
 import { Input, inputVariants } from "@/ui/components/ui/input";
-import { RowButton } from "@/ui/components/ui/row-button";
-import { SearchField } from "@/ui/components/ui/search-field";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * Every reference picker (design.md "Pickers"): a searchable list with a
- * `+ Add` row at its end. `+ Add` opens the thin create dialog — name only —
- * and saving selects the new record and closes both surfaces; the open form
- * keeps every other field as typed.
+ * Every reference picker (design.md "Option lists"): one searchable dropdown
+ * with a `+ Add` row at its end. `+ Add` opens the thin create dialog — name
+ * only — and saving selects the new record; the open form keeps every other
+ * field as typed.
  */
 
 export type PickerOption = {
@@ -33,6 +49,17 @@ export type PickerOption = {
   tags?: string[];
   /** Section head the row sits under; options arrive already grouped. */
   group?: string;
+};
+
+type PickerGroup = {
+  label: string;
+  options: PickerOption[];
+};
+
+/** Group shape handed to Combobox: leaves are ids, labels come from the map. */
+type PickerComboboxGroup = {
+  label: string;
+  items: string[];
 };
 
 /** Name-only create dialog shared by every picker and the company switcher. */
@@ -141,33 +168,38 @@ export function ThinCreateDialog({
   );
 }
 
-function PickerRow({
-  selected,
-  muted,
-  name,
-  tags,
-  onClick,
-}: {
-  selected: boolean;
-  muted?: boolean;
-  name: string;
-  tags?: string[];
-  onClick: () => void;
-}) {
+/** Sentinel for the clear row — no record carries this id. */
+const NONE_ID = "__none__";
+
+function groupOptions(options: PickerOption[]): PickerGroup[] | null {
+  if (!options.every((option) => option.group)) return null;
+  const groups = new Map<string, PickerOption[]>();
+  for (const option of options) {
+    const label = option.group ?? "";
+    const existing = groups.get(label);
+    if (existing) existing.push(option);
+    else groups.set(label, [option]);
+  }
+  return [...groups].map(([label, grouped]) => ({ label, options: grouped }));
+}
+
+function PickerItem({ id, option }: { id: string; option: PickerOption }) {
   return (
-    <RowButton
-      selected={selected}
-      muted={muted}
-      showCheck
-      onClick={onClick}
-      trailing={tags?.map((tag) => (
+    <ComboboxItem value={id}>
+      <span
+        className={cn(
+          "min-w-0 flex-1 truncate",
+          id === NONE_ID && "font-normal text-muted-foreground",
+        )}
+      >
+        {option.name}
+      </span>
+      {option.tags?.map((tag) => (
         <Badge key={tag} variant="secondary" className="shrink-0">
           {tag}
         </Badge>
       ))}
-    >
-      {name}
-    </RowButton>
+    </ComboboxItem>
   );
 }
 
@@ -177,8 +209,7 @@ export function PickerField({
   options,
   onChange,
   placeholder,
-  dialogTitle,
-  dialogDescription,
+  description,
   addLabel,
   onAdd,
   optional,
@@ -191,10 +222,10 @@ export function PickerField({
   onChange: (id: string | null) => void;
   /** Shown inside the trigger when nothing is picked. */
   placeholder: string;
-  dialogTitle: string;
-  dialogDescription?: string;
+  /** One-line hint under the trigger. */
+  description?: string;
   /** Renders the `+ Add` row; the resolver creates the record and returns its
-   *  id, which the picker then selects before closing. */
+   *  id, which the picker then selects. */
   addLabel?: string;
   onAdd?: (name: string) => Promise<string>;
   /** Optional fields offer a clear row at the top of the list. */
@@ -207,112 +238,121 @@ export function PickerField({
   const [query, setQuery] = useState("");
   const fieldId = useId();
 
+  const items = useMemo<PickerOption[]>(
+    () =>
+      optional ? [{ id: NONE_ID, name: clearLabel }, ...options] : options,
+    [optional, clearLabel, options],
+  );
+  const optionById = useMemo(
+    () => new Map(items.map((option) => [option.id, option])),
+    [items],
+  );
   const selected = options.find((option) => option.id === value) ?? null;
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((option) => option.name.toLowerCase().includes(q));
-  }, [options, query]);
+  const noneOption = optional ? items[0] : null;
+  const groups = useMemo(
+    () => (optional ? null : groupOptions(items)),
+    [items, optional],
+  );
+  const comboboxItems = useMemo<PickerComboboxGroup[] | string[]>(
+    () =>
+      groups
+        ? groups.map((group) => ({
+            label: group.label,
+            items: group.options.map((option) => option.id),
+          }))
+        : items.map((option) => option.id),
+    [groups, items],
+  );
 
-  const select = (id: string | null) => {
-    onChange(id);
-    setOpen(false);
+  const renderOption = (id: string) => {
+    const option = optionById.get(id);
+    return option ? <PickerItem key={id} id={id} option={option} /> : null;
+  };
+
+  const handleOpenChange = (next: boolean) => {
+    setOpen(next);
+    if (!next) setQuery("");
   };
 
   return (
     <Field data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
-      <button
-        id={fieldId}
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
-        aria-invalid={error ? true : undefined}
-        className={cn(
-          inputVariants(),
-          "flex items-center justify-between gap-2 text-left",
-        )}
-      >
-        <span
-          className={cn(
-            "min-w-0 truncate",
-            !selected && "text-muted-foreground",
-          )}
-        >
-          {selected?.name ?? placeholder}
-        </span>
-        <ChevronDown
-          className="size-4 shrink-0 text-muted-foreground"
-          aria-hidden
-        />
-      </button>
-      {error && <FieldError>{error}</FieldError>}
-
-      <Dialog
+      <Combobox
+        items={comboboxItems}
+        value={value ?? (optional ? NONE_ID : null)}
         open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
-          if (!next) setQuery("");
+        onOpenChange={handleOpenChange}
+        inputValue={query}
+        onInputValueChange={setQuery}
+        itemToStringLabel={(id) => optionById.get(id)?.name ?? ""}
+        onValueChange={(next) => {
+          handleOpenChange(false);
+          onChange(!next || next === NONE_ID ? null : next);
         }}
       >
-        <DialogContent className="flex max-h-[85dvh] flex-col gap-3 sm:max-h-[min(32rem,calc(100dvh-4rem))] sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>{dialogTitle}</DialogTitle>
-            {dialogDescription && (
-              <DialogDescription>{dialogDescription}</DialogDescription>
-            )}
-          </DialogHeader>
-          <SearchField
-            value={query}
-            onChange={setQuery}
-            label={`Search ${dialogTitle.toLowerCase()}`}
+        <ComboboxTrigger
+          id={fieldId}
+          aria-label={`${label}: ${selected?.name ?? noneOption?.name ?? placeholder}`}
+          aria-invalid={error ? true : undefined}
+          render={
+            <Button
+              variant="outline"
+              className={cn(
+                inputVariants(),
+                "justify-between bg-input/50 text-left font-normal",
+              )}
+            />
+          }
+          className="w-full"
+        >
+          <ComboboxValue>
+            {(selectedId) =>
+              optionById.get(typeof selectedId === "string" ? selectedId : "")
+                ?.name ?? placeholder
+            }
+          </ComboboxValue>
+        </ComboboxTrigger>
+        <ComboboxContent>
+          <ComboboxInput
+            showTrigger={false}
             placeholder="Search"
+            aria-label={`Search ${label.toLowerCase()}`}
           />
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {optional && (
-              <PickerRow
-                selected={value === null}
-                muted
-                name={clearLabel}
-                onClick={() => select(null)}
-              />
-            )}
-            {filtered.map((option, index) => (
-              <Fragment key={option.id}>
-                {option.group &&
-                  option.group !== filtered[index - 1]?.group && (
-                    <div className="pb-1 pt-2">
-                      <span className="text-xs font-medium text-muted-foreground">
-                        {option.group}
-                      </span>
-                    </div>
-                  )}
-                <PickerRow
-                  selected={option.id === value}
-                  name={option.name}
-                  tags={option.tags}
-                  onClick={() => select(option.id)}
-                />
-              </Fragment>
-            ))}
-            {filtered.length === 0 && (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                No matches.
-              </p>
-            )}
-            {onAdd && addLabel && (
-              <RowButton
-                accent
-                className="mt-1.5"
-                onClick={() => setThinOpen(true)}
-                leading={<Plus className="size-4 shrink-0" aria-hidden />}
+          <ComboboxEmpty>No matches.</ComboboxEmpty>
+          {groups ? (
+            <ComboboxList>
+              {(group: PickerComboboxGroup) => (
+                <ComboboxGroup key={group.label} items={group.items}>
+                  <ComboboxLabel>{group.label}</ComboboxLabel>
+                  <ComboboxCollection>
+                    {(id: string) => renderOption(id)}
+                  </ComboboxCollection>
+                </ComboboxGroup>
+              )}
+            </ComboboxList>
+          ) : (
+            <ComboboxList>{(id: string) => renderOption(id)}</ComboboxList>
+          )}
+          {onAdd && addLabel && (
+            <div className="border-t border-border p-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full justify-start"
+                onClick={() => {
+                  handleOpenChange(false);
+                  setThinOpen(true);
+                }}
               >
+                <Plus className="size-4" aria-hidden />
                 {addLabel}
-              </RowButton>
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+              </Button>
+            </div>
+          )}
+        </ComboboxContent>
+      </Combobox>
+      {description && <FieldDescription>{description}</FieldDescription>}
+      {error && <FieldError>{error}</FieldError>}
 
       {onAdd && addLabel && (
         <ThinCreateDialog
@@ -322,8 +362,6 @@ export function PickerField({
           onSubmit={async (name) => {
             const createdId = await onAdd(name);
             onChange(createdId);
-            setOpen(false);
-            setQuery("");
           }}
         />
       )}

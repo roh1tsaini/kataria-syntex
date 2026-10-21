@@ -5,13 +5,21 @@ import { fmtDay } from "@kataria-syntex/shared";
 
 import { Button } from "@/ui/components/ui/button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/ui/components/ui/select";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * The one date field (design.md "Date field"): Today / Tomorrow / Yesterday
- * quick picks plus a built-in month calendar — never the OS picker. Values are
- * local-time `YYYY-MM-DD` strings; `Date.prototype.toISOString` is banned here
- * because it shifts the day for anyone east or west of UTC.
+ * The one date field (design.md "Date field"): one quick-pick dropdown
+ * (Today / Tomorrow / Yesterday) plus a built-in month calendar — never the
+ * OS picker. Values are local-time `YYYY-MM-DD` strings;
+ * `Date.prototype.toISOString` is banned here because it shifts the day for
+ * anyone east or west of UTC.
  */
 
 export function toIsoDate(date: Date): string {
@@ -61,10 +69,15 @@ export function DateField({
   }, [value]);
 
   const quickPicks = [
-    { label: "Today", iso: today },
-    { label: "Tomorrow", iso: addDaysIso(today, 1) },
-    { label: "Yesterday", iso: addDaysIso(today, -1) },
+    { value: today, label: "Today" },
+    { value: addDaysIso(today, 1), label: "Tomorrow" },
+    { value: addDaysIso(today, -1), label: "Yesterday" },
   ];
+  // A date picked from the calendar is not one of the quick picks — show it
+  // as its own option so the trigger always names the selected day.
+  const picks = quickPicks.some((pick) => pick.value === value)
+    ? quickPicks
+    : [{ value, label: fmtDay(value) }, ...quickPicks];
 
   const cells = useMemo(() => {
     const firstWeekday = new Date(view.year, view.month, 1).getDay();
@@ -89,24 +102,31 @@ export function DateField({
 
   return (
     <Field aria-labelledby={labelId}>
-      <FieldLabel id={labelId}>{label}</FieldLabel>
-      <div className="inline-flex w-fit items-center gap-1 rounded-full bg-muted p-1">
-        {quickPicks.map((pick) => (
-          <Button
-            key={pick.label}
-            type="button"
-            variant="ghost"
-            aria-pressed={value === pick.iso}
-            onClick={() => onChange(pick.iso)}
-            className={cn(
-              "h-8 rounded-full px-3 text-xs",
-              value === pick.iso &&
-                "bg-accent font-semibold text-accent-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-accent-foreground",
-            )}
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel id={labelId}>{label}</FieldLabel>
+        <Select
+          items={picks}
+          value={value}
+          onValueChange={(next) => {
+            if (next) onChange(next);
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            aria-label={`${label} quick picks: ${
+              picks.find((pick) => pick.value === value)?.label ?? fmtDay(value)
+            }`}
           >
-            {pick.label}
-          </Button>
-        ))}
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {picks.map((pick) => (
+              <SelectItem key={pick.value} value={pick.value}>
+                {pick.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
       <div className="rounded-3xl bg-card p-3 shadow-sm ring-1 ring-foreground/5">
         <div className="flex items-center justify-between gap-2">

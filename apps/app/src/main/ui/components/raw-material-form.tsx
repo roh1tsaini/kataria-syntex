@@ -26,7 +26,13 @@ import {
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import { SegmentedControl } from "@/ui/components/ui/segmented-control";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/ui/components/ui/select";
 
 /**
  * One dialog for adding and editing a raw entry (spec.md "Raw material").
@@ -38,6 +44,8 @@ import { SegmentedControl } from "@/ui/components/ui/segmented-control";
 type WeightUnit = "kg" | "g";
 
 const UNITS: WeightUnit[] = ["kg", "g"];
+
+const UNIT_ITEMS = UNITS.map((value) => ({ value, label: value }));
 
 function trimNumber(value: number): string {
   return String(Math.round(value * 1000) / 1000);
@@ -362,7 +370,6 @@ export function RawMaterialFormDialog({
               clearError("supplier");
             }}
             placeholder="Choose supplier"
-            dialogTitle="Supplier"
             addLabel="Add supplier"
             onAdd={async (name) => (await addParty(name, "supplier")).id}
             error={errors.supplier}
@@ -376,8 +383,7 @@ export function RawMaterialFormDialog({
               clearError("owner");
             }}
             placeholder="Choose owner"
-            dialogTitle="Owner"
-            dialogDescription="Own stock, or a party's yarn for job work."
+            description="Own stock, or a party's yarn for job work."
             error={errors.owner}
           />
           <div className="flex flex-col gap-3">
@@ -385,17 +391,24 @@ export function RawMaterialFormDialog({
               <span className="text-sm font-semibold tracking-tight">
                 Weights
               </span>
-              <SegmentedControl
-                label="Weight unit"
-                variant="text"
+              <Select
+                items={UNIT_ITEMS}
                 value={unit}
-                onChange={switchUnit}
-                options={UNITS.map((option) => ({
-                  value: option,
-                  label: option,
-                  ariaLabel: option === "kg" ? "Kilograms" : "Grams",
-                }))}
-              />
+                onValueChange={(next) => {
+                  if (next) switchUnit(next);
+                }}
+              >
+                <SelectTrigger size="sm" aria-label={`Weight unit: ${unit}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent align="end">
+                  {UNITS.map((option) => (
+                    <SelectItem key={option} value={option}>
+                      {option}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <WeightField
@@ -441,7 +454,6 @@ export function RawMaterialFormDialog({
               setDenier(value);
             }}
             placeholder="Choose denier"
-            dialogTitle="Denier"
             addLabel="Add denier"
             onAdd={async (name) => (await addQuality(name)).name}
             optional

@@ -44,7 +44,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 | `rounded-2xl`  | 25.2px | nav rows, list rows, empty blocks, alerts, 44-48px tiles, disclosures |
 | `rounded-3xl`  | 30.8px | inputs and picker triggers, badges, date calendar, settings skeletons |
 | `rounded-4xl`  | 36.4px | buttons, cards, dialogs, sheet top corners, floating windows          |
-| `rounded-full` | 999px  | pills, segments, tab items, avatars, progress                         |
+| `rounded-full` | 999px  | pills, tab items, avatars, icon triggers, progress                    |
 
 - Never an arbitrary radius (`rounded-[14px]`). Never hand-write a radius to imitate Luma.
 - Radius depends on the role, never on the page.
@@ -101,12 +101,12 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 ### 2.6 Controls
 
-| Size      | Height        | Use                             |
-| --------- | ------------- | ------------------------------- |
-| `xs`      | 24px (`h-6`)  | dense inline actions            |
-| `sm`      | 32px (`h-8`)  | table actions, segments, chips  |
-| `default` | 36px (`h-9`)  | every standard button and input |
-| `lg`      | 40px (`h-10`) | page-level primary action       |
+| Size      | Height        | Use                                     |
+| --------- | ------------- | --------------------------------------- |
+| `xs`      | 24px (`h-6`)  | dense inline actions                    |
+| `sm`      | 32px (`h-8`)  | table actions, compact dropdowns, chips |
+| `default` | 36px (`h-9`)  | every standard button and input         |
+| `lg`      | 40px (`h-10`) | page-level primary action               |
 
 - Icon buttons: `icon` 36px, `icon-xs` 24px, `icon-sm` 32px, `icon-lg` 40px.
 - Buttons are pills (`rounded-4xl`). Inputs and picker triggers are `h-9 rounded-3xl bg-input/50 px-3`.
@@ -177,36 +177,40 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Footer: count left with the register's noun (`text-sm font-semibold tabular-nums text-muted-foreground`), `Total net` label `text-xs` + `X kg` value `text-sm font-semibold tabular-nums` right; hairline top border.
 - Recycle bin is count-only - deleted records carry no kg total.
 
+**Option lists**
+
+- Every choice from a list is a shadcn dropdown - never a dialog list, segmented control, or inline pill tray.
+- Short fixed lists: `Select` (`ui/components/ui/select.tsx`). Trigger `h-9 rounded-3xl bg-input/50 px-3`, or `size="sm"` (`h-8`) in a dense row.
+- Long, grouped or searchable lists: `Combobox` (`ui/components/ui/combobox.tsx`). The trigger names the pick; the popup owns one search field.
+- Popup: `rounded-3xl bg-popover shadow-lg ring-1 ring-foreground/5`; items `rounded-2xl py-2 pl-3 pr-8 text-sm`; the selected row keeps a `primary` check.
+- Popups layer above dialogs: positioner `z-60`, dialog content `z-50`.
+- Grouped lists keep `ComboboxLabel` (`text-xs text-muted-foreground`).
+- A popup action (`+ Add`, `Add company`) is a full-width ghost row in a hairline footer; it closes the popup before opening its dialog.
+- The trigger always names the current value. An optional list shows its clear label (`No denier`) instead.
+- Rows use 16px icons. An icon-only trigger is 36px, shows the active icon and hides the chevron.
+- One dropdown at every width and shell - at `≤sm` it opens as the same popup, never a sheet.
+
 **Pickers**
 
-- One searchable list per reference picker (company, party, color, denier, tare) with a `+ Add` row at the end - except the Owner picker.
-- Trigger and search use `inputVariants`; rows use `RowButton` (`min-h-9 rounded-2xl px-3 text-sm`); searches use `SearchField`.
-- Party rows carry role `Badge`s. The picked row carries a `primary` check.
-- `+ Add` opens the thin create dialog (name only); saving selects the record and closes it, and the open form keeps every other field as typed.
+- Every reference picker (supplier, owner, denier) is a searchable `Combobox` from "Option lists"; the company switcher is the same pattern without search.
+- Trigger and search use `inputVariants`; party rows carry role `Badge`s.
+- `+ Add` sits in the popup footer and opens the thin create dialog (name only); saving selects the record, and the open form keeps every other field as typed.
+- Owner carries its hint under the trigger (`FieldDescription`).
+- Optional pickers list their clear row first (`No denier`).
 
 **Date field**
 
-- Every date field offers `Today`, `Tomorrow`, `Yesterday` quick picks plus a built-in month calendar - never the OS picker.
-- Quick picks: `rounded-full bg-muted p-1` tray, `h-8 rounded-full px-3 text-xs` items.
+- Every date field keeps the built-in month calendar - never the OS picker.
+- Quick picks are one `Select size="sm"` beside the label: `Today`, `Tomorrow`, `Yesterday`. A custom day joins the list as `fmtDay(value)`, so the trigger always names the day.
 - Calendar: `rounded-3xl bg-card p-3 shadow-sm ring-1 ring-foreground/5`; day cells `size-9 rounded-full`.
 - The selected day carries the `primary` fill; today keeps a hairline ring.
 - Month header steps with `Button size="icon-sm" variant="ghost"`; grid is Sunday-first.
 
-**Segmented control**
+**Theme**
 
-- `inline-flex rounded-full bg-muted p-1 gap-1`; each segment `rounded-full`, selected segment `bg-card shadow-sm`.
-- Selection moves on `SPRING` with a shared `layoutId`.
-- Used for nav density, theme, weight unit (kg ⇄ grams) and auth method.
-- One kg/gram switch per form - every weight field flips together.
-
-**RowButton**
-
-- The one list row: `flex min-h-9 w-full items-center gap-2 rounded-2xl px-3 py-2 text-sm`.
-- Hover tints `bg-muted`; selected adds `font-medium` and a `primary` check.
-
-**Theme switch**
-
-- Sun and moon stay mounted in one grid cell and cross-rotate through the change (Section 5.2). `html.dark` drives it, so the motion is pure CSS.
+- One `ThemeSelect` (`ui/components/ui/theme-select.tsx`) with `System`, `Light`, `Dark` - the choice is a dropdown like any other list.
+- Icon trigger in the shell chrome and on `/downloads`; the default trigger names the choice in Settings.
+- `html.dark` drives the state; the change animates through the screen flip (Section 5.2).
 
 **Skeletons**
 
@@ -341,10 +345,10 @@ Presets live in `src/main/ui/lib/motion.ts` - import them, never re-derive.
 - Reduced motion collapses every surface to a bare opacity fade.
 - CSS-only disclosures use `MorphPanel` and `grid-template-rows` - never a raw width/height tween.
 
-### 5.2 Theme switch & screen flip
+### 5.2 Theme change & screen flip
 
-- Control: sun and moon cross-rotate 200ms CSS `ease-in-out` with an opacity swap. Reduced motion keeps the crossfade, no rotation.
-- Screen flip: `use-theme.ts` runs one View Transition; the old screen dissolves in 260ms `ease-out`. A single-flight queue serializes rapid clicks; inner transitions freeze for the snapshot (`html.vt`). Reduced motion, or no View Transition support, swaps instantly.
+- Control: `ThemeSelect` is a dropdown (Section 3 "Option lists"); picking a theme runs the screen flip.
+- Screen flip: `use-theme.ts` runs one View Transition; the old screen dissolves in 260ms `ease-out`. A single-flight queue serializes rapid changes; inner transitions freeze for the snapshot (`html.vt`). Reduced motion, or no View Transition support, swaps instantly.
 
 ## 6. Accessibility floor (non-negotiable)
 
@@ -363,9 +367,9 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Stagger / Skeleton / PageTransition: `src/main/ui/components/motion.tsx`
 - Route skeletons (Section 3.1): `src/main/ui/components/page-skeletons.tsx`
 - Primitives (shadcn/ui Base UI Luma): `src/main/ui/components/ui/*`
-- Shared controls: `ui/components/ui/segmented-control.tsx`, `search-field.tsx`, `row-button.tsx`, `date-field.tsx`, `picker.tsx`, `disclosure.tsx`
+- Option lists: `ui/components/ui/select.tsx`, `combobox.tsx`, `picker.tsx`, `date-field.tsx`, `theme-select.tsx`
 - Icon buttons and groups: `ui/components/ui/button.tsx` (`Button`, `ButtonGroup`)
-- Theme toggle: `ui/components/ui/theme-switch.tsx`
+- Shared controls: `ui/components/ui/search-field.tsx`, `disclosure.tsx`
 - App frame (sidebar / header / nav drawer): `src/main/ui/components/app-shell.tsx`
 - Settings window + modal route: `src/main/ui/components/settings-window.tsx`, `src/main/ui/lib/modal-route.tsx`
 - Page scaffold: `src/main/ui/components/page-header.tsx`
@@ -390,6 +394,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - [ ] Color comes from tokens - no hex, no `rgb()`, no `oklch()`, no Tailwind palette classes.
 - [ ] Surfaces use the Section 2.5 elevation ladder - no custom shadows, no gradients, no glass.
 - [ ] Structure uses the shadcn primitives (Card, Field, Dialog, Empty, Badge, Button) - no hand-rolled copies.
+- [ ] Every option list is a shadcn dropdown from Section 3 "Option lists" - no segmented controls, dialog lists or pill trays.
 - [ ] One primary action per screen region; destructive gated by confirm.
 - [ ] One action, one home - a header action never repeats inside the empty state.
 - [ ] Loading = skeletons shaped like the content; empty = `Empty`; no spinners.

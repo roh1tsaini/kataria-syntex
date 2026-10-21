@@ -8,27 +8,17 @@ import {
 } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { motion, useReducedMotion } from "motion/react";
-import {
-  KeyRound,
-  Monitor,
-  Moon,
-  Palette,
-  RefreshCw,
-  Sun,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { KeyRound, Palette, RefreshCw, X, type LucideIcon } from "lucide-react";
 import { updateAction } from "@/lib/platform";
 import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
 import { UPDATE_ACTION_COPY } from "@/ui/components/update-dialog";
-import { useTheme, type ThemePreference } from "@/ui/hooks/use-theme";
 import { Skeleton } from "@/ui/components/motion";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { Button } from "@/ui/components/ui/button";
 import { MorphPanel } from "@/ui/components/ui/disclosure";
 import { DIALOG_SCRIM_CLASS, useMobileSheet } from "@/ui/components/ui/dialog";
 import { SearchField } from "@/ui/components/ui/search-field";
-import { SegmentedControl } from "@/ui/components/ui/segmented-control";
+import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { cn } from "@/ui/lib/cn";
 import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { useCloseSettings } from "@/ui/lib/modal-route";
@@ -49,22 +39,6 @@ const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
   updates: { label: "Updates", icon: RefreshCw },
   security: { label: "Security", icon: KeyRound },
 };
-
-const THEME_OPTIONS: {
-  value: ThemePreference;
-  label: string;
-  hint: string;
-  icon: LucideIcon;
-}[] = [
-  {
-    value: "system",
-    label: "System",
-    hint: "Follows your device",
-    icon: Monitor,
-  },
-  { value: "light", label: "Light", hint: "Bright surfaces", icon: Sun },
-  { value: "dark", label: "Dark", hint: "Dim surfaces", icon: Moon },
-];
 
 function PaneTitle({ children }: { children: ReactNode }) {
   return (
@@ -105,21 +79,9 @@ function Row({
 }
 
 function AppearancePane() {
-  const { preference, setTheme } = useTheme();
   return (
     <Row label="Theme">
-      <SegmentedControl
-        label="Theme"
-        value={preference}
-        onChange={setTheme}
-        options={THEME_OPTIONS.map((opt) => ({
-          value: opt.value,
-          label: opt.label,
-          ariaLabel: opt.label,
-          title: `${opt.label} — ${opt.hint}`,
-          icon: opt.icon,
-        }))}
-      />
+      <ThemeSelect />
     </Row>
   );
 }

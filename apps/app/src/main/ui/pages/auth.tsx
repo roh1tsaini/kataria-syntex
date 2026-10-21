@@ -27,7 +27,13 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/ui/components/ui/field";
-import { SegmentedControl } from "@/ui/components/ui/segmented-control";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/ui/components/ui/select";
 import { cn } from "@/ui/lib/cn";
 import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { maskIdentifier } from "@/ui/lib/text";
@@ -647,26 +653,36 @@ export function AuthPage() {
                 <div className="min-h-0 overflow-hidden">
                   {step === "home" && (
                     <div className="flex flex-col gap-4">
-                      {/* Phones: one method at a time behind the shared switch */}
-                      <SegmentedControl
-                        label="Sign-in method"
-                        variant="tab"
-                        className="w-full [&>button]:flex-1 sm:hidden"
-                        value={authMethod}
-                        onChange={setAuthMethod}
-                        options={[
-                          {
-                            value: "phone",
-                            label: "Phone or email",
-                            icon: Smartphone,
-                          },
-                          {
-                            value: "qr",
-                            label: "QR login",
-                            icon: QrCode,
-                          },
+                      {/* Phones: one method at a time behind the dropdown */}
+                      <Select
+                        items={[
+                          { value: "phone", label: "Phone or email" },
+                          { value: "qr", label: "QR login" },
                         ]}
-                      />
+                        value={authMethod}
+                        onValueChange={(next) => {
+                          if (next) setAuthMethod(next);
+                        }}
+                      >
+                        <SelectTrigger
+                          className="w-full sm:hidden"
+                          aria-label={`Sign-in method: ${
+                            authMethod === "qr" ? "QR login" : "Phone or email"
+                          }`}
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="phone">
+                            <Smartphone className="size-4" aria-hidden />
+                            Phone or email
+                          </SelectItem>
+                          <SelectItem value="qr">
+                            <QrCode className="size-4" aria-hidden />
+                            QR login
+                          </SelectItem>
+                        </SelectContent>
+                      </Select>
                       <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
                         <div
                           className={cn(
