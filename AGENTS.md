@@ -125,6 +125,7 @@ per line, nothing to hunt for.
 ## 2.1 Platforms
 
 - **iOS is skipped completely — never build or scaffold for it.**
+- Android-native source uses Kotlin (`.kt`) only; never add Java (`.java`) source.
 - `packages/app-core` holds the shared business core (API client, zustand
   stores, network reachability, error copy). Both apps configure it at boot
   through its `PlatformAdapter` seam. All three shells share one file —
