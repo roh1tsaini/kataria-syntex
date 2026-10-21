@@ -113,9 +113,10 @@ export function ScanApprovePage() {
           nativeButton={false}
           variant="outline"
           size="lg"
+          className="max-sm:size-11 max-sm:rounded-full max-sm:p-0"
         >
           <ArrowLeft aria-hidden />
-          Back
+          <span className="max-sm:sr-only">Back</span>
         </Button>
       </header>
       <div className="flex flex-1 items-center justify-center py-6">

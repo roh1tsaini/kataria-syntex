@@ -169,7 +169,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           surface, or the panel's controls fight it for contrast. */}
       <div
         className={cn(
-          "relative flex size-48 items-center justify-center rounded-4xl border border-border p-4",
+          "relative flex size-48 items-center justify-center rounded-[min(var(--radius-4xl),24px)] border border-border p-4",
           error || !pairing ? "bg-card" : "bg-qr-canvas",
         )}
       >
@@ -192,7 +192,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           <>
             <StyledQrCode data={pairing.payload} />
             {expired && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-4xl bg-card p-4 text-center">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-[min(var(--radius-4xl),24px)] bg-card p-4 text-center">
                 <p className="text-sm font-semibold text-foreground">
                   Code expired
                 </p>
@@ -209,7 +209,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           </>
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-2">
-            <Skeleton className="size-full rounded-2xl" />
+            <Skeleton className="size-full rounded-[min(var(--radius-4xl),24px)]" />
           </div>
         )}
       </div>

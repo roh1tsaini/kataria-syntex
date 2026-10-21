@@ -159,7 +159,7 @@ function NavList({
   density?: NavDensity;
 }) {
   const rowCls =
-    "flex min-h-9 items-center gap-2 rounded-2xl px-3 text-sm max-sm:min-h-11";
+    "flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm max-sm:min-h-11";
   const iconCls = "size-4";
   const grid = density === "grid";
   // The real location, so a modal row captures the screen to keep behind it
@@ -185,7 +185,7 @@ function NavList({
                   onClick={onNavigate}
                   className={cn(
                     grid
-                      ? "flex min-h-20 flex-col items-center justify-center gap-2 rounded-3xl border border-border bg-card p-3 text-center text-sm [@media(hover:hover)]:hover:bg-muted active:bg-muted"
+                      ? "flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-card p-3 text-center text-sm [@media(hover:hover)]:hover:bg-muted active:bg-muted"
                       : "flex items-center",
                     grid ? null : rowCls,
                     active && grid
@@ -281,7 +281,7 @@ function NavRail({
               title={item.label}
               aria-label={item.label}
               className={cn(
-                "grid size-9 shrink-0 place-items-center rounded-full touch-44",
+                "grid size-9 shrink-0 place-items-center rounded-2xl touch-44",
                 active
                   ? "bg-accent text-accent-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
@@ -501,7 +501,7 @@ function HeaderBar({
           aria-label="Open navigation menu"
           title="Open navigation menu"
           onClick={onOpenMobile}
-          className="size-11 rounded-full bg-card shadow-md ring-1 ring-foreground/5"
+          className="size-11 rounded-2xl bg-card shadow-md ring-1 ring-foreground/5 dark:ring-foreground/10"
         >
           <PanelLeft className="size-5" aria-hidden />
         </Button>
@@ -835,7 +835,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
       <div className="app-shell-root min-h-dvh w-full bg-background">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-2xl focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
         >
           Skip to main content
         </a>

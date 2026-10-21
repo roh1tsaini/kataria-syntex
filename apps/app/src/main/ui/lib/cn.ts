@@ -1,1 +1,1 @@
-export { cn } from "@kataria-syntex/shared";
+export { cn } from "cn";

@@ -1,6 +1,6 @@
 {
   "$schema": "https://ui.shadcn.com/schema.json",
-  "style": "base-luma",
+  "style": "base-rhea",
   "rsc": false,
   "tsx": true,
   "iconLibrary": "lucide",
@@ -19,7 +19,7 @@
     "hooks": "@/ui/hooks"
   },
   "rtl": false,
-  "menuColor": "default",
+  "menuColor": "default-translucent",
   "menuAccent": "subtle",
   "registries": {}
 }

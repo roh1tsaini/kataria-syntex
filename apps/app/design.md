@@ -2,7 +2,7 @@
 
 **Scope**
 
-- One design language: shadcn/ui Base UI Luma. One radius ladder, one neutral palette, one motion grammar.
+- One design language: shadcn/ui Base UI Rhea (preset `b27GcrUw`). One radius ladder, one neutral palette, one motion grammar.
 - Every screen must look like the same product built by one hand.
 - A value not in this document is not invented - extend this document first (owner approves), then use it.
 - Applies to `apps/app` only - `apps/web` has its own identity.
@@ -14,7 +14,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 ## 1. Principles
 
 - **Calm.** Nothing moves without a reason. Whitespace is the design.
-- **Luma.** Soft neutral surfaces, pill controls, one radius ladder, hairline rings, restrained elevation. No gradients, no glass, no glows.
+- **Rhea.** Flat neutral surfaces, 32px controls, 1px rings, restrained elevation. No gradients, no glass, no glows.
 - **Consistent.** Same control = same shape, size, spacing, behavior, everywhere.
 - **Physical.** Feedback on press, springs over keyframes, interruptible motion, exits mirror entries.
 - **Legible.** Hierarchy from weight + size + color, never from decoration.
@@ -29,24 +29,26 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Color, radius and easing live in `@theme inline` in `globals.css`. Components use Tailwind utilities bound to those tokens.
 - Core tokens: `--background`, `--foreground`, `--card`, `--card-foreground`, `--popover`, `--popover-foreground`, `--primary`, `--primary-foreground`, `--secondary`, `--secondary-foreground`, `--muted`, `--muted-foreground`, `--accent`, `--accent-foreground`, `--destructive`, `--border`, `--input`, `--ring`, `--sidebar-*`, `--chart-1..5`.
 - App-only tokens: `--success`, `--warning` (state only), `--qr-canvas` and `--qr-ink` (fixed QR contrast on a white canvas).
-- Radius base: `--radius: 0.875rem` (14px). Every radius derives from it.
+- Radius base: `--radius: 0.625rem` (10px). Every radius derives from it.
 - Font: Inter Variable through `@fontsource-variable/inter`, wired as `--font-sans`. Headings share it (`--font-heading`).
 - Never write a raw color in a component: no hex, no `rgb()`, no `oklch()`, no Tailwind palette class (`zinc`, `slate`, `white`, `black`).
 - The Windows caption states are the one chrome exception: `--wc-*` exist because they reproduce Windows 11 window controls exactly.
 
 ### 2.2 Radius
 
-| Utility        | Value  | Used for                                                              |
-| -------------- | ------ | --------------------------------------------------------------------- |
-| `rounded-md`   | 11.2px | keyboard hints, inline code chips                                     |
-| `rounded-lg`   | 14px   | 28px avatar tiles                                                     |
-| `rounded-xl`   | 19.6px | icon tiles up to 40px, toast glyph, QR pairing chip, skeleton rows    |
-| `rounded-2xl`  | 25.2px | nav rows, list rows, empty blocks, alerts, 44-48px tiles, disclosures |
-| `rounded-3xl`  | 30.8px | inputs and picker triggers, badges, date calendar, settings skeletons |
-| `rounded-4xl`  | 36.4px | buttons, cards, dialogs, sheet top corners, floating windows          |
-| `rounded-full` | 999px  | pills, tab items, avatars, icon triggers, progress                    |
+| Utility                       | Value | Used for                                                      |
+| ----------------------------- | ----- | ------------------------------------------------------------- |
+| `rounded-sm`                  | 6px   | keyboard hints, inline code chips                             |
+| `rounded-md`                  | 8px   | micro tiles, day cells in the calendar                        |
+| `rounded-lg`                  | 10px  | brand tiles, QR pairing chip                                  |
+| `rounded-xl`                  | 14px  | rows, nav rows, menu items, tooltips, icon tiles, skeletons   |
+| `rounded-2xl`                 | 18px  | buttons, inputs, selects, chips, badges, tabs, nav grid tiles |
+| `rounded-3xl`                 | 22px  | empty-state containers                                        |
+| `min(var(--radius-4xl),24px)` | 24px  | cards, dialogs, sheets, popovers, floating windows, toasts    |
+| `rounded-full`                | 999px | avatars, status dots, count badges, progress, phone tab pill  |
 
-- Never an arbitrary radius (`rounded-[14px]`). Never hand-write a radius to imitate Luma.
+- Panels always use the rhea recipe: `rounded-[min(var(--radius-4xl),24px)]`. It is the same radius `Card` and `Dialog` ship with; never a bare `rounded-4xl`.
+- Never an arbitrary radius (`rounded-[18px]`). Never hand-write a radius to imitate Rhea.
 - Radius depends on the role, never on the page.
 - A surface nested inside another drops one step, never two.
 
@@ -80,7 +82,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 | Data and numbers               | inherit + `tabular-nums`                                  |
 
 - The scale is `text-xs` 12px, `text-sm` 14px, `text-base` 16px, `text-lg` 18px, `text-xl` 20px, `text-2xl` 24px. Never `text-[13px]`, `text-[15px]`, `text-[10.5px]`.
-- The root font size is 16px. Luma's spacing ladder and control heights assume `1rem = 16px`; never make the root fluid.
+- The root font size is 16px. Rhea's spacing ladder and control heights assume `1rem = 16px`; never make the root fluid.
 - Body is `1rem` at `line-height: 1.6`. Headings add `tracking-tight`; body copy carries no tracking override.
 - No italic, no underlined text except links, no text-transform on body copy.
 - Pages have no eyebrow - the title leads.
@@ -101,17 +103,17 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 ### 2.6 Controls
 
-| Size      | Height        | Use                                     |
-| --------- | ------------- | --------------------------------------- |
-| `xs`      | 24px (`h-6`)  | dense inline actions                    |
-| `sm`      | 32px (`h-8`)  | table actions, compact dropdowns, chips |
-| `default` | 36px (`h-9`)  | every standard button and input         |
-| `lg`      | 40px (`h-10`) | page-level primary action               |
+| Size      | Height       | Use                                     |
+| --------- | ------------ | --------------------------------------- |
+| `xs`      | 24px (`h-6`) | dense inline actions                    |
+| `sm`      | 28px (`h-7`) | table actions, compact dropdowns, chips |
+| `default` | 32px (`h-8`) | every standard button and input         |
+| `lg`      | 36px (`h-9`) | page-level primary action               |
 
-- Icon buttons: `icon` 36px, `icon-xs` 24px, `icon-sm` 32px, `icon-lg` 40px.
-- Buttons are pills (`rounded-4xl`). Inputs and picker triggers are `h-9 rounded-3xl bg-input/50 px-3`.
+- Icon buttons: `icon` 32px, `icon-xs` 24px, `icon-sm` 28px, `icon-lg` 36px.
+- Buttons are `rounded-2xl`. Inputs are `h-8 rounded-2xl bg-input/50 px-2.5`; select triggers `h-8 rounded-2xl px-3`.
 - `touch-44` on every interactive control: 44px minimum under `pointer: coarse`.
-- Inputs and buttons in the same row share one height. Never mix 32px and 40px in one row.
+- Inputs and buttons in the same row share one height. Never mix 32px and 36px in one row.
 - Adjacent icon actions sit in one `ButtonGroup` (`gap-0.5`, vertical variant for stacks). Never for navigation rows.
 
 ## 3. Components
@@ -125,7 +127,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 **Input**
 
-- `h-9 rounded-3xl bg-input/50 px-3`, `text-base md:text-sm`, transparent border at rest.
+- `h-8 rounded-2xl bg-input/50 px-2.5`, `text-base md:text-sm`, transparent border at rest.
 - Focus = `border-ring` + 3px `ring-ring/30`. No offset halo.
 - Label above (`FieldLabel`), helper and error below (`FieldDescription`, `FieldError`), `aria-invalid` on error.
 - Optional fields append a muted `(optional)` to the label. Placeholders carry examples only.
@@ -139,27 +141,27 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 **Card**
 
-- `rounded-4xl bg-card shadow-md ring-1 ring-foreground/5`, padding 24px, `text-sm`. `size="sm"` drops padding to 16px.
+- `rounded-[min(var(--radius-4xl),24px)] bg-card shadow-md ring-1 ring-foreground/5`, padding `--card-spacing` (24px), `text-sm`. `size="sm"` drops padding to 16px.
 - Use `CardHeader`, `CardTitle`, `CardDescription`, `CardAction`, `CardContent`, `CardFooter` instead of bare divs.
 - `CardFooter` is a padded action row; it carries no band or fill of its own.
 
 **Dialog**
 
-- `rounded-4xl bg-popover p-6 shadow-xl ring-1 ring-foreground/5`, max width `sm` unless the content needs more.
+- `rounded-[min(var(--radius-4xl),24px)] bg-popover p-6 shadow-xl ring-1 ring-foreground/5`, max width `sm` unless the content needs more.
 - Scrim: `DIALOG_SCRIM_CLASS` (`bg-black/30` + `backdrop-blur-sm`).
-- At `≤sm` a dialog becomes a bottom sheet: top corners `rounded-t-4xl`, safe-area bottom padding, slide from the bottom. One component, breakpoint-decided, no platform branch.
+- At `≤sm` a dialog becomes a bottom sheet: top corners `rounded-t-[min(var(--radius-4xl),24px)]`, safe-area bottom padding, slide from the bottom. One component, breakpoint-decided, no platform branch.
 - `DialogFooter` is the last child, outside the scrolling form: right-aligned from `sm`, stacked reverse below it. No band.
 - Enter and exit mirror each other (Section 5.1).
 
 **Badge**
 
-- `h-5 rounded-3xl px-2 text-xs font-medium`. Variants: `default`, `secondary`, `outline`, `destructive`, `ghost`, `link`.
+- `h-5 rounded-2xl px-2 text-xs font-medium`. Variants: `default`, `secondary`, `outline`, `destructive`, `ghost`, `link`.
 - Soft tint + ink in tables; solid fills stay outside tables.
 
 **Empty**
 
 - `Empty`, `EmptyHeader`, `EmptyMedia`, `EmptyTitle`, `EmptyDescription`, `EmptyContent` from `ui/components/ui/empty.tsx`.
-- Container `rounded-2xl border-dashed p-12`; icon media `variant="icon"` (40px `rounded-xl bg-muted` tile). No illustrations.
+- Container `rounded-3xl border-dashed p-12`; icon media `variant="icon"` (40px `rounded-xl bg-muted` tile). No illustrations.
 - One action, one home: an action renders exactly once in a view - the header owns it; only a view with no header action (404, error boundary) puts its action in the empty state.
 
 **Table**
@@ -180,14 +182,14 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 **Option lists**
 
 - Every choice from a list is a shadcn dropdown - never a dialog list, segmented control, or inline pill tray.
-- Short fixed lists: `Select` (`ui/components/ui/select.tsx`). Trigger `h-9 rounded-3xl bg-input/50 px-3`, or `size="sm"` (`h-8`) in a dense row.
+- Short fixed lists: `Select` (`ui/components/ui/select.tsx`). Trigger `h-8 rounded-2xl bg-input/50 px-3`, or `size="sm"` (`h-7`) in a dense row.
 - Long, grouped or searchable lists: `Combobox` (`ui/components/ui/combobox.tsx`). The trigger names the pick; the popup owns one search field.
-- Popup: `rounded-3xl bg-popover shadow-lg ring-1 ring-foreground/5`; items `rounded-2xl py-2 pl-3 pr-8 text-sm`; the selected row keeps a `primary` check.
+- Popup: `rounded-2xl bg-popover/70 backdrop-blur-2xl ring-1 ring-foreground/5` plus the translucent menu recipe (`cn-menu-target cn-menu-translucent`); items `min-h-7 rounded-xl py-1.5 pr-8 pl-2 text-sm`; the selected row keeps a `primary` check.
 - Popups layer above dialogs: positioner `z-60`, dialog content `z-50`.
 - Grouped lists keep `ComboboxLabel` (`text-xs text-muted-foreground`).
 - A popup action (`+ Add`, `Add company`) is a full-width ghost row in a hairline footer; it closes the popup before opening its dialog.
 - The trigger always names the current value. An optional list shows its clear label (`No denier`) instead.
-- Rows use 16px icons. An icon-only trigger is 36px, shows the active icon and hides the chevron.
+- Rows use 16px icons. An icon-only trigger is 32px, shows the active icon and hides the chevron.
 - One dropdown at every width and shell - at `≤sm` it opens as the same popup, never a sheet.
 
 **Pickers**
@@ -202,7 +204,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 - Every date field keeps the built-in month calendar - never the OS picker.
 - Quick picks are one `Select size="sm"` beside the label: `Today`, `Tomorrow`, `Yesterday`. A custom day joins the list as `fmtDay(value)`, so the trigger always names the day.
-- Calendar: `rounded-3xl bg-card p-3 shadow-sm ring-1 ring-foreground/5`; day cells `size-9 rounded-full`.
+- Calendar: `rounded-2xl bg-popover p-3 shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10`; day cells `size-9 rounded-md`, `touch-44`.
 - The selected day carries the `primary` fill; today keeps a hairline ring.
 - Month header steps with `Button size="icon-sm" variant="ghost"`; grid is Sunday-first.
 
@@ -222,9 +224,9 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 **Settings window**
 
 - One overlay surface on every shell, never a routed page: a floating window (`top-10 bottom-10 left-11 right-11 max-w-5xl`) from `sm`, an island sheet (`inset-x-3`, bottom, drag handle) below it.
-- Surface `rounded-4xl bg-popover shadow-xl ring-1 ring-foreground/5`.
+- Surface `rounded-[min(var(--radius-4xl),24px)] bg-popover shadow-xl ring-1 ring-foreground/5`.
 - Opens over the current screen (modal route); closing returns there.
-- Rail: 224px (`w-56`), search field + section rows (`flex min-h-9 items-center gap-2 rounded-2xl px-3 text-sm`), active `bg-accent text-accent-foreground`.
+- Rail: 224px (`w-56`), search field + section rows (`flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm`), active `bg-accent text-accent-foreground`.
 - Pane rows: `text-sm font-medium` label + `text-xs text-muted-foreground` line left, control right, 40px minimum, hairline separators.
 - Dismissed by Done, the scrim, or Escape.
 
@@ -244,7 +246,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 **QR surfaces**
 
-- Login QR: `size-48` frame, `rounded-4xl`, 1px border, white `--qr-canvas` interior, `--qr-ink` modules.
+- Login QR: `size-48` frame, `rounded-[min(var(--radius-4xl),24px)]`, 1px border, white `--qr-canvas` interior, `--qr-ink` modules.
 - Pairing code: `rounded-xl border bg-muted px-3 py-1.5 font-mono text-base font-bold tracking-[0.18em] text-primary`.
 - Scan approve: a detail block (`rounded-xl border border-border bg-muted px-3 py-2.5`, label `text-sm text-muted-foreground` left, value `text-sm font-medium` right) plus a 4-character monospace suffix field the approver types from the waiting device. No session, no approval.
 
@@ -262,7 +264,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 ### 3.2 Notification toast
 
-- Card stack, `rounded-3xl`, `bg-card p-3`, `shadow-lg ring-1 ring-foreground/5`, no backdrop.
+- Card stack, `rounded-[min(var(--radius-4xl),24px)]`, `bg-card p-3`, `shadow-lg ring-1 ring-foreground/5`, no backdrop.
 - Top-centre at `≤sm`, top-right above; 16px inset.
 - 380ms in / 300ms out on `EASE_OUT`; dwell 4000ms success, 8000ms error; max 3 visible.
 - A tinted status glyph (`size-8 rounded-xl`), a `text-sm font-semibold` title and a `text-xs text-muted-foreground` description that always renders.
@@ -275,9 +277,9 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Mobile: single column, cards. From `sm`: grids (`minmax(0,1fr)`). From `xl`: data grids up to 4 columns; card grids stretch to equal heights.
 - Breakpoints: `sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px.
 - Mobile nav: floating tab tray (Section 4.2) plus one full-screen nav drawer. Desktop: left sidebar. Drawer and sidebar share the same items, order and icons.
-- Nav rows: `flex min-h-9 items-center gap-2 rounded-2xl px-3 text-sm`, `max-sm:min-h-11`; active `bg-accent text-accent-foreground font-medium`.
-- Nav grid density: 2-column tile field, each tile `rounded-3xl border border-border bg-card` with icon over a centered `text-sm` label, active `border-primary/30 bg-accent text-accent-foreground`.
-- Sidebar search: one `SearchField` (input radius, `h-9`) between brand and nav; narrows the list in place; `Ctrl/Cmd+K` focuses, Escape clears.
+- Nav rows: `flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm`, `max-sm:min-h-11`; active `bg-accent text-accent-foreground font-medium`.
+- Nav grid density: 2-column tile field, each tile `rounded-2xl border border-border bg-card` with icon over a centered `text-sm` label, active `border-primary/30 bg-accent text-accent-foreground`.
+- Sidebar search: one `SearchField` (input radius, `h-8`) between brand and nav; narrows the list in place; `Ctrl/Cmd+K` focuses, Escape clears.
 - A collapsed sidebar expands on hover as an overlay - the page underneath never moves.
 - Not found (404) and scan approve are chrome-less: `p-4 sm:p-6` gutter and the `BrandLockup` header.
 
@@ -338,8 +340,8 @@ Presets live in `src/main/ui/lib/motion.ts` - import them, never re-derive.
 ### 5.1 Overlay surfaces
 
 - Timing: `MORPH` in, `MORPH_EXIT` out.
-- Desktop dialog: `opacity 0→1` with `zoom-in-95`, centred with a `-50% -50%` translate; radius stays `rounded-4xl`.
-- At `≤sm` the same dialog becomes a bottom sheet: slide from the bottom, top corners `rounded-t-4xl`, safe-area bottom padding. One component, breakpoint-decided.
+- Desktop dialog: `opacity 0→1` with `zoom-in-95`, centred with a `-50% -50%` translate; radius stays the 24px panel cap.
+- At `≤sm` the same dialog becomes a bottom sheet: slide from the bottom, top corners `rounded-t-[min(var(--radius-4xl),24px)]`, safe-area bottom padding. One component, breakpoint-decided.
 - Scrim: `bg-black/30` + `backdrop-blur-sm` at 0.2s `EASE_OUT`.
 - Settings surface: same MORPH spring, scrim identical.
 - Reduced motion collapses every surface to a bare opacity fade.
@@ -353,7 +355,7 @@ Presets live in `src/main/ui/lib/motion.ts` - import them, never re-derive.
 ## 6. Accessibility floor (non-negotiable)
 
 - 44×44px minimum touch targets under `pointer: coarse`; dense sizes stay on fine pointers.
-- Visible focus: 3px `ring-ring/30` plus `border-ring` on Luma controls; plain links get a 2px `--ring` outline.
+- Visible focus: 3px `ring-ring/30` plus `border-ring` on Rhea controls; plain links get a 2px `--ring` outline.
 - `aria-invalid` + inline error text; a real label on every input (no placeholder-only labels).
 - Contrast ≥ 4.5:1 body / 3:1 large; safe-area insets honored; `tabular-nums` for numbers that update.
 - Reduced motion, reduced transparency and high contrast are honored centrally in `globals.css`.
@@ -366,7 +368,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Motion presets: `src/main/ui/lib/motion.ts`
 - Stagger / Skeleton / PageTransition: `src/main/ui/components/motion.tsx`
 - Route skeletons (Section 3.1): `src/main/ui/components/page-skeletons.tsx`
-- Primitives (shadcn/ui Base UI Luma): `src/main/ui/components/ui/*`
+- Primitives (shadcn/ui Base UI Rhea): `src/main/ui/components/ui/*`
 - Option lists: `ui/components/ui/select.tsx`, `combobox.tsx`, `picker.tsx`, `date-field.tsx`, `theme-select.tsx`
 - Icon buttons and groups: `ui/components/ui/button.tsx` (`Button`, `ButtonGroup`)
 - Shared controls: `ui/components/ui/search-field.tsx`, `disclosure.tsx`
@@ -388,7 +390,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 
 ## 8. Agent checklist (before any UI change ships)
 
-- [ ] Radius comes from Section 2.2 - no arbitrary values, no hand-written Luma imitations.
+- [ ] Radius comes from Section 2.2 - no arbitrary values, no hand-written Rhea imitations.
 - [ ] Spacing and control heights come from Sections 2.3 and 2.6 - no magic numbers.
 - [ ] Type uses the Section 2.4 scale - no `text-[13px]` or `text-[15px]`.
 - [ ] Color comes from tokens - no hex, no `rgb()`, no `oklch()`, no Tailwind palette classes.

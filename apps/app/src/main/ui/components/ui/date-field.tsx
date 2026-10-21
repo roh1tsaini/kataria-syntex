@@ -128,7 +128,7 @@ export function DateField({
           </SelectContent>
         </Select>
       </div>
-      <div className="rounded-3xl bg-card p-3 shadow-sm ring-1 ring-foreground/5">
+      <div className="rounded-2xl bg-popover p-3 shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10">
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"
@@ -150,7 +150,7 @@ export function DateField({
             <ChevronRight aria-hidden />
           </Button>
         </div>
-        <div className="mt-1 grid grid-cols-7 gap-1">
+        <div className="mt-1 grid grid-cols-7 gap-0.5">
           {WEEKDAYS.map((day, index) => (
             <span
               key={index}
@@ -173,7 +173,7 @@ export function DateField({
                 aria-pressed={selected}
                 aria-label={fmtDay(iso)}
                 className={cn(
-                  "grid size-9 touch-44 place-items-center rounded-full text-sm tabular-nums",
+                  "grid size-9 touch-44 place-items-center rounded-md text-sm tabular-nums",
                   selected
                     ? "bg-primary font-semibold text-primary-foreground"
                     : cn(

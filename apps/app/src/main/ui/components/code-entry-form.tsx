@@ -161,7 +161,7 @@ export function CodeEntryForm({
       </FieldGroup>
 
       {scanning && (
-        <div className="relative overflow-hidden rounded-3xl border border-border bg-foreground">
+        <div className="relative overflow-hidden rounded-[min(var(--radius-4xl),24px)] border border-border bg-foreground">
           <video
             ref={videoRef}
             playsInline

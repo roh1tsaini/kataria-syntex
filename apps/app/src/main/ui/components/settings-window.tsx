@@ -228,9 +228,9 @@ function SecurityPane() {
 function FormSkeleton() {
   return (
     <div aria-hidden className="flex flex-col gap-3 pt-4">
-      <Skeleton className="h-9 w-full rounded-3xl" />
-      <Skeleton className="h-9 w-full rounded-3xl" />
-      <Skeleton className="h-9 w-36 rounded-full" />
+      <Skeleton className="h-8 w-full rounded-2xl touch-44" />
+      <Skeleton className="h-8 w-full rounded-2xl touch-44" />
+      <Skeleton className="h-8 w-36 rounded-2xl touch-44" />
     </div>
   );
 }
@@ -333,7 +333,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
           <div
             ref={surfaceRef}
             tabIndex={-1}
-            className="relative flex min-h-0 flex-col overflow-hidden rounded-4xl bg-popover shadow-xl ring-1 ring-foreground/5 dark:ring-foreground/10 outline-none sm:flex-1"
+            className="relative flex min-h-0 flex-col overflow-hidden rounded-[min(var(--radius-4xl),24px)] bg-popover shadow-xl ring-1 ring-foreground/5 dark:ring-foreground/10 outline-none sm:flex-1"
           >
             <DialogPrimitive.Title className="sr-only">
               Settings
@@ -387,7 +387,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                         onClick={() => setActive(id)}
                         aria-current={current ? "true" : undefined}
                         className={cn(
-                          "flex min-h-9 items-center gap-2 rounded-2xl px-3 text-sm outline-none max-sm:min-h-11 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                          "flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm outline-none max-sm:min-h-11 focus-visible:ring-[3px] focus-visible:ring-ring/50",
                           current
                             ? "bg-accent font-medium text-accent-foreground"
                             : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
