@@ -13,7 +13,7 @@
   --tl-inset: 0px;
   --duration-morph-open: 380ms;
   --duration-morph-exit: 300ms;
-  /* One window-control button — Windows 11 caption geometry, 46×32. The
+  /* One window-control button - Windows 11 caption geometry, 46x32. The
      cluster reservation (--wc-w) derives from this, so the header can never
      reserve less room than the controls take. */
   --wc-btn-w: 2.875rem;
@@ -21,7 +21,7 @@
   --wc-icon: rgb(0 0 0 / 89%);
   --wc-hover: rgb(0 0 0 / 3.73%);
   --wc-active: rgb(0 0 0 / 2.41%);
-  /* Windows 11 close-button states — the one destructive chrome control. */
+  /* Windows 11 close-button states - the one destructive chrome control. */
   --wc-close-hover: #c42b1c;
   --wc-close-active: #b0271a;
   --background: oklch(1 0 0);
@@ -47,7 +47,7 @@
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 0.875rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -56,6 +56,12 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* App semantics Nova has no slot for: offline/warning surfaces and the
+     login QR, which keeps a fixed white canvas for scan contrast. */
+  --success: oklch(0.6 0.14 158);
+  --warning: oklch(0.68 0.14 70);
+  --qr-canvas: #ffffff;
+  --qr-ink: var(--foreground);
 }
 @media (pointer: coarse) {
   :root {
@@ -97,6 +103,11 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --success: oklch(0.72 0.14 158);
+  --warning: oklch(0.79 0.14 75);
+  /* Login QR modules stay near-black: the code sits on a fixed white canvas
+     (quiet zone + scan contrast), so a light ink would vanish in dark mode. */
+  --qr-ink: oklch(0.145 0 0);
 }
 @media print {
   :root {
@@ -114,6 +125,8 @@
   }
 }
 
+/* Collapsible surfaces: height and opacity travel together on the sampled
+   spring curve, so a panel never snaps open or shut. */
 @utility morph-grid {
   --morph-duration: var(--duration-morph-exit);
   transition:
@@ -136,7 +149,7 @@
   --morph-duration: var(--duration-morph-open);
 }
 
-/* Inter variable font — bundled locally (assets/fonts), zero external requests at runtime. */
+/* Inter variable font - bundled locally (assets/fonts), zero external requests at runtime. */
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;
@@ -155,14 +168,15 @@
   font-weight: 100 900;
   src: url("../assets/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
   unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 /*
- * Design system — Studio Nova, built on the shadcn/ui Base UI Rhea preset:
- * precise radii, generous spacing, flat surfaces, one indigo accent.
+ * Nova theme - shadcn Base UI Nova preset. One radius ladder from --radius,
+ * one neutral oklch palette, one accent. Values not defined here are not
+ * invented; extend this file first.
  */
 
 @theme inline {
@@ -170,6 +184,7 @@
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
     monospace;
+  --font-heading: var(--font-sans);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -183,39 +198,31 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
-  /* Windows 11 close states and the fixed QR canvas (design.md Sections
-     2.7.1, 3). */
-  --color-wc-close-hover: var(--wc-close-hover);
-  --color-wc-close-active: var(--wc-close-active);
-  --color-qr-canvas: var(--qr-canvas);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
-  /* Studio Nova radius ladder — explicit steps (design.md Section 2.2). */
-  --radius-sm: 4px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
-  --radius-xl: 12px;
-  --radius-2xl: 16px;
-  --radius-3xl: 18px;
-  --radius-4xl: 22px;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-  /* Fixed type sizes (design.md Section 2.4) — roles that never follow the
-     fluid root: count pill, sort note, table data, meta, net weight. */
-  --text-count: 10.5px;
-  --text-sort-meta: 11.5px;
-  --text-table: 12.5px;
-  --text-meta: 13px;
-  --text-net-weight: 13.5px;
-  /* SPRING as a curve — critically damped, settled at 380ms. CSS surfaces
-     (grid-rows morphs, dialogs) share the exact curve motion/react springs
-     produce; sampled once, no live physics. */
+  --color-qr-canvas: var(--qr-canvas);
+  --color-wc-close-hover: var(--wc-close-hover);
+  --color-wc-close-active: var(--wc-close-active);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  /* SPRING as a curve - critically damped, settled at 380ms. CSS surfaces
+     share the exact curve motion/react springs produce; sampled once. */
   --ease-morph: linear(
     0,
     0.0094,
@@ -280,93 +287,6 @@
     0.9983,
     1
   );
-  --font-heading: var(--font-sans);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-}
-
-/* ── Accent — Studio indigo ─────────────────────────────────────────────── */
-
-:root {
-  --a-strong: oklch(0.55 0.19 275);
-  --a-fg: oklch(0.99 0 0);
-  --a-soft: oklch(0.55 0.19 275 / 9%);
-  --a-ink: oklch(0.46 0.17 275);
-}
-.dark {
-  --a-strong: oklch(0.72 0.13 275);
-  --a-fg: oklch(0.17 0.02 275);
-  --a-soft: oklch(0.72 0.13 275 / 14%);
-  --a-ink: oklch(0.82 0.09 275);
-}
-
-/* ── Neutral base — cool Studio grays ──────────────────────────────────── */
-
-:root {
-  color-scheme: light;
-  --background: oklch(0.972 0.006 250);
-  --foreground: oklch(0.2 0.012 260);
-  /* QR canvas stays white in both themes — quiet zone + scan contrast. */
-  --qr-canvas: #ffffff;
-  --qr-ink: var(--foreground);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2 0.012 260);
-  --popover: var(--card);
-  --popover-foreground: var(--card-foreground);
-  --primary: var(--a-strong);
-  --primary-foreground: var(--a-fg);
-  --secondary: oklch(0.955 0.005 260);
-  --secondary-foreground: oklch(0.28 0.012 260);
-  --muted: oklch(0.955 0.005 260);
-  --muted-foreground: oklch(0.48 0.015 260);
-  --accent: var(--a-soft);
-  --accent-foreground: var(--a-ink);
-  --destructive: oklch(0.577 0.216 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.6 0.14 158);
-  --warning: oklch(0.68 0.14 70);
-  --border: oklch(0.915 0.007 260);
-  --input: oklch(0.915 0.007 260);
-  --ring: var(--a-strong);
-}
-
-.dark {
-  color-scheme: dark;
-  --background: oklch(0.165 0.008 260);
-  --foreground: oklch(0.965 0 0);
-  /* Login QR modules stay near-black: the code sits on a fixed white canvas
-     (quiet zone + scan contrast), so a light ink would vanish in dark mode. */
-  --qr-ink: oklch(0.145 0 0);
-  --card: oklch(0.225 0.01 260);
-  --card-foreground: oklch(0.965 0 0);
-  --popover: var(--card);
-  --popover-foreground: var(--card-foreground);
-  --primary: var(--a-strong);
-  --primary-foreground: var(--a-fg);
-  --secondary: oklch(0.27 0.01 260);
-  --secondary-foreground: oklch(0.965 0 0);
-  --muted: oklch(0.27 0.01 260);
-  --muted-foreground: oklch(0.72 0.01 260);
-  --accent: var(--a-soft);
-  --accent-foreground: var(--a-ink);
-  --destructive: oklch(0.704 0.191 22.2);
-  --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.72 0.14 158);
-  --warning: oklch(0.79 0.14 75);
-  --border: oklch(1 0 0 / 9%);
-  --input: oklch(1 0 0 / 14%);
-  --ring: var(--a-strong);
 }
 
 @layer base {
@@ -396,8 +316,9 @@
         transparent
       )
       transparent;
-    /* Fluid root type — scale with rem, 100% = 16px base */
-    font-size: clamp(15px, 1rem + 0.12vw, 17px);
+    /* Root stays 16px: Nova's spacing ladder and control heights are built on
+       a 1rem = 16px base. A fluid root would rescale every 4px step. */
+    font-size: 100%;
     font-optical-sizing: auto;
     @apply font-sans;
   }
@@ -414,7 +335,6 @@
     padding-top: var(--safe-area-inset-top);
     padding-bottom: var(--safe-area-inset-bottom);
     overflow-x: clip;
-    /* Body tracking near 0, comfortable leading */
     letter-spacing: -0.011em;
     font-size: 1rem;
     line-height: 1.6;
@@ -426,15 +346,12 @@
     min-height: 100dvh;
     isolation: isolate;
   }
-  /* Electron desktop shell: the document itself never scrolls — the routed
+  /* Electron desktop shell: the document itself never scrolls - the routed
   view scrolls in .app-scroll, keeping the floating window controls flush
   against the window edge with no scrollbar/gutter inset. */
   [data-shell="desktop"] {
     height: 100%;
     overflow: hidden;
-    /* No viewport scrollbar gutter: `stable` reserves space even with
-      overflow hidden, insetting the bar from the window edge. The inner
-      .app-scroll keeps its own scrollbar. */
     scrollbar-gutter: auto;
   }
   [data-shell="desktop"] body {
@@ -453,9 +370,8 @@
     overflow-x: hidden;
   }
   /* Shell routes: the header is a fixed row of the window and the routed
-  content scrolls in .shell-scroll below it — the page scrollbar starts
-  under the header line, never beside the window controls. Chrome-less
-  routes (no shell) keep scrolling in .app-scroll above. */
+  content scrolls in .shell-scroll below it - the page scrollbar starts
+  under the header line, never beside the window controls. */
   [data-shell="desktop"] .app-shell-root {
     height: 100%;
     display: flex;
@@ -471,15 +387,11 @@
     overflow-y: auto;
     overflow-x: hidden;
   }
-  /* Electron window chrome (design.md Section 2.7.1): a `-webkit-app-region: drag`
-     rect swallows every pointer event inside it, and the OS — not the page —
-     gets the click. Chromium collects app-region rects in layout-tree
-     pre-order and Electron applies them last-rect-wins, so a control is only
-     safe by construction when it is no-drag itself. Every control is
-     therefore no-drag, everywhere in the desktop shell: the drag surfaces
-     (header row, sidebar brand row, the chrome-less route strip) keep their
-     own free space, and no control can ever be stranded by a drag rect that
-     happens to overlap it. */
+  /* Electron window chrome: a `-webkit-app-region: drag` rect swallows every
+     pointer event inside it, and the OS - not the page - gets the click.
+     Chromium collects app-region rects in layout-tree pre-order and Electron
+     applies them last-rect-wins, so a control is only safe by construction
+     when it is no-drag itself. Every control is therefore no-drag. */
   [data-shell="desktop"]
     :is(
       button,
@@ -496,7 +408,7 @@
     -webkit-app-region: no-drag;
   }
   ::selection {
-    background-color: color-mix(in oklch, var(--a-strong) 20%, transparent);
+    background-color: color-mix(in oklch, var(--primary) 20%, transparent);
   }
   *::-webkit-scrollbar {
     width: 10px;
@@ -522,7 +434,7 @@
   *::-webkit-scrollbar-corner {
     background: transparent;
   }
-  /* Strong, accessible focus ring that respects accent */
+  /* Strong, accessible focus ring that respects the theme ring */
   :where(:focus-visible) {
     outline: 2px solid color-mix(in oklch, var(--ring) 70%, transparent);
     outline-offset: 2px;
@@ -537,140 +449,6 @@
 }
 
 @layer components {
-  .page-title {
-    font-size: clamp(1.75rem, 1.6rem + 0.6vw, 1.875rem);
-    font-weight: 650;
-    letter-spacing: -0.025em;
-    line-height: 1.05;
-    text-wrap: balance;
-    font-optical-sizing: auto;
-  }
-  .page-desc {
-    font-size: 0.8125rem;
-    color: var(--muted-foreground);
-    line-height: 1.55;
-    font-weight: 400;
-    letter-spacing: 0;
-  }
-
-  .micro-label {
-    font-size: 0.625rem;
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted-foreground);
-    line-height: 1;
-  }
-
-  /* Press feedback (Section 5): Nova's 1px translation plus a fill/tint.
-     Colors and the micro-move share one 150ms pace. */
-  .btn-motion {
-    transition:
-      background-color 150ms var(--ease-out),
-      color 150ms var(--ease-out),
-      border-color 150ms var(--ease-out),
-      box-shadow 150ms var(--ease-out),
-      transform 150ms var(--ease-out);
-  }
-
-  /* Theme toggle (Section 2.7) — cross-rotate: both glyphs share one grid
-     cell; rotation 260ms EASE_IN_OUT, incoming fade 200ms, outgoing fade
-     160ms (exits faster, Section 5 rule 2). */
-  .theme-icons > svg {
-    grid-area: 1 / 1;
-    transition:
-      opacity 200ms var(--ease-out),
-      transform 260ms var(--ease-in-out);
-  }
-
-  .theme-icons > .theme-icon-sun {
-    opacity: 1;
-    transform: rotate(0deg);
-  }
-
-  .theme-icons > .theme-icon-moon {
-    opacity: 0;
-    transform: rotate(-90deg);
-    transition-duration: 160ms, 260ms;
-  }
-
-  .dark .theme-icons > .theme-icon-sun {
-    opacity: 0;
-    transform: rotate(90deg);
-    transition-duration: 160ms, 260ms;
-  }
-
-  .dark .theme-icons > .theme-icon-moon {
-    opacity: 1;
-    transform: rotate(0deg);
-  }
-
-  .content-icon-tile {
-    display: grid;
-    width: 2.5rem;
-    height: 2.5rem;
-    flex-shrink: 0;
-    place-items: center;
-    border-radius: var(--radius-lg);
-    background-color: var(--accent);
-    color: var(--accent-foreground);
-  }
-
-  /* Supplier identity tile — deterministic hue from the supplier name. */
-  .supplier-avatar {
-    display: grid;
-    width: 1.875rem;
-    height: 1.875rem;
-    flex: none;
-    place-items: center;
-    border-radius: 0.375rem;
-    background: oklch(0.6 0.14 var(--tone) / 12%);
-    color: oklch(0.42 0.12 var(--tone));
-    font-size: 0.6875rem;
-    font-weight: 700;
-  }
-  .dark .supplier-avatar {
-    background: oklch(0.7 0.12 var(--tone) / 16%);
-    color: oklch(0.82 0.1 var(--tone));
-  }
-  .tone-1 {
-    --tone: 275;
-  }
-  .tone-2 {
-    --tone: 185;
-  }
-  .tone-3 {
-    --tone: 65;
-  }
-  .tone-4 {
-    --tone: 20;
-  }
-  .tone-5 {
-    --tone: 320;
-  }
-
-  .app-nav-row {
-    display: flex;
-    min-height: 2rem;
-    align-items: center;
-    gap: 0.5rem;
-    border-radius: var(--radius-md);
-    padding: 0.375rem 0.5rem;
-    font-size: 0.8125rem;
-  }
-
-  @media (max-width: 40rem) {
-    .app-nav-row {
-      min-height: 2.75rem;
-    }
-  }
-
-  @media (pointer: coarse) {
-    .app-nav-row {
-      min-height: 2.75rem;
-    }
-  }
-
   /* Indeterminate progress: a size the source can't know gets an honest
      shimmer instead of a bar pinned at 0%. */
   @keyframes shimmer {
@@ -682,7 +460,7 @@
       transform: translateX(260%);
     }
   }
-  /* Tab-bar icon pop — selection wins, the icon answers (Section 2.7.2) */
+  /* Tab-bar icon pop - selection wins, the icon answers. */
   @keyframes tab-pop {
     0% {
       transform: scale(0.82);
@@ -700,7 +478,7 @@
   body {
     background: none !important;
   }
-  /* Printing flows the document again — a clipped, fixed-height shell
+  /* Printing flows the document again - a clipped, fixed-height shell
      would truncate printed pages to the window height. */
   [data-shell="desktop"],
   [data-shell="desktop"] body {
@@ -739,27 +517,6 @@
   }
 }
 
-.phone-navigation {
-  padding-bottom: calc(12px + var(--safe-area-inset-bottom));
-}
-
-/* Phone floating panel-left circle (Section 2.7.2) — fixed top-left, over content,
-   above the top safe area. Hidden on ≥md where the header row owns
-   navigation. */
-.phone-menu-float {
-  position: fixed;
-  top: calc(16px + var(--safe-area-inset-top));
-  left: 16px;
-  z-index: 40;
-}
-/* Floating chrome is flat Studio Nova material: card fill, one hairline ring. */
-.menu-float-circle,
-.capsule-surface,
-.island-surface {
-  background: var(--card);
-  box-shadow: 0 0 0 1px var(--border);
-}
-
 @media (prefers-reduced-transparency: reduce) {
   [class*="backdrop-blur"] {
     -webkit-backdrop-filter: none !important;
@@ -767,9 +524,8 @@
   }
 }
 
-/* Android WebView (design.md Section 4.1): a backdrop-filter on a moving
-   sheet costs a full backdrop readback per frame. Scrims keep their dim,
-   lose the blur. */
+/* Android WebView: a backdrop-filter on a moving sheet costs a full backdrop
+   readback per frame. Scrims keep their dim, lose the blur. */
 :root[data-host="android"] [class*="backdrop-blur"] {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -784,9 +540,9 @@
   }
 }
 
-/* Theme flip — crossfade (design.md Section 5.2). The old screen dissolves
-   into the new one in 260ms. Single-flight queue in use-theme.ts serializes
-   rapid toggles so overlapping transitions never black out. */
+/* Theme flip - crossfade. The old screen dissolves into the new one in 260ms.
+   Single-flight queue in use-theme.ts serializes rapid toggles so overlapping
+   transitions never black out. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
@@ -823,7 +579,7 @@
   }
 }
 
-/* Inner transitions freeze while the flip snapshots — the crossfade carries the
+/* Inner transitions freeze while the flip snapshots - the crossfade carries the
    motion; controls never lag behind it. */
 html.vt *,
 html.vt *::before,
@@ -832,10 +588,9 @@ html.vt *::after {
   transition-delay: 0ms !important;
 }
 
-/* Notification toast (Section 3, Section 5) — sonner ships 400ms `ease` transitions, which
-   is not the house curve. Scoped one level deeper than sonner's own selectors
-   so the override holds whatever order the injected stylesheet lands in.
-   Reduced motion is already collapsed by the block above. */
+/* Notification toast - sonner ships 400ms `ease` transitions, which is not
+   the house curve. Scoped one level deeper than sonner's own selectors so the
+   override holds whatever order the injected stylesheet lands in. */
 [data-sonner-toaster] [data-sonner-toast] {
   transition:
     transform var(--duration-morph-open) var(--ease-out),
@@ -844,7 +599,7 @@ html.vt *::after {
     box-shadow 200ms var(--ease-out);
 }
 
-/* Exits mirror entries ~20% faster (Section 5 rule 2). */
+/* Exits mirror entries ~20% faster. */
 [data-sonner-toaster] [data-sonner-toast][data-removed="true"] {
   transition:
     transform var(--duration-morph-exit) var(--ease-out),

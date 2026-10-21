@@ -39,7 +39,7 @@ export function DeviceRowSkeleton({
       className={cn(
         "flex gap-3 border-b py-2.5 last:border-b-0",
         padded
-          ? "items-start border-border/65 px-4"
+          ? "items-start border-border px-4"
           : "items-center border-border",
       )}
     >
@@ -80,8 +80,8 @@ function DevicesSkeleton() {
 /** One raw-entry row, shared with the raw material page's loading state. */
 export function RawEntryRowSkeleton() {
   return (
-    <div className="flex min-h-10 items-center gap-3 border-b border-border/65 px-4 py-2.5 last:border-b-0">
-      <Skeleton className="size-[30px] shrink-0 rounded-md" />
+    <div className="flex min-h-10 items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
+      <Skeleton className="size-7 shrink-0 rounded-md" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-3 w-52" />
@@ -96,7 +96,7 @@ export function RawEntryRowSkeleton() {
 /** One Recycle bin row, shared with the bin page's loading state. */
 export function RecycleItemRowSkeleton() {
   return (
-    <div className="flex min-h-10 items-center gap-3 border-b border-border/65 px-4 py-2.5 last:border-b-0">
+    <div className="flex min-h-10 items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
       <Skeleton className="size-9 shrink-0 rounded-lg" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-44" />
@@ -166,10 +166,10 @@ export function AuthSkeleton() {
           <div className="mt-6 space-y-4">
             <div
               aria-hidden
-              className="flex gap-0.5 rounded-4xl bg-muted/60 p-0.5 sm:hidden"
+              className="flex gap-0.5 rounded-full bg-muted p-0.5 sm:hidden"
             >
-              <Skeleton className="h-11 flex-1 rounded-2xl touch-44" />
-              <Skeleton className="h-11 flex-1 rounded-2xl touch-44" />
+              <Skeleton className="h-11 flex-1 rounded-full touch-44" />
+              <Skeleton className="h-11 flex-1 rounded-full touch-44" />
             </div>
             <Skeleton className="h-8 w-full rounded-lg touch-44" />
             <Skeleton className="h-11 w-full rounded-lg sm:h-9 touch-44" />
@@ -191,7 +191,7 @@ export function ScanApproveSkeleton() {
         <Skeleton className="h-11 w-24 rounded-lg sm:h-9 touch-44" />
       </div>
       <div className="flex flex-1 items-center justify-center py-6">
-        <div className="w-full max-w-sm space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/5">
+        <div className="w-full max-w-sm space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
           <Skeleton className="h-5 w-44" />
           <Skeleton className="h-3 w-full" />
           <Skeleton className="h-16 w-full rounded-lg" />
@@ -275,16 +275,11 @@ export function SettingsWindowSkeleton() {
         aria-hidden
         className={cn(
           "fixed z-50 flex flex-col",
-          "bottom-10 left-11 right-11 top-10 mx-auto max-w-[65rem]",
+          "bottom-10 left-11 right-11 top-10 mx-auto max-w-5xl",
           "max-sm:inset-x-3 max-sm:bottom-0 max-sm:top-auto max-sm:mx-0 max-sm:max-h-[calc(100dvh-5rem)] max-sm:max-w-none max-sm:pb-[calc(0.75rem+var(--safe-area-inset-bottom))]",
         )}
       >
-        <div
-          className={cn(
-            "flex min-h-0 flex-col overflow-hidden sm:flex-1",
-            "max-sm:island-surface rounded-4xl sm:rounded-xl sm:bg-card sm:ring-1 sm:ring-foreground/5",
-          )}
-        >
+        <div className="flex min-h-0 flex-col overflow-hidden rounded-xl bg-card ring-1 ring-foreground/10 sm:flex-1">
           <div className="flex shrink-0 flex-col sm:hidden">
             <div className="flex justify-center pb-1 pt-3">
               <Skeleton className="h-1 w-9 rounded-full" />
@@ -296,7 +291,7 @@ export function SettingsWindowSkeleton() {
             </div>
           </div>
           <div className="flex min-h-0 sm:flex-1">
-            <div className="hidden w-[14.5rem] shrink-0 flex-col border-r border-border p-3 sm:flex">
+            <div className="hidden w-56 shrink-0 flex-col border-r border-border p-3 sm:flex">
               <Skeleton className="h-8 w-full rounded-lg touch-44" />
               <div className="mt-2 flex flex-col gap-1">
                 <Skeleton className="h-8 w-full rounded-md touch-44" />

@@ -48,7 +48,7 @@ export function SearchField({
         )}
       />
       {shortcut && (
-        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border border-border bg-card px-1.5 py-px text-[10px] font-medium text-muted-foreground">
+        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border border-border bg-card px-1.5 py-px text-xs font-medium text-muted-foreground">
           {shortcut}
         </kbd>
       )}

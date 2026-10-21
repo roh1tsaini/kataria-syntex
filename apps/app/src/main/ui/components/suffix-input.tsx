@@ -28,7 +28,7 @@ export function SuffixInput({
         )
       }
       placeholder="XXXX"
-      className="h-8 rounded-lg font-mono text-meta tracking-[0.18em]"
+      className="h-8 rounded-lg font-mono text-sm tracking-[0.18em]"
       autoCapitalize="characters"
       autoCorrect="off"
       autoComplete="off"

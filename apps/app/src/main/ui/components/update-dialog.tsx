@@ -76,7 +76,7 @@ export function UpdateDialog() {
     >
       <DialogContent className="max-w-sm" showCloseButton={false}>
         <div className="flex items-start gap-3">
-          <div className="content-icon-tile bg-primary/10 text-primary">
+          <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
             <RefreshCw className="size-5" aria-hidden />
           </div>
           <DialogHeader className="gap-1">

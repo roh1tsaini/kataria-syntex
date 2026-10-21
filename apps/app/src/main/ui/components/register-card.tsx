@@ -30,7 +30,7 @@ export function CountPill({
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-count font-semibold tabular-nums text-accent-foreground",
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold tabular-nums text-accent-foreground",
         className,
       )}
     >
@@ -66,15 +66,13 @@ export function RegisterBar({
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-2 text-meta font-semibold">
+      <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
         {title}
         {count !== undefined && <CountPill>{count}</CountPill>}
       </div>
       {(note || action || children) && (
         <div className="flex items-center gap-3">
-          {note && (
-            <div className="text-sort-meta text-muted-foreground">{note}</div>
-          )}
+          {note && <div className="text-xs text-muted-foreground">{note}</div>}
           {children}
           {action}
         </div>
@@ -104,13 +102,13 @@ export function RegisterFooter({
         className,
       )}
     >
-      <span className="text-meta font-semibold tabular-nums text-muted-foreground">
+      <span className="text-sm font-semibold tabular-nums text-muted-foreground">
         {count} {count === 1 ? labels.singular : labels.plural}
       </span>
       {totalKg !== undefined && (
         <span className="flex items-center gap-1.5">
           <span className="text-xs text-muted-foreground">Total net</span>
-          <span className="text-meta font-semibold tabular-nums">
+          <span className="text-sm font-semibold tabular-nums">
             {fmtKg(totalKg)} kg
           </span>
         </span>

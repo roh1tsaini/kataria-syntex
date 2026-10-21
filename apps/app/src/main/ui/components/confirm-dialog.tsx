@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
+import { cn } from "@/ui/lib/cn";
 
 type ConfirmOptions = {
   title: string;
@@ -98,11 +99,12 @@ function ConfirmDialog({
       <DialogContent className="max-w-sm" initialFocus={titleRef}>
         <div className="flex items-start gap-3">
           <div
-            className={`content-icon-tile ${
+            className={cn(
+              "flex size-10 shrink-0 items-center justify-center rounded-lg",
               options.destructive
                 ? "bg-destructive/10 text-destructive"
-                : "bg-primary/10 text-primary"
-            }`}
+                : "bg-accent text-accent-foreground",
+            )}
           >
             <AlertTriangle className="size-5" aria-hidden />
           </div>

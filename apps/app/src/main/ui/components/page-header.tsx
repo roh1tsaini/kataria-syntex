@@ -16,9 +16,11 @@ export function PageHeader({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">
-        <h1 className="page-title">{title}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
         {description && (
-          <p className="page-desc mt-1.5 max-w-[48ch]">{description}</p>
+          <p className="mt-1.5 max-w-[48ch] text-sm text-muted-foreground">
+            {description}
+          </p>
         )}
       </div>
       {action && (

@@ -90,7 +90,7 @@ export function DateField({
   return (
     <Field aria-labelledby={labelId}>
       <FieldLabel id={labelId}>{label}</FieldLabel>
-      <div className="inline-flex w-fit items-center gap-0.5 rounded-4xl bg-muted/60 p-0.5">
+      <div className="inline-flex w-fit items-center gap-0.5 rounded-full bg-muted p-0.5">
         {quickPicks.map((pick) => (
           <Button
             key={pick.label}
@@ -99,7 +99,7 @@ export function DateField({
             aria-pressed={value === pick.iso}
             onClick={() => onChange(pick.iso)}
             className={cn(
-              "h-7 rounded-2xl px-2.5 text-meta",
+              "h-7 rounded-full px-2.5 text-xs",
               value === pick.iso &&
                 "bg-accent font-semibold text-accent-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-accent-foreground",
             )}
@@ -119,7 +119,7 @@ export function DateField({
           >
             <ChevronLeft aria-hidden />
           </Button>
-          <span className="text-meta font-semibold">{monthLabel}</span>
+          <span className="text-sm font-semibold">{monthLabel}</span>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -135,7 +135,7 @@ export function DateField({
             <span
               key={index}
               aria-hidden
-              className="micro-label grid place-items-center py-1"
+              className="grid place-items-center py-1 text-xs font-medium text-muted-foreground"
             >
               {day}
             </span>
@@ -153,7 +153,7 @@ export function DateField({
                 aria-pressed={selected}
                 aria-label={fmtDay(iso)}
                 className={cn(
-                  "btn-motion grid h-7 touch-44 place-items-center rounded-md text-meta tabular-nums",
+                  "grid h-7 touch-44 place-items-center rounded-md text-sm tabular-nums",
                   selected
                     ? "bg-accent font-semibold text-accent-foreground"
                     : cn(

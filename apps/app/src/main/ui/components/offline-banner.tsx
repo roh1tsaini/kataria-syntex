@@ -13,7 +13,7 @@ import { useSync } from "@kataria-syntex/app-core";
 
 import { EASE_OUT } from "@/ui/lib/motion";
 
-const OFFLINE_MESSAGE = "You\u2019re offline \u2014 go online to save.";
+const OFFLINE_MESSAGE = "You’re offline — go online to save.";
 
 export function OfflineBanner() {
   const online = useSync((s) => s.online);
@@ -34,7 +34,7 @@ export function OfflineBanner() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduceMotion ? 0 : -8 }}
             transition={{ duration: 0.2, ease: EASE_OUT }}
-            className="flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/10 py-1.5 pr-4 pl-16 text-meta leading-5 font-medium text-warning md:px-4 md:pl-4"
+            className="flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/10 py-1.5 pr-4 pl-16 text-sm leading-5 font-medium text-warning md:px-4 md:pl-4"
             aria-hidden
           >
             <CloudOff className="size-4" aria-hidden />

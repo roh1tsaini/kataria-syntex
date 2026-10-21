@@ -327,13 +327,14 @@ export function RawMaterialFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-h-[min(46rem,calc(100dvh-2rem))] max-w-md flex-col gap-4 max-sm:max-h-[92dvh]">
+      <DialogContent className="flex max-sm:max-h-[92dvh] max-w-md flex-col gap-4 sm:max-h-[min(46rem,calc(100dvh-4rem))] sm:max-w-md">
         <DialogHeader className="shrink-0">
           <DialogTitle>
             {editing ? "Edit raw entry" : "New raw entry"}
           </DialogTitle>
         </DialogHeader>
         <form
+          id="raw-material-form"
           onSubmit={(e) => {
             // A nested dialog's submit bubbles through the React tree (portals
             // keep the DOM apart, not the tree) — only this form's own submit
@@ -343,156 +344,154 @@ export function RawMaterialFormDialog({
             void submit();
           }}
           noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
+          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
-            <DateField
-              label="Date"
-              value={date}
-              onChange={(value) => {
-                setDate(value);
-              }}
-            />
-            <PickerField
-              label="Supplier"
-              value={supplierId}
-              options={supplierOptions}
-              onChange={(id) => {
-                setSupplierId(id);
-                clearError("supplier");
-              }}
-              placeholder="Choose supplier"
-              dialogTitle="Supplier"
-              addLabel="Add supplier"
-              onAdd={async (name) => (await addParty(name, "supplier")).id}
-              error={errors.supplier}
-            />
-            <PickerField
-              label="Owner"
-              value={ownerId}
-              options={ownerOptions}
-              onChange={(id) => {
-                setOwnerId(id);
-                clearError("owner");
-              }}
-              placeholder="Choose owner"
-              dialogTitle="Owner"
-              dialogDescription="Own stock, or a party's yarn for job work."
-              error={errors.owner}
-            />
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[15px] font-semibold tracking-tight">
-                  Weights
-                </span>
-                <SegmentedControl
-                  label="Weight unit"
-                  variant="text"
-                  value={unit}
-                  onChange={switchUnit}
-                  options={UNITS.map((option) => ({
-                    value: option,
-                    label: option,
-                    ariaLabel: option === "kg" ? "Kilograms" : "Grams",
-                  }))}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <WeightField
-                  label="Net"
-                  value={netText}
-                  onChange={(value) => {
-                    setNetText(value);
-                    clearError("net");
-                  }}
-                  unit={unit}
-                  error={errors.net}
-                />
-                <WeightField
-                  label="Gross"
-                  value={grossText}
-                  onChange={(value) => {
-                    setGrossText(value);
-                    clearError("gross");
-                  }}
-                  unit={unit}
-                  optional
-                  error={errors.gross}
-                />
-              </div>
+          <DateField
+            label="Date"
+            value={date}
+            onChange={(value) => {
+              setDate(value);
+            }}
+          />
+          <PickerField
+            label="Supplier"
+            value={supplierId}
+            options={supplierOptions}
+            onChange={(id) => {
+              setSupplierId(id);
+              clearError("supplier");
+            }}
+            placeholder="Choose supplier"
+            dialogTitle="Supplier"
+            addLabel="Add supplier"
+            onAdd={async (name) => (await addParty(name, "supplier")).id}
+            error={errors.supplier}
+          />
+          <PickerField
+            label="Owner"
+            value={ownerId}
+            options={ownerOptions}
+            onChange={(id) => {
+              setOwnerId(id);
+              clearError("owner");
+            }}
+            placeholder="Choose owner"
+            dialogTitle="Owner"
+            dialogDescription="Own stock, or a party's yarn for job work."
+            error={errors.owner}
+          />
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold tracking-tight">
+                Weights
+              </span>
+              <SegmentedControl
+                label="Weight unit"
+                variant="text"
+                value={unit}
+                onChange={switchUnit}
+                options={UNITS.map((option) => ({
+                  value: option,
+                  label: option,
+                  ariaLabel: option === "kg" ? "Kilograms" : "Grams",
+                }))}
+              />
             </div>
-            <Field>
-              <OptionalFieldLabel htmlFor="raw-lot-no" label="Lot no" />
-              <Input
-                id="raw-lot-no"
-                value={lotNo}
-                onChange={(e) => {
-                  setLotNo(e.target.value);
+            <div className="grid grid-cols-2 gap-3">
+              <WeightField
+                label="Net"
+                value={netText}
+                onChange={(value) => {
+                  setNetText(value);
+                  clearError("net");
                 }}
-                maxLength={40}
-                autoComplete="off"
+                unit={unit}
+                error={errors.net}
               />
-            </Field>
-            <PickerField
-              label="Denier"
-              value={denier}
-              options={qualityOptions}
-              onChange={(value) => {
-                setDenier(value);
-              }}
-              placeholder="Choose denier"
-              dialogTitle="Denier"
-              addLabel="Add denier"
-              onAdd={async (name) => (await addQuality(name)).name}
-              optional
-              clearLabel="No denier"
-            />
-            <Field>
-              <OptionalFieldLabel
-                htmlFor="raw-challan-no"
-                label="Supplier challan no"
-              />
-              <Input
-                id="raw-challan-no"
-                value={challanNo}
-                onChange={(e) => {
-                  setChallanNo(e.target.value);
+              <WeightField
+                label="Gross"
+                value={grossText}
+                onChange={(value) => {
+                  setGrossText(value);
+                  clearError("gross");
                 }}
-                maxLength={60}
-                autoComplete="off"
+                unit={unit}
+                optional
+                error={errors.gross}
               />
-              {dupDate && (
-                <p role="status" className="text-xs text-warning">
-                  Already entered on {fmtDay(dupDate)}.
-                </p>
-              )}
-            </Field>
+            </div>
           </div>
-          <DialogFooter className="shrink-0 pt-1">
-            {editing && (
-              <Button
-                variant="destructive"
-                type="button"
-                onClick={() => onDelete(editing)}
-                loading={deleting}
-                className="mr-auto"
-              >
-                Delete
-              </Button>
+          <Field>
+            <OptionalFieldLabel htmlFor="raw-lot-no" label="Lot no" />
+            <Input
+              id="raw-lot-no"
+              value={lotNo}
+              onChange={(e) => {
+                setLotNo(e.target.value);
+              }}
+              maxLength={40}
+              autoComplete="off"
+            />
+          </Field>
+          <PickerField
+            label="Denier"
+            value={denier}
+            options={qualityOptions}
+            onChange={(value) => {
+              setDenier(value);
+            }}
+            placeholder="Choose denier"
+            dialogTitle="Denier"
+            addLabel="Add denier"
+            onAdd={async (name) => (await addQuality(name)).name}
+            optional
+            clearLabel="No denier"
+          />
+          <Field>
+            <OptionalFieldLabel
+              htmlFor="raw-challan-no"
+              label="Supplier challan no"
+            />
+            <Input
+              id="raw-challan-no"
+              value={challanNo}
+              onChange={(e) => {
+                setChallanNo(e.target.value);
+              }}
+              maxLength={60}
+              autoComplete="off"
+            />
+            {dupDate && (
+              <p role="status" className="text-xs text-warning">
+                Already entered on {fmtDay(dupDate)}.
+              </p>
             )}
-            <Button
-              variant="outline"
-              type="button"
-              onClick={() => handleOpenChange(false)}
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-            <Button type="submit" loading={saving}>
-              {editing ? "Save changes" : "Add entry"}
-            </Button>
-          </DialogFooter>
+          </Field>
         </form>
+        <DialogFooter className="shrink-0">
+          {editing && (
+            <Button
+              variant="destructive"
+              type="button"
+              onClick={() => onDelete(editing)}
+              loading={deleting}
+              className="mr-auto"
+            >
+              Delete
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => handleOpenChange(false)}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+          <Button type="submit" form="raw-material-form" loading={saving}>
+            {editing ? "Save changes" : "Add entry"}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

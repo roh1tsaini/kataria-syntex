@@ -67,7 +67,9 @@ const THEME_OPTIONS: {
 ];
 
 function PaneTitle({ children }: { children: ReactNode }) {
-  return <h2 className="micro-label">{children}</h2>;
+  return (
+    <h2 className="text-xs font-medium text-muted-foreground">{children}</h2>
+  );
 }
 
 /** One grouped row — label (+ optional hint) left, control right. `wide`
@@ -94,7 +96,7 @@ function Row({
       )}
     >
       <div className="min-w-0 flex-1">
-        <p className="text-meta font-medium leading-snug">{label}</p>
+        <p className="text-sm font-medium leading-snug">{label}</p>
         {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
       </div>
       {children}
@@ -126,7 +128,7 @@ function UpdatesPane() {
   return (
     <>
       <Row label="Version">
-        <span className="font-mono text-meta font-semibold tabular-nums text-primary">
+        <span className="font-mono text-sm font-semibold tabular-nums text-primary">
           v{__APP_VERSION__}
         </span>
       </Row>
@@ -236,7 +238,7 @@ function SecurityPane() {
     <div>
       <div className="flex min-h-10 touch-44 items-center gap-4 border-b border-border py-3">
         <div className="min-w-0 flex-1">
-          <p className="text-meta font-medium leading-snug">Password</p>
+          <p className="text-sm font-medium leading-snug">Password</p>
         </div>
         <Button
           size="sm"
@@ -355,7 +357,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
           initialFocus={sheet ? surfaceRef : searchRef}
           className={cn(
             "fixed z-50 flex flex-col",
-            "bottom-10 left-11 right-11 top-10 mx-auto max-w-[65rem]",
+            "bottom-10 left-11 right-11 top-10 mx-auto max-w-5xl",
             "max-sm:inset-x-3 max-sm:bottom-0 max-sm:top-auto max-sm:mx-0 max-sm:max-h-[calc(100dvh-5rem)] max-sm:max-w-none max-sm:pb-[calc(0.75rem+var(--safe-area-inset-bottom))]",
           )}
           render={
@@ -369,12 +371,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
           <div
             ref={surfaceRef}
             tabIndex={-1}
-            className={cn(
-              "relative flex min-h-0 flex-col overflow-hidden outline-none sm:flex-1",
-              sheet
-                ? "island-surface rounded-4xl"
-                : "rounded-xl bg-card ring-1 ring-foreground/5",
-            )}
+            className="relative flex min-h-0 flex-col overflow-hidden rounded-xl bg-card outline-none ring-1 ring-foreground/10 sm:flex-1"
           >
             <DialogPrimitive.Title className="sr-only">
               Settings
@@ -393,7 +390,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                 <span aria-hidden />
                 <h2
                   aria-hidden
-                  className="text-center text-[15px] font-semibold tracking-[-0.01em]"
+                  className="text-center text-base font-semibold tracking-tight"
                 >
                   Settings
                 </h2>
@@ -406,7 +403,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
             </div>
 
             <div className="flex min-h-0 sm:flex-1">
-              <aside className="hidden w-[14.5rem] shrink-0 flex-col border-r border-border p-3 sm:flex">
+              <aside className="hidden w-56 shrink-0 flex-col border-r border-border p-3 sm:flex">
                 <SearchField
                   className="shrink-0"
                   value={query}
@@ -428,7 +425,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                         onClick={() => setActive(id)}
                         aria-current={current ? "true" : undefined}
                         className={cn(
-                          "app-nav-row btn-motion flex items-center gap-2.5",
+                          "flex min-h-8 items-center gap-2 rounded-md px-2 text-sm max-sm:min-h-11",
                           current
                             ? "bg-accent font-medium text-accent-foreground"
                             : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
@@ -442,7 +439,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                     );
                   })}
                   {railSections.length === 0 && (
-                    <p className="px-2.5 py-2 text-meta text-muted-foreground">
+                    <p className="px-2.5 py-2 text-sm text-muted-foreground">
                       No matches.
                     </p>
                   )}

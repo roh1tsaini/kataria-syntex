@@ -89,11 +89,11 @@ function Brand({ compact }: { compact?: boolean }) {
         <span className="absolute -bottom-0.5 -right-0.5 size-1.5 rounded-full bg-success ring-2 ring-card" />
       </div>
       <div className="min-w-0 overflow-hidden leading-tight">
-        <div className="flex items-center gap-1 truncate text-meta font-semibold tracking-tight">
+        <div className="flex items-center gap-1 truncate text-sm font-semibold tracking-tight">
           <span>KS</span>
           <span className="font-medium text-muted-foreground">Biz App</span>
         </div>
-        <div className="truncate text-[11px] font-normal text-muted-foreground">
+        <div className="truncate text-xs font-normal text-muted-foreground">
           {COMPANY_DETAILS.name}
         </div>
       </div>
@@ -104,7 +104,9 @@ function Brand({ compact }: { compact?: boolean }) {
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
     <div className="px-2 pb-1 pt-3">
-      <span className="select-none micro-label">{children}</span>
+      <span className="select-none text-xs font-medium text-muted-foreground">
+        {children}
+      </span>
     </div>
   );
 }
@@ -121,7 +123,8 @@ function NavList({
   onNavigate?: () => void;
   density?: NavDensity;
 }) {
-  const rowCls = "app-nav-row";
+  const rowCls =
+    "flex min-h-8 items-center gap-2 rounded-md px-2 text-sm max-sm:min-h-11";
   const iconCls = "size-4";
   const grid = density === "grid";
   // The real location, so a modal row captures the screen to keep behind it
@@ -147,8 +150,8 @@ function NavList({
                   onClick={onNavigate}
                   className={cn(
                     grid
-                      ? "btn-motion flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card p-3 text-center text-meta [@media(hover:hover)]:hover:bg-muted active:bg-muted"
-                      : "btn-motion flex items-center",
+                      ? "flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card p-3 text-center text-sm [@media(hover:hover)]:hover:bg-muted active:bg-muted"
+                      : "flex items-center",
                     grid ? null : rowCls,
                     active && grid
                       ? "border-primary/30 bg-accent text-accent-foreground"
@@ -243,7 +246,7 @@ function NavRail({
               title={item.label}
               aria-label={item.label}
               className={cn(
-                "btn-motion grid size-8 shrink-0 place-items-center rounded-md touch-44",
+                "grid size-8 shrink-0 place-items-center rounded-md touch-44",
                 active
                   ? "bg-accent text-accent-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
@@ -306,11 +309,11 @@ function UserFooter({ compact }: { compact?: boolean }) {
         </Avatar>
         <div className="min-w-0 flex-1 leading-tight">
           <div className="flex items-center gap-1.5">
-            <span className="truncate text-meta font-medium text-foreground">
+            <span className="truncate text-sm font-medium text-foreground">
               {user?.name}
             </span>
           </div>
-          <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+          <div className="mt-0.5 truncate text-xs text-muted-foreground">
             {user?.email ?? user?.phone ?? COMPANY_DETAILS.name}
           </div>
         </div>
@@ -417,8 +420,8 @@ function MobileDrawerContent({
               </AvatarFallback>
             </Avatar>
             <div className="min-w-0 leading-tight">
-              <div className="truncate text-meta font-medium">{user?.name}</div>
-              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+              <div className="truncate text-sm font-medium">{user?.name}</div>
+              <div className="mt-0.5 truncate text-xs text-muted-foreground">
                 {user?.email ?? user?.phone ?? COMPANY_DETAILS.name}
               </div>
             </div>
@@ -456,14 +459,14 @@ function HeaderBar({
 
   if (floating) {
     return (
-      <div className="phone-menu-float md:hidden">
+      <div className="fixed left-4 top-[calc(1rem+var(--safe-area-inset-top))] z-40 md:hidden">
         <Button
           variant="ghost"
           size="icon"
           aria-label="Open navigation menu"
           title="Open navigation menu"
           onClick={onOpenMobile}
-          className="menu-float-circle size-11"
+          className="size-11 bg-card ring-1 ring-foreground/10"
         >
           <PanelLeft className="size-5" aria-hidden />
         </Button>
@@ -495,7 +498,7 @@ function HeaderBar({
       }}
     >
       <div className="flex min-w-0 items-center gap-2">
-        <div className="truncate text-meta font-medium tracking-tight text-foreground">
+        <div className="truncate text-sm font-medium tracking-tight text-foreground">
           {currentLabel}
         </div>
       </div>

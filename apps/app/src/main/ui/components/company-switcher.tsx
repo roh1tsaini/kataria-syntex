@@ -40,13 +40,13 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         title="Switch company"
-        className="min-w-0 gap-1.5 rounded-md border-border bg-card px-2.5 text-meta [@media(hover:hover)]:hover:bg-muted"
+        className="min-w-0 gap-1.5"
       >
         <Building2
-          className="size-[18px] shrink-0 text-muted-foreground"
+          className="size-4 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="max-w-[140px] truncate">{label}</span>
+        <span className="max-w-36 truncate">{label}</span>
         <ChevronDown
           className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
@@ -58,7 +58,7 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         title="Switch company"
-        className="-ml-2 h-auto min-h-11 max-w-full min-w-0 justify-start gap-1 px-2 py-1 text-meta font-normal text-muted-foreground hover:text-foreground"
+        className="-ml-2 max-w-full min-w-0 justify-start gap-1 font-normal text-muted-foreground hover:text-foreground"
       >
         <span className="truncate">{label}</span>
         <ChevronDown className="size-3.5 shrink-0 opacity-60" aria-hidden />
@@ -78,7 +78,7 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
           </DialogHeader>
           <div className="-mx-2 min-h-0 overflow-y-auto">
             {companies.length === 0 ? (
-              <p className="px-3 py-6 text-center text-meta text-muted-foreground">
+              <p className="px-3 py-6 text-center text-sm text-muted-foreground">
                 No company yet. Add one to start entering stock.
               </p>
             ) : (

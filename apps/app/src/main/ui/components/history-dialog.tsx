@@ -41,11 +41,17 @@ const KIND_LABEL: Record<HistoryKind, string> = {
   restore: "Restored",
 };
 
-const KIND_CLASS: Record<HistoryKind, string> = {
-  create: "border-success/25 bg-success/10 text-success",
-  edit: "border-border bg-muted/40 text-muted-foreground",
-  delete: "border-destructive/25 bg-destructive/10 text-destructive",
-  restore: "border-primary/25 bg-primary/10 text-primary",
+const KIND_BADGE: Record<
+  HistoryKind,
+  { variant: "outline" | "destructive" | "secondary"; className?: string }
+> = {
+  create: {
+    variant: "outline",
+    className: "border-transparent bg-success/10 text-success",
+  },
+  edit: { variant: "outline" },
+  delete: { variant: "destructive" },
+  restore: { variant: "secondary" },
 };
 
 const NO_VALUE = "—";
@@ -118,13 +124,13 @@ function VersionRow({
           return from === to ? [] : [{ label: field.label, from, to }];
         });
 
+  const badgeConfig = KIND_BADGE[version.kind];
+
   return (
     <div className="flex min-h-10 flex-col gap-2 rounded-lg border border-border p-3 touch-44">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-meta font-semibold">
-          Version {version.version}
-        </span>
-        <Badge variant="outline" className={KIND_CLASS[version.kind]}>
+        <span className="text-sm font-semibold">Version {version.version}</span>
+        <Badge variant={badgeConfig.variant} className={badgeConfig.className}>
           {KIND_LABEL[version.kind]}
         </Badge>
         {isCurrent && (
@@ -225,7 +231,7 @@ export function HistoryDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-[min(40rem,calc(100dvh-2rem))] max-w-md flex-col gap-4 max-sm:max-h-[88dvh]"
+        className="flex max-h-[min(40rem,calc(100dvh-2rem))] max-w-md flex-col gap-4 max-sm:max-h-[88dvh] sm:max-w-md"
         initialFocus={titleRef}
       >
         <DialogHeader className="shrink-0 pr-8">
@@ -244,7 +250,7 @@ export function HistoryDialog({
           {loadError ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/8 px-4 py-3 text-sm text-destructive"
+              className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
             >
               {loadError}
               <Button

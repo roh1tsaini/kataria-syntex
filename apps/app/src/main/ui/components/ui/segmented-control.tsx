@@ -41,14 +41,14 @@ export function SegmentedControl<T extends string>({
       ? "size-7 touch-44"
       : variant === "text"
         ? "h-7 touch-44 min-w-12 px-3 text-xs font-semibold"
-        : "h-7 touch-44 gap-1.5 px-2 text-meta font-medium";
+        : "h-7 touch-44 gap-1.5 px-2 text-xs font-medium";
 
   return (
     <div
       role="group"
       aria-label={label}
       className={cn(
-        "inline-flex shrink-0 items-center gap-0.5 rounded-4xl bg-muted/60 p-0.5",
+        "inline-flex shrink-0 items-center gap-0.5 rounded-full bg-muted p-0.5",
         className,
       )}
     >
@@ -64,7 +64,7 @@ export function SegmentedControl<T extends string>({
             aria-label={option.ariaLabel ?? option.label}
             title={option.title}
             className={cn(
-              "btn-motion relative inline-flex items-center justify-center rounded-2xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
+              "relative inline-flex items-center justify-center rounded-2xl outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50",
               item,
               active
                 ? "text-foreground"
@@ -75,7 +75,7 @@ export function SegmentedControl<T extends string>({
               <motion.span
                 layoutId={layoutId}
                 transition={reduce ? { duration: 0 } : SPRING}
-                className="absolute inset-0 rounded-2xl bg-card"
+                className="absolute inset-0 rounded-full bg-card"
                 aria-hidden
               />
             )}

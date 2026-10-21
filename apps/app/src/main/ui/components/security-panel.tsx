@@ -199,7 +199,7 @@ export function SecurityPanel() {
             )}
           </Field>
         ) : (
-          <p className="text-meta leading-relaxed text-muted-foreground">
+          <p className="text-sm leading-relaxed text-muted-foreground">
             We'll send a code to {masked} to confirm the change.
           </p>
         )}
@@ -261,7 +261,7 @@ export function SecurityPanel() {
           setFieldError(null);
           setFormError(null);
         }}
-        className="w-full text-muted-foreground underline"
+        className="h-auto w-full whitespace-normal py-1.5 text-left text-muted-foreground underline"
       >
         {mode === "password"
           ? "Forgot the current password? Use a code instead"

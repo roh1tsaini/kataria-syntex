@@ -275,9 +275,9 @@ function OtpStep({
         )}
       </form>
       {showQrFallback && (
-        <div className="rounded-xl border border-border bg-muted/40 p-4">
+        <div className="rounded-xl border border-border bg-muted p-4">
           <p className="text-sm font-medium">Can't receive the code?</p>
-          <p className="mt-1 text-meta text-muted-foreground">
+          <p className="mt-1 text-sm text-muted-foreground">
             Show this QR to a signed-in device — scanning it logs this device in
             without any SMS.
           </p>

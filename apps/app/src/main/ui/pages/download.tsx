@@ -224,15 +224,15 @@ function TargetRow({
   const Icon = meta.icon;
 
   return (
-    <li className="flex min-h-14 items-center gap-3 px-4 py-2">
-      <span className="content-icon-tile">
+    <li className="flex min-h-12 items-center gap-3 px-4 py-2">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
         <Icon className="size-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-semibold leading-tight">
+        <span className="block text-base font-semibold leading-tight">
           {meta.name}
         </span>
-        <span className="mt-0.5 block truncate text-meta text-muted-foreground">
+        <span className="mt-0.5 block truncate text-sm text-muted-foreground">
           {meta.file}
         </span>
       </span>
@@ -305,9 +305,9 @@ export function DownloadPage() {
         </div>
 
         <header className="space-y-2">
-          <h1 className="page-title">Get the app</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Get the app</h1>
           <div
-            className="min-h-5 text-meta tabular-nums text-muted-foreground"
+            className="min-h-5 text-sm tabular-nums text-muted-foreground"
             role="status"
             aria-live="polite"
           >
@@ -326,20 +326,20 @@ export function DownloadPage() {
             <section className="space-y-3" aria-labelledby="recommended-title">
               <h2
                 id="recommended-title"
-                className="text-[15px] font-semibold tracking-tight"
+                className="text-base font-semibold tracking-tight"
               >
                 Recommended for this device
               </h2>
-              <Card className="py-0 ring-primary/30">
+              <Card className="py-0 ring-primary">
                 <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                  <span className="content-icon-tile">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
                     <recommended.icon className="size-5" aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[15px] font-semibold leading-tight">
+                    <span className="block text-base font-semibold leading-tight">
                       {recommended.name}
                     </span>
-                    <span className="mt-0.5 block text-meta text-muted-foreground">
+                    <span className="mt-0.5 block text-sm text-muted-foreground">
                       {recommended.file}
                     </span>
                   </span>
@@ -354,28 +354,28 @@ export function DownloadPage() {
               </Card>
               <div className="flex justify-center pt-1">
                 <Button
-                  render={<Link to="/auth" className="gap-1.5 text-meta" />}
+                  render={<Link to="/auth" className="gap-1.5 text-sm" />}
                   nativeButton={false}
                   variant="link"
                   size="lg"
                   className="text-muted-foreground"
                 >
                   Use web version
-                  <ArrowRight aria-hidden className="size-3.5" />
+                  <ArrowRight aria-hidden className="size-4" />
                 </Button>
               </div>
             </section>
           ) : (
             <Card className="py-0">
               <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                <span className="content-icon-tile">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
                   <Globe className="size-5" aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] font-semibold leading-tight">
+                  <span className="block text-base font-semibold leading-tight">
                     Use the web version
                   </span>
-                  <span className="mt-0.5 block text-meta text-muted-foreground">
+                  <span className="mt-0.5 block text-sm text-muted-foreground">
                     Choose an installer or open the web app.
                   </span>
                 </span>
@@ -399,7 +399,7 @@ export function DownloadPage() {
             <div className="flex items-center justify-between gap-4">
               <h2
                 id="other-downloads-title"
-                className="text-[15px] font-semibold tracking-tight"
+                className="text-base font-semibold tracking-tight"
               >
                 {recommended ? "Other devices" : "Available downloads"}
               </h2>

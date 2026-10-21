@@ -85,12 +85,12 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
     <nav
       aria-label="Quick navigation"
       className={cn(
-        "phone-navigation pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center md:hidden",
+        "pointer-events-none fixed inset-x-0 bottom-0 z-30 flex justify-center pb-[calc(12px+var(--safe-area-inset-bottom))] md:hidden",
         (editing || hidden) && "invisible",
       )}
     >
       <LayoutGroup id={id}>
-        <div className="capsule-surface pointer-events-auto flex items-center gap-1 rounded-full p-1">
+        <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-card p-1 ring-1 ring-foreground/10">
           {items.map((item, index) => (
             <Button
               key={item.to}

@@ -31,18 +31,6 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
-import { cn } from "@/ui/lib/cn";
-
-const SUPPLIER_TONES = ["tone-1", "tone-2", "tone-3", "tone-4", "tone-5"];
-
-/** Deterministic tile tone so one supplier reads the same on every row. */
-function supplierTone(name: string): string {
-  let hash = 0;
-  for (let i = 0; i < name.length; i += 1) {
-    hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
-  }
-  return SUPPLIER_TONES[hash % SUPPLIER_TONES.length];
-}
 
 /**
  * The raw material register — the standard entry-list layout (design.md):
@@ -202,7 +190,7 @@ export function RawMaterialPage() {
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/8 px-4 py-3 text-sm text-destructive"
+            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           >
             {loadError}
             <Button variant="outline" onClick={retry}>
@@ -269,30 +257,39 @@ export function RawMaterialPage() {
                     <table className="hidden w-full border-collapse text-left sm:table">
                       <thead>
                         <tr className="border-b border-border">
-                          <th scope="col" className="micro-label px-4 py-2.5">
+                          <th
+                            scope="col"
+                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                          >
                             Supplier
                           </th>
-                          <th scope="col" className="micro-label px-4 py-2.5">
+                          <th
+                            scope="col"
+                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                          >
                             Date
                           </th>
-                          <th scope="col" className="micro-label px-4 py-2.5">
+                          <th
+                            scope="col"
+                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                          >
                             Lot
                           </th>
                           <th
                             scope="col"
-                            className="micro-label hidden px-4 py-2.5 lg:table-cell"
+                            className="hidden px-4 py-2.5 text-xs font-medium text-muted-foreground lg:table-cell"
                           >
                             Owner
                           </th>
                           <th
                             scope="col"
-                            className="micro-label px-4 py-2.5 text-right"
+                            className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
                           >
                             Net kg
                           </th>
                           <th
                             scope="col"
-                            className="micro-label px-4 py-2.5 text-right"
+                            className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
                           >
                             Actions
                           </th>
@@ -302,7 +299,7 @@ export function RawMaterialPage() {
                         {entries.map((entry) => (
                           <tr
                             key={entry.id}
-                            className="border-b border-border/65 text-table last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
+                            className="border-b border-border text-xs last:border-b-0 [@media(hover:hover)]:hover:bg-muted"
                           >
                             <td className="h-10 w-full max-w-0 px-4">
                               <SupplierIdentity name={entry.supplierName} />
@@ -311,7 +308,7 @@ export function RawMaterialPage() {
                               {fmtDay(entry.date)}
                             </td>
                             <td className="whitespace-nowrap px-4">
-                              <span className="inline-flex h-[22px] items-center rounded-sm bg-muted px-1.5 text-count font-medium tabular-nums text-muted-foreground">
+                              <span className="inline-flex h-[22px] items-center rounded-sm bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
                                 {entry.lotNo ?? "—"}
                               </span>
                             </td>
@@ -321,10 +318,10 @@ export function RawMaterialPage() {
                                 : "—"}
                             </td>
                             <td className="whitespace-nowrap px-4 text-right">
-                              <span className="text-net-weight font-semibold tabular-nums">
+                              <span className="text-xs font-semibold tabular-nums">
                                 {fmtKg(entry.netKg)}
                               </span>
-                              <span className="ml-0.5 text-[10px] font-medium text-muted-foreground">
+                              <span className="ml-0.5 text-xs font-medium text-muted-foreground">
                                 kg
                               </span>
                             </td>
@@ -345,19 +342,16 @@ export function RawMaterialPage() {
                       {entries.map((entry) => (
                         <div
                           key={entry.id}
-                          className="flex items-center gap-3 border-b border-border/65 p-4 last:border-b-0"
+                          className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
                         >
                           <span
-                            className={cn(
-                              "supplier-avatar",
-                              supplierTone(entry.supplierName),
-                            )}
+                            className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-xs font-medium text-muted-foreground"
                             aria-hidden
                           >
                             {entry.supplierName.slice(0, 1).toUpperCase()}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-meta font-semibold">
+                            <div className="truncate text-sm font-semibold">
                               {entry.supplierName}
                             </div>
                             <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
@@ -368,9 +362,9 @@ export function RawMaterialPage() {
                                 : ""}
                             </div>
                           </div>
-                          <span className="shrink-0 text-net-weight font-semibold tabular-nums">
+                          <span className="shrink-0 text-xs font-semibold tabular-nums">
                             {fmtKg(entry.netKg)}
-                            <span className="ml-0.5 text-[10px] font-medium text-muted-foreground">
+                            <span className="ml-0.5 text-xs font-medium text-muted-foreground">
                               kg
                             </span>
                           </span>
@@ -426,10 +420,13 @@ export function RawMaterialPage() {
 function SupplierIdentity({ name }: { name: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <span className={cn("supplier-avatar", supplierTone(name))} aria-hidden>
+      <span
+        className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-xs font-medium text-muted-foreground"
+        aria-hidden
+      >
         {name.slice(0, 1).toUpperCase()}
       </span>
-      <span className="min-w-0 truncate text-meta font-semibold">{name}</span>
+      <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
     </div>
   );
 }

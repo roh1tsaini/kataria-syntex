@@ -88,7 +88,7 @@ export function RecycleBinPage() {
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/8 px-4 py-3 text-sm text-destructive"
+            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           >
             {loadError}
             <Button
@@ -148,18 +148,27 @@ export function RecycleBinPage() {
                     <table className="hidden w-full border-collapse text-left sm:table">
                       <thead>
                         <tr className="border-b border-border">
-                          <th scope="col" className="micro-label px-4 py-2.5">
+                          <th
+                            scope="col"
+                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                          >
                             Record
                           </th>
-                          <th scope="col" className="micro-label px-4 py-2.5">
+                          <th
+                            scope="col"
+                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                          >
                             Deleted
                           </th>
-                          <th scope="col" className="micro-label px-4 py-2.5">
+                          <th
+                            scope="col"
+                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                          >
                             Purges
                           </th>
                           <th
                             scope="col"
-                            className="micro-label px-4 py-2.5 text-right"
+                            className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
                           >
                             Actions
                           </th>
@@ -169,10 +178,10 @@ export function RecycleBinPage() {
                         {items.map((item) => (
                           <tr
                             key={item.id}
-                            className="border-b border-border/65 text-table last:border-b-0 [@media(hover:hover)]:hover:bg-muted/40"
+                            className="border-b border-border text-xs last:border-b-0 [@media(hover:hover)]:hover:bg-muted"
                           >
                             <td className="h-10 w-full max-w-0 px-4 leading-tight">
-                              <div className="truncate text-meta font-semibold">
+                              <div className="truncate text-sm font-semibold">
                                 {item.title}
                               </div>
                               <div className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -208,19 +217,19 @@ export function RecycleBinPage() {
                       {items.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center gap-3 border-b border-border/65 p-4 last:border-b-0"
+                          className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
                         >
-                          <span className="content-icon-tile size-9 rounded-lg">
-                            <Trash2 className="size-[18px]" aria-hidden />
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                            <Trash2 className="size-4" aria-hidden />
                           </span>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-meta font-semibold">
+                            <div className="truncate text-sm font-semibold">
                               {item.title}
                             </div>
                             <div className="mt-0.5 truncate text-xs text-muted-foreground">
                               {item.description}
                             </div>
-                            <div className="mt-0.5 text-sort-meta tabular-nums text-muted-foreground">
+                            <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
                               Deleted{" "}
                               {fmtRelative(item.deletedAt, {
                                 freshLabel: "just now",

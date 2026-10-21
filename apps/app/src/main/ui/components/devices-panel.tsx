@@ -28,9 +28,9 @@ import {
 
 function platformIcon(platform: string) {
   if (platform === "android")
-    return <Smartphone className="size-[18px]" aria-hidden />;
-  if (platform === "web") return <Globe className="size-[18px]" aria-hidden />;
-  return <Monitor className="size-[18px]" aria-hidden />;
+    return <Smartphone className="size-5" aria-hidden />;
+  if (platform === "web") return <Globe className="size-5" aria-hidden />;
+  return <Monitor className="size-5" aria-hidden />;
 }
 
 /** One session row: what it is, when it was last used, and the one action that
@@ -53,23 +53,14 @@ function DeviceRow({
   const platform = devicePlatformLabel(device.platform);
 
   return (
-    <div className="flex items-start gap-3 border-b border-border/65 px-4 py-3.5 last:border-b-0 sm:px-5">
-      <span className="content-icon-tile size-9 rounded-lg">
+    <div className="flex items-start gap-3 border-b border-border px-4 py-3 last:border-b-0 sm:px-5">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
         {platformIcon(device.platform)}
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-meta font-semibold">
-            {device.label}
-          </span>
-          {device.isCurrent && (
-            <Badge
-              variant="outline"
-              className="border-primary/25 bg-primary/10 text-primary"
-            >
-              This device
-            </Badge>
-          )}
+          <span className="truncate text-sm font-semibold">{device.label}</span>
+          {device.isCurrent && <Badge variant="secondary">This device</Badge>}
         </div>
         <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
           {platform} · {fmtRelative(device.lastSeenAt)}
@@ -83,7 +74,7 @@ function DeviceRow({
               onClick={() => setDetailsOpen((v) => !v)}
               aria-expanded={detailsOpen}
               aria-controls={`device-details-${device.id}`}
-              className="-ml-2 mt-1 w-fit max-w-full justify-start gap-1 px-2 text-meta text-muted-foreground"
+              className="-ml-2 mt-1 w-fit max-w-full justify-start gap-1 px-2 text-sm text-muted-foreground"
             >
               <MorphChevron open={detailsOpen} className="size-3.5" />
               <span className="truncate">Technical details</span>
@@ -94,7 +85,7 @@ function DeviceRow({
               aria-labelledby={`device-details-trigger-${device.id}`}
               open={detailsOpen}
             >
-              <p className="mt-1 break-all font-mono text-[11px] leading-relaxed text-muted-foreground/80">
+              <p className="mt-1 break-all font-mono text-xs leading-relaxed text-muted-foreground">
                 {device.userAgent}
               </p>
             </MorphPanel>
@@ -157,7 +148,7 @@ function LoadErrorNotice({
   return (
     <p
       role="alert"
-      className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/8 px-4 py-3 text-sm text-destructive"
+      className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
     >
       {message}
       <Button

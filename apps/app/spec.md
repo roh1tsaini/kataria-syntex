@@ -27,7 +27,7 @@ What this file owns: the business app, in two parts.
 - Sidebar today: General (Home, Connected Devices, Settings, Recycle bin) · Operations (Raw material)
 - Planned, added as their screens are built: Operations (Send to job worker, Receive from job worker, In-house dyeing, Final coning, Packing) · Masters (Companies, Parties, Color book, Denier/quality list, Tare items) — build order: `backlog.md`
 - Every master can be created inline from a form's picker — name only, rest filled in Masters (the Owner picker is the exception: it lists existing companies and parties without `+ Add`)
-- Entry screens share one list layout: `design.md` Section 4
+- Entry screens share one list layout: `design.md` Section 3 "Register card"
 
 **Auth**
 
@@ -457,7 +457,7 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 - Desktop: Windows/Linux ship x64 + arm64 installers; each feed lists both files, the app updates from the one matching its own CPU (x64 file first as fallback)
 - Desktop: Windows/Linux stage updates in the background, keep a staged release across re-checks, and install on quit; macOS uses a manual DMG download from Settings
 - Android: `apps/android` wraps the same bundle at `https://localhost`, so the API origin is baked in at build (`VITE_API_URL`)
-- Android: `platform.ts` sets `data-host="android"` before first render; `globals.css` renders glass solid and removes every backdrop filter (visual contract: `design.md` Section 4.1)
+- Android: `platform.ts` sets `data-host="android"` before first render; `globals.css` keeps every surface flat and removes every backdrop filter (visual contract: `design.md` Section 4.3)
 - Android: `apps/android/scripts/build-web.ts` fails the build if the origin is missing; `platform.ts` throws at boot (`bakedApiOrigin`)
 - Android: updates require the manifest SHA-256 and a `Content-Length` match; a full disk maps to `storage_full`; downloads stay on `APP_HOST` + `/releases/` with every redirect revalidated
 - Android: the install handoff sets `installing`; the next resume reads native `getInstalledVersion` and a cancel or failure shows Retry; staged and partial files are pruned
@@ -620,9 +620,9 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 
 - Design system — `design.md` (single source of truth; read before any UI change, extend it before inventing a value)
 - Route-level code splitting (`React.lazy` + `lib/lazy-route.ts`) keeps the entry lean; stale chunk handling: Section 5.1
-- Loading — skeleton shimmer blocks shaped like the content, no spinners (`design.md` Section 3.1)
+- Loading — Skeleton shimmer blocks shaped like the content, no spinners (`design.md` Section 3.1)
 - Errors/toasts — copy via `friendlyError`
-- Update surfaces (notice, dialog) — visual contract in `design.md` Section 3.3; behaviour in Section 5.3
+- Update surfaces (notice, dialog) — visual contract in `design.md` Section 3; behaviour in Section 5.3
 
 ### 11 · Infra facts
 

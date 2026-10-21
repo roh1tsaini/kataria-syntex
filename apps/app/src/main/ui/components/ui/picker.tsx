@@ -282,7 +282,9 @@ export function PickerField({
                 {option.group &&
                   option.group !== filtered[index - 1]?.group && (
                     <div className="px-2 pb-1 pt-2">
-                      <span className="micro-label">{option.group}</span>
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {option.group}
+                      </span>
                     </div>
                   )}
                 <PickerRow
@@ -294,7 +296,7 @@ export function PickerField({
               </Fragment>
             ))}
             {filtered.length === 0 && (
-              <p className="px-2 py-6 text-center text-meta text-muted-foreground">
+              <p className="px-2 py-6 text-center text-sm text-muted-foreground">
                 No matches.
               </p>
             )}

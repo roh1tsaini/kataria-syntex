@@ -19,7 +19,7 @@ export function BrandMark({
       <span
         className={cn(
           "font-semibold leading-none",
-          size === "lg" ? "text-lg tracking-tight" : "text-[11px]",
+          size === "lg" ? "text-lg tracking-tight" : "text-xs",
         )}
         aria-hidden
       >
@@ -34,7 +34,7 @@ export function BrandLockup() {
   return (
     <div className="flex items-center gap-2.5">
       <BrandMark size="lg" />
-      <div className="text-[17px] font-semibold tracking-tight">
+      <div className="text-lg font-semibold tracking-tight">
         {COMPANY_DETAILS.name} Biz App
       </div>
     </div>
