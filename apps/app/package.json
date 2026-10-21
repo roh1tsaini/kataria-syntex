@@ -1,6 +1,6 @@
 {
   "name": "@kataria-syntex/biz-app",
-  "version": "0.45",
+  "version": "0.46",
   "minAppVersion": "0.32",
   "private": true,
   "type": "module",
@@ -24,6 +24,7 @@
     "@capacitor/core": "^8.5.2",
     "@capacitor/network": "^8.0.1",
     "@capacitor/preferences": "^8.0.1",
+    "@fontsource-variable/inter": "^5.3.0",
     "@kataria-syntex/app-core": "*",
     "@kataria-syntex/shared": "*",
     "argon2id": "^1.0.1",

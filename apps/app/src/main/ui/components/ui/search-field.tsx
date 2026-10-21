@@ -29,7 +29,7 @@ export function SearchField({
   return (
     <div className={cn("relative", className)}>
       <Search
-        className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden
       />
       <input
@@ -43,12 +43,12 @@ export function SearchField({
         autoComplete="off"
         className={cn(
           inputVariants(),
-          "pl-8 [&::-webkit-search-cancel-button]:appearance-none",
+          "pl-9 [&::-webkit-search-cancel-button]:appearance-none",
           shortcut ? "pr-10" : "pr-3",
         )}
       />
       {shortcut && (
-        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border border-border bg-card px-1.5 py-px text-xs font-medium text-muted-foreground">
+        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-md border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
           {shortcut}
         </kbd>
       )}

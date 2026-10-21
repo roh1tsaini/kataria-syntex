@@ -190,7 +190,7 @@ export function RawMaterialPage() {
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           >
             {loadError}
             <Button variant="outline" onClick={retry}>
@@ -308,7 +308,7 @@ export function RawMaterialPage() {
                               {fmtDay(entry.date)}
                             </td>
                             <td className="whitespace-nowrap px-4">
-                              <span className="inline-flex h-[22px] items-center rounded-sm bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                              <span className="inline-flex h-[22px] items-center rounded-xl bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
                                 {entry.lotNo ?? "—"}
                               </span>
                             </td>
@@ -345,7 +345,7 @@ export function RawMaterialPage() {
                           className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
                         >
                           <span
-                            className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-xs font-medium text-muted-foreground"
+                            className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-xs font-medium text-muted-foreground"
                             aria-hidden
                           >
                             {entry.supplierName.slice(0, 1).toUpperCase()}
@@ -421,7 +421,7 @@ function SupplierIdentity({ name }: { name: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span
-        className="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-xs font-medium text-muted-foreground"
+        className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-xs font-medium text-muted-foreground"
         aria-hidden
       >
         {name.slice(0, 1).toUpperCase()}

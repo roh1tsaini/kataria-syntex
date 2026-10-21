@@ -19,7 +19,7 @@ function Splash() {
         transition={
           reduceMotion ? { duration: 0 } : { duration: 0.22, ease: EASE_OUT }
         }
-        className="relative grid size-12 place-items-center rounded-xl bg-primary text-primary-foreground"
+        className="relative grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground"
       >
         <span
           className="text-xl font-extrabold leading-none tracking-tight"

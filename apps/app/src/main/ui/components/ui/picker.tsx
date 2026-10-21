@@ -92,7 +92,7 @@ export function ThinCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-sm">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -255,7 +255,7 @@ export function PickerField({
           if (!next) setQuery("");
         }}
       >
-        <DialogContent className="flex max-h-[min(32rem,calc(100dvh-2rem))] max-w-sm flex-col gap-2 max-sm:max-h-[85dvh]">
+        <DialogContent className="flex max-h-[85dvh] flex-col gap-3 sm:max-h-[min(32rem,calc(100dvh-4rem))] sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{dialogTitle}</DialogTitle>
             {dialogDescription && (
@@ -268,7 +268,7 @@ export function PickerField({
             label={`Search ${dialogTitle.toLowerCase()}`}
             placeholder="Search"
           />
-          <div className="-mx-2 min-h-0 flex-1 overflow-y-auto p-2">
+          <div className="min-h-0 flex-1 overflow-y-auto">
             {optional && (
               <PickerRow
                 selected={value === null}
@@ -281,7 +281,7 @@ export function PickerField({
               <Fragment key={option.id}>
                 {option.group &&
                   option.group !== filtered[index - 1]?.group && (
-                    <div className="px-2 pb-1 pt-2">
+                    <div className="pb-1 pt-2">
                       <span className="text-xs font-medium text-muted-foreground">
                         {option.group}
                       </span>
@@ -296,7 +296,7 @@ export function PickerField({
               </Fragment>
             ))}
             {filtered.length === 0 && (
-              <p className="px-2 py-6 text-center text-sm text-muted-foreground">
+              <p className="py-6 text-center text-sm text-muted-foreground">
                 No matches.
               </p>
             )}

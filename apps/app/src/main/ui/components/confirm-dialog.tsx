@@ -100,7 +100,7 @@ function ConfirmDialog({
         <div className="flex items-start gap-3">
           <div
             className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-lg",
+              "flex size-10 shrink-0 items-center justify-center rounded-xl",
               options.destructive
                 ? "bg-destructive/10 text-destructive"
                 : "bg-accent text-accent-foreground",

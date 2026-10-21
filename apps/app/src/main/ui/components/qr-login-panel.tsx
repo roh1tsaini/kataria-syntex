@@ -169,7 +169,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           surface, or the panel's controls fight it for contrast. */}
       <div
         className={cn(
-          "relative flex size-48 items-center justify-center rounded-xl border border-border p-4",
+          "relative flex size-48 items-center justify-center rounded-4xl border border-border p-4",
           error || !pairing ? "bg-card" : "bg-qr-canvas",
         )}
       >
@@ -192,7 +192,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           <>
             <StyledQrCode data={pairing.payload} />
             {expired && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-xl bg-card p-4 text-center">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-4xl bg-card p-4 text-center">
                 <p className="text-sm font-semibold text-foreground">
                   Code expired
                 </p>
@@ -209,7 +209,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           </>
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-2">
-            <Skeleton className="size-full rounded-sm" />
+            <Skeleton className="size-full rounded-2xl" />
           </div>
         )}
       </div>
@@ -219,11 +219,11 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
         <div className="flex flex-col items-center gap-1">
           <span className="text-sm text-muted-foreground">Login code</span>
           {pairing ? (
-            <code className="rounded-md border border-border bg-muted px-3 py-1.5 font-mono text-base font-bold tracking-[0.18em] text-primary">
+            <code className="rounded-xl border border-border bg-muted px-3 py-1.5 font-mono text-base font-bold tracking-[0.18em] text-primary">
               {pairing.code}
             </code>
           ) : (
-            <Skeleton className="h-9 w-44 rounded-md" />
+            <Skeleton className="h-9 w-44 rounded-xl" />
           )}
 
           <p

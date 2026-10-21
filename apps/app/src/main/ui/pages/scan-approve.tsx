@@ -127,7 +127,7 @@ export function ScanApprovePage() {
         >
           <Card>
             <CardHeader>
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
                 {approvedAs ? (
                   <CheckCircle2 className="size-5" aria-hidden />
                 ) : (
@@ -189,7 +189,7 @@ export function ScanApprovePage() {
                       see the waiting device's screen. */}
                     <dl
                       aria-busy={info === null}
-                      className="flex flex-col gap-2 rounded-lg border border-border bg-muted px-3 py-2.5 text-sm"
+                      className="flex flex-col gap-2 rounded-xl border border-border bg-muted px-3 py-2.5 text-sm"
                     >
                       <div className="flex items-baseline justify-between gap-3">
                         <dt className="text-muted-foreground">Claims to be</dt>

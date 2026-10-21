@@ -90,7 +90,7 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
       )}
     >
       <LayoutGroup id={id}>
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-card p-1 ring-1 ring-foreground/10">
+        <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-card p-1.5 shadow-lg ring-1 ring-foreground/5">
           {items.map((item, index) => (
             <Button
               key={item.to}

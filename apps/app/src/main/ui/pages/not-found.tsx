@@ -18,7 +18,7 @@ export function NotFoundPage() {
         <BrandLockup />
       </header>
       <div className="flex flex-1 items-center justify-center py-6">
-        <Empty className="max-w-md rounded-xl">
+        <Empty className="max-w-md">
           <EmptyMedia variant="icon">
             <FileQuestion className="size-5" aria-hidden />
           </EmptyMedia>

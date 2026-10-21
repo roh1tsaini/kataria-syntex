@@ -2,7 +2,7 @@ import { Moon, Sun } from "lucide-react";
 import { useTheme } from "@/ui/hooks/use-theme";
 import { Button } from "@/ui/components/ui/button";
 
-/* design.md Section 2.7 - the theme toggle: both glyphs stay mounted in one
+/* design.md Section 3 "Theme switch" - the toggle: both glyphs stay mounted in one
    grid cell and cross-rotate through the swap (Section 5.2). html.dark drives
    the state, so the motion is pure CSS. */
 export function ThemeSwitch() {

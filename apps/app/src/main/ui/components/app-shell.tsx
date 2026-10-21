@@ -43,7 +43,7 @@ import { cn } from "@/ui/lib/cn";
 import { EASE_OUT, EASE_DRAWER, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 
-/** List/Grid switch — the shared segmented control (design.md Section 2.7). */
+/** List/Grid switch — the shared segmented control (design.md Section 3). */
 function NavDensityToggle({
   value,
   onChange,
@@ -103,7 +103,7 @@ function Brand({ compact }: { compact?: boolean }) {
 
 function SectionLabel({ children }: { children: ReactNode }) {
   return (
-    <div className="px-2 pb-1 pt-3">
+    <div className="px-3 pb-1 pt-3">
       <span className="select-none text-xs font-medium text-muted-foreground">
         {children}
       </span>
@@ -124,7 +124,7 @@ function NavList({
   density?: NavDensity;
 }) {
   const rowCls =
-    "flex min-h-8 items-center gap-2 rounded-md px-2 text-sm max-sm:min-h-11";
+    "flex min-h-9 items-center gap-2 rounded-2xl px-3 text-sm max-sm:min-h-11";
   const iconCls = "size-4";
   const grid = density === "grid";
   // The real location, so a modal row captures the screen to keep behind it
@@ -150,7 +150,7 @@ function NavList({
                   onClick={onNavigate}
                   className={cn(
                     grid
-                      ? "flex min-h-20 flex-col items-center justify-center gap-2 rounded-lg border border-border bg-card p-3 text-center text-sm [@media(hover:hover)]:hover:bg-muted active:bg-muted"
+                      ? "flex min-h-20 flex-col items-center justify-center gap-2 rounded-3xl border border-border bg-card p-3 text-center text-sm [@media(hover:hover)]:hover:bg-muted active:bg-muted"
                       : "flex items-center",
                     grid ? null : rowCls,
                     active && grid
@@ -246,7 +246,7 @@ function NavRail({
               title={item.label}
               aria-label={item.label}
               className={cn(
-                "grid size-8 shrink-0 place-items-center rounded-md touch-44",
+                "grid size-9 shrink-0 place-items-center rounded-full touch-44",
                 active
                   ? "bg-accent text-accent-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
@@ -382,7 +382,7 @@ function MobileDrawerContent({
       <div className="shrink-0 px-4 pb-3 pt-[calc(1.25rem+var(--safe-area-inset-top))]">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 pt-1">
-            <div className="truncate text-2xl font-bold tracking-[-0.022em]">
+            <div className="truncate text-2xl font-bold tracking-tight">
               KS Biz App
             </div>
             <div className="mt-1">
@@ -466,7 +466,7 @@ function HeaderBar({
           aria-label="Open navigation menu"
           title="Open navigation menu"
           onClick={onOpenMobile}
-          className="size-11 bg-card ring-1 ring-foreground/10"
+          className="size-11 rounded-full bg-card shadow-md ring-1 ring-foreground/5"
         >
           <PanelLeft className="size-5" aria-hidden />
         </Button>
@@ -800,7 +800,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
       <div className="app-shell-root min-h-dvh w-full bg-background">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-xl focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-primary focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
         >
           Skip to main content
         </a>
@@ -932,7 +932,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
           </div>
         </div>
 
-        {/* Phone bottom bar (Section 2.7.2) — frosted capsule above content; hidden
+        {/* Phone bottom bar (Section 4.2) — frosted capsule above content; hidden
             with the drawer, chrome-less routes, and on desktop. */}
         <TabBar
           items={tabBarItems}

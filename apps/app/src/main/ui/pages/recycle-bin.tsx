@@ -88,7 +88,7 @@ export function RecycleBinPage() {
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           >
             {loadError}
             <Button
@@ -219,7 +219,7 @@ export function RecycleBinPage() {
                           key={item.id}
                           className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
                         >
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
                             <Trash2 className="size-4" aria-hidden />
                           </span>
                           <div className="min-w-0 flex-1">

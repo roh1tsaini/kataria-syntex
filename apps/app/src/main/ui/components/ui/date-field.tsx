@@ -90,7 +90,7 @@ export function DateField({
   return (
     <Field aria-labelledby={labelId}>
       <FieldLabel id={labelId}>{label}</FieldLabel>
-      <div className="inline-flex w-fit items-center gap-0.5 rounded-full bg-muted p-0.5">
+      <div className="inline-flex w-fit items-center gap-1 rounded-full bg-muted p-1">
         {quickPicks.map((pick) => (
           <Button
             key={pick.label}
@@ -99,7 +99,7 @@ export function DateField({
             aria-pressed={value === pick.iso}
             onClick={() => onChange(pick.iso)}
             className={cn(
-              "h-7 rounded-full px-2.5 text-xs",
+              "h-8 rounded-full px-3 text-xs",
               value === pick.iso &&
                 "bg-accent font-semibold text-accent-foreground [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-accent-foreground",
             )}
@@ -108,7 +108,7 @@ export function DateField({
           </Button>
         ))}
       </div>
-      <div className="rounded-xl border border-border bg-card p-2">
+      <div className="rounded-3xl bg-card p-3 shadow-sm ring-1 ring-foreground/5">
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"
@@ -153,9 +153,9 @@ export function DateField({
                 aria-pressed={selected}
                 aria-label={fmtDay(iso)}
                 className={cn(
-                  "grid h-7 touch-44 place-items-center rounded-md text-sm tabular-nums",
+                  "grid size-9 touch-44 place-items-center rounded-full text-sm tabular-nums",
                   selected
-                    ? "bg-accent font-semibold text-accent-foreground"
+                    ? "bg-primary font-semibold text-primary-foreground"
                     : cn(
                         "text-foreground active:bg-muted",
                         !isToday && "[@media(hover:hover)]:hover:bg-muted",

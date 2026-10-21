@@ -180,7 +180,7 @@ function DownloadAction({
     return (
       <Skeleton
         className={cn(
-          "h-11 w-24 shrink-0 rounded-lg sm:h-9 touch-44",
+          "h-11 w-24 shrink-0 sm:h-9 touch-44",
           recommended && "w-36",
         )}
       />
@@ -225,7 +225,7 @@ function TargetRow({
 
   return (
     <li className="flex min-h-12 items-center gap-3 px-4 py-2">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
         <Icon className="size-5" aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
@@ -332,7 +332,7 @@ export function DownloadPage() {
               </h2>
               <Card className="py-0 ring-primary">
                 <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
                     <recommended.icon className="size-5" aria-hidden />
                   </span>
                   <span className="min-w-0 flex-1">
@@ -368,7 +368,7 @@ export function DownloadPage() {
           ) : (
             <Card className="py-0">
               <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-foreground">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
                   <Globe className="size-5" aria-hidden />
                 </span>
                 <span className="min-w-0 flex-1">

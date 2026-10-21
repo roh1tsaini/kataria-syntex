@@ -48,13 +48,13 @@ export function Toaster() {
         duration: 4000,
         classNames: {
           toast:
-            "!rounded-xl !border-0 !bg-card !p-3 !text-card-foreground !ring-1 !ring-foreground/10",
+            "!rounded-3xl !border-0 !bg-card !p-3 !text-card-foreground !shadow-lg !ring-1 !ring-foreground/5",
           title: "!text-sm !font-semibold",
           description: "!text-xs !text-muted-foreground",
-          icon: "!ml-0 !grid !size-8 !place-items-center !rounded-lg",
+          icon: "!ml-0 !grid !size-8 !place-items-center !rounded-xl",
           actionButton:
-            "!rounded-lg !bg-primary !text-primary-foreground !text-sm !font-medium",
-          cancelButton: "!rounded-lg !text-sm",
+            "!rounded-full !bg-primary !text-primary-foreground !text-sm !font-medium",
+          cancelButton: "!rounded-full !text-sm",
           closeButton: "!text-muted-foreground",
         },
       }}
