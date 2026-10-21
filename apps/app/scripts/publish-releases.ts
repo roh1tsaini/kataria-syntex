@@ -65,7 +65,7 @@
  * never pointed at an x64 build. The CPU suffixes are load-bearing:
  * electron-builder writes them, and a Linux x64 AppImage renders as -x86_64.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, basename } from "node:path";
 import {
@@ -525,21 +525,52 @@ for (const feed of electronFeeds) {
 
 // 2) Smoke every artifact URL before any feed moves. A feed advertises these
 // files, so a broken upload fails while the previous release is fully intact —
-// no feed and no manifest write has happened yet.
-const artifactUrls = uploads
-  .filter(({ key }) => !key.endsWith(".blockmap"))
-  .map(({ key }) => releaseUrl(key));
+// no feed and no manifest write has happened yet. The stored object's length
+// must equal the uploaded file: a plain 200 passes a truncated object that a
+// client then downloads and cannot install.
+const artifacts = uploads.filter(({ key }) => !key.endsWith(".blockmap"));
 let smokeFailed = false;
-await mapLimit(artifactUrls, 8, async (url) => {
+await mapLimit(artifacts, 8, async ({ key, file }) => {
+  const url = releaseUrl(key);
+  const expected = statSync(file).size;
   const res = await fetch(url, { method: "HEAD" });
-  if (res.ok) {
-    console.log(`ok ${url}`);
-  } else {
+  if (!res.ok) {
     smokeFailed = true;
     console.error(`SMOKE FAIL ${res.status} ${url}`);
+    return;
   }
+  const published = Number(res.headers.get("content-length"));
+  if (!res.headers.get("content-encoding") && published !== expected) {
+    smokeFailed = true;
+    console.error(
+      `SMOKE FAIL ${published} bytes stored, ${expected} uploaded: ${url}`,
+    );
+    return;
+  }
+  console.log(`ok ${url}`);
 });
 if (smokeFailed) fail("Release smoke check failed — see errors above.");
+
+// The APK is the artifact a phone installs, and the updater trusts only its
+// SHA-256: download it back and prove the published bytes are the uploaded
+// file, instead of trusting that the upload carried all of them.
+for (const { key, file } of artifacts.filter((entry) =>
+  entry.key.endsWith(".apk"),
+)) {
+  const url = releaseUrl(key);
+  const res = await fetch(url, { cache: "no-store" });
+  if (!res.ok) fail(`APK download failed ${res.status} ${url}`);
+  const published = createHash("sha256")
+    .update(Buffer.from(await res.arrayBuffer()))
+    .digest("hex");
+  const uploaded = createHash("sha256")
+    .update(readFileSync(file))
+    .digest("hex");
+  if (published !== uploaded) {
+    fail(`APK bytes differ from the uploaded file: ${url}`);
+  }
+  console.log(`ok ${url} sha256 ${published}`);
+}
 
 // 3) Snapshot the live feed bodies before they are replaced. Rolling back on a
 // failed post-upload check keeps desktop clients on the last good feed while

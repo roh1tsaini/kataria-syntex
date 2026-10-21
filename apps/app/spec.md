@@ -488,7 +488,7 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 - `AndroidManifest.xml` sets `allowBackup="false"` and requests three permissions: `INTERNET` (API calls), `CAMERA` (QR login + device-approval scan), `REQUEST_INSTALL_PACKAGES` (in-app APK self-update)
 - Play Protect "App scan recommended" appears on first sideload of each new version per device; tap "Scan app" once per device
 - Signing reads `keystore.properties` written by CI from `ANDROID_KEY_BASE64` / `ANDROID_KEY_ALIAS` / `ANDROID_KEY_PASSWORD`
-- Plugins: official `@capacitor/*` set plus local `InstallerPlugin.kt` — streams the APK to the app-private `updates/` cache, verifies SHA-256 against the manifest, fires `FileProvider` `ACTION_VIEW`
+- Plugins: official `@capacitor/*` set plus local `InstallerPlugin.kt` — checks free space before staging, verifies the published size and SHA-256, re-verifies the staged file at install, then copies it into a `PackageInstaller` session and commits it; the installer reads its own copy, so no `FileProvider` URI grant sits in the path
 - Commands: `AGENTS.md` Section 3
 
 #### 5.3 · Update mechanisms
@@ -679,6 +679,7 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 - `deploy-app` runs on every push; a floor-raising release polls up to 10 minutes for a published manifest at or above `minAppVersion`
 - `publish-releases` is the only writer of R2 release state and runs only when both native legs succeed
 - Publish order: artifacts → artifact smoke → Electron feeds → feed smoke → `latest.json` → best-effort prune
+- Artifact smoke proves the stored length equals the uploaded file and re-downloads the APK to match its SHA-256; the Android job runs `apksigner verify` before upload, so an unsigned APK never reaches R2
 - `latest.json` is the release switch: a failed artifact or feed check never moves it; a failed feed check restores the previous feeds; a cancel before the manifest write leaves the previous release live; once `latest.json` is written the release is complete and prune is best effort
 - Pushes never cancel each other; only PR runs cancel in progress. A push or dispatch waits behind an active run
 - Native packaging runs on release pushes and manual dispatches, never on routine non-release commits or PRs

@@ -663,6 +663,16 @@ jobs:
           APP_HOST="${APP_HOST%/}"
           ./gradlew assembleRelease -PAPP_HOST="$APP_HOST"
 
+      - name: Verify the release APK is signed
+        working-directory: apps/android/android
+        run: |
+          set -euo pipefail
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -n 1)
+          # Without keystore.properties assembleRelease emits an unsigned APK
+          # that installs nowhere. Fail here, before publish-releases can
+          # advertise it, instead of shipping a file every phone rejects.
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK"
+
       - name: Upload APK
         uses: actions/upload-artifact@v7
         with:

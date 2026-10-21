@@ -1,15 +1,20 @@
 package com.katariasyntex.bizapp
 
-import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.system.ErrnoException
 import android.system.OsConstants
+import android.util.Log
 import androidx.activity.result.ActivityResult
-import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
@@ -28,22 +33,25 @@ import java.security.MessageDigest
 /**
  * In-app APK self-update. A WebView cannot fire the Android package
  * installer, so this plugin streams the release APK into app-private cache
- * and hands it to the system installer through the FileProvider content URI
- * (no external-storage permission needed - the URI grant carries access).
+ * and copies it into a PackageInstaller session the system owns. The
+ * installer reads its own copy, so nothing between the app and the install
+ * depends on a URI grant, an OEM intent route or a live process.
  *
  * Two steps, split on purpose:
  * - downloadApk stages bytes only. It never opens settings and never
  *   launches the installer, so the JS poller can call it from the background
  *   with no user gesture. The manifest must carry a SHA-256: bytes land on a
  *   .part file, are verified over the closed file, and only then renamed into
- *   the staged slot. Release builds accept only https on the build's own
- *   origin under /releases/; redirects are followed by hand so every hop is
- *   checked again.
- * - installApk hands a staged file to the system installer. It is tap-driven
- *   only: the unknown-sources settings page opens exclusively from here.
- *   The system installer is asynchronous, so this resolves as soon as the
- *   installer screen opens; getInstalledVersion lets the renderer spot a
- *   cancelled or rejected install when the app resumes.
+ *   the staged slot. Free space is checked before the first byte. Release
+ *   builds accept only https on the build's own origin under /releases/;
+ *   redirects are followed by hand so every hop is checked again.
+ * - installApk re-checks the staged file against the size and checksum
+ *   recorded at download time, then copies it into an installer-owned session
+ *   and commits it. It is tap-driven only: the unknown-sources settings page
+ *   opens exclusively from here. The system installer is asynchronous, so this
+ *   resolves as soon as the confirmation screen opens; getInstalledVersion
+ *   lets the renderer spot a cancelled or rejected install when the app
+ *   resumes.
  *
  * Single-flight: a second op while one is live is rejected, so the JS store
  * never runs two downloads against one progress surface. Android may keep the
@@ -59,7 +67,6 @@ import java.security.MessageDigest
 class InstallerPlugin : Plugin() {
 
     private companion object {
-        const val MIME_APK = "application/vnd.android.package-archive"
         const val BUFFER_SIZE = 64 * 1024
         const val PROGRESS_THROTTLE_MS = 200L
         const val DEFAULT_FILENAME = "ks-biz-app.apk"
@@ -67,6 +74,22 @@ class InstallerPlugin : Plugin() {
         const val STAGED_VERSION_SUFFIX = ".version"
         const val RELEASE_PATH_PREFIX = "/releases/"
         const val MAX_REDIRECTS = 5
+
+        // The session write name and the status broadcast. The install result
+        // arrives on this broadcast because PackageInstaller.commit is
+        // asynchronous; the action is app-private and the receiver is
+        // registered not-exported.
+        const val SESSION_APK_NAME = "base.apk"
+        const val ACTION_INSTALL_STATUS = "com.katariasyntex.bizapp.INSTALL_STATUS"
+        const val EXTRA_INSTALL_SESSION = "install_session_id"
+        const val TAG = "InstallerPlugin"
+
+        // Free space kept on top of the staged APK: the package installer
+        // copies the same bytes into its own session before committing.
+        const val STAGING_RESERVE = 8L * 1024 * 1024
+        // Marker layout, one value per line: versionName / sha256 / size.
+        const val MARKER_SHA256 = 1
+        const val MARKER_SIZE = 2
 
         // Stable plugin codes. The renderer maps these to user copy; renaming
         // one silently turns it into a generic download failure.
@@ -84,6 +107,36 @@ class InstallerPlugin : Plugin() {
 
     private var activeOp: PluginCall? = null
 
+    /**
+     * Terminates every session that did not end in STATUS_SUCCESS. A failed or
+     * cancelled commit otherwise leaves the session in the installer's ledger,
+     * and some OEM installers then reject every later install of this package -
+     * including one started from a browser. Abandoning is best effort: the
+     * system may have closed the session already.
+     */
+    private val installStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(ctx: Context, intent: Intent) {
+            if (intent.action != ACTION_INSTALL_STATUS) return
+            val status = intent.getIntExtra(
+                PackageInstaller.EXTRA_STATUS,
+                PackageInstaller.STATUS_PENDING_USER_ACTION,
+            )
+            // -1 is "confirmation screen opening" and 0 is success: neither
+            // leaves a session behind. Only 1..7 are terminal failures.
+            if (status < PackageInstaller.STATUS_FAILURE) return
+            val sessionId = intent.getIntExtra(EXTRA_INSTALL_SESSION, -1)
+            // The exact code is the only device-side evidence for a rejected
+            // install that the system dialog only describes in words.
+            Log.w(
+                TAG,
+                "install session $sessionId failed: status=$status " +
+                    "message=${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}",
+            )
+            if (sessionId < 0) return
+            runCatching { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
+        }
+    }
+
     /** Serializes the staged-slot swap with startup cleanup. The download
      *  itself stays outside the lock; only the final rename and marker write
      *  need to be atomic with pruneStagedArtifact. */
@@ -99,6 +152,12 @@ class InstallerPlugin : Plugin() {
     ) : Exception(code, cause)
 
     override fun load() {
+        ContextCompat.registerReceiver(
+            context,
+            installStatusReceiver,
+            IntentFilter(ACTION_INSTALL_STATUS),
+            ContextCompat.RECEIVER_NOT_EXPORTED,
+        )
         // File work stays off the main thread. This runs before the WebView
         // can call a plugin method, so no download can be active yet.
         execute { pruneStagedArtifact() }
@@ -120,6 +179,7 @@ class InstallerPlugin : Plugin() {
     }
 
     override fun handleOnDestroy() {
+        runCatching { context.unregisterReceiver(installStatusReceiver) }
         // The plugin is going away - release the slot so the next launch can
         // stage and install again, and settle the call that was waiting.
         val pending = synchronized(this) {
@@ -226,12 +286,15 @@ class InstallerPlugin : Plugin() {
             call.reject(CODE_INTEGRITY_FAILED)
             return
         }
+        // The published size drives the free-space pre-flight and the exact
+        // byte count. Absent on an old feed, so it stays optional.
+        val size = call.getLong("size")?.takeIf { it > 0 }
         if (!claimOp(call)) return
         // Plugin.execute runs on the bridge background executor - the method
         // itself was called on the main thread, which must never block.
         execute {
             try {
-                stageToCache(url, filename, sha256)
+                stageToCache(url, filename, sha256, size)
                 finishCall(call, null, null)
             } catch (e: InstallerFailure) {
                 finishCall(call, e.code, e)
@@ -280,7 +343,29 @@ class InstallerPlugin : Plugin() {
             openUnknownSourcesSettings(call)
             return
         }
-        launchInstaller(call, apk)
+        beginInstall(call, apk)
+    }
+
+    /**
+     * Verified bytes at download time can be evicted, trimmed or replaced on
+     * disk before the tap. Re-check the staged copy so a bad file fails with
+     * copy the user can act on instead of the system's generic parse dialog.
+     * Runs on the bridge executor - the main thread must not hash.
+     */
+    private fun beginInstall(call: PluginCall, apk: File) {
+        execute {
+            try {
+                verifyStagedArtifact(apk)
+                installSession(apk)
+                finishCall(call, null, null)
+            } catch (e: InstallerFailure) {
+                finishCall(call, e.code, e)
+            } catch (e: SecurityException) {
+                finishCall(call, CODE_INSTALL_BLOCKED, e)
+            } catch (e: Exception) {
+                finishCall(call, CODE_INSTALL_FAILED, e)
+            }
+        }
     }
 
     /**
@@ -347,7 +432,7 @@ class InstallerPlugin : Plugin() {
                 finishCall(call, CODE_NOT_STAGED, null)
                 return
             }
-            launchInstaller(call, apk)
+            beginInstall(call, apk)
         } else {
             finishCall(call, CODE_INSTALL_BLOCKED, null)
         }
@@ -358,13 +443,24 @@ class InstallerPlugin : Plugin() {
      *
      * The download lands on a .part file and is renamed into the staged name
      * only after the closed file matches the manifest checksum. A truncated
-     * body is rejected against Content-Length, so a clean early close cannot
-     * pass as a complete APK. The old staged release is replaced in the same
-     * locked step; the .part is always removed on failure.
+     * body is rejected against Content-Length and against the published size,
+     * so a clean early close cannot pass as a complete APK. Free space is
+     * checked before the first byte: a full disk is what silently truncates a
+     * download. The old staged release is replaced in the same locked step;
+     * the .part is always removed on failure.
      */
-    private fun stageToCache(url: String, filename: String, expectedSha: String): File {
+    private fun stageToCache(
+        url: String,
+        filename: String,
+        expectedSha: String,
+        expectedSize: Long?,
+    ): File {
         val dir = updatesDir()
         if (!dir.exists() && !dir.mkdirs()) {
+            throw InstallerFailure(CODE_STORAGE_FULL)
+        }
+        // Room for the staged copy plus the installer's own copy of it.
+        if (expectedSize != null && dir.usableSpace < expectedSize * 2 + STAGING_RESERVE) {
             throw InstallerFailure(CODE_STORAGE_FULL)
         }
         val target = File(dir, filename)
@@ -381,6 +477,11 @@ class InstallerPlugin : Plugin() {
                 throw e
             }
             if (written <= 0) throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+            // Content-Length is the wire size; the manifest size is the
+            // published APK. Both must agree with what landed on disk.
+            if (expectedSize != null && written != expectedSize) {
+                throw InstallerFailure(CODE_DOWNLOAD_FAILED)
+            }
             if (!verifySha256(partial, expectedSha)) {
                 throw InstallerFailure(CODE_INTEGRITY_FAILED)
             }
@@ -400,14 +501,17 @@ class InstallerPlugin : Plugin() {
                 }
                 val marker = stagedMarker(target)
                 marker.delete()
-                if (stagedVersion != null) {
-                    // The marker is best effort: a staged APK without it is
-                    // still installable, only startup cleanup loses its hint.
-                    try {
-                        marker.writeText(stagedVersion)
-                    } catch (_: Exception) {
-                        // Cleanup falls back to the next staging attempt.
-                    }
+                // Best effort, one value per line: the version drives startup
+                // cleanup, the checksum and size let the install step prove
+                // the file still is the verified release before handing it on.
+                try {
+                    marker.writeText(
+                        listOf(stagedVersion.orEmpty(), expectedSha, written.toString())
+                            .joinToString("\n"),
+                    )
+                } catch (_: Exception) {
+                    // Cleanup falls back to the next staging attempt and the
+                    // install step skips the re-verify it cannot do.
                 }
             }
             return target
@@ -560,7 +664,9 @@ class InstallerPlugin : Plugin() {
                 }
                 if (!file.name.endsWith(".apk")) continue
                 val staged = try {
-                    stagedMarker(file).readText().trim()
+                    // First marker line is the version; the checksum and size
+                    // follow for the pre-install re-verify.
+                    stagedMarker(file).readText().lineSequence().firstOrNull()?.trim().orEmpty()
                 } catch (_: IOException) {
                     continue
                 }
@@ -609,33 +715,102 @@ class InstallerPlugin : Plugin() {
         notifyListeners("progress", data)
     }
 
-    private fun launchInstaller(call: PluginCall, apk: File) {
-        val activity: Activity? = activity
-        if (activity == null) {
-            finishCall(call, CODE_INSTALL_FAILED, null)
+    /**
+     * Re-checks the staged copy against the metadata written at download time.
+     * A cache trim can leave a short file, and a swapped file must never reach
+     * the installer; either way the file is dropped so the retry re-stages.
+     * Missing metadata keeps the old behaviour - the download verified once.
+     */
+    private fun verifyStagedArtifact(apk: File) {
+        val lines = try {
+            stagedMarker(apk).readLines()
+        } catch (_: IOException) {
             return
         }
-        activity.runOnUiThread {
-            try {
-                val contentUri = FileProvider.getUriForFile(
-                    context,
-                    context.packageName + ".fileprovider",
-                    apk
-                )
-                val install = Intent(Intent.ACTION_VIEW)
-                install.setDataAndType(contentUri, MIME_APK)
-                install.flags = Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                context.startActivity(install)
-                // The system installer owns the screen from here - resolve so
-                // the JS store drops its progress readout.
-                finishCall(call, null, null)
-            } catch (e: Exception) {
-                // Includes SecurityException from the URI grant or
-                // startActivity: a denied installer must not crash the app.
-                finishCall(call, CODE_INSTALL_FAILED, e)
-            }
+        val size = lines.getOrNull(MARKER_SIZE)?.trim()?.toLongOrNull()
+        if (size != null && apk.length() != size) {
+            discardStaged(apk)
+            throw InstallerFailure(CODE_NOT_STAGED)
         }
+        val sha = lines.getOrNull(MARKER_SHA256)?.trim()?.takeIf { it.length == 64 } ?: return
+        if (!verifySha256(apk, sha)) {
+            discardStaged(apk)
+            throw InstallerFailure(CODE_INTEGRITY_FAILED)
+        }
+    }
+
+    private fun discardStaged(apk: File) {
+        apk.delete()
+        stagedMarker(apk).delete()
+    }
+
+    /**
+     * Copies the staged APK into a session the package installer owns and
+     * commits it. Copying here - on the bridge executor, while the app is still
+     * foreground - is what makes the handoff reliable: the system then reads
+     * its own copy, so a later process death, an unhonoured URI grant or an
+     * OEM installer that re-dispatches the read cannot corrupt the install.
+     * The status broadcast abandons the session when the user cancels or
+     * Android rejects the APK.
+     */
+    private fun installSession(apk: File) {
+        val installer = context.packageManager.packageInstaller
+        // The installer copies the bytes into its own session; without room
+        // for that copy the commit dies deep in the system.
+        if (updatesDir().usableSpace < apk.length() + STAGING_RESERVE) {
+            throw InstallerFailure(CODE_STORAGE_FULL)
+        }
+        var sessionId = -1
+        try {
+            val params = PackageInstaller.SessionParams(
+                PackageInstaller.SessionParams.MODE_FULL_INSTALL
+            )
+            params.setSize(apk.length())
+            sessionId = installer.createSession(params)
+            installer.openSession(sessionId).use { session ->
+                FileInputStream(apk).use { input ->
+                    session.openWrite(SESSION_APK_NAME, 0, apk.length()).use { output ->
+                        val buffer = ByteArray(BUFFER_SIZE)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                        }
+                        session.fsync(output)
+                    }
+                }
+                session.commit(statusIntent(sessionId).intentSender)
+            }
+        } catch (e: Exception) {
+            abandon(installer, sessionId)
+            throw e
+        }
+    }
+
+    /**
+     * Status PendingIntent for a committed session. Mutable so the installer
+     * can fill in EXTRA_STATUS on the way back to this app's receiver; before
+     * Android 12 every PendingIntent was mutable, so no flag is needed.
+     */
+    private fun statusIntent(sessionId: Int): PendingIntent {
+        val intent = Intent(ACTION_INSTALL_STATUS).setPackage(context.packageName)
+        intent.putExtra(EXTRA_INSTALL_SESSION, sessionId)
+        val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            PendingIntent.FLAG_MUTABLE
+        } else {
+            0
+        }
+        return PendingIntent.getBroadcast(
+            context,
+            sessionId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or mutable,
+        )
+    }
+
+    private fun abandon(installer: PackageInstaller, sessionId: Int) {
+        if (sessionId < 0) return
+        runCatching { installer.abandonSession(sessionId) }
     }
 
     private fun finishCall(call: PluginCall, code: String?, e: Exception?) {

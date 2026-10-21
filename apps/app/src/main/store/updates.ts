@@ -553,10 +553,12 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
         try {
           await handOffAndroidInstall(expected);
         } catch (error) {
-          // App-private cache evicted since staging — drop the stale marker,
-          // stage once more from the manifest, then install. Any other
-          // failure (permission, unavailable) stands.
-          if (pluginErrorCode(error) !== "not_staged") throw error;
+          // App-private cache evicted or the staged bytes no longer match the
+          // verified release — drop the stale marker, stage once more from the
+          // manifest, then install. Any other failure (permission, unavailable)
+          // stands.
+          const code = pluginErrorCode(error);
+          if (code !== "not_staged" && code !== "integrity_failed") throw error;
           clearStagedApkVersion();
           const manifest = await fetchInstallerManifest(apiOrigin());
           if (!manifest) throw new Error("manifest_unavailable");

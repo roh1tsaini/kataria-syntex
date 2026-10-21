@@ -847,6 +847,7 @@ type InstallerPlugin = {
     url: string;
     filename?: string;
     sha256?: string;
+    size?: number;
   }): Promise<void>;
   installApk(options: { filename?: string }): Promise<void>;
   getInstalledVersion(): Promise<{ version: string; versionCode: number }>;
@@ -982,6 +983,7 @@ export async function ensureAndroidStaging(
   if (readStagedApkVersion() === manifest.version) return;
   const url = apkUrl(apiBase, manifest);
   const sha256 = manifest.android?.sha256;
+  const size = manifest.android?.size;
   const plugin = await installer();
   const handle = await plugin.addListener("progress", onProgress);
   try {
@@ -989,6 +991,7 @@ export async function ensureAndroidStaging(
       url,
       filename: STAGED_APK_FILENAME,
       ...(typeof sha256 === "string" && sha256 ? { sha256 } : {}),
+      ...(typeof size === "number" && size > 0 ? { size } : {}),
     });
   } finally {
     await handle.remove().catch(() => {
