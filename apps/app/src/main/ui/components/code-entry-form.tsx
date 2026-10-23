@@ -3,6 +3,7 @@ import { Camera, CameraOff, CheckCircle2 } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core";
 import { useCameraScanner } from "@/ui/hooks/use-camera-scanner";
 import { SuffixInput } from "@/ui/components/suffix-input";
+import { IconButton } from "@/ui/components/icon-button";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Input } from "@/ui/components/ui/input";
@@ -189,22 +190,15 @@ export function CodeEntryForm({
           {buttonLabel}
         </LoadingButton>
         {!scanned && (
-          <Button
+          <IconButton
             type="button"
-            variant="outline"
-            size="icon-lg"
             onClick={() => setScanning((s) => !s)}
             disabled={busy}
             aria-label={scanning ? "Stop camera" : "Scan QR with camera"}
             title={scanning ? "Stop camera" : "Scan QR with camera"}
-            className="touch-44"
           >
-            {scanning ? (
-              <CameraOff className="size-4" />
-            ) : (
-              <Camera className="size-4" />
-            )}
-          </Button>
+            {scanning ? <CameraOff /> : <Camera />}
+          </IconButton>
         )}
       </div>
       {scanned && (

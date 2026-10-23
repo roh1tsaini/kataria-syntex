@@ -12,6 +12,7 @@ import { deleteRawEntry, listRawEntries } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { HistoryDialog } from "@/ui/components/history-dialog";
+import { LeadTile } from "@/ui/components/lead-tile";
 import { Skeleton } from "@/ui/components/motion";
 import { PageHeader } from "@/ui/components/page-header";
 import { RawEntryRowSkeleton } from "@/ui/components/page-skeletons";
@@ -24,6 +25,7 @@ import {
 } from "@/ui/components/register-card";
 import { Button } from "@/ui/components/ui/button";
 import { ButtonGroup } from "@/ui/components/ui/button-group";
+import { IconButton } from "@/ui/components/icon-button";
 import {
   Empty,
   EmptyDescription,
@@ -345,12 +347,11 @@ export function RawMaterialPage() {
                           key={entry.id}
                           className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
                         >
-                          <span
-                            className="grid size-7 shrink-0 place-items-center rounded-xl bg-muted text-xs font-medium text-muted-foreground"
-                            aria-hidden
-                          >
-                            {entry.supplierName.slice(0, 1).toUpperCase()}
-                          </span>
+                          <LeadTile ariaHidden>
+                            <span className="text-sm font-semibold">
+                              {entry.supplierName.slice(0, 1).toUpperCase()}
+                            </span>
+                          </LeadTile>
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-semibold">
                               {entry.supplierName}
@@ -421,18 +422,17 @@ export function RawMaterialPage() {
 function SupplierIdentity({ name }: { name: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
-      <span
-        className="grid size-7 shrink-0 place-items-center rounded-xl bg-muted text-xs font-medium text-muted-foreground"
-        aria-hidden
-      >
-        {name.slice(0, 1).toUpperCase()}
-      </span>
+      <LeadTile ariaHidden>
+        <span className="text-sm font-semibold">
+          {name.slice(0, 1).toUpperCase()}
+        </span>
+      </LeadTile>
       <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
     </div>
   );
 }
 
-/** History and Edit — 28px icon tiles. */
+/** History and Edit — the shared 44px circles. */
 function RowActions({
   entry,
   onEdit,
@@ -445,26 +445,20 @@ function RowActions({
   const label = `entry from ${entry.supplierName}`;
   return (
     <ButtonGroup>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        className="touch-44"
+      <IconButton
         aria-label={`History for ${label}`}
         title="History"
         onClick={() => onHistory(entry)}
       >
         <History aria-hidden />
-      </Button>
-      <Button
-        variant="outline"
-        size="icon-sm"
-        className="touch-44"
+      </IconButton>
+      <IconButton
         aria-label={`Edit ${label}`}
         title="Edit"
         onClick={() => onEdit(entry)}
       >
         <Pencil aria-hidden />
-      </Button>
+      </IconButton>
     </ButtonGroup>
   );
 }

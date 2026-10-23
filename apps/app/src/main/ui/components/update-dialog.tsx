@@ -19,6 +19,7 @@
 import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
 import { updateAction, type UpdateAction } from "@/lib/platform";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { LeadTile } from "@/ui/components/lead-tile";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import {
   Dialog,
@@ -76,9 +77,9 @@ export function UpdateDialog() {
     >
       <DialogContent className="max-w-sm" showCloseButton={false}>
         <div className="flex items-start gap-3">
-          <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-            <RefreshCw className="size-5" aria-hidden />
-          </div>
+          <LeadTile>
+            <RefreshCw aria-hidden />
+          </LeadTile>
           <DialogHeader className="gap-1">
             <DialogTitle>Update required</DialogTitle>
             <DialogDescription>{copy.description}</DialogDescription>

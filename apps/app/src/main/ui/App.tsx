@@ -1,16 +1,11 @@
 import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
-import {
-  Routes,
-  Route,
-  useLocation,
-  Navigate,
-  NavLink,
-} from "react-router-dom";
+import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core";
 import { initUpdateChecks } from "@/store/updates";
 import { lazyRoute } from "@/lib/lazy-route";
 import { isNative } from "@/lib/platform";
 import { GuestRoute, ProtectedRoute } from "@/ui/components/protected-route";
+import { NavTile } from "@/ui/components/nav-tile";
 import { AppShell } from "@/ui/components/app-shell";
 import { Toaster } from "@/ui/components/toast";
 import { UpdateDialog } from "@/ui/components/update-dialog";
@@ -18,7 +13,6 @@ import { ErrorBoundary } from "@/ui/components/error-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
 import { PageHeader } from "@/ui/components/page-header";
 import { SECTIONS } from "@/ui/components/nav-config";
-import { cn } from "@/ui/lib/cn";
 import {
   BackgroundLocationProvider,
   settingsBackground,
@@ -88,22 +82,13 @@ function Home() {
       />
       <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4">
         {items.map((item) => (
-          <NavLink
+          <NavTile
             key={item.to}
             to={item.to}
             state={item.modal ? { background: location } : undefined}
-            className={({ isActive }) =>
-              cn(
-                "flex min-h-24 flex-col items-center justify-center gap-2 rounded-4xl bg-card p-4 text-center ring-1 ring-foreground/10 transition-colors [@media(hover:hover)]:hover:bg-muted active:bg-muted",
-                isActive
-                  ? "bg-accent text-accent-foreground ring-primary/30"
-                  : "text-foreground",
-              )
-            }
-          >
-            <item.icon className="size-4 shrink-0" aria-hidden />
-            <span className="text-sm font-medium">{item.label}</span>
-          </NavLink>
+            icon={item.icon}
+            label={item.label}
+          />
         ))}
       </div>
     </>

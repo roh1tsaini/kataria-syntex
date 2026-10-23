@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
 import { BrandLockup } from "@/ui/components/brand";
+import { LeadTile } from "@/ui/components/lead-tile";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -114,7 +115,7 @@ export function ScanApprovePage() {
           nativeButton={false}
           variant="outline"
           size="lg"
-          className="max-sm:size-11 max-sm:p-0"
+          className="max-sm:size-11 max-sm:p-0 max-sm:rounded-full max-sm:[&_svg:not([class*='size-'])]:size-5"
         >
           <ArrowLeft aria-hidden />
           <span className="max-sm:sr-only">Back</span>
@@ -129,13 +130,13 @@ export function ScanApprovePage() {
         >
           <Card>
             <CardHeader>
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+              <LeadTile>
                 {approvedAs ? (
-                  <CheckCircle2 className="size-5" aria-hidden />
+                  <CheckCircle2 aria-hidden />
                 ) : (
-                  <ShieldCheck className="size-5" aria-hidden />
+                  <ShieldCheck aria-hidden />
                 )}
-              </div>
+              </LeadTile>
               <CardTitle className="mt-3">
                 {approvedAs
                   ? "Approved"

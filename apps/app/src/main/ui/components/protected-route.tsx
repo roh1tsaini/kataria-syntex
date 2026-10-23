@@ -3,6 +3,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 import { useAuth } from "@kataria-syntex/app-core";
+import { BrandMark } from "@/ui/components/brand";
 import { EASE_OUT } from "@/ui/lib/motion";
 import { safeNextPath } from "@kataria-syntex/shared";
 
@@ -19,14 +20,9 @@ function Splash() {
         transition={
           reduceMotion ? { duration: 0 } : { duration: 0.22, ease: EASE_OUT }
         }
-        className="relative grid size-12 place-items-center rounded-2xl bg-primary text-primary-foreground"
+        className="relative"
       >
-        <span
-          className="text-xl font-extrabold leading-none tracking-tight"
-          aria-hidden
-        >
-          K
-        </span>
+        <BrandMark size="lg" label="K" />
         <span className="sr-only">Loading {COMPANY_DETAILS.name} Biz App</span>
       </motion.div>
     </div>

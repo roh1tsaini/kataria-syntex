@@ -10,6 +10,7 @@ import {
 
 import { listRecycleBin, restoreRecycleItem } from "@/lib/business-api";
 import { Skeleton } from "@/ui/components/motion";
+import { LeadTile } from "@/ui/components/lead-tile";
 import { PageHeader } from "@/ui/components/page-header";
 import { RecycleItemRowSkeleton } from "@/ui/components/page-skeletons";
 import {
@@ -221,9 +222,9 @@ export function RecycleBinPage() {
                           key={item.id}
                           className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
                         >
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                            <Trash2 className="size-4" aria-hidden />
-                          </span>
+                          <LeadTile>
+                            <Trash2 aria-hidden />
+                          </LeadTile>
                           <div className="min-w-0 flex-1">
                             <div className="truncate text-sm font-semibold">
                               {item.title}

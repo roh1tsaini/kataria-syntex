@@ -1,9 +1,8 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { Ellipsis, type LucideIcon } from "lucide-react";
-import { Button } from "@/ui/components/ui/button";
-import { SPRING } from "@/ui/lib/motion";
+import { IconButton } from "@/ui/components/icon-button";
 import { cn } from "@/ui/lib/cn";
 
 export interface TabBarItem {
@@ -26,7 +25,6 @@ const isEditable = (el: Element | null): boolean =>
   (el.matches("input, textarea, select") || el.isContentEditable);
 
 export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
-  const id = useId();
   const reduceMotion = useReducedMotion();
   const [editing, setEditing] = useState(false);
   // Icon pop answers selection (design.md Section 4.2, floating phone
@@ -66,16 +64,7 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
     };
   }, []);
 
-  const selection = (
-    <motion.span
-      aria-hidden
-      layoutId={reduceMotion ? undefined : "selection"}
-      initial={false}
-      transition={reduceMotion ? { duration: 0 } : SPRING}
-      className="absolute inset-0 rounded-4xl bg-primary"
-    />
-  );
-  const itemClass = "relative size-11 shrink-0 rounded-4xl p-0 touch-44";
+  const itemClass = "relative shrink-0";
   const popClass =
     reduceMotion || popKey === null
       ? undefined
@@ -89,53 +78,52 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
         (editing || hidden) && "invisible",
       )}
     >
-      <LayoutGroup id={id}>
-        <div className="pointer-events-auto flex items-center gap-1 rounded-4xl bg-card p-1.5 shadow-lg ring-1 ring-foreground/5">
-          {items.map((item, index) => (
-            <Button
-              key={item.to}
-              render={
-                <Link
-                  to={item.to}
-                  aria-label={item.label}
-                  title={item.label}
-                  aria-current={active === index ? "page" : undefined}
-                />
-              }
-              nativeButton={false}
-              variant="ghost"
-              size="icon"
-              className={cn(
-                itemClass,
-                active === index
-                  ? "text-primary-foreground [@media(hover:hover)]:hover:text-primary-foreground"
-                  : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
-              )}
-            >
-              {active === index && selection}
-              <item.icon
-                key={active === index ? `pop-${popKey}` : "idle"}
-                className={cn("relative size-5", active === index && popClass)}
-                aria-hidden
+      <div className="pointer-events-auto flex items-center gap-1 rounded-4xl bg-card p-1.5 shadow-lg ring-1 ring-foreground/5">
+        {items.map((item, index) => (
+          <IconButton
+            key={item.to}
+            render={
+              <Link
+                to={item.to}
+                aria-label={item.label}
+                title={item.label}
+                aria-current={active === index ? "page" : undefined}
               />
-            </Button>
-          ))}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onMore}
-            aria-label="More navigation"
-            aria-haspopup="dialog"
-            title="More navigation"
+            }
+            nativeButton={false}
             className={cn(
               itemClass,
-              "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
+              active === index
+                ? "text-foreground"
+                : "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
             )}
           >
-            <Ellipsis className="relative size-5" aria-hidden />
-          </Button>
-        </div>
-      </LayoutGroup>
+            <item.icon
+              key={active === index ? `pop-${popKey}` : "idle"}
+              className={cn("relative", active === index && popClass)}
+              aria-hidden
+            />
+            {active === index && (
+              <span
+                aria-hidden
+                className="absolute bottom-2 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground"
+              />
+            )}
+          </IconButton>
+        ))}
+        <IconButton
+          onClick={onMore}
+          aria-label="More navigation"
+          aria-haspopup="dialog"
+          title="More navigation"
+          className={cn(
+            itemClass,
+            "text-muted-foreground [@media(hover:hover)]:hover:text-foreground",
+          )}
+        >
+          <Ellipsis className="relative" aria-hidden />
+        </IconButton>
+      </div>
     </nav>
   );
 }

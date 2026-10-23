@@ -1,5 +1,6 @@
 import { CodeEntryForm } from "@/ui/components/code-entry-form";
 import { useAuth } from "@kataria-syntex/app-core";
+import { DialogIconButton } from "@/ui/components/icon-button";
 import {
   Dialog,
   DialogContent,
@@ -19,8 +20,9 @@ export function QrApproveDialog({
   const approveQrLoginBySuffix = useAuth((s) => s.approveQrLoginBySuffix);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
+      <DialogContent showCloseButton={false}>
+        <DialogIconButton />
+        <DialogHeader className="pr-16">
           <DialogTitle>Approve a device</DialogTitle>
           <DialogDescription>
             Approving signs the other device in as you.

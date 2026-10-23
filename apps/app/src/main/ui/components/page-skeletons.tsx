@@ -42,7 +42,7 @@ function HomeSkeleton() {
             key={i}
             className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-4xl bg-card px-4 ring-1 ring-foreground/10"
           >
-            <Skeleton className="size-4 rounded-xl" />
+            <Skeleton className="size-5 rounded-xl" />
             <Skeleton className="h-4 w-24 rounded-xl" />
           </div>
         ))}
@@ -68,7 +68,7 @@ export function DeviceRowSkeleton({
           : "items-center border-border",
       )}
     >
-      <Skeleton className="size-9 shrink-0 rounded-xl" />
+      <Skeleton className="size-10 shrink-0 rounded-xl" />
       <div className={cn("min-w-0 flex-1", padded && "space-y-2")}>
         <Skeleton className="h-4 w-40" />
         <Skeleton className={padded ? "h-3 w-52" : "mt-1.5 h-3 w-56"} />
@@ -105,14 +105,14 @@ function DevicesSkeleton() {
 export function RawEntryRowSkeleton() {
   return (
     <div className="flex min-h-10 items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
-      <Skeleton className="size-7 shrink-0 rounded-xl" />
+      <Skeleton className="size-10 shrink-0 rounded-xl" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-40" />
         <Skeleton className="h-3 w-52" />
       </div>
       <Skeleton className="h-4 w-16 shrink-0" />
-      <Skeleton className="size-7 shrink-0 rounded-4xl touch-44" />
-      <Skeleton className="size-7 shrink-0 rounded-4xl touch-44" />
+      <Skeleton className="size-11 shrink-0 rounded-full" />
+      <Skeleton className="size-11 shrink-0 rounded-full" />
     </div>
   );
 }
@@ -121,7 +121,7 @@ export function RawEntryRowSkeleton() {
 export function RecycleItemRowSkeleton() {
   return (
     <div className="flex min-h-10 items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
-      <Skeleton className="size-9 shrink-0 rounded-xl" />
+      <Skeleton className="size-10 shrink-0 rounded-xl" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-44" />
         <Skeleton className="h-3 w-56" />

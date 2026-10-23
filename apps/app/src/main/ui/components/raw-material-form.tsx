@@ -15,6 +15,7 @@ import {
 } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { DialogIconButton } from "@/ui/components/icon-button";
 import { Button } from "@/ui/components/ui/button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
@@ -26,6 +27,11 @@ import {
 } from "@/ui/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
   Select,
@@ -114,23 +120,20 @@ function WeightField({
       ) : (
         <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
       )}
-      <div className="relative">
-        <Input
+      <InputGroup>
+        <InputGroupInput
           id={fieldId}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           inputMode="decimal"
           autoComplete="off"
           aria-invalid={error ? true : undefined}
-          className="pr-8 tabular-nums"
+          className="tabular-nums"
         />
-        <span
-          aria-hidden
-          className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-medium text-muted-foreground"
-        >
+        <InputGroupAddon align="inline-end" className="text-xs">
           {unit}
-        </span>
-      </div>
+        </InputGroupAddon>
+      </InputGroup>
       {error && <FieldError>{error}</FieldError>}
     </Field>
   );
@@ -336,8 +339,12 @@ export function RawMaterialFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-w-md flex-col gap-4 max-sm:max-h-[calc(100dvh-2rem)] sm:max-h-[min(46rem,calc(100dvh-4rem))] sm:max-w-md">
-        <DialogHeader className="shrink-0">
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4"
+      >
+        <DialogIconButton />
+        <DialogHeader className="shrink-0 pr-16">
           <DialogTitle>
             {editing ? "Edit raw entry" : "New raw entry"}
           </DialogTitle>

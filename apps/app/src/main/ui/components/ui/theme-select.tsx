@@ -54,11 +54,14 @@ export function ThemeSelect({
         title={`Theme: ${active.label}`}
         className={cn(
           variant === "icon" &&
-            "size-9 justify-center rounded-4xl border-transparent bg-transparent p-0 hover:bg-muted [&>svg:last-of-type]:hidden",
+            "size-11 justify-center rounded-full p-0 [&>svg:last-of-type]:hidden",
           className,
         )}
       >
-        <ActiveIcon className="size-4" aria-hidden />
+        <ActiveIcon
+          className={cn("size-4", variant === "icon" && "size-5")}
+          aria-hidden
+        />
         {variant === "default" && <SelectValue />}
       </SelectTrigger>
       <SelectContent align="end">

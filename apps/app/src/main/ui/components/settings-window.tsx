@@ -15,6 +15,7 @@ import { updateAction } from "@/lib/platform";
 import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
 import { UPDATE_ACTION_COPY } from "@/ui/components/update-dialog";
 import { Skeleton } from "@/ui/components/motion";
+import { IconButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { Button } from "@/ui/components/ui/button";
@@ -440,11 +441,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                 aria-label="Close settings"
                 title="Close settings"
                 render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="absolute right-4 top-4 z-10 max-sm:hidden"
-                  />
+                  <IconButton className="absolute right-4 top-4 z-10 max-sm:hidden" />
                 }
               >
                 <X aria-hidden />

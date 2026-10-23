@@ -4,6 +4,7 @@ import { Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core";
 
 import { LoadingButton } from "@/ui/components/loading-button";
+import { DialogIconButton } from "@/ui/components/icon-button";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -120,8 +121,9 @@ export function ThinCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <DialogContent showCloseButton={false} className="sm:max-w-md">
+        <DialogIconButton />
+        <DialogHeader className="pr-16">
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <form

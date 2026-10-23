@@ -10,13 +10,18 @@
 - The Windows caption states are the one chrome exception: `--wc-*` reproduce Windows 11 window controls exactly.
 - The Android app renders this same bundle at the `≤sm` breakpoint — no separate Android token set or primitives.
 
-Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.4 type, 2.5 color and surfaces, 2.6 controls) · 3 Components (3.1 loading/empty/error, 3.2 toast) · 4 Layout (4.1 window chrome, 4.2 phone navigation, 4.3 phone-scale contract) · 5 Motion · 6 Accessibility · 7 Codebase map · 8 Checklist.
+Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.4 type, 2.5 color and surfaces, 2.6 controls) · 3 Components (3.1 loading/empty/error, 3.2 toast) · 4 Layout (4.1 window chrome, 4.2 phone navigation, 4.3 phone-scale contract, 4.4 download page) · 5 Motion · 6 Accessibility · 7 Codebase map · 8 Checklist.
 
 ## 1. Principles
 
 - **Calm.** Nothing moves without a reason. Whitespace is the design.
 - **Maia.** Soft pill controls, floating frosted popups, generous padding. One restrained shadow per surface, no gradients by default.
 - **Consistent.** Same control = same shape, size, spacing, behavior, everywhere.
+- **Unification law (owner)** — every element below obeys it, one component per kind:
+  - One shape, one size, one skin, everywhere — every shell, both themes. A component never resizes, restyles, or re-radiuses per screen; context changes which component you use, never what it looks like.
+  - A per-screen override of shape/size/skin on a shared component is a bug, not styling. Report it, never carry it forward.
+  - Variants change ink only where the owner listed them; everything else stays identical.
+  - Exceptions exist only in this document's sanctioned list (OS window chrome, registry-internal micro paddles). Anything else drifts = unify it.
 - **Physical.** Feedback on press, springs over keyframes, interruptible motion, exits mirror entries.
 - **Legible.** Hierarchy from weight + size + color, never from decoration.
 - **Respectful.** Reduced motion, reduced transparency, high contrast, safe areas, 44px targets — always on.
@@ -43,9 +48,9 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 | `rounded-2xl`  | 18px  | Card, Select/Combobox/Popover popups, nav rows and rail rows, option-popup items                                   |
 | `rounded-3xl`  | 22px  | spare — widest floating panels where 4xl is too much                                                               |
 | `rounded-4xl`  | 26px  | Button, Input, InputGroup, Select trigger, Dialog, AlertDialog, Badge, progress track, phone tabs, pill components |
-| `rounded-full` | 999px | avatars, status dots, count pills, circular nav items                                                              |
+| `rounded-full` | 999px | avatars, status dots, count pills, icon-only tap controls (`IconButton`), circular nav items                       |
 
-- Controls are pills (`rounded-4xl`). Panels that hold them step one rung down (Card `rounded-2xl`, popup `rounded-2xl`, textarea `rounded-xl`).
+- Controls are pills (`rounded-4xl`); the icon-only tap is the one circle exception (`IconButton`). Panels that hold them step one rung down (Card `rounded-2xl`, popup `rounded-2xl`, textarea `rounded-xl`).
 - A surface nested inside another drops one step, never two.
 - Never an arbitrary radius (`rounded-[18px]`). Never a hand-written radius to imitate maia.
 - Radius depends on the role, never the page.
@@ -110,8 +115,8 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 | `default` | 36px (`h-9`)  | every standard Button, Input, Select |
 | `lg`      | 40px (`h-10`) | page-level primary action            |
 
-- Icon buttons: `icon-sm` 32px, `icon-xs` 24px, `icon` 36px, `icon-lg` 40px.
-- Coarse-pointer floor: `globals.css` keeps Button, Input, InputGroup, Select trigger and Textarea at a 44px minimum height under `pointer: coarse` (registry files stay stock; the floor lives centrally). `touch-44` adds the 44px width floor for primary tap targets and icon-only controls.
+- Icon-only taps: ONE `IconButton` (`components/icon-button.tsx`) — always a 44px circle, native touch floor, one skin; it never resizes. Registry `icon*` sizes and `icon-xs` paddles stay registry-internal (combobox chips, calendar cells). One hybrid at `pages/scan-approve.tsx`: the Back control carries a label pill from `sm` and renders the same 44px circle below `sm` (`max-sm:size-11 max-sm:p-0 max-sm:rounded-full`).
+- Coarse-pointer floor: `globals.css` keeps Button, Input, InputGroup, Select trigger and Textarea at a 44px minimum height under `pointer: coarse` (registry files stay stock; the floor lives centrally). `touch-44` adds the 44px width floor for primary tap targets.
 - Controls in one row share one height. Never mix 24px and 40px in one row.
 - Adjacent actions container: `ButtonGroup` (`ui/components/ui/button-group.tsx`).
 
@@ -121,6 +126,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 - Pill (`rounded-4xl`). Variants: `default` (primary fill), `secondary`, `outline` (soft input-skin fill), `ghost`, `destructive` (soft fill), `link`.
 - Pending state: `LoadingButton` (`components/loading-button.tsx`) = disabled + `aria-busy` + `Spinner` (`ui/spinner.tsx`). The label does not change.
+- Icon-only: `IconButton` (`components/icon-button.tsx`) — the one 44px circle: locked `outline` skin (border + soft input fill + ink glyph), never resizes, `loading` spinner support; `DialogIconButton` = the dialog corner X in the same circle. Call sites add only ink, position or elevation classes.
 - Max one `default` per cluster. Destructive is always confirm-gated.
 
 **Input / Textarea** (`ui/input.tsx`, `ui/textarea.tsx`)
@@ -140,7 +146,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 **Dialog / AlertDialog** (`ui/dialog.tsx`, `ui/alert-dialog.tsx`)
 
 - Centered `rounded-4xl bg-popover p-6 ring-1 ring-foreground/5`, max width `sm` unless content needs more; official overlay (dim + blur, built in).
-- Tall content clamps its own dialog at the call site on phones (`max-sm:max-h-[calc(100dvh-2rem)]`) and scrolls inside — the popup itself never rolls a phone-specific variant.
+- Tall dialogs clamp identically at every call site: `DialogContent` runs `flex max-h-[calc(100dvh-2rem)] flex-col gap-4`, content scrolls inside — the popup never rolls a per-dialog variant.
 - Destructive confirm: `AlertDialog` (scrim-focused, non-dismissable body), `AlertDialogAction`/`AlertDialogCancel`. Never a plain Dialog for confirms.
 - `DialogFooter` right-aligned from `sm`, stacked reverse below. No band.
 
@@ -178,7 +184,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 **Progress** (`ui/progress.tsx` composed in `components/progress-bar.tsx`) — `ProgressTrack` `h-3 rounded-4xl bg-muted`, `ProgressIndicator bg-primary`; label readout stays `text-xs tabular-nums`.
 
-**Theme** (`ui/theme-select.tsx`) — one `ThemeSelect` with `System`, `Light`, `Dark`, a dropdown like any other list; `html.dark` drives the state.
+**Theme** (`ui/theme-select.tsx`) — one `ThemeSelect` with `System`, `Light`, `Dark`, a dropdown like any other list; `html.dark` drives the state. `variant="icon"` renders the same 44px circle on the `SelectTrigger` bones (its `--border` skin sits beside the `IconButton` skin, identical in light, one hairline darker in dark).
 
 ### 3.1 Loading, empty, error
 
@@ -201,6 +207,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Mobile: single column, cards. From `sm`: grids (`minmax(0,1fr)`). From `xl`: data grids up to 4 columns.
 - Breakpoints: `sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px.
 - Mobile nav: floating tab tray (4.2) plus one full-screen nav drawer. Desktop: left sidebar. Drawer and sidebar share items, order and icons.
+- Desktop rail items render the same 44px circle as the tray (`IconButton`, render=NavLink); the active item keeps its skin — ink glyph + dot.
 - Hero/home tiles and register chrome keep token geometry: `bg-card`, `ring-1`, scale radii.
 - Not found (404) and scan approve are chrome-less: `p-4 sm:p-6` gutter and the `BrandLockup` header.
 
@@ -220,8 +227,8 @@ Frameless window, app-drawn chrome: no title bar — the app surface runs to eve
 
 - Below `md`, a centered pill tray holds the primary shortcuts plus More; More opens the full navigation drawer.
 - Tray: `bg-card`, `ring-1 ring-foreground/5`, `shadow-lg`, rounded, `p-1.5 gap-1`, 12px bottom clearance plus safe area.
-- Items are 44px circular controls (`touch-44`); the active item carries a `bg-primary` pill on a shared `layoutId`.
-- Selected icons pulse 260ms `tab-pop`; reduced motion drops the pulse and the pill movement.
+- Items are the shared 44px circle (`IconButton`); the active item keeps the same skin — ink glyph plus a 4px ink dot under the icon, no filled pill.
+- Selected icons pulse 260ms `tab-pop`; reduced motion drops the pulse.
 - Content keeps its `pb-28` reservation below `md`. The bar hides while the drawer is open or a field has focus.
 
 ### 4.3 Phone-scale contract
@@ -231,6 +238,15 @@ Frameless window, app-drawn chrome: no title bar — the app surface runs to eve
 - Surfaces stay solid `--card` with a 1px ring; the tray keeps `shadow-lg` on every shell.
 - Dialog scrims keep the dim and drop the blur (the `data-host="android"` rule in `globals.css`).
 - Platform behaviour lives in `spec.md` Section 5 — this document keeps only the visual contract.
+
+### 4.4 Public download page
+
+- Header: `BrandLockup` left, `ThemeSelect` icon right; the hero carries the `All Downloads` title, one description line, the `aria-live` version line and the `Open web app` outline button to `/auth`
+- Sections stack vertically in one `max-w-xl` column at every breakpoint; each header is the OS glyph + `text-base font-medium` name; the detected device's section leads the stack
+- Rows: `size="sm"` cards (`min-h-12 p-3`) with name + file-type `Badge` left, `text-xs tabular-nums` version, `sm` action button
+- Linux ships AppImage only: one sub-card per CPU target, title + version header over an AppImage button (full-width at `≤sm`, hugging content from `sm`)
+- The detected device's action is the `default` button with a muted `Recommended` line; every other action is `outline`
+- Loading: `aria-busy` column, skeleton version lines and action buttons; an absent build keeps its row with a disabled `Unavailable` button
 
 ## 5. Motion grammar
 
@@ -278,7 +294,8 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Route skeletons: `components/page-skeletons.tsx`
 - Registry primitives (shadcn Base UI maia, stock): `src/main/ui/components/ui/*` — button, button-group, input, textarea, select, combobox, badge, card, dialog, alert-dialog, empty, field, input-group, input-otp, avatar, separator, label, kbd, popover, calendar, progress, spinner (regenerate with `bunx shadcn add <name> --overwrite` after `bun install`; never hand-edit)
 - App-composed, maia-registered shapes: `components/ui/date-field.tsx` (Calendar+Popover), `components/ui/picker.tsx` (Combobox+Dialog), `components/ui/search-field.tsx` (InputGroup+Kbd), `components/ui/tab-bar.tsx`, `components/ui/disclosure.tsx`, `components/ui/theme-select.tsx`
-- Pending-button composite: `components/loading-button.tsx`
+- Pending-button composite: `components/loading-button.tsx`; icon-only circle: `components/icon-button.tsx` (`IconButton`, `DialogIconButton`)
+- Nav tile + lead tile: `components/nav-tile.tsx` (`NavTile`), `components/lead-tile.tsx` (`LeadTile`)
 - App frame: `components/app-shell.tsx`; settings window: `components/settings-window.tsx` + `lib/modal-route.tsx`
 - Page scaffold: `components/page-header.tsx`; register chrome: `components/register-card.tsx`
 - Screens: `pages/auth.tsx`, `pages/devices.tsx`, `pages/download.tsx`, `pages/not-found.tsx`, `pages/raw-material.tsx`, `pages/recycle-bin.tsx`, `pages/scan-approve.tsx`

@@ -18,6 +18,7 @@ import {
 
 import { fetchHistory, restoreVersion } from "@/lib/business-api";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { DialogIconButton } from "@/ui/components/icon-button";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -234,10 +235,12 @@ export function HistoryDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-[min(40rem,calc(100dvh-2rem))] max-w-md flex-col gap-4 max-sm:max-h-[88dvh] sm:max-w-md"
+        showCloseButton={false}
+        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4"
         initialFocus={titleRef}
       >
-        <DialogHeader className="shrink-0 pr-8">
+        <DialogIconButton />
+        <DialogHeader className="shrink-0 pr-16">
           <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
             History
           </DialogTitle>

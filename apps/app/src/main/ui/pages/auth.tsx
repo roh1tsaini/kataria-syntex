@@ -7,6 +7,7 @@ import { ApiError, useAuth, friendlyError } from "@kataria-syntex/app-core";
 import { QrLoginPanel } from "@/ui/components/qr-login-panel";
 import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
+import { DialogIconButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import {
   Card,
@@ -590,13 +591,15 @@ export function AuthPage() {
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-4 sm:p-5 xl:p-6">
       <Dialog open={registrationClosed} onOpenChange={setRegistrationClosed}>
         <DialogContent
+          showCloseButton={false}
           finalFocus={() => {
             // The trigger (an OTP/create form) unmounts as the step returns
             // home, so restore focus to the home title instead.
             return document.getElementById("auth-step-title");
           }}
         >
-          <DialogHeader>
+          <DialogIconButton />
+          <DialogHeader className="pr-16">
             <DialogTitle>Registration closed</DialogTitle>
             <DialogDescription>
               New account registration is currently closed.

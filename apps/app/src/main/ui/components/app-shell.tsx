@@ -20,8 +20,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
-import { Button } from "@/ui/components/ui/button";
 import { ButtonGroup } from "@/ui/components/ui/button-group";
+import { IconButton } from "@/ui/components/icon-button";
+import { NavTile } from "@/ui/components/nav-tile";
 import { SearchField } from "@/ui/components/ui/search-field";
 import {
   Select,
@@ -177,6 +178,18 @@ function NavList({
           <div className={itemsCls}>
             {section.items.map((item) => {
               const active = isItemActive(item, pathname);
+              if (grid) {
+                return (
+                  <NavTile
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    state={item.modal ? { background: location } : undefined}
+                    icon={item.icon}
+                    label={item.label}
+                  />
+                );
+              }
               return (
                 <NavLink
                   key={item.to}
@@ -185,36 +198,15 @@ function NavList({
                   state={item.modal ? { background: location } : undefined}
                   onClick={onNavigate}
                   className={cn(
-                    grid
-                      ? "flex min-h-20 flex-col items-center justify-center gap-2 rounded-4xl bg-card p-3 text-center text-sm ring-1 ring-foreground/5 [@media(hover:hover)]:hover:bg-muted active:bg-muted"
-                      : "flex items-center",
-                    grid ? null : rowCls,
-                    active && grid
-                      ? "bg-accent text-accent-foreground ring-primary/30"
-                      : "",
-                    active && !grid
+                    "flex items-center",
+                    rowCls,
+                    active
                       ? "bg-accent font-medium text-accent-foreground"
-                      : "",
-                    !grid &&
-                      "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
+                      : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
                   )}
                 >
-                  <item.icon
-                    className={cn(
-                      grid ? "size-5 shrink-0" : iconCls,
-                      "shrink-0",
-                    )}
-                    aria-hidden
-                  />
-                  <span
-                    className={cn(
-                      grid
-                        ? "line-clamp-2 leading-snug"
-                        : "min-w-0 flex-1 truncate",
-                    )}
-                  >
-                    {item.label}
-                  </span>
+                  <item.icon className={cn(iconCls, "shrink-0")} aria-hidden />
+                  <span className="min-w-0 flex-1 truncate">{item.label}</span>
                 </NavLink>
               );
             })}
@@ -273,23 +265,32 @@ function NavRail({
         .map((item) => {
           const active = isItemActive(item, pathname);
           return (
-            <NavLink
+            <IconButton
               key={item.to}
-              to={item.to}
-              end={item.end}
-              state={item.modal ? { background: location } : undefined}
-              onClick={onNavigate}
-              title={item.label}
-              aria-label={item.label}
+              render={
+                <NavLink
+                  to={item.to}
+                  end={item.end}
+                  state={item.modal ? { background: location } : undefined}
+                  onClick={onNavigate}
+                  title={item.label}
+                  aria-label={item.label}
+                />
+              }
+              nativeButton={false}
               className={cn(
-                "grid size-9 shrink-0 place-items-center rounded-4xl touch-44",
-                active
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
+                "relative",
+                active ? "text-foreground" : "text-muted-foreground",
               )}
             >
-              <item.icon className="size-4" aria-hidden />
-            </NavLink>
+              <item.icon className="relative" aria-hidden />
+              {active && (
+                <span
+                  aria-hidden
+                  className="absolute bottom-2 left-1/2 size-1 -translate-x-1/2 rounded-full bg-foreground"
+                />
+              )}
+            </IconButton>
           );
         })}
     </nav>
@@ -319,9 +320,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
       <div className="flex justify-center border-t border-border py-2">
         <ButtonGroup orientation="vertical">
           <ThemeSelect variant="icon" />
-          <Button
-            variant="ghost"
-            size="icon"
+          <IconButton
             onClick={() => void onLogout()}
             disabled={loggingOut}
             aria-label="Log out"
@@ -329,7 +328,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
             className="[@media(hover:hover)]:hover:text-destructive"
           >
             <LogOut aria-hidden />
-          </Button>
+          </IconButton>
         </ButtonGroup>
       </div>
     );
@@ -338,7 +337,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
   return (
     <div className="shrink-0 border-t border-border px-2.5 py-2.5">
       <div className="flex items-center gap-2.5">
-        <Avatar className="size-8 shrink-0 bg-accent text-xs font-medium text-accent-foreground">
+        <Avatar className="size-10 shrink-0 bg-accent text-sm font-semibold text-accent-foreground">
           <AvatarFallback>
             {user?.name.slice(0, 1).toUpperCase() ?? "K"}
           </AvatarFallback>
@@ -355,9 +354,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
         </div>
         <ButtonGroup>
           <ThemeSelect variant="icon" />
-          <Button
-            variant="ghost"
-            size="icon"
+          <IconButton
             onClick={() => void onLogout()}
             disabled={loggingOut}
             aria-label="Log out"
@@ -365,7 +362,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
             className="[@media(hover:hover)]:hover:text-destructive"
           >
             <LogOut aria-hidden />
-          </Button>
+          </IconButton>
         </ButtonGroup>
       </div>
     </div>
@@ -425,15 +422,13 @@ function MobileDrawerContent({
               <CompanySwitcher variant="drawer" />
             </div>
           </div>
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <IconButton
             onClick={onClose}
             aria-label="Close navigation"
             title="Close navigation"
           >
             <X aria-hidden />
-          </Button>
+          </IconButton>
         </div>
         <div className="mt-3 flex justify-end md:hidden">
           <NavDensityToggle value={density} onChange={changeDensity} />
@@ -450,7 +445,7 @@ function MobileDrawerContent({
       <div className="shrink-0 border-t border-border px-4 pt-3 pb-[calc(0.875rem+var(--safe-area-inset-bottom))]">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar className="size-9 shrink-0 bg-accent text-sm font-semibold text-accent-foreground">
+            <Avatar className="size-10 shrink-0 bg-accent text-sm font-semibold text-accent-foreground">
               <AvatarFallback>
                 {user?.name.slice(0, 1).toUpperCase() ?? "K"}
               </AvatarFallback>
@@ -464,9 +459,7 @@ function MobileDrawerContent({
           </div>
           <ButtonGroup className="shrink-0">
             <ThemeSelect variant="icon" />
-            <Button
-              variant="ghost"
-              size="icon"
+            <IconButton
               onClick={() => void onLogout()}
               disabled={loggingOut}
               aria-label="Log out"
@@ -474,7 +467,7 @@ function MobileDrawerContent({
               className="[@media(hover:hover)]:hover:text-destructive"
             >
               <LogOut aria-hidden />
-            </Button>
+            </IconButton>
           </ButtonGroup>
         </div>
       </div>
@@ -496,16 +489,14 @@ function HeaderBar({
   if (floating) {
     return (
       <div className="fixed left-4 top-[calc(1rem+var(--safe-area-inset-top))] z-40 md:hidden">
-        <Button
-          variant="ghost"
-          size="icon"
+        <IconButton
           aria-label="Open navigation menu"
           title="Open navigation menu"
           onClick={onOpenMobile}
-          className="touch-44 rounded-4xl bg-card shadow-md ring-1 ring-foreground/5"
+          className="shadow-md"
         >
           <PanelLeft aria-hidden />
-        </Button>
+        </IconButton>
       </div>
     );
   }
@@ -876,15 +867,13 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
                   <Brand compact />
                 </div>
                 <div className="flex justify-center pb-1 pt-2">
-                  <Button
-                    variant="ghost"
-                    size="icon"
+                  <IconButton
                     onClick={toggleRail}
                     title="Expand sidebar (Ctrl+B)"
                     aria-label="Expand sidebar"
                   >
                     <PanelLeft aria-hidden />
-                  </Button>
+                  </IconButton>
                 </div>
                 <NavRail sections={sections} pathname={location.pathname} />
                 <UserFooter compact />
@@ -902,16 +891,14 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
                   <div className="min-w-0 flex-1">
                     <Brand />
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
+                  <IconButton
                     onClick={toggleRail}
                     title="Collapse sidebar (Ctrl+B)"
                     aria-label="Collapse sidebar"
                     style={noDragStyle}
                   >
                     <PanelLeft aria-hidden />
-                  </Button>
+                  </IconButton>
                 </div>
                 <NavSearch
                   value={navQuery}

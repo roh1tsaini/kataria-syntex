@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Globe, Monitor, Smartphone, Trash2 } from "lucide-react";
 import { MorphChevron, MorphPanel } from "@/ui/components/ui/disclosure";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { IconButton } from "@/ui/components/icon-button";
+import { LeadTile } from "@/ui/components/lead-tile";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import { CardContent } from "@/ui/components/ui/card";
@@ -53,10 +55,8 @@ function DeviceRow({
   const platform = devicePlatformLabel(device.platform);
 
   return (
-    <div className="flex items-start gap-3 border-b border-border px-4 py-3 last:border-b-0 sm:px-5">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-        {platformIcon(device.platform)}
-      </span>
+    <div className="flex items-start gap-3 border-b border-border px-4 py-3 last:border-b-0">
+      <LeadTile>{platformIcon(device.platform)}</LeadTile>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="truncate text-sm font-semibold">{device.label}</span>
@@ -92,20 +92,19 @@ function DeviceRow({
           </>
         )}
       </div>
+
       {!device.isCurrent && (
         <>
-          <LoadingButton
-            variant="ghost"
-            size="icon"
+          <IconButton
+            className="text-destructive [@media(hover:hover)]:hover:text-destructive sm:hidden"
             onClick={onDelete}
             disabled={mutationPending}
             loading={revoking}
-            className="text-destructive [@media(hover:hover)]:hover:text-destructive touch-44 sm:hidden"
             aria-label={`Revoke ${device.label}`}
             title={`Revoke ${device.label}`}
           >
             <Trash2 aria-hidden />
-          </LoadingButton>
+          </IconButton>
           <LoadingButton
             variant="ghost"
             size="sm"

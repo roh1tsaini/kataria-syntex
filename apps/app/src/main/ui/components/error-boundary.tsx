@@ -31,8 +31,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
       return (
         <div className="mx-auto flex min-h-[50vh] w-full max-w-xl items-center justify-center px-4 py-12">
           <Empty>
-            <EmptyMedia>
-              <AlertTriangle className="size-8 text-muted-foreground" />
+            <EmptyMedia variant="icon">
+              <AlertTriangle />
             </EmptyMedia>
             <EmptyHeader>
               <EmptyTitle>Something went wrong</EmptyTitle>
