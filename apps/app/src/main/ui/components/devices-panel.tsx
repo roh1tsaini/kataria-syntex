@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Globe, Monitor, Smartphone, Trash2 } from "lucide-react";
 import { MorphChevron, MorphPanel } from "@/ui/components/ui/disclosure";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import { CardContent } from "@/ui/components/ui/card";
@@ -73,7 +74,7 @@ function DeviceRow({
               onClick={() => setDetailsOpen((v) => !v)}
               aria-expanded={detailsOpen}
               aria-controls={`device-details-${device.id}`}
-              className="-ml-2 mt-1 w-fit max-w-full justify-start gap-1 px-2 text-sm text-muted-foreground"
+              className="-ml-2 mt-1 w-fit max-w-full justify-start gap-1 px-2 text-sm text-muted-foreground touch-44"
             >
               <MorphChevron open={detailsOpen} className="size-3.5" />
               <span className="truncate">Technical details</span>
@@ -93,30 +94,30 @@ function DeviceRow({
       </div>
       {!device.isCurrent && (
         <>
-          <Button
+          <LoadingButton
             variant="ghost"
             size="icon"
             onClick={onDelete}
             disabled={mutationPending}
             loading={revoking}
-            className="text-destructive [@media(hover:hover)]:hover:text-destructive active:text-destructive sm:hidden"
+            className="text-destructive [@media(hover:hover)]:hover:text-destructive touch-44 sm:hidden"
             aria-label={`Revoke ${device.label}`}
             title={`Revoke ${device.label}`}
           >
             <Trash2 aria-hidden />
-          </Button>
-          <Button
+          </LoadingButton>
+          <LoadingButton
             variant="ghost"
             size="sm"
             onClick={onDelete}
             disabled={mutationPending}
             loading={revoking}
-            className="hidden shrink-0 text-destructive sm:inline-flex"
+            className="hidden shrink-0 text-destructive [@media(hover:hover)]:hover:text-destructive touch-44 sm:inline-flex"
             aria-label={`Revoke ${device.label}`}
           >
             <Trash2 aria-hidden />
             <span>Revoke</span>
-          </Button>
+          </LoadingButton>
         </>
       )}
     </div>
@@ -151,14 +152,14 @@ function LoadErrorNotice({
       className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
     >
       {message}
-      <Button
+      <LoadingButton
         variant="outline"
         onClick={onRetry}
-        disabled={loading}
         loading={loading}
+        className="touch-44"
       >
         Try again
-      </Button>
+      </LoadingButton>
     </p>
   );
 }

@@ -7,6 +7,7 @@ import { ApiError, useAuth, friendlyError } from "@kataria-syntex/app-core";
 import { QrLoginPanel } from "@/ui/components/qr-login-panel";
 import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import {
   Card,
   CardContent,
@@ -97,9 +98,15 @@ function IdentifierStep({
           {error && <FieldError id="identifier-error">{error}</FieldError>}
         </Field>
       </FieldGroup>
-      <Button type="submit" size="lg" disabled={busy || !filled} loading={busy}>
+      <LoadingButton
+        type="submit"
+        size="lg"
+        disabled={!filled}
+        loading={busy}
+        className="touch-44"
+      >
         Continue
-      </Button>
+      </LoadingButton>
     </form>
   );
 }
@@ -239,32 +246,33 @@ function OtpStep({
           </Field>
           {error && <FieldError>{error}</FieldError>}
         </FieldGroup>
-        <Button
+        <LoadingButton
           type="submit"
           size="lg"
-          disabled={busy || code.length !== 6}
+          disabled={code.length !== 6}
           loading={busy}
+          className="touch-44"
         >
           Verify
-        </Button>
+        </LoadingButton>
         <div className="flex gap-2">
-          <Button
+          <LoadingButton
             type="button"
             variant="outline"
             size="lg"
             onClick={() => void resend()}
-            disabled={sending || cooldown > 0}
+            disabled={cooldown > 0}
             loading={sending}
-            className="flex-1"
+            className="flex-1 touch-44"
           >
             {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
-          </Button>
+          </LoadingButton>
           <Button
             type="button"
             variant="outline"
             size="lg"
             onClick={onBack}
-            className="flex-1"
+            className="flex-1 touch-44"
           >
             Back
           </Button>
@@ -382,20 +390,22 @@ function CreateStep({
         </Field>
         {error && <FieldError id="create-error">{error}</FieldError>}
       </FieldGroup>
-      <Button
+      <LoadingButton
         type="submit"
         size="lg"
-        disabled={busy || !name.trim() || password.length < 10}
+        disabled={!name.trim() || password.length < 10}
         loading={busy}
+        className="touch-44"
       >
         Send verification code
-      </Button>
+      </LoadingButton>
       <Button
         type="button"
         variant="outline"
         size="lg"
         onClick={onBack}
         disabled={busy}
+        className="touch-44"
       >
         Back
       </Button>
@@ -449,15 +459,22 @@ function PasswordStep({
         </Field>
         {error && <FieldError>{error}</FieldError>}
       </FieldGroup>
-      <Button
+      <LoadingButton
         type="submit"
         size="lg"
-        disabled={busy || !password}
+        disabled={!password}
         loading={busy}
+        className="touch-44"
       >
         Sign in
-      </Button>
-      <Button type="button" variant="outline" size="lg" onClick={onBack}>
+      </LoadingButton>
+      <Button
+        type="button"
+        variant="outline"
+        size="lg"
+        onClick={onBack}
+        className="touch-44"
+      >
         Use a verification code instead
       </Button>
     </form>

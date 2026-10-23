@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useSyncExternalStore, type CSSProperties } from "react";
 import { Toaster as Sonner } from "sonner";
 import { useTheme } from "@/ui/hooks/use-theme";
 
@@ -8,6 +8,15 @@ const TOP_OFFSET = "calc(16px + var(--safe-area-inset-top))";
 /** ≥sm toasts hug the right edge — same 16px inset as the top. */
 const WIDE_OFFSET = { top: TOP_OFFSET, right: "16px" };
 const NARROW_OFFSET = { top: TOP_OFFSET };
+
+/** Sonner's surface, wired to our tokens: the theme store owns light/dark, so
+ *  there is no per-mode override here. radius-2xl is the soft pill. */
+const TOAST_STYLE = {
+  "--normal-bg": "var(--popover)",
+  "--normal-text": "var(--popover-foreground)",
+  "--normal-border": "var(--border)",
+  "--border-radius": "var(--radius-2xl)",
+} as CSSProperties;
 
 function useWideViewport() {
   const subscribe = useCallback((onChange: () => void) => {
@@ -36,7 +45,6 @@ export function Toaster() {
   return (
     <Sonner
       theme={theme as "light" | "dark" | "system"}
-      richColors
       closeButton
       position={wide ? "top-right" : "top-center"}
       offset={wide ? WIDE_OFFSET : NARROW_OFFSET}
@@ -46,16 +54,16 @@ export function Toaster() {
       swipeDirections={["top", "right"]}
       toastOptions={{
         duration: 4000,
+        style: TOAST_STYLE,
         classNames: {
-          toast:
-            "!rounded-[min(var(--radius-4xl),24px)] !border-0 !bg-card !p-3 !text-card-foreground !shadow-lg !ring-1 !ring-foreground/5 dark:!ring-foreground/10",
           title: "!text-sm !font-semibold",
           description: "!text-xs !text-muted-foreground",
           icon: "!ml-0 !grid !size-8 !place-items-center !rounded-xl",
-          actionButton:
-            "!rounded-2xl !bg-primary !text-primary-foreground !text-sm !font-medium",
-          cancelButton: "!rounded-2xl !text-sm",
           closeButton: "!text-muted-foreground",
+          actionButton:
+            "rounded-4xl bg-foreground text-background text-xs font-medium px-3 py-1.5 disabled:opacity-50 [&_svg]:size-3",
+          cancelButton:
+            "rounded-4xl border border-border bg-transparent text-foreground text-xs font-medium px-3 py-1.5",
         },
       }}
     />

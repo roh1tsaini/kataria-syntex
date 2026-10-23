@@ -18,7 +18,7 @@
  */
 import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
 import { updateAction, type UpdateAction } from "@/lib/platform";
-import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import {
   Dialog,
@@ -99,14 +99,13 @@ export function UpdateDialog() {
             {failure ? UPDATE_FAILURE_COPY[failure] : "Try again."}
           </p>
         )}
-        <Button
-          className="w-full"
+        <LoadingButton
+          className="w-full touch-44"
           onClick={() => void installUpdate()}
-          disabled={busy}
           loading={busy}
         >
           {copy.cta}
-        </Button>
+        </LoadingButton>
       </DialogContent>
     </Dialog>
   );

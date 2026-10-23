@@ -75,6 +75,10 @@ function ControlButton({
   onClick: () => void;
   children: ReactNode;
 }) {
+  // Deliberate title-bar exception: these are the OS caption buttons, not app
+  // buttons. The official Button's pill radius and press translate cannot hold
+  // Windows 11's full-bleed 46x32 caption geometry, so the Fluent control is
+  // hand-built from the sanctioned --wc-* chrome tokens.
   return (
     <button
       type="button"

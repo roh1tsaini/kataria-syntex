@@ -18,7 +18,7 @@ import {
   RegisterFooter,
   RegisterFooterSkeleton,
 } from "@/ui/components/register-card";
-import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import {
   Empty,
   EmptyDescription,
@@ -91,14 +91,14 @@ export function RecycleBinPage() {
             className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           >
             {loadError}
-            <Button
+            <LoadingButton
               variant="outline"
+              className="touch-44"
               onClick={() => void retry()}
-              disabled={retrying}
               loading={retrying}
             >
               Try again
-            </Button>
+            </LoadingButton>
           </div>
         )}
 
@@ -197,16 +197,17 @@ export function RecycleBinPage() {
                               {fmtDay(item.purgeAt)}
                             </td>
                             <td className="whitespace-nowrap px-4 text-right">
-                              <Button
+                              <LoadingButton
                                 variant="outline"
                                 size="sm"
+                                className="touch-44"
                                 disabled={restoringId !== null}
                                 loading={restoringId === item.id}
                                 aria-label={`Restore ${item.title}`}
                                 onClick={() => void onRestore(item)}
                               >
                                 Restore
-                              </Button>
+                              </LoadingButton>
                             </td>
                           </tr>
                         ))}
@@ -238,17 +239,17 @@ export function RecycleBinPage() {
                               · purges on {fmtDay(item.purgeAt)}
                             </div>
                           </div>
-                          <Button
+                          <LoadingButton
                             variant="outline"
                             size="sm"
-                            className="shrink-0"
+                            className="shrink-0 touch-44"
                             disabled={restoringId !== null}
                             loading={restoringId === item.id}
                             aria-label={`Restore ${item.title}`}
                             onClick={() => void onRestore(item)}
                           >
                             Restore
-                          </Button>
+                          </LoadingButton>
                         </div>
                       ))}
                     </div>

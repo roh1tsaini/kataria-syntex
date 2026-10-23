@@ -1,15 +1,17 @@
 import { useCallback, useRef, useState } from "react";
 import { AlertTriangle } from "lucide-react";
-import { Button } from "@/ui/components/ui/button";
+
+import { LoadingButton } from "@/ui/components/loading-button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
-import { cn } from "@/ui/lib/cn";
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/ui/components/ui/alert-dialog";
 
 type ConfirmOptions = {
   title: string;
@@ -63,15 +65,23 @@ function ConfirmDialog({
   options: ConfirmOptions;
   onResolve: (value: boolean) => void;
 }) {
-  const titleRef = useRef<HTMLHeadingElement>(null);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
+  // One settle per dialog: Cancel fires both its click and the close event,
+  // and the queue must advance by exactly one entry.
+  const settledRef = useRef(false);
+
+  const settle = (value: boolean) => {
+    if (settledRef.current) return;
+    settledRef.current = true;
+    onResolve(value);
+  };
 
   const handleConfirm = async () => {
     if (pendingRef.current) return;
     const action = options.onConfirm;
     if (!action) {
-      onResolve(true);
+      settle(true);
       return;
     }
     pendingRef.current = true;
@@ -86,56 +96,53 @@ function ConfirmDialog({
     }
     pendingRef.current = false;
     setPending(false);
-    onResolve(true);
+    settle(true);
   };
 
   return (
-    <Dialog
+    <AlertDialog
       open
       onOpenChange={(open) => {
-        if (!open && !pendingRef.current) onResolve(false);
+        // A pending action owns the dialog: dismissal waits for it to land.
+        if (!open && !pendingRef.current) settle(false);
       }}
     >
-      <DialogContent className="max-w-sm" initialFocus={titleRef}>
-        <div className="flex items-start gap-3">
-          <div
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-xl",
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogMedia
+            className={
               options.destructive
                 ? "bg-destructive/10 text-destructive"
-                : "bg-accent text-accent-foreground",
-            )}
+                : "bg-accent text-accent-foreground"
+            }
           >
-            <AlertTriangle className="size-5" aria-hidden />
-          </div>
-          <DialogHeader className="gap-1">
-            <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
-              {options.title}
-            </DialogTitle>
-            {options.description && (
-              <DialogDescription>{options.description}</DialogDescription>
-            )}
-          </DialogHeader>
-        </div>
-        <DialogFooter>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onResolve(false)}
+            <AlertTriangle aria-hidden />
+          </AlertDialogMedia>
+          <AlertDialogTitle>{options.title}</AlertDialogTitle>
+          {options.description && (
+            <AlertDialogDescription>
+              {options.description}
+            </AlertDialogDescription>
+          )}
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel
             disabled={pending}
+            onClick={() => settle(false)}
+            className="touch-44"
           >
             Cancel
-          </Button>
-          <Button
-            type="button"
+          </AlertDialogCancel>
+          <LoadingButton
             variant={options.destructive ? "destructive" : "default"}
             onClick={() => void handleConfirm()}
             loading={pending}
+            className="touch-44"
           >
             {options.confirmLabel ?? "Confirm"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </LoadingButton>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -1,9 +1,11 @@
 import {
   Suspense,
   lazy,
+  useCallback,
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
@@ -13,14 +15,15 @@ import { updateAction } from "@/lib/platform";
 import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
 import { UPDATE_ACTION_COPY } from "@/ui/components/update-dialog";
 import { Skeleton } from "@/ui/components/motion";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { Button } from "@/ui/components/ui/button";
+import { DialogOverlay } from "@/ui/components/ui/dialog";
 import { MorphPanel } from "@/ui/components/ui/disclosure";
-import { DIALOG_SCRIM_CLASS, useMobileSheet } from "@/ui/components/ui/dialog";
 import { SearchField } from "@/ui/components/ui/search-field";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { cn } from "@/ui/lib/cn";
-import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
+import { MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { useCloseSettings } from "@/ui/lib/modal-route";
 
 const SecurityPanel = lazy(() =>
@@ -167,27 +170,25 @@ function UpdateRow() {
           </span>
         ) : null}
         {showAction ? (
-          <Button
+          <LoadingButton
             size="sm"
             className="shrink-0"
             onClick={() => void installUpdate()}
-            disabled={busy}
             loading={busy}
           >
             {UPDATE_ACTION_COPY[action].cta}
-          </Button>
+          </LoadingButton>
         ) : (
-          <Button
+          <LoadingButton
             size="sm"
             variant="outline"
             className="shrink-0"
             onClick={() => void (retrying ? retry() : check())}
-            disabled={checking || retryInFlight}
             loading={checking || retryInFlight}
           >
             <RefreshCw className="size-3.5" aria-hidden />
             {retrying ? "Try again" : "Check for updates"}
-          </Button>
+          </LoadingButton>
         )}
       </div>
     </Row>
@@ -246,6 +247,21 @@ function PaneBody({ id }: { id: SectionId }) {
   }
 }
 
+/** The rail is desktop-only, so ≤sm stacks every pane. Breakpoint-decided in
+ *  CSS terms, matching the `sm:` classes the window already uses. */
+function useStackedPanes() {
+  const subscribe = useCallback((onChange: () => void) => {
+    const mq = window.matchMedia("(max-width: 39.999rem)");
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia("(max-width: 39.999rem)").matches,
+    () => false,
+  );
+}
+
 /**
  * The settings surface (design.md Section 3): one component, breakpoint
  * decided — a floating window over the app at ≥sm, a floating island sheet at
@@ -257,7 +273,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
   const [open, setOpen] = useState(true);
   const [active, setActive] = useState<SectionId>("appearance");
   const [query, setQuery] = useState("");
-  const sheet = useMobileSheet();
+  const sheet = useStackedPanes();
   const reduce = useReducedMotion();
   const surfaceRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -267,21 +283,11 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
     SECTION_META[id].label.toLowerCase().includes(q),
   );
 
-  const initial = reduce
-    ? { opacity: 0 }
-    : sheet
-      ? { y: "100%" }
-      : { opacity: 0, scale: 0.96, y: 8 };
-  const animate = reduce
-    ? { opacity: 1 }
-    : sheet
-      ? { y: 0 }
-      : { opacity: 1, scale: 1, y: 0 };
+  const initial = reduce ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 };
+  const animate = reduce ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 };
   const exit = reduce
     ? { opacity: 0, transition: { duration: 0 } }
-    : sheet
-      ? { y: "100%", transition: MORPH_EXIT }
-      : { opacity: 0, scale: 0.96, y: 8, transition: MORPH_EXIT };
+    : { opacity: 0, scale: 0.96, y: 8, transition: MORPH_EXIT };
 
   return (
     <DialogPrimitive.Root
@@ -304,19 +310,14 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
       }}
     >
       <DialogPrimitive.Portal keepMounted>
-        <DialogPrimitive.Backdrop
-          className={DIALOG_SCRIM_CLASS}
-          render={
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: open ? 1 : 0 }}
-              transition={{ duration: reduce ? 0 : 0.2, ease: EASE_OUT }}
-            />
-          }
-        />
+        <DialogOverlay />
         <DialogPrimitive.Popup
           aria-describedby={undefined}
-          initialFocus={sheet ? surfaceRef : searchRef}
+          initialFocus={() =>
+            searchRef.current?.offsetParent
+              ? searchRef.current
+              : surfaceRef.current
+          }
           className={cn(
             "fixed z-50 flex flex-col",
             "bottom-10 left-11 right-11 top-10 mx-auto max-w-5xl",
@@ -333,7 +334,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
           <div
             ref={surfaceRef}
             tabIndex={-1}
-            className="relative flex min-h-0 flex-col overflow-hidden rounded-[min(var(--radius-4xl),24px)] bg-popover shadow-xl ring-1 ring-foreground/5 dark:ring-foreground/10 outline-none sm:flex-1"
+            className="relative flex min-h-0 flex-col overflow-hidden rounded-4xl bg-popover shadow-2xl ring-1 ring-foreground/5 outline-none sm:flex-1"
           >
             <DialogPrimitive.Title className="sr-only">
               Settings
@@ -357,7 +358,9 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                   Settings
                 </h2>
                 <div className="flex justify-end">
-                  <DialogPrimitive.Close render={<Button variant="outline" />}>
+                  <DialogPrimitive.Close
+                    render={<Button variant="outline" className="touch-44" />}
+                  >
                     Done
                   </DialogPrimitive.Close>
                 </div>
@@ -381,23 +384,24 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                     const current = id === active;
                     const Icon = SECTION_META[id].icon;
                     return (
-                      <button
+                      <Button
                         key={id}
                         type="button"
+                        variant="ghost"
                         onClick={() => setActive(id)}
                         aria-current={current ? "true" : undefined}
                         className={cn(
-                          "flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm outline-none max-sm:min-h-11 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30",
+                          "h-auto min-h-9 w-full justify-start gap-2 rounded-2xl px-3 py-2 text-sm max-sm:min-h-11 touch-44",
                           current
                             ? "bg-accent font-medium text-accent-foreground"
-                            : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
+                            : "text-muted-foreground",
                         )}
                       >
                         <Icon className="size-4 shrink-0" aria-hidden />
                         <span className="min-w-0 flex-1 truncate">
                           {SECTION_META[id].label}
                         </span>
-                      </button>
+                      </Button>
                     );
                   })}
                   {railSections.length === 0 && (

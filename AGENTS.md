@@ -149,19 +149,20 @@ per line, nothing to hunt for.
   `apps/app/design.md` in the same change (new values/patterns first, then
   code; rewrite any section the change made untrue). The doc always describes
   the current state — that is how the app stays consistent.
-- **shadcn/ui Base UI Nova** — minimal, generous whitespace, flat surfaces with 1px
-  rings, no visual noise. Tokens live in
+- **shadcn/ui Base UI maia** — soft rounded shapes, generous whitespace, pill
+  controls, frosted popups. Tokens live in
   `apps/app/src/main/ui/globals.css`; extend tokens there, never fork
   per-page styles.
 - shadcn/ui components + Tailwind v4 utilities only. Inter Variable, fluid
   `clamp()` typography, `oklch` accent tokens.
 - Motion per design.md Section 5: springs from `src/main/ui/lib/motion.ts`, no
   bounce spam, exits mirror entries, respect `prefers-reduced-motion`.
-  **NO spinners** — skeleton shimmer blocks only.
+  Loading states are skeleton shimmer blocks only; a spinner lives only
+  inside a pending button (`LoadingButton`).
 - Responsive first-class: mobile cards → desktop grids; 44px touch targets;
   safe-area aware; dark mode always considered.
 - Professionalism bar: every screen looks like a polished product, not an
-  admin demo. If a screen looks dated next to Linear or the shadcn/ui Nova
+  admin demo. If a screen looks dated next to Linear or the shadcn/ui maia
   reference, it's not done.
 
 ## 2.3 Web ↔ Android parity (mandatory for every business-app change)
@@ -443,7 +444,8 @@ Every part of this project must be:
   state only in zustand stores; derive values, don't cache copies.
 - Route-level code splitting (`React.lazy`) — keep the entry bundle lean.
 - Handle every promise: user-visible failures show inline errors or toasts;
-  loading states are skeletons, never spinners; optimistic updates only with
+  loading states are skeletons, never spinners — the one spinner is a pending
+  button's own (`LoadingButton`); optimistic updates only with
   a queue/sync story behind them.
 - Accessibility is not optional: labelled inputs, 44px targets, visible
   focus, `aria-invalid` on errors, reduced-motion respected.

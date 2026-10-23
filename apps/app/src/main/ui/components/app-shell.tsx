@@ -20,7 +20,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
-import { Button, ButtonGroup } from "@/ui/components/ui/button";
+import { Button } from "@/ui/components/ui/button";
+import { ButtonGroup } from "@/ui/components/ui/button-group";
 import { SearchField } from "@/ui/components/ui/search-field";
 import {
   Select,
@@ -159,14 +160,14 @@ function NavList({
   density?: NavDensity;
 }) {
   const rowCls =
-    "flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm max-sm:min-h-11";
+    "flex min-h-9 items-center gap-2 rounded-2xl px-3 text-sm max-sm:min-h-11 touch-44";
   const iconCls = "size-4";
   const grid = density === "grid";
   // The real location, so a modal row captures the screen to keep behind it
   // even while the overlay's own pathname is current.
   const location = useLocation();
 
-  const itemsCls = grid ? "grid grid-cols-2 gap-2" : "flex flex-col gap-0.5";
+  const itemsCls = grid ? "grid grid-cols-2 gap-2" : "flex flex-col gap-1";
 
   return (
     <nav className="flex-1 overflow-y-auto overflow-x-hidden [scrollbar-width:thin] px-3 py-3">
@@ -185,11 +186,11 @@ function NavList({
                   onClick={onNavigate}
                   className={cn(
                     grid
-                      ? "flex min-h-20 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-card p-3 text-center text-sm [@media(hover:hover)]:hover:bg-muted active:bg-muted"
+                      ? "flex min-h-20 flex-col items-center justify-center gap-2 rounded-4xl bg-card p-3 text-center text-sm ring-1 ring-foreground/5 [@media(hover:hover)]:hover:bg-muted active:bg-muted"
                       : "flex items-center",
                     grid ? null : rowCls,
                     active && grid
-                      ? "border-primary/30 bg-accent text-accent-foreground"
+                      ? "bg-accent text-accent-foreground ring-primary/30"
                       : "",
                     active && !grid
                       ? "bg-accent font-medium text-accent-foreground"
@@ -281,7 +282,7 @@ function NavRail({
               title={item.label}
               aria-label={item.label}
               className={cn(
-                "grid size-9 shrink-0 place-items-center rounded-2xl touch-44",
+                "grid size-9 shrink-0 place-items-center rounded-4xl touch-44",
                 active
                   ? "bg-accent text-accent-foreground"
                   : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",
@@ -316,7 +317,7 @@ function UserFooter({ compact }: { compact?: boolean }) {
   if (compact) {
     return (
       <div className="flex justify-center border-t border-border py-2">
-        <ButtonGroup vertical>
+        <ButtonGroup orientation="vertical">
           <ThemeSelect variant="icon" />
           <Button
             variant="ghost"
@@ -501,7 +502,7 @@ function HeaderBar({
           aria-label="Open navigation menu"
           title="Open navigation menu"
           onClick={onOpenMobile}
-          className="rounded-2xl bg-card shadow-md ring-1 ring-foreground/5 dark:ring-foreground/10"
+          className="touch-44 rounded-4xl bg-card shadow-md ring-1 ring-foreground/5"
         >
           <PanelLeft aria-hidden />
         </Button>

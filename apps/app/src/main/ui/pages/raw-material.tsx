@@ -22,7 +22,8 @@ import {
   RegisterFooter,
   RegisterFooterSkeleton,
 } from "@/ui/components/register-card";
-import { Button, ButtonGroup } from "@/ui/components/ui/button";
+import { Button } from "@/ui/components/ui/button";
+import { ButtonGroup } from "@/ui/components/ui/button-group";
 import {
   Empty,
   EmptyDescription,
@@ -165,12 +166,12 @@ export function RawMaterialPage() {
 
   const noCompany = loaded && companies.length === 0;
   const headerAction = !loaded ? undefined : noCompany ? (
-    <Button size="lg" onClick={() => setCompanyOpen(true)}>
+    <Button size="lg" className="touch-44" onClick={() => setCompanyOpen(true)}>
       <Plus aria-hidden />
       Add company
     </Button>
   ) : (
-    <Button size="lg" onClick={openCreate}>
+    <Button size="lg" className="touch-44" onClick={openCreate}>
       <Plus aria-hidden />
       Add new
     </Button>
@@ -193,7 +194,7 @@ export function RawMaterialPage() {
             className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
           >
             {loadError}
-            <Button variant="outline" onClick={retry}>
+            <Button variant="outline" className="touch-44" onClick={retry}>
               Try again
             </Button>
           </div>
@@ -308,7 +309,7 @@ export function RawMaterialPage() {
                               {fmtDay(entry.date)}
                             </td>
                             <td className="whitespace-nowrap px-4">
-                              <span className="inline-flex h-[22px] items-center rounded-xl bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
+                              <span className="inline-flex h-5 items-center rounded-xl bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
                                 {entry.lotNo ?? "—"}
                               </span>
                             </td>
@@ -345,7 +346,7 @@ export function RawMaterialPage() {
                           className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
                         >
                           <span
-                            className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-xs font-medium text-muted-foreground"
+                            className="grid size-7 shrink-0 place-items-center rounded-xl bg-muted text-xs font-medium text-muted-foreground"
                             aria-hidden
                           >
                             {entry.supplierName.slice(0, 1).toUpperCase()}
@@ -421,7 +422,7 @@ function SupplierIdentity({ name }: { name: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2.5">
       <span
-        className="grid size-7 shrink-0 place-items-center rounded-lg bg-muted text-xs font-medium text-muted-foreground"
+        className="grid size-7 shrink-0 place-items-center rounded-xl bg-muted text-xs font-medium text-muted-foreground"
         aria-hidden
       >
         {name.slice(0, 1).toUpperCase()}
@@ -447,6 +448,7 @@ function RowActions({
       <Button
         variant="outline"
         size="icon-sm"
+        className="touch-44"
         aria-label={`History for ${label}`}
         title="History"
         onClick={() => onHistory(entry)}
@@ -456,6 +458,7 @@ function RowActions({
       <Button
         variant="outline"
         size="icon-sm"
+        className="touch-44"
         aria-label={`Edit ${label}`}
         title="Edit"
         onClick={() => onEdit(entry)}

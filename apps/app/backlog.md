@@ -54,9 +54,9 @@ Planned and undecided items for the business app. Nothing here is built.
   - Current app: global cap of 300 sends per day (server default, `spec.md` Section 8)
   - Provider ceiling: Pingram's free monthly limit (`spec.md` Section 11)
 
-**Print document designs (pick pending)**
+**Print document designs**
 
-- Directions, pick status and details: `design-compare/README.md` — the folder is deleted after the pick
+- Directions and status: pending owner review; no design artifacts kept
 
 **Website**
 

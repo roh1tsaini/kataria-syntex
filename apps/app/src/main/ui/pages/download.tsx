@@ -180,7 +180,7 @@ function DownloadAction({
     return (
       <Skeleton
         className={cn(
-          "h-11 w-24 shrink-0 sm:h-9 touch-44",
+          "h-11 w-24 shrink-0 rounded-4xl sm:h-9 touch-44",
           recommended && "w-36",
         )}
       />
@@ -191,7 +191,12 @@ function DownloadAction({
   // here always means the release (or this target's build) is absent.
   if (!href) {
     return (
-      <Button variant="outline" size="lg" disabled className="shrink-0">
+      <Button
+        variant="outline"
+        size="lg"
+        disabled
+        className="shrink-0 touch-44"
+      >
         Unavailable
       </Button>
     );
@@ -203,7 +208,7 @@ function DownloadAction({
       nativeButton={false}
       variant={recommended ? "default" : "outline"}
       size="lg"
-      className="shrink-0"
+      className="shrink-0 touch-44"
     >
       <Download aria-hidden />
       {label}
@@ -383,7 +388,7 @@ export function DownloadPage() {
                   render={<Link to="/auth" />}
                   nativeButton={false}
                   size="lg"
-                  className="shrink-0"
+                  className="shrink-0 touch-44"
                 >
                   Open web app
                   <ArrowRight aria-hidden />

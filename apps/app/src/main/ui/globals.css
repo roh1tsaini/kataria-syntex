@@ -57,7 +57,7 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-  /* App semantics Rhea has no slot for: offline/warning surfaces and the
+  /* App semantics the theme has no slot for: offline/warning surfaces and the
      login QR, which keeps a fixed white canvas for scan contrast. */
   --success: oklch(0.6 0.14 158);
   --warning: oklch(0.68 0.14 70);
@@ -126,6 +126,18 @@
   }
 }
 
+/* Coarse-pointer floor: every registry control stays tall enough to tap
+   (registry files are stock; the floor lives here). */
+@media (pointer: coarse) {
+  [data-slot="button"],
+  [data-slot="input"],
+  [data-slot="input-group"],
+  [data-slot="select-trigger"],
+  [data-slot="textarea"] {
+    min-height: 2.75rem;
+  }
+}
+
 /* Collapsible surfaces: height and opacity travel together on the sampled
    spring curve, so a panel never snaps open or shut. */
 @utility morph-grid {
@@ -151,10 +163,10 @@
 }
 
 /*
- * Rhea theme - shadcn base-rhea preset. One radius ladder from --radius
- * (base 10px, controls 32px, card/dialog cap 24px, button/input radius 18px),
- * one neutral oklch palette, one accent. Values not defined here are not
- * invented; extend this file first.
+ * maia theme - shadcn base-maia preset (preset bbVJxYY). One radius ladder
+ * from --radius (base 10px, rounded-4xl components, rounded-2xl panels,
+ * rounded-xl inner), one neutral oklch palette, one accent. Values not
+ * defined here are not invented; extend this file first.
  */
 
 @theme inline {
@@ -301,7 +313,7 @@
         transparent
       )
       transparent;
-    /* Root stays 16px: Rhea's spacing ladder and control heights (controls 32px) are built on
+    /* Root stays 16px: the spacing ladder and control heights are built on
        a 1rem = 16px base. A fluid root would rescale every 4px step. */
     font-size: 100%;
     font-optical-sizing: auto;
@@ -418,7 +430,7 @@
   *::-webkit-scrollbar-corner {
     background: transparent;
   }
-  /* Rhea components carry their own focus ring. Plain links do not, so they
+  /* shadcn components carry their own focus ring. Plain links do not, so they
      get the ring fallback. */
   a:where(:focus-visible) {
     outline: 2px solid var(--ring);

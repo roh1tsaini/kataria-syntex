@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 
 import { friendlyError } from "@kataria-syntex/app-core";
 
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -32,7 +33,7 @@ import {
   FieldError,
   FieldLabel,
 } from "@/ui/components/ui/field";
-import { Input, inputVariants } from "@/ui/components/ui/input";
+import { Input } from "@/ui/components/ui/input";
 import { cn } from "@/ui/lib/cn";
 
 /**
@@ -158,9 +159,9 @@ export function ThinCreateDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" loading={saving}>
+            <LoadingButton type="submit" loading={saving}>
               {submitLabel}
-            </Button>
+            </LoadingButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -296,13 +297,11 @@ export function PickerField({
           aria-invalid={error ? true : undefined}
           render={
             <Button
-              variant="ghost"
-              className={inputVariants({
-                className: cn(
-                  "w-full justify-between font-normal text-left",
-                  !selected && "text-muted-foreground",
-                ),
-              })}
+              variant="outline"
+              className={cn(
+                "w-full justify-between font-normal text-left",
+                !selected && "text-muted-foreground",
+              )}
             />
           }
           className="w-full"

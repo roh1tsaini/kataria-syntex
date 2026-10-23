@@ -612,7 +612,7 @@ function bakedApiOrigin(): string {
 export function configureWebCore(appVersion: string): void {
   const host = detectHost();
   // One host marker for CSS, set before the first render. The Android
-  // WebView renders the glass materials solid (design.md Section 4.1) —
+  // WebView renders the glass materials solid (design.md Section 4.3) —
   // a fixed backdrop-filter costs a full backdrop readback on every scroll
   // frame and every sheet frame. Host detection lives here; the visual
   // fallback is CSS.

@@ -620,7 +620,7 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 
 - Design system — `design.md` (single source of truth; read before any UI change, extend it before inventing a value)
 - Route-level code splitting (`React.lazy` + `lib/lazy-route.ts`) keeps the entry lean; stale chunk handling: Section 5.1
-- Loading — Skeleton shimmer blocks shaped like the content, no spinners (`design.md` Section 3.1)
+- Loading — Skeleton shimmer blocks shaped like the content; the only spinner is a pending button's own (`design.md` Section 3.1)
 - Errors/toasts — copy via `friendlyError`
 - Update surfaces (notice, dialog) — visual contract in `design.md` Section 3; behaviour in Section 5.3
 

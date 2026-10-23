@@ -17,6 +17,7 @@ import {
 } from "@kataria-syntex/app-core";
 
 import { fetchHistory, restoreVersion } from "@/lib/business-api";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -127,7 +128,7 @@ function VersionRow({
   const badgeConfig = KIND_BADGE[version.kind];
 
   return (
-    <div className="flex min-h-10 flex-col gap-2 rounded-xl border border-border p-3 touch-44">
+    <div className="flex min-h-10 flex-col gap-2 rounded-xl border border-border p-4 touch-44">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-sm font-semibold">Version {version.version}</span>
         <Badge variant={badgeConfig.variant} className={badgeConfig.className}>
@@ -165,16 +166,17 @@ function VersionRow({
       )}
       {!isCurrent && (
         <div className="flex justify-end pt-0.5">
-          <Button
+          <LoadingButton
             variant="outline"
             size="sm"
             onClick={onRestore}
             disabled={mutationPending}
             loading={restoring}
             aria-label={`Restore version ${version.version}`}
+            className="touch-44"
           >
             Restore
-          </Button>
+          </LoadingButton>
         </div>
       )}
     </div>
@@ -256,6 +258,7 @@ export function HistoryDialog({
               {loadError}
               <Button
                 variant="outline"
+                className="touch-44"
                 onClick={() => {
                   if (entry) void load(entry.id);
                 }}
@@ -264,11 +267,11 @@ export function HistoryDialog({
               </Button>
             </div>
           ) : payload === null ? (
-            <div className="flex flex-col gap-3 py-1">
+            <div className="flex flex-col gap-4 py-1">
               {Array.from({ length: 3 }).map((_, i) => (
                 <div
                   key={i}
-                  className="flex h-10 items-center gap-3 rounded-xl border border-border px-3 touch-44"
+                  className="flex h-10 items-center gap-3 rounded-xl border border-border px-4 touch-44"
                 >
                   <Skeleton className="h-4 w-32" />
                   <Skeleton className="h-3 w-48" />
@@ -276,7 +279,7 @@ export function HistoryDialog({
               ))}
             </div>
           ) : (
-            <div className="flex flex-col gap-3 py-1">
+            <div className="flex flex-col gap-4 py-1">
               {payload.versions.map((version, index) => (
                 <VersionRow
                   key={version.version}

@@ -10,7 +10,7 @@ import {
 } from "@kataria-syntex/app-core";
 import { safeNextPath } from "@kataria-syntex/shared";
 import { useCountdown } from "@/ui/hooks/use-countdown";
-import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Skeleton } from "@/ui/components/motion";
 import { cn } from "@/ui/lib/cn";
 
@@ -169,47 +169,49 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           surface, or the panel's controls fight it for contrast. */}
       <div
         className={cn(
-          "relative flex size-48 items-center justify-center rounded-[min(var(--radius-4xl),24px)] border border-border p-4",
+          "relative flex size-48 items-center justify-center rounded-4xl border border-border p-4",
           error || !pairing ? "bg-card" : "bg-qr-canvas",
         )}
       >
         {error ? (
-          <div className="flex size-full flex-col items-center justify-center gap-2.5 p-2 text-center">
+          <div className="flex size-full flex-col items-center justify-center gap-3 p-2 text-center">
             <AlertCircle className="size-5 text-destructive" aria-hidden />
             <p className="line-clamp-3 text-sm leading-tight text-destructive">
               {error.message}
             </p>
-            <Button
+            <LoadingButton
               variant="outline"
               onClick={() => void refresh()}
-              disabled={refreshing}
+              loading={refreshing}
+              className="touch-44"
             >
               <RefreshCw className="size-4" aria-hidden />
               Try again
-            </Button>
+            </LoadingButton>
           </div>
         ) : pairing ? (
           <>
             <StyledQrCode data={pairing.payload} />
             {expired && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-[min(var(--radius-4xl),24px)] bg-card p-4 text-center">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-4xl bg-card p-4 text-center">
                 <p className="text-sm font-semibold text-foreground">
                   Code expired
                 </p>
-                <Button
+                <LoadingButton
                   variant="outline"
                   onClick={() => void refresh()}
                   loading={refreshing}
+                  className="touch-44"
                 >
                   <RefreshCw className="size-4" aria-hidden />
                   Refresh
-                </Button>
+                </LoadingButton>
               </div>
             )}
           </>
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-2">
-            <Skeleton className="size-full rounded-[min(var(--radius-4xl),24px)]" />
+            <Skeleton className="size-full rounded-4xl" />
           </div>
         )}
       </div>

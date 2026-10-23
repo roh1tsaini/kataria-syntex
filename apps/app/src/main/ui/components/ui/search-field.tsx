@@ -1,10 +1,19 @@
 import type { KeyboardEventHandler, RefObject } from "react";
-import { Search } from "lucide-react";
 
+import { SearchIcon } from "lucide-react";
+
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
+import { Kbd } from "@/ui/components/ui/kbd";
 import { cn } from "@/ui/lib/cn";
-import { inputVariants } from "@/ui/components/ui/input";
 
-/** The one search field (design.md Sections 3 and 4): sidebar and settings. */
+/**
+ * The one search field (design.md "Search"): the shadcn input group with a
+ * lucide search icon and, for the shell shortcut, the shadcn kbd hint.
+ */
 export function SearchField({
   value,
   onChange,
@@ -27,31 +36,25 @@ export function SearchField({
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
   return (
-    <div className={cn("relative", className)}>
-      <Search
-        className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        aria-hidden
-      />
-      <input
+    <InputGroup role="search" className={cn(className)} aria-label={label}>
+      <InputGroupAddon>
+        <SearchIcon aria-hidden />
+      </InputGroupAddon>
+      <InputGroupInput
         ref={inputRef}
         type="search"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
-        aria-label={label}
         autoComplete="off"
-        className={cn(
-          inputVariants(),
-          "pl-9 [&::-webkit-search-cancel-button]:appearance-none",
-          shortcut ? "pr-10" : "pr-3",
-        )}
+        className="[&::-webkit-search-cancel-button]:appearance-none"
       />
       {shortcut && (
-        <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded-sm border border-border bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-          {shortcut}
-        </kbd>
+        <InputGroupAddon align="inline-end">
+          <Kbd>{shortcut}</Kbd>
+        </InputGroupAddon>
       )}
-    </div>
+    </InputGroup>
   );
 }

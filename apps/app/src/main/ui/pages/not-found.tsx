@@ -29,7 +29,12 @@ export function NotFoundPage() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Button render={<Link to="/" />} nativeButton={false} size="lg">
+            <Button
+              render={<Link to="/" />}
+              nativeButton={false}
+              size="lg"
+              className="touch-44"
+            >
               Go home
             </Button>
           </EmptyContent>

@@ -53,7 +53,10 @@ export function PageTransition({
 export function Skeleton({ className }: { className?: string }) {
   return (
     <div
-      className={cn("animate-pulse rounded-xl bg-muted", className)}
+      className={cn(
+        "animate-pulse rounded-xl bg-muted motion-reduce:animate-none",
+        className,
+      )}
       aria-hidden
     />
   );

@@ -4,6 +4,7 @@ import { friendlyError } from "@kataria-syntex/app-core";
 import { useCameraScanner } from "@/ui/hooks/use-camera-scanner";
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Input } from "@/ui/components/ui/input";
 import {
   Field,
@@ -161,7 +162,7 @@ export function CodeEntryForm({
       </FieldGroup>
 
       {scanning && (
-        <div className="relative overflow-hidden rounded-[min(var(--radius-4xl),24px)] border border-border bg-foreground">
+        <div className="relative overflow-hidden rounded-4xl border border-border bg-foreground">
           <video
             ref={videoRef}
             playsInline
@@ -178,15 +179,15 @@ export function CodeEntryForm({
       )}
 
       <div className="flex gap-2">
-        <Button
+        <LoadingButton
           type="submit"
           size="lg"
-          className="flex-1"
+          className="flex-1 touch-44"
           disabled={!canSubmit}
           loading={busy}
         >
           {buttonLabel}
-        </Button>
+        </LoadingButton>
         {!scanned && (
           <Button
             type="button"
@@ -196,6 +197,7 @@ export function CodeEntryForm({
             disabled={busy}
             aria-label={scanning ? "Stop camera" : "Scan QR with camera"}
             title={scanning ? "Stop camera" : "Scan QR with camera"}
+            className="touch-44"
           >
             {scanning ? (
               <CameraOff className="size-4" />

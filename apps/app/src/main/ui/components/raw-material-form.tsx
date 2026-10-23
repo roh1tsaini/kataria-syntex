@@ -14,6 +14,7 @@ import {
   type RawEntryInput,
 } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
@@ -335,7 +336,7 @@ export function RawMaterialFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-w-md flex-col gap-4 sm:max-h-[min(46rem,calc(100dvh-4rem))] sm:max-w-md">
+      <DialogContent className="flex max-w-md flex-col gap-4 max-sm:max-h-[calc(100dvh-2rem)] sm:max-h-[min(46rem,calc(100dvh-4rem))] sm:max-w-md">
         <DialogHeader className="shrink-0">
           <DialogTitle>
             {editing ? "Edit raw entry" : "New raw entry"}
@@ -386,7 +387,7 @@ export function RawMaterialFormDialog({
             description="Own stock, or a party's yarn for job work."
             error={errors.owner}
           />
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-4">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold tracking-tight">
                 Weights
@@ -410,7 +411,7 @@ export function RawMaterialFormDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-4">
               <WeightField
                 label="Net"
                 value={netText}
@@ -482,27 +483,33 @@ export function RawMaterialFormDialog({
         </form>
         <DialogFooter className="shrink-0">
           {editing && (
-            <Button
+            <LoadingButton
               variant="destructive"
               type="button"
               onClick={() => onDelete(editing)}
               loading={deleting}
-              className="mr-auto"
+              className="mr-auto touch-44"
             >
               Delete
-            </Button>
+            </LoadingButton>
           )}
           <Button
             variant="outline"
             type="button"
             onClick={() => handleOpenChange(false)}
             disabled={saving}
+            className="touch-44"
           >
             Cancel
           </Button>
-          <Button type="submit" form="raw-material-form" loading={saving}>
+          <LoadingButton
+            type="submit"
+            form="raw-material-form"
+            loading={saving}
+            className="touch-44"
+          >
             {editing ? "Save changes" : "Add entry"}
-          </Button>
+          </LoadingButton>
         </DialogFooter>
       </DialogContent>
     </Dialog>

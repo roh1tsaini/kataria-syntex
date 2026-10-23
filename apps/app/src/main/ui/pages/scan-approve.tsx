@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
 import { BrandLockup } from "@/ui/components/brand";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import {
   Card,
@@ -163,7 +164,7 @@ export function ScanApprovePage() {
               </CardDescription>
             </CardHeader>
             {!approvedAs && !expiredOrUsed && !alreadyApproved && (
-              <CardContent className="flex flex-col gap-3">
+              <CardContent className="flex flex-col gap-4">
                 {infoError ? (
                   <>
                     <FieldError>{infoError}</FieldError>
@@ -172,7 +173,7 @@ export function ScanApprovePage() {
                       variant="outline"
                       size="lg"
                       onClick={retryInfo}
-                      className="w-full"
+                      className="w-full touch-44"
                     >
                       <RefreshCw className="size-4" aria-hidden />
                       Try again
@@ -190,7 +191,7 @@ export function ScanApprovePage() {
                       see the waiting device's screen. */}
                     <dl
                       aria-busy={info === null}
-                      className="flex flex-col gap-2 rounded-xl border border-border bg-muted px-3 py-2.5 text-sm"
+                      className="flex flex-col gap-2 rounded-xl border border-border bg-muted px-4 py-3 text-sm"
                     >
                       <div className="flex items-baseline justify-between gap-3">
                         <dt className="text-muted-foreground">Claims to be</dt>
@@ -215,7 +216,7 @@ export function ScanApprovePage() {
                     </dl>
                     {info !== null && (
                       <form
-                        className="flex flex-col gap-3"
+                        className="flex flex-col gap-4"
                         onSubmit={(e) => {
                           e.preventDefault();
                           if (ready && !busy) void approve();
@@ -245,15 +246,15 @@ export function ScanApprovePage() {
                             {submitError}
                           </FieldError>
                         )}
-                        <Button
+                        <LoadingButton
                           type="submit"
                           size="lg"
                           disabled={!ready}
                           loading={busy}
-                          className="w-full"
+                          className="w-full touch-44"
                         >
                           Approve login
-                        </Button>
+                        </LoadingButton>
                       </form>
                     )}
                   </>

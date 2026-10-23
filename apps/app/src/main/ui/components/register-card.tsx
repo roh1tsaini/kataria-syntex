@@ -16,7 +16,10 @@ export function RegisterCard({
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <Card className={cn("gap-0 overflow-hidden py-0", className)} {...props} />
+    <Card
+      className={cn("gap-0 overflow-hidden rounded-4xl py-0", className)}
+      {...props}
+    />
   );
 }
 
@@ -98,7 +101,7 @@ export function RegisterFooter({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5",
+        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3",
         className,
       )}
     >
@@ -130,7 +133,7 @@ export function RegisterFooterSkeleton({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-2.5",
+        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3",
         className,
       )}
     >

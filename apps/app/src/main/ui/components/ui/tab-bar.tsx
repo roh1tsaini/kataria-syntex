@@ -29,8 +29,8 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
   const id = useId();
   const reduceMotion = useReducedMotion();
   const [editing, setEditing] = useState(false);
-  // Icon pop answers selection (Section 2.7.2) — null means "never yet", so the
-  // initial mount never pulses.
+  // Icon pop answers selection (design.md Section 4.2, floating phone
+  // navigation) — null means "never yet", so the initial mount never pulses.
   const [popKey, setPopKey] = useState<number | null>(null);
   const active = items.findIndex((item) =>
     item.end
@@ -72,10 +72,10 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
       layoutId={reduceMotion ? undefined : "selection"}
       initial={false}
       transition={reduceMotion ? { duration: 0 } : SPRING}
-      className="absolute inset-0 rounded-full bg-primary"
+      className="absolute inset-0 rounded-4xl bg-primary"
     />
   );
-  const itemClass = "relative size-11 shrink-0 rounded-full p-0";
+  const itemClass = "relative size-11 shrink-0 rounded-4xl p-0 touch-44";
   const popClass =
     reduceMotion || popKey === null
       ? undefined
@@ -90,7 +90,7 @@ export function TabBar({ items, pathname, onMore, hidden }: TabBarProps) {
       )}
     >
       <LayoutGroup id={id}>
-        <div className="pointer-events-auto flex items-center gap-1 rounded-full bg-card p-1.5 shadow-lg ring-1 ring-foreground/5">
+        <div className="pointer-events-auto flex items-center gap-1 rounded-4xl bg-card p-1.5 shadow-lg ring-1 ring-foreground/5">
           {items.map((item, index) => (
             <Button
               key={item.to}

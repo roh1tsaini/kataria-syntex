@@ -41,6 +41,8 @@ export class ErrorBoundary extends React.Component<Props, State> {
               </EmptyDescription>
             </EmptyHeader>
             <Button
+              size="lg"
+              className="touch-44"
               onClick={() => this.setState({ hasError: false, message: "" })}
             >
               Try again

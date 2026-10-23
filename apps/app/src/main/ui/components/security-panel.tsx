@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import {
   Field,
   FieldDescription,
@@ -222,33 +223,38 @@ export function SecurityPanel() {
       {formError && <FieldError id="sec-form-error">{formError}</FieldError>}
 
       {mode === "password" ? (
-        <Button type="submit" disabled={!ready} loading={busy}>
+        <LoadingButton
+          type="submit"
+          disabled={!ready}
+          loading={busy}
+          className="touch-44"
+        >
           Change password
-        </Button>
+        </LoadingButton>
       ) : (
         <div className="flex gap-2">
-          <Button
+          <LoadingButton
             type="submit"
             disabled={!ready}
             loading={busy}
-            className="flex-1"
+            className="flex-1 touch-44"
           >
             Change password
-          </Button>
-          <Button
+          </LoadingButton>
+          <LoadingButton
             type="button"
             variant="outline"
             onClick={() => void sendCode()}
-            disabled={cooldown > 0 || sending}
+            disabled={cooldown > 0}
             loading={sending}
-            className="flex-1"
+            className="flex-1 touch-44"
           >
             {cooldown > 0
               ? `Resend code in ${cooldown}s`
               : codeSent
                 ? "Resend code"
                 : "Send code"}
-          </Button>
+          </LoadingButton>
         </div>
       )}
 

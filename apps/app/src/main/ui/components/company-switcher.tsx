@@ -56,7 +56,7 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
         variant="ghost"
         title="Switch company"
         aria-label={`Company: ${label}`}
-        className="-ml-2 max-w-full min-w-0 justify-start gap-1 font-normal text-muted-foreground hover:text-foreground"
+        className="-ml-2 max-w-full min-w-0 touch-44 justify-start gap-1 font-normal text-muted-foreground hover:text-foreground"
       >
         <span className="truncate">
           <ComboboxValue placeholder={label} />

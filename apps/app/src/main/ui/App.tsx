@@ -94,9 +94,9 @@ function Home() {
             state={item.modal ? { background: location } : undefined}
             className={({ isActive }) =>
               cn(
-                "flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-card p-4 text-center transition-colors [@media(hover:hover)]:hover:bg-muted active:bg-muted",
+                "flex min-h-24 flex-col items-center justify-center gap-2 rounded-4xl bg-card p-4 text-center ring-1 ring-foreground/10 transition-colors [@media(hover:hover)]:hover:bg-muted active:bg-muted",
                 isActive
-                  ? "border-primary/30 bg-accent text-accent-foreground"
+                  ? "bg-accent text-accent-foreground ring-primary/30"
                   : "text-foreground",
               )
             }

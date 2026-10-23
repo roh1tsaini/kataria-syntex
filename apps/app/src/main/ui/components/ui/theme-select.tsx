@@ -54,7 +54,7 @@ export function ThemeSelect({
         title={`Theme: ${active.label}`}
         className={cn(
           variant === "icon" &&
-            "size-8 justify-center rounded-2xl border-transparent bg-transparent p-0 hover:bg-muted [&>svg:last-of-type]:hidden",
+            "size-9 justify-center rounded-4xl border-transparent bg-transparent p-0 hover:bg-muted [&>svg:last-of-type]:hidden",
           className,
         )}
       >
