@@ -387,7 +387,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                         onClick={() => setActive(id)}
                         aria-current={current ? "true" : undefined}
                         className={cn(
-                          "flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm outline-none max-sm:min-h-11 focus-visible:ring-[3px] focus-visible:ring-ring/50",
+                          "flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm outline-none max-sm:min-h-11 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30",
                           current
                             ? "bg-accent font-medium text-accent-foreground"
                             : "text-muted-foreground [@media(hover:hover)]:hover:bg-muted [@media(hover:hover)]:hover:text-foreground active:bg-muted active:text-foreground",

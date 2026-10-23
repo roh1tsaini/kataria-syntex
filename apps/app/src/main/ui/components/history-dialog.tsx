@@ -167,6 +167,7 @@ function VersionRow({
         <div className="flex justify-end pt-0.5">
           <Button
             variant="outline"
+            size="sm"
             onClick={onRestore}
             disabled={mutationPending}
             loading={restoring}

@@ -113,7 +113,7 @@ export function ScanApprovePage() {
           nativeButton={false}
           variant="outline"
           size="lg"
-          className="max-sm:size-11 max-sm:rounded-full max-sm:p-0"
+          className="max-sm:size-11 max-sm:p-0"
         >
           <ArrowLeft aria-hidden />
           <span className="max-sm:sr-only">Back</span>

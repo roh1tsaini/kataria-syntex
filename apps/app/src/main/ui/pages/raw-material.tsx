@@ -22,7 +22,7 @@ import {
   RegisterFooter,
   RegisterFooterSkeleton,
 } from "@/ui/components/register-card";
-import { Button } from "@/ui/components/ui/button";
+import { Button, ButtonGroup } from "@/ui/components/ui/button";
 import {
   Empty,
   EmptyDescription,
@@ -228,7 +228,7 @@ export function RawMaterialPage() {
                 />
 
                 {noCompany ? (
-                  <Empty>
+                  <Empty className="m-4 w-auto">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <PackageOpen aria-hidden />
@@ -240,7 +240,7 @@ export function RawMaterialPage() {
                     </EmptyHeader>
                   </Empty>
                 ) : entries.length === 0 ? (
-                  <Empty>
+                  <Empty className="m-4 w-auto">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <PackageOpen aria-hidden />
@@ -431,7 +431,7 @@ function SupplierIdentity({ name }: { name: string }) {
   );
 }
 
-/** History and Edit — 28px icon tiles on ≥sm, two 44px circles below it. */
+/** History and Edit — 28px icon tiles. */
 function RowActions({
   entry,
   onEdit,
@@ -443,47 +443,25 @@ function RowActions({
 }) {
   const label = `entry from ${entry.supplierName}`;
   return (
-    <>
-      <span className="hidden items-center justify-end gap-1 sm:inline-flex">
-        <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label={`History for ${label}`}
-          title="History"
-          onClick={() => onHistory(entry)}
-        >
-          <History aria-hidden />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label={`Edit ${label}`}
-          title="Edit"
-          onClick={() => onEdit(entry)}
-        >
-          <Pencil aria-hidden />
-        </Button>
-      </span>
-      <span className="flex items-center gap-1 sm:hidden">
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label={`History for ${label}`}
-          title="History"
-          onClick={() => onHistory(entry)}
-        >
-          <History aria-hidden />
-        </Button>
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label={`Edit ${label}`}
-          title="Edit"
-          onClick={() => onEdit(entry)}
-        >
-          <Pencil aria-hidden />
-        </Button>
-      </span>
-    </>
+    <ButtonGroup>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        aria-label={`History for ${label}`}
+        title="History"
+        onClick={() => onHistory(entry)}
+      >
+        <History aria-hidden />
+      </Button>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        aria-label={`Edit ${label}`}
+        title="Edit"
+        onClick={() => onEdit(entry)}
+      >
+        <Pencil aria-hidden />
+      </Button>
+    </ButtonGroup>
   );
 }

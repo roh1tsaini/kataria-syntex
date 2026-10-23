@@ -36,16 +36,16 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 ### 2.2 Radius
 
-| Utility                       | Value | Used for                                                      |
-| ----------------------------- | ----- | ------------------------------------------------------------- |
-| `rounded-sm`                  | 6px   | keyboard hints, inline code chips                             |
-| `rounded-md`                  | 8px   | micro tiles, day cells in the calendar                        |
-| `rounded-lg`                  | 10px  | brand tiles, QR pairing chip                                  |
-| `rounded-xl`                  | 14px  | rows, nav rows, menu items, tooltips, icon tiles, skeletons   |
-| `rounded-2xl`                 | 18px  | buttons, inputs, selects, chips, badges, tabs, nav grid tiles |
-| `rounded-3xl`                 | 22px  | empty-state containers                                        |
-| `min(var(--radius-4xl),24px)` | 24px  | cards, dialogs, sheets, popovers, floating windows, toasts    |
-| `rounded-full`                | 999px | avatars, status dots, count badges, progress, phone tab pill  |
+| Utility                       | Value | Used for                                                                     |
+| ----------------------------- | ----- | ---------------------------------------------------------------------------- |
+| `rounded-sm`                  | 6px   | keyboard hints, inline code chips                                            |
+| `rounded-md`                  | 8px   | micro tiles, day cells in the calendar                                       |
+| `rounded-lg`                  | 10px  | brand tiles, QR pairing chip                                                 |
+| `rounded-xl`                  | 14px  | rows, nav rows, menu items, tooltips, icon tiles, skeletons                  |
+| `rounded-2xl`                 | 18px  | buttons, inputs, selects, chips, badges, tabs, nav grid tiles, option popups |
+| `rounded-3xl`                 | 22px  | empty-state containers                                                       |
+| `min(var(--radius-4xl),24px)` | 24px  | cards, dialogs, sheets, floating windows, toasts                             |
+| `rounded-full`                | 999px | avatars, status dots, count badges, progress, phone tab pill                 |
 
 - Panels always use the rhea recipe: `rounded-[min(var(--radius-4xl),24px)]`. It is the same radius `Card` and `Dialog` ship with; never a bare `rounded-4xl`.
 - Never an arbitrary radius (`rounded-[18px]`). Never hand-write a radius to imitate Rhea.
@@ -161,7 +161,8 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 **Empty**
 
 - `Empty`, `EmptyHeader`, `EmptyMedia`, `EmptyTitle`, `EmptyDescription`, `EmptyContent` from `ui/components/ui/empty.tsx`.
-- Container `rounded-3xl border-dashed p-12`; icon media `variant="icon"` (40px `rounded-xl bg-muted` tile). No illustrations.
+- Container `rounded-3xl border border-dashed border-border p-12`; icon media `variant="icon"` (40px `rounded-xl bg-muted` tile). No illustrations.
+- Inside a framed card (register, panel) the container is inset `m-4`, so its dashed edge never doubles the card's own frame.
 - One action, one home: an action renders exactly once in a view - the header owns it; only a view with no header action (404, error boundary) puts its action in the empty state.
 
 **Table**
@@ -184,7 +185,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Every choice from a list is a shadcn dropdown - never a dialog list, segmented control, or inline pill tray.
 - Short fixed lists: `Select` (`ui/components/ui/select.tsx`). Trigger `h-8 rounded-2xl bg-input/50 px-3`, or `size="sm"` (`h-7`) in a dense row.
 - Long, grouped or searchable lists: `Combobox` (`ui/components/ui/combobox.tsx`). The trigger names the pick; the popup owns one search field.
-- Popup: `rounded-2xl bg-popover/70 backdrop-blur-2xl ring-1 ring-foreground/5` plus the translucent menu recipe (`cn-menu-target cn-menu-translucent`); items `min-h-7 rounded-xl py-1.5 pr-8 pl-2 text-sm`; the selected row keeps a `primary` check.
+- Popup: `rounded-2xl bg-popover shadow-lg ring-1 ring-foreground/5 dark:ring-foreground/10`; items `min-h-7 rounded-xl py-1.5 pr-8 pl-2 text-sm`, hover `bg-accent text-accent-foreground`; the selected row keeps a `primary` check.
 - Popups layer above dialogs: positioner `z-60`, dialog content `z-50`.
 - Grouped lists keep `ComboboxLabel` (`text-xs text-muted-foreground`).
 - A popup action (`+ Add`, `Add company`) is a full-width ghost row in a hairline footer; it closes the popup before opening its dialog.
@@ -228,7 +229,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Opens over the current screen (modal route); closing returns there.
 - Rail: 224px (`w-56`), search field + section rows (`flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm`), active `bg-accent text-accent-foreground`.
 - Pane rows: `text-sm font-medium` label + `text-xs text-muted-foreground` line left, control right, 40px minimum, hairline separators.
-- Dismissed by Done, the scrim, or Escape.
+- Dismissed by the close control, the scrim, or Escape.
 
 **Update gate**
 
@@ -279,6 +280,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Mobile nav: floating tab tray (Section 4.2) plus one full-screen nav drawer. Desktop: left sidebar. Drawer and sidebar share the same items, order and icons.
 - Nav rows: `flex min-h-9 items-center gap-2 rounded-xl px-3 text-sm`, `max-sm:min-h-11`; active `bg-accent text-accent-foreground font-medium`.
 - Nav grid density: 2-column tile field, each tile `rounded-2xl border border-border bg-card` with icon over a centered `text-sm` label, active `border-primary/30 bg-accent text-accent-foreground`.
+- Home is the navigation grid (Section 4) and has no data surface.
 - Sidebar search: one `SearchField` (input radius, `h-8`) between brand and nav; narrows the list in place; `Ctrl/Cmd+K` focuses, Escape clears.
 - A collapsed sidebar expands on hover as an overlay - the page underneath never moves.
 - Not found (404) and scan approve are chrome-less: `p-4 sm:p-6` gutter and the `BrandLockup` header.

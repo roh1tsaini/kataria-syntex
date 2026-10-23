@@ -81,7 +81,7 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
         }}
       >
         <ComboboxTrigger render={trigger} />
-        <ComboboxContent className="min-w-56">
+        <ComboboxContent align="end" className="min-w-56">
           <ComboboxEmpty>
             No company yet. Add one to start entering stock.
           </ComboboxEmpty>

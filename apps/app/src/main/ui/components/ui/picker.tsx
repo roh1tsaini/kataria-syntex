@@ -296,11 +296,13 @@ export function PickerField({
           aria-invalid={error ? true : undefined}
           render={
             <Button
-              variant="outline"
-              className={cn(
-                inputVariants(),
-                "justify-between bg-input/50 text-left font-normal",
-              )}
+              variant="ghost"
+              className={inputVariants({
+                className: cn(
+                  "w-full justify-between font-normal text-left",
+                  !selected && "text-muted-foreground",
+                ),
+              })}
             />
           }
           className="w-full"

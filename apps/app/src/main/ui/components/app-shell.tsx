@@ -426,7 +426,7 @@ function MobileDrawerContent({
           </div>
           <Button
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             onClick={onClose}
             aria-label="Close navigation"
             title="Close navigation"
@@ -501,9 +501,9 @@ function HeaderBar({
           aria-label="Open navigation menu"
           title="Open navigation menu"
           onClick={onOpenMobile}
-          className="size-11 rounded-2xl bg-card shadow-md ring-1 ring-foreground/5 dark:ring-foreground/10"
+          className="rounded-2xl bg-card shadow-md ring-1 ring-foreground/5 dark:ring-foreground/10"
         >
-          <PanelLeft className="size-5" aria-hidden />
+          <PanelLeft aria-hidden />
         </Button>
       </div>
     );

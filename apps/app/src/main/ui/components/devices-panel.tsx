@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Globe, Monitor, Smartphone, Trash2 } from "lucide-react";
-import { QrApproveDialog } from "@/ui/components/qr-approve-dialog";
 import { MorphChevron, MorphPanel } from "@/ui/components/ui/disclosure";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
@@ -108,6 +107,7 @@ function DeviceRow({
           </Button>
           <Button
             variant="ghost"
+            size="sm"
             onClick={onDelete}
             disabled={mutationPending}
             loading={revoking}
@@ -176,7 +176,6 @@ export function DevicesPanel() {
   // Synchronous guard: a second click in the same tick must not queue a second
   // confirmation (state only gates after a re-render).
   const revokeInFlight = useRef(false);
-  const [qrApproveOpen, setQrApproveOpen] = useState(false);
   const { confirm, dialog } = useConfirm();
 
   const load = useCallback(async () => {
@@ -231,19 +230,7 @@ export function DevicesPanel() {
   return (
     <>
       <RegisterCard>
-        <RegisterBar
-          title="Signed-in sessions"
-          count={ordered.length}
-          action={
-            <Button
-              onClick={() => setQrApproveOpen(true)}
-              title="Scan the QR code or type the code shown on another device to sign it in as you"
-            >
-              <Smartphone className="size-3.5" aria-hidden />
-              Approve a device
-            </Button>
-          }
-        />
+        <RegisterBar title="Signed-in sessions" count={ordered.length} />
         {loadError && ordered.length > 0 && (
           <div className="px-4 pt-4 sm:px-5">
             <LoadErrorNotice
@@ -264,7 +251,7 @@ export function DevicesPanel() {
         ) : showSkeleton ? (
           <DevicesPanelSkeleton />
         ) : ordered.length === 0 ? (
-          <Empty className="px-4 py-10">
+          <Empty className="m-4 w-auto">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <Smartphone aria-hidden />
@@ -292,7 +279,6 @@ export function DevicesPanel() {
           </CardContent>
         )}
       </RegisterCard>
-      <QrApproveDialog open={qrApproveOpen} onOpenChange={setQrApproveOpen} />
       {dialog}
     </>
   );

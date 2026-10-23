@@ -1,5 +1,11 @@
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
-import { Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import {
+  Routes,
+  Route,
+  useLocation,
+  Navigate,
+  NavLink,
+} from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core";
 import { initUpdateChecks } from "@/store/updates";
 import { lazyRoute } from "@/lib/lazy-route";
@@ -10,6 +16,9 @@ import { Toaster } from "@/ui/components/toast";
 import { UpdateDialog } from "@/ui/components/update-dialog";
 import { ErrorBoundary } from "@/ui/components/error-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
+import { PageHeader } from "@/ui/components/page-header";
+import { SECTIONS } from "@/ui/components/nav-config";
+import { cn } from "@/ui/lib/cn";
 import {
   BackgroundLocationProvider,
   settingsBackground,
@@ -65,7 +74,40 @@ const SHELL_SCREENS: Record<Exclude<ShellRoute, "/">, ReactNode> = {
 };
 
 function Home() {
-  return <div className="min-h-[60vh]" />;
+  const location = useLocation();
+  const items = useMemo(
+    () => SECTIONS.flatMap((s) => s.items).filter((item) => item.to !== "/"),
+    [],
+  );
+
+  return (
+    <>
+      <PageHeader
+        title="Home"
+        description="Yarn inventory and account management."
+      />
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4">
+        {items.map((item) => (
+          <NavLink
+            key={item.to}
+            to={item.to}
+            state={item.modal ? { background: location } : undefined}
+            className={({ isActive }) =>
+              cn(
+                "flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-card p-4 text-center transition-colors [@media(hover:hover)]:hover:bg-muted active:bg-muted",
+                isActive
+                  ? "border-primary/30 bg-accent text-accent-foreground"
+                  : "text-foreground",
+              )
+            }
+          >
+            <item.icon className="size-4 shrink-0" aria-hidden />
+            <span className="text-sm font-medium">{item.label}</span>
+          </NavLink>
+        ))}
+      </div>
+    </>
+  );
 }
 
 /** Signed-out browsers open the canonical download page. Native shells go

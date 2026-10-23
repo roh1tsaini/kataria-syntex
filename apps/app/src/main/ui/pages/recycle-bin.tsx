@@ -131,7 +131,7 @@ export function RecycleBinPage() {
                 />
 
                 {items.length === 0 ? (
-                  <Empty>
+                  <Empty className="m-4 w-auto">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
                         <Trash2 aria-hidden />
@@ -199,6 +199,7 @@ export function RecycleBinPage() {
                             <td className="whitespace-nowrap px-4 text-right">
                               <Button
                                 variant="outline"
+                                size="sm"
                                 disabled={restoringId !== null}
                                 loading={restoringId === item.id}
                                 aria-label={`Restore ${item.title}`}
@@ -239,6 +240,7 @@ export function RecycleBinPage() {
                           </div>
                           <Button
                             variant="outline"
+                            size="sm"
                             className="shrink-0"
                             disabled={restoringId !== null}
                             loading={restoringId === item.id}

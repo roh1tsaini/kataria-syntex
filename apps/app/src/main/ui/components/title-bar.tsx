@@ -109,7 +109,7 @@ export function ChromeDragStrip() {
   if (!win) return null;
   return (
     <div
-      className="fixed inset-x-0 top-0 z-20 h-12 print:hidden"
+      className="fixed inset-x-0 top-0 z-20 h-14 print:hidden"
       style={dragStyle}
     />
   );

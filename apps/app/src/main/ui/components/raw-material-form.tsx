@@ -335,7 +335,7 @@ export function RawMaterialFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="flex max-sm:max-h-[92dvh] max-w-md flex-col gap-4 sm:max-h-[min(46rem,calc(100dvh-4rem))] sm:max-w-md">
+      <DialogContent className="flex max-w-md flex-col gap-4 sm:max-h-[min(46rem,calc(100dvh-4rem))] sm:max-w-md">
         <DialogHeader className="shrink-0">
           <DialogTitle>
             {editing ? "Edit raw entry" : "New raw entry"}

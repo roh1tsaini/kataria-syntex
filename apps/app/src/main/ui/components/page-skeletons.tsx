@@ -26,6 +26,25 @@ function PageHeaderSkeleton({ action = true }: { action?: boolean }) {
   );
 }
 
+function HomeSkeleton() {
+  return (
+    <>
+      <PageHeaderSkeleton action={false} />
+      <div className="mt-6 grid grid-cols-2 gap-3 sm:gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="flex min-h-24 flex-col items-center justify-center gap-2 rounded-2xl border border-border bg-card p-4"
+          >
+            <Skeleton className="size-4 rounded-xl" />
+            <Skeleton className="h-4 w-24 rounded-xl" />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 /** One device row, shared with the devices panel's own loading state. */
 export function DeviceRowSkeleton({
   padded = false,
@@ -58,14 +77,13 @@ export function DeviceRowSkeleton({
 function DevicesSkeleton() {
   return (
     <>
-      <PageHeaderSkeleton action={false} />
-      <div className="mt-4 overflow-hidden rounded-[min(var(--radius-4xl),24px)] bg-card shadow-md ring-1 ring-foreground/5 dark:ring-foreground/10">
+      <PageHeaderSkeleton />
+      <div className="mt-6 overflow-hidden rounded-[min(var(--radius-4xl),24px)] bg-card shadow-md ring-1 ring-foreground/5 dark:ring-foreground/10">
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
           <div className="flex min-w-0 items-center gap-2">
             <Skeleton className="h-4 w-36" />
             <Skeleton className="h-5 w-5 rounded-full" />
           </div>
-          <Skeleton className="h-8 w-32 rounded-2xl touch-44" />
         </div>
         <div>
           {Array.from({ length: 3 }).map((_, i) => (
@@ -331,7 +349,7 @@ export const SHELL_ROUTES = [
 export type ShellRoute = (typeof SHELL_ROUTES)[number];
 
 const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
-  "/": <div className="min-h-[60vh]" />,
+  "/": <HomeSkeleton />,
   "/devices": <DevicesSkeleton />,
   "/raw-material": <RawMaterialSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
