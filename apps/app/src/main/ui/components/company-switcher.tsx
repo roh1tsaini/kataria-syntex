@@ -90,11 +90,11 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
               <ComboboxItem value={company}>{company.name}</ComboboxItem>
             )}
           </ComboboxList>
-          <div className="border-t border-border p-1.5">
+          <div className="border-t border-border mt-1 pt-1">
             <Button
               type="button"
               variant="ghost"
-              className="w-full justify-start"
+              className="h-10 w-full justify-start gap-2 rounded-xl px-3 font-medium text-foreground hover:bg-muted touch-44"
               onClick={() => {
                 setOpen(false);
                 setThinOpen(true);

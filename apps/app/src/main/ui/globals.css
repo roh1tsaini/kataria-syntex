@@ -127,15 +127,42 @@
 }
 
 /* Coarse-pointer floor: every registry control stays tall enough to tap
-   (registry files are stock; the floor lives here). */
-@media (pointer: coarse) {
+   (Candidate A: 44px option rows and triggers on coarse-pointer/mobile; calendar cells 44px on touch). */
+@media (pointer: coarse), (max-width: 640px) {
   [data-slot="button"],
   [data-slot="input"],
   [data-slot="input-group"],
   [data-slot="select-trigger"],
-  [data-slot="textarea"] {
+  [data-slot="combobox-trigger"],
+  [data-slot="textarea"],
+  [data-slot="select-item"],
+  [data-slot="combobox-item"] {
     min-height: 2.75rem;
   }
+  [data-slot="calendar"] {
+    --cell-size: 2.75rem;
+  }
+}
+
+/* Unified dropdown scroll affordance (Candidate A: thin scrollbar, 4px thumb) */
+[data-slot="select-content"],
+[data-slot="combobox-list"] {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent)
+    transparent;
+}
+[data-slot="select-content"]::-webkit-scrollbar,
+[data-slot="combobox-list"]::-webkit-scrollbar {
+  width: 4px;
+}
+[data-slot="select-content"]::-webkit-scrollbar-thumb,
+[data-slot="combobox-list"]::-webkit-scrollbar-thumb {
+  background-color: color-mix(
+    in oklch,
+    var(--muted-foreground) 40%,
+    transparent
+  );
+  border-radius: var(--radius-4xl);
 }
 
 /* Collapsible surfaces: height and opacity travel together on the sampled

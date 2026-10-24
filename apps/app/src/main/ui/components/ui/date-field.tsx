@@ -96,10 +96,7 @@ export function DateField({
           />
           <span className="truncate">{fmtDay(value)}</span>
         </PopoverTrigger>
-        <PopoverContent
-          align="start"
-          className="w-auto p-3 [--cell-size:--spacing(11)]"
-        >
+        <PopoverContent align="start" className="w-auto max-[345px]:px-0">
           <div className="flex gap-1 pb-2">
             {quickPicks.map((pickOption) => (
               <Button
@@ -115,6 +112,7 @@ export function DateField({
           </div>
           <Calendar
             mode="single"
+            className="max-[345px]:px-0"
             selected={selected}
             month={view}
             onMonthChange={(date) => setView(date)}

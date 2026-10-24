@@ -15,7 +15,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 ## 1. Principles
 
 - **Calm.** Nothing moves without a reason. Whitespace is the design.
-- **Maia.** Soft pill controls, floating frosted popups, generous padding. One restrained shadow per surface, no gradients by default.
+- **Maia.** Soft pill controls, floating popups, generous padding. One restrained shadow per surface, no gradients by default.
 - **Consistent.** Same control = same shape, size, spacing, behavior, everywhere.
 - **Unification law (owner)** — every element below obeys it, one component per kind:
   - One shape, one size, one skin, everywhere — every shell, both themes. A component never resizes, restyles, or re-radiuses per screen; context changes which component you use, never what it looks like.
@@ -26,7 +26,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - **Legible.** Hierarchy from weight + size + color, never from decoration.
 - **Respectful.** Reduced motion, reduced transparency, high contrast, safe areas, 44px targets — always on.
 - **Say it once.** One concept, one label per screen. No filler copy.
-- One source. Registry components in `ui/` stay stock — forked needs live in app-owned files outside it, or in the six app-composed ui files that are OURS (not registry): `date-field.tsx`, `picker.tsx`, `search-field.tsx`, `tab-bar.tsx`, `disclosure.tsx`, `theme-select.tsx`.
+- **One source.** Registry components in `ui/` stay stock — forked needs live in app-owned files outside it, or in the app-maintained dropdown primitives (`select.tsx`, `combobox.tsx`, `popover.tsx` maintained for the unified "Comfort solid" contract) and the six app-composed ui files that are OURS (not registry): `date-field.tsx`, `picker.tsx`, `search-field.tsx`, `tab-bar.tsx`, `disclosure.tsx`, `theme-select.tsx`.
 
 ## 2. Foundations
 
@@ -44,13 +44,13 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 | -------------- | ----- | ------------------------------------------------------------------------------------------------------------------ |
 | `rounded-sm`   | 6px   | `Kbd` hints, inline code chips                                                                                     |
 | `rounded-lg`   | 10px  | empty-state dashed containers and icon tiles                                                                       |
-| `rounded-xl`   | 14px  | textarea, small tiles, lot chips, tooltips, skeletons                                                              |
-| `rounded-2xl`  | 18px  | Card, Select/Combobox/Popover popups, nav rows and rail rows, option-popup items                                   |
+| `rounded-xl`   | 14px  | textarea, small tiles, lot chips, tooltips, skeletons, option-menu rows and footer actions                         |
+| `rounded-2xl`  | 18px  | Card, Select/Combobox/Popover popup surfaces, nav rows and rail rows                                               |
 | `rounded-3xl`  | 22px  | spare — widest floating panels where 4xl is too much                                                               |
 | `rounded-4xl`  | 26px  | Button, Input, InputGroup, Select trigger, Dialog, AlertDialog, Badge, progress track, phone tabs, pill components |
 | `rounded-full` | 999px | avatars, status dots, count pills, icon-only tap controls (`IconButton`), circular nav items                       |
 
-- Controls are pills (`rounded-4xl`); the icon-only tap is the one circle exception (`IconButton`). Panels that hold them step one rung down (Card `rounded-2xl`, popup `rounded-2xl`, textarea `rounded-xl`).
+- Controls are pills (`rounded-4xl`); the icon-only tap is the one circle exception (`IconButton`). Panels that hold them step one rung down (Card `rounded-2xl`, popup `rounded-2xl`, textarea `rounded-xl`, option rows `rounded-xl`).
 - A surface nested inside another drops one step, never two.
 - Never an arbitrary radius (`rounded-[18px]`). Never a hand-written radius to imitate maia.
 - Radius depends on the role, never the page.
@@ -98,7 +98,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Light: `background` white, `foreground` near-black, `border` light neutral.
 - Dark: tokens flip centrally (`globals.css` `.dark`).
 - `primary` is near-black in light, near-white in dark. It marks the one primary action, the active selection and the tab pill.
-- Elevation ladder: flat chrome (sidebar, header) no shadow; Card `ring-1 ring-foreground/10`; Select/Combobox popups frosted `bg-popover/70` + `backdrop-blur-2xl` + `ring-1 ring-foreground/5 shadow-2xl`; `Popover` ships solid `bg-popover` with the same ring/shadow; dialogs `ring-1 ring-foreground/5`.
+- Elevation ladder: flat chrome (sidebar, header) no shadow; Card `ring-1 ring-foreground/10`; Select/Combobox/Popover popups solid neutral `bg-popover` with `border border-border`, `rounded-2xl`, `p-1.5` inset, `shadow-2xl ring-1 ring-foreground/5`; dialogs `ring-1 ring-foreground/5`.
 - Dialog scrim: `bg-black/80` + `backdrop-blur-xs` — official `DialogOverlay`; Android drops the blur through the `data-host="android"` rule in `globals.css`.
 - Windows close glyph keeps white ink over `--wc-close-*` — the one sanctioned palette class, fixed window chrome either way.
 - Status uses `--success`, `--warning`, `--destructive` as soft fill + full-strength ink. State only, never decoration.
@@ -116,7 +116,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 | `lg`      | 40px (`h-10`) | page-level primary action            |
 
 - Icon-only taps: ONE `IconButton` (`components/icon-button.tsx`) — always a 44px circle, native touch floor, one skin; it never resizes. Registry `icon*` sizes and `icon-xs` paddles stay registry-internal (combobox chips, calendar cells). One hybrid at `pages/scan-approve.tsx`: the Back control carries a label pill from `sm` and renders the same 44px circle below `sm` (`max-sm:size-11 max-sm:p-0 max-sm:rounded-full`).
-- Coarse-pointer floor: `globals.css` keeps Button, Input, InputGroup, Select trigger and Textarea at a 44px minimum height under `pointer: coarse` (registry files stay stock; the floor lives centrally). `touch-44` adds the 44px width floor for primary tap targets.
+- Coarse-pointer floor: `globals.css` keeps Button, Input, InputGroup, Select trigger and Textarea, as well as option-list items, at a 44px minimum height under `pointer: coarse` and mobile `≤sm`. `touch-44` adds the 44px width floor for primary tap targets.
 - Controls in one row share one height. Never mix 24px and 40px in one row.
 - Adjacent actions container: `ButtonGroup` (`ui/components/ui/button-group.tsx`).
 
@@ -164,20 +164,32 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Footer: count left, `Total net` label `text-xs` + value `text-sm font-semibold tabular-nums` right; hairline top border.
 - Recycle bin is count-only — deleted records carry no kg total.
 
-**Option lists**
+**Option lists (Unified "Comfort solid" contract)**
 
 - Every choice from a list is a shadcn dropdown — never a segmented control, dialog list, or pill tray.
 - Short fixed lists: `Select` (`ui/select.tsx`), trigger `h-9 rounded-4xl border-input bg-input/30 px-3`, `size="sm"` (`h-8`) in dense rows.
 - Long, grouped or searchable lists: `Combobox` (`ui/combobox.tsx`); the app composes `PickerField` (`ui/picker.tsx`) — searchable dropdown with the `+ Add` thin create dialog (`ThinCreateDialog`).
-- Popups (`SelectContent`, `ComboboxContent`, popover pull-quotes) are frosted: `bg-popover/70` + `backdrop-blur-2xl`, `rounded-2xl`, `shadow-2xl ring-1 ring-foreground/5`; items hover/focus `bg-foreground/10`, selected row keeps `primary` check; `ComboboxLabel` `text-xs text-muted-foreground`.
-- A popup action is a full-width ghost row in a hairline footer; it closes the popup before opening its dialog.
+- Popups (`SelectContent`, `ComboboxContent`, popover surfaces) follow the unified "Comfort solid" contract (Candidate A):
+  - Solid neutral popup surface: `bg-popover`, `border border-border`, `shadow-2xl ring-1 ring-foreground/5` (no frosted glass or backdrop blur).
+  - Geometry: 18px popup corner radius (`rounded-2xl`), 6px panel inset (`p-1.5`).
+  - Clearance & placement: 6px clearance from the trigger (`sideOffset: 6`), including menus placed above their trigger; `alignItemWithTrigger: false` so popups never overlap or cover their trigger button.
+  - Option rows: 40px high on desktop (`h-10`), 14px corner radius (`rounded-xl`), 2px gap (`gap-0.5`), padding `pl-3 pr-9`.
+  - Touch floor: 44px option rows and triggers on coarse-pointer/mobile (`globals.css`).
+  - States: Hover and keyboard focus use a muted neutral fill (`bg-muted`); selected item uses the primary check (`text-primary` at `right-3`) and medium text (`font-medium`), with no separate selected background fill.
+  - Group labels: unified `px-3 py-2 text-xs font-medium text-muted-foreground`.
+  - Footer row: 40px action row (`h-10`, 44px touch), 14px radius (`rounded-xl`), hairline separator (`border-t border-border mt-1 pt-1`), neutral muted hover (`hover:bg-muted`).
+  - Scroll affordance: thin scrollbar with 4px rounded thumb.
 - The trigger always names the current value; an optional list shows its clear label instead. Groups are labels, not separators.
 - One dropdown at every width and shell — at `≤sm` it opens as the same popup, never a sheet.
 
 **Date field** (`ui/date-field.tsx`)
 
 - `DateField` = popover trigger naming the day (`fmtDay`), quick picks (Today / Tomorrow / Yesterday as soft outline buttons) and the official `Calendar` (`ui/calendar.tsx`), never the OS picker.
-- Calendar day cells run as pills (`--cell-radius: var(--radius-4xl)`); the app popover sets `--cell-size: --spacing(11)` so cells hit the 44px touch floor.
+- Popover surface: solid `bg-popover`, `rounded-2xl`, `p-1.5` (6px inset), `sideOffset: 6` clearance.
+- Calendar content has `p-3` inner spacing within the popover panel.
+- DateField cells stay 44px at widths of 345px or less.
+- At 345px or less, DateField popup and calendar horizontal insets are 0px.
+- Calendar day cells run as pills (`--cell-radius: var(--radius-4xl)`); desktop uses 32px (`--spacing(8)`), scaling to the 44px touch floor on coarse-pointer/mobile via `globals.css` (`--cell-size: 2.75rem`).
 - Values are local-time `YYYY-MM-DD` strings (`toIsoDate`/`todayIso`/`addDaysIso`); `toISOString` is banned (UTC shift).
 
 **Search** (`ui/search-field.tsx`) — the one search field: `InputGroup` + lucide search icon + `Kbd` shortcut hint; used by the shell and Settings.
@@ -292,8 +304,9 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Tokens (color, radius, easing): `src/main/ui/globals.css`
 - Motion presets: `src/main/ui/lib/motion.ts`; Stagger/Skeleton/PageTransition: `components/motion.tsx`
 - Route skeletons: `components/page-skeletons.tsx`
-- Registry primitives (shadcn Base UI maia, stock): `src/main/ui/components/ui/*` — button, button-group, input, textarea, select, combobox, badge, card, dialog, alert-dialog, empty, field, input-group, input-otp, avatar, separator, label, kbd, popover, calendar, progress, spinner (regenerate with `bunx shadcn add <name> --overwrite` after `bun install`; never hand-edit)
-- App-composed, maia-registered shapes: `components/ui/date-field.tsx` (Calendar+Popover), `components/ui/picker.tsx` (Combobox+Dialog), `components/ui/search-field.tsx` (InputGroup+Kbd), `components/ui/tab-bar.tsx`, `components/ui/disclosure.tsx`, `components/ui/theme-select.tsx`
+- Registry primitives (shadcn Base UI maia, stock): `src/main/ui/components/ui/*` — button, button-group, input, textarea, badge, card, dialog, alert-dialog, empty, field, input-group, input-otp, avatar, separator, label, kbd, calendar, progress, spinner.
+- Maintained option-popup primitives (unified 'Comfort solid' contract): `components/ui/select.tsx`, `components/ui/combobox.tsx`, `components/ui/popover.tsx`.
+- App-composed, maia-registered shapes: `components/ui/date-field.tsx` (Calendar+Popover), `components/ui/picker.tsx` (Combobox+Dialog), `components/ui/search-field.tsx` (InputGroup+Kbd), `components/ui/tab-bar.tsx`, `components/ui/disclosure.tsx`, `components/ui/theme-select.tsx`.
 - Pending-button composite: `components/loading-button.tsx`; icon-only circle: `components/icon-button.tsx` (`IconButton`, `DialogIconButton`)
 - Nav tile + lead tile: `components/nav-tile.tsx` (`NavTile`), `components/lead-tile.tsx` (`LeadTile`)
 - App frame: `components/app-shell.tsx`; settings window: `components/settings-window.tsx` + `lib/modal-route.tsx`
@@ -310,7 +323,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - [ ] Spacing and control heights come from Sections 2.3 and 2.6 — no magic numbers.
 - [ ] Type uses the Section 2.4 scale — no `text-[13px]`.
 - [ ] Color comes from tokens — no hex, no `rgb()`, no `oklch()`, no Tailwind palette classes.
-- [ ] Registry files (`ui/*`) are stock; app extensions live outside `components/ui` (one style, one library).
+- [ ] Stock registry files stay stock; maintained option-popup primitives (`select.tsx`, `combobox.tsx`, `popover.tsx`) adhere strictly to the unified 'Comfort solid' contract.
 - [ ] Replaced components go through `bunx shadcn add <name> --overwrite`; nothing hand-written.
 - [ ] One primary action per screen region; destructive gated by `AlertDialog`.
 - [ ] Loading = skeletons shaped like the content; empty = `Empty`; a spinner only inside a pending button.
