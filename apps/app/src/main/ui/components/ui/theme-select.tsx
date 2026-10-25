@@ -50,13 +50,10 @@ export function ThemeSelect({
       }}
     >
       <SelectTrigger
+        size={variant === "icon" ? "icon" : "default"}
         aria-label={`Theme: ${active.label}`}
         title={`Theme: ${active.label}`}
-        className={cn(
-          variant === "icon" &&
-            "size-11 justify-center rounded-full p-0 [&>svg:last-of-type]:hidden",
-          className,
-        )}
+        className={cn(variant === "icon" && "icon-button-glass", className)}
       >
         <ActiveIcon
           className={cn("size-4", variant === "icon" && "size-5")}

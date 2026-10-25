@@ -19,7 +19,7 @@ type IconButtonProps = ButtonPrimitive.Props & {
  * position or elevation classes.
  */
 const iconButtonClass =
-  "size-11 rounded-full p-0 [&_svg:not([class*='size-'])]:size-5";
+  "icon-button-glass size-11 rounded-full p-0 [&_svg:not([class*='size-'])]:size-5";
 
 export function IconButton({
   loading = false,

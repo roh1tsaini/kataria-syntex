@@ -144,6 +144,42 @@
   }
 }
 
+/* Small-area glass feedback for the shared circular action controls. The
+   filter applies only while the control is being used; its fill transitions. */
+.icon-button-glass {
+  --icon-button-glass-fill: color-mix(
+    in oklch,
+    var(--background) 10%,
+    transparent
+  );
+  --icon-button-glass-filter: blur(4px);
+  transition-property:
+    background-color, border-color, box-shadow, color, opacity, transform;
+  transition-duration: 200ms;
+}
+
+.icon-button-glass:focus-visible,
+.icon-button-glass:active {
+  background-color: var(--icon-button-glass-fill);
+  -webkit-backdrop-filter: var(--icon-button-glass-filter);
+  backdrop-filter: var(--icon-button-glass-filter);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .icon-button-glass:hover {
+    background-color: var(--icon-button-glass-fill);
+    -webkit-backdrop-filter: var(--icon-button-glass-filter);
+    backdrop-filter: var(--icon-button-glass-filter);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .icon-button-glass {
+    --icon-button-glass-filter: none;
+    --icon-button-glass-fill: var(--card);
+  }
+}
+
 /* Unified dropdown scroll affordance (Candidate A: thin scrollbar, 4px thumb) */
 [data-slot="select-content"],
 [data-slot="combobox-list"] {

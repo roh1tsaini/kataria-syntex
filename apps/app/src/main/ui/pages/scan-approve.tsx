@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
 import { BrandLockup } from "@/ui/components/brand";
+import { IconButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
@@ -115,11 +116,18 @@ export function ScanApprovePage() {
           nativeButton={false}
           variant="outline"
           size="lg"
-          className="max-sm:size-11 max-sm:p-0 max-sm:rounded-full max-sm:[&_svg:not([class*='size-'])]:size-5"
+          className="max-sm:hidden"
         >
           <ArrowLeft aria-hidden />
-          <span className="max-sm:sr-only">Back</span>
+          Back
         </Button>
+        <IconButton
+          render={<Link to="/" aria-label="Back" title="Back" />}
+          nativeButton={false}
+          className="sm:hidden"
+        >
+          <ArrowLeft aria-hidden />
+        </IconButton>
       </header>
       <div className="flex flex-1 items-center justify-center py-6">
         <motion.div
