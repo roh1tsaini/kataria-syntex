@@ -460,7 +460,9 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 - Android: `platform.ts` sets `data-host="android"` before first render; `globals.css` disables utility `backdrop-blur` classes, while circular icon controls follow `design.md` Section 2.6
 - Android: `apps/android/scripts/build-web.ts` fails the build if the origin is missing; `platform.ts` throws at boot (`bakedApiOrigin`)
 - Android: updates require the manifest SHA-256 and a `Content-Length` match; a full disk maps to `storage_full`; downloads stay on `APP_HOST` + `/releases/` with every redirect revalidated
-- Android: the install handoff sets `installing`; the next resume reads native `getInstalledVersion` and a cancel or failure shows Retry; staged and partial files are pruned
+- Android: `InstallerPlugin` launches the `PackageInstaller` confirmation intent; a launch failure shows Retry
+- Android: the install handoff sets `installing`; resume checks native `getInstalledVersion`; cancel or failure shows Retry
+- Android: staged and partial APK files are pruned
 - Android: boot compares the native `versionName` with the executing bundle (`reloadOnStaleAndroidBundle`) — a replaced APK never runs a stale bundle
 
 **Logged-out download page (web only)**

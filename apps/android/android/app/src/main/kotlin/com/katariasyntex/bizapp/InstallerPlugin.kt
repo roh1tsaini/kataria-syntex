@@ -106,6 +106,7 @@ class InstallerPlugin : Plugin() {
     }
 
     private var activeOp: PluginCall? = null
+    private var pendingInstallSessionId: Int? = null
 
     /**
      * Terminates every session that did not end in STATUS_SUCCESS. A failed or
@@ -121,16 +122,49 @@ class InstallerPlugin : Plugin() {
                 PackageInstaller.EXTRA_STATUS,
                 PackageInstaller.STATUS_PENDING_USER_ACTION,
             )
-            // -1 is "confirmation screen opening" and 0 is success: neither
-            // leaves a session behind. Only 1..7 are terminal failures.
-            if (status < PackageInstaller.STATUS_FAILURE) return
             val sessionId = intent.getIntExtra(EXTRA_INSTALL_SESSION, -1)
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                val userAction = pendingUserAction(intent)
+                if (sessionId < 0 || userAction == null) {
+                    val error = IllegalStateException(
+                        "PackageInstaller did not provide a confirmation intent",
+                    )
+                    Log.e(TAG, "install session $sessionId has no confirmation intent", error)
+                    finishPendingInstallCall(sessionId, CODE_INSTALL_FAILED, error)
+                    if (sessionId >= 0) {
+                        runCatching { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
+                    }
+                    return
+                }
+                try {
+                    userAction.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ctx.startActivity(userAction)
+                    finishPendingInstallCall(sessionId, null, null)
+                } catch (e: Exception) {
+                    Log.e(TAG, "install session $sessionId confirmation screen did not open", e)
+                    finishPendingInstallCall(sessionId, CODE_INSTALL_FAILED, e)
+                    runCatching { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
+                }
+                return
+            }
+            if (status == PackageInstaller.STATUS_SUCCESS) {
+                finishPendingInstallCall(sessionId, null, null)
+                return
+            }
+            // Only failure statuses are terminal here; unknown transient
+            // statuses leave the committed session active.
+            if (status < PackageInstaller.STATUS_FAILURE) return
             // The exact code is the only device-side evidence for a rejected
             // install that the system dialog only describes in words.
             Log.w(
                 TAG,
                 "install session $sessionId failed: status=$status " +
                     "message=${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)}",
+            )
+            finishPendingInstallCall(
+                sessionId,
+                CODE_INSTALL_FAILED,
+                IllegalStateException("PackageInstaller failed with status $status"),
             )
             if (sessionId < 0) return
             runCatching { ctx.packageManager.packageInstaller.abandonSession(sessionId) }
@@ -185,6 +219,7 @@ class InstallerPlugin : Plugin() {
         val pending = synchronized(this) {
             val p = activeOp
             activeOp = null
+            pendingInstallSessionId = null
             p
         }
         pending?.reject(CODE_STALLED)
@@ -356,8 +391,9 @@ class InstallerPlugin : Plugin() {
         execute {
             try {
                 verifyStagedArtifact(apk)
+                // installStatusReceiver resolves this call after opening the
+                // system confirmation screen.
                 installSession(apk)
-                finishCall(call, null, null)
             } catch (e: InstallerFailure) {
                 finishCall(call, e.code, e)
             } catch (e: SecurityException) {
@@ -779,12 +815,43 @@ class InstallerPlugin : Plugin() {
                         session.fsync(output)
                     }
                 }
+                // Register before commit because the status callback may arrive
+                // before commit returns.
+                synchronized(this) { pendingInstallSessionId = sessionId }
                 session.commit(statusIntent(sessionId).intentSender)
             }
         } catch (e: Exception) {
+            synchronized(this) {
+                if (pendingInstallSessionId == sessionId) pendingInstallSessionId = null
+            }
             abandon(installer, sessionId)
             throw e
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pendingUserAction(intent: Intent): Intent? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        } else {
+            intent.getParcelableExtra(Intent.EXTRA_INTENT)
+        }
+
+    /** Resolves the install call only after the system confirmation UI opens. */
+    private fun finishPendingInstallCall(
+        sessionId: Int,
+        code: String?,
+        error: Exception?,
+    ) {
+        val call = synchronized(this) {
+            if (sessionId >= 0 && pendingInstallSessionId != sessionId) {
+                return@synchronized null
+            }
+            if (pendingInstallSessionId == null) return@synchronized null
+            pendingInstallSessionId = null
+            activeOp
+        } ?: return
+        finishCall(call, code, error)
     }
 
     /**
