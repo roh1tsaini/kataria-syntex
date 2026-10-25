@@ -116,9 +116,9 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 | `lg`      | 40px (`h-10`) | page-level primary action            |
 
 - Icon-only taps: ONE `IconButton` (`components/icon-button.tsx`) — always a 44px circle, native touch floor, one skin; it never resizes. Registry `icon*` sizes and `icon-xs` paddles stay registry-internal (combobox chips, calendar cells).
-- Glass feedback: fine-pointer hover, keyboard focus and press use a 4px blur with a 10% `--background` tint. Only the 44px circle blurs; the tint transitions over 200ms.
+- Glass: 44px circular controls always use a 4px backdrop blur with a 10% `--background` tint, including on touch devices.
 - Icon `ThemeSelect` uses a 44px circular `SelectTrigger` and shares the `IconButton` glass feedback.
-- Reduced transparency: the interaction uses a solid `--card` fill with no blur.
+- Reduced transparency: circular controls use a solid `--card` fill with no blur.
 - `pages/scan-approve.tsx` uses a desktop `Back` pill from `sm` and the shared 44px `IconButton` below `sm`; one is visible at a time.
 - Coarse-pointer floor: `globals.css` keeps Button, Input, InputGroup, Select trigger and Textarea, as well as option-list items, at a 44px minimum height under `pointer: coarse` and mobile `≤sm`. `touch-44` adds the 44px width floor for primary tap targets.
 - Controls in one row share one height. Never mix 24px and 40px in one row.
