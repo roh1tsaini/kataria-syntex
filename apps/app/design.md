@@ -105,6 +105,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Border hairlines are 1px `--border`. Hover shifts background, not border.
 - The QR canvas stays `#ffffff` in both themes so the code keeps scan contrast (`--qr-canvas`).
 - Focus: `border-ring` + 3px `ring-ring/50` on controls; plain links get a 2px `--ring` outline.
+- Focus-ring clearance: the ring paints 3px outside the control, so every clipping or scrolling ancestor keeps 4px of room. Scroll containers use `ring-room` (4px padding + matching negative margin); animated clip wrappers use `ring-clip` (`overflow: clip` + 4px `overflow-clip-margin`). A bar that holds a 44px control is at least 52px tall. A clipped ring is a bug, never a style choice.
 
 ### 2.6 Controls
 
@@ -194,9 +195,9 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - The official `Calendar` (`ui/calendar.tsx`) opens from the calendar button; never use the OS picker.
 - Calendar quick picks are Today, Tomorrow and Yesterday. The active choice uses primary ink, medium weight and `aria-pressed`.
 - Popover surface: solid `bg-popover`, `rounded-2xl`, `p-1.5` (6px inset), `sideOffset: 6` clearance and 4px collision padding.
-- The popover scrolls within `calc(100dvh - 2rem)`.
+- The popover's inner scroller owns `calc(100dvh - 2rem)` and keeps 4px of focus-ring room at every width.
 - Quick picks and calendar are 20px apart.
-- Quick picks and calendar use an 18px horizontal inset; both use 0px below 360px.
+- Quick picks and calendar use an 18px horizontal inset; at 360px and below it drops to 4px so the calendar still fits, and that 4px doubles as ring room.
 - Calendar content has `p-3` inner spacing.
 - Calendar day cells are pills (`--cell-radius: var(--radius-4xl)`); desktop uses 32px (`--spacing(8)`), and coarse-pointer/mobile uses 44px (`--cell-size: 2.75rem`).
 - Calendar hides outside-month days, starts weeks on Sunday and uses the `en-IN` locale.
@@ -229,11 +230,11 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 - One responsive surface: full-screen page at ≤sm, floating window from sm — never a routed page column.
 - ≤sm: `Settings` title + `Done`; one description line; Appearance, Updates and Security stack as cards in one scroll.
-- ≤sm: the page fills the viewport width (`w-screen`), clears the stable scrollbar gutter, and pads each side by `max(16px, safe-area inset)`.
+- ≤sm: the page fills the layout viewport (`left-0 right-0`, never `w-screen`), so the stable scrollbar gutter is never overrun, and pads each side by `max(16px, safe-area inset)`.
 - ≤sm: the page pads the top and bottom safe areas.
 - ≤sm cards: `Card size="sm"`, 16px padding; header is a 36px muted icon tile + `text-base font-medium` title; rows keep hairline separators.
 - From sm: the window header carries `Settings`, one description line and the 44px close circle; the searchable rail and one selected pane sit below it.
-- Rail: `w-60` (240px), `p-3` with a 12px right inset; search sits 12px above the first row.
+- Rail: `w-60` (240px), `p-3` with a 12px right inset; the rail scroller keeps 4px of ring room on its left, top and bottom edges; search sits 12px above the first row.
 - Rail rows: 44px minimum, `text-sm`, 10px icon gap, 4px stack gap, `rounded-2xl`, 12px horizontal padding.
 - Rail states: selected `bg-accent` + `text-accent-foreground` + medium; idle `text-muted-foreground`; hover `bg-muted` + `text-foreground`; selected stays accent on hover.
 - The rail scroller reaches the divider; the rail uses the thin scrollbar with a 4px rounded thumb.
@@ -308,7 +309,7 @@ Presets live in `src/main/ui/lib/motion.ts` — import them, never re-derive.
 ## 6. Accessibility floor (non-negotiable)
 
 - 44×44px minimum under `pointer: coarse` (`touch-44`); dense sizes stay on fine pointers; calendar day cells 44px via `--cell-size`.
-- Visible focus everywhere: 3px `ring-ring/50` + `border-ring` on controls; 2px `--ring` outline on plain links.
+- Visible focus everywhere: 3px `ring-ring/50` + `border-ring` on controls; 2px `--ring` outline on plain links. No ancestor may clip the ring (Section 2.5).
 - `aria-invalid` + inline error text; a real label on every input (no placeholder-only labels).
 - Contrast ≥ 4.5:1 body / 3:1 large; safe-area insets honored; `tabular-nums` for updating numbers.
 - Reduced motion, reduced transparency and high contrast are honored centrally in `globals.css`.
@@ -345,5 +346,6 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - [ ] Loading = skeletons shaped like the content; empty = `Empty`; a spinner only inside a pending button.
 - [ ] Motion uses presets, honors reduced-motion, exits mirror entries.
 - [ ] Dark mode checked (tokens only).
+- [ ] Every ancestor that clips or scrolls a control leaves 4px for the focus ring (`ring-room` / `ring-clip`) — Section 2.5.
 - [ ] 44px targets, focus rings and labels verified at the `≤sm` breakpoint.
 - [ ] This document updated in the same change.

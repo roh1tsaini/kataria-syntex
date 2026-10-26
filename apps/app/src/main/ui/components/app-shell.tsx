@@ -514,14 +514,14 @@ function HeaderBar({
     // rect over it, so its free middle moves the window and every control
     // inside it is no-drag (nested island + the app-wide rule in globals.css).
     <header
-      className="sticky top-0 z-30 hidden items-center gap-2 border-b border-border bg-card px-4 pb-1 pr-[calc(1rem+var(--wc-w))] sm:pl-5 sm:pr-[calc(1.25rem+var(--wc-w))] xl:pl-6 xl:pr-[calc(1.5rem+var(--wc-w))] md:flex"
+      className="sticky top-0 z-30 hidden items-center gap-2 border-b border-border bg-card px-4 pr-[calc(1rem+var(--wc-w))] sm:pl-5 sm:pr-[calc(1.25rem+var(--wc-w))] xl:pl-6 xl:pr-[calc(1.5rem+var(--wc-w))] md:flex"
       style={{
         ...dragStyle,
-        // 48px row plus the status-bar inset. The 4px of vertical padding
-        // gives a 44px touch control its focus ring room; the min-height keeps
-        // the content box from shrinking when the inset is non-zero.
-        minHeight: "calc(3rem + var(--safe-area-inset-top))",
-        paddingTop: "calc(var(--safe-area-inset-top) + 0.25rem)",
+        // 52px row plus the status-bar inset: 44px control + 3.5px of focus
+        // ring room above and below. The min-height keeps the content box
+        // from shrinking when the inset is non-zero.
+        minHeight: "calc(3.25rem + var(--safe-area-inset-top))",
+        paddingTop: "var(--safe-area-inset-top)",
       }}
     >
       <div className="flex min-w-0 items-center gap-2">
@@ -849,7 +849,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
               <RailCrossfade key="rail">
                 {/* Rail brand row: the window's top-left drag band. */}
                 <div
-                  className="flex min-h-12 shrink-0 items-center justify-center border-b border-border py-1"
+                  className="flex min-h-13 shrink-0 items-center justify-center border-b border-border"
                   style={dragStyle}
                 >
                   <Brand compact />
@@ -873,7 +873,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
                     nested no-drag island (plus the app-wide control rule), so
                     the window never drags out from under the click. */}
                 <div
-                  className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-2.5 py-1"
+                  className="flex min-h-13 shrink-0 items-center gap-2 border-b border-border px-2.5"
                   style={dragStyle}
                 >
                   <div className="min-w-0 flex-1">

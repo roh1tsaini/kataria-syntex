@@ -279,48 +279,52 @@ export function DateField({
           align="end"
           collisionPadding={4}
           className={cn(
-            "w-auto gap-2 overflow-y-auto max-h-[calc(100dvh-2rem)]",
+            "w-auto gap-2 overflow-visible max-h-[calc(100dvh-2rem)]",
             "max-[360px]:px-0",
           )}
         >
           <PopoverTitle className="sr-only">Choose a date</PopoverTitle>
-          <div className="flex gap-1.5 px-3 max-[360px]:px-0">
-            {quickPicks.map((pickOption) => {
-              const iso = addDaysIso(today, pickOption.offset);
-              const active = iso === value;
-              return (
-                <Button
-                  key={pickOption.label}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-pressed={active}
-                  className={cn(
-                    "flex-1 touch-44",
-                    active && "font-medium text-primary",
-                  )}
-                  onClick={() =>
-                    pick(addDaysIso(todayIso(), pickOption.offset))
-                  }
-                >
-                  {pickOption.label}
-                </Button>
-              );
-            })}
+          {/* The scroller owns the max-height so it can keep 4px of focus-ring
+              room at every width, including the zero-inset <360px popover. */}
+          <div className="ring-room flex min-h-0 flex-col gap-2 overflow-y-auto">
+            <div className="flex gap-1.5 px-3 max-[360px]:px-0">
+              {quickPicks.map((pickOption) => {
+                const iso = addDaysIso(today, pickOption.offset);
+                const active = iso === value;
+                return (
+                  <Button
+                    key={pickOption.label}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={active}
+                    className={cn(
+                      "flex-1 touch-44",
+                      active && "font-medium text-primary",
+                    )}
+                    onClick={() =>
+                      pick(addDaysIso(todayIso(), pickOption.offset))
+                    }
+                  >
+                    {pickOption.label}
+                  </Button>
+                );
+              })}
+            </div>
+            <Calendar
+              mode="single"
+              weekStartsOn={0}
+              locale={enIN}
+              showOutsideDays={false}
+              className="max-[360px]:px-0"
+              selected={selected}
+              month={view}
+              onMonthChange={setView}
+              onSelect={(date) => {
+                if (date) pick(toIsoDate(date));
+              }}
+            />
           </div>
-          <Calendar
-            mode="single"
-            weekStartsOn={0}
-            locale={enIN}
-            showOutsideDays={false}
-            className="max-[360px]:px-0"
-            selected={selected}
-            month={view}
-            onMonthChange={setView}
-            onSelect={(date) => {
-              if (date) pick(toIsoDate(date));
-            }}
-          />
         </PopoverContent>
       </Popover>
     </Field>
