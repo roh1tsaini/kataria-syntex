@@ -249,7 +249,8 @@ What this file owns: the business app, in two parts.
 **Settings**
 
 - Account and app only: theme, password, updates — never business data
-- Opens as a window over the current screen (design.md Section 3): the sidebar and drawer rows keep that screen behind and closing returns to it; a direct `/settings` link opens over Home
+- Opens over the current screen; closing returns to it
+- A direct `/settings` link opens over Home
 
 **Core**
 
@@ -457,6 +458,7 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 - Desktop: Windows/Linux ship x64 + arm64 installers; each feed lists both files, the app updates from the one matching its own CPU (x64 file first as fallback)
 - Desktop: Windows/Linux stage updates in the background, keep a staged release across re-checks, and install on quit; macOS uses a manual DMG download from Settings
 - Android: `apps/android` wraps the same bundle at `https://localhost`, so the API origin is baked in at build (`VITE_API_URL`)
+- Android: Settings renders the same responsive surface as web — a full-screen page at ≤sm, the floating window from sm (`design.md` Section 4)
 - Android: `platform.ts` sets `data-host="android"` before first render; `globals.css` disables utility `backdrop-blur` classes, while circular icon controls follow `design.md` Section 2.6
 - Android: `apps/android/scripts/build-web.ts` fails the build if the origin is missing; `platform.ts` throws at boot (`bakedApiOrigin`)
 - Android: updates require the manifest SHA-256 and a `Content-Length` match; a full disk maps to `storage_full`; downloads stay on `APP_HOST` + `/releases/` with every redirect revalidated

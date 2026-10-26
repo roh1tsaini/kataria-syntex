@@ -286,10 +286,9 @@ export function DownloadSkeleton() {
   );
 }
 
-/** The settings overlay (settings-window.tsx): window at ≥sm, island at ≤sm.
- *  App.tsx renders it while the overlay chunk loads, so the scrim-to-surface
- *  step never jumps shape — same official scrim, same wrapper geometry (the
- *  phone's 12px detach is the wrapper's bottom padding). */
+/** The settings overlay (settings-window.tsx): floating window at ≥sm,
+ *  full-screen page at ≤sm. App.tsx renders it while the overlay chunk loads,
+ *  so the loading surface matches the responsive window/page geometry. */
 export function SettingsWindowSkeleton() {
   return (
     <>
@@ -297,34 +296,43 @@ export function SettingsWindowSkeleton() {
           Dialog.Root, and this fallback renders outside one (App.tsx). */}
       <div
         aria-hidden
-        className="fixed inset-0 isolate z-50 bg-black/80 supports-backdrop-filter:backdrop-blur-xs"
+        className="fixed inset-0 isolate z-50 bg-black/80 supports-backdrop-filter:backdrop-blur-xs max-sm:hidden"
       />
       <div
         aria-hidden
         className={cn(
           "fixed z-50 flex flex-col",
           "bottom-10 left-11 right-11 top-10 mx-auto max-w-5xl",
-          "max-sm:inset-x-3 max-sm:bottom-0 max-sm:top-auto max-sm:mx-0 max-sm:max-h-[calc(100dvh-5rem)] max-sm:max-w-none max-sm:pb-[calc(0.75rem+var(--safe-area-inset-bottom))]",
+          "max-sm:inset-y-0 max-sm:left-0 max-sm:right-auto max-sm:mx-0 max-sm:w-screen max-sm:max-w-none",
         )}
       >
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-4xl bg-popover shadow-2xl ring-1 ring-foreground/5 sm:flex-1">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-4xl bg-popover shadow-2xl ring-1 ring-foreground/5 max-sm:rounded-none max-sm:bg-background max-sm:shadow-none max-sm:ring-0">
           <div className="flex shrink-0 flex-col sm:hidden">
-            <div className="flex justify-center pb-1 pt-3">
-              <Skeleton className="h-1 w-9 rounded-full" />
+            <div className="flex items-center justify-between gap-3 pb-1 pl-[max(1rem,var(--safe-area-inset-left))] pr-[max(1rem,var(--safe-area-inset-right))] pt-[calc(0.5rem+var(--safe-area-inset-top))]">
+              <Skeleton className="h-6 w-24" />
+              <Skeleton className="h-11 w-16 rounded-4xl touch-44" />
             </div>
-            <div className="grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-2 px-4 pb-2 pt-1">
-              <span aria-hidden />
-              <Skeleton className="h-4 w-16 justify-self-center" />
-              <Skeleton className="h-11 w-16 justify-self-end rounded-4xl touch-44" />
-            </div>
+            <Skeleton className="mb-4 ml-[max(1rem,var(--safe-area-inset-left))] mr-[max(1rem,var(--safe-area-inset-right))] mt-2 h-4 w-52" />
           </div>
-          <div className="flex min-h-0 sm:flex-1">
-            <div className="hidden w-56 shrink-0 flex-col border-r border-border p-3 sm:flex">
-              <Skeleton className="h-8 w-full rounded-4xl touch-44" />
-              <div className="mt-2 flex flex-col gap-1">
-                <Skeleton className="min-h-9 w-full rounded-2xl touch-44" />
-                <Skeleton className="min-h-9 w-full rounded-2xl touch-44" />
-                <Skeleton className="min-h-9 w-full rounded-2xl touch-44" />
+          <div className="flex min-h-0 flex-1 flex-col gap-4 pb-[calc(1.5rem+var(--safe-area-inset-bottom))] pl-[max(1rem,var(--safe-area-inset-left))] pr-[max(1rem,var(--safe-area-inset-right))] pt-4 sm:hidden">
+            <Skeleton className="h-40 w-full rounded-2xl" />
+            <Skeleton className="h-44 w-full rounded-2xl" />
+            <Skeleton className="h-32 w-full rounded-2xl" />
+          </div>
+          <div className="hidden shrink-0 items-center justify-between gap-5 border-b border-border px-5 py-3 sm:flex">
+            <div>
+              <Skeleton className="h-5 w-24" />
+              <Skeleton className="mt-1.5 h-3 w-44" />
+            </div>
+            <Skeleton className="size-11 rounded-full" />
+          </div>
+          <div className="hidden min-h-0 sm:flex sm:flex-1">
+            <div className="flex w-60 shrink-0 flex-col border-r border-border p-3 pr-0">
+              <Skeleton className="mr-3 h-8 w-full rounded-4xl touch-44" />
+              <div className="mt-3 mr-3 flex flex-col gap-1">
+                <Skeleton className="min-h-11 w-full rounded-2xl" />
+                <Skeleton className="min-h-11 w-full rounded-2xl" />
+                <Skeleton className="min-h-11 w-full rounded-2xl" />
               </div>
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-4 p-4 sm:p-6">

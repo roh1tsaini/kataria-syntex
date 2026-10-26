@@ -67,7 +67,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Grid gaps: 12px mobile, 16px desktop.
 - Rows: table rows 40px+ from `sm` (`h-10`), phone rows `p-4`.
 - Register bar: `min-h-12 px-4 py-2`; footer `px-4 py-3`.
-- Settings rows: `min-h-9 py-2` with hairline separators.
+- Settings rows: `min-h-10 py-3` with hairline separators.
 - Related items 4-12px apart, groups 16-24px, sections 24-32px. Never two spacings for one relationship on one screen.
 
 ### 2.4 Type — Inter Variable
@@ -217,7 +217,21 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 ## 4. Layout
 
-- Content max width: 1200px data pages, 640px forms and auth. The settings window is its own floating surface, not a routed page column.
+- Content max width: 1200px data pages, 640px forms and auth.
+
+**Settings**
+
+- One responsive surface: full-screen page at ≤sm, floating window from sm — never a routed page column.
+- ≤sm: `Settings` title + `Done`; one description line; Appearance, Updates and Security stack as cards in one scroll.
+- ≤sm: the page fills the viewport width (`w-screen`), clears the stable scrollbar gutter, and pads each side by `max(16px, safe-area inset)`.
+- ≤sm: the page pads the top and bottom safe areas.
+- ≤sm cards: `Card size="sm"`, 16px padding; header is a 36px muted icon tile + `text-base font-medium` title; rows keep hairline separators.
+- From sm: the window header carries `Settings`, one description line and the 44px close circle; the searchable rail and one selected pane sit below it.
+- Rail: `w-60` (240px), `p-3` with a 12px right inset; search sits 12px above the first row.
+- Rail rows: 44px minimum, `text-sm`, 10px icon gap, 4px stack gap, `rounded-2xl`, 12px horizontal padding.
+- Rail states: selected `bg-accent` + `text-accent-foreground` + medium; idle `text-muted-foreground`; hover `bg-muted` + `text-foreground`; selected stays accent on hover.
+- The rail scroller reaches the divider; the rail uses the thin scrollbar with a 4px rounded thumb.
+
 - One home per feature: every surface lives at exactly one route.
 - Page structure is always `PageHeader` (title + optional description + one optional right-aligned action) → content.
 - Mobile: single column, cards. From `sm`: grids (`minmax(0,1fr)`). From `xl`: data grids up to 4 columns.
@@ -286,7 +300,7 @@ Presets live in `src/main/ui/lib/motion.ts` — import them, never re-derive.
 ### 5.1 Overlays
 
 - Dialog/AlertDialog/Popover/Select use the official `animate-in`/`animate-out` classes (registry), scrim `bg-black/80` + blur-xs.
-- Settings surface keeps the MORPH spring and the same scrim.
+- Desktop Settings keeps the MORPH spring and scrim; the phone page keeps the spring without a scrim.
 - Reduced motion collapses every surface to a bare opacity fade.
 
 ### 5.2 Theme change
