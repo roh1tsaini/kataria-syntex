@@ -109,6 +109,7 @@ function ComboboxContent({
     sheetTitle: string;
   }) {
   const smallScreen = useSmallScreen();
+  const portalContainerRef = React.useRef<HTMLDivElement>(null);
 
   if (smallScreen) {
     return (
@@ -116,25 +117,28 @@ function ComboboxContent({
         open={sheetOpen}
         onOpenChange={onSheetOpenChange}
         title={sheetTitle}
+        portalContainerRef={portalContainerRef}
       >
-        <ComboboxPrimitive.Positioner
-          side={side}
-          sideOffset={0}
-          align={align}
-          alignOffset={alignOffset}
-          anchor={anchor}
-          className="!static !inset-auto !transform-none !z-auto !w-full !min-w-0 !max-w-none !max-h-none"
-        >
-          <ComboboxPrimitive.Popup
-            data-slot="combobox-content"
-            data-chips={!!anchor}
-            className={cn(
-              "group/combobox-content max-h-none w-full min-w-0 max-w-none overflow-visible rounded-none border-0 bg-transparent p-0 text-popover-foreground shadow-none ring-0",
-              className,
-            )}
-            {...props}
-          />
-        </ComboboxPrimitive.Positioner>
+        <ComboboxPrimitive.Portal container={portalContainerRef}>
+          <ComboboxPrimitive.Positioner
+            side={side}
+            sideOffset={0}
+            align={align}
+            alignOffset={alignOffset}
+            anchor={anchor}
+            className="!static !inset-auto !transform-none !z-auto !w-full !min-w-0 !max-w-none !max-h-none"
+          >
+            <ComboboxPrimitive.Popup
+              data-slot="combobox-content"
+              data-chips={!!anchor}
+              className={cn(
+                "group/combobox-content max-h-none w-full min-w-0 max-w-none overflow-visible rounded-none border-0 bg-transparent p-0 text-popover-foreground shadow-none ring-0",
+                className,
+              )}
+              {...props}
+            />
+          </ComboboxPrimitive.Positioner>
+        </ComboboxPrimitive.Portal>
       </FieldActionSheet>
     );
   }

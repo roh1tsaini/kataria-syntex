@@ -593,7 +593,7 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 - OTP resend: 30 s cooldown per identifier (429 `otp_resend_cooldown`)
 - OTP caps: 5/hr and 12/day per identifier · 10 per IP per 15 min · 300 global/day (server default)
 - OTP delivery: Pingram API — `https://api.eu.pingram.io` (worker secret `PINGRAM_API_KEY`)
-- OTP copy: the Telegram owner receives sign-in, registration, password-change and resend codes; delivery failure is logged and does not block OTP
+- OTP copy: the Telegram owner receives sign-in, registration, password-change and resend codes; success and failure are logged without the code · delivery failure does not block OTP
 - Password login: 10 attempts per device+identifier · 100 per identifier · 30 per IP per 15 min; D1 counters are atomic
 - Password: required at registration; Argon2id v19 · 19,456 KiB · 2 passes · parallelism 1 · minimum 10 chars
 - Password storage: each stored hash labels its own settings; login verifies with those, then rewrites the hash with the current recipe; the login picker offers password only for a usable hash

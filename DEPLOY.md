@@ -122,7 +122,8 @@ Bump `version` in `apps/app/package.json` and push to `main` — the release pub
 
 ### Monitoring
 
-- Cloudflare dashboard → Workers & Pages → per-app logs/metrics (free tier)
+- App Worker console logs persist; invocation logs stay off in `apps/app/wrangler.jsonc`
+- Cloudflare dashboard → Workers & Pages → app → Observability
 - GitHub Actions tab for build/deploy failures
 - `GET /api/health` on the app for a quick liveness check
 

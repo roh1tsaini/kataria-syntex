@@ -12,6 +12,19 @@ function isTelegramOk(value: unknown): boolean {
   );
 }
 
+function telegramErrorCode(value: unknown): string {
+  if (
+    typeof value === "object" &&
+    value !== null &&
+    "error_code" in value &&
+    typeof value.error_code === "number" &&
+    Number.isInteger(value.error_code)
+  ) {
+    return `telegram_api_${value.error_code}`;
+  }
+  return "telegram_api_error";
+}
+
 async function postMessage(
   token: string,
   chatId: number | string,
@@ -31,7 +44,7 @@ async function postMessage(
 
   if (!response.ok) throw new Error(`telegram_http_${response.status}`);
   const result: unknown = await response.json().catch(() => null);
-  if (!isTelegramOk(result)) throw new Error("telegram_api_error");
+  if (!isTelegramOk(result)) throw new Error(telegramErrorCode(result));
 }
 
 export async function sendOwnerMessage(
@@ -44,6 +57,7 @@ export async function sendOwnerMessage(
   }
   try {
     await postMessage(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ADMIN_ID, text);
+    console.info("telegram_otp_copy_sent");
   } catch (error) {
     // Errors contain only a failure code; never log the request URL or token.
     console.error(

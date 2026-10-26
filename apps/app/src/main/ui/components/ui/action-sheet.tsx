@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { ArrowLeft } from "lucide-react";
 
@@ -42,12 +42,14 @@ export function FieldActionSheet({
   title,
   children,
   bodyClassName,
+  portalContainerRef,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   children: ReactNode;
   bodyClassName?: string;
+  portalContainerRef?: RefObject<HTMLDivElement | null>;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -75,7 +77,9 @@ export function FieldActionSheet({
                 bodyClassName,
               )}
             >
-              <div className="ring-room">{children}</div>
+              <div ref={portalContainerRef} className="ring-room">
+                {children}
+              </div>
             </div>
           </div>
         </DialogPrimitive.Popup>
