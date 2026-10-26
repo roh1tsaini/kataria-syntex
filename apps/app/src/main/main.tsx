@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { configureToasts } from "@kataria-syntex/app-core";
-import { toast } from "sonner";
+import { toast } from "@/ui/components/toast";
 import { App } from "@/ui/App";
 import { initTheme } from "@/ui/hooks/use-theme";
 import {

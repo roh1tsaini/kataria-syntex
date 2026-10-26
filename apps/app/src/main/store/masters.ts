@@ -2,7 +2,7 @@
  * Companies, parties and the denier list — the shared reference data every
  * entry form picks from (design.md "Pickers"). Loaded once per visit and kept
  * across pages; the active company is a per-account preference, wiped with
- * every account reset like the nav preferences (spec.md Section 13).
+ * every account reset (spec.md Section 13).
  */
 import { create } from "zustand";
 

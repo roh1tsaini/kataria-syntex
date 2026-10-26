@@ -1,28 +1,31 @@
-# kataria-syntex
+**kataria-syntex**
 
-Monorepo for Kataria Syntex — yarn trading + dyeing via job work.
+**Workspaces**
 
-Bun workspaces + Turborepo; Bun is the only package manager.
+| Path                | Owns                                                       | Stack                                                             |
+| ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------- |
+| `apps/app`          | Internal stock app, web and Electron renderer              | React 19, Vite, Tailwind v4, Zustand; Hono Worker, D1 and Drizzle |
+| `apps/android`      | Capacitor shell over the same app bundle                   | Capacitor 8; native Kotlin capability code                        |
+| `apps/web`          | Public website and inquiries                               | Next.js, React 19, Tailwind v4, Vinext Worker, inquiry D1         |
+| `packages/shared`   | Domain types, content, formatting and validation           | TypeScript                                                        |
+| `packages/app-core` | Shared client API, stores, reachability and cache registry | TypeScript and React                                              |
+| `packages/tsconfig` | TypeScript configuration presets                           | TypeScript                                                        |
 
-## Workspaces
+- Routing, package-manager rules and commands: [AGENTS.md](AGENTS.md) Sections 0, 1.3 and 3.
+- Business shell contract: [spec.md](apps/app/spec.md) Section 5.
 
-- `apps/app` — internal business app, web + Electron desktop: React 19 + Vite + Tailwind v4 + Zustand · Hono on Cloudflare Workers · D1 (Drizzle)
-- `apps/android` — internal business app, Android shell around the `apps/app` bundle: Capacitor 8 — renders the `apps/app` React 19/Vite bundle, where `packages/app-core` is consumed
-- `apps/web` — public showcase website: Next.js + React 19 + Tailwind v4 · Vinext on Cloudflare Workers
-- `packages/shared` — shared domain types, yarn/shade data, validation (`@kataria-syntex/shared`): TypeScript
-- `packages/app-core` — shared business core for both apps — API client, zustand stores, network reachability (`@kataria-syntex/app-core`): TypeScript + React
-- `packages/tsconfig` — shared TS config presets
+**Docs**
 
-- Android shell renders the same built `apps/app` bundle — one product, three shells, no separate Android UI (`AGENTS.md` Section 2.3); its native project and per-platform behaviour: `apps/app/spec.md` Section 5.1, Section 5.2
-- Install, build, dev servers and the required gates: `AGENTS.md` Section 3
+| File                                               | Read for                                                  |
+| -------------------------------------------------- | --------------------------------------------------------- |
+| [AGENTS.md](AGENTS.md)                             | Agent rules, owner memory, decisions and verification     |
+| [DEPLOY.md](DEPLOY.md)                             | Setup, CI, releases, signing and backups                  |
+| [Business spec](apps/app/spec.md)                  | Business contract, fields, data and technical behavior    |
+| [App design](apps/app/design.md)                   | Exact UI tokens, layouts, screen recipes and verification |
+| [Backlog](apps/app/backlog.md)                     | Planned work, implementation gaps and open decisions      |
+| [Website reference](apps/web/APP.md)               | Pages, inquiries, content and SEO                         |
+| [Website design](apps/web/design.md)               | Public-site identity and responsive rules                 |
+| [Print comparison index](design-compare/README.md) | Scratch print galleries                                   |
 
-## Docs
-
-- `AGENTS.md` — working agreement + doc rules: parity, gates, commands
-- `DEPLOY.md` — deploy & maintenance on GitHub + Cloudflare
-- `apps/app/spec.md` — business app: screens, fields, data, rules, and tech reference (incl. the Android shell)
-- `apps/app/backlog.md` — planned and undecided items (nothing built)
-- `apps/app/design.md` — app design system
-- `apps/web/APP.md` — website: pages, inquiry flow, SEO
-- `apps/web/design.md` — website design system
-- `design-compare/README.md` — pending print design picks (deleted after the pick)
+- Each fact has one owner: [AGENTS.md](AGENTS.md) Section 5.
+- Scratch directories are never product references: [AGENTS.md](AGENTS.md) Section 2.

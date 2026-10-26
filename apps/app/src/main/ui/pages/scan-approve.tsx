@@ -108,7 +108,7 @@ export function ScanApprovePage() {
   const alreadyApproved = info?.status === "approved";
 
   return (
-    <main className="flex min-h-dvh flex-col p-4 sm:p-5 xl:p-6">
+    <main className="flex min-h-dvh flex-col p-4 md:p-5 xl:p-6">
       <header className="mx-auto flex w-full max-w-sm flex-wrap items-center justify-between gap-3">
         <BrandLockup />
         <Button
@@ -116,7 +116,7 @@ export function ScanApprovePage() {
           nativeButton={false}
           variant="outline"
           size="lg"
-          className="max-sm:hidden"
+          className="max-md:hidden"
         >
           <ArrowLeft aria-hidden />
           Back
@@ -124,7 +124,7 @@ export function ScanApprovePage() {
         <IconButton
           render={<Link to="/" aria-label="Back" title="Back" />}
           nativeButton={false}
-          className="sm:hidden"
+          className="md:hidden"
         >
           <ArrowLeft aria-hidden />
         </IconButton>

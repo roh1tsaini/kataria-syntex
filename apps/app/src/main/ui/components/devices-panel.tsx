@@ -13,10 +13,8 @@ import {
   Empty,
   EmptyDescription,
   EmptyHeader,
-  EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import { Stagger, StaggerItem } from "@/ui/components/motion";
 import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { devicePlatformLabel, fmtRelative } from "@kataria-syntex/shared";
@@ -59,7 +57,9 @@ function DeviceRow({
       <LeadTile>{platformIcon(device.platform)}</LeadTile>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-sm font-semibold">{device.label}</span>
+          <span className="truncate text-(length:--text-body) font-medium">
+            {device.label}
+          </span>
           {device.isCurrent && <Badge variant="secondary">This device</Badge>}
         </div>
         <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
@@ -96,7 +96,7 @@ function DeviceRow({
       {!device.isCurrent && (
         <>
           <IconButton
-            className="text-destructive [@media(hover:hover)]:hover:text-destructive sm:hidden"
+            className="text-destructive [@media(hover:hover)]:hover:text-destructive md:hidden"
             onClick={onDelete}
             disabled={mutationPending}
             loading={revoking}
@@ -111,7 +111,7 @@ function DeviceRow({
             onClick={onDelete}
             disabled={mutationPending}
             loading={revoking}
-            className="hidden shrink-0 text-destructive [@media(hover:hover)]:hover:text-destructive touch-44 sm:inline-flex"
+            className="hidden shrink-0 text-destructive [@media(hover:hover)]:hover:text-destructive touch-44 md:inline-flex"
             aria-label={`Revoke ${device.label}`}
           >
             <Trash2 aria-hidden />
@@ -232,7 +232,7 @@ export function DevicesPanel() {
       <RegisterCard>
         <RegisterBar title="Signed-in sessions" count={ordered.length} />
         {loadError && ordered.length > 0 && (
-          <div className="px-4 pt-4 sm:px-5">
+          <div className="px-4 pt-4 md:px-5">
             <LoadErrorNotice
               message={loadError}
               loading={loading}
@@ -241,7 +241,7 @@ export function DevicesPanel() {
           </div>
         )}
         {loadError && ordered.length === 0 ? (
-          <div className="px-4 py-4 sm:px-5">
+          <div className="px-4 py-4 md:px-5">
             <LoadErrorNotice
               message={loadError}
               loading={loading}
@@ -253,9 +253,6 @@ export function DevicesPanel() {
         ) : ordered.length === 0 ? (
           <Empty className="m-4 w-auto">
             <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <Smartphone aria-hidden />
-              </EmptyMedia>
               <EmptyTitle>No devices yet</EmptyTitle>
               <EmptyDescription>
                 Approve a new device to sign in on it.
@@ -264,18 +261,18 @@ export function DevicesPanel() {
           </Empty>
         ) : (
           <CardContent className="p-0">
-            <Stagger>
+            <div>
               {ordered.map((d) => (
-                <StaggerItem key={d.id}>
+                <div key={d.id}>
                   <DeviceRow
                     device={d}
                     revoking={deletingId === d.id}
                     mutationPending={mutationPending}
                     onDelete={() => void onDelete(d.id)}
                   />
-                </StaggerItem>
+                </div>
               ))}
-            </Stagger>
+            </div>
           </CardContent>
         )}
       </RegisterCard>

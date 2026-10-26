@@ -1,12 +1,12 @@
-import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { styleVariants, type StyleVariants } from "@/ui/lib/variants";
+import { cn } from "@/ui/lib/cn";
 
 function Empty({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="empty"
       className={cn(
-        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-lg border-dashed p-12 text-center text-balance",
+        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-lg border-dashed p-(--space-section) text-center text-balance",
         className,
       )}
       {...props}
@@ -24,7 +24,7 @@ function EmptyHeader({ className, ...props }: React.ComponentProps<"div">) {
   );
 }
 
-const emptyMediaVariants = cva(
+const emptyMediaVariants = styleVariants(
   "mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
@@ -43,7 +43,7 @@ function EmptyMedia({
   className,
   variant = "default",
   ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof emptyMediaVariants>) {
+}: React.ComponentProps<"div"> & StyleVariants<typeof emptyMediaVariants>) {
   return (
     <div
       data-slot="empty-icon"
@@ -59,7 +59,7 @@ function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty-title"
       className={cn(
-        "font-heading text-lg font-medium tracking-tight",
+        "font-heading text-(length:--text-section) font-medium tracking-tight",
         className,
       )}
       {...props}

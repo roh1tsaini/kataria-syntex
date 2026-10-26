@@ -1,19 +1,17 @@
 /** Shared update state for the web, Electron and Android shells.
  *
  * - Web checks on focus, return to the tab, and every thirty minutes. A
- *   newer release shows a reload notice; only a live server 426 blocks work.
+ *   routine release stays in Settings; only a live server 426 blocks work.
  * - Electron and Android check on launch, return to the screen, network
  *   return, and every four foreground hours.
  * - Android stages APK bytes in the background; Settings starts installation.
  * - Windows/Linux Electron downloads in the background and installs on quit.
  * - macOS Electron keeps the manual DMG download in Settings.
- * - In-app release notices appear once per version while the app is visible.
  *
  * `failure` carries the step that failed so Settings and the blocking dialog
  *   can show the same plain retry guidance.
  */
 import { create } from "zustand";
-import { toast } from "sonner";
 import {
   compareSemver,
   floorAppliesTo,
@@ -35,7 +33,6 @@ import {
   readStagedApkVersion,
   reloadOnStaleAndroidBundle,
   retryUpdateUsesAction,
-  updateNoticeCopy,
   usesManifestUpdateFlow,
   watchAndroidResume,
   watchUpdateCheckTriggers,
@@ -152,58 +149,6 @@ function artifactFor(manifest: ReleaseManifest): string | null {
 const WEB_CHECK_INTERVAL_MS = 30 * 60 * 1000;
 const NATIVE_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
-const ANNOUNCED_VERSION_KEY = "updates.announcedVersion";
-let announcedVersionInMemory: string | null = null;
-let pendingNotice: { version: string; phase: "found" | "ready" } | null = null;
-
-function hasAnnouncedVersion(version: string): boolean {
-  if (announcedVersionInMemory === version) return true;
-  try {
-    return localStorage.getItem(ANNOUNCED_VERSION_KEY) === version;
-  } catch {
-    return false;
-  }
-}
-
-function flushUpdateNotice(): void {
-  const pending = pendingNotice;
-  if (!pending || document.visibilityState !== "visible") return;
-  const copy = updateNoticeCopy(pending.version, pending.phase);
-  if (!copy) {
-    pendingNotice = null;
-    return;
-  }
-  toast.info(copy.title, {
-    description: copy.description,
-    duration: isPlainBrowser() ? 8000 : 4000,
-    ...(isPlainBrowser()
-      ? {
-          action: {
-            label: "Reload",
-            onClick: () => window.location.reload(),
-          },
-        }
-      : {}),
-  });
-  announcedVersionInMemory = pending.version;
-  try {
-    localStorage.setItem(ANNOUNCED_VERSION_KEY, pending.version);
-  } catch {
-    // In-memory dedupe still prevents repeat notices during this run.
-  }
-  pendingNotice = null;
-}
-
-function announceRelease(version: string, phase: "found" | "ready"): void {
-  if (!version || hasAnnouncedVersion(version)) return;
-  if (!pendingNotice || pendingNotice.version !== version) {
-    pendingNotice = { version, phase };
-  } else if (phase === "ready") {
-    pendingNotice = { version, phase };
-  }
-  flushUpdateNotice();
-}
-
 let checkInFlight: Promise<"up-to-date" | "available" | "error"> | null = null;
 let deferredCheck = false;
 
@@ -238,7 +183,6 @@ async function stageAndroidInBackground(
       });
     });
     useUpdates.setState({ status: "ready", progress: null, failure: null });
-    announceRelease(manifest.version, "ready");
     drainDeferredCheck();
   } catch (error) {
     useUpdates.setState({
@@ -335,7 +279,6 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
               progress: { percent: 0, totalBytes: 0 },
               failure: null,
             });
-            announceRelease(res.version, "found");
             return "available";
           }
           if (res.kind === "ready") {
@@ -345,7 +288,6 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
               progress: null,
               failure: null,
             });
-            announceRelease(res.version, "ready");
             return "available";
           }
           if (res.kind === "error") {
@@ -390,10 +332,8 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
               return "error";
             }
             set({ status: "ready" });
-            announceRelease(manifest.version, "ready");
           }
           if (isAndroid()) {
-            announceRelease(manifest.version, "found");
             const staged = readStagedApkVersion();
             if (staged === manifest.version) {
               set({ status: "ready", progress: null, failure: null });
@@ -406,7 +346,6 @@ export const useUpdates = create<UpdateState>()((set, get) => ({
             // A browser cannot install into itself. "ready" means the reload
             // action is available, not that bytes were staged.
             set({ status: "ready", progress: null, failure: null });
-            announceRelease(manifest.version, "found");
           }
           return "available";
         }
@@ -785,7 +724,6 @@ export function initUpdateChecks(): void {
           progress: { percent: 0, totalBytes: 0 },
           failure: null,
         });
-        announceRelease(s.version, "found");
       } else if (s.kind === "ready") {
         useUpdates.setState({
           latestVersion: s.version,
@@ -793,7 +731,6 @@ export function initUpdateChecks(): void {
           progress: null,
           failure: null,
         });
-        announceRelease(s.version, "ready");
         drainDeferredCheck();
       } else if (s.kind === "downloading") {
         useUpdates.setState({
@@ -821,9 +758,7 @@ export function initUpdateChecks(): void {
   watchUpdateCheckTriggers(
     (queueIfInFlight) => void useUpdates.getState().checkNow(queueIfInFlight),
     isPlainBrowser() ? WEB_CHECK_INTERVAL_MS : NATIVE_CHECK_INTERVAL_MS,
-    flushUpdateNotice,
   );
-  flushUpdateNotice();
   if (document.visibilityState === "visible") {
     void useUpdates.getState().checkNow(true);
   }

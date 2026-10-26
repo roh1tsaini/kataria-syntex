@@ -1,495 +1,272 @@
-# AGENTS.md — kataria-syntex
-
-## 0. First action every session
-
-Before doing anything, ask the user **one** question:
-
-> What are we working on?
->
-> 1. Business app — `apps/app`
-> 2. Website — `apps/web`
-> 3. Something else
-
-- Then work ONLY on that target until told otherwise; never change the other
-  workspace "while you're in there".
-
-**Business-app exception — parity is always in scope.**
-
-- The business app is one bundle in three shells: `apps/app` (web + Electron)
-  and `apps/android` (a Capacitor 8 WebView that renders that same built
-  bundle at the `≤sm` breakpoint)
-- There is no separate Android UI — a feature, UI, copy, motion, or
-  business-flow change lands on every shell by landing on the web bundle
-  (Section 2.3)
-- The question picks where to start — it is never permission to fork
-- Only the owner can scope a change to one shell, in writing
-
-## 1. Communication style (mandatory)
-
-- Talk short. Write less — but fully.
-- No filler, no apologies, no restating the task, no summaries of the obvious.
-- Every sentence earns its place. Code > prose. Lists > paragraphs.
-- Plain English everywhere: code, comments, copy, docs.
-- **No section sign.** Never write U+00A7 — in chat, docs, code, comments, or filenames. Cross-reference as `Section 2.4` or `spec.md` Section 5.1. The `U+00A7 2.4` shorthand form is a training-data habit, not a repo convention.
-- **UI copy & copywriting:** Real software only — zero marketing slop, promotional fluff, or conversational padding. Explain in 1–2 lines max, direct and to the point with no overexplanation.
-- **Visual choices are shown, never just described.** Whenever suggesting options or asking the owner to pick between visual variants (rings, colors, spacing, layouts), build a small standalone compare page (e.g. `apps/app/design-compare/<topic>-compare.html` — all variants visible at once, real `:focus`/`:hover` states, dark/light toggle) and surface it to the owner. Delete the file once the owner decides.
-
-## 1.1 Doc rules (mandatory — every doc, every workspace)
-
-Owner-mandated format. The docs are the product's memory: fresh,
-well-organized, short, and true.
-
-- **Short bullets, short sentences. No paragraphs.** One idea per bullet.
-- **Topic headings in bold follow one shape:** `**Topic**` then bullets.
-  Tables allowed where they beat bullets.
-- **Shells: tag only differences.** No tag = all shells (`Android:`, `Web:`,
-  `Desktop:`). Never "phone" as a shell tag.
-- **One fact, one file.** A fact never appears twice — the other file links
-  to the owner instead of repeating it.
-- **Minimal file count.** Merge small topics into the file that owns the
-  area. A new file needs owner approval first.
-- **Living docs, current state only.** Updated in the same change as the
-  code. No history, no "was/previously/legacy" (Section 4, rule 8).
-- **Every number is exact.** TTLs, limits, versions — no "about", no "~".
-- **Plan before writing.** Business rules and flows are decided with the
-  owner first, then written. No placeholders, no guesses.
-- Language is plain English a non-engineer can read. Example shape:
-
-  ```md
-  **Auth**
-
-  - Android: email + phone
-  - Web/Electron: email + phone + QR
-  - Limits: 5 attempts per IP
-  - DB: `users`, `sessions`
-  - Login logs kept 30 days
-  - QR valid 10 min · OTP valid 5 min
-  ```
-
-## 1.2 Reply format (mandatory — every chat reply)
-
-Owner-mandated. Written for an ADHD reader: answer first, one idea
-per line, nothing to hunt for.
-
-**Answer first**
-
-- Line 1 is the verdict, the result, or the action. Never a preamble.
-- No "Great question", no "let me check", no restating the task.
-- The why goes after the claim, and only when it changes the decision.
-
-**Shape**
-
-- One idea per line, max 80 characters. Never stack two ideas on one.
-- Three things or more = a list. Two things = two lines.
-- Bullets, never paragraphs. Nest one level, never two.
-- Bold the one load-bearing word, not the whole sentence.
-- A table only when comparing across columns beats comparing down bullets.
-
-**Length**
-
-- Default 5 lines or fewer.
-- Longer = headed list, one idea per bullet, so the eye can jump.
-- List caps at 7 items. Past that, group under a sub-label.
-
-**Asking**
-
-- One question per turn, as a labeled `Ask:` line with 2–4 options.
-- Each option states its trade-off in under 12 words.
-- Never bundle questions into one turn.
-
-**Reporting**
-
-- Lead with the result: passed, failed, what changed.
-- Show the failing line, not a description of the failure.
-- File changes as `path:line`, one per bullet.
-- End with the single next action, as one command. Never "let me know if".
-
-**Never**
-
-- A caveat before the claim.
-- Progress theater: "working on it", "almost done".
-- Reflecting the request back, except as an `Ask:` line.
-- Asking approval for something already asked for.
-- Hedging: "I think", "perhaps", "it seems". State it, or say you are unsure.
-
-**When something broke**
-
-- Line 1 says it broke. Then why. Then what is next.
-- Never bury a failure under what went right.
-
-## 2. Repo map
-
-- Workspace layout and per-workspace stack: `README.md`
-- Session storage per shell and the owner-fixed build targets: `apps/app/spec.md` Section 5
-
-## 2.1 Platforms
-
-- **iOS is skipped completely — never build or scaffold for it.**
-- Android-native source uses Kotlin (`.kt`) only; never add Java (`.java`) source.
-- `packages/app-core` holds the shared business core (API client, zustand
-  stores, network reachability, error copy). Both apps configure it at boot
-  through its `PlatformAdapter` seam. All three shells share one file —
-  `apps/app/src/main/lib/platform.ts` — because the Android app runs the
-  same built bundle inside a Capacitor WebView; the adapter branches on
-  `detectHost()`. Platform differences live ONLY there. Never branch on
-  platform elsewhere.
-- A change is "done" for apps/app only when web still works; desktop
-  (Electron) must stay compiling against the same renderer bundle. Business
-  logic changes must build in `apps/app` + `apps/android` — Android consumes
-  them through the `apps/app` bundle it renders, so one `packages/*` edit
-  reaches every shell. Breaking one shell to fix another is not a fix.
-
-## 2.2 Design language (mandatory for every screen, both apps)
-
-- **`apps/app/design.md` is the design system — the single source of truth
-  for the app UI.** Read it BEFORE any apps/app UI change. One radius ladder,
-  one control-height ladder, one spacing grid, one motion grammar. Never
-  invent values it doesn't define — extend it first.
-- **Living doc — always update it.** AFTER every apps/app UI change, update
-  `apps/app/design.md` in the same change (new values/patterns first, then
-  code; rewrite any section the change made untrue). The doc always describes
-  the current state — that is how the app stays consistent.
-- **shadcn/ui Base UI maia** — soft rounded shapes, generous whitespace, pill
-  controls, frosted popups. Tokens live in
-  `apps/app/src/main/ui/globals.css`; extend tokens there, never fork
-  per-page styles.
-- shadcn/ui components + Tailwind v4 utilities only. Inter Variable, fluid
-  `clamp()` typography, `oklch` accent tokens.
-- Motion per design.md Section 5: springs from `src/main/ui/lib/motion.ts`, no
-  bounce spam, exits mirror entries, respect `prefers-reduced-motion`.
-  Loading states are skeleton shimmer blocks only; a spinner lives only
-  inside a pending button (`LoadingButton`).
-- Responsive first-class: mobile cards → desktop grids; 44px touch targets;
-  safe-area aware; dark mode always considered.
-- Professionalism bar: every screen looks like a polished product, not an
-  admin demo. If a screen looks dated next to Linear or the shadcn/ui maia
-  reference, it's not done.
-
-## 2.3 Web ↔ Android parity (mandatory for every business-app change)
-
-**One bundle, one UI**
-
-- The business app is ONE product: `apps/app` is a React 19 + Vite SPA served as web, wrapped by Electron (desktop), and wrapped by `apps/android` — a Capacitor 8 WebView that renders the same built bundle at the `≤sm` breakpoint
-- There is no separate Android UI, nothing to port, nothing to mirror — parity is structural
-- A UI change is a web change; it lands on Android the moment the bundle is rebuilt and `cap sync` copies it
-- Never write a second implementation
-
-### What "same" means
-
-Rules only — the values live in one place each:
-
-- **Visual** — contract in `apps/app/design.md`; tokens in `globals.css`, no
-  Android token-conversion step. Phone-scale contract in `design.md` Section 4.2.
-- **Behavior** — same validation, navigation targets, confirmations, toasts
-  (copy via `friendlyError`); per-shell detail in `apps/app/spec.md` Section 5.1.
-- **Data** — same fields and sorting; date/number formatting is owned by
-  `apps/app/design.md` Section 2.4.
-- **Motion** — presets in `apps/app/src/main/ui/lib/motion.ts`, grammar in
-  `design.md` Section 5.
-- **Logic** — one home: `packages/app-core` / `packages/shared`.
-  Platform differences live ONLY in the one adapter file
-  (`apps/app/src/main/lib/platform.ts`), behind `detectHost() === "android"`.
-  A platform branch anywhere else is a bug.
-
-### How to execute
-
-1. Read `design.md` and the web implementation first — the bundle is truth.
-2. Change web (`apps/app`); business-logic changes go in `packages/*` so every
-   shell consumes them.
-3. Anything that needs native capability gets a guarded branch in
-   `apps/app/src/main/lib/platform.ts` behind `detectHost() === "android"`,
-   plus the official `@capacitor/*` plugin. Nowhere else.
-4. New value or pattern? Add it to `design.md` first; then code. Never invent
-   an Android-only visual value.
-5. Rebuild + sync: `bun run build` (apps/app) then
-   `bunx cap sync android` (apps/android). CI does this; run both locally to
-   verify.
-6. Update docs in the same change: `design.md` (any untrue section) and
-   `apps/app/spec.md` Section 5.1 (per-platform behaviour).
-7. Platform limits (APK self-update): surface the exact gap to the
-   owner. Never silently diverge, and never copy a web bug — report it to the
-   owner.
-
-## 2.4 Verification protocol (continuous — not a final step)
-
-Verify while you work, and report exactly what ran. The agent that wrote the
-code never certifies it.
-
-1. **After each file/step:** `cd apps/android && bunx tsc --noEmit` (or the
-   touched app's typecheck) — fix before moving on.
-2. **One bundle:** the Android rendering is the web rendering at the `≤sm`
-   breakpoint, so a UI change is verified once — in the browser at the `≤sm`
-   breakpoint. The report states which viewport was checked. A business-logic
-   change is done only when every shell consumes the same `packages/*` code.
-3. **Independent pass:** for UI/business changes, hand the working diff to a
-   separate verification agent (fresh context, no edit rights). It reads
-   `git diff` plus the web references and lists mismatches/regressions; the
-   author fixes, the verifier re-checks.
-4. **Gates (repo root):** `bun run typecheck`, `bun run lint`,
-   `bun run build`, `bun run format:check` (Windows CRLF noise is
-   pre-existing — at minimum every changed file passes
-   `bunx prettier --check`). Android: `cd apps/android && bunx tsc --noEmit` +
-   `bunx cap sync android` (copies the built web bundle into the native
-   project; CI runs `gradle assembleRelease` for the signed APK).
-5. **Device checks belong to the owner:** motion feel, camera, install,
-   real-pixel layout. List them as "owner-verified pending" — never claim
-   them.
-6. **Report shape:** files changed (file:line), exact commands + results,
-   what was compared against what, unresolved/needs-owner, doc + backlog
-   impact.
-
-## 3. Commands
-
-Every script in the repo, by workspace.
-
-```bash
-# repo root (Bun workspaces + turbo) — bun is the ONLY package manager
-bun install
-bun run dev            # all dev servers (turbo dev)
-bun run dev:web        # website only
-bun run dev:app        # business app only
-bun run build          # production build — required gate
-bun run build:web      # website build only
-bun run build:app      # business app build only
-bun run typecheck      # required gate
-bun run lint           # required gate
-bun run format         # prettier --write .
-bun run format:check   # required gate
-bun run check:updates  # registry drift review (bun outdated) — before every commit
-bun run prepare        # husky install (git hooks)
-
-# Git hooks (husky): pre-commit runs lint-staged + typecheck,
-# pre-push runs lint + build. Never commit with --no-verify.
-
-# inside apps/app
-bun run dev               # Vite frontend on :1420 (strict port, proxies /api → :3000)
-bun run dev:server        # Hono API (workerd, wrangler dev) on :3000
-bun run electron:dev      # Electron shell over the Vite dev server
-bun run electron:package  # build + build:electron + electron-builder
-bun run build:electron    # bundle main/preload for Electron
-bun run build             # vite build (renderer)
-bun run typecheck         # tsc for app, server and electron configs
-bun run lint              # eslint .
-bun run db:generate       # drizzle-kit generate (new migration)
-bun run db:migrate:local
-bun run icons             # regenerate app icons (sharp)
-
-# inside apps/web
-bun run dev        # vinext dev on :3000
-bun run build      # vinext build
-bun run typecheck  # wrangler types + tsc --noEmit
-bun run lint       # eslint .
-
-# inside apps/android (Android app — Capacitor shell over the apps/app bundle)
-bun run build:web:apk # build apps/app with the APK build script
-bun run build:web     # plain vite build of apps/app
-bun run sync      # build apps/app + cap sync android
-bun run open      # open android/ in Android Studio
-bun run build:apk # cap sync + gradlew assembleRelease (Android SDK required;
-                  # see apps/app/spec.md Section 5.2)
-bun run typecheck # bunx tsc --noEmit
-bun run lint      # eslint .
-```
-
-## 4. Hard rules
-
-1. **Done means:** `typecheck` + `build` pass from repo root AND the feature
-   actually works when run. Nothing counts before that.
-2. No template/starter code. No placeholders. Custom-crafted only.
-   **Business rules are planned with the owner first, then written, then
-   coded** — never guessed. A doc line without an owner decision behind it
-   is a bug (Section 1.1).
-3. Business facts and shared content live in `packages/shared/` (or content
-   dirs) — never hardcoded inside components.
-4. Always latest stable majors (Node, Bun, React, Next.js, Vite, TS). If an
-   upgrade breaks something, fix it properly — never downgrade to escape.
-5. Docs/code conflict → ask the owner. Owner's word wins, then update both.
-6. Dead code and dead files get deleted outright. Nothing lingers.
-7. **Use web for latest info — always verify pricing/limits/docs via `webfetch`/`websearch` before claiming free/paid status. Never rely on training cutoff.**
-8. **Current state only.** Every file — code and docs alike — describes what
-   IS, never what was. No "previously", "no longer", "legacy", "old",
-   "was moved" narration; no change history; no stale references. When
-   something dies: delete the code, delete its comments, update every doc
-   that mentions it — all in the same change. History lives in git, nowhere
-   else.
-9. **Latest deps, verified before commit.** `bun run check:updates` before
-   every commit; safe lines float via `^`/`~` and the lock refreshes with
-   `bun install`. Deliberate pins — never "upgrade" blindly: electron exact
-   (builder hoisting), drizzle v1 RC (ahead of stable).
-10. **One bundle, three shells.** The business app is one SPA bundle rendered
-    by web, Electron and the `apps/android` WebView — there is no separate
-    Android UI, so every feature, UI, copy, motion, or business-flow change
-    lands on every shell by landing on the web bundle (Section 2.3). Docs updated in
-    the same change, verification run per Section 2.4. Only the owner can scope a
-    change to one shell, in writing.
-11. **Docs follow Section 1.1.** Short bullets, one fact in one file,
-    minimal file count, exact numbers, current state only. A doc out of
-    shape is a bug — fix it in the same change that touched the topic.
-    Rewriting a doc means the old version dies: no old file left behind,
-    no duplicate copy — git history is the archive.
-
-## 4.0.1 Updates & versioning (owner-mandated, apps/app)
-
-1. **No backward compatibility.** The API never keeps old paths/shapes alive
-   for stale clients. When a change breaks clients: bump `version` AND
-   `minAppVersion` in `apps/app/package.json` in the same change. Stale
-   clients get `426 update_required` (server gate,
-   `src/server/lib/version-gate.ts`) and show the blocking update dialog.
-2. **Bump `version` on every commit.** One increment only, two numeric
-   parts: `0.41` → `0.42`. Never skip a number, never bump twice for one
-   commit, never add a third dot. The bump is part of the same change.
-   Why the bump is the release action: `apps/app/spec.md` Section 12.
-3. Releases ship from the `ks-releases` R2 bucket (`/releases/*` on the app
-   Worker) — see `apps/app/spec.md` Section 12. Latest version only; the manifest
-   is `app/android/latest.json`.
-
-## 4.1 Decision authority (owner-mandated, overrides everything)
-
-- **Never decide on your own. Never touch code without telling the owner
-  first.** Every choice — technical, design, infra — goes to the owner as a
-  question; the owner's answer is the last option, always.
-- Recommendations are given ONLY when the owner asks for them, and they stay
-  advice — the owner decides.
-- "Audit" means investigate and REPORT back, nothing more. The owner reads
-  the report and tells you what to fix. You never pick fixes yourself.
-- If instructions conflict, stop and ask. Never resolve ambiguity by
-  instinct.
-
-## 4.2 Free-forever & zero-lock-in policy (owner-mandated)
-
-Every part of this project must be:
-
-1. **Free** — $0, forever. Not even a domain purchase. Paid tiers of any kind
-   are rejected by default; if something paid exists anywhere in the stack,
-   surface it to the owner immediately.
-2. **Trusted & durable** — only services from companies that will realistically
-   outlive the business (e.g. Google, GitHub). No startups, no niche vendors,
-   nothing that can bankrupt, pivot, or sunset under us.
-3. **Zero/minimal lock-in** — anything must migrate instantly off the current
-   host: D1 is plain SQLite (`wrangler d1 export`), sites are static bundles,
-   config is plain env vars/secrets. No proprietary data formats, no data
-   trapped in someone else's cloud.
-4. **Minimal footprint** — stay inside the Cloudflare free tier; every added
-   external service or paid feature needs owner approval.
-5. **Minimal maintenance** — boring, stable tech; few moving parts; strong
-   typed codebase that doesn't need constant babysitting.
-
-- Hosting baseline: **Cloudflare free tier** — Workers + D1, free Cloudflare hostnames; no VM, no Docker
-- Anything added on top of that baseline requires an explicit owner question first
-- D1 provisioning is automated in `.github/workflows/pipeline.yml`
-
-## 5. apps/app working agreement (owner-mandated, always applies)
-
-- The business is written in `apps/app/spec.md` — screens, fields, data, logic, calculations, numbering
-- The owner's word beats it
-
-- **The owner's spoken word is the single source of truth.** If a rule
-  isn't written anywhere: ask the owner, then code it.
-- Ask questions ONE at a time. Fix/build ONE thing at a time.
-- Owner's spoken word beats code, docs, and past decisions.
-- **Plan first, code later.** The business and its edge cases are described
-  by the owner, written into the docs, then coded. Nothing is coded from an
-  unwritten rule.
-- **Docs are maintained continuously — like code.** Every session that
-  changes behavior updates the owning file in the same change.
-  Owner files: `apps/app/spec.md` (business screens, fields, data, rules,
-  and tech: DB, API, auth) · `apps/app/backlog.md` (planned and undecided) ·
-  `apps/app/design.md` (UI) · `DEPLOY.md` (ops) · `AGENTS.md` (this file).
-  One fact lives in exactly one of them (Section 1.1).
-- A feature/UI request on the business app is a one-bundle request — it
-  reaches every shell (Section 2.3). Never scope one shell out on your own.
-- No shortcuts, no placeholders, no template code. Best practices + latest
-  stable tech. Hard work over hacks.
-- Dead code dies instantly. Old code is reference until a feature matches
-  what the owner asked for; then delete what's replaced.
-- NEVER read, open, or ask permission for any `.env*` file. Env secrets are
-  owner-only territory — ask the owner to set values themselves; never echo,
-  copy, or commit env contents.
-- NEVER commit, push, amend, or create PRs unless explicitly asked.
-
-## 6. Coding best practices (mandatory, both apps)
-
-**Types & data**
-
-- Strict TS. No `any`, no non-null `!` shortcuts — model data precisely;
-  `unknown` + narrowing at system boundaries (fetch responses, IPC, storage).
-- One source of truth per type: shared domain types live in
-  `packages/shared`; UI derives from store/API types, never re-declares.
-
-**Validation & security**
-
-- Validate every external input at the boundary — zod schema on each route
-  body/query; normalize identifiers/phones before touching the DB.
-- Rate-limit anything expensive or paid (SMS/email sends, code claims);
-  one-time codes are single-use via CAS updates with TTLs; compare secrets
-  timing-safely; dummy-hash when a user doesn't exist to avoid user
-  enumeration via timing.
-- Secrets only ever enter through env vars read at use site. Never log them,
-  never echo them, never hardcode fallbacks that look like credentials.
-
-**Server (Hono + Drizzle)**
-
-- Routes stay thin: parse → call an `auth/` or `lib/` module → shape JSON.
-  Business logic lives in modules, testable without HTTP.
-- Drizzle query builder only — no concatenated SQL strings. Multi-statement
-  invariants run inside a transaction using the sync `.run()` pattern
-  (SQLite driver commits async callbacks outside the tx).
-- Errors are machine codes: `{ error: "snake_case_code" }`. Frontend maps
-  codes → human copy in ONE file (`packages/app-core/src/errors.ts`). Stack
-  traces never reach responses outside dev.
-
-**React / frontend**
-
-- Components small and single-purpose. Local state stays local; cross-page
-  state only in zustand stores; derive values, don't cache copies.
-- Route-level code splitting (`React.lazy`) — keep the entry bundle lean.
-- Handle every promise: user-visible failures show inline errors or toasts;
-  loading states are skeletons, never spinners — the one spinner is a pending
-  button's own (`LoadingButton`); optimistic updates only with
-  a queue/sync story behind them.
-- Accessibility is not optional: labelled inputs, 44px targets, visible
-  focus, `aria-invalid` on errors, reduced-motion respected.
-
-**Caching (mandatory, both apps)**
-
-- Every cache states its invalidation story in the same change — TTL,
-  version key, or explicit wipe event. A cache with no story doesn't ship.
-- HTTP: content-hashed URLs may be `immutable`; everything else
-  (HTML, manifests) revalidates (`max-age=0, must-revalidate`) or is
-  short-TTL; API responses are always `no-store`.
-- Client caches (module-level, store, runtime) are keyed by account and
-  wiped on logout/401/account switch; stale-while-revalidate UIs still
-  refetch on mount (`packages/app-core/src/data-caches.ts`).
-- No service worker, anywhere.
-- **Routine updates are background work, with no surface.** No routine
-  release may require clearing browser data; only a server
-  `426 update_required` floor may block work. Per-shell surfaces:
-  `apps/app/spec.md` Section 5.3.
-- apps/app's concrete caching policy: `apps/app/spec.md` Section 13.
-
-**Style**
-
-- Plain English names; kebab-case files, PascalCase types/components.
-- Comments explain WHY, never WHAT; deleted code deletes its comments too.
-- Prettier owns formatting — never hand-format; eslint must pass clean, no
-  blanket disables (a targeted disable needs a reason comment).
-
-**Definition of done (per PR/session)**
-
-- `bun run typecheck && bun run lint && bun run format:check && bun run build`
-  all green from repo root, AND the feature verified by actually running it.
-  The web renderer (web + Electron) must still compile as
-  one bundle, and the Android app (apps/android) must still typecheck and
-  sync (`cd apps/android && bunx tsc --noEmit && bunx cap sync android`) —
-  CI runs `gradle assembleRelease` for the signed APK.
-
-<!-- BEGIN:turborepo-agent-rules -->
-
-# This is NOT the Turborepo you know
-
-Turborepo configuration, task behavior, and CLI commands can vary between installed versions and may differ from your training data. Resolve the `turbo` package from this file's directory or relevant workspace; in monorepos, it may not be visible from the repository root. For example, run `node -p "require.resolve('turbo/package.json')"` from a workspace that depends on `turbo`.
-
-Read `docs/README.md` inside that installed package first, then read the relevant pages from its `docs/` directory before changing Turborepo configuration or commands. Heed deprecation notices. These bundled docs match the installed package version and are available without network access.
-
-This block is written and re-added by `turbo` before repository-scoped commands when an AI agent is detected. In the Turborepo source repository, its template is defined in `crates/turborepo-cli/src/cli/agent_guidance.rs`. Removing the managed block while updates are enabled means a later qualifying invocation will add it again. Set `"agentGuidance": false` in the root `turbo.json` or `turbo.jsonc` to opt out; this does not remove an existing block. Keep the block committed with your work to avoid an uncommitted change on the next agent invocation.
-<!-- END:turborepo-agent-rules -->
+**AGENTS.md - kataria-syntex**
+
+**0. Start of every session**
+
+- This section takes precedence over every other section in this file.
+- Never open with a question. Read the request, choose the target, start.
+
+| Request mentions                                    | Target                                |
+| --------------------------------------------------- | ------------------------------------- |
+| Business app, screens, API, auth, Electron, Android | `apps/app` plus `apps/android` parity |
+| Public website, SEO, inquiries                      | `apps/web`                            |
+| Docs or tooling                                     | Repo root                             |
+| Unclear target                                      | `apps/app`                            |
+
+- An explicit path or scope wins over the routing table.
+- Never ask which app or workspace. Work in the chosen target only.
+- Unclear target: put `Assumed: apps/app.` after the result line.
+- Business-app parity: Section 2.3. Only the owner can narrow shell scope.
+
+**1. Communication**
+
+- Plain English in chat, UI, code and comments. No filler or marketing copy.
+- UI explanations: 1 to 2 lines. Name the action or problem directly.
+- Never use the section-sign character. Write `Section 2.4` instead.
+- Visual choices are delegated: choose and build under the owning design doc.
+- Compare pages require an explicit owner request for options: Section 2.2.
+
+**1.1 Doc rules**
+
+- Short bullets and short sentences. One idea per bullet. No paragraphs.
+- Topic headings use `**Topic**`, followed by bullets. Tables may replace bullets.
+- Tag shell differences only: `Android:`, `Web:`, `Desktop:`.
+- Phone and wide describe form factors, never shells.
+- One fact, one owning file. Other docs link to it instead of repeating it.
+- Merge small topics into the owning file. List new docs in `README.md`.
+- Current state only. History belongs in git; plans and open items in `apps/app/backlog.md`.
+- Every number is exact. Never present an estimate as a measured limit.
+- Business rules enter `apps/app/spec.md` before code. Gaps: Section 4.1.
+- Update affected docs with the change. Remove obsolete references in scope.
+- Owner-required behavior remains the contract when code differs; report the gap.
+
+**1.2 Reply format**
+
+- Lowercase, terse, direct, informal. No em-dashes. One command at a time.
+- Lowercase applies to chat only; other writing keeps normal casing.
+- Line 1: result, verdict or concrete action. A failure leads with the failure.
+- Then relevant `Chose:` and `Assumed:` lines, one decision per line.
+- Then essential evidence: changed `path:line`, checks and unresolved gaps.
+- Last line: one next command when an action remains. Never invent busywork.
+- Default: 5 lines or fewer. Required evidence or the owner's format may extend it.
+- One idea per line. Aim for 80 characters; paths and exact errors may exceed it.
+- Use bullets; group lists longer than 7 items under bold topic labels.
+- An explicit owner report limit wins. Include only checks actually run.
+- Ask only under Section 4.1: one `Ask:` line, 2 to 4 options, pick first.
+- Each option states its trade-off in fewer than 12 words.
+- No start questions, repeated approvals, hedging or progress theater.
+
+**1.3 Owner memory**
+
+- Rohit runs Kataria Syntex and is not a developer. Explain decisions plainly.
+- Business: yarn trading and dyeing through job work; internal stock software.
+- Business details, scale, platforms and login: `apps/app/spec.md` Part 1.
+- Fewer taps: short forms, smart defaults, remembered picks, no repeated fields.
+- Separate phone and wide presentations: `apps/app/design.md` Section 2.0.
+- Prefer app-owned UI with minimal component dependencies; implementation: `apps/app/design.md` Section 3.
+- Phone navigation can follow iOS visual patterns; the iOS platform stays excluded.
+- UI, UX, code structure, naming and tooling choices are delegated.
+- Specification discovery is complete. Business gaps follow Section 4.1; never block.
+- Fix doc rules that cause stalling, start questions or poor UI.
+- Machine: Windows 11, Node 24. Bun only; no pnpm, yarn or npm installs.
+- Hosting is under owner review: `apps/app/backlog.md` Open decisions.
+- Keep Section 4.2's baseline until the owner chooses another provider.
+- Data loss and factory-PC outages concern the owner; never assume local hosting.
+- Rules live here. Never create `rules.md` or a second owner-memory file.
+
+**2. Repo map**
+
+- Workspaces and stack: `README.md`. Doc ownership: Section 5.
+- Scratch: `demos/`, `design-compare/`, `apps/web/design-compare/`.
+- Scratch is never a source of UI values, layout, code or business facts.
+- `demos/pc-macos-sidebar.html` and `demos/mobile-ios-circle-sidebar.html` are scratch.
+- Scratch filenames never authorize another platform or override design rules.
+
+**2.1 Platforms**
+
+- Skip iOS completely. Never build or scaffold it.
+- Android-native source is Kotlin (`.kt`); never add Java (`.java`).
+- Domain types: `packages/shared`. Shared client logic: `packages/app-core`.
+- API business logic stays in server modules; never copy it into shell code.
+- All shells configure `PlatformAdapter` through `apps/app/src/main/lib/platform.ts`.
+- Host detection and shell-specific branches live only in that adapter file.
+- Native host implementations expose capabilities; pages never detect platforms.
+
+**2.2 Design language**
+
+- Read `apps/app/design.md` before business-app UI edits; it owns UI values.
+- Exact layout and density rules: `apps/app/design.md` Section 2.0.
+- Use `apps/app/design.md` Section 4 recipes and Section 8 checks.
+- Tokens: `apps/app/src/main/ui/globals.css`; components consume them.
+- No component hex, `rgb()`, `oklch()` or Tailwind palette colors.
+- Add missing values to the design doc within its ladders, then add shared tokens.
+- No per-screen geometry overrides or one-off values. No approval needed.
+- Website identity: `apps/web/design.md`.
+- Owner-requested comparisons: `design-compare/<topic>-compare.html`.
+- Show all variants together, real focus/hover states and light/dark toggle.
+- List them in their README. Pending picks live only in `apps/app/backlog.md`.
+- After a pick, apply the style; remove task-created comparison files and entries.
+- Unrelated scratch cleanup follows Section 4.1.
+
+**2.3 One bundle, two layouts**
+
+- One React SPA in `apps/app`: web, Electron and the `apps/android` Capacitor WebView.
+- Never build a second Android UI or business implementation.
+- Every business feature, copy, motion and flow change reaches all shells.
+- Share fields, data, sorting, copy, validation, navigation and confirmations.
+- Presentation differs by form factor: `apps/app/design.md` Section 2.0.
+- Read code and design rules, change the shared bundle, update owning docs.
+- Native additions use the adapter and official `@capacitor/*` plugins when available.
+- Report platform limits explicitly; never silently diverge.
+- Verification: Section 2.4. Shell behavior: `spec.md` Section 5.1.
+
+**2.4 Verification protocol**
+
+- Code changes: typecheck the touched app after each coherent step; fix failures first.
+- UI: run every viewport and theme in the owning design doc's checklist.
+- Business changes: verify shared logic reaches every shell.
+- Optional verification agent: use when supported and useful; fresh context, read-only review.
+- Otherwise self-review `git diff` against the owning spec and design rules.
+- Fix findings and review again. A separate agent is never required to finish.
+- Root gates: `bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`.
+- Changed files must pass `bunx prettier --check`; report unrelated formatting failures.
+- Business-app code: `bun run build:electron` in `apps/app` verifies Electron compilation.
+- Then `bunx tsc --noEmit` and `bunx cap sync android` in `apps/android`.
+- Sync consumes the built renderer. CI assembles the signed APK.
+- Device motion, camera, install and physical layout: report `owner-verified pending`.
+- Docs-only: check links, rules, scope and formatting; validate edited tooling config.
+- Never build, sync or run app commands that load secrets for a docs-only change.
+- Reports follow Section 1.2: relevant files, actual checks, viewports and gaps only.
+
+**3. Commands**
+
+| Directory      | Command                                                | Purpose                                     |
+| -------------- | ------------------------------------------------------ | ------------------------------------------- |
+| Root           | `bun install`                                          | Install and refresh lockfile                |
+| Root           | `bun run dev`                                          | All dev servers                             |
+| Root           | `bun run dev:web` / `bun run dev:app`                  | Targeted dev server                         |
+| Root           | `bun run build`                                        | Production build gate                       |
+| Root           | `bun run build:web` / `bun run build:app`              | Targeted build                              |
+| Root           | `bun run typecheck` / `bun run lint`                   | Type and lint gates                         |
+| Root           | `bun run format:check`                                 | Formatting gate                             |
+| Root           | `bun run format`                                       | Format repo; only when scope permits        |
+| Root           | `bun run check:updates`                                | Registry drift before authorized commit     |
+| Root           | `bun run prepare`                                      | Install Husky hooks                         |
+| `apps/app`     | `bun run dev`                                          | Vite port 1420; API proxy port 3000         |
+| `apps/app`     | `bun run dev:server`                                   | Workerd API port 3000                       |
+| `apps/app`     | `bun run electron:dev`                                 | Electron with Vite                          |
+| `apps/app`     | `bun run build`                                        | Renderer bundle                             |
+| `apps/app`     | `bun run build:electron`                               | Main and preload bundles                    |
+| `apps/app`     | `bun run electron:package`                             | Local installers                            |
+| `apps/app`     | `bun run typecheck` / `bun run lint`                   | App, server and Electron checks             |
+| `apps/app`     | `bun run db:generate` / `bun run db:migrate:local`     | Generate or apply local migrations          |
+| `apps/app`     | `bun run icons`                                        | Generate app icons                          |
+| `apps/web`     | `bun run dev`                                          | Vinext port 3000                            |
+| `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` | Website gates                               |
+| `apps/android` | `bun run build:web:apk`                                | Renderer with APK API origin                |
+| `apps/android` | `bun run build:web`                                    | Plain renderer build                        |
+| `apps/android` | `bun run sync`                                         | APK renderer build and sync                 |
+| `apps/android` | `bun run open`                                         | Android Studio                              |
+| `apps/android` | `bun run build:apk`                                    | Sync and release Gradle build; SDK required |
+| `apps/android` | `bun run typecheck` / `bun run lint`                   | Android shell checks                        |
+
+- Website and API dev servers share a port; run separately when needed.
+- Husky pre-commit: lint-staged and typecheck. Pre-push: lint and build.
+- Never bypass hooks with `--no-verify`.
+- Before Turbo config edits, resolve installed `turbo` and read its bundled docs.
+
+**4. Hard rules**
+
+| Rule | Requirement                                                                                                                                  |
+| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Code is done when Section 2.4 gates pass and the feature works when run.                                                                     |
+| 2    | No starter code, placeholders or shortcuts. Follow the owning spec.                                                                          |
+| 3    | Business content and domain types live in `packages/shared` or content directories.                                                          |
+| 4    | Latest stable majors. Only exceptions: exact Electron for builder hoisting, Drizzle v1 RC. Fix upgrade failures; never downgrade to escape.  |
+| 5    | Newest owner instruction wins; otherwise shipped code defines implementation facts. Fix affected docs and report mismatches.                 |
+| 6    | Remove dead code and comments your change creates or replaces; report unrelated stale files. Authority: Section 4.1.                         |
+| 7    | Check official docs online for pricing, limits and versions before claims. Use available tools, never prescribed tool names.                 |
+| 8    | Current state only. Delete obsolete in-scope references; keep history in git.                                                                |
+| 9    | Before an authorized commit, run `bun run check:updates`; float safe versions with caret or tilde ranges and refresh with Bun. Pins: rule 4. |
+
+**4.0.1 Updates and versioning**
+
+- Agents never bump `version` or `minAppVersion` during ordinary work.
+- A bump happens only in a commit or release the owner explicitly requests.
+- For that authorized action, increment once: `0.41` to `0.42`; no skips or third part.
+- No backward-compatible API paths or payloads for stale clients.
+- A breaking release also raises `minAppVersion` to its installable release version.
+- Breaking code without release authority: report the required floor change.
+- Update-floor behavior: `apps/app/spec.md` Section 12.
+- Sources and manifests: `apps/app/spec.md` Section 12. Release operations: `DEPLOY.md`.
+
+**4.1 Decision authority**
+
+- Section 0 controls startup and routing. Newest owner instruction wins other conflicts.
+- Decide delegated choices and report `Chose:`. Recommendations are a pick, not a menu.
+- Business gap: use the simplest reading consistent with `spec.md` Part 1.
+- Write the rule in `spec.md`, build within scope, report `Assumed:`.
+- Add the assumption to `backlog.md` Open decisions in the same change. Never block.
+- Open owner decisions are not delegated choices; keep their existing baseline.
+- `Audit` means investigate and report. `Fix` and `build` authorize the work.
+- Requested edits authorize replacing relevant file contents.
+- Delete dead code your change creates or replaces, within authorized scope.
+- Report unrelated stale files; do not delete them.
+- Explicitly requested deletion is authorized; do not ask again.
+- Ask only for the unapproved actions listed below; otherwise decide and proceed.
+- Spending money or adding a paid or third-party service.
+- Deleting unrelated files/data or overwriting files outside the requested scope.
+- Moving hosting, database or auth provider.
+- Commit, push, amend and PR need an explicit request; never initiate them to finish.
+- Ask about conflicting owner instructions only when the newest cannot resolve them.
+
+**4.2 Free-forever and zero-lock-in policy**
+
+- Cost requirement: $0 forever, including domains. Paid tiers need the owner's word.
+- Surface paid dependencies or billable-usage exposure immediately; never enable them.
+- Providers must be established and durable; no startups or niche vendors.
+- Prefer SQLite exports, portable assets and ordinary environment configuration.
+- Minimal upkeep; size for `spec.md` Part 1 Overview and years of history.
+- Baseline: Cloudflare free allowance, Workers plus D1, free hostnames; no VM or Docker.
+- One business database; no sharding, yearly split or archive-and-delete workaround.
+- The website inquiry database is separate from stock; it is not a stock shard.
+- Limits and overage exposure: `apps/app/spec.md` Section 11.
+- D1 provisioning: `DEPLOY.md`. Baseline additions need the owner's word.
+
+**5. Working agreement and doc ownership**
+
+| File                  | Owns                                          |
+| --------------------- | --------------------------------------------- |
+| `AGENTS.md`           | Agent rules and owner memory                  |
+| `README.md`           | Workspace map and doc index                   |
+| `apps/app/spec.md`    | Business contract and technical behavior      |
+| `apps/app/design.md`  | Business-app UI values and screen recipes     |
+| `apps/app/backlog.md` | Planned work and open decisions               |
+| `apps/web/APP.md`     | Website routes, content, inquiry flow and SEO |
+| `apps/web/design.md`  | Website UI values and identity                |
+| `DEPLOY.md`           | Operations, CI, secrets setup and backups     |
+
+- Finish one thing before the next. Keep docs and behavior aligned.
+- Never read, open, echo, copy or commit `.env*` or `.dev.vars` files.
+- Never ask permission to inspect them. The owner sets values privately.
+- This prohibition permits reading binding types and setup docs.
+
+**6. Coding rules**
+
+- Strict TypeScript: no `any` or non-null assertions; narrow `unknown` at boundaries.
+- Derive UI types from shared domain, store and API types; never duplicate them.
+- Zod on route bodies and queries; normalize identifiers before DB access.
+- Rate-limit sends and claims; single-use OTPs use atomic compare-and-set and TTLs.
+- Timing-safe secret checks; avoid revealing accounts through timing or copy.
+- Secrets enter through environment bindings at use sites; no logs or fallbacks.
+- Thin Hono routes: parse, call a module, shape JSON. Logic is module-owned.
+- Drizzle query builder only; no concatenated SQL. Atomic D1 batches use sync `.run()` statements.
+- Errors: `{ error: "snake_case_code" }`; copy in `packages/app-core/src/errors.ts`.
+- Never send production stack traces to clients.
+- Local React state stays local; cross-page state uses Zustand; derive values.
+- Split routes with `React.lazy`. Handle every promise with inline error or toast.
+- Network behavior: `spec.md` Section 9. Never add an offline queue.
+- Caches: `spec.md` Section 13; each needs TTL, version or explicit wipe events.
+- No service worker. Update behavior is owned by `spec.md` Section 5.3.
+- UI, loading, motion and accessibility: the target's design doc.
+- Kebab-case files, PascalCase components/types. Comments explain why.
+- Prettier owns formatting. ESLint must pass; targeted disables need a reason.

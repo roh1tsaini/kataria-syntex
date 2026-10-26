@@ -6,20 +6,10 @@ import { Spinner } from "@/ui/components/ui/spinner";
 import { X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
 
-type IconButtonProps = ButtonPrimitive.Props & {
-  /** Disables the control, marks it aria-busy, and puts a spinner before the icon. */
-  loading?: boolean;
-};
+type IconButtonProps = ButtonPrimitive.Props & { loading?: boolean };
 
-/**
- * The one icon-only tap control (design.md Section 2.6): a 44px circle with a
- * single token skin — border + soft input fill + ink glyph — identical on every
- * shell and in both themes. The registry Button stays stock; the circle lives
- * here. Azure variant and size are locked; a call site only ever adds ink,
- * position or elevation classes.
- */
 const iconButtonClass =
-  "icon-button-glass size-11 rounded-full p-0 [&_svg:not([class*='size-'])]:size-5";
+  "size-(--control-h) rounded-full p-0 md:rounded-(--radius-control) [&_svg:not([class*='size-'])]:size-(--icon-size)";
 
 export function IconButton({
   loading = false,

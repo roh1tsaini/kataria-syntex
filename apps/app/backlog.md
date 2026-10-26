@@ -1,64 +1,69 @@
-# apps/app — backlog
+**apps/app - backlog**
 
-Planned and undecided items for the business app. Nothing here is built.
+**Ownership**
 
-- A decided item moves into `spec.md` (UI rules into `design.md`) as current state, and leaves this file in the same change.
+- Owns planned implementation and open owner decisions.
+- Approved behavior: `spec.md`. UI values and recipes: `design.md`.
+- Entries describe work to do; they never claim implementation is complete.
+- Remove completed entries in the same change; do not keep a change log.
 
-**Planned (not built)**
+**Planned implementation**
 
-- Invitations: only admin issues; a valid invite bypasses the registration pause
-- Build order: raw material first (entry, edit, History view, Recycle bin), then the Masters pages
-- Roles and permissions: admin — everything, the only role that edits or deletes saved records; packer — packing screen only, add only; the admin's "make challans" grant; data plan: `users.role` + `users.status`, `permissions(user_id, key, on)`
-- Per-company access for users: when it lands, by-id business routes must also check the acting company — today any signed-in user reaches every company from the switcher
-- Bottom sheets: drag-to-dismiss — dragging a sheet down closes it
+- TypeScript lint coverage: `eslint.config.mjs` does not parse `.ts`/`.tsx`; keep typecheck and browser checks until the parser supports the installed compiler ([support](https://typescript-eslint.io/users/dependency-versions/)).
+- Add Masters pages after the raw-material register and its History/Recycle bin flows.
+- Add the remaining operation and master screens listed in `spec.md` Part 1 Navigation.
+- Implement roles, saved-entry permissions and Settings invitations from `spec.md` Part 1.
+- Data model candidate: `users.role`, `users.status`, `permissions(user_id, key, on)`.
+- Add company access checks to list and by-id routes together.
+- Add bottom-sheet drag-to-dismiss with an explicit close action.
+- Implement scan extraction only after its provider and cost decision is settled.
 
-**Open decisions (not decided)**
+**Implementation gaps**
 
-- Raw material: record box count and box weight so raw material can be sold in the supplier's boxes
-- Raw material: the same supplier + lot no entered twice — warn like a repeated challan, or stay silent
-- Challan rows without a box: which fields they hold
-- Daily backup file sent to the admin's Telegram
-- Keep the scanned photo with the entry
-- Admin logs out any user's device
-- Which company a packer packs for
-- Other OTP channels and their priority
-- Pingram SMS to India numbers: free-tier coverage to check
-- Workers AI free allowance: verify before scan is built
-- Challan fields to check with your CA: date, number, gstin of both parties if registered, HSN, description, quantity, vehicle, triplicate copies
-- Meaning of "remarks" on the party report (ship-to?)
-- Sticker labels: content, fields, sheet size, when it prints, who prints
-- Other challan types: heading, series, direction, columns, stock effect, numbering
-- Suggested start kg on an order = order kg ÷ (1 + typical gain %), shown as a hint only
-- Prices and billing: calculation
-- Where business setup lives: users and invites, challan types and series, alert limits, SMS cap, Telegram bot link — not Settings
-- Recycle bin: what happens when the deleted entry's batch already moved on (sent to worker, packed) — decide with those flows
-- Send to job worker: the color the form starts with — no built-in default; decide with that flow
-- Recycle bin rows: show which company each deleted record came from
-- Master records: what deleting a company, party or quality does — pickers stop offering it, and whether an entry may still reference a deleted master (decide with the Masters pages)
+| Area              | Code evidence                                                                                                                                                                                                                                  | Contract/work                                                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Password auth     | `src/server/routes/auth-password.ts`, `src/server/lib/password.ts`, `src/server/routes/auth-otp.ts`, `src/server/routes/auth-shared.ts`, `src/server/db/schema.ts`, `src/main/ui/pages/auth.tsx`, `src/main/ui/components/settings-window.tsx` | Align routes, signup, schema and UI with `spec.md` Section 8                                                                     |
+| Permissions       | Business routes and schema have no role checks                                                                                                                                                                                                 | Enforce Part 1 Roles and permissions                                                                                             |
+| Telegram delivery | `src/server/auth/otp.ts` sends the owner copy after the provider send                                                                                                                                                                          | Owner channel depends on email/SMS success; align with Section 8                                                                 |
+| SMS budget        | `src/server/auth/otp.ts`                                                                                                                                                                                                                       | Daily limits exist; enforce the monthly budget after its open decision                                                           |
+| Release guard     | `../../.github/workflows/pipeline.yml` checks all `apps/app/**` and `packages/**` paths                                                                                                                                                        | Guard includes docs and requires a bump for an already-live version; align docs-only pushes with `../../AGENTS.md` Section 4.0.1 |
 
-**Dashboard draft (not approved)**
+**Open decisions**
 
-- Today: boxes packed, challans made, kg delivered
-- Yarn at job workers with days waiting, red when over the limit
-- Orders due soon and overdue
-- Stock by stage (kg and cones), filter by owner
-- Reject stock count
-- Alerts list
-- Quick buttons: raw material, send, receive, pack, new challan
-- Packer sees only the packing screen and his entries today
+- Assumed: raw-yarn worker sends use kg; cone counts begin when softening output is known (`spec.md` Part 1 Send to job worker).
+- Hosting/database: owner is comparing the current Cloudflare baseline, a factory PC with Drive backup, and TiDB; apply `../../AGENTS.md` Section 4.2.
+- Storage horizon: 10 to 20 years; image growth and local corruption/outage risk need evaluation before any hosting choice.
+- Provider suitability: Pingram durability, India SMS allowance and its shared free-budget wording; evidence: `spec.md` Section 11.
+- SMS monthly budget, channel priority and exhausted-budget behavior; do not infer a free India SMS count.
+- Scan extraction: on-device tool and any permitted provider fallback; verify allowance before implementation.
+- Worker return kg: net yarn or yarn plus PVC tubes; retain the per-worker unknown-basis option until decided.
+- Raw material: supplier-box count and tare for direct sale in those boxes.
+- Raw material: warn or stay silent for a repeated supplier plus lot no.
+- Challan rows without a box: permitted fields.
+- Custom challan types: heading, series, direction, columns, stock effect and numbering.
+- Statutory challan fields and copy count: confirm with the owner's adviser.
+- Party report remarks: meaning and relation to delivery location.
+- Sticker labels: field set, print timing, operator and sheet arrangement.
+- Retaining scanned photos and sample images; daily backup delivery to Telegram.
+- Admin revoking another user's session; packer's company scope and per-company permissions.
+- Order start-weight hint based on expected gain; formula and default source.
+- Prices and billing remain outside stock scope; any expansion needs an owner decision.
+- Recycle bin: restoring an entry whose batch has moved onward; company label on bin rows.
+- Master deletion: picker visibility and references from saved entries.
+- Send-to-worker form's initial color selection.
+- Process-board card fields; use the business batch model without inventing metrics.
+- Dashboard contents: propose only after the other screens are built.
 
-**Conflicts (plan vs current app, owner decides)**
+**Print design decisions**
 
-- OTP cap
-  - Plan: monthly SMS cap set in settings (`spec.md` Part 1, Auth)
-  - Current app: global cap of 300 sends per day (server default, `spec.md` Section 8)
-  - Provider ceiling: Pingram's free monthly limit (`spec.md` Section 11)
+- Challan, carton sticker and sales-report comparisons have no selected direction.
+- Files and contents: `../../design-compare/README.md`; comparisons are scratch.
 
-**Print document designs**
+**Website implementation gaps**
 
-- Directions and status: pending owner review; no design artifacts kept
-
-**Website**
-
-- `/products/[slug]` has no `error.tsx` or `loading.tsx`; `/links` and `/contact` have both
-- Product images ship as-is at source size — 1024×1024 for `cotton-yarn.webp` and `polyester-yarn.webp`, 1024×1536 for `dyed-yarn.webp` — at every render size
+- `../web/src/components/home/Hero.tsx`: scrolling shade panel and accent chip use blur; apply `../web/design.md` Section 2.6.
+- `../web/src/components/layout/SiteHeader.tsx`: logo glyph uses a 9px radius outside the design ladder.
+- `/products/[slug]` needs route error and loading surfaces.
+- Product image variants are missing; source files serve at every render size.
+- Source image sizes: cotton and polyester 1024x1024; dyed yarn 1024x1536.
+- Website fixes belong in `../web`; business-app work never absorbs them automatically.

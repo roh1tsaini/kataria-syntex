@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { History, PackageOpen, Pencil, Plus } from "lucide-react";
+import { Ellipsis, History, Pencil, Plus, Search } from "lucide-react";
 import { fmtDay, fmtKg, type RawEntry } from "@kataria-syntex/shared";
 import {
   friendlyError,
@@ -12,8 +12,6 @@ import { deleteRawEntry, listRawEntries } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { HistoryDialog } from "@/ui/components/history-dialog";
-import { LeadTile } from "@/ui/components/lead-tile";
-import { Skeleton } from "@/ui/components/motion";
 import { PageHeader } from "@/ui/components/page-header";
 import { RawEntryRowSkeleton } from "@/ui/components/page-skeletons";
 import { RawMaterialFormDialog } from "@/ui/components/raw-material-form";
@@ -26,13 +24,14 @@ import {
 import { Button } from "@/ui/components/ui/button";
 import { ButtonGroup } from "@/ui/components/ui/button-group";
 import { IconButton } from "@/ui/components/icon-button";
+import { Empty, EmptyHeader, EmptyTitle } from "@/ui/components/ui/empty";
+import { Input } from "@/ui/components/ui/input";
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 
 /**
@@ -47,6 +46,8 @@ export function RawMaterialPage() {
   const activeCompanyId = useMasters((s) => s.activeCompanyId);
   const addCompany = useMasters((s) => s.addCompany);
 
+  const [search, setSearch] = useState("");
+  const [actionsEntry, setActionsEntry] = useState<RawEntry | null>(null);
   const [entries, setEntries] = useState<RawEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -161,238 +162,217 @@ export function RawMaterialPage() {
     }
   };
 
+  const filteredEntries = useMemo(() => {
+    const query = search.trim().toLocaleLowerCase();
+    return (entries ?? []).filter(
+      (entry) =>
+        !query ||
+        [
+          entry.supplierName,
+          entry.lotNo,
+          entry.ownerName,
+          entry.denier,
+          entry.challanNo,
+        ].some((value) => value?.toLocaleLowerCase().includes(query)),
+    );
+  }, [entries, search]);
   const totalKg = useMemo(
-    () => (entries ?? []).reduce((sum, row) => sum + row.netKg, 0),
-    [entries],
+    () => filteredEntries.reduce((sum, row) => sum + row.netKg, 0),
+    [filteredEntries],
   );
-
   const noCompany = loaded && companies.length === 0;
-  const headerAction = !loaded ? undefined : noCompany ? (
-    <Button size="lg" className="touch-44" onClick={() => setCompanyOpen(true)}>
+  const action = !loaded ? undefined : (
+    <Button onClick={noCompany ? () => setCompanyOpen(true) : openCreate}>
       <Plus aria-hidden />
-      Add company
-    </Button>
-  ) : (
-    <Button size="lg" className="touch-44" onClick={openCreate}>
-      <Plus aria-hidden />
-      Add new
+      {noCompany ? "Add company" : "New entry"}
     </Button>
   );
-
-  const showCard = !(loadError && entries === null);
-
   return (
-    <>
+    <div className="page-stack has-sticky-totals">
       <PageHeader
         title="Raw material"
-        description="Every purchase in this register."
-        action={headerAction}
+        description="Yarn received, by supplier and lot."
+        action={action}
       />
-
-      <div className="mt-6 flex flex-col gap-4">
-        {loadError && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
-          >
-            {loadError}
-            <Button variant="outline" className="touch-44" onClick={retry}>
-              Try again
-            </Button>
-          </div>
-        )}
-
-        {showCard && (
-          <RegisterCard>
-            {entries === null ? (
-              <>
-                <RegisterBar
-                  title={
-                    <>
-                      <Skeleton className="h-4 w-28" />
-                      <Skeleton className="h-5 w-5 rounded-full" />
-                    </>
-                  }
-                  note={<Skeleton className="h-3 w-20" />}
-                />
-                <div>
-                  {Array.from({ length: 5 }).map((_, i) => (
-                    <RawEntryRowSkeleton key={i} />
-                  ))}
+      {loadError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-(--radius-surface) border border-destructive/30 bg-card p-4 text-destructive"
+        >
+          <span>{loadError}</span>
+          <Button variant="outline" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      )}
+      {!(loadError && entries === null) && (
+        <RegisterCard>
+          <RegisterBar
+            title="Entries"
+            count={entries === null ? undefined : filteredEntries.length}
+            action={
+              entries && entries.length > 0 ? (
+                <div className="relative">
+                  <Search
+                    aria-hidden
+                    className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+                  />
+                  <Input
+                    aria-label="Search raw material"
+                    placeholder="Supplier, lot or challan"
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    className="w-56 max-w-full pl-9"
+                  />
                 </div>
-                <RegisterFooterSkeleton />
-              </>
-            ) : (
-              <>
-                <RegisterBar
-                  title="All entries"
-                  count={entries.length}
-                  note="Newest first"
-                />
-
-                {noCompany ? (
-                  <Empty className="m-4 w-auto">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <PackageOpen aria-hidden />
-                      </EmptyMedia>
-                      <EmptyTitle>No company yet</EmptyTitle>
-                      <EmptyDescription>
-                        Add your company, then start entering raw material.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : entries.length === 0 ? (
-                  <Empty className="m-4 w-auto">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <PackageOpen aria-hidden />
-                      </EmptyMedia>
-                      <EmptyTitle>No raw material yet</EmptyTitle>
-                      <EmptyDescription>
-                        Add the first purchase to start the register.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <>
-                    {/* ≥sm: the register table (design.md "Tables"). */}
-                    <table className="hidden w-full border-collapse text-left sm:table">
-                      <thead>
-                        <tr className="border-b border-border">
-                          <th
-                            scope="col"
-                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
-                          >
-                            Supplier
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
-                          >
-                            Date
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
-                          >
-                            Lot
-                          </th>
-                          <th
-                            scope="col"
-                            className="hidden px-4 py-2.5 text-xs font-medium text-muted-foreground lg:table-cell"
-                          >
-                            Owner
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
-                          >
-                            Net kg
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
-                          >
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {entries.map((entry) => (
-                          <tr
-                            key={entry.id}
-                            className="border-b border-border text-xs last:border-b-0 [@media(hover:hover)]:hover:bg-muted"
-                          >
-                            <td className="h-10 w-full max-w-0 px-4">
-                              <SupplierIdentity name={entry.supplierName} />
-                            </td>
-                            <td className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
-                              {fmtDay(entry.date)}
-                            </td>
-                            <td className="whitespace-nowrap px-4">
-                              <span className="inline-flex h-5 items-center rounded-xl bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground">
-                                {entry.lotNo ?? "—"}
-                              </span>
-                            </td>
-                            <td className="hidden whitespace-nowrap px-4 text-muted-foreground lg:table-cell">
-                              {entry.ownerType === "party"
-                                ? entry.ownerName
-                                : "—"}
-                            </td>
-                            <td className="whitespace-nowrap px-4 text-right">
-                              <span className="text-xs font-semibold tabular-nums">
-                                {fmtKg(entry.netKg)}
-                              </span>
-                              <span className="ml-0.5 text-xs font-medium text-muted-foreground">
-                                kg
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-4">
-                              <RowActions
-                                entry={entry}
-                                onEdit={openEdit}
-                                onHistory={setHistoryEntry}
-                              />
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-
-                    {/* ≤sm: one row per entry, supplier and net on the first line. */}
-                    <div className="sm:hidden">
-                      {entries.map((entry) => (
-                        <div
-                          key={entry.id}
-                          className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
+              ) : undefined
+            }
+          />
+          {entries === null ? (
+            <>
+              {Array.from({ length: 5 }, (_, index) => (
+                <RawEntryRowSkeleton key={index} />
+              ))}
+              <RegisterFooterSkeleton />
+            </>
+          ) : noCompany ||
+            entries.length === 0 ||
+            filteredEntries.length === 0 ? (
+            <Empty className="border-0">
+              <EmptyHeader>
+                <EmptyTitle>
+                  {noCompany
+                    ? "Add a company to start."
+                    : entries.length === 0
+                      ? "No raw material entries."
+                      : "No entries match your search."}
+                </EmptyTitle>
+              </EmptyHeader>
+              {search && (
+                <Button variant="outline" onClick={() => setSearch("")}>
+                  Clear search
+                </Button>
+              )}
+            </Empty>
+          ) : (
+            <>
+              <div className="register-scroll">
+                <table className="hidden w-full border-collapse text-left text-[length:var(--text-body)] md:table">
+                  <thead>
+                    <tr className="border-b border-border text-[length:var(--text-meta)] text-muted-foreground">
+                      {[
+                        "Supplier",
+                        "Date",
+                        "Lot",
+                        "Owner",
+                        "Net kg",
+                        "Actions",
+                      ].map((heading) => (
+                        <th
+                          key={heading}
+                          scope="col"
+                          className={
+                            "px-3 py-3 font-medium " +
+                            (heading === "Net kg" || heading === "Actions"
+                              ? "text-right"
+                              : "")
+                          }
                         >
-                          <LeadTile ariaHidden>
-                            <span className="text-sm font-semibold">
-                              {entry.supplierName.slice(0, 1).toUpperCase()}
-                            </span>
-                          </LeadTile>
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-semibold">
-                              {entry.supplierName}
-                            </div>
-                            <div className="mt-0.5 truncate text-xs tabular-nums text-muted-foreground">
-                              {fmtDay(entry.date)} ·{" "}
-                              {entry.lotNo ? `Lot ${entry.lotNo}` : "—"}
-                              {entry.ownerType === "party"
-                                ? ` · ${entry.ownerName}`
-                                : ""}
-                            </div>
-                          </div>
-                          <span className="shrink-0 text-xs font-semibold tabular-nums">
-                            {fmtKg(entry.netKg)}
-                            <span className="ml-0.5 text-xs font-medium text-muted-foreground">
-                              kg
-                            </span>
-                          </span>
+                          {heading}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredEntries.map((entry) => (
+                      <tr
+                        key={entry.id}
+                        className="group border-b border-border last:border-0 hover:bg-muted/50 focus-within:bg-muted/50"
+                      >
+                        <td className="w-full max-w-0 px-3">
+                          <button
+                            type="button"
+                            className="block max-w-full truncate py-2 text-left font-medium hover:underline"
+                            onClick={() => openEdit(entry)}
+                          >
+                            {entry.supplierName}
+                          </button>
+                        </td>
+                        <td className="whitespace-nowrap px-3 text-muted-foreground">
+                          {fmtDay(entry.date)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 tabular-nums">
+                          {entry.lotNo ?? "—"}
+                        </td>
+                        <td className="max-w-40 truncate px-3 text-muted-foreground">
+                          {entry.ownerName}
+                        </td>
+                        <td className="whitespace-nowrap px-3 text-right font-medium tabular-nums">
+                          {fmtKg(entry.netKg)}
+                        </td>
+                        <td className="px-3">
                           <RowActions
                             entry={entry}
                             onEdit={openEdit}
                             onHistory={setHistoryEntry}
                           />
-                        </div>
-                      ))}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="md:hidden">
+                  {filteredEntries.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="flex min-h-(--row-h-data) items-center gap-2 border-b border-border px-3 py-3 last:border-0"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openEdit(entry)}
+                        className="min-w-0 flex-1 text-left"
+                      >
+                        <span className="block truncate font-medium">
+                          {entry.supplierName}
+                        </span>
+                        <span className="mt-1 block truncate text-[length:var(--text-meta)] text-muted-foreground">
+                          {fmtDay(entry.date)} ·{" "}
+                          {entry.lotNo ? "Lot " + entry.lotNo : "No lot"}
+                          {entry.ownerType === "party"
+                            ? " · " + entry.ownerName
+                            : ""}
+                        </span>
+                      </button>
+                      <span className="shrink-0 text-right font-medium tabular-nums">
+                        {fmtKg(entry.netKg)}
+                        <span className="block text-[length:var(--text-xs)] font-normal text-muted-foreground">
+                          kg
+                        </span>
+                      </span>
+                      <IconButton
+                        className="rounded-full"
+                        aria-label={"Actions for " + entry.supplierName}
+                        onClick={() => setActionsEntry(entry)}
+                      >
+                        <Ellipsis aria-hidden />
+                      </IconButton>
                     </div>
-
-                    <RegisterFooter count={entries.length} totalKg={totalKg} />
-                  </>
-                )}
-              </>
-            )}
-          </RegisterCard>
-        )}
-      </div>
-
+                  ))}
+                </div>
+              </div>
+              <RegisterFooter
+                count={filteredEntries.length}
+                totalKg={totalKg}
+              />
+            </>
+          )}
+        </RegisterCard>
+      )}
       <RawMaterialFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}
         editing={editing}
-        onSaved={() => setReloadTick((t) => t + 1)}
+        onSaved={() => setReloadTick((tick) => tick + 1)}
         onDelete={(entry) => void onDelete(entry)}
         deleting={deleting}
       />
@@ -402,7 +382,7 @@ export function RawMaterialPage() {
         onOpenChange={(open) => {
           if (!open) setHistoryEntry(null);
         }}
-        onRestored={() => setReloadTick((t) => t + 1)}
+        onRestored={() => setReloadTick((tick) => tick + 1)}
       />
       <ThinCreateDialog
         open={companyOpen}
@@ -414,25 +394,42 @@ export function RawMaterialPage() {
           setCompanyOpen(false);
         }}
       />
+      <Dialog
+        open={actionsEntry !== null}
+        onOpenChange={(open) => {
+          if (!open) setActionsEntry(null);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader className="pr-12">
+            <DialogTitle>{actionsEntry?.supplierName}</DialogTitle>
+          </DialogHeader>
+          <Button
+            variant="outline"
+            onClick={() => {
+              if (actionsEntry) openEdit(actionsEntry);
+              setActionsEntry(null);
+            }}
+          >
+            <Pencil aria-hidden />
+            Edit entry
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setHistoryEntry(actionsEntry);
+              setActionsEntry(null);
+            }}
+          >
+            <History aria-hidden />
+            View history
+          </Button>
+        </DialogContent>
+      </Dialog>
       {dialog}
-    </>
-  );
-}
-
-function SupplierIdentity({ name }: { name: string }) {
-  return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <LeadTile ariaHidden>
-        <span className="text-sm font-semibold">
-          {name.slice(0, 1).toUpperCase()}
-        </span>
-      </LeadTile>
-      <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
     </div>
   );
 }
-
-/** History and Edit — the shared 44px circles. */
 function RowActions({
   entry,
   onEdit,
@@ -442,18 +439,17 @@ function RowActions({
   onEdit: (entry: RawEntry) => void;
   onHistory: (entry: RawEntry) => void;
 }) {
-  const label = `entry from ${entry.supplierName}`;
   return (
-    <ButtonGroup>
+    <ButtonGroup className="justify-end">
       <IconButton
-        aria-label={`History for ${label}`}
+        aria-label={"History for " + entry.supplierName}
         title="History"
         onClick={() => onHistory(entry)}
       >
         <History aria-hidden />
       </IconButton>
       <IconButton
-        aria-label={`Edit ${label}`}
+        aria-label={"Edit " + entry.supplierName}
         title="Edit"
         onClick={() => onEdit(entry)}
       >

@@ -12,10 +12,9 @@ export function DevicesPage() {
     <>
       <PageHeader
         title="Devices"
-        description="Every device signed in to this account. Revoke one you do not recognize."
+        description="Review sign-ins and approve another device."
         action={
           <Button
-            size="lg"
             onClick={() => setQrApproveOpen(true)}
             title="Scan the QR code or type the code shown on another device to sign it in as you"
           >
@@ -25,7 +24,7 @@ export function DevicesPage() {
         }
       />
 
-      <div className="mt-6">
+      <div className="mt-(--space-section) max-w-(--content-max)">
         <DevicesPanel />
       </div>
 

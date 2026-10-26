@@ -588,7 +588,7 @@ export function AuthPage() {
   }, [registrationClosed, step]);
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-4 sm:p-5 xl:p-6">
+    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-(--gutter) pt-[calc(var(--gutter)+var(--safe-area-inset-top))] pb-[calc(var(--gutter)+var(--safe-area-inset-bottom))]">
       <Dialog open={registrationClosed} onOpenChange={setRegistrationClosed}>
         <DialogContent
           showCloseButton={false}
@@ -630,7 +630,7 @@ export function AuthPage() {
         }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: reduceMotion ? 0.15 : 0.24, ease: EASE_OUT }}
-        className="w-full max-w-md sm:max-w-[40rem]"
+        className="w-full max-w-md md:max-w-[40rem]"
       >
         <Card className="overflow-hidden">
           <CardHeader>
@@ -686,7 +686,7 @@ export function AuthPage() {
                         }}
                       >
                         <SelectTrigger
-                          className="w-full sm:hidden"
+                          className="w-full md:hidden"
                           aria-label={`Sign-in method: ${
                             authMethod === "qr" ? "QR login" : "Phone or email"
                           }`}
@@ -704,11 +704,11 @@ export function AuthPage() {
                           </SelectItem>
                         </SelectContent>
                       </Select>
-                      <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:items-start">
+                      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-start">
                         <div
                           className={cn(
                             "min-w-0",
-                            authMethod === "qr" && "max-sm:hidden",
+                            authMethod === "qr" && "max-md:hidden",
                           )}
                         >
                           <IdentifierStep
@@ -720,15 +720,15 @@ export function AuthPage() {
                         </div>
                         <div
                           aria-hidden
-                          className="hidden w-px self-stretch bg-border sm:block"
+                          className="hidden w-px self-stretch bg-border md:block"
                         />
                         <div
                           className={cn(
                             "min-w-0",
-                            authMethod === "phone" && "max-sm:hidden",
+                            authMethod === "phone" && "max-md:hidden",
                           )}
                         >
-                          <div className="flex flex-col items-center justify-center max-sm:py-2">
+                          <div className="flex flex-col items-center justify-center max-md:py-2">
                             <QrLoginPanel />
                           </div>
                         </div>

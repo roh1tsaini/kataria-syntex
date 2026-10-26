@@ -2,210 +2,85 @@ import { useCallback, useSyncExternalStore } from "react";
 import { reportThemeBackground } from "@/lib/platform";
 
 type Theme = "light" | "dark";
-
-export type ThemePreference = "light" | "dark" | "system";
-
+export type ThemePreference = Theme | "system";
 type ToggleThemeEvent =
   | React.MouseEvent
   | MouseEvent
   | { clientX: number; clientY: number }
   | undefined;
-
 const THEME_KEY = "kataria-theme";
-
+const listeners = new Set<() => void>();
 function systemTheme(): Theme {
   return window.matchMedia("(prefers-color-scheme: dark)").matches
     ? "dark"
     : "light";
 }
-
-function readStoredTheme(): Theme | null {
+function stored(): Theme | null {
   try {
-    const raw = localStorage.getItem(THEME_KEY);
-    return raw === "light" || raw === "dark" ? raw : null;
+    const value = localStorage.getItem(THEME_KEY);
+    return value === "light" || value === "dark" ? value : null;
   } catch {
     return null;
   }
 }
-
-/** The desktop shell paints the window before this bundle boots; reporting
- *  the resolved background keeps the next launch from flashing the default.
- *  Skipped while the body is still transparent (styles not applied yet). */
-function reportBackground(): void {
-  const bg = getComputedStyle(document.body).backgroundColor;
-  if (bg.startsWith("rgb(")) reportThemeBackground(bg);
-}
-
+let current: Theme = stored() ?? systemTheme();
+const preference = (): ThemePreference => stored() ?? "system";
+const emit = () => listeners.forEach((listener) => listener());
 function apply(theme: Theme) {
+  current = theme;
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
-  reportBackground();
+  const context = document.createElement("canvas").getContext("2d");
+  if (context && document.body) {
+    context.fillStyle = getComputedStyle(document.body).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+    reportThemeBackground("rgb(" + red + ", " + green + ", " + blue + ")");
+  }
 }
-
-function readPreference(): ThemePreference {
-  return readStoredTheme() ?? "system";
-}
-
-/** Applies the persisted (or system) theme before first paint (see also /theme-init.js). */
 export function initTheme() {
-  current = readStoredTheme() ?? systemTheme();
-  desiredTheme = current;
-  apply(current);
+  apply(stored() ?? systemTheme());
 }
-
-let current: Theme = readStoredTheme() ?? systemTheme();
-let desiredTheme: Theme = current;
-let busy = false;
-let queued = false;
-
-const listeners = new Set<() => void>();
-
-function subscribe(cb: () => void) {
-  listeners.add(cb);
+function subscribe(listener: () => void) {
+  listeners.add(listener);
   return () => {
-    listeners.delete(cb);
+    listeners.delete(listener);
   };
 }
-
-function emit() {
-  listeners.forEach((l) => l());
+function reconcile() {
+  apply(stored() ?? systemTheme());
+  emit();
 }
-
-if (typeof window !== "undefined") {
-  window
-    .matchMedia("(prefers-color-scheme: dark)")
-    .addEventListener("change", (e) => {
-      if (readStoredTheme()) return;
-      current = e.matches ? "dark" : "light";
-      desiredTheme = current;
-      apply(current);
-      emit();
-    });
-  // Another tab changed the preference — re-resolve and re-render here.
-  window.addEventListener("storage", (e) => {
-    if (e.key !== THEME_KEY) return;
-    current = readStoredTheme() ?? systemTheme();
-    desiredTheme = current;
-    apply(current);
-    emit();
+window
+  .matchMedia("(prefers-color-scheme: dark)")
+  .addEventListener("change", () => {
+    if (!stored()) reconcile();
   });
-}
-
-function pump() {
-  if (!queued) return;
-  queued = false;
-  if (current === desiredTheme) return;
-
-  const next = desiredTheme;
-  const root = document.documentElement;
-
-  let applied = false;
-  const changeTheme = () => {
-    if (applied) return;
-    applied = true;
-    current = next;
-    try {
-      localStorage.setItem(THEME_KEY, next);
-    } catch {
-      // Storage unavailable (private mode) — theme still applies for this session.
-    }
-    apply(next);
-    emit();
-  };
-
-  const isReducedMotion =
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-  if (
-    typeof document === "undefined" ||
-    !("startViewTransition" in document) ||
-    isReducedMotion
-  ) {
-    changeTheme();
-    busy = false;
-    pump();
-    return;
-  }
-
-  busy = true;
-  root.classList.add("vt");
-
-  let released = false;
-  let readySeen = false;
-  let stallTimer = 0;
-
-  const release = (applyNow: boolean) => {
-    if (released) return;
-    released = true;
-    window.clearTimeout(stallTimer);
-    if (applyNow && !applied) changeTheme();
-    root.classList.remove("vt");
-    busy = false;
-    pump();
-  };
-
+window.addEventListener("storage", (event) => {
+  if (event.key === THEME_KEY || event.key === null) reconcile();
+});
+function save(mode: ThemePreference) {
   try {
-    const transition = document.startViewTransition(() => {
-      changeTheme();
-    });
-
-    transition.ready
-      .then(() => {
-        readySeen = true;
-        window.clearTimeout(stallTimer);
-      })
-      .catch(() => {
-        window.clearTimeout(stallTimer);
-      });
-
-    // Watchdog: if the compositor stalls (hidden tab or webview capture freeze),
-    // ensure theme flips immediately and queue releases.
-    stallTimer = window.setTimeout(() => {
-      if (!readySeen) release(true);
-    }, 250);
-
-    transition.finished
-      .catch(() => {})
-      .finally(() => {
-        release(false);
-      });
+    if (mode === "system") localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, mode);
   } catch {
-    release(true);
+    /* The selected theme still applies in this window. */
   }
+  apply(mode === "system" ? systemTheme() : mode);
+  emit();
 }
-
 export function useTheme() {
   const theme = useSyncExternalStore(
     subscribe,
     () => current,
     () => current,
   );
-  const preference = useSyncExternalStore(
-    subscribe,
-    readPreference,
-    readPreference,
+  const selected = useSyncExternalStore(subscribe, preference, preference);
+  const setTheme = useCallback((mode: ThemePreference) => save(mode), []);
+  const toggleTheme = useCallback(
+    (_event?: ToggleThemeEvent) => save(current === "dark" ? "light" : "dark"),
+    [],
   );
-
-  const setTheme = useCallback((mode: ThemePreference) => {
-    try {
-      if (mode === "system") localStorage.removeItem(THEME_KEY);
-      else localStorage.setItem(THEME_KEY, mode);
-    } catch {
-      // Storage unavailable (private mode) — theme still applies for this session.
-    }
-    current = mode === "system" ? systemTheme() : mode;
-    desiredTheme = current;
-    apply(current);
-    emit();
-  }, []);
-
-  const toggleTheme = useCallback((_event?: ToggleThemeEvent) => {
-    desiredTheme = desiredTheme === "dark" ? "light" : "dark";
-    queued = true;
-    if (!busy) pump();
-  }, []);
-
-  return { theme, preference, setTheme, toggleTheme };
+  return { theme, preference: selected, setTheme, toggleTheme };
 }

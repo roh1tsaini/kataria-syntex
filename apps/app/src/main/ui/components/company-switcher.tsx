@@ -46,7 +46,7 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
           className="size-4 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="max-w-36 truncate">
+        <span className="max-w-24 truncate md:max-w-48">
           <ComboboxValue placeholder={label} />
         </span>
         <ChevronDown className="size-4 text-muted-foreground" aria-hidden />

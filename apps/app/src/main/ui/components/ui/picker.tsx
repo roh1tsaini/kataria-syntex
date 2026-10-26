@@ -86,6 +86,7 @@ export function ThinCreateDialog({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const fieldId = useId();
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   // A save closes on its own; every user dismissal waits for it to land.
   const handleOpenChange = (next: boolean) => {
@@ -121,7 +122,11 @@ export function ThinCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent
+        showCloseButton={false}
+        presentation="form"
+        initialFocus={nameInputRef}
+      >
         <DialogIconButton />
         <DialogHeader className="pr-16">
           <DialogTitle>{title}</DialogTitle>
@@ -135,11 +140,12 @@ export function ThinCreateDialog({
             void submit();
           }}
           noValidate
-          className="flex flex-col gap-4"
+          className="flex min-h-0 flex-1 flex-col gap-4"
         >
           <Field data-invalid={error ? true : undefined}>
             <FieldLabel htmlFor={fieldId}>Name</FieldLabel>
             <Input
+              ref={nameInputRef}
               id={fieldId}
               value={name}
               onChange={(e) => {
@@ -152,7 +158,7 @@ export function ThinCreateDialog({
             />
             {error && <FieldError>{error}</FieldError>}
           </Field>
-          <DialogFooter>
+          <DialogFooter className="mt-auto pt-4">
             <Button
               variant="outline"
               type="button"
@@ -345,7 +351,7 @@ export function PickerField({
               <Button
                 type="button"
                 variant="ghost"
-                className="h-10 w-full justify-start gap-2 rounded-xl px-3 font-medium text-foreground hover:bg-muted touch-44"
+                className="h-10 w-full justify-start gap-2 rounded-(--radius-inner) px-3 font-medium text-foreground hover:bg-muted touch-44"
                 onClick={() => {
                   handleOpenChange(false);
                   setThinOpen(true);

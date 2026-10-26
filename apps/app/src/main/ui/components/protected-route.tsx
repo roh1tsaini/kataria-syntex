@@ -1,30 +1,19 @@
 import { type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
-import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 import { useAuth } from "@kataria-syntex/app-core";
-import { BrandMark } from "@/ui/components/brand";
-import { EASE_OUT } from "@/ui/lib/motion";
+import { Skeleton } from "@/ui/components/motion";
 import { safeNextPath } from "@kataria-syntex/shared";
 
 function Splash() {
-  const reduceMotion = useReducedMotion();
   return (
-    <div className="flex min-h-dvh items-center justify-center">
-      <motion.div
-        initial={{
-          opacity: 0,
-          scale: reduceMotion ? 1 : 0.96,
-        }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={
-          reduceMotion ? { duration: 0 } : { duration: 0.22, ease: EASE_OUT }
-        }
-        className="relative"
-      >
-        <BrandMark size="lg" label="K" />
-        <span className="sr-only">Loading {COMPANY_DETAILS.name} Biz App</span>
-      </motion.div>
+    <div
+      role="status"
+      aria-label="Loading app"
+      className="mx-auto flex min-h-dvh max-w-(--content-max) flex-col gap-6 p-(--gutter)"
+    >
+      <Skeleton className="h-(--app-bar-h) w-full" />
+      <Skeleton className="h-8 w-48" />
+      <Skeleton className="h-64 w-full" />
     </div>
   );
 }

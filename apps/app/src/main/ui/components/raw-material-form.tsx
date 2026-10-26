@@ -66,7 +66,9 @@ function toKg(text: string, unit: WeightUnit): number | null {
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) return null;
   const kg = unit === "g" ? value / 1000 : value;
-  return Math.round(kg * 1000) / 1000;
+  if (kg < 0.001) return null;
+  const rounded = Math.round(kg * 1000) / 1000;
+  return rounded > 0 ? rounded : null;
 }
 
 function convertText(text: string, from: WeightUnit, to: WeightUnit): string {
@@ -76,7 +78,7 @@ function convertText(text: string, from: WeightUnit, to: WeightUnit): string {
   if (!Number.isFinite(value)) return text;
   const kg = from === "g" ? value / 1000 : value;
   const out = to === "g" ? kg * 1000 : kg;
-  return String(Math.round(out * 1000) / 1000);
+  return String(Number(out.toPrecision(15)));
 }
 
 /** Label with the muted optional marker — placeholders stay for formats. */
@@ -126,6 +128,7 @@ function WeightField({
           value={value}
           onChange={(e) => onChange(e.target.value)}
           inputMode="decimal"
+          enterKeyHint="next"
           autoComplete="off"
           aria-invalid={error ? true : undefined}
           className="tabular-nums"
@@ -231,6 +234,7 @@ export function RawMaterialFormDialog({
       setDupDate(null);
       return;
     }
+    let current = true;
     const timer = window.setTimeout(() => {
       checkChallan({
         company: activeCompanyId,
@@ -238,10 +242,17 @@ export function RawMaterialFormDialog({
         challan,
         exclude: editing?.id,
       })
-        .then((res) => setDupDate(res.found ? res.date : null))
-        .catch(() => setDupDate(null));
+        .then((res) => {
+          if (current) setDupDate(res.found ? res.date : null);
+        })
+        .catch(() => {
+          if (current) setDupDate(null);
+        });
     }, 400);
-    return () => window.clearTimeout(timer);
+    return () => {
+      current = false;
+      window.clearTimeout(timer);
+    };
   }, [open, challanNo, supplierId, activeCompanyId, editing?.id]);
 
   const supplierOptions = useMemo<PickerOption[]>(
@@ -288,6 +299,10 @@ export function RawMaterialFormDialog({
 
   const submit = async () => {
     if (savingRef.current) return;
+    if (!editing && !activeCompanyId) {
+      toastError("Choose a company before saving.");
+      return;
+    }
     const nextErrors: FormErrors = {};
     if (!supplierId) nextErrors.supplier = "Choose a supplier.";
     if (!ownerId) nextErrors.owner = "Choose an owner.";
@@ -349,10 +364,12 @@ export function RawMaterialFormDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4"
+        presentation="form"
+        initialFocus={dateInputRef}
+        className="flex h-dvh max-h-dvh flex-col gap-0 overflow-hidden p-0"
       >
-        <DialogIconButton />
-        <DialogHeader className="shrink-0 pr-16">
+        <DialogIconButton className="top-[calc(var(--safe-area-inset-top)+var(--card-pad))] right-(--card-pad)" />
+        <DialogHeader className="shrink-0 border-b border-border px-(--card-pad) pt-[calc(var(--card-pad)+var(--safe-area-inset-top))] pb-(--card-pad) pr-16">
           <DialogTitle>
             {editing ? "Edit raw entry" : "New raw entry"}
           </DialogTitle>
@@ -368,7 +385,7 @@ export function RawMaterialFormDialog({
             void submit();
           }}
           noValidate
-          className="ring-room flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
+          className="grid min-h-0 flex-1 content-start gap-(--space-field) overflow-y-auto p-(--card-pad) md:grid-cols-2"
         >
           <DateField
             key={open ? (editing?.id ?? "new") : "closed"}
@@ -405,7 +422,7 @@ export function RawMaterialFormDialog({
             description="Own stock, or a party's yarn for job work."
             error={errors.owner}
           />
-          <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-(--space-field) md:col-span-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold tracking-tight">
                 Weights
@@ -430,7 +447,7 @@ export function RawMaterialFormDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-(--space-field) md:grid-cols-2">
               <WeightField
                 label="Net"
                 value={netText}
@@ -464,6 +481,7 @@ export function RawMaterialFormDialog({
               }}
               maxLength={40}
               autoComplete="off"
+              enterKeyHint="next"
             />
           </Field>
           <PickerField
@@ -492,6 +510,7 @@ export function RawMaterialFormDialog({
               }}
               maxLength={60}
               autoComplete="off"
+              enterKeyHint="done"
             />
             {dupDate && (
               <p role="status" className="text-xs text-warning">
@@ -500,7 +519,7 @@ export function RawMaterialFormDialog({
             )}
           </Field>
         </form>
-        <DialogFooter className="shrink-0">
+        <DialogFooter className="flex-row shrink-0 border-t border-border bg-card px-(--card-pad) pt-3 pb-[calc(12px+var(--safe-area-inset-bottom))]">
           {editing && (
             <LoadingButton
               variant="destructive"
@@ -517,7 +536,7 @@ export function RawMaterialFormDialog({
             type="button"
             onClick={() => handleOpenChange(false)}
             disabled={saving}
-            className="touch-44"
+            className="hidden md:inline-flex"
           >
             Cancel
           </Button>
@@ -525,7 +544,7 @@ export function RawMaterialFormDialog({
             type="submit"
             form="raw-material-form"
             loading={saving}
-            className="touch-44"
+            className="flex-1 md:flex-none"
           >
             {editing ? "Save changes" : "Add entry"}
           </LoadingButton>

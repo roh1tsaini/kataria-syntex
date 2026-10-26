@@ -6,7 +6,6 @@ import {
   type Ref,
 } from "react";
 
-import { enIN } from "date-fns/locale/en-IN";
 import { CalendarIcon } from "lucide-react";
 
 import { fmtDay } from "@kataria-syntex/shared";
@@ -266,10 +265,6 @@ export function DateField({
         })}
       </div>
       <Calendar
-        mode="single"
-        weekStartsOn={0}
-        locale={enIN}
-        showOutsideDays={false}
         className={cn("max-[360px]:px-0", smallScreen && "max-[360px]:p-0")}
         selected={selected}
         month={view}

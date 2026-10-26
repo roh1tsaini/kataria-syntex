@@ -19,13 +19,12 @@ export { ApiError, api, apiOrigin, setUpdateRequiredHandler } from "./api";
 
 export { friendlyError } from "./errors";
 export { configureToasts, toastSuccess, toastError } from "./toast";
-export { readNavDensity, writeNavDensity, type NavDensity } from "./nav-prefs";
 
 // Stores
 export { useAuth, type Device, type QrLoginCode } from "./store/auth";
 
 // Offline read cache + network reachability
-export { useSync } from "./offline/sync-state";
+export { useSync, probeServer } from "./offline/sync-state";
 export { useNetworkState } from "./network";
 
 // Page-level module caches (spec.md Section 13): a page module registers its

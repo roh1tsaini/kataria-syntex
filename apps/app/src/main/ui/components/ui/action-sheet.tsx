@@ -1,4 +1,5 @@
-import { useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { type ReactNode, type RefObject } from "react";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { ArrowLeft } from "lucide-react";
 
@@ -11,29 +12,8 @@ import {
 import { IconButton } from "@/ui/components/icon-button";
 import { cn } from "@/ui/lib/cn";
 
-const SMALL_SCREEN_QUERY = "(max-width: 639px)";
-
-function subscribeSmallScreen(callback: () => void) {
-  if (typeof window === "undefined") return () => {};
-
-  const mediaQuery = window.matchMedia(SMALL_SCREEN_QUERY);
-  mediaQuery.addEventListener("change", callback);
-  return () => mediaQuery.removeEventListener("change", callback);
-}
-
-function getSmallScreenSnapshot() {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia(SMALL_SCREEN_QUERY).matches
-  );
-}
-
 export function useSmallScreen() {
-  return useSyncExternalStore(
-    subscribeSmallScreen,
-    getSmallScreenSnapshot,
-    () => false,
-  );
+  return useFormFactor();
 }
 
 export function FieldActionSheet({

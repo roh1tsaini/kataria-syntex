@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import jsQR from "jsqr";
 import { parseQrScanId } from "@kataria-syntex/shared";
+
+const MAX_SCAN_WIDTH = 640;
+const SCAN_INTERVAL_MS = 120;
 
 export function useCameraScanner(
   onCode: (code: string) => void,
@@ -14,64 +16,75 @@ export function useCameraScanner(
   useEffect(() => {
     if (!active) return;
     let stream: MediaStream | null = null;
-    let raf = 0;
+    let frame = 0;
     let cancelled = false;
-
+    let lastScan = 0;
+    setScanError(null);
     const canvas = document.createElement("canvas");
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const context = canvas.getContext("2d", { willReadFrequently: true });
 
-    const tick = () => {
-      if (cancelled) return;
-      const video = videoRef.current;
-      if (video && ctx && video.videoWidth > 0) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
-        ctx.drawImage(video, 0, 0);
-        const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const qr = jsQR(img.data, img.width, img.height);
-        if (qr?.data) {
-          const id = parseQrScanId(qr.data);
-          if (id) {
-            stream?.getTracks().forEach((t) => t.stop());
-            onCodeRef.current(id);
-            return;
-          }
-        }
-      }
-      raf = requestAnimationFrame(tick);
-    };
-
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: "environment" } })
-      .then((s) => {
+    async function start() {
+      try {
+        const { default: decode } = await import("jsqr");
+        if (cancelled) return;
+        const media = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "environment" },
+          audio: false,
+        });
         if (cancelled) {
-          s.getTracks().forEach((t) => t.stop());
+          media.getTracks().forEach((track) => track.stop());
           return;
         }
-        stream = s;
+        stream = media;
         const video = videoRef.current;
-        if (video) {
-          video.srcObject = s;
-          // A blocked playback must not fail silently — the scan loop would
-          // run forever against a frozen frame.
-          video
-            .play()
-            .catch(() =>
-              setScanError(
-                "Video playback was blocked. Enter the code manually instead.",
-              ),
-            );
-          raf = requestAnimationFrame(tick);
+        if (!video || !context) {
+          media.getTracks().forEach((track) => track.stop());
+          setScanError("Camera unavailable. Enter the code manually.");
+          return;
         }
-      })
-      .catch(() =>
-        setScanError("Camera unavailable. Enter the code manually instead."),
-      );
-
+        video.srcObject = media;
+        await video.play();
+        if (cancelled) return;
+        const scan = (time: number) => {
+          if (cancelled) return;
+          if (
+            time - lastScan >= SCAN_INTERVAL_MS &&
+            video.videoWidth > 0 &&
+            video.readyState >= 2
+          ) {
+            lastScan = time;
+            const scale = Math.min(1, MAX_SCAN_WIDTH / video.videoWidth);
+            canvas.width = Math.round(video.videoWidth * scale);
+            canvas.height = Math.round(video.videoHeight * scale);
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const pixels = context.getImageData(
+              0,
+              0,
+              canvas.width,
+              canvas.height,
+            );
+            const qr = decode(pixels.data, pixels.width, pixels.height);
+            const id = qr?.data ? parseQrScanId(qr.data) : null;
+            if (id) {
+              media.getTracks().forEach((track) => track.stop());
+              onCodeRef.current(id);
+              return;
+            }
+          }
+          frame = requestAnimationFrame(scan);
+        };
+        frame = requestAnimationFrame(scan);
+      } catch {
+        stream?.getTracks().forEach((track) => track.stop());
+        if (!cancelled)
+          setScanError("Camera unavailable. Enter the code manually.");
+      }
+    }
+    void start();
     return () => {
       cancelled = true;
-      cancelAnimationFrame(raf);
-      stream?.getTracks().forEach((t) => t.stop());
+      cancelAnimationFrame(frame);
+      stream?.getTracks().forEach((track) => track.stop());
     };
   }, [active]);
 

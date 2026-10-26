@@ -1,119 +1,104 @@
-# apps/web — product reference
-
-Public website for Kataria Syntex. Facts here are verified against code — update this doc in the same change as the code. Current state only.
+**apps/web - product reference**
 
 **Scope**
 
-- Owns: pages, routes, inquiry flow, images/fonts, SEO, env facts for this site
-- Does not own: design values (`design.md`) · ops/CI/deploy (`DEPLOY.md`) · agent rules (`AGENTS.md`) · repo layout (`README.md`)
+- Owns public pages, inquiry flow, images/fonts and SEO.
+- Design: `design.md`. Operations: `../../DEPLOY.md`.
+- Agent rules: `../../AGENTS.md`. Workspace map: `../../README.md`.
+- Implementation gaps: `../app/backlog.md` Website implementation gaps.
 
----
+**1. Product**
 
-## 1 · What it is
+- Public showcase for Kataria Syntex, a yarn dealer and sourcing partner in Surat.
+- Buyers send requirements; the team quotes directly.
+- No cart, checkout, payment or public pricing.
+- Identity and print palette: `design.md` Sections 2.1 and 6.
 
-- Public showcase for Kataria Syntex — a B2B yarn dealer and sourcing partner in Surat
-- One brand, two surfaces: the light showcase here and the navy print identity (`design.md` Section 2.1, Section 6)
-- Not an ecommerce site — inquiries are the conversion: a buyer sends a requirement, the team quotes directly
-- No cart, no payment, no pricing
+**2. Stack**
 
-## 2 · Stack & place in the repo
+- Separate from the internal app, with its own Worker and inquiry database.
+- Framework: Next.js 16 App Router and React 19.
+- Styling: Tailwind v4 and self-hosted fonts.
+- Runtime: Vinext on Cloudflare Workers; build through Vite and `@cloudflare/vite-plugin`.
+- Data: D1 `ks-web-db`, one `inquiries` table.
+- Content: `src/content/*` and `packages/shared`.
+- Commands: `../../AGENTS.md` Section 3.
 
-`apps/web` is a separate product from the business app (`apps/app`) — its own worker, own D1, own design identity.
+**3. Source map**
 
-- Framework: Next.js 16 (App Router) + React 19
-- Styling: Tailwind v4, self-hosted fonts (zero CDN)
-- Runtime: vinext (beta) on Cloudflare Workers
-- Build: Vite via `@cloudflare/vite-plugin` (`vite.config.ts`)
-- Data: D1 `ks-web-db`, one table (`inquiries`)
-- Content: `src/content/*` + `packages/shared`
-- Commands: `AGENTS.md` Section 3
+| Path                                      | Owns                                                   |
+| ----------------------------------------- | ------------------------------------------------------ |
+| `src/app/layout.tsx`                      | Root metadata, viewport and skip link                  |
+| `src/app/globals.css`                     | Font declarations and design tokens                    |
+| `src/app/robots.ts`, `src/app/sitemap.ts` | Crawl policy and route index                           |
+| `src/app/not-found.tsx`                   | Not-found screen                                       |
+| `src/app/api/inquiry/route.ts`            | Inquiry validation and D1 insert                       |
+| `src/app/links/`                          | Visiting-card route, error and loading surfaces        |
+| `src/app/(main)/`                         | Shared-header pages and contact error/loading surfaces |
+| `src/components/home/`                    | Home sections                                          |
+| `src/components/shade/`                   | Shade explorer and yarn texture                        |
+| `src/components/products/`                | Product index and cards                                |
+| `src/components/contact/InquiryForm.tsx`  | Inquiry entry                                          |
+| `src/components/links/BusinessCard.tsx`   | Visiting card                                          |
+| `src/components/layout/`                  | Site header and footer                                 |
+| `src/components/section/`                 | Section, heading, CTA and error primitives             |
+| `src/components/motion/`, `src/lib/`      | Reveal, grid motion, reduced motion and opening hours  |
+| `src/components/ui/`                      | Owned controls                                         |
+| `src/content/`                            | Site, navigation, links, markets and testimonials      |
+| `src/app/fonts/`                          | 8 WOFF2 files                                          |
+| `public/images/`                          | 3 static WebP files                                    |
+| `drizzle/0001_inquiry.sql`                | Inquiry migration                                      |
+| `wrangler.jsonc`                          | Worker and bindings                                    |
 
-## 3 · Source map
+**4. Routes**
 
-```
-apps/web/
-├── src/
-│   ├── app/
-│   │   ├── layout.tsx          # root metadata + viewport + skip link
-│   │   ├── globals.css         # @font-face for the three families
-│   │   ├── robots.ts           # allow all, disallow /api/
-│   │   ├── sitemap.ts          # static routes + every product slug
-│   │   ├── not-found.tsx       # 404 page
-│   │   ├── fonts/              # 8 woff2 files (Inter, Space Grotesk, Plex Mono)
-│   │   ├── api/inquiry/route.ts   # POST handler, D1 insert
-│   │   ├── links/               # visiting-card page (dynamic)
-│   │   │   ├── page.tsx · error.tsx · loading.tsx
-│   │   └── (main)/             # route group with the shared header/footer
-│   │       ├── layout.tsx · page.tsx (home)
-│   │       ├── about/page.tsx
-│   │       ├── contact/        # page.tsx · error.tsx · loading.tsx
-│   │       ├── products/page.tsx · products/[slug]/page.tsx
-│   │       └── shade-card/page.tsx
-│   ├── components/
-│   │   ├── home/               # Hero, Process, Markets, YarnIndex, ShadeStrip…
-│   │   ├── shade/              # ShadeExplorer, YarnSwatch, thread.ts, woven.ts
-│   │   ├── products/           # ProductCard, ProductIndex
-│   │   ├── contact/InquiryForm.tsx
-│   │   ├── links/BusinessCard.tsx
-│   │   ├── layout/             # SiteHeader, SiteFooter
-│   │   ├── section/            # Section, SectionHead, Kicker, PageHead, RouteError, CtaPanel
-│   │   ├── motion/Reveal.tsx
-│   │   └── ui/                 # button, dialog, accordion, badge, filter-pill,
-│   │                           # input, textarea
-│   ├── content/                # site, nav, links, markets, testimonials
-│   └── lib/                    # hours.ts (open-now logic) + use-flip,
-│                               # use-in-view-once, use-prefers-reduced-motion
-├── public/images/              # 3 pre-optimized static WebP files
-├── drizzle/                    # 0001_inquiry.sql (the one migration)
-├── wrangler.jsonc              # worker web + INQUIRY_DB + ASSETS
-└── vinext + next + vite configs
-```
+| Route              | Content                                                       |
+| ------------------ | ------------------------------------------------------------- |
+| `/`                | Hero, process, markets, yarn index, shades and inquiry action |
+| `/about`           | Company information                                           |
+| `/contact`         | Inquiry form and contact details                              |
+| `/products`        | Product index                                                 |
+| `/products/[slug]` | Product detail                                                |
+| `/shade-card`      | Shade explorer                                                |
+| `/links`           | Visiting card with opening status                             |
+| `/api/inquiry`     | POST inquiry endpoint                                         |
 
-## 4 · Pages
+- `/links` opening status renders server-side and refreshes every 30 seconds and on tab focus.
 
-- `/` — showcase home: hero, process, markets, yarn index, shade strip, CTA
-- `/about` — company story
-- `/contact` — inquiry form + details
-- `/products` — product index
-- `/products/[slug]` — product detail (dynamic)
-- `/shade-card` — online shade explorer
-- `/links` — visiting-card page (dynamic): open-now status rendered server-side, then refreshed client-side every 30 s and on tab focus
-- `/api/inquiry` — POST handler → D1 insert
+**5. Inquiry flow**
 
-## 5 · Inquiry flow
+- POST validates input, then inserts into the inquiry table.
+- No email or webhook notification is configured; the team checks the table manually.
+- Form copy and states: `design.md`; inquiry failures must be visible and retryable.
 
-- `src/app/api/inquiry/route.ts` — POST → validate → insert into the `inquiries` table (`ks-web-db`)
-- No email or webhook notification — checking the table is a manual step
+**6. Images and fonts**
 
-## 6 · Images and fonts
+- `next.config.ts` sets `images.unoptimized: true`; files serve without a runtime image optimizer.
+- Files: `cotton-yarn.webp`, `polyester-yarn.webp`, `dyed-yarn.webp`.
+- 6 product entries share those images; image-size gaps: `../app/backlog.md`.
+- Fonts are WOFF2 files declared in `globals.css`; no CDN requests.
+- Font roles and families: `design.md` Section 2.5.
 
-- Images — `next.config.ts` sets `images: { unoptimized: true }`: the Cloudflare adapter has no server-side optimizer behind `/_next/image` (that needs the paid Images binding), so files are served as-is
-- Images — three pre-optimized static WebP files live in `public/images/` (`cotton-yarn.webp`, `polyester-yarn.webp`, `dyed-yarn.webp`); products share them — 6 product entries, 3 image files
-- Fonts — three families self-hosted as woff2 in `src/app/fonts/`, declared with `@font-face` in `globals.css`: Space Grotesk Variable (display), Inter Variable (body), IBM Plex Mono (shade codes, stats, fine print)
-- Fonts — zero CDN, zero network font requests
+**7. SEO**
 
-## 7 · SEO surfaces
+- Root metadata: base URL, canonical `/`, title template, description and social cards.
+- Root Open Graph: `website`, `en_IN`, site name and 512x512 `/icon.svg`.
+- Root Twitter card: `summary`.
+- Product metadata: per-product canonical, `article` Open Graph and `summary_large_image`.
+- Product pages emit `Product` JSON-LD with `AggregateOffer`; inquiry-only behavior stays under Section 1.
+- Sitemap contains 6 static routes and all 6 product slugs.
+- Robots allows public pages, disallows `/api/` and lists the sitemap.
 
-- `src/app/layout.tsx` — `metadataBase`, canonical `/`, title template (`%s — <name>`), description, `openGraph` (`siteName`, `website`, `en_IN`, 512×512 `/icon.svg` image) and a `summary` Twitter card
-- `/products/[slug]` — per-product canonical, `article` openGraph and a `summary_large_image` Twitter card; ships the site's only JSON-LD (`Product` with `AggregateOffer`)
-- `src/app/sitemap.ts` — 6 static routes plus all 6 product slugs
-- `src/app/robots.ts` — allow all, `disallow: ["/api/"]`; sitemap listed
+**8. Environment and bindings**
 
-## 8 · Environment
+- Worker: `web`; compatibility date `2026-08-30`; `nodejs_compat` enabled.
+- `ASSETS`: `dist/client`. `INQUIRY_DB`: inquiry D1 binding. Observability enabled.
+- Tracked D1 ID is a placeholder; CI injects the provisioned ID before building.
+- `NEXT_PUBLIC_SITE_URL` in Worker config and the content fallback is `https://web.katariasyntex.workers.dev`.
+- Build origin precedence: repository `NEXT_PUBLIC_SITE_URL`, then `SITE_URL`, then production Worker origin.
+- The origin feeds metadata, sitemap, robots and the visiting-card Website link.
+- Secret-file boundaries: `../../AGENTS.md` Section 5.
 
-- `wrangler.jsonc` — worker `web`, `compatibility_date 2026-08-30`, `nodejs_compat`, an `ASSETS` binding over `dist/client`, the `INQUIRY_DB` binding, and observability
-- `wrangler.jsonc` — the D1 `database_id` is a zero placeholder; CI provisions the real database and substitutes the id before the build (`pipeline.yml`)
-- `NEXT_PUBLIC_SITE_URL` — set in `wrangler.jsonc` to `https://web.katariasyntex.workers.dev`; `src/content/site.ts` repeats the same value as its `??` fallback; it feeds `metadataBase`, the sitemap, `robots.txt` and the `/links` Website row
-- `pipeline.yml` supplies `NEXT_PUBLIC_SITE_URL` to the build from the repo variable `NEXT_PUBLIC_SITE_URL`, else `SITE_URL`, else the production worker domain — a repo variable overrides the `wrangler.jsonc` value
+**9. Deployment**
 
-## 9 · Deployment
-
-Owned by `DEPLOY.md`. Site-specific facts:
-
-- The deploy job ensures `ks-web-db` exists, injects its id, applies `drizzle/`, then builds and deploys via `vinext-cloudflare`
-- The D1 id must be injected before the build — vinext bakes it into the worker
-- Migration path off the platform: `wrangler d1 export ks-web-db` (plain SQLite)
-
-## 10 · Known gaps
-
-Tracked in `apps/app/backlog.md` (Website).
+- Provisioning, migration order and portable backup commands: `../../DEPLOY.md`.

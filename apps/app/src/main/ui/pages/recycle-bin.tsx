@@ -82,7 +82,7 @@ export function RecycleBinPage() {
     <>
       <PageHeader
         title="Recycle bin"
-        description="Deleted records stay here for 30 days, then they are purged with their versions."
+        description="Restore deleted entries within 30 days."
       />
 
       <div className="mt-6 flex flex-col gap-4">
@@ -137,21 +137,21 @@ export function RecycleBinPage() {
                       <EmptyMedia variant="icon">
                         <Trash2 aria-hidden />
                       </EmptyMedia>
-                      <EmptyTitle>No deleted records yet</EmptyTitle>
+                      <EmptyTitle>No deleted records.</EmptyTitle>
                       <EmptyDescription>
-                        Delete a record to see it here.
+                        Restored entries return to their company.
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
                 ) : (
                   <>
-                    {/* ≥sm: the register table (design.md "Tables"). */}
-                    <table className="hidden w-full border-collapse text-left sm:table">
+                    {/* ≥md: the register table (design.md "Tables"). */}
+                    <table className="hidden w-full border-collapse text-left md:table">
                       <thead>
                         <tr className="border-b border-border">
                           <th
                             scope="col"
-                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                            className="px-3 py-3 text-xs font-medium text-muted-foreground"
                           >
                             Record
                           </th>
@@ -179,10 +179,10 @@ export function RecycleBinPage() {
                         {items.map((item) => (
                           <tr
                             key={item.id}
-                            className="border-b border-border text-xs last:border-b-0 [@media(hover:hover)]:hover:bg-muted"
+                            className="border-b border-border text-sm last:border-b-0 [@media(hover:hover)]:hover:bg-muted"
                           >
-                            <td className="h-10 w-full max-w-0 px-4 leading-tight">
-                              <div className="truncate text-sm font-semibold">
+                            <td className="h-(--row-h-data) w-full max-w-0 px-4 leading-tight">
+                              <div className="truncate text-(length:--text-body) font-medium">
                                 {item.title}
                               </div>
                               <div className="mt-0.5 truncate text-xs text-muted-foreground">
@@ -215,8 +215,8 @@ export function RecycleBinPage() {
                       </tbody>
                     </table>
 
-                    {/* ≤sm: the stacked row, tile + record + restore. */}
-                    <div className="sm:hidden">
+                    {/* ≤md: the stacked row, tile + record + restore. */}
+                    <div className="md:hidden">
                       {items.map((item) => (
                         <div
                           key={item.id}

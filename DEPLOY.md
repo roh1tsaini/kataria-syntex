@@ -1,133 +1,149 @@
-# Deployment & Maintenance Guide
+**Deployment and maintenance**
 
-Everything needed to set up, deploy, and maintain this monorepo on GitHub + Cloudflare — free tier only.
+**Scope**
 
-## Stack overview
+- Owns setup, CI, release publication, signing and backups.
+- Hosting policy: [AGENTS.md](AGENTS.md) Section 4.2.
+- App bindings and provider allowances: [spec.md](apps/app/spec.md) Section 11.
+- Website bindings: [APP.md](apps/web/APP.md) Section 8.
+- Version authority: [AGENTS.md](AGENTS.md) Section 4.0.1.
+- Agents never commit, push, dispatch a release or change providers without an explicit request.
+- The owner sets secrets privately; agents never inspect `.env*` or `.dev.vars`.
 
-- Website: Cloudflare Workers (Vinext) — `apps/web`, D1 for inquiries
-- Business app: Cloudflare Workers (SPA + API) — `apps/app`, D1 for business data
-- Databases: Cloudflare D1 (SQLite) — `ks-biz-app-db`, `ks-web-db`
-- CI/CD: GitHub Actions — auto-deploys on push to `main`
-- Worker bindings, hostnames and the release bucket: `apps/app/spec.md` Section 11 — database and bucket names repeat here on purpose, because the commands in this guide type them
+**1. Cloudflare access**
 
-## First-time setup (once)
+- Owner: add repository secrets under GitHub Settings, Secrets and variables, Actions.
 
-### 1. Connect Cloudflare to GitHub
+| Secret                  | Required access                                |
+| ----------------------- | ---------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | D1 Edit, Workers Edit, Workers R2 Storage Edit |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier                  |
 
-Add two secrets (repo → Settings → Secrets and variables → Actions):
+- Deploy jobs create the business and inquiry D1 databases and inject their IDs on the runner.
+- CI creates the release bucket when required.
+- No dashboard-created database ID needs to be copied into tracked config.
 
-- `CLOUDFLARE_API_TOKEN` — token with D1 Edit + Workers Edit + Workers R2 Storage Edit
-- `CLOUDFLARE_ACCOUNT_ID` — your account id (Cloudflare dashboard → Workers)
+**2. Origins**
 
-- `deploy-web` and `deploy-app` auto-provision both D1 databases and inject their ids on the runner — no manual dashboard steps, no ids to paste
+- Repository variable `APP_URL`: the deployed app origin or bare hostname.
+- Native builds bake the API origin into the shared renderer as `VITE_API_URL`.
+- Electron main/preload build also bakes `APP_URL` into `KC_API_ORIGIN`.
+- CI normalizes the origin to HTTPS and passes its bare host to Android Gradle.
+- Android deep links and installer downloads use that host; malformed `APP_HOST` fails the build.
+- Website origin resolution: [APP.md](apps/web/APP.md) Section 8.
 
-### 2. Set the origins
+**3. Telegram and OTP setup**
 
-Add a repository variable `APP_URL` = the app worker FQDN (`https://app.katariasyntex.workers.dev`; a bare FQDN is also accepted).
+- Owner: create the Telegram bot with BotFather.
 
-- Native builds read it: the Electron build injects it into the packaged bundle; the Android APK bakes it as `VITE_API_URL` (a bare FQDN is normalized to https)
-- For Android, the same value becomes the bare host the deep-link filter and the installer plugin's download-origin check accept
-- The pipeline strips the scheme before passing it to Gradle, and the build fails if `APP_HOST` is not a bare hostname — a poisoned variable can never produce an un-updatable APK
+| GitHub setting            | Kind     | Value                                                    |
+| ------------------------- | -------- | -------------------------------------------------------- |
+| `TELEGRAM_BOT_TOKEN`      | Secret   | BotFather token                                          |
+| `TELEGRAM_WEBHOOK_SECRET` | Secret   | 1 to 256 characters: letters, digits, underscore or dash |
+| `TELEGRAM_ADMIN_ID`       | Variable | Owner's numeric Telegram user ID                         |
 
-### 3. Configure the Telegram bot
+- Deploy stores bot secrets in the Worker and registers `<APP_URL>/api/telegram/webhook`.
+- Setup or registration failure fails the deploy.
+- Owner: send `/start` privately to enable bot replies.
+- Registration commands and OTP behavior: [spec.md](apps/app/spec.md) Section 8.
+- Owner: set the configured OTP sender credential from `apps/app` with `bunx wrangler secret put PINGRAM_API_KEY`.
+- Local Worker credentials belong in `apps/app/.dev.vars`, outside version control.
+- Provider cost and India SMS gaps: [spec.md](apps/app/spec.md) Section 11.
 
-Create a bot with BotFather, then add these repository secrets and variable under Settings → Secrets and variables → Actions:
+**4. Pipeline**
 
-- `TELEGRAM_BOT_TOKEN` (Secret) — token from BotFather
-- `TELEGRAM_WEBHOOK_SECRET` (Secret) — random 1–256 character value using letters, numbers, `_` or `-`
-- `TELEGRAM_ADMIN_ID` (Variable) — your numeric Telegram user ID
+- Workflow: `.github/workflows/pipeline.yml`.
+- An authorized push to `main` deploys through the pipeline; PR runs execute gates without publishing.
 
-- The app deploy stores the two secrets in the Worker, deploys the Worker, then registers `<APP_URL>/api/telegram/webhook`; the deploy fails if configuration or webhook registration fails
-- Send `/start` to the bot from the owner account after creating it so it can send OTP copies
+| Job                | Dependency                                 | Work                                                                            |
+| ------------------ | ------------------------------------------ | ------------------------------------------------------------------------------- |
+| `gate`             | Checkout and install                       | Format, typecheck, lint, build; validate origin/version; upload shared renderer |
+| `deploy-web`       | `gate`                                     | Ensure inquiry DB, migrate, build Vinext, deploy website                        |
+| `desktop`          | Release gate                               | Package Windows/Linux targets and macOS DMG from the shared renderer            |
+| `android`          | Release gate                               | Sync shared renderer, sign APK, verify APK signature                            |
+| `publish-releases` | Both native jobs succeed                   | Publish artifacts, feeds and manifest to R2                                     |
+| `deploy-app`       | `gate`; publication succeeds or is skipped | Ensure app DB, set bot secrets, migrate, deploy Worker, register webhook        |
+| Cleanup jobs       | Required run jobs finish                   | Delete temporary artifacts and retain the latest 5 Pipeline runs                |
 
-### 4. Deploy
+- `gate` runs Prettier alongside Turbo checks.
+- Shared renderer is built once with the deployed API origin and reused by native and app jobs.
+- Website deploy runs alongside native packaging after `gate`; it does not bypass `gate`.
+- Native packaging runs on release pushes and manual dispatch, not routine pushes or PRs.
+- A floor-raising app deploy waits up to 10 minutes for an installable manifest at that floor.
+- Only `publish-releases` writes R2 release state.
+- Publication order: artifacts, artifact smoke checks, Electron feeds, feed smoke checks, `latest.json`, pruning.
+- Smoke checks verify stored sizes and APK SHA-256; the Android job checks signing before upload.
+- Manifest publication activates the release; failed checks leave the active manifest unchanged.
+- Feed-check failure restores the active feeds; pruning after activation is best effort.
+- Push and manual runs queue behind an active run; only superseded PR runs cancel.
+- Temporary artifacts retain for 1 day as cleanup fallback; release distribution lives in R2.
 
-Push to `main`. One workflow (`pipeline.yml`) runs everything:
+**5. Android signing**
 
-- `gate` — format + typecheck + lint + build via Turbo (Prettier runs alongside Turbo, not before it); validates `APP_URL` and the version floor, resolves whether the run is a release, refuses a downgrade, enforces the version bump on `main` pushes, and uploads the shared `apps/app` renderer for later jobs; `prune-artifacts` deletes artifacts from completed Pipeline runs in parallel (skipped on PRs, which upload no artifacts)
-- `deploy-web` — runs immediately in parallel on push: ensure website D1 (`ks-web-db`) → migrate → build Vinext → deploy website worker
-- `desktop` + `android` — download the shared renderer, then create the Windows and Linux installers (x64 + arm64, one CI job per CPU target; the Linux arm64 job runs on GitHub's free arm64 runner for public repos), the macOS Apple Silicon dmg, and the signed APK; runs on release pushes and manual dispatches (skipped on routine non-release commits and PRs)
-- `publish-releases` — needs both native legs; publish order: artifacts → artifact smoke → Electron feeds → feed smoke → `latest.json` → best-effort prune; the only writer of R2 release state
-- `latest.json` is the release switch: a failed artifact or feed check never moves it; a failed feed check restores the previous feeds; a cancel before the manifest write leaves the previous release live; once `latest.json` is written the release is complete and prune is best effort
-- `deploy-app` — needs `gate` + `publish-releases` (success or skipped) and runs on every push: downloads the shared renderer, ensures app D1 (`ks-biz-app-db`) → sets Telegram secrets → migrates → deploys the Worker → registers the webhook; a floor-raising release polls up to 10 minutes for a `latest.json` at or above `minAppVersion`
-- `cleanup-artifacts` + `cleanup-history` — delete this run's artifacts after all jobs finish and keep the latest five Pipeline runs; artifacts only hand files between jobs, published releases live in R2; one-day artifact retention is a fallback if cleanup cannot run
+- Owner: create one release keystore and keep it with its password outside GitHub.
+- Every update must use the same signing key and application ID.
+- Losing the key prevents updating an installed APK in place.
+- JDK `keytool` creates the key; the following command is for owner execution.
 
-- Manual dispatch (Actions → Pipeline) can rebuild only `desktop` or only `android` via the `targets` choice; `targets: all` is limited to `main` and also deploys the app Worker after R2 publication
-- Pushes never cancel each other; a newer push or manual run waits behind the active run. Only PR runs cancel in progress. Manual build artifacts are deleted when the run finishes
-- After the first app deploy, set `APP_URL` (step 2) so native builds can reach the API
-
-### 5. Production secrets (business app only)
-
-The OTP sender needs real credentials in production:
-
-```bash
-cd apps/app
-bunx wrangler secret put PINGRAM_API_KEY
+```powershell
+keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg RSA -keysize 2048 -validity 10000 -alias kataria
 ```
 
-- Local dev reads the same keys from `apps/app/.dev.vars` (gitignored — never commit it)
+- Owner: base64-encode the keystore privately and set these repository secrets.
 
-### 6. Android signing (once — before the first APK build)
+| Secret                 | Value                 |
+| ---------------------- | --------------------- |
+| `ANDROID_KEY_BASE64`   | Base64 keystore bytes |
+| `ANDROID_KEY_ALIAS`    | Key alias             |
+| `ANDROID_KEY_PASSWORD` | Keystore/key password |
 
-- The release APK must be signed, and every future update must carry the same signature — create the keystore once and never lose it; a lost key means the app must be uninstalled and reinstalled on every device
-- Existing installs keep updating over the top as long as the signature never changes (`com.katariasyntex.bizapp`)
+- CI decodes the key and writes `apps/android/android/keystore.properties` on the runner.
+- Gradle reads that file for release signing, then builds and verifies the APK.
+- Missing signing configuration fails the APK job.
+- Native targets, application ID, permissions and version code: [spec.md](apps/app/spec.md) Section 5.2.
 
-```bash
-# keytool ships with the JDK
-keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 \
-  -keyalg RSA -keysize 2048 -validity 10000 -alias kataria
-base64 -w0 kataria-release.p12 > kataria-release.b64   # Git Bash on Windows
-```
+**Database changes**
 
-Add three repository secrets (Settings → Secrets and variables → Actions):
+- Update `apps/app/src/server/db/schema.ts` within an authorized code task.
+- In `apps/app`, run `bun run db:generate`, then review the migration.
+- Local application: `bun run db:migrate:local`.
+- An authorized deployment applies migrations before publishing the Worker.
+- Website migration must run before the Vinext build; its DB ID is baked into the Worker.
 
-- `ANDROID_KEY_BASE64` — contents of `kataria-release.b64` (one line)
-- `ANDROID_KEY_ALIAS` — the alias chosen above (e.g. `kataria`)
-- `ANDROID_KEY_PASSWORD` — the keystore password
+**Backups**
 
-- The APK job decodes the keystore on the runner, writes `apps/android/android/keystore.properties`, and `apps/android/android/app/build.gradle` reads it (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) when it defines the release `signingConfig` — `assembleRelease` then outputs a signed APK
-- Keep the original `.p12` and its password somewhere durable outside GitHub
+- Export D1 as portable SQL; restore procedures must be checked before relying on a backup.
+- Owner: run the matching command from its workspace.
 
-## Day-to-day maintenance
+| Directory  | Remote export command                                                    |
+| ---------- | ------------------------------------------------------------------------ |
+| `apps/app` | `bunx wrangler d1 export ks-biz-app-db --remote --output backup-app.sql` |
+| `apps/web` | `bunx wrangler d1 export ks-web-db --remote --output backup-web.sql`     |
 
-### Database changes
+- Keep exports in an owner-controlled durable location.
+- Automated backup delivery and alternative hosting remain open in [backlog.md](apps/app/backlog.md).
 
-- Edit `apps/app/src/server/db/schema.ts`
-- `bun run db:generate` (inside `apps/app`) → review the generated migration
-- Push — CI applies migrations before deploying
-- Local: `bun run db:migrate:local`; inspect: `bunx wrangler d1 execute ks-biz-app-db --local --command "..."`
+**Releases**
 
-### Backups (zero-lock-in)
+- A package-version change is a release action, not routine task cleanup.
+- Bump only inside an explicitly requested commit or release: [AGENTS.md](AGENTS.md) Section 4.0.1.
+- A `main` push with a version above the active manifest builds both native legs and publishes the release.
+- A missing readable active manifest also triggers native publication.
+- An unchanged version skips native publication; a lower version fails as a downgrade.
+- Current workflow guard rejects app/package path changes at an already-live version, including app docs.
+- That guard does not authorize an agent bump; its alignment task is in [backlog.md](apps/app/backlog.md) Implementation gaps.
+- Manual dispatch `targets: all` on `main` publishes both native legs and deploys the app Worker.
+- Manual `targets: desktop` or `targets: android` builds that target only; it does not publish a combined release.
+- Manual build artifacts are temporary and cleanup removes them at run completion.
+- Installer names, manifest fields, feeds and version floor: [spec.md](apps/app/spec.md) Section 12.
+- Windows/Linux packaged installs require `resources/app-update.yml` and a baked feed URL.
+- Missing feed configuration reports `update_feed_missing`.
 
-D1 is plain SQLite — export any time:
+**Monitoring and upgrades**
 
-```bash
-bunx wrangler d1 export ks-biz-app-db --output backup-app.sql
-bunx wrangler d1 export ks-web-db --output backup-web.sql
-```
-
-Keep exports somewhere durable (GitHub private repo, Google Drive).
-
-### Releases (desktop/Android)
-
-Bump `version` in `apps/app/package.json` and push to `main` — the release publishes automatically; a manual dispatch is only for a rebuild.
-
-- `targets: all | desktop | android` — desktop-only skips the 90-min APK job
-- A `main` push the gate marks as a release (new version, or no readable live manifest) builds both native legs, publishes the `.exe` / `.dmg` / `.AppImage` / `.apk` files, the Electron feeds and `latest.json` to R2, then deploys the app Worker; a dispatch with `targets: all` does the same
-- A `main` push with an unchanged version does not republish; a manual dispatch publishes unconditionally; a version below the live release is refused as a downgrade
-- Windows/Linux installs shipped without `resources/app-update.yml` (versions up to `0.42`) cannot see updates — reinstall once from the download page
-- Android signing uses the secrets from first-time setup step 6 — the APK job fails fast when they are absent
-- The APK job downloads the `apps/app` renderer (the shared artifact built by the gate with `VITE_API_URL`), runs `bunx cap sync android` from `apps/android`, then gradle; the signing config is read from `apps/android/android/keystore.properties` written by CI
-- Version floor, `versionCode` and manifest fields: `apps/app/spec.md` Section 12
-
-### Monitoring
-
-- App Worker console logs persist; invocation logs stay off in `apps/app/wrangler.jsonc`
-- Cloudflare dashboard → Workers & Pages → app → Observability
-- GitHub Actions tab for build/deploy failures
-- `GET /api/health` on the app for a quick liveness check
-
-### Upgrades
-
-- Keep majors current: `bun install` after bumping any dep; the repo gates (`AGENTS.md` Section 2.4) will catch breakage
-- Wrangler: `bunx wrangler --version` vs `package.json`; changelog before major bumps
+- Worker observability: Cloudflare dashboard, Workers and Pages, app, Observability.
+- App console logs are enabled; invocation logs are disabled in `apps/app/wrangler.jsonc`.
+- Liveness: `GET /api/health`. Pipeline failures: GitHub Actions.
+- Dependency policy and update check: [AGENTS.md](AGENTS.md) Section 4.
+- Use Bun and the required code gates for authorized dependency changes.
+- Verify official version/release notes before claiming an upgrade is current.

@@ -1,71 +1,115 @@
-import { useCallback, useSyncExternalStore, type CSSProperties } from "react";
-import { Toaster as Sonner } from "sonner";
-import { useTheme } from "@/ui/hooks/use-theme";
+import { useSyncExternalStore } from "react";
+import { registerDataCache } from "@kataria-syntex/app-core";
+import { CheckCircle2, CircleAlert, Info, X } from "lucide-react";
+import { Button } from "@/ui/components/ui/button";
 
-/** Toast sits below the notch / status bar, not at the raw window edge. */
-const TOP_OFFSET = "calc(16px + var(--safe-area-inset-top))";
-
-/** ≥sm toasts hug the right edge — same 16px inset as the top. */
-const WIDE_OFFSET = { top: TOP_OFFSET, right: "16px" };
-const NARROW_OFFSET = { top: TOP_OFFSET };
-
-/** Sonner's surface, wired to our tokens: the theme store owns light/dark, so
- *  there is no per-mode override here. radius-2xl is the soft pill. */
-const TOAST_STYLE = {
-  "--normal-bg": "var(--popover)",
-  "--normal-text": "var(--popover-foreground)",
-  "--normal-border": "var(--border)",
-  "--border-radius": "var(--radius-2xl)",
-} as CSSProperties;
-
-function useWideViewport() {
-  const subscribe = useCallback((onChange: () => void) => {
-    const mq = window.matchMedia("(min-width: 640px)");
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return useSyncExternalStore(
-    subscribe,
-    () => window.matchMedia("(min-width: 640px)").matches,
-    () => false,
-  );
+type ToastOptions = {
+  description?: string;
+  duration?: number;
+  action?: { label: string; onClick: () => void };
+};
+type Notice = ToastOptions & {
+  id: number;
+  title: string;
+  kind: "success" | "error" | "info";
+};
+let notices: Notice[] = [];
+let nextId = 0;
+const listeners = new Set<() => void>();
+const timers = new Map<number, ReturnType<typeof setTimeout>>();
+const emit = () => listeners.forEach((listener) => listener());
+function dismiss(id?: number) {
+  const ids = id === undefined ? notices.map((notice) => notice.id) : [id];
+  ids.forEach((key) => {
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+  });
+  notices =
+    id === undefined ? [] : notices.filter((notice) => notice.id !== id);
+  emit();
 }
-
-/**
- * Notification toast (design.md Section 3.2) — the web surface for app-core's
- * toast sink. Top-centre on phones (≤sm), top-right on wider screens (16px
- * inset) — same bundle, breakpoint-decided. Drops in on `EASE_OUT`, title +
- * optional description, a tinted status glyph, at most three visible,
- * tap-to-dismiss via the close button or a swipe. Dwell is per kind and set
- * at the sink (`main.tsx`). The enter/exit curve is overridden in globals.css.
- */
+function add(kind: Notice["kind"], title: string, options: ToastOptions = {}) {
+  const id = ++nextId;
+  notices = [...notices, { id, title, kind, ...options }];
+  if (notices.length > 3) dismiss(notices[0].id);
+  timers.set(
+    id,
+    setTimeout(
+      () => dismiss(id),
+      options.duration ?? (kind === "error" ? 8000 : 4000),
+    ),
+  );
+  emit();
+  return id;
+}
+export const toast = {
+  success: (title: string, options?: ToastOptions) =>
+    add("success", title, options),
+  error: (title: string, options?: ToastOptions) =>
+    add("error", title, options),
+  info: (title: string, options?: ToastOptions) => add("info", title, options),
+  dismiss,
+};
+registerDataCache(() => dismiss());
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const snapshot = () => notices;
 export function Toaster() {
-  const { theme } = useTheme();
-  const wide = useWideViewport();
+  const visible = useSyncExternalStore(subscribe, snapshot, snapshot);
   return (
-    <Sonner
-      theme={theme as "light" | "dark" | "system"}
-      closeButton
-      position={wide ? "top-right" : "top-center"}
-      offset={wide ? WIDE_OFFSET : NARROW_OFFSET}
-      mobileOffset={{ top: TOP_OFFSET }}
-      gap={14}
-      visibleToasts={3}
-      swipeDirections={["top", "right"]}
-      toastOptions={{
-        duration: 4000,
-        style: TOAST_STYLE,
-        classNames: {
-          title: "!text-sm !font-semibold",
-          description: "!text-xs !text-muted-foreground",
-          icon: "!ml-0 !grid !size-8 !place-items-center !rounded-xl",
-          closeButton: "!text-muted-foreground",
-          actionButton:
-            "rounded-4xl bg-foreground text-background text-xs font-medium px-3 py-1.5 disabled:opacity-50 [&_svg]:size-3",
-          cancelButton:
-            "rounded-4xl border border-border bg-transparent text-foreground text-xs font-medium px-3 py-1.5",
-        },
-      }}
-    />
+    <div
+      aria-label="Notifications"
+      className="pointer-events-none fixed inset-x-0 top-[calc(var(--safe-area-inset-top)+var(--app-bar-h)+var(--space-inline))] z-50 flex flex-col items-center gap-2 px-4 md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:items-end"
+    >
+      {visible.map((notice) => {
+        const Icon =
+          notice.kind === "success"
+            ? CheckCircle2
+            : notice.kind === "error"
+              ? CircleAlert
+              : Info;
+        return (
+          <div
+            key={notice.id}
+            role={notice.kind === "error" ? "alert" : "status"}
+            className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-(--radius-overlay) border border-border bg-popover p-3 text-popover-foreground shadow-(--shadow-float)"
+          >
+            <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{notice.title}</div>
+              {notice.description && (
+                <div className="text-sm text-muted-foreground">
+                  {notice.description}
+                </div>
+              )}
+              {notice.action && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    notice.action?.onClick();
+                    dismiss(notice.id);
+                  }}
+                >
+                  {notice.action.label}
+                </Button>
+              )}
+            </div>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="Dismiss notification"
+              onClick={() => dismiss(notice.id)}
+            >
+              <X aria-hidden="true" />
+            </Button>
+          </div>
+        );
+      })}
+    </div>
   );
 }

@@ -1,7 +1,5 @@
-"use client";
-
 import { Progress as ProgressPrimitive } from "@base-ui/react/progress";
-import { cn } from "cn";
+import { cn } from "@/ui/lib/cn";
 
 function Progress({
   className,
@@ -28,7 +26,7 @@ function ProgressTrack({ className, ...props }: ProgressPrimitive.Track.Props) {
   return (
     <ProgressPrimitive.Track
       className={cn(
-        "relative flex h-3 w-full items-center overflow-x-hidden rounded-4xl bg-muted",
+        "relative flex h-3 w-full items-center overflow-x-hidden rounded-(--radius-control) bg-muted",
         className,
       )}
       data-slot="progress-track"

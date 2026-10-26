@@ -1,252 +1,202 @@
 @import "tailwindcss";
-@import "tw-animate-css";
-@import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("@fontsource-variable/inter/files/inter-latin-wght-normal.woff2")
+    format("woff2");
+}
 
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Electron window chrome reserves (set on documentElement by the entry,
-   Electron only): --wc-w reserves room for the floating window controls in
-   the top-right corner (non-macOS); --tl-inset clears the native
-   traffic-light strip above the sidebar brand (macOS). 0px elsewhere. */
 :root {
-  --wc-w: 0px;
-  --tl-inset: 0px;
-  /* Phone nav reveal: the pinned drawer width, and the screen's slide
-     distance (one value keeps the two surfaces in lockstep). */
-  --drawer-width: 84vw;
+  color-scheme: light;
+  --font-sans: "Inter Variable", sans-serif;
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.19 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: oklch(0.22 0 0);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.96 0 0);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.95 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --accent: oklch(0.93 0 0);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.5 0.19 27);
+  --success: oklch(0.43 0.11 158);
+  --warning: oklch(0.46 0.1 65);
+  --border: oklch(0.88 0 0);
+  --input: oklch(0.8 0 0);
+  --ring: oklch(0.5 0 0);
+  --sidebar: oklch(0.97 0 0);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --chart-1: oklch(0.3 0 0);
+  --chart-2: oklch(0.4 0 0);
+  --chart-3: oklch(0.5 0 0);
+  --chart-4: oklch(0.6 0 0);
+  --chart-5: oklch(0.7 0 0);
+  --qr-canvas: #fff;
+  --qr-ink: oklch(0.15 0 0);
+  --scrim: rgb(0 0 0 / 50%);
+  --shadow-float: 0 8px 32px rgb(0 0 0 / 12%), 0 2px 8px rgb(0 0 0 / 6%);
+
+  --space-unit: 4px;
+  --gutter: 24px;
+  --space-section: 32px;
+  --space-group: 24px;
+  --space-field: 12px;
+  --space-grid: 16px;
+  --space-inline: 8px;
+  --card-pad: 20px;
+  --control-h: 36px;
+  --control-h-sm: 28px;
+  --control-h-lg: 40px;
+  --touch-min: 24px;
+  --row-h-data: 44px;
+  --row-h-compact: 36px;
+  --row-h-menu: 36px;
+  --radius: 8px;
+  --radius-control: 8px;
+  --radius-surface: 8px;
+  --radius-overlay: 8px;
+  --radius-inner: 4px;
+  --radius-full: 999px;
+  --icon-size: 16px;
+  --icon-stroke: 2px;
+  --app-bar-h: 48px;
+  --tab-bar-h: 64px;
+  --nav-item-h: 36px;
+  --nav-rail-w: 64px;
+  --sidebar-w: 248px;
+  --content-max: 1280px;
+  --form-drawer-w: 480px;
+  --confirm-max: 560px;
+  --auth-max: 400px;
+  --action-bar-h: 72px;
+  --nav-action-size: 64px;
+  --nav-gap: 12px;
+  --register-body-max: 65dvh;
+  --border-w: 1px;
+  --focus-ring-w: 3px;
+  --focus-outline-w: 2px;
+  --focus-room: 4px;
+  --text-xs: 12px;
+  --text-dense: 13px;
+  --text-meta: 12px;
+  --text-body: 14px;
+  --text-section: 16px;
+  --text-title: 20px;
+  --text-page: 24px;
+  --leading-body: 1.5;
+  --leading-heading: 1.2;
   --duration-morph-open: 380ms;
   --duration-morph-exit: 300ms;
-  /* One window-control button - Windows 11 caption geometry, 46x32. The
-     cluster reservation (--wc-w) derives from this, so the header can never
-     reserve less room than the controls take. */
-  --wc-btn-w: 2.875rem;
-  /* Fluent caption states: Windows 11 icon ink and flat hover/press fills. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-morph: var(--ease-out);
+
+  --safe-area-inset-top: env(safe-area-inset-top, 0px);
+  --safe-area-inset-right: env(safe-area-inset-right, 0px);
+  --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-area-inset-left: env(safe-area-inset-left, 0px);
+  --wc-w: 0px;
+  --tl-inset: 0px;
+  --wc-btn-w: 46px;
   --wc-icon: rgb(0 0 0 / 89%);
-  --wc-hover: rgb(0 0 0 / 3.73%);
-  --wc-active: rgb(0 0 0 / 2.41%);
-  /* Windows 11 close-button states - the one destructive chrome control. */
+  --wc-hover: rgb(0 0 0 / 6%);
+  --wc-active: rgb(0 0 0 / 10%);
   --wc-close-hover: #c42b1c;
   --wc-close-active: #b0271a;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  /* App semantics the theme has no slot for: offline/warning surfaces and the
-     login QR, which keeps a fixed white canvas for scan contrast. */
-  --success: oklch(0.6 0.14 158);
-  --warning: oklch(0.68 0.14 70);
-  --qr-canvas: #ffffff;
-  --qr-ink: var(--foreground);
 }
+
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.16 0 0);
+  --foreground: oklch(0.96 0 0);
+  --card: oklch(0.2 0 0);
+  --popover: oklch(0.23 0 0);
+  --primary: oklch(0.94 0 0);
+  --primary-foreground: oklch(0.18 0 0);
+  --secondary: oklch(0.25 0 0);
+  --muted: oklch(0.26 0 0);
+  --muted-foreground: oklch(0.73 0 0);
+  --accent: oklch(0.3 0 0);
+  --destructive: oklch(0.75 0.15 27);
+  --success: oklch(0.76 0.13 158);
+  --warning: oklch(0.8 0.12 75);
+  --border: oklch(0.33 0 0);
+  --input: oklch(0.43 0 0);
+  --ring: oklch(0.74 0 0);
+  --sidebar: oklch(0.18 0 0);
+  --shadow-float: 0 8px 32px rgb(0 0 0 / 30%), 0 2px 8px rgb(0 0 0 / 16%);
+  --wc-icon: rgb(255 255 255 / 85%);
+  --wc-hover: rgb(255 255 255 / 10%);
+  --wc-active: rgb(255 255 255 / 15%);
+}
+
+@media (width < 768px) {
+  :root {
+    --gutter: 16px;
+    --space-section: 24px;
+    --space-field: 16px;
+    --card-pad: 16px;
+    --control-h: 48px;
+    --control-h-sm: 44px;
+    --control-h-lg: 48px;
+    --touch-min: 44px;
+    --row-h-data: 56px;
+    --row-h-menu: 48px;
+    --radius-control: 12px;
+    --radius-surface: 12px;
+    --radius-overlay: 12px;
+    --radius-inner: 8px;
+    --icon-size: 20px;
+    --app-bar-h: 56px;
+    --nav-item-h: 48px;
+    --text-body: 16px;
+    --text-meta: 14px;
+  }
+}
+
+@media (width >= 1280px) {
+  :root {
+    --gutter: 32px;
+  }
+}
+
 @media (pointer: coarse) {
   :root {
-    --wc-btn-w: 3rem;
+    --touch-min: 44px;
+    --wc-btn-w: 48px;
+  }
+  :is(button, a, input, select, textarea, [role="option"]) {
+    min-height: var(--touch-min);
   }
 }
-.dark {
-  --wc-icon: rgb(255 255 255 / 79%);
-  --wc-hover: rgb(255 255 255 / 6.05%);
-  --wc-active: rgb(255 255 255 / 4.19%);
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --success: oklch(0.72 0.14 158);
-  --warning: oklch(0.79 0.14 75);
-  /* Login QR modules stay near-black: the code sits on a fixed white canvas
-     (quiet zone + scan contrast), so a light ink would vanish in dark mode. */
-  --qr-ink: oklch(0.145 0 0);
-}
-@media print {
-  :root {
-    --wc-w: 0px !important;
-    --tl-inset: 0px !important;
-  }
-}
-
-/* Focus-ring clearance. The 3px ring paints outside the control, so a
-   scrolling or clipping ancestor cuts it. `ring-room` widens a scrollport by
-   4px on every side without moving its content; `ring-clip` keeps a clip
-   wrapper but lets the ring paint 4px past it. Use one on every ancestor that
-   clips or scrolls focused controls (design.md Section 2.5). */
-@utility ring-room {
-  margin: -0.25rem;
-  padding: 0.25rem;
-}
-
-@utility ring-clip {
-  overflow: clip;
-  overflow-clip-margin: 0.25rem;
-}
-
-/* Coarse-pointer floor: every tappable element is at least 44px. Desktop
-   keeps its dense size; only coarse pointers get the minimum. */
-@utility touch-44 {
-  @media (pointer: coarse) {
-    min-height: 2.75rem;
-    min-width: 2.75rem;
-  }
-}
-
-/* Coarse-pointer floor: every registry control stays tall enough to tap
-   (Candidate A: 44px option rows and triggers on coarse-pointer/mobile; calendar cells 44px on touch). */
-@media (pointer: coarse), (max-width: 640px) {
-  [data-slot="button"],
-  [data-slot="input"],
-  [data-slot="input-group"],
-  [data-slot="select-trigger"],
-  [data-slot="combobox-trigger"],
-  [data-slot="textarea"],
-  [data-slot="select-item"],
-  [data-slot="combobox-item"] {
-    min-height: 2.75rem;
-  }
-  [data-slot="calendar"] {
-    --cell-size: 2.75rem;
-  }
-}
-
-/* Keep glass local to the shared circular controls for a small blur surface. */
-.icon-button-glass {
-  --icon-button-glass-fill: color-mix(
-    in oklch,
-    var(--background) 10%,
-    transparent
-  );
-  --icon-button-glass-filter: blur(4px);
-  background-color: var(--icon-button-glass-fill);
-  -webkit-backdrop-filter: var(--icon-button-glass-filter);
-  backdrop-filter: var(--icon-button-glass-filter);
-  transition-property:
-    background-color, border-color, box-shadow, color, opacity, transform;
-  transition-duration: 200ms;
-}
-
-@media (prefers-reduced-transparency: reduce) {
-  .icon-button-glass {
-    --icon-button-glass-filter: none;
-    --icon-button-glass-fill: var(--card);
-  }
-}
-
-/* Unified dropdown scroll affordance (Candidate A: thin scrollbar, 4px thumb) */
-[data-slot="select-content"],
-[data-slot="combobox-list"] {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklch, var(--muted-foreground) 40%, transparent)
-    transparent;
-}
-[data-slot="select-content"]::-webkit-scrollbar,
-[data-slot="combobox-list"]::-webkit-scrollbar {
-  width: 4px;
-}
-[data-slot="select-content"]::-webkit-scrollbar-thumb,
-[data-slot="combobox-list"]::-webkit-scrollbar-thumb {
-  background-color: color-mix(
-    in oklch,
-    var(--muted-foreground) 40%,
-    transparent
-  );
-  border-radius: var(--radius-4xl);
-}
-
-/* Collapsible surfaces: height and opacity travel together on the sampled
-   spring curve, so a panel never snaps open or shut. */
-@utility morph-grid {
-  --morph-duration: var(--duration-morph-exit);
-  transition:
-    grid-template-rows var(--morph-duration) var(--ease-morph),
-    opacity var(--morph-duration) var(--ease-morph);
-}
-
-@utility morph-transform {
-  --morph-duration: var(--duration-morph-exit);
-  transition: transform var(--morph-duration) var(--ease-morph);
-}
-
-@utility morph-layout {
-  --morph-duration: var(--duration-morph-exit);
-  transition-duration: var(--morph-duration);
-  transition-timing-function: var(--ease-morph);
-}
-
-@utility morph-open {
-  --morph-duration: var(--duration-morph-open);
-}
-
-/*
- * maia theme - shadcn base-maia preset (preset bbVJxYY). One radius ladder
- * from --radius (base 10px, rounded-4xl components, rounded-2xl panels,
- * rounded-xl inner), one neutral oklch palette, one accent. Values not
- * defined here are not invented; extend this file first.
- */
 
 @theme inline {
+  --breakpoint-md: 768px;
+  --breakpoint-xl: 1280px;
   --font-sans: "Inter Variable", sans-serif;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
-    monospace;
   --font-heading: var(--font-sans);
+  --font-mono: var(--font-sans);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -261,9 +211,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
   --color-qr-canvas: var(--qr-canvas);
+  --color-qr-ink: var(--qr-ink);
   --color-wc-close-hover: var(--wc-close-hover);
   --color-wc-close-active: var(--wc-close-active);
   --color-sidebar: var(--sidebar);
@@ -274,205 +223,123 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
-  /* SPRING as a curve - critically damped, settled at 380ms. CSS surfaces
-     share the exact curve motion/react springs produce; sampled once. */
-  --ease-morph: linear(
-    0,
-    0.0094,
-    0.0344,
-    0.0705,
-    0.1143,
-    0.1631,
-    0.2147,
-    0.2676,
-    0.3204,
-    0.3723,
-    0.4225,
-    0.4705,
-    0.516,
-    0.5589,
-    0.5989,
-    0.6362,
-    0.6707,
-    0.7025,
-    0.7316,
-    0.7584,
-    0.7827,
-    0.8049,
-    0.8251,
-    0.8433,
-    0.8598,
-    0.8747,
-    0.8881,
-    0.9002,
-    0.9111,
-    0.9208,
-    0.9295,
-    0.9373,
-    0.9443,
-    0.9506,
-    0.9561,
-    0.9611,
-    0.9655,
-    0.9694,
-    0.9729,
-    0.9761,
-    0.9788,
-    0.9813,
-    0.9834,
-    0.9854,
-    0.9871,
-    0.9886,
-    0.9899,
-    0.9911,
-    0.9922,
-    0.9931,
-    0.9939,
-    0.9946,
-    0.9953,
-    0.9958,
-    0.9963,
-    0.9968,
-    0.9972,
-    0.9975,
-    0.9978,
-    0.9981,
-    0.9983,
-    1
-  );
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-sm: var(--radius-inner);
+  --radius-md: var(--radius-control);
+  --radius-lg: var(--radius-surface);
+  --radius-xl: var(--radius-overlay);
+  --radius-2xl: var(--radius-overlay);
+  --radius-3xl: var(--radius-overlay);
+  --radius-4xl: var(--radius-control);
 }
 
-@keyframes field-action-sheet-enter {
-  from {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+@utility ring-room {
+  margin: calc(-1 * var(--focus-room));
+  padding: var(--focus-room);
 }
-
-@keyframes field-action-sheet-exit {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(100%);
-  }
+@utility ring-clip {
+  overflow: clip;
+  overflow-clip-margin: var(--focus-room);
 }
-
-@keyframes field-action-sheet-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
+@utility touch-44 {
+  min-height: var(--touch-min);
+  min-width: var(--touch-min);
 }
-
-@keyframes field-action-sheet-fade-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
+@utility morph-grid {
+  transition:
+    grid-template-rows var(--duration-morph-open) var(--ease-morph),
+    opacity var(--duration-morph-open) var(--ease-morph);
 }
-
-[data-slot="field-action-sheet-content"][data-open] {
-  animation: field-action-sheet-enter 380ms var(--ease-drawer) both;
+@utility morph-transform {
+  transition: transform var(--duration-morph-open) var(--ease-morph);
 }
-
-[data-slot="field-action-sheet-content"][data-closed] {
-  animation: field-action-sheet-exit 280ms var(--ease-drawer) both;
+@utility morph-layout {
+  transition-duration: var(--duration-morph-open);
+  transition-timing-function: var(--ease-morph);
+}
+@utility morph-open {
+  transition-duration: var(--duration-morph-open);
 }
 
 @layer base {
   * {
     border-color: var(--border);
-    @apply border-border outline-ring/50;
-  }
-  /* Safe-area insets, one source per shell: the Android app injects
-     --safe-area-inset-* inline on <html> (Capacitor SystemBars, css mode);
-     browsers and Electron resolve the env() fallback. Inline beats this rule,
-     so every read below works unchanged on every shell. */
-  :root {
-    --safe-area-inset-top: env(safe-area-inset-top, 0px);
-    --safe-area-inset-right: env(safe-area-inset-right, 0px);
-    --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
-    --safe-area-inset-left: env(safe-area-inset-left, 0px);
   }
   html {
+    font-size: 100%;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    scroll-behavior: smooth;
-    scrollbar-gutter: stable;
-    scrollbar-color: color-mix(
-        in oklch,
-        var(--muted-foreground) 38%,
-        transparent
-      )
-      transparent;
-    /* Root stays 16px: the spacing ladder and control heights are built on
-       a 1rem = 16px base. A fluid root would rescale every 4px step. */
-    font-size: 100%;
     font-optical-sizing: auto;
-    @apply font-sans;
+    scrollbar-color: var(--muted-foreground) transparent;
   }
   body {
-    background-color: var(--background);
+    margin: 0;
+    background: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
     font-feature-settings:
-      "rlig" 1,
-      "calt" 1,
       "cv11" 1,
       "ss01" 1;
-    font-optical-sizing: auto;
-    padding-top: var(--safe-area-inset-top);
-    padding-bottom: var(--safe-area-inset-bottom);
     overflow-x: clip;
-    font-size: 1rem;
-    line-height: 1.6;
-    font-weight: 400;
-    @apply bg-background text-foreground;
   }
-  /* Ensure #root stretches full viewport even with safe-area padding on body */
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  a,
+  button,
+  input,
+  textarea,
+  select {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(a[href], button, input, select, textarea, [tabindex]):focus-visible {
+    outline: var(--focus-outline-w) solid var(--ring);
+    outline-offset: 2px;
+    scroll-margin: var(--focus-room);
+  }
+  ::selection {
+    background: var(--accent);
+    color: var(--foreground);
+  }
   #root {
     min-height: 100dvh;
     isolation: isolate;
   }
-  /* Electron desktop shell: the document itself never scrolls - the routed
-  view scrolls in .app-scroll, keeping the floating window controls flush
-  against the window edge with no scrollbar/gutter inset. */
-  [data-shell="desktop"] {
-    height: 100%;
-    overflow: hidden;
-    scrollbar-gutter: auto;
+  h1,
+  h2,
+  h3 {
+    line-height: var(--leading-heading);
   }
+  input,
+  textarea {
+    min-width: 0;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--muted-foreground);
+  }
+  svg.lucide {
+    stroke-width: var(--icon-stroke);
+  }
+  [data-shell="desktop"],
   [data-shell="desktop"] body {
     height: 100%;
     overflow: hidden;
   }
   [data-shell="desktop"] #root {
-    height: 100%;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
   }
@@ -480,31 +347,20 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    overflow-x: hidden;
   }
-  /* Shell routes: the header is a fixed row of the window and the routed
-  content scrolls in .shell-scroll below it - the page scrollbar starts
-  under the header line, never beside the window controls. */
   [data-shell="desktop"] .app-shell-root {
     height: 100%;
-    display: flex;
-    flex-direction: column;
+    min-height: 0;
   }
   [data-shell="desktop"] .app-shell-col {
-    flex: 1 1 0%;
+    height: 100%;
     min-height: 0;
   }
   [data-shell="desktop"] .shell-scroll {
-    flex: 1 1 0%;
+    flex: 1;
     min-height: 0;
     overflow-y: auto;
-    overflow-x: hidden;
   }
-  /* Electron window chrome: a `-webkit-app-region: drag` rect swallows every
-     pointer event inside it, and the OS - not the page - gets the click.
-     Chromium collects app-region rects in layout-tree pre-order and Electron
-     applies them last-rect-wins, so a control is only safe by construction
-     when it is no-drag itself. Every control is therefore no-drag. */
   [data-shell="desktop"]
     :is(
       button,
@@ -520,208 +376,221 @@
     ) {
     -webkit-app-region: no-drag;
   }
-  /* Focus scrolling leaves 4px so a ring never lands on the scrollport edge. */
-  :where(a[href], button, input, select, textarea, [tabindex]):focus {
-    scroll-margin: 0.25rem;
+  [data-slot="input"],
+  [data-slot="textarea"],
+  [data-slot="input-group"] {
+    font-size: var(--text-body);
   }
-  ::selection {
-    background-color: color-mix(in oklch, var(--primary) 20%, transparent);
+  [data-slot="card"] {
+    border-radius: var(--radius-surface);
+    box-shadow: none;
   }
-  *::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+  [data-slot="select-item"],
+  [data-slot="combobox-item"] {
+    min-height: var(--row-h-menu);
+    border-radius: var(--radius-inner);
   }
-  *::-webkit-scrollbar-thumb {
-    border-radius: 999px;
-    border: 3px solid transparent;
-    background-clip: content-box;
-    background-color: color-mix(
-      in oklch,
-      var(--muted-foreground) 32%,
-      transparent
+  [data-slot="select-content"],
+  [data-slot="combobox-list"],
+  [data-slot="combobox-content"],
+  [data-slot="popover-content"] {
+    border-radius: var(--radius-overlay);
+    scrollbar-width: thin;
+  }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
+  table thead {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--card);
+  }
+  table tbody tr {
+    height: var(--row-h-data);
+  }
+  table th,
+  table td {
+    vertical-align: middle;
+  }
+}
+
+.page-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-section);
+}
+.page-constrained {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+}
+.register-scroll {
+  max-height: var(--register-body-max);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.phone-primary-action {
+  display: contents;
+}
+
+@keyframes layer-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes layer-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes sheet-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@keyframes drawer-out {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+[data-slot="dialog-content"][data-presentation="form"][data-open] {
+  animation: sheet-in 380ms var(--ease-drawer);
+}
+[data-slot="dialog-content"][data-presentation="form"][data-closed] {
+  animation: sheet-out 280ms var(--ease-drawer);
+}
+@media (width >= 768px) {
+  [data-slot="dialog-content"][data-presentation="form"][data-open] {
+    animation: drawer-in 280ms var(--ease-drawer);
+  }
+  [data-slot="dialog-content"][data-presentation="form"][data-closed] {
+    animation: drawer-out 280ms var(--ease-drawer);
+  }
+}
+:is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
+)[data-open] {
+  animation: layer-in 200ms var(--ease-out);
+}
+:is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
+)[data-closed] {
+  animation: layer-out 200ms var(--ease-out);
+}
+[data-slot="field-action-sheet-content"][data-open] {
+  animation: sheet-in 380ms var(--ease-drawer);
+}
+[data-slot="field-action-sheet-content"][data-closed] {
+  animation: sheet-out 280ms var(--ease-drawer);
+}
+
+@media (width < 768px) {
+  .has-sticky-totals .register-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+  .has-sticky-totals .phone-primary-action {
+    bottom: calc(
+      var(--safe-area-inset-bottom) + var(--tab-bar-h) + var(--space-section) +
+        var(--row-h-data)
     );
   }
-  *::-webkit-scrollbar-thumb:hover {
-    background-color: color-mix(
-      in oklch,
-      var(--muted-foreground) 55%,
-      transparent
+  .phone-primary-action {
+    position: fixed;
+    right: var(--gutter);
+    bottom: calc(
+      var(--safe-area-inset-bottom) + var(--tab-bar-h) + var(--space-section)
+    );
+    z-index: 35;
+    display: flex;
+  }
+  .phone-primary-action > button {
+    box-shadow: var(--shadow-float);
+  }
+  main:has(.phone-primary-action) {
+    padding-bottom: calc(
+      var(--tab-bar-h) + var(--action-bar-h) + var(--safe-area-inset-bottom) +
+        var(--space-section)
     );
   }
-  *::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-  /* shadcn components carry their own focus ring. Plain links do not, so they
-     get the ring fallback. */
-  a:where(:focus-visible) {
-    outline: 2px solid var(--ring);
-    outline-offset: 2px;
-  }
-  /* No OS tap square: the highlight paints the bounding box and ignores
-     border-radius, so circle buttons flash square on touch. Press feedback
-     comes from each control's own :active fill instead. */
-  a,
-  button {
-    -webkit-tap-highlight-color: transparent;
-  }
 }
-
-@layer components {
-  /* Indeterminate progress: a size the source can't know gets an honest
-     shimmer instead of a bar pinned at 0%. */
-  @keyframes shimmer {
-    from {
-      transform: translateX(-100%);
-    }
-    60%,
-    to {
-      transform: translateX(260%);
-    }
-  }
-}
-
-@media print {
-  body {
-    background: none !important;
-  }
-  /* Printing flows the document again - a clipped, fixed-height shell
-     would truncate printed pages to the window height. */
-  [data-shell="desktop"],
-  [data-shell="desktop"] body {
-    height: auto;
-    overflow: visible;
-  }
-  [data-shell="desktop"] #root {
-    height: auto;
-    display: block;
-  }
-  [data-shell="desktop"] .app-scroll {
-    overflow: visible;
-  }
-  [data-shell="desktop"] .app-shell-root {
-    height: auto;
-    display: block;
-  }
-  [data-shell="desktop"] .shell-scroll {
-    overflow: visible;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 200ms !important;
-    transition-property:
-      opacity, color, background-color, border-color !important;
+    transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  html {
-    scroll-behavior: auto;
-  }
-  [data-slot="field-action-sheet-content"][data-open] {
-    animation: field-action-sheet-fade-in 200ms ease-out both;
-    animation-duration: 200ms !important;
-  }
-  [data-slot="field-action-sheet-content"][data-closed] {
-    animation: field-action-sheet-fade-out 200ms ease-out both;
-    animation-duration: 200ms !important;
-  }
 }
-
-@media (prefers-reduced-transparency: reduce) {
-  [class*="backdrop-blur"] {
-    -webkit-backdrop-filter: none !important;
-    backdrop-filter: none !important;
-  }
-}
-
-/* Android WebView: a backdrop-filter on a moving sheet costs a full backdrop
-   readback per frame. Scrims keep their dim, lose the blur. */
-:root[data-host="android"] [class*="backdrop-blur"] {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
 @media (prefers-contrast: more) {
   :root {
-    --border: oklch(0.75 0 0);
+    --border: var(--foreground);
+    --input: var(--foreground);
   }
-  .dark {
-    --border: oklch(0.35 0 0);
+}
+@media print {
+  :root {
+    --wc-w: 0px;
+    --tl-inset: 0px;
+  }
+  body {
+    background: none;
+  }
+  [data-shell="desktop"],
+  [data-shell="desktop"] body,
+  [data-shell="desktop"] #root,
+  [data-shell="desktop"] .app-scroll,
+  [data-shell="desktop"] .app-shell-root,
+  [data-shell="desktop"] .app-shell-col,
+  [data-shell="desktop"] .shell-scroll {
+    height: auto;
+    overflow: visible;
   }
 }
 
-/* Theme flip - crossfade. The old screen dissolves into the new one in 260ms.
-   Single-flight queue in use-theme.ts serializes rapid toggles so overlapping
-   transitions never black out. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation: none;
   mix-blend-mode: normal;
-}
-::view-transition-old(root) {
-  animation: vt-fade-out 260ms ease-out both;
-  z-index: 1;
-}
-::view-transition-new(root) {
-  animation: vt-fade-in 260ms ease-out both;
-  z-index: 9999;
-}
-@keyframes vt-fade-out {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-  }
-}
-@keyframes vt-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none !important;
-  }
-}
-
-/* Inner transitions freeze while the flip snapshots - the crossfade carries the
-   motion; controls never lag behind it. */
-html.vt *,
-html.vt *::before,
-html.vt *::after {
-  transition-duration: 0ms !important;
-  transition-delay: 0ms !important;
-}
-
-/* Notification toast - sonner ships 400ms `ease` transitions, which is not
-   the house curve. Scoped one level deeper than sonner's own selectors so the
-   override holds whatever order the injected stylesheet lands in. */
-[data-sonner-toaster] [data-sonner-toast] {
-  transition:
-    transform var(--duration-morph-open) var(--ease-out),
-    opacity var(--duration-morph-open) var(--ease-out),
-    height var(--duration-morph-open) var(--ease-morph),
-    box-shadow 200ms var(--ease-out);
-}
-
-/* Exits mirror entries ~20% faster. */
-[data-sonner-toaster] [data-sonner-toast][data-removed="true"] {
-  transition:
-    transform var(--duration-morph-exit) var(--ease-out),
-    opacity var(--duration-morph-exit) var(--ease-out),
-    height var(--duration-morph-exit) var(--ease-morph),
-    box-shadow 200ms var(--ease-out);
-}
-
-[data-sonner-toaster] [data-sonner-toast] > * {
-  transition: opacity var(--duration-morph-open) var(--ease-out);
 }

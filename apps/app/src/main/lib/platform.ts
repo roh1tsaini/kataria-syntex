@@ -114,47 +114,6 @@ export function updateAction(): UpdateAction {
   return usesManifestUpdateFlow() ? "download" : "restart";
 }
 
-type UpdateNoticePhase = "found" | "ready";
-
-export function updateNoticeCopy(
-  version: string,
-  phase: UpdateNoticePhase,
-): { title: string; description: string } | null {
-  const host = detectHost();
-  if (host === "web") {
-    return {
-      title: `Version ${version} is available.`,
-      description: "Reload to update.",
-    };
-  }
-  if (host === "android") {
-    return phase === "found"
-      ? {
-          title: "Update found",
-          description: `Version ${version} is downloading in the background.`,
-        }
-      : {
-          title: "Update downloaded",
-          description: `Version ${version} is downloaded. Open Settings and tap Update.`,
-        };
-  }
-  if (usesManifestUpdateFlow()) {
-    return {
-      title: "Update available",
-      description: `Version ${version} is available. Download it from Settings.`,
-    };
-  }
-  return phase === "found"
-    ? {
-        title: "Update found",
-        description: `Version ${version} is downloading in the background.`,
-      }
-    : {
-        title: "Update downloaded",
-        description: `Version ${version} is ready. Open Settings to restart and update.`,
-      };
-}
-
 /** Retry the same user action after an Android or macOS handoff failed.
  *  Android install failures retry the installer because the staged APK is
  *  still in cache; macOS retries the dmg download. */

@@ -1,23 +1,18 @@
 import type { HTMLAttributes, ReactNode } from "react";
-
 import { fmtKg } from "@kataria-syntex/shared";
-
 import { Skeleton } from "@/ui/components/motion";
-import { Card } from "@/ui/components/ui/card";
 import { cn } from "@/ui/lib/cn";
 
-/**
- * The one register chrome (design.md Section 3 "Register card"): a 48px bar,
- * the list area, and an optional footer. Every entry list renders through
- * these primitives so the bar, count, note and footer never drift per page.
- */
 export function RegisterCard({
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
   return (
-    <Card
-      className={cn("gap-0 overflow-hidden rounded-4xl py-0", className)}
+    <div
+      className={cn(
+        "overflow-clip rounded-(--radius-surface) border border-border bg-card",
+        className,
+      )}
       {...props}
     />
   );
@@ -33,7 +28,7 @@ export function CountPill({
   return (
     <span
       className={cn(
-        "inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-accent px-1.5 text-xs font-semibold tabular-nums text-accent-foreground",
+        "rounded-(--radius-inner) bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground",
         className,
       )}
     >
@@ -42,11 +37,6 @@ export function CountPill({
   );
 }
 
-/**
- * The 48px register bar. `title` and `note` accept nodes so a loading state
- * keeps this exact row and just swaps in skeletons; `action` and `children`
- * are the optional right-side slot (Devices places its action there).
- */
 export function RegisterBar({
   title,
   count,
@@ -65,17 +55,21 @@ export function RegisterBar({
   return (
     <div
       className={cn(
-        "flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2",
+        "flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-border p-3 md:px-4",
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-2 text-sm font-semibold">
+      <div className="flex min-w-0 items-center gap-2 font-medium">
         {title}
         {count !== undefined && <CountPill>{count}</CountPill>}
       </div>
       {(note || action || children) && (
-        <div className="flex items-center gap-3">
-          {note && <div className="text-xs text-muted-foreground">{note}</div>}
+        <div className="flex min-w-0 items-center gap-3">
+          {note && (
+            <span className="text-[length:var(--text-meta)] text-muted-foreground">
+              {note}
+            </span>
+          )}
           {children}
           {action}
         </div>
@@ -84,9 +78,7 @@ export function RegisterBar({
   );
 }
 
-/** Default footer noun for entry registers; the Recycle bin passes records. */
 const ENTRY_LABELS = { singular: "entry", plural: "entries" };
-
 export function RegisterFooter({
   count,
   totalKg,
@@ -101,28 +93,24 @@ export function RegisterFooter({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3",
+        "sticky bottom-[calc(var(--tab-bar-h)+var(--safe-area-inset-bottom)+2*var(--space-inline))] flex min-h-12 items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 text-[length:var(--text-meta)] md:bottom-0",
         className,
       )}
     >
-      <span className="text-sm font-semibold tabular-nums text-muted-foreground">
+      <span className="tabular-nums text-muted-foreground">
         {count} {count === 1 ? labels.singular : labels.plural}
       </span>
       {totalKg !== undefined && (
-        <span className="flex items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Total net</span>
-          <span className="text-sm font-semibold tabular-nums">
+        <span className="flex items-baseline gap-2">
+          <span className="text-muted-foreground">Net</span>
+          <strong className="text-[length:var(--text-body)] font-semibold tabular-nums">
             {fmtKg(totalKg)} kg
-          </span>
+          </strong>
         </span>
       )}
     </div>
   );
 }
-
-/** Footer-shaped loading state — same row height as RegisterFooter, so the
- *  card does not resize when the totals land. `countOnly` mirrors a footer
- *  that renders no total (Recycle bin), so no phantom figure appears. */
 export function RegisterFooterSkeleton({
   className,
   countOnly = false,
@@ -133,17 +121,12 @@ export function RegisterFooterSkeleton({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-2 border-t border-border px-4 py-3",
+        "flex min-h-12 items-center justify-between border-t border-border p-4",
         className,
       )}
     >
-      <Skeleton className="h-5 w-24" />
-      {!countOnly && (
-        <div className="flex items-center gap-1.5">
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-5 w-20" />
-        </div>
-      )}
+      <Skeleton className="h-4 w-24" />
+      {!countOnly && <Skeleton className="h-4 w-28" />}
     </div>
   );
 }

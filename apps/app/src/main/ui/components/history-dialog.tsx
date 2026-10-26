@@ -201,13 +201,17 @@ export function HistoryDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [restoring, setRestoring] = useState<number | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const requestSequence = useRef(0);
 
   const load = useCallback(async (id: string) => {
+    const sequence = ++requestSequence.current;
     setLoadError(null);
     try {
-      setPayload(await fetchHistory(id));
+      const response = await fetchHistory(id);
+      if (sequence === requestSequence.current) setPayload(response);
     } catch (err) {
-      setLoadError(friendlyError(err, "Could not load history."));
+      if (sequence === requestSequence.current)
+        setLoadError(friendlyError(err, "Could not load history."));
     }
   }, []);
 
@@ -215,6 +219,9 @@ export function HistoryDialog({
     if (!open || !entry) return;
     setPayload(null);
     void load(entry.id);
+    return () => {
+      ++requestSequence.current;
+    };
   }, [open, entry, load]);
 
   const onRestore = async (version: number) => {
@@ -236,7 +243,8 @@ export function HistoryDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="flex max-h-[calc(100dvh-2rem)] flex-col gap-4"
+        presentation="form"
+        className="flex h-dvh max-h-dvh flex-col gap-4 pt-[calc(var(--card-pad)+var(--safe-area-inset-top))]"
         initialFocus={titleRef}
       >
         <DialogIconButton />
