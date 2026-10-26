@@ -54,7 +54,7 @@ import {
 } from "@/ui/components/nav-config";
 import { useMasters } from "@/store/masters";
 import { cn } from "@/ui/lib/cn";
-import { EASE_OUT, EASE_DRAWER, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
+import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 
 const NAV_LAYOUTS: {
@@ -608,7 +608,10 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
     for (const node of document.querySelectorAll<HTMLElement>(
       '[role="dialog"]',
     )) {
-      if (node !== drawer && !drawer.contains(node)) return node;
+      if (node === drawer || drawer.contains(node)) continue;
+      // Base UI keeps a closed portal mounted; a hidden dialog is not on top.
+      if (node.hidden || node.getClientRects().length === 0) continue;
+      return node;
     }
     return null;
   }, []);
@@ -690,6 +693,18 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
   useEffect(() => {
     setMobileOpen(false);
   }, [location.pathname, location.search]);
+
+  // The drawer is a phone surface: a wider viewport drops it instead of
+  // leaving the screen parked off-centre.
+  useEffect(() => {
+    const query = window.matchMedia("(min-width: 768px)");
+    const drop = () => {
+      if (query.matches) setMobileOpen(false);
+    };
+    drop();
+    query.addEventListener("change", drop);
+    return () => query.removeEventListener("change", drop);
+  }, []);
 
   useEffect(() => {
     try {
@@ -904,13 +919,63 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
           </AnimatePresence>
         </motion.aside>
 
-        {/* Desktop: the header stays a fixed row and the routed content
-            scrolls in .shell-scroll below it, so the page scrollbar starts
-            under the header line — never beside the window controls. */}
+        {/* Phone reveal layer: the drawer is pinned behind the screen, and
+            opening slides the whole screen right by the drawer width. A
+            plain wrapper, `contents` from md so the desktop flex chain and
+            the rail padding transition are untouched. */}
         <div
           className={cn(
-            "app-shell-col flex min-h-dvh flex-col transition-[padding-left] morph-layout motion-reduce:transition-none",
-            railCollapsed ? "md:pl-14" : "morph-open md:pl-[14.5rem]",
+            "md:contents",
+            "max-md:relative max-md:z-10 max-md:bg-background max-md:transition-[translate] max-md:ease-drawer motion-reduce:transition-none",
+            mobileOpen
+              ? "max-md:translate-x-[var(--drawer-width)] max-md:duration-[440ms]"
+              : "max-md:translate-x-0 max-md:duration-[340ms]",
+          )}
+        >
+          {/* Desktop: the header stays a fixed row and the routed content
+              scrolls in .shell-scroll below it, so the page scrollbar starts
+              under the header line — never beside the window controls. */}
+          <div
+            className={cn(
+              "app-shell-col flex min-h-dvh flex-col transition-[padding-left] morph-layout motion-reduce:transition-none",
+              railCollapsed ? "md:pl-14" : "morph-open md:pl-[14.5rem]",
+            )}
+          >
+            <div className="hidden md:block">
+              <HeaderBar
+                sections={sections}
+                onOpenMobile={() => setMobileOpen(true)}
+              />
+            </div>
+            <OfflineBanner />
+
+            <div ref={scrollRef} className="shell-scroll">
+              <main id="main-content" className="min-w-0" tabIndex={-1}>
+                <AnimatePresence mode="wait" initial={false}>
+                  <PageTransition
+                    key={viewPathname}
+                    className="mx-auto w-full max-w-[75rem] px-4 pt-16 pb-8 sm:px-5 md:pt-6 xl:px-6"
+                  >
+                    <Suspense
+                      fallback={<InnerPageLoader pathname={viewPathname} />}
+                    >
+                      {children ?? <Outlet />}
+                    </Suspense>
+                  </PageTransition>
+                </AnimatePresence>
+              </main>
+            </div>
+          </div>
+        </div>
+
+        {/* Phone menu trigger: outside the reveal layer so it stays fixed to
+            the viewport while the page scrolls; it fades out while the drawer
+            is open and is the focus target restored on close. */}
+        <div
+          inert={mobileOpen}
+          className={cn(
+            "relative z-30 transition-opacity duration-200 motion-reduce:transition-none md:hidden",
+            mobileOpen ? "opacity-0" : "opacity-100",
           )}
         >
           <HeaderBar
@@ -918,65 +983,37 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
             onOpenMobile={() => setMobileOpen(true)}
             floating
           />
-          <div className="hidden md:block">
-            <HeaderBar
-              sections={sections}
-              onOpenMobile={() => setMobileOpen(true)}
-            />
-          </div>
-          <OfflineBanner />
-
-          <div ref={scrollRef} className="shell-scroll">
-            <main id="main-content" className="min-w-0" tabIndex={-1}>
-              <AnimatePresence mode="wait" initial={false}>
-                <PageTransition
-                  key={viewPathname}
-                  className="mx-auto w-full max-w-[75rem] px-4 pt-16 pb-8 sm:px-5 md:pt-6 xl:px-6"
-                >
-                  <Suspense
-                    fallback={<InnerPageLoader pathname={viewPathname} />}
-                  >
-                    {children ?? <Outlet />}
-                  </Suspense>
-                </PageTransition>
-              </AnimatePresence>
-            </main>
-          </div>
         </div>
 
-        {/* Mobile nav — full-screen sheet. Opened by buttons, closed by X,
-            Escape or navigation. No scrim: the sheet covers the viewport. */}
-        <AnimatePresence>
-          {mobileOpen && (
-            <motion.div
-              ref={drawerRef}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Navigation"
-              className="fixed inset-0 z-50 md:hidden"
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{
-                x: "-100%",
-                transition: {
-                  duration: reduceMotion ? 0 : 0.2,
-                  ease: EASE_DRAWER,
-                },
-              }}
-              transition={
-                reduceMotion
-                  ? { duration: 0 }
-                  : { duration: 0.28, ease: EASE_DRAWER }
-              }
-            >
-              <MobileDrawerContent
-                sections={sections}
-                pathname={location.pathname}
-                onClose={() => setMobileOpen(false)}
-              />
-            </motion.div>
+        {/* Close target over the exposed right strip of the screen. */}
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label="Close navigation"
+          onClick={() => setMobileOpen(false)}
+          className={cn(
+            "fixed inset-y-0 right-0 z-20 md:hidden",
+            mobileOpen ? "left-[var(--drawer-width)]" : "hidden",
           )}
-        </AnimatePresence>
+        />
+
+        {/* Phone nav: pinned under the screen, revealed as the screen slides
+            right. Opened by the menu button; closed by X, Escape, the exposed
+            strip or any route change. */}
+        <div
+          ref={drawerRef}
+          role={mobileOpen ? "dialog" : undefined}
+          aria-modal={mobileOpen || undefined}
+          aria-label={mobileOpen ? "Navigation" : undefined}
+          inert={!mobileOpen}
+          className="fixed inset-y-0 left-0 z-0 w-[var(--drawer-width)] bg-card md:hidden"
+        >
+          <MobileDrawerContent
+            sections={sections}
+            pathname={location.pathname}
+            onClose={() => setMobileOpen(false)}
+          />
+        </div>
       </div>
     </AppShellContext.Provider>
   );

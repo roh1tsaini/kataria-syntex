@@ -256,7 +256,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Page structure is always `PageHeader` (title + optional description + one optional right-aligned action) → content.
 - Mobile: single column, cards. From `sm`: grids (`minmax(0,1fr)`). From `xl`: data grids up to 4 columns.
 - Breakpoints: `sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px.
-- Mobile nav: one full-screen nav drawer, opened from the header button. Desktop: left sidebar. Drawer and sidebar share items, order and icons.
+- Mobile nav: one nav drawer pinned at the left edge behind the screen; opening slides the screen right 84vw to reveal it. Desktop: left sidebar. Drawer and sidebar share items, order and icons.
 - Desktop rail items render the shared 44px circle (`IconButton`, render=NavLink); the active item keeps its skin — ink glyph + dot.
 - Hero/home tiles and register chrome keep token geometry: `bg-card`, `ring-1`, scale radii.
 - Not found (404) and scan approve are chrome-less: `p-4 sm:p-6` gutter and the `BrandLockup` header.
@@ -314,6 +314,7 @@ Presets live in `src/main/ui/lib/motion.ts` — import them, never re-derive.
 
 - Dialog/AlertDialog/Popover/Select use the official `animate-in`/`animate-out` classes (registry), scrim `bg-black/80` + blur-xs.
 - `FieldActionSheet` enters in 380ms and exits in 280ms on the reversed `EASE_DRAWER` path.
+- Phone nav reveal: the screen slides 84vw right over the pinned drawer in 440ms, and back in 340ms, on the `EASE_DRAWER` path; no scrim, no shadow, reduced motion is instant.
 - Desktop Settings keeps the MORPH spring and scrim; the phone page keeps the spring without a scrim.
 - Reduced motion collapses every surface to a bare opacity fade.
 

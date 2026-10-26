@@ -12,6 +12,9 @@
 :root {
   --wc-w: 0px;
   --tl-inset: 0px;
+  /* Phone nav reveal: the pinned drawer width, and the screen's slide
+     distance (one value keeps the two surfaces in lockstep). */
+  --drawer-width: 84vw;
   --duration-morph-open: 380ms;
   --duration-morph-exit: 300ms;
   /* One window-control button - Windows 11 caption geometry, 46x32. The

@@ -451,6 +451,7 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 **Shell differences**
 
 - At ≤sm, selection fields and dates open the shared attached bottom sheet in the one bundle.
+- Phone nav: the drawer sits behind the screen and is revealed by sliding the screen right; X, Escape, the exposed screen strip and any route change close it, and md and up drops it.
 - Web: session cookie; a routine release shows one reload toast per version (HTML always revalidated, only content-hashed assets immutable)
 - Web: a lazy chunk gone stale after a deploy reloads the page once (`lib/lazy-route.ts`); the ErrorBoundary shows a second failure of the same chunk
 - Web: only the live server's 426 response can require an update; it always opens the blocking dialog, never a silent reload
