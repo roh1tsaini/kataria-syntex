@@ -171,10 +171,10 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 **Option lists (Unified "Comfort solid" contract)**
 
-- Every choice from a list is a shadcn dropdown — never a segmented control, dialog list, or pill tray.
+- Every list choice uses `Select`, `Combobox` or `PickerField` — never a segmented control or pill tray.
 - Short fixed lists: `Select` (`ui/select.tsx`), trigger `h-9 rounded-4xl border-input bg-input/30 px-3`, `size="sm"` (`h-8`) in dense rows.
 - Long, grouped or searchable lists: `Combobox` (`ui/combobox.tsx`); the app composes `PickerField` (`ui/picker.tsx`) — searchable dropdown with the `+ Add` thin create dialog (`ThinCreateDialog`).
-- Popups (`SelectContent`, `ComboboxContent`, popover surfaces) follow the unified "Comfort solid" contract (Candidate A):
+- Desktop popups (`SelectContent`, `ComboboxContent`, popover surfaces) follow the unified "Comfort solid" contract:
   - Solid neutral popup surface: `bg-popover`, `border border-border`, `shadow-2xl ring-1 ring-foreground/5` (no frosted glass or backdrop blur).
   - Geometry: 18px popup corner radius (`rounded-2xl`), 6px panel inset (`p-1.5`).
   - Clearance & placement: 6px clearance from the trigger (`sideOffset: 6`), including menus placed above their trigger; `alignItemWithTrigger: false` so popups never overlap or cover their trigger button.
@@ -185,20 +185,33 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
   - Footer row: 40px action row (`h-10`, 44px touch), 14px radius (`rounded-xl`), hairline separator (`border-t border-border mt-1 pt-1`), neutral muted hover (`hover:bg-muted`).
   - Scroll affordance: thin scrollbar with 4px rounded thumb.
 - The trigger always names the current value; an optional list shows its clear label instead. Groups are labels, not separators.
-- One dropdown at every width and shell — at `≤sm` it opens as the same popup, never a sheet.
+- At `≤sm`, every list choice opens the shared `FieldActionSheet` below. No dropdown popup opens on a small screen.
+
+**Selection sheet** (`ui/action-sheet.tsx`)
+
+- One shared sheet serves `Select`, `Combobox` and `DateField` at `≤sm`.
+- The sheet touches the screen sides and bottom, spans full width, and has 26px top corners with square bottom corners.
+- The header has a 44px circular back button followed by `Choose <field>`.
+- The body holds the field's list or picker, scrolls within `100dvh`, and includes the bottom safe area.
+- Choosing a value fills the field and closes the sheet. Back closes it without changing the value.
+- Sheet entry and exit use the `EASE_DRAWER` path and reverse it; reduced motion collapses the animation.
+- Desktop keeps the existing dropdown and date popover surfaces.
 
 **Date field** (`ui/date-field.tsx`)
 
-- `DateField` has one editable `InputGroup` with a calendar button; its label targets the text input.
-- Display uses `fmtDay` (`DD Mon YYYY`). Typing accepts day-first `D/M/YYYY`, `D Mon YYYY`, and `YYYY-M-D`.
+- `DateField` has one `InputGroup` with a calendar button; its label targets the text input.
+- Display uses `fmtDay` (`DD Mon YYYY`). Desktop typing accepts day-first `D/M/YYYY`, `D Mon YYYY`, and `YYYY-M-D`.
 - Invalid typed dates show an inline error and block the form save until corrected.
-- The official `Calendar` (`ui/calendar.tsx`) opens from the calendar button; never use the OS picker.
+- The official `Calendar` (`ui/calendar.tsx`) opens from the field on `≤sm` and from the calendar button on desktop; never use the OS picker.
+- The phone date field is read-only and opens the calendar sheet; desktop keeps manual typing.
 - Calendar quick picks are Today, Tomorrow and Yesterday. The active choice uses primary ink, medium weight and `aria-pressed`.
-- Popover surface: solid `bg-popover`, `rounded-2xl`, `p-1.5` (6px inset), `sideOffset: 6` clearance and 4px collision padding.
-- The popover's inner scroller owns `calc(100dvh - 2rem)` and keeps 4px of focus-ring room at every width.
+- Desktop popover surface: solid `bg-popover`, `rounded-2xl`, `p-1.5` (6px inset), `sideOffset: 6` clearance and 4px collision padding.
+- The desktop popover's inner scroller owns `calc(100dvh - 2rem)` and keeps 4px of focus-ring room at every width.
+- On `≤sm`, the calendar uses the shared `FieldActionSheet`; its body owns scrolling and focus-ring room.
 - Quick picks and calendar are 20px apart.
-- Quick picks and calendar use an 18px horizontal inset; at 360px and below it drops to 4px so the calendar still fits, and that 4px doubles as ring room.
-- Calendar content has `p-3` inner spacing.
+- Desktop quick picks and calendar use an 18px horizontal inset.
+- In the phone sheet, quick picks add 12px inset above 360px; at 360px and below both keep 4px sheet-side clearance.
+- Calendar content uses `p-3` above 360px and on desktop; the phone sheet uses `p-0` at 360px and below.
 - Calendar day cells are pills (`--cell-radius: var(--radius-4xl)`); desktop uses 32px (`--spacing(8)`), and coarse-pointer/mobile uses 44px (`--cell-size: 2.75rem`).
 - Calendar hides outside-month days, starts weeks on Sunday and uses the `en-IN` locale.
 - Values are local-time `YYYY-MM-DD` strings (`toIsoDate`/`todayIso`/`addDaysIso`); `toISOString` is banned (UTC shift).
@@ -207,7 +220,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 **Progress** (`ui/progress.tsx` composed in `components/progress-bar.tsx`) — `ProgressTrack` `h-3 rounded-4xl bg-muted`, `ProgressIndicator bg-primary`; label readout stays `text-xs tabular-nums`.
 
-**Theme** (`ui/theme-select.tsx`) — one `ThemeSelect` with `System`, `Light`, `Dark`, a dropdown like any other list; `html.dark` drives the state. `variant="icon"` renders the same 44px circle on the `SelectTrigger` bones (its `--border` skin sits beside the `IconButton` skin, identical in light, one hairline darker in dark).
+**Theme** (`ui/theme-select.tsx`) — one `ThemeSelect` with `System`, `Light`, `Dark`; desktop uses the shared dropdown and `≤sm` uses the shared selection sheet. `html.dark` drives the state. `variant="icon"` renders the same 44px circle on the `SelectTrigger` bones (its `--border` skin sits beside the `IconButton` skin, identical in light, one hairline darker in dark).
 
 ### 3.1 Loading, empty, error
 
@@ -282,6 +295,7 @@ Frameless window, app-drawn chrome: no title bar — the app surface runs to eve
 Presets live in `src/main/ui/lib/motion.ts` — import them, never re-derive.
 
 - `EASE_OUT` — all enter/exit tweens; `EASE_DRAWER` — sheets and drawers.
+- CSS sheets use `--ease-drawer` from `globals.css`, matched to `EASE_DRAWER`.
 - `SPRING` (bounce 0, .38s) default for anything touchable; `MORPH` alias; `MORPH_EXIT` .3s.
 - `staggerContainer`/`staggerItem` — 40ms sibling stagger.
 - Durations: 200ms base / ≤400ms UI / 260ms theme flip.
@@ -299,6 +313,7 @@ Presets live in `src/main/ui/lib/motion.ts` — import them, never re-derive.
 ### 5.1 Overlays
 
 - Dialog/AlertDialog/Popover/Select use the official `animate-in`/`animate-out` classes (registry), scrim `bg-black/80` + blur-xs.
+- `FieldActionSheet` enters in 380ms and exits in 280ms on the reversed `EASE_DRAWER` path.
 - Desktop Settings keeps the MORPH spring and scrim; the phone page keeps the spring without a scrim.
 - Reduced motion collapses every surface to a bare opacity fade.
 
@@ -320,9 +335,10 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 
 - Tokens (color, radius, easing): `src/main/ui/globals.css`
 - Motion presets: `src/main/ui/lib/motion.ts`; Stagger/Skeleton/PageTransition: `components/motion.tsx`
+- Shared phone selection sheet: `components/ui/action-sheet.tsx`
 - Route skeletons: `components/page-skeletons.tsx`
 - Registry primitives (shadcn Base UI maia, stock): `src/main/ui/components/ui/*` — button, button-group, input, textarea, badge, card, dialog, alert-dialog, empty, field, input-group, input-otp, avatar, separator, label, kbd, calendar, progress, spinner.
-- Maintained option-popup primitives (unified 'Comfort solid' contract): `components/ui/select.tsx`, `components/ui/combobox.tsx`, `components/ui/popover.tsx`.
+- Desktop option-popup primitives (unified 'Comfort solid' contract): `components/ui/select.tsx`, `components/ui/combobox.tsx`, `components/ui/popover.tsx`.
 - App-composed, maia-registered shapes: `components/ui/date-field.tsx` (Calendar+Popover), `components/ui/picker.tsx` (Combobox+Dialog), `components/ui/search-field.tsx` (InputGroup+Kbd), `components/ui/disclosure.tsx`, `components/ui/theme-select.tsx`.
 - Pending-button composite: `components/loading-button.tsx`; icon-only circle: `components/icon-button.tsx` (`IconButton`, `DialogIconButton`)
 - Nav tile + lead tile: `components/nav-tile.tsx` (`NavTile`), `components/lead-tile.tsx` (`LeadTile`)
@@ -340,7 +356,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - [ ] Spacing and control heights come from Sections 2.3 and 2.6 — no magic numbers.
 - [ ] Type uses the Section 2.4 scale — no `text-[13px]`.
 - [ ] Color comes from tokens — no hex, no `rgb()`, no `oklch()`, no Tailwind palette classes.
-- [ ] Stock registry files stay stock; maintained option-popup primitives (`select.tsx`, `combobox.tsx`, `popover.tsx`) adhere strictly to the unified 'Comfort solid' contract.
+- [ ] Stock registry files stay stock; desktop option popups follow "Comfort solid" and `≤sm` uses `FieldActionSheet`.
 - [ ] Replaced components go through `bunx shadcn add <name> --overwrite`; nothing hand-written.
 - [ ] One primary action per screen region; destructive gated by `AlertDialog`.
 - [ ] Loading = skeletons shaped like the content; empty = `Empty`; a spinner only inside a pending button.

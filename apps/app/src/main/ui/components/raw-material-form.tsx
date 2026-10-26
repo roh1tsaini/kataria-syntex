@@ -411,6 +411,7 @@ export function RawMaterialFormDialog({
                 Weights
               </span>
               <Select
+                sheetTitle="Choose weight unit"
                 items={UNIT_ITEMS}
                 value={unit}
                 onValueChange={(next) => {

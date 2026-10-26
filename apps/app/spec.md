@@ -450,6 +450,7 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 
 **Shell differences**
 
+- At ≤sm, selection fields and dates open the shared attached bottom sheet in the one bundle.
 - Web: session cookie; a routine release shows one reload toast per version (HTML always revalidated, only content-hashed assets immutable)
 - Web: a lazy chunk gone stale after a deploy reloads the page once (`lib/lazy-route.ts`); the ErrorBoundary shows a second failure of the same chunk
 - Web: only the live server's 426 response can require an update; it always opens the blocking dialog, never a silent reload
@@ -666,12 +667,12 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 **Version floor & manifest**
 
 - Single source of truth: `apps/app/package.json` — `version` (this release, two numeric parts; bump rule: `AGENTS.md` Section 4.0.1) and `minAppVersion` (breaking-change floor; `0.0` = gate off)
-- Current release: `version` `0.61`, `minAppVersion` `0.32`
+- Current release: `version` `0.62`, `minAppVersion` `0.32`
 - Bumping `version` IS the release action on `main` — a push publishes only when the version differs from the published manifest; a manual all-target dispatch publishes unconditionally
 - On `main` pushes, `gate` fails when the version is already live but `apps/app/**` or `packages/**` changed
 - A repo version below the live release is refused — no downgrade publication
 - `gate` fails when `minAppVersion > version`
-- Electron builds pass `0.61.0` to electron-builder and electron-updater (both reject two-part semver); `X-App-Version`, manifests and every UI show `0.61`
+- Electron builds pass `0.62.0` to electron-builder and electron-updater (both reject two-part semver); `X-App-Version`, manifests and every UI show `0.62`
 - The server answers `426 update_required` to any client whose `X-App-Version` is below `minAppVersion` (`src/server/lib/version-gate.ts`)
 - A floor applies only to a client below it (`floorAppliesTo` in `packages/shared/src/semver.ts`)
 - One generated `app/android/latest.json` carries `version`, `releasedAt`, per-platform paths (Windows/Linux carry x64 + arm64), and the APK's `sha256`/`size`; the download page and app checks read it; Electron's Windows/Linux feeds are generated from it

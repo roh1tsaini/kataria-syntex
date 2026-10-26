@@ -43,6 +43,7 @@ export function ThemeSelect({
 
   return (
     <Select
+      sheetTitle="Choose theme"
       items={THEME_ITEMS}
       value={preference}
       onValueChange={(next) => {

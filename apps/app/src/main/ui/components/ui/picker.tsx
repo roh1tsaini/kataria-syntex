@@ -315,7 +315,11 @@ export function PickerField({
             }
           </ComboboxValue>
         </ComboboxTrigger>
-        <ComboboxContent>
+        <ComboboxContent
+          sheetOpen={open}
+          onSheetOpenChange={handleOpenChange}
+          sheetTitle={`Choose ${label.toLowerCase()}`}
+        >
           <ComboboxInput
             showTrigger={false}
             placeholder="Search"

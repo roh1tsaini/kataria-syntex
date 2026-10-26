@@ -276,6 +276,7 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   /* SPRING as a curve - critically damped, settled at 380ms. CSS surfaces
      share the exact curve motion/react springs produce; sampled once. */
   --ease-morph: linear(
@@ -349,6 +350,54 @@
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+@keyframes field-action-sheet-enter {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes field-action-sheet-exit {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+@keyframes field-action-sheet-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes field-action-sheet-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+[data-slot="field-action-sheet-content"][data-open] {
+  animation: field-action-sheet-enter 380ms var(--ease-drawer) both;
+}
+
+[data-slot="field-action-sheet-content"][data-closed] {
+  animation: field-action-sheet-exit 280ms var(--ease-drawer) both;
 }
 
 @layer base {
@@ -568,6 +617,14 @@
   }
   html {
     scroll-behavior: auto;
+  }
+  [data-slot="field-action-sheet-content"][data-open] {
+    animation: field-action-sheet-fade-in 200ms ease-out both;
+    animation-duration: 200ms !important;
+  }
+  [data-slot="field-action-sheet-content"][data-closed] {
+    animation: field-action-sheet-fade-out 200ms ease-out both;
+    animation-duration: 200ms !important;
   }
 }
 

@@ -14,6 +14,10 @@ import { fmtDay } from "@kataria-syntex/shared";
 import { Button } from "@/ui/components/ui/button";
 import { Calendar } from "@/ui/components/ui/calendar";
 import {
+  FieldActionSheet,
+  useSmallScreen,
+} from "@/ui/components/ui/action-sheet";
+import {
   Field,
   FieldDescription,
   FieldError,
@@ -33,7 +37,7 @@ import {
 import { cn } from "@/ui/lib/cn";
 
 /**
- * The one date field (design.md "Date field"): an editable date and the
+ * The one date field (design.md "Date field"): desktop date entry and the
  * shared calendar. Values stay local-time `YYYY-MM-DD` strings; converting
  * through `toISOString` shifts the day for timezones east or west of UTC.
  */
@@ -163,6 +167,7 @@ export function DateField({
   const inputId = `${labelId}-input`;
   const descriptionId = `${labelId}-description`;
   const errorId = `${labelId}-error`;
+  const smallScreen = useSmallScreen();
   const selected = parseIso(value);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState(() => selected ?? new Date());
@@ -231,25 +236,86 @@ export function DateField({
     { offset: 1, label: "Tomorrow" },
     { offset: -1, label: "Yesterday" },
   ];
+  const pickerContent = (
+    <div
+      className={cn(
+        "flex min-h-0 flex-col gap-2",
+        !smallScreen && "ring-room overflow-y-auto",
+      )}
+    >
+      <div className="flex gap-1.5 px-3 max-[360px]:px-0">
+        {quickPicks.map((pickOption) => {
+          const iso = addDaysIso(today, pickOption.offset);
+          const active = iso === value;
+          return (
+            <Button
+              key={pickOption.label}
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={active}
+              className={cn(
+                "flex-1 touch-44",
+                active && "font-medium text-primary",
+              )}
+              onClick={() => pick(addDaysIso(todayIso(), pickOption.offset))}
+            >
+              {pickOption.label}
+            </Button>
+          );
+        })}
+      </div>
+      <Calendar
+        mode="single"
+        weekStartsOn={0}
+        locale={enIN}
+        showOutsideDays={false}
+        className={cn("max-[360px]:px-0", smallScreen && "max-[360px]:p-0")}
+        selected={selected}
+        month={view}
+        onMonthChange={setView}
+        onSelect={(date) => {
+          if (date) pick(toIsoDate(date));
+        }}
+      />
+    </div>
+  );
 
   return (
     <Field data-invalid={invalid || undefined}>
       <FieldLabel id={labelId} htmlFor={inputId}>
         {label}
       </FieldLabel>
-      <Popover open={open} onOpenChange={handleOpenChange}>
+      <Popover open={open && !smallScreen} onOpenChange={handleOpenChange}>
         <InputGroup className="touch-44">
           <InputGroupInput
             ref={inputRef}
             id={inputId}
             value={draft}
+            readOnly={smallScreen}
             onChange={(event) => {
               setDraft(event.currentTarget.value);
               if (invalid) markInvalid(false);
             }}
-            onBlur={() => commit()}
-            onKeyDown={handleKeyDown}
+            onBlur={() => {
+              if (!smallScreen) commit();
+            }}
+            onClick={() => {
+              if (smallScreen) handleOpenChange(true);
+            }}
+            onKeyDown={(event) => {
+              if (smallScreen) {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  handleOpenChange(true);
+                }
+                return;
+              }
+              handleKeyDown(event);
+            }}
             aria-invalid={invalid || undefined}
+            aria-haspopup={smallScreen ? "dialog" : undefined}
+            aria-expanded={smallScreen ? open : undefined}
             aria-describedby={
               invalid ? `${descriptionId} ${errorId}` : descriptionId
             }
@@ -260,6 +326,8 @@ export function DateField({
           />
           <PopoverTrigger
             aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
+            aria-haspopup={smallScreen ? "dialog" : undefined}
+            aria-expanded={smallScreen ? open : undefined}
             render={
               <InputGroupButton size="icon-sm" className="touch-44 shrink-0" />
             }
@@ -268,7 +336,9 @@ export function DateField({
           </PopoverTrigger>
         </InputGroup>
         <FieldDescription id={descriptionId}>
-          Type a date or choose one from the calendar.
+          {smallScreen
+            ? "Choose a date from the calendar."
+            : "Enter a date or choose one from the calendar."}
         </FieldDescription>
         {invalid && (
           <FieldError id={errorId}>
@@ -283,50 +353,24 @@ export function DateField({
             "max-[360px]:px-0",
           )}
         >
-          <PopoverTitle className="sr-only">Choose a date</PopoverTitle>
+          <PopoverTitle className="sr-only">
+            {`Choose ${label.toLowerCase()}`}
+          </PopoverTitle>
           {/* The scroller owns the max-height so it can keep 4px of focus-ring
               room at every width, including the zero-inset <360px popover. */}
-          <div className="ring-room flex min-h-0 flex-col gap-2 overflow-y-auto">
-            <div className="flex gap-1.5 px-3 max-[360px]:px-0">
-              {quickPicks.map((pickOption) => {
-                const iso = addDaysIso(today, pickOption.offset);
-                const active = iso === value;
-                return (
-                  <Button
-                    key={pickOption.label}
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-pressed={active}
-                    className={cn(
-                      "flex-1 touch-44",
-                      active && "font-medium text-primary",
-                    )}
-                    onClick={() =>
-                      pick(addDaysIso(todayIso(), pickOption.offset))
-                    }
-                  >
-                    {pickOption.label}
-                  </Button>
-                );
-              })}
-            </div>
-            <Calendar
-              mode="single"
-              weekStartsOn={0}
-              locale={enIN}
-              showOutsideDays={false}
-              className="max-[360px]:px-0"
-              selected={selected}
-              month={view}
-              onMonthChange={setView}
-              onSelect={(date) => {
-                if (date) pick(toIsoDate(date));
-              }}
-            />
-          </div>
+          {pickerContent}
         </PopoverContent>
       </Popover>
+      {smallScreen && (
+        <FieldActionSheet
+          open={open}
+          onOpenChange={handleOpenChange}
+          title={`Choose ${label.toLowerCase()}`}
+          bodyClassName="px-1 py-0"
+        >
+          {pickerContent}
+        </FieldActionSheet>
+      )}
     </Field>
   );
 }

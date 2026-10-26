@@ -673,8 +673,9 @@ export function AuthPage() {
                 <div className="ring-clip min-h-0">
                   {step === "home" && (
                     <div className="flex flex-col gap-4">
-                      {/* Phones: one method at a time behind the dropdown */}
+                      {/* Phones: one method at a time from the picker */}
                       <Select
+                        sheetTitle="Choose sign-in method"
                         items={[
                           { value: "phone", label: "Phone or email" },
                           { value: "qr", label: "QR login" },

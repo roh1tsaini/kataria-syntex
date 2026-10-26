@@ -2,8 +2,67 @@ import * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "cn";
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react";
+import {
+  FieldActionSheet,
+  useSmallScreen,
+} from "@/ui/components/ui/action-sheet";
 
-const Select = SelectPrimitive.Root;
+type SelectProps<Value, Multiple extends boolean | undefined> = Omit<
+  SelectPrimitive.Root.Props<Value, Multiple>,
+  "onOpenChange"
+> & {
+  onOpenChange?: (open: boolean) => void;
+  sheetTitle: string;
+};
+
+type SelectSheetContextValue = {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  smallScreen: boolean;
+  title: string;
+};
+
+const SelectSheetContext = React.createContext<SelectSheetContextValue | null>(
+  null,
+);
+
+function Select<Value, Multiple extends boolean | undefined = false>({
+  sheetTitle,
+  open: openProp,
+  defaultOpen = false,
+  onOpenChange,
+  modal = true,
+  ...props
+}: SelectProps<Value, Multiple>) {
+  const smallScreen = useSmallScreen();
+  const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
+  const open = openProp ?? internalOpen;
+  const handleOpenChange = React.useCallback(
+    (nextOpen: boolean) => {
+      if (openProp === undefined) setInternalOpen(nextOpen);
+      onOpenChange?.(nextOpen);
+    },
+    [onOpenChange, openProp],
+  );
+
+  return (
+    <SelectSheetContext.Provider
+      value={{
+        open,
+        onOpenChange: handleOpenChange,
+        smallScreen,
+        title: sheetTitle,
+      }}
+    >
+      <SelectPrimitive.Root
+        {...props}
+        open={open}
+        onOpenChange={handleOpenChange}
+        modal={smallScreen ? false : modal}
+      />
+    </SelectSheetContext.Provider>
+  );
+}
 
 function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   return (
@@ -72,6 +131,47 @@ function SelectContent({
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
+  const sheet = React.useContext(SelectSheetContext);
+  const list = (
+    <>
+      <SelectScrollUpButton />
+      <SelectPrimitive.List className="flex flex-col gap-0.5">
+        {children}
+      </SelectPrimitive.List>
+      <SelectScrollDownButton />
+    </>
+  );
+
+  if (sheet?.smallScreen) {
+    return (
+      <FieldActionSheet
+        open={sheet.open}
+        onOpenChange={sheet.onOpenChange}
+        title={sheet.title}
+      >
+        <SelectPrimitive.Positioner
+          side="bottom"
+          sideOffset={0}
+          align="start"
+          alignOffset={0}
+          alignItemWithTrigger={false}
+          className="!static !inset-auto !transform-none !z-auto !w-full !max-h-none"
+        >
+          <SelectPrimitive.Popup
+            data-slot="select-content"
+            className={cn(
+              "max-h-none w-full min-w-0 overflow-visible rounded-none border-0 bg-transparent p-0 text-popover-foreground shadow-none ring-0 outline-none",
+              className,
+            )}
+            {...props}
+          >
+            {list}
+          </SelectPrimitive.Popup>
+        </SelectPrimitive.Positioner>
+      </FieldActionSheet>
+    );
+  }
+
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
@@ -91,11 +191,7 @@ function SelectContent({
           )}
           {...props}
         >
-          <SelectScrollUpButton />
-          <SelectPrimitive.List className="flex flex-col gap-0.5">
-            {children}
-          </SelectPrimitive.List>
-          <SelectScrollDownButton />
+          {list}
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>

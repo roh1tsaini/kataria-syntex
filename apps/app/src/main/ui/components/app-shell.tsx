@@ -85,6 +85,7 @@ function NavDensityToggle({
 
   return (
     <Select
+      sheetTitle="Choose navigation layout"
       items={NAV_LAYOUT_ITEMS}
       value={value}
       onValueChange={(next) => {

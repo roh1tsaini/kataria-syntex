@@ -3,6 +3,10 @@
 import * as React from "react";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 import { cn } from "cn";
+import {
+  FieldActionSheet,
+  useSmallScreen,
+} from "@/ui/components/ui/action-sheet";
 
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -91,12 +95,50 @@ function ComboboxContent({
   align = "start",
   alignOffset = 0,
   anchor,
+  sheetOpen,
+  onSheetOpenChange,
+  sheetTitle,
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<
     ComboboxPrimitive.Positioner.Props,
     "side" | "align" | "sideOffset" | "alignOffset" | "anchor"
-  >) {
+  > & {
+    sheetOpen: boolean;
+    onSheetOpenChange: (open: boolean) => void;
+    sheetTitle: string;
+  }) {
+  const smallScreen = useSmallScreen();
+
+  if (smallScreen) {
+    return (
+      <FieldActionSheet
+        open={sheetOpen}
+        onOpenChange={onSheetOpenChange}
+        title={sheetTitle}
+      >
+        <ComboboxPrimitive.Positioner
+          side={side}
+          sideOffset={0}
+          align={align}
+          alignOffset={alignOffset}
+          anchor={anchor}
+          className="!static !inset-auto !transform-none !z-auto !w-full !min-w-0 !max-w-none !max-h-none"
+        >
+          <ComboboxPrimitive.Popup
+            data-slot="combobox-content"
+            data-chips={!!anchor}
+            className={cn(
+              "group/combobox-content max-h-none w-full min-w-0 max-w-none overflow-visible rounded-none border-0 bg-transparent p-0 text-popover-foreground shadow-none ring-0",
+              className,
+            )}
+            {...props}
+          />
+        </ComboboxPrimitive.Positioner>
+      </FieldActionSheet>
+    );
+  }
+
   return (
     <ComboboxPrimitive.Portal>
       <ComboboxPrimitive.Positioner
