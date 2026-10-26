@@ -652,7 +652,7 @@ export function AuthPage() {
                     ? `home-${authMethod}`
                     : `${step}-${identifier}`
                 }
-                className="grid overflow-hidden"
+                className="ring-clip grid"
                 initial={
                   reduceMotion
                     ? { opacity: 0 }
@@ -670,7 +670,7 @@ export function AuthPage() {
                 }
                 transition={reduceMotion ? { duration: 0 } : MORPH}
               >
-                <div className="min-h-0 overflow-hidden">
+                <div className="ring-clip min-h-0">
                   {step === "home" && (
                     <div className="flex flex-col gap-4">
                       {/* Phones: one method at a time behind the dropdown */}

@@ -471,9 +471,11 @@ All commands: `AGENTS.md` Section 3. This app's build notes:
 
 - `/` redirects to `/downloads`, the single download page
 - `/downloads` reads installer paths from the published manifest
-- A detected supported OS and CPU target get the primary download; other builds appear as compact rows
-- Unknown OS, CPU target, and iOS browsers get the web action and all six installer rows without a recommendation
-- `Use web version` opens `/auth`
+- Sections: macOS (Apple Silicon `.dmg`), Windows (64-bit and ARM64 `.exe`), Linux (x64 and ARM64, AppImage only), Android (universal `.apk`)
+- Sections stack vertically in one column at every breakpoint
+- A detected OS and CPU target get the primary button and a muted `Recommended`; its platform section is listed first; every row keeps an action
+- Unknown OS, CPU target, and iOS browsers get no recommendation, with all six installers listed
+- `Open web app` opens `/auth`
 - Signed-in users opening `/` get the app shell; native shells redirect `/` and `/downloads` to `/auth`
 
 #### 5.2 · Android native project
@@ -664,7 +666,7 @@ Hono app mounted on `/api/*` (`src/server/index.ts`).
 **Version floor & manifest**
 
 - Single source of truth: `apps/app/package.json` — `version` (this release, two numeric parts; bump rule: `AGENTS.md` Section 4.0.1) and `minAppVersion` (breaking-change floor; `0.0` = gate off)
-- Current release: `version` `0.43`, `minAppVersion` `0.32`
+- Current release: `version` `0.60`, `minAppVersion` `0.32`
 - Bumping `version` IS the release action on `main` — a push publishes only when the version differs from the published manifest; a manual all-target dispatch publishes unconditionally
 - On `main` pushes, `gate` fails when the version is already live but `apps/app/**` or `packages/**` changed
 - A repo version below the live release is refused — no downgrade publication

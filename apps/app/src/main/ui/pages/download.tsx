@@ -4,12 +4,14 @@
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Download, Globe } from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
 import { apiOrigin } from "@kataria-syntex/app-core";
+import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 import type { ReleaseManifest } from "@kataria-syntex/shared";
 import { detectDownloadTarget, type DownloadTarget } from "@/lib/platform";
 import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
+import { Badge } from "@/ui/components/ui/badge";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { Card, CardContent } from "@/ui/components/ui/card";
 import { Skeleton } from "@/ui/components/motion";
@@ -34,51 +36,54 @@ type DownloadTargetKey =
 
 type TargetMeta = {
   name: string;
-  file: string;
-  icon: typeof WindowsGlyph;
+  /** File-type pill; Linux ships AppImage only. */
+  ext: string;
 };
-
-const TARGET_ORDER: readonly DownloadTargetKey[] = [
-  "win-x64",
-  "win-arm64",
-  "mac-arm64",
-  "linux-x64",
-  "linux-arm64",
-  "android",
-];
 
 const TARGET_META: Record<DownloadTargetKey, TargetMeta> = {
-  "win-x64": {
-    name: "Windows",
-    file: "x64 · Setup .exe",
-    icon: WindowsGlyph,
-  },
-  "win-arm64": {
-    name: "Windows",
-    file: "arm64 · Setup .exe",
-    icon: WindowsGlyph,
-  },
-  "mac-arm64": {
-    name: "macOS",
-    file: "Apple Silicon · .dmg",
-    icon: AppleGlyph,
-  },
-  "linux-x64": {
-    name: "Linux",
-    file: "x64 · AppImage",
-    icon: LinuxGlyph,
-  },
-  "linux-arm64": {
-    name: "Linux",
-    file: "arm64 · AppImage",
-    icon: LinuxGlyph,
-  },
-  android: {
-    name: "Android",
-    file: "Universal APK",
-    icon: AndroidGlyph,
-  },
+  "win-x64": { name: "Windows (64-bit)", ext: ".exe" },
+  "win-arm64": { name: "Windows (ARM64)", ext: ".exe" },
+  "mac-arm64": { name: "macOS (Apple Silicon)", ext: ".dmg" },
+  "linux-x64": { name: "Linux x64", ext: "AppImage" },
+  "linux-arm64": { name: "Linux ARM64", ext: "AppImage" },
+  android: { name: "Universal APK", ext: ".apk" },
 };
+
+type PlatformKey = "mac" | "windows" | "linux" | "android";
+
+type PlatformGroup = {
+  key: PlatformKey;
+  name: string;
+  icon: typeof WindowsGlyph;
+  targets: readonly DownloadTargetKey[];
+};
+
+const PLATFORM_GROUPS: readonly PlatformGroup[] = [
+  {
+    key: "mac",
+    name: "macOS",
+    icon: AppleGlyph,
+    targets: ["mac-arm64"],
+  },
+  {
+    key: "windows",
+    name: "Windows",
+    icon: WindowsGlyph,
+    targets: ["win-x64", "win-arm64"],
+  },
+  {
+    key: "linux",
+    name: "Linux",
+    icon: LinuxGlyph,
+    targets: ["linux-x64", "linux-arm64"],
+  },
+  {
+    key: "android",
+    name: "Android",
+    icon: AndroidGlyph,
+    targets: ["android"],
+  },
+];
 
 /** The row a detected device points at. Detection guarantees an arch for
  *  Windows/Linux, and macOS is always Apple Silicon. */
@@ -163,28 +168,41 @@ async function fetchRelease(): Promise<ReleaseFetchResult> {
   }
 }
 
+/** Version at the end of a row. Empty until the manifest resolves; the
+ *  skeleton keeps the row's shape while it loads. */
+function VersionTag({
+  version,
+  loading,
+}: {
+  version: string | null;
+  loading: boolean;
+}) {
+  if (loading) return <Skeleton className="h-3 w-10 shrink-0" />;
+  if (!version) return null;
+  return (
+    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+      v{version}
+    </span>
+  );
+}
+
 function DownloadAction({
   href,
   label,
   ariaLabel,
   loading,
   recommended = false,
+  className,
 }: {
   href: string | null;
   label: string;
   ariaLabel: string;
   loading: boolean;
   recommended?: boolean;
+  className?: string;
 }) {
   if (loading) {
-    return (
-      <Skeleton
-        className={cn(
-          "h-11 w-24 shrink-0 rounded-4xl sm:h-9 touch-44",
-          recommended && "w-36",
-        )}
-      />
-    );
+    return <Skeleton className={cn("h-8 w-24 shrink-0 touch-44", className)} />;
   }
 
   // The loading branch above owns the pre-fetch state, so a disabled action
@@ -193,9 +211,9 @@ function DownloadAction({
     return (
       <Button
         variant="outline"
-        size="lg"
+        size="sm"
         disabled
-        className="shrink-0 touch-44"
+        className={cn("touch-44", className)}
       >
         Unavailable
       </Button>
@@ -207,8 +225,8 @@ function DownloadAction({
       render={<a href={href} download aria-label={ariaLabel} />}
       nativeButton={false}
       variant={recommended ? "default" : "outline"}
-      size="lg"
-      className="shrink-0 touch-44"
+      size="sm"
+      className={cn("touch-44", className)}
     >
       <Download aria-hidden />
       {label}
@@ -216,38 +234,138 @@ function DownloadAction({
   );
 }
 
+/** One installer row: name + file-type pill, version, action. */
 function TargetRow({
   target,
   href,
+  version,
   loading,
+  recommended,
 }: {
   target: DownloadTargetKey;
   href: string | null;
+  version: string | null;
   loading: boolean;
+  recommended: boolean;
 }) {
   const meta = TARGET_META[target];
-  const Icon = meta.icon;
 
   return (
-    <li className="flex min-h-12 items-center gap-3 px-4 py-2">
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-semibold leading-tight">
-          {meta.name}
-        </span>
-        <span className="mt-0.5 block truncate text-sm text-muted-foreground">
-          {meta.file}
-        </span>
-      </span>
-      <DownloadAction
-        href={href}
-        label="Download"
-        ariaLabel={`Download ${meta.name} ${meta.file}`}
-        loading={loading}
-      />
-    </li>
+    <Card size="sm" className="py-0">
+      <CardContent className="flex min-h-12 items-center gap-2 p-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 text-sm font-medium">{meta.name}</span>
+            <Badge variant="secondary" className="shrink-0">
+              {meta.ext}
+            </Badge>
+          </div>
+          {recommended && (
+            <p className="mt-0.5 text-xs text-muted-foreground">Recommended</p>
+          )}
+        </div>
+        <VersionTag version={version} loading={loading} />
+        <DownloadAction
+          href={href}
+          label="Download"
+          ariaLabel={`Download ${meta.name} (${meta.ext})`}
+          loading={loading}
+          recommended={recommended}
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Linux sub-block: title + version header over the one AppImage button. */
+function LinuxTarget({
+  target,
+  href,
+  version,
+  loading,
+  recommended,
+}: {
+  target: DownloadTargetKey;
+  href: string | null;
+  version: string | null;
+  loading: boolean;
+  recommended: boolean;
+}) {
+  const meta = TARGET_META[target];
+
+  return (
+    <Card size="sm" className="py-0">
+      <CardContent className="flex flex-col gap-3 p-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-medium">{meta.name}</p>
+            {recommended && (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Recommended
+              </p>
+            )}
+          </div>
+          <VersionTag version={version} loading={loading} />
+        </div>
+        <DownloadAction
+          href={href}
+          label={meta.ext}
+          ariaLabel={`Download ${meta.name} (${meta.ext})`}
+          loading={loading}
+          recommended={recommended}
+          // Stretches to the phone edge for a 44px touch lead, but a full
+          // desktop-width bar is unreadable — hug text from sm.
+          className="w-full sm:w-auto sm:self-start"
+        />
+      </CardContent>
+    </Card>
+  );
+}
+
+function PlatformSection({
+  group,
+  version,
+  loading,
+  target,
+  hrefFor,
+}: {
+  group: PlatformGroup;
+  version: string | null;
+  loading: boolean;
+  target: DownloadTargetKey | null;
+  hrefFor: (key: DownloadTargetKey) => string | null;
+}) {
+  const Icon = group.icon;
+  const titleId = `download-${group.key}-title`;
+
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby={titleId}>
+      <div className="flex items-center gap-2 px-1">
+        <Icon className="size-5 shrink-0" />
+        <h2 id={titleId} className="text-base font-medium">
+          {group.name}
+        </h2>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {group.targets.map((key) => {
+          const common = {
+            href: hrefFor(key),
+            version,
+            loading,
+            recommended: key === target,
+          };
+          return (
+            <li key={key}>
+              {group.key === "linux" ? (
+                <LinuxTarget target={key} {...common} />
+              ) : (
+                <TargetRow target={key} {...common} />
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -298,132 +416,70 @@ export function DownloadPage() {
     const path = release?.paths[key];
     return path ? `${apiOrigin()}${path}` : null;
   };
-  const recommended = target ? TARGET_META[target] : null;
-  const otherTargets = TARGET_ORDER.filter((key) => key !== target);
+  const version = release?.version ?? null;
+
+  // The section the detected device points at leads the stack; the rest keep
+  // the declared order. No detection = declared order for everyone.
+  const orderedGroups: readonly PlatformGroup[] = target
+    ? [
+        ...PLATFORM_GROUPS.filter((group) => group.targets.includes(target)),
+        ...PLATFORM_GROUPS.filter((group) => !group.targets.includes(target)),
+      ]
+    : PLATFORM_GROUPS;
 
   return (
-    <main className="min-h-dvh bg-background px-4 py-10 sm:px-5 xl:px-6">
-      <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-6">
+    <main className="min-h-dvh bg-background px-4 py-10 sm:px-5 sm:py-12 xl:px-6">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-8">
         <div className="flex items-center justify-between gap-3">
           <BrandLockup />
           <ThemeSelect variant="icon" />
         </div>
 
-        <header className="space-y-2">
-          <h1 className="text-2xl font-semibold tracking-tight">Get the app</h1>
-          <div
-            className="min-h-5 text-sm tabular-nums text-muted-foreground"
-            role="status"
-            aria-live="polite"
-          >
-            {loading ? (
-              <Skeleton className="mt-1 h-3 w-36" />
-            ) : release ? (
-              `Version ${release.version}`
-            ) : (
-              "Release info is unavailable right now."
-            )}
+        <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              All Downloads
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              All {COMPANY_DETAILS.name} Biz App installers for every platform
+            </p>
+            <div
+              className="mt-2 min-h-5 text-sm tabular-nums text-muted-foreground"
+              role="status"
+              aria-live="polite"
+            >
+              {loading ? (
+                <Skeleton className="mt-1 h-3 w-36" />
+              ) : release ? (
+                `Version ${release.version}`
+              ) : (
+                "Release info is unavailable right now."
+              )}
+            </div>
           </div>
+          <Button
+            render={<Link to="/auth" />}
+            nativeButton={false}
+            variant="outline"
+            size="sm"
+            className="shrink-0 touch-44 max-sm:w-full"
+          >
+            Open web app
+            <ArrowRight aria-hidden />
+          </Button>
         </header>
 
-        <div className="flex flex-col gap-4" aria-busy={loading}>
-          {recommended ? (
-            <section className="space-y-3" aria-labelledby="recommended-title">
-              <h2
-                id="recommended-title"
-                className="text-base font-semibold tracking-tight"
-              >
-                Recommended for this device
-              </h2>
-              <Card className="py-0 ring-primary">
-                <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                    <recommended.icon className="size-5" aria-hidden />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-base font-semibold leading-tight">
-                      {recommended.name}
-                    </span>
-                    <span className="mt-0.5 block text-sm text-muted-foreground">
-                      {recommended.file}
-                    </span>
-                  </span>
-                  <DownloadAction
-                    href={target ? hrefFor(target) : null}
-                    label={`Download for ${recommended.name}`}
-                    ariaLabel={`Download for ${recommended.name} (${recommended.file})`}
-                    loading={loading}
-                    recommended
-                  />
-                </CardContent>
-              </Card>
-              <div className="flex justify-center pt-1">
-                <Button
-                  render={<Link to="/auth" className="gap-1.5 text-sm" />}
-                  nativeButton={false}
-                  variant="link"
-                  size="lg"
-                  className="text-muted-foreground"
-                >
-                  Use web version
-                  <ArrowRight aria-hidden className="size-4" />
-                </Button>
-              </div>
-            </section>
-          ) : (
-            <Card className="py-0">
-              <CardContent className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center">
-                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-                  <Globe className="size-5" aria-hidden />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-base font-semibold leading-tight">
-                    Use the web version
-                  </span>
-                  <span className="mt-0.5 block text-sm text-muted-foreground">
-                    Choose an installer or open the web app.
-                  </span>
-                </span>
-                <Button
-                  render={<Link to="/auth" />}
-                  nativeButton={false}
-                  size="lg"
-                  className="shrink-0 touch-44"
-                >
-                  Open web app
-                  <ArrowRight aria-hidden />
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          <section
-            className="space-y-3"
-            aria-labelledby="other-downloads-title"
-          >
-            <div className="flex items-center justify-between gap-4">
-              <h2
-                id="other-downloads-title"
-                className="text-base font-semibold tracking-tight"
-              >
-                {recommended ? "Other devices" : "Available downloads"}
-              </h2>
-            </div>
-            <Card className="py-0">
-              <CardContent className="p-0">
-                <ul className="divide-y divide-border">
-                  {otherTargets.map((key) => (
-                    <TargetRow
-                      key={key}
-                      target={key}
-                      href={hrefFor(key)}
-                      loading={loading}
-                    />
-                  ))}
-                </ul>
-              </CardContent>
-            </Card>
-          </section>
+        <div className="flex flex-col gap-6" aria-busy={loading}>
+          {orderedGroups.map((group) => (
+            <PlatformSection
+              key={group.key}
+              group={group}
+              version={version}
+              loading={loading}
+              target={target}
+              hrefFor={hrefFor}
+            />
+          ))}
         </div>
       </div>
     </main>

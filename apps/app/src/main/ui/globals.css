@@ -117,6 +117,21 @@
   }
 }
 
+/* Focus-ring clearance. The 3px ring paints outside the control, so a
+   scrolling or clipping ancestor cuts it. `ring-room` widens a scrollport by
+   4px on every side without moving its content; `ring-clip` keeps a clip
+   wrapper but lets the ring paint 4px past it. Use one on every ancestor that
+   clips or scrolls focused controls (design.md Section 2.5). */
+@utility ring-room {
+  margin: -0.25rem;
+  padding: 0.25rem;
+}
+
+@utility ring-clip {
+  overflow: clip;
+  overflow-clip-margin: 0.25rem;
+}
+
 /* Coarse-pointer floor: every tappable element is at least 44px. Desktop
    keeps its dense size; only coarse pointers get the minimum. */
 @utility touch-44 {
@@ -453,6 +468,10 @@
     ) {
     -webkit-app-region: no-drag;
   }
+  /* Focus scrolling leaves 4px so a ring never lands on the scrollport edge. */
+  :where(a[href], button, input, select, textarea, [tabindex]):focus {
+    scroll-margin: 0.25rem;
+  }
   ::selection {
     background-color: color-mix(in oklch, var(--primary) 20%, transparent);
   }
@@ -505,18 +524,6 @@
     60%,
     to {
       transform: translateX(260%);
-    }
-  }
-  /* Tab-bar icon pop - selection wins, the icon answers. */
-  @keyframes tab-pop {
-    0% {
-      transform: scale(0.82);
-    }
-    55% {
-      transform: scale(1.14);
-    }
-    100% {
-      transform: scale(1);
     }
   }
 }

@@ -10,7 +10,7 @@
 - The Windows caption states are the one chrome exception: `--wc-*` reproduce Windows 11 window controls exactly.
 - The Android app renders this same bundle at the `≤sm` breakpoint — no separate Android token set or primitives.
 
-Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.4 type, 2.5 color and surfaces, 2.6 controls) · 3 Components (3.1 loading/empty/error, 3.2 toast) · 4 Layout (4.1 window chrome, 4.2 phone navigation, 4.3 phone-scale contract, 4.4 download page) · 5 Motion · 6 Accessibility · 7 Codebase map · 8 Checklist.
+Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.4 type, 2.5 color and surfaces, 2.6 controls) · 3 Components (3.1 loading/empty/error, 3.2 toast) · 4 Layout (4.1 window chrome, 4.2 phone-scale contract, 4.3 download page) · 5 Motion · 6 Accessibility · 7 Codebase map · 8 Checklist.
 
 ## 1. Principles
 
@@ -26,7 +26,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - **Legible.** Hierarchy from weight + size + color, never from decoration.
 - **Respectful.** Reduced motion, reduced transparency, high contrast, safe areas, 44px targets — always on.
 - **Say it once.** One concept, one label per screen. No filler copy.
-- **One source.** Registry components in `ui/` stay stock — forked needs live in app-owned files outside it, or in the app-maintained dropdown primitives (`select.tsx`, `combobox.tsx`, `popover.tsx` maintained for the unified "Comfort solid" contract) and the six app-composed ui files that are OURS (not registry): `date-field.tsx`, `picker.tsx`, `search-field.tsx`, `tab-bar.tsx`, `disclosure.tsx`, `theme-select.tsx`.
+- **One source.** Registry components in `ui/` stay stock — forked needs live in app-owned files outside it, or in the app-maintained dropdown primitives (`select.tsx`, `combobox.tsx`, `popover.tsx` maintained for the unified "Comfort solid" contract) and the five app-composed ui files that are OURS (not registry): `date-field.tsx`, `picker.tsx`, `search-field.tsx`, `disclosure.tsx`, `theme-select.tsx`.
 
 ## 2. Foundations
 
@@ -40,15 +40,15 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 ### 2.2 Radius
 
-| Utility        | Value | Used for                                                                                                           |
-| -------------- | ----- | ------------------------------------------------------------------------------------------------------------------ |
-| `rounded-sm`   | 6px   | `Kbd` hints, inline code chips                                                                                     |
-| `rounded-lg`   | 10px  | empty-state dashed containers and icon tiles                                                                       |
-| `rounded-xl`   | 14px  | textarea, small tiles, lot chips, tooltips, skeletons, option-menu rows and footer actions                         |
-| `rounded-2xl`  | 18px  | Card, Select/Combobox/Popover popup surfaces, nav rows and rail rows                                               |
-| `rounded-3xl`  | 22px  | spare — widest floating panels where 4xl is too much                                                               |
-| `rounded-4xl`  | 26px  | Button, Input, InputGroup, Select trigger, Dialog, AlertDialog, Badge, progress track, phone tabs, pill components |
-| `rounded-full` | 999px | avatars, status dots, count pills, icon-only tap controls (`IconButton`), circular nav items                       |
+| Utility        | Value | Used for                                                                                               |
+| -------------- | ----- | ------------------------------------------------------------------------------------------------------ |
+| `rounded-sm`   | 6px   | `Kbd` hints, inline code chips                                                                         |
+| `rounded-lg`   | 10px  | empty-state dashed containers and icon tiles                                                           |
+| `rounded-xl`   | 14px  | textarea, small tiles, lot chips, tooltips, skeletons, option-menu rows and footer actions             |
+| `rounded-2xl`  | 18px  | Card, Select/Combobox/Popover popup surfaces, nav rows and rail rows                                   |
+| `rounded-3xl`  | 22px  | spare — widest floating panels where 4xl is too much                                                   |
+| `rounded-4xl`  | 26px  | Button, Input, InputGroup, Select trigger, Dialog, AlertDialog, Badge, progress track, pill components |
+| `rounded-full` | 999px | avatars, status dots, count pills, icon-only tap controls (`IconButton`), circular nav items           |
 
 - Controls are pills (`rounded-4xl`); the icon-only tap is the one circle exception (`IconButton`). Panels that hold them step one rung down (Card `rounded-2xl`, popup `rounded-2xl`, textarea `rounded-xl`, option rows `rounded-xl`).
 - A surface nested inside another drops one step, never two.
@@ -97,7 +97,7 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Surfaces are neutral: `background` → `card` → `popover`. Hierarchy from that stack plus one restrained shadow, never decoration.
 - Light: `background` white, `foreground` near-black, `border` light neutral.
 - Dark: tokens flip centrally (`globals.css` `.dark`).
-- `primary` is near-black in light, near-white in dark. It marks the one primary action, the active selection and the tab pill.
+- `primary` is near-black in light, near-white in dark. It marks the one primary action and the active selection.
 - Elevation ladder: flat chrome (sidebar, header) no shadow; Card `ring-1 ring-foreground/10`; Select/Combobox/Popover popups solid neutral `bg-popover` with `border border-border`, `rounded-2xl`, `p-1.5` inset, `shadow-2xl ring-1 ring-foreground/5`; dialogs `ring-1 ring-foreground/5`.
 - Dialog scrim: `bg-black/80` + `backdrop-blur-xs` — official `DialogOverlay`; Android drops the blur through the `data-host="android"` rule in `globals.css`.
 - Windows close glyph keeps white ink over `--wc-close-*` — the one sanctioned palette class, fixed window chrome either way.
@@ -188,12 +188,18 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 
 **Date field** (`ui/date-field.tsx`)
 
-- `DateField` = popover trigger naming the day (`fmtDay`), quick picks (Today / Tomorrow / Yesterday as soft outline buttons) and the official `Calendar` (`ui/calendar.tsx`), never the OS picker.
-- Popover surface: solid `bg-popover`, `rounded-2xl`, `p-1.5` (6px inset), `sideOffset: 6` clearance.
-- Calendar content has `p-3` inner spacing within the popover panel.
-- DateField cells stay 44px at widths of 345px or less.
-- At 345px or less, DateField popup and calendar horizontal insets are 0px.
-- Calendar day cells run as pills (`--cell-radius: var(--radius-4xl)`); desktop uses 32px (`--spacing(8)`), scaling to the 44px touch floor on coarse-pointer/mobile via `globals.css` (`--cell-size: 2.75rem`).
+- `DateField` has one editable `InputGroup` with a calendar button; its label targets the text input.
+- Display uses `fmtDay` (`DD Mon YYYY`). Typing accepts day-first `D/M/YYYY`, `D Mon YYYY`, and `YYYY-M-D`.
+- Invalid typed dates show an inline error and block the form save until corrected.
+- The official `Calendar` (`ui/calendar.tsx`) opens from the calendar button; never use the OS picker.
+- Calendar quick picks are Today, Tomorrow and Yesterday. The active choice uses primary ink, medium weight and `aria-pressed`.
+- Popover surface: solid `bg-popover`, `rounded-2xl`, `p-1.5` (6px inset), `sideOffset: 6` clearance and 4px collision padding.
+- The popover scrolls within `calc(100dvh - 2rem)`.
+- Quick picks and calendar are 20px apart.
+- Quick picks and calendar use an 18px horizontal inset; both use 0px below 360px.
+- Calendar content has `p-3` inner spacing.
+- Calendar day cells are pills (`--cell-radius: var(--radius-4xl)`); desktop uses 32px (`--spacing(8)`), and coarse-pointer/mobile uses 44px (`--cell-size: 2.75rem`).
+- Calendar hides outside-month days, starts weeks on Sunday and uses the `en-IN` locale.
 - Values are local-time `YYYY-MM-DD` strings (`toIsoDate`/`todayIso`/`addDaysIso`); `toISOString` is banned (UTC shift).
 
 **Search** (`ui/search-field.tsx`) — the one search field: `InputGroup` + lucide search icon + `Kbd` shortcut hint; used by the shell and Settings.
@@ -236,8 +242,8 @@ Contents: 1 Principles · 2 Foundations (2.1 tokens, 2.2 radius, 2.3 spacing, 2.
 - Page structure is always `PageHeader` (title + optional description + one optional right-aligned action) → content.
 - Mobile: single column, cards. From `sm`: grids (`minmax(0,1fr)`). From `xl`: data grids up to 4 columns.
 - Breakpoints: `sm` 640px, `md` 768px, `lg` 1024px, `xl` 1280px.
-- Mobile nav: floating tab tray (4.2) plus one full-screen nav drawer. Desktop: left sidebar. Drawer and sidebar share items, order and icons.
-- Desktop rail items render the same 44px circle as the tray (`IconButton`, render=NavLink); the active item keeps its skin — ink glyph + dot.
+- Mobile nav: one full-screen nav drawer, opened from the header button. Desktop: left sidebar. Drawer and sidebar share items, order and icons.
+- Desktop rail items render the shared 44px circle (`IconButton`, render=NavLink); the active item keeps its skin — ink glyph + dot.
 - Hero/home tiles and register chrome keep token geometry: `bg-card`, `ring-1`, scale radii.
 - Not found (404) and scan approve are chrome-less: `p-4 sm:p-6` gutter and the `BrandLockup` header.
 
@@ -253,23 +259,15 @@ Frameless window, app-drawn chrome: no title bar — the app surface runs to eve
 - Web renders none of this (`--wc-w` and `--tl-inset` stay 0px).
 - Layering: header `z-30`, sidebar `z-40`, dialogs `z-50`, window controls `z-[60]`. An overlay never dims the OS window controls.
 
-### 4.2 Floating phone navigation
-
-- Below `md`, a centered pill tray holds the primary shortcuts plus More; More opens the full navigation drawer.
-- Tray: `bg-card`, `ring-1 ring-foreground/5`, `shadow-lg`, rounded, `p-1.5 gap-1`, 12px bottom clearance plus safe area.
-- Items are the shared 44px circle (`IconButton`); the active item keeps the same skin — ink glyph plus a 4px ink dot under the icon, no filled pill.
-- Selected icons pulse 260ms `tab-pop`; reduced motion drops the pulse.
-- Content keeps its `pb-28` reservation below `md`. The bar hides while the drawer is open or a field has focus.
-
-### 4.3 Phone-scale contract
+### 4.2 Phone-scale contract
 
 - `apps/android` is a Capacitor 8 WebView over the same bundle — no second UI, no Android token set.
 - Every phone surface keeps the same geometry at `≤sm`: one column, 44px targets, 16px gutter, bottom-safe-area padding.
-- Surfaces stay solid `--card` with a 1px ring; the tray keeps `shadow-lg` on every shell.
+- Surfaces stay solid `--card` with a 1px ring.
 - Dialog scrims keep the dim and drop the blur (the `data-host="android"` rule in `globals.css`).
 - Platform behaviour lives in `spec.md` Section 5 — this document keeps only the visual contract.
 
-### 4.4 Public download page
+### 4.3 Public download page
 
 - Header: `BrandLockup` left, `ThemeSelect` icon right; the hero carries the `All Downloads` title, one description line, the `aria-live` version line and the `Open web app` outline button to `/auth`
 - Sections stack vertically in one `max-w-xl` column at every breakpoint; each header is the OS glyph + `text-base font-medium` name; the detected device's section leads the stack
@@ -324,7 +322,7 @@ System and server layout (`src/server`, `electron/`, `packages/*`): `spec.md` Se
 - Route skeletons: `components/page-skeletons.tsx`
 - Registry primitives (shadcn Base UI maia, stock): `src/main/ui/components/ui/*` — button, button-group, input, textarea, badge, card, dialog, alert-dialog, empty, field, input-group, input-otp, avatar, separator, label, kbd, calendar, progress, spinner.
 - Maintained option-popup primitives (unified 'Comfort solid' contract): `components/ui/select.tsx`, `components/ui/combobox.tsx`, `components/ui/popover.tsx`.
-- App-composed, maia-registered shapes: `components/ui/date-field.tsx` (Calendar+Popover), `components/ui/picker.tsx` (Combobox+Dialog), `components/ui/search-field.tsx` (InputGroup+Kbd), `components/ui/tab-bar.tsx`, `components/ui/disclosure.tsx`, `components/ui/theme-select.tsx`.
+- App-composed, maia-registered shapes: `components/ui/date-field.tsx` (Calendar+Popover), `components/ui/picker.tsx` (Combobox+Dialog), `components/ui/search-field.tsx` (InputGroup+Kbd), `components/ui/disclosure.tsx`, `components/ui/theme-select.tsx`.
 - Pending-button composite: `components/loading-button.tsx`; icon-only circle: `components/icon-button.tsx` (`IconButton`, `DialogIconButton`)
 - Nav tile + lead tile: `components/nav-tile.tsx` (`NavTile`), `components/lead-tile.tsx` (`LeadTile`)
 - App frame: `components/app-shell.tsx`; settings window: `components/settings-window.tsx` + `lib/modal-route.tsx`

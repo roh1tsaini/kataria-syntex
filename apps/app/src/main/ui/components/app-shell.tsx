@@ -32,7 +32,6 @@ import {
   SelectValue,
 } from "@/ui/components/ui/select";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
-import { TabBar, type TabBarItem } from "@/ui/components/ui/tab-bar";
 import { Avatar, AvatarFallback } from "@/ui/components/ui/avatar";
 import { BrandMark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
@@ -515,13 +514,14 @@ function HeaderBar({
     // rect over it, so its free middle moves the window and every control
     // inside it is no-drag (nested island + the app-wide rule in globals.css).
     <header
-      className="sticky top-0 z-30 hidden items-center gap-2 border-b border-border bg-card px-4 pr-[calc(1rem+var(--wc-w))] sm:pl-5 sm:pr-[calc(1.25rem+var(--wc-w))] xl:pl-6 xl:pr-[calc(1.5rem+var(--wc-w))] md:flex"
+      className="sticky top-0 z-30 hidden items-center gap-2 border-b border-border bg-card px-4 pb-1 pr-[calc(1rem+var(--wc-w))] sm:pl-5 sm:pr-[calc(1.25rem+var(--wc-w))] xl:pl-6 xl:pr-[calc(1.5rem+var(--wc-w))] md:flex"
       style={{
         ...dragStyle,
-        // Fixed h-12 plus the status-bar inset: paddingTop alone would shrink
-        // the content box and push a 44px touch target over the hairline.
-        height: "calc(3rem + var(--safe-area-inset-top))",
-        paddingTop: "var(--safe-area-inset-top)",
+        // 48px row plus the status-bar inset. The 4px of vertical padding
+        // gives a 44px touch control its focus ring room; the min-height keeps
+        // the content box from shrinking when the inset is non-zero.
+        minHeight: "calc(3rem + var(--safe-area-inset-top))",
+        paddingTop: "calc(var(--safe-area-inset-top) + 0.25rem)",
       }}
     >
       <div className="flex min-w-0 items-center gap-2">
@@ -543,16 +543,6 @@ function HeaderBar({
 }
 
 const AppShellContext = createContext<boolean>(false);
-
-/** Phone bottom bar: the primary shortcuts plus More (full drawer). */
-function useTabBarItems(sections: NavSection[]): TabBarItem[] {
-  return useMemo(() => {
-    const all = sections.flatMap((s) => s.items);
-    return [all.find((i) => i.to === "/"), all.find((i) => i.to === "/devices")]
-      .filter((i): i is NonNullable<typeof i> => !!i)
-      .map((i) => ({ to: i.to, label: i.label, icon: i.icon, end: i.end }));
-  }, [sections]);
-}
 
 /** Sidebar rail↔full crossfade — both renderings share one motion wrapper. */
 function RailCrossfade({ children }: { children: ReactNode }) {
@@ -684,8 +674,6 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
     }
   }, [railCollapsed]);
   const railOpen = !railCollapsed || railHot;
-
-  const tabBarItems = useTabBarItems(sections);
 
   useNetworkState();
 
@@ -861,7 +849,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
               <RailCrossfade key="rail">
                 {/* Rail brand row: the window's top-left drag band. */}
                 <div
-                  className="flex h-12 shrink-0 items-center justify-center border-b border-border"
+                  className="flex min-h-12 shrink-0 items-center justify-center border-b border-border py-1"
                   style={dragStyle}
                 >
                   <Brand compact />
@@ -885,7 +873,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
                     nested no-drag island (plus the app-wide control rule), so
                     the window never drags out from under the click. */}
                 <div
-                  className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2.5"
+                  className="flex min-h-12 shrink-0 items-center gap-2 border-b border-border px-2.5 py-1"
                   style={dragStyle}
                 >
                   <div className="min-w-0 flex-1">
@@ -942,7 +930,7 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
               <AnimatePresence mode="wait" initial={false}>
                 <PageTransition
                   key={viewPathname}
-                  className="mx-auto w-full max-w-[75rem] px-4 pt-16 pb-28 sm:px-5 md:pt-6 md:pb-8 xl:px-6"
+                  className="mx-auto w-full max-w-[75rem] px-4 pt-16 pb-8 sm:px-5 md:pt-6 xl:px-6"
                 >
                   <Suspense
                     fallback={<InnerPageLoader pathname={viewPathname} />}
@@ -954,15 +942,6 @@ function AppShellInternal({ children }: { children?: ReactNode }) {
             </main>
           </div>
         </div>
-
-        {/* Phone bottom bar (Section 4.2) — frosted capsule above content; hidden
-            with the drawer, chrome-less routes, and on desktop. */}
-        <TabBar
-          items={tabBarItems}
-          pathname={location.pathname}
-          onMore={() => setMobileOpen(true)}
-          hidden={mobileOpen}
-        />
 
         {/* Mobile nav — full-screen sheet. Opened by buttons, closed by X,
             Escape or navigation. No scrim: the sheet covers the viewport. */}

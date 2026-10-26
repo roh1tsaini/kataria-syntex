@@ -179,7 +179,7 @@ per line, nothing to hunt for.
 Rules only — the values live in one place each:
 
 - **Visual** — contract in `apps/app/design.md`; tokens in `globals.css`, no
-  Android token-conversion step. Phone-scale contract in `design.md` Section 4.3.
+  Android token-conversion step. Phone-scale contract in `design.md` Section 4.2.
 - **Behavior** — same validation, navigation targets, confirmations, toasts
   (copy via `friendlyError`); per-shell detail in `apps/app/spec.md` Section 5.1.
 - **Data** — same fields and sorting; date/number formatting is owned by

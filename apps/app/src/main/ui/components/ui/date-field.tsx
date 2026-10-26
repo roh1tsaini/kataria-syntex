@@ -1,29 +1,79 @@
-import { useEffect, useId, useMemo, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  type KeyboardEvent,
+  type Ref,
+} from "react";
 
+import { enIN } from "date-fns/locale/en-IN";
 import { CalendarIcon } from "lucide-react";
 
 import { fmtDay } from "@kataria-syntex/shared";
 
 import { Button } from "@/ui/components/ui/button";
 import { Calendar } from "@/ui/components/ui/calendar";
-import { Field, FieldLabel } from "@/ui/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/ui/components/ui/field";
+import {
+  InputGroup,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
 import {
   Popover,
   PopoverContent,
+  PopoverTitle,
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * The one date field (design.md "Date field"): a popover trigger naming the
- * selected day, quick picks (Today / Tomorrow / Yesterday) and the shadcn
- * calendar — day cells sized up to a 44px touch target on mobile. Values are
- * local-time `YYYY-MM-DD` strings; `Date.prototype.toISOString` is banned
- * here because it shifts the day for anyone east or west of UTC.
+ * The one date field (design.md "Date field"): an editable date and the
+ * shared calendar. Values stay local-time `YYYY-MM-DD` strings; converting
+ * through `toISOString` shifts the day for timezones east or west of UTC.
  */
 
+function makeLocalDate(
+  year: number,
+  month: number,
+  day: number,
+): Date | undefined {
+  if (
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 1 ||
+    year > 9999 ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return undefined;
+  }
+
+  const date = new Date(0);
+  date.setHours(0, 0, 0, 0);
+  date.setFullYear(year, month - 1, day);
+
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return undefined;
+  }
+
+  return date;
+}
+
 export function toIsoDate(date: Date): string {
-  const year = date.getFullYear();
+  const year = String(date.getFullYear()).padStart(4, "0");
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
   return `${year}-${month}-${day}`;
@@ -33,89 +83,240 @@ export function todayIso(): string {
   return toIsoDate(new Date());
 }
 
-export function addDaysIso(iso: string, days: number): string {
-  const [year, month, day] = iso.split("-").map(Number);
-  return toIsoDate(new Date(year, month - 1, day + days));
+function parseIso(iso: string): Date | undefined {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return undefined;
+
+  return makeLocalDate(Number(match[1]), Number(match[2]), Number(match[3]));
 }
 
-function parseIso(iso: string): Date | undefined {
-  const [year, month, day] = iso.split("-").map(Number);
-  if (!year || !month || !day) return undefined;
-  return new Date(year, month - 1, day);
+export function addDaysIso(iso: string, days: number): string {
+  const date = parseIso(iso) ?? new Date();
+  date.setDate(date.getDate() + days);
+  return toIsoDate(date);
+}
+
+function parseTypedDate(text: string): string | undefined {
+  const value = text.trim();
+  let year: number;
+  let month: number;
+  let day: number;
+
+  const isoMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(value);
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else {
+    const numericMatch = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(value);
+    if (numericMatch) {
+      day = Number(numericMatch[1]);
+      month = Number(numericMatch[2]);
+      year = Number(numericMatch[3]);
+    } else {
+      const namedMatch = /^(\d{1,2})\s+([a-z]{3,9})\s+(\d{4})$/i.exec(value);
+      if (!namedMatch) return undefined;
+
+      const monthNames = [
+        ["jan", "january"],
+        ["feb", "february"],
+        ["mar", "march"],
+        ["apr", "april"],
+        ["may"],
+        ["jun", "june"],
+        ["jul", "july"],
+        ["aug", "august"],
+        ["sep", "sept", "september"],
+        ["oct", "october"],
+        ["nov", "november"],
+        ["dec", "december"],
+      ];
+      const monthIndex = monthNames.findIndex((names) =>
+        names.includes(namedMatch[2].toLowerCase()),
+      );
+      if (monthIndex === -1) return undefined;
+
+      day = Number(namedMatch[1]);
+      month = monthIndex + 1;
+      year = Number(namedMatch[3]);
+    }
+  }
+
+  const date = makeLocalDate(year, month, day);
+  return date ? toIsoDate(date) : undefined;
 }
 
 export function DateField({
   label,
   value,
   onChange,
+  onInvalidChange,
+  inputRef,
 }: {
   label: string;
   value: string;
   onChange: (iso: string) => void;
+  onInvalidChange?: (invalid: boolean) => void;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
-  const today = useMemo(() => todayIso(), []);
   const labelId = useId();
-  const triggerId = `${labelId}-date`;
-  const [open, setOpen] = useState(false);
-  const [view, setView] = useState(() => parseIso(value));
-
-  // External value changes (reset, edit) move the visible month.
-  useEffect(() => {
-    setView(parseIso(value));
-  }, [value]);
-
+  const inputId = `${labelId}-input`;
+  const descriptionId = `${labelId}-description`;
+  const errorId = `${labelId}-error`;
   const selected = parseIso(value);
-  const quickPicks = [
-    { value: today, label: "Today" },
-    { value: addDaysIso(today, 1), label: "Tomorrow" },
-    { value: addDaysIso(today, -1), label: "Yesterday" },
-  ];
+  const [open, setOpen] = useState(false);
+  const [view, setView] = useState(() => selected ?? new Date());
+  const [draft, setDraft] = useState(() => (selected ? fmtDay(value) : ""));
+  const [invalid, setInvalid] = useState(false);
+  const today = todayIso();
+
+  useEffect(() => {
+    const nextSelected = parseIso(value);
+    const malformed = value.length > 0 && !nextSelected;
+    setView(nextSelected ?? new Date());
+    setDraft(nextSelected ? fmtDay(value) : malformed ? value : "");
+    setInvalid(malformed);
+    onInvalidChange?.(malformed);
+  }, [onInvalidChange, value]);
+
+  const markInvalid = (nextInvalid: boolean) => {
+    setInvalid(nextInvalid);
+    onInvalidChange?.(nextInvalid);
+  };
+
+  const commit = (text = draft): boolean => {
+    const iso = parseTypedDate(text);
+    if (!iso) {
+      markInvalid(true);
+      return false;
+    }
+
+    const date = parseIso(iso);
+    if (!date) {
+      markInvalid(true);
+      return false;
+    }
+
+    onChange(iso);
+    setView(date);
+    setDraft(fmtDay(iso));
+    markInvalid(false);
+    return true;
+  };
 
   const pick = (iso: string) => {
+    const date = parseIso(iso);
+    if (!date) return;
+
     onChange(iso);
+    setDraft(fmtDay(iso));
+    setView(date);
+    markInvalid(false);
     setOpen(false);
   };
 
+  const handleOpenChange = (nextOpen: boolean) => {
+    if (nextOpen) setView(selected ?? new Date());
+    setOpen(nextOpen);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    event.preventDefault();
+    commit();
+  };
+
+  const quickPicks = [
+    { offset: 0, label: "Today" },
+    { offset: 1, label: "Tomorrow" },
+    { offset: -1, label: "Yesterday" },
+  ];
+
   return (
-    <Field aria-labelledby={labelId}>
-      <FieldLabel id={labelId}>{label}</FieldLabel>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger
-          id={triggerId}
-          render={
-            <Button
-              variant="outline"
-              type="button"
-              className={cn("w-full touch-44 justify-start font-normal")}
-            />
-          }
-        >
-          <CalendarIcon
-            className="shrink-0 text-muted-foreground"
-            aria-hidden
+    <Field data-invalid={invalid || undefined}>
+      <FieldLabel id={labelId} htmlFor={inputId}>
+        {label}
+      </FieldLabel>
+      <Popover open={open} onOpenChange={handleOpenChange}>
+        <InputGroup className="touch-44">
+          <InputGroupInput
+            ref={inputRef}
+            id={inputId}
+            value={draft}
+            onChange={(event) => {
+              setDraft(event.currentTarget.value);
+              if (invalid) markInvalid(false);
+            }}
+            onBlur={() => commit()}
+            onKeyDown={handleKeyDown}
+            aria-invalid={invalid || undefined}
+            aria-describedby={
+              invalid ? `${descriptionId} ${errorId}` : descriptionId
+            }
+            autoComplete="off"
+            inputMode="text"
+            placeholder="DD/MM/YYYY"
+            spellCheck={false}
           />
-          <span className="truncate">{fmtDay(value)}</span>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-auto max-[345px]:px-0">
-          <div className="flex gap-1 pb-2">
-            {quickPicks.map((pickOption) => (
-              <Button
-                key={pickOption.value}
-                variant={pickOption.value === value ? "secondary" : "outline"}
-                size="sm"
-                className="flex-1 touch-44"
-                onClick={() => pick(pickOption.value)}
-              >
-                {pickOption.label}
-              </Button>
-            ))}
+          <PopoverTrigger
+            aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
+            render={
+              <InputGroupButton size="icon-sm" className="touch-44 shrink-0" />
+            }
+          >
+            <CalendarIcon aria-hidden="true" />
+          </PopoverTrigger>
+        </InputGroup>
+        <FieldDescription id={descriptionId}>
+          Type a date or choose one from the calendar.
+        </FieldDescription>
+        {invalid && (
+          <FieldError id={errorId}>
+            Enter a valid date, such as 26/10/2026.
+          </FieldError>
+        )}
+        <PopoverContent
+          align="end"
+          collisionPadding={4}
+          className={cn(
+            "w-auto gap-2 overflow-y-auto max-h-[calc(100dvh-2rem)]",
+            "max-[360px]:px-0",
+          )}
+        >
+          <PopoverTitle className="sr-only">Choose a date</PopoverTitle>
+          <div className="flex gap-1.5 px-3 max-[360px]:px-0">
+            {quickPicks.map((pickOption) => {
+              const iso = addDaysIso(today, pickOption.offset);
+              const active = iso === value;
+              return (
+                <Button
+                  key={pickOption.label}
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-pressed={active}
+                  className={cn(
+                    "flex-1 touch-44",
+                    active && "font-medium text-primary",
+                  )}
+                  onClick={() =>
+                    pick(addDaysIso(todayIso(), pickOption.offset))
+                  }
+                >
+                  {pickOption.label}
+                </Button>
+              );
+            })}
           </div>
           <Calendar
             mode="single"
-            className="max-[345px]:px-0"
+            weekStartsOn={0}
+            locale={enIN}
+            showOutsideDays={false}
+            className="max-[360px]:px-0"
             selected={selected}
             month={view}
-            onMonthChange={(date) => setView(date)}
+            onMonthChange={setView}
             onSelect={(date) => {
               if (date) pick(toIsoDate(date));
             }}

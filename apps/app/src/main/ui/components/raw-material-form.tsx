@@ -173,6 +173,8 @@ export function RawMaterialFormDialog({
   const addQuality = useMasters((s) => s.addQuality);
 
   const [date, setDate] = useState(todayIso());
+  const [dateInvalid, setDateInvalid] = useState(false);
+  const dateInputRef = useRef<HTMLInputElement>(null);
   const [supplierId, setSupplierId] = useState<string | null>(null);
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [lotNo, setLotNo] = useState("");
@@ -207,6 +209,7 @@ export function RawMaterialFormDialog({
   useEffect(() => {
     if (!open) return;
     setDate(editing?.date ?? todayIso());
+    setDateInvalid(false);
     setSupplierId(editing?.supplierId ?? null);
     setOwnerId(editing?.ownerId ?? activeCompanyId);
     setLotNo(editing?.lotNo ?? "");
@@ -298,8 +301,13 @@ export function RawMaterialFormDialog({
       nextErrors.gross = "Gross can't be below net.";
     }
     setErrors(nextErrors);
+    if (dateInvalid) {
+      dateInputRef.current?.scrollIntoView({ block: "center" });
+      dateInputRef.current?.focus();
+    }
     if (
       Object.keys(nextErrors).length > 0 ||
+      dateInvalid ||
       !supplierId ||
       !ownerId ||
       netKg === null
@@ -360,14 +368,17 @@ export function RawMaterialFormDialog({
             void submit();
           }}
           noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
+          className="ring-room flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto"
         >
           <DateField
+            key={open ? (editing?.id ?? "new") : "closed"}
             label="Date"
             value={date}
             onChange={(value) => {
               setDate(value);
             }}
+            onInvalidChange={setDateInvalid}
+            inputRef={dateInputRef}
           />
           <PickerField
             label="Supplier"

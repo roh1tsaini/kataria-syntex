@@ -378,7 +378,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
           className={cn(
             "fixed z-50 flex flex-col",
             "bottom-10 left-11 right-11 top-10 mx-auto max-w-5xl",
-            "max-sm:inset-y-0 max-sm:left-0 max-sm:right-auto max-sm:mx-0 max-sm:w-screen max-sm:max-w-none",
+            "max-sm:inset-y-0 max-sm:left-0 max-sm:right-0 max-sm:mx-0 max-sm:max-w-none",
           )}
           render={
             <motion.div
@@ -467,7 +467,7 @@ function SettingsWindow({ onClose }: { onClose: () => void }) {
                     </div>
                     <nav
                       aria-label="Settings sections"
-                      className="mt-3 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain [scrollbar-width:thin]"
+                      className="mt-2 -mb-1 -ml-1 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain py-1 pl-1 [scrollbar-width:thin]"
                     >
                       {railSections.map((id) => {
                         const current = id === active;

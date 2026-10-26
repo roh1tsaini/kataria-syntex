@@ -303,7 +303,7 @@ export function SettingsWindowSkeleton() {
         className={cn(
           "fixed z-50 flex flex-col",
           "bottom-10 left-11 right-11 top-10 mx-auto max-w-5xl",
-          "max-sm:inset-y-0 max-sm:left-0 max-sm:right-auto max-sm:mx-0 max-sm:w-screen max-sm:max-w-none",
+          "max-sm:inset-y-0 max-sm:left-0 max-sm:right-0 max-sm:mx-0 max-sm:max-w-none",
         )}
       >
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-4xl bg-popover shadow-2xl ring-1 ring-foreground/5 max-sm:rounded-none max-sm:bg-background max-sm:shadow-none max-sm:ring-0">

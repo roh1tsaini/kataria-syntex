@@ -28,7 +28,7 @@ export function MorphPanel({
         className,
       )}
     >
-      <div className="min-h-0 overflow-hidden">{children}</div>
+      <div className="ring-clip min-h-0">{children}</div>
     </div>
   );
 }

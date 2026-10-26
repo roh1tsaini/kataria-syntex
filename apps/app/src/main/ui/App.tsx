@@ -217,7 +217,7 @@ export function App() {
           </div>
         </BackgroundLocationProvider>
 
-        {/* The settings overlay (design.md Section 3), above the shell it
+        {/* The settings overlay (design.md Section 4), above the shell it
             opened from. Guests never reach it: a direct load is either
             redirected by HomeOrDownload or waiting on the auth splash. */}
         {background && status === "authed" && (
