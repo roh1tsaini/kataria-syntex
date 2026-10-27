@@ -11,7 +11,7 @@
 | ----------------------------------------------- | ----------- | ----------------------------------- | ------------------------- |
 | Browser checks, UI checks and finding UI issues | Antigravity | `gemini-3.8-flash-high`             | High, encoded in model ID |
 | UI-related reading, investigation and changes   | Antigravity | `gemini-3.8-flash-high`             | High, encoded in model ID |
-| Small independent tasks outside UI work         | OpenCode    | `opencode/deepseek-v4.1-flash-free` | Provider default          |
+| Small independent tasks outside UI work         | OpenCode    | `opencode/deepseek-v4.1-flash-free` | Max (`variant: max`)      |
 
 - The primary agent coordinates work and integrates reviewed results.
 - The primary agent runs non-UI command-line checks.
@@ -29,7 +29,6 @@
 - Require each agent to read both files before other task files.
 - Include the target's owning spec and design paths when relevant.
 - Resolve the provider, exact model and supported settings through available tools.
-- Omit model options when the table specifies the provider default.
 - Pass separate model settings through the delegation tool's options.
 - If a provider, model or setting is unavailable, report it without substituting.
 - Continue independent work while an assigned task is blocked.
