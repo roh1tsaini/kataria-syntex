@@ -1,2 +1,8 @@
+set -e
+
 bunx lint-staged
-bun run typecheck
+
+# Documentation and hook scripts do not need application typechecks.
+if ! git diff --cached --quiet -- . ':(exclude)*.md' ':(exclude).husky/**'; then
+  bun run typecheck
+fi

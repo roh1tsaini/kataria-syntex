@@ -4,6 +4,7 @@
 
 - This section takes precedence over every other section in this file.
 - Never open with a question. Read the request, choose the target, start.
+- Read [agent-models.md](agent-models.md) before other task files or planning work.
 
 | Request mentions                                    | Target                                |
 | --------------------------------------------------- | ------------------------------------- |
@@ -71,7 +72,8 @@
 - Hosting is under owner review: `apps/app/backlog.md` Open decisions.
 - Keep Section 4.2's baseline until the owner chooses another provider.
 - Data loss and factory-PC outages concern the owner; never assume local hosting.
-- Rules live here. Never create `rules.md` or a second owner-memory file.
+- General rules and owner memory live here; model assignments: [agent-models.md](agent-models.md).
+- Never create `rules.md` or a second owner-memory file.
 
 **2. Repo map**
 
@@ -124,9 +126,10 @@
 - Code changes: typecheck the touched app after each coherent step; fix failures first.
 - UI: run every viewport and theme in the owning design doc's checklist.
 - Business changes: verify shared logic reaches every shell.
-- Optional verification agent: use when supported and useful; fresh context, read-only review.
-- Otherwise self-review `git diff` against the owning spec and design rules.
-- Fix findings and review again. A separate agent is never required to finish.
+- Verification agent assignments: [agent-models.md](agent-models.md).
+- Non-UI verification agents are optional; use fresh context and read-only review.
+- For non-UI work without a verification agent, self-review `git diff` against the owning spec.
+- Fix findings and review again; keep the required UI model assignment.
 - Root gates: `bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`.
 - Changed files must pass `bunx prettier --check`; report unrelated formatting failures.
 - Business-app code: `bun run build:electron` in `apps/app` verifies Electron compilation.
@@ -170,7 +173,8 @@
 | `apps/android` | `bun run typecheck` / `bun run lint`                   | Android shell checks                        |
 
 - Website and API dev servers share a port; run separately when needed.
-- Husky pre-commit: lint-staged and typecheck. Pre-push: lint and build.
+- Husky pre-commit: lint-staged; typecheck unless only Markdown or hook scripts changed.
+- Validate changed hook scripts with `sh -n`. Pre-push: lint and build.
 - Never bypass hooks with `--no-verify`.
 - Before Turbo config edits, resolve installed `turbo` and read its bundled docs.
 
@@ -237,6 +241,7 @@
 | File                  | Owns                                          |
 | --------------------- | --------------------------------------------- |
 | `AGENTS.md`           | Agent rules and owner memory                  |
+| `agent-models.md`     | Model assignments and delegation instructions |
 | `README.md`           | Workspace map and doc index                   |
 | `apps/app/spec.md`    | Business contract and technical behavior      |
 | `apps/app/design.md`  | Business-app UI values and screen recipes     |
@@ -245,7 +250,7 @@
 | `apps/web/design.md`  | Website UI values and identity                |
 | `DEPLOY.md`           | Operations, CI, secrets setup and backups     |
 
-- Finish one thing before the next. Keep docs and behavior aligned.
+- Finish each task before starting dependent work. Keep docs and behavior aligned.
 - Never read, open, echo, copy or commit `.env*` or `.dev.vars` files.
 - Never ask permission to inspect them. The owner sets values privately.
 - This prohibition permits reading binding types and setup docs.

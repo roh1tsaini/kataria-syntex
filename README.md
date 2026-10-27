@@ -19,6 +19,7 @@
 | File                                               | Read for                                                  |
 | -------------------------------------------------- | --------------------------------------------------------- |
 | [AGENTS.md](AGENTS.md)                             | Agent rules, owner memory, decisions and verification     |
+| [Agent models](agent-models.md)                    | Model assignments, settings and delegation instructions   |
 | [DEPLOY.md](DEPLOY.md)                             | Setup, CI, releases, signing and backups                  |
 | [Business spec](apps/app/spec.md)                  | Business contract, fields, data and technical behavior    |
 | [App design](apps/app/design.md)                   | Exact UI tokens, layouts, screen recipes and verification |
