@@ -97,7 +97,7 @@
 
 - Read `apps/app/design.md` before business-app UI edits; it owns UI values.
 - Exact layout and density rules: `apps/app/design.md` Section 2.0.
-- Use `apps/app/design.md` Section 4 recipes and Section 8 checks.
+- Use `apps/app/design.md` Section 4 recipes and Section 5 checks.
 - Tokens: `apps/app/src/main/ui/globals.css`; components consume them.
 - No component hex, `rgb()`, `oklch()` or Tailwind palette colors.
 - Add missing values to the design doc within its ladders, then add shared tokens.

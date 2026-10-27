@@ -6,7 +6,6 @@ import {
   useSmallScreen,
 } from "@/ui/components/ui/action-sheet";
 
-import { Button } from "@/ui/components/ui/button";
 import {
   InputGroup,
   InputGroupAddon,
@@ -89,7 +88,7 @@ function ComboboxInput({
 function ComboboxContent({
   className,
   side = "bottom",
-  sideOffset = 6,
+  sideOffset = 4,
   align = "start",
   alignOffset = 0,
   anchor,
@@ -110,6 +109,7 @@ function ComboboxContent({
   const portalContainerRef = React.useRef<HTMLDivElement>(null);
 
   if (smallScreen) {
+    // The sheet owns scrolling; anchor space can be negative near the edge.
     return (
       <FieldActionSheet
         open={sheetOpen}
@@ -130,7 +130,7 @@ function ComboboxContent({
               data-slot="combobox-content"
               data-chips={!!anchor}
               className={cn(
-                "group/combobox-content max-h-none w-full min-w-0 max-w-none overflow-visible rounded-none border-0 bg-transparent p-0 text-popover-foreground shadow-none ring-0",
+                "group/combobox-content max-h-none w-full min-w-0 max-w-none overflow-visible rounded-none border-0 bg-transparent p-0 text-popover-foreground shadow-none ring-0 *:data-[slot=combobox-list]:max-h-none *:data-[slot=combobox-list]:overflow-visible",
                 className,
               )}
               {...props}
@@ -155,7 +155,7 @@ function ComboboxContent({
           data-slot="combobox-content"
           data-chips={!!anchor}
           className={cn(
-            "group/combobox-content max-h-(--available-height) w-(--anchor-width) max-w-(--available-width) min-w-[calc(var(--anchor-width)+--spacing(7))] origin-(--transform-origin) overflow-hidden rounded-(--radius-surface) border border-border bg-popover p-1.5 text-popover-foreground shadow-2xl ring-1 ring-foreground/5 duration-100 data-[chips=true]:min-w-(--anchor-width) data-[side=bottom]:slide-in-from-top-2 data-[side=inline-end]:slide-in-from-left-2 data-[side=inline-start]:slide-in-from-right-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 *:data-[slot=input-group]:h-9 *:data-[slot=input-group]:mb-1.5 *:data-[slot=input-group]:rounded-(--radius-inner) *:data-[slot=input-group]:border *:data-[slot=input-group]:border-border *:data-[slot=input-group]:bg-input/30 *:data-[slot=input-group]:shadow-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            "group/combobox-content relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 bg-popover/70 before:pointer-events-none before:absolute before:inset-0 before:-z-1 before:rounded-[inherit] before:backdrop-blur-2xl before:backdrop-saturate-150 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 *:data-[slot=input-group]:h-8 *:data-[slot=input-group]:mb-1 *:data-[slot=input-group]:rounded-md *:data-[slot=input-group]:bg-background/50",
             className,
           )}
           {...props}
@@ -170,7 +170,7 @@ function ComboboxList({ className, ...props }: ComboboxPrimitive.List.Props) {
     <ComboboxPrimitive.List
       data-slot="combobox-list"
       className={cn(
-        "flex max-h-[min(calc(--spacing(72)---spacing(9)),calc(var(--available-height)---spacing(9)))] flex-col gap-0.5 overflow-y-auto overscroll-contain p-0 scroll-py-1 data-empty:p-0",
+        "flex max-h-[min(18rem,calc(var(--available-height)-1rem))] flex-col gap-0.5 overflow-y-auto overscroll-contain p-0.5 scroll-py-1 data-empty:p-0",
         className,
       )}
       {...props}
@@ -187,7 +187,7 @@ function ComboboxItem({
     <ComboboxPrimitive.Item
       data-slot="combobox-item"
       className={cn(
-        "relative flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-(--radius-inner) py-0 pr-9 pl-3 text-sm outline-hidden select-none hover:bg-muted focus:bg-muted data-highlighted:bg-muted data-highlighted:text-popover-foreground data-selected:font-medium data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1.5 pr-8 pl-2 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -195,7 +195,7 @@ function ComboboxItem({
       {children}
       <ComboboxPrimitive.ItemIndicator
         render={
-          <span className="pointer-events-none absolute right-3 flex size-4 items-center justify-center text-primary" />
+          <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center text-primary" />
         }
       >
         <CheckIcon className="pointer-events-none size-4" />
@@ -222,7 +222,7 @@ function ComboboxLabel({
     <ComboboxPrimitive.GroupLabel
       data-slot="combobox-label"
       className={cn(
-        "px-3 py-2 text-xs font-medium text-muted-foreground",
+        "px-2 py-1.5 text-xs font-medium text-muted-foreground",
         className,
       )}
       {...props}
@@ -256,7 +256,7 @@ function ComboboxSeparator({
   return (
     <ComboboxPrimitive.Separator
       data-slot="combobox-separator"
-      className={cn("-mx-1.5 my-1 h-px bg-border", className)}
+      className={cn("-mx-1 my-1 h-px bg-border", className)}
       {...props}
     />
   );

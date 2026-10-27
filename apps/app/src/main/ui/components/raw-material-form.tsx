@@ -366,10 +366,10 @@ export function RawMaterialFormDialog({
         showCloseButton={false}
         presentation="form"
         initialFocus={dateInputRef}
-        className="flex h-dvh max-h-dvh flex-col gap-0 overflow-hidden p-0"
+        className="gap-0 overflow-hidden p-0"
       >
-        <DialogIconButton className="top-[calc(var(--safe-area-inset-top)+var(--card-pad))] right-(--card-pad)" />
-        <DialogHeader className="shrink-0 border-b border-border px-(--card-pad) pt-[calc(var(--card-pad)+var(--safe-area-inset-top))] pb-(--card-pad) pr-16">
+        <DialogIconButton className="top-[calc(var(--safe-area-inset-top)+1rem)] right-4 md:top-[calc(var(--safe-area-inset-top)+1.25rem)] md:right-5" />
+        <DialogHeader className="shrink-0 border-b border-border p-4 pt-[calc(1rem+var(--safe-area-inset-top))] pr-16 md:p-5 md:pt-[calc(1.25rem+var(--safe-area-inset-top))] md:pr-16">
           <DialogTitle>
             {editing ? "Edit raw entry" : "New raw entry"}
           </DialogTitle>
@@ -385,7 +385,7 @@ export function RawMaterialFormDialog({
             void submit();
           }}
           noValidate
-          className="grid min-h-0 flex-1 content-start gap-(--space-field) overflow-y-auto p-(--card-pad) md:grid-cols-2"
+          className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-4 md:grid-cols-2 md:gap-3 md:p-5"
         >
           <DateField
             key={open ? (editing?.id ?? "new") : "closed"}
@@ -422,7 +422,7 @@ export function RawMaterialFormDialog({
             description="Own stock, or a party's yarn for job work."
             error={errors.owner}
           />
-          <div className="flex flex-col gap-(--space-field) md:col-span-2">
+          <div className="flex flex-col gap-4 md:col-span-2 md:gap-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-semibold tracking-tight">
                 Weights
@@ -447,7 +447,7 @@ export function RawMaterialFormDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid grid-cols-1 gap-(--space-field) md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-3">
               <WeightField
                 label="Net"
                 value={netText}
@@ -519,7 +519,10 @@ export function RawMaterialFormDialog({
             )}
           </Field>
         </form>
-        <DialogFooter className="flex-row shrink-0 border-t border-border bg-card px-(--card-pad) pt-3 pb-[calc(12px+var(--safe-area-inset-bottom))]">
+        <DialogFooter
+          presentation="form"
+          className="bg-card px-4 pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom))] md:px-5"
+        >
           {editing && (
             <LoadingButton
               variant="destructive"
@@ -536,7 +539,6 @@ export function RawMaterialFormDialog({
             type="button"
             onClick={() => handleOpenChange(false)}
             disabled={saving}
-            className="hidden md:inline-flex"
           >
             Cancel
           </Button>

@@ -10,7 +10,7 @@ export function RegisterCard({
   return (
     <div
       className={cn(
-        "overflow-clip rounded-(--radius-surface) border border-border bg-card",
+        "overflow-clip rounded-xl border border-border bg-card shadow-xs ring-1 ring-foreground/10",
         className,
       )}
       {...props}
@@ -28,7 +28,7 @@ export function CountPill({
   return (
     <span
       className={cn(
-        "rounded-(--radius-inner) bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground",
+        "inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground",
         className,
       )}
     >
@@ -55,20 +55,18 @@ export function RegisterBar({
   return (
     <div
       className={cn(
-        "flex min-h-12 flex-wrap items-center justify-between gap-3 border-b border-border p-3 md:px-4",
+        "flex min-h-11 flex-wrap items-center justify-between gap-3 border-b border-border bg-card/60 px-3 py-2.5 backdrop-blur-xs md:px-4",
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-2 font-medium">
+      <div className="flex min-w-0 items-center gap-2 text-sm font-semibold tracking-tight text-foreground">
         {title}
         {count !== undefined && <CountPill>{count}</CountPill>}
       </div>
       {(note || action || children) && (
-        <div className="flex min-w-0 items-center gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
           {note && (
-            <span className="text-[length:var(--text-meta)] text-muted-foreground">
-              {note}
-            </span>
+            <span className="text-xs text-muted-foreground">{note}</span>
           )}
           {children}
           {action}
@@ -93,7 +91,7 @@ export function RegisterFooter({
   return (
     <div
       className={cn(
-        "sticky bottom-[calc(var(--tab-bar-h)+var(--safe-area-inset-bottom)+2*var(--space-inline))] flex min-h-12 items-center justify-between gap-3 border-t border-border bg-card px-4 py-3 text-[length:var(--text-meta)] md:bottom-0",
+        "sticky bottom-[calc(var(--tab-bar-h)+var(--safe-area-inset-bottom)+2*var(--space-inline))] flex min-h-11 items-center justify-between gap-3 border-t border-border bg-card/90 px-4 py-2.5 text-xs backdrop-blur-xs md:bottom-0",
         className,
       )}
     >
@@ -101,9 +99,9 @@ export function RegisterFooter({
         {count} {count === 1 ? labels.singular : labels.plural}
       </span>
       {totalKg !== undefined && (
-        <span className="flex items-baseline gap-2">
+        <span className="flex items-baseline gap-1.5">
           <span className="text-muted-foreground">Net</span>
-          <strong className="text-[length:var(--text-body)] font-semibold tabular-nums">
+          <strong className="text-sm font-semibold tabular-nums text-foreground">
             {fmtKg(totalKg)} kg
           </strong>
         </span>
@@ -121,12 +119,12 @@ export function RegisterFooterSkeleton({
   return (
     <div
       className={cn(
-        "flex min-h-12 items-center justify-between border-t border-border p-4",
+        "flex min-h-11 items-center justify-between border-t border-border p-3.5",
         className,
       )}
     >
-      <Skeleton className="h-4 w-24" />
-      {!countOnly && <Skeleton className="h-4 w-28" />}
+      <Skeleton className="h-4 w-24 rounded-md" />
+      {!countOnly && <Skeleton className="h-4 w-28 rounded-md" />}
     </div>
   );
 }

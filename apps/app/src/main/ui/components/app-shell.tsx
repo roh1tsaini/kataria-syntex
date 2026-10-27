@@ -7,7 +7,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Dialog } from "@base-ui/react/dialog";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { Ellipsis, LogOut, Search, X } from "lucide-react";
 import { useAuth, useNetworkState } from "@kataria-syntex/app-core";
@@ -19,6 +18,19 @@ import { routeSkeleton } from "@/ui/components/page-skeletons";
 import { SECTIONS, isItemActive } from "@/ui/components/nav-config";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
+import { Button } from "@/ui/components/ui/button";
+import { DialogIconButton } from "@/ui/components/icon-button";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
 import { cn } from "@/ui/lib/cn";
 
 const items = SECTIONS.flatMap((section) => section.items);
@@ -47,23 +59,27 @@ function UserActions() {
   }
   return (
     <div className="flex min-w-0 items-center gap-2 border-t border-border p-3 md:flex-col xl:flex-row">
-      <div className="min-w-0 flex-1 xl:block md:hidden">
-        <p className="truncate font-medium">{user?.name}</p>
-        <p className="truncate text-[length:var(--text-meta)] text-muted-foreground">
+      <div className="min-w-0 flex-1 md:hidden xl:block">
+        <p className="truncate text-xs font-semibold tracking-tight text-foreground">
+          {user?.name}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">
           {user?.email ?? user?.phone}
         </p>
       </div>
       <ThemeSelect variant="icon" />
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="icon"
         onClick={() => void signOut()}
         disabled={busy}
         aria-label="Log out"
         title="Log out"
-        className="grid min-h-[var(--touch-min)] min-w-[var(--touch-min)] place-items-center rounded-[var(--radius-control)] hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+        className="size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
       >
-        <LogOut className="size-[var(--icon-size)]" aria-hidden />
-      </button>
+        <LogOut className="size-4" aria-hidden />
+      </Button>
     </div>
   );
 }
@@ -87,21 +103,21 @@ function RouteLinks({
       aria-label={compact ? item.label : undefined}
       className={({ isActive }) =>
         cn(
-          "group flex min-h-[var(--nav-item-h)] items-center gap-[var(--space-inline)] rounded-[var(--radius-control)] px-3 focus-visible:ring-2 focus-visible:ring-ring",
-          compact && "flex-col justify-center gap-0 px-0",
+          "group flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+          compact && "flex-col justify-center gap-1 px-1 py-2 text-[10px]",
           isActive
-            ? "bg-accent font-medium text-accent-foreground"
-            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+            ? "bg-accent font-semibold text-accent-foreground shadow-xs ring-1 ring-foreground/5"
+            : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
         )
       }
     >
-      <item.icon className="size-[var(--icon-size)] shrink-0" aria-hidden />
+      <item.icon className="size-4 shrink-0" aria-hidden />
       {compact ? (
-        <span className="hidden text-center text-[length:var(--text-xs)] group-focus-visible:block">
+        <span className="hidden text-center group-focus-visible:block">
           {item.label}
         </span>
       ) : (
-        <span>{item.label}</span>
+        <span className="truncate">{item.label}</span>
       )}
     </NavLink>
   ));
@@ -128,7 +144,7 @@ function SearchDialog({
     navigate(item.to);
   }
   return (
-    <Dialog.Root
+    <Dialog
       open={open}
       onOpenChange={(next) => {
         onOpenChange(next);
@@ -138,31 +154,27 @@ function SearchDialog({
         }
       }}
     >
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-[var(--scrim)]" />
-        <Dialog.Popup
-          initialFocus={inputRef}
-          className="fixed left-1/2 top-[calc(var(--app-bar-h)+var(--safe-area-inset-top))] z-50 w-[calc(100%-2*var(--gutter))] max-w-[var(--confirm-max)] -translate-x-1/2 rounded-[var(--radius-overlay)] border border-border bg-popover p-4 text-popover-foreground shadow-[var(--shadow-float)] outline-none"
-        >
-          <div className="flex items-center justify-between gap-3">
-            <Dialog.Title className="font-semibold">
-              Search navigation
-            </Dialog.Title>
-            <Dialog.Close
-              aria-label="Close search"
-              className="grid min-h-(--touch-min) min-w-(--touch-min) place-items-center rounded-full hover:bg-muted"
-            >
-              <X className="size-(--icon-size)" aria-hidden />
-            </Dialog.Close>
-          </div>
-          <input
+      <DialogContent
+        showCloseButton={false}
+        initialFocus={inputRef}
+        className="max-w-md gap-3 p-4"
+      >
+        <DialogIconButton />
+        <DialogHeader className="pr-12">
+          <DialogTitle>Search navigation</DialogTitle>
+        </DialogHeader>
+        <InputGroup className="h-9">
+          <InputGroupAddon align="inline-start">
+            <Search className="size-4 text-muted-foreground" aria-hidden />
+          </InputGroupAddon>
+          <InputGroupInput
             ref={inputRef}
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
               setSelected(0);
             }}
-            placeholder="Search routes"
+            placeholder="Search routes..."
             aria-label="Search routes"
             aria-controls="route-results"
             aria-activedescendant={
@@ -187,39 +199,42 @@ function SearchDialog({
                 choose(selected);
               }
             }}
-            className="mt-3 h-[var(--control-h)] w-full rounded-[var(--radius-control)] border border-input bg-background px-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
           />
-          <div
-            id="route-results"
-            role="listbox"
-            aria-label="Routes"
-            className="mt-2 max-h-[50dvh] overflow-y-auto"
-          >
-            {matches.map((item, index) => (
-              <button
-                id={`route-result-${index}`}
-                key={item.to}
-                type="button"
-                role="option"
-                aria-selected={index === selected}
-                onMouseMove={() => setSelected(index)}
-                onClick={() => choose(index)}
-                className={cn(
-                  "flex min-h-[var(--touch-min)] w-full items-center gap-2 rounded-[var(--radius-control)] px-3 text-left",
-                  index === selected && "bg-accent text-accent-foreground",
-                )}
-              >
-                <item.icon className="size-[var(--icon-size)]" aria-hidden />
-                {item.label}
-              </button>
-            ))}
-            {matches.length === 0 && (
-              <p className="p-3 text-muted-foreground">No matching routes.</p>
-            )}
-          </div>
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </InputGroup>
+        <div
+          id="route-results"
+          role="listbox"
+          aria-label="Routes"
+          className="mt-1 max-h-60 overflow-y-auto rounded-lg border border-border p-1"
+        >
+          {matches.map((item, index) => (
+            <button
+              id={`route-result-${index}`}
+              key={item.to}
+              type="button"
+              role="option"
+              aria-selected={index === selected}
+              onMouseMove={() => setSelected(index)}
+              onClick={() => choose(index)}
+              className={cn(
+                "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-xs font-medium transition-colors outline-hidden",
+                index === selected
+                  ? "bg-accent text-accent-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <item.icon className="size-4 shrink-0" aria-hidden />
+              <span>{item.label}</span>
+            </button>
+          ))}
+          {matches.length === 0 && (
+            <p className="p-3 text-center text-xs text-muted-foreground">
+              No matching routes.
+            </p>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -231,31 +246,24 @@ function MoreSheet({
   onOpenChange: (open: boolean) => void;
 }) {
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 z-50 bg-[var(--scrim)]" />
-        <Dialog.Popup className="fixed inset-x-0 bottom-0 z-50 max-h-[100dvh] overflow-y-auto rounded-t-[var(--radius-overlay)] border border-border bg-popover px-[var(--gutter)] pt-4 pb-[calc(var(--gutter)+var(--safe-area-inset-bottom))] text-popover-foreground shadow-[var(--shadow-float)] outline-none">
-          <div className="flex items-center justify-between">
-            <Dialog.Title className="text-[length:var(--text-title)] font-semibold">
-              More
-            </Dialog.Title>
-            <Dialog.Close
-              aria-label="Close navigation"
-              className="grid min-h-[var(--touch-min)] min-w-[var(--touch-min)] place-items-center rounded-[var(--radius-control)] focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <X aria-hidden />
-            </Dialog.Close>
-          </div>
-          <nav aria-label="More navigation" className="my-2">
-            <RouteLinks
-              routes={moreItems}
-              onNavigate={() => onOpenChange(false)}
-            />
-          </nav>
-          <UserActions />
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        showCloseButton={false}
+        className="fixed inset-x-0 bottom-0 top-auto translate-y-0 max-h-[85dvh] max-w-none overflow-y-auto rounded-t-xl rounded-b-none border-t border-border bg-popover p-4 text-popover-foreground shadow-2xl ring-1 ring-foreground/10"
+      >
+        <DialogIconButton />
+        <DialogHeader className="pr-12">
+          <DialogTitle>More</DialogTitle>
+        </DialogHeader>
+        <nav aria-label="More navigation" className="my-2 flex flex-col gap-1">
+          <RouteLinks
+            routes={moreItems}
+            onNavigate={() => onOpenChange(false)}
+          />
+        </nav>
+        <UserActions />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -293,10 +301,10 @@ function Shell({ children }: { children?: ReactNode }) {
   }, []);
   return (
     <ShellContext.Provider value={true}>
-      <div className="app-shell-root min-h-dvh w-full bg-background">
+      <div className="app-shell-root min-h-dvh w-full bg-background text-foreground">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-primary focus:p-3 focus:text-primary-foreground"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:p-3 focus:text-primary-foreground focus:ring-2 focus:ring-ring"
         >
           Skip to main content
         </a>
@@ -306,7 +314,7 @@ function Shell({ children }: { children?: ReactNode }) {
             style={dragStyle}
           >
             <BrandMark />
-            <span className="ml-2 hidden font-semibold xl:inline">
+            <span className="ml-2.5 hidden text-sm font-semibold tracking-tight xl:inline">
               KS Biz App
             </span>
           </div>
@@ -314,10 +322,10 @@ function Shell({ children }: { children?: ReactNode }) {
             aria-label="Main navigation"
             className="flex-1 overflow-y-auto p-2"
           >
-            <div className="xl:hidden">
+            <div className="flex flex-col gap-1 xl:hidden">
               <RouteLinks routes={items} compact />
             </div>
-            <div className="hidden xl:block">
+            <div className="hidden flex-col gap-1 xl:flex">
               <RouteLinks routes={items} />
             </div>
           </nav>
@@ -325,23 +333,27 @@ function Shell({ children }: { children?: ReactNode }) {
         </aside>
         <div className="app-shell-col flex min-h-dvh flex-col md:pl-[var(--nav-rail-w)] xl:pl-[var(--sidebar-w)]">
           <header
-            className="sticky top-0 z-30 flex min-h-[calc(var(--app-bar-h)+var(--safe-area-inset-top))] items-center gap-2 border-b border-border bg-card px-[var(--gutter)] pt-[var(--safe-area-inset-top)] pr-[calc(var(--gutter)+var(--wc-w))]"
+            className="sticky top-0 z-30 flex min-h-[calc(var(--app-bar-h)+var(--safe-area-inset-top))] items-center gap-2 border-b border-border bg-card/80 px-[var(--gutter)] pt-[var(--safe-area-inset-top)] pr-[calc(var(--gutter)+var(--wc-w))] backdrop-blur-xs"
             style={dragStyle}
           >
-            <span className="min-w-0 flex-1 truncate font-semibold">Stock</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">
+              Stock
+            </span>
             <div
               className="flex min-w-0 items-center gap-2"
               style={noDragStyle}
             >
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="icon"
                 aria-label="Search navigation"
                 title="Search navigation (Ctrl or Cmd + K)"
                 onClick={() => setSearchOpen(true)}
-                className="grid min-h-[var(--touch-min)] min-w-[var(--touch-min)] place-items-center rounded-[var(--radius-control)] hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
+                className="size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                <Search className="size-[var(--icon-size)]" aria-hidden />
-              </button>
+                <Search className="size-4" aria-hidden />
+              </Button>
               <CompanySwitcher variant="header" />
             </div>
           </header>
@@ -361,7 +373,7 @@ function Shell({ children }: { children?: ReactNode }) {
         <div className="fixed inset-x-(--gutter) bottom-[calc(var(--safe-area-inset-bottom)+var(--space-inline))] z-40 flex items-center gap-(--nav-gap) md:hidden">
           <nav
             aria-label="Main navigation"
-            className="flex h-(--tab-bar-h) min-w-0 flex-1 items-center rounded-full border border-border bg-popover p-1 text-popover-foreground shadow-(--shadow-float)"
+            className="flex h-(--tab-bar-h) min-w-0 flex-1 items-center rounded-full border border-border bg-popover/90 p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-md"
           >
             {primary.map((item) => (
               <NavLink
@@ -370,14 +382,14 @@ function Shell({ children }: { children?: ReactNode }) {
                 end={item.end}
                 className={({ isActive }) =>
                   cn(
-                    "flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-full text-(length:--text-xs) transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                    "flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
                     isActive
-                      ? "bg-accent font-medium text-accent-foreground"
-                      : "text-muted-foreground",
+                      ? "bg-accent font-semibold text-accent-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground",
                   )
                 }
               >
-                <item.icon className="size-(--icon-size)" aria-hidden />
+                <item.icon className="size-4" aria-hidden />
                 <span className="max-w-full truncate px-1">
                   {item.label === "Connected Devices" ? "Devices" : item.label}
                 </span>
@@ -391,13 +403,13 @@ function Shell({ children }: { children?: ReactNode }) {
             aria-expanded={moreOpen}
             onClick={() => setMoreOpen(true)}
             className={cn(
-              "flex size-(--nav-action-size) shrink-0 flex-col items-center justify-center gap-1 rounded-full border border-border bg-popover text-(length:--text-xs) shadow-(--shadow-float) transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              "flex size-(--nav-action-size) shrink-0 flex-col items-center justify-center gap-0.5 rounded-full border border-border bg-popover/90 text-[10px] font-medium shadow-lg ring-1 ring-foreground/10 backdrop-blur-md transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
               moreItems.some((item) => isItemActive(item, location.pathname))
-                ? "font-medium text-foreground"
-                : "text-muted-foreground",
+                ? "font-semibold text-foreground"
+                : "text-muted-foreground hover:text-foreground",
             )}
           >
-            <Ellipsis className="size-(--icon-size)" aria-hidden />
+            <Ellipsis className="size-4" aria-hidden />
             More
           </button>
         </div>

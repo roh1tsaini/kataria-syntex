@@ -14,6 +14,7 @@ import { Skeleton } from "@/ui/components/motion";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { Button } from "@/ui/components/ui/button";
+import { Card, CardContent } from "@/ui/components/ui/card";
 import { MorphPanel } from "@/ui/components/ui/disclosure";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { cn } from "@/ui/lib/cn";
@@ -53,14 +54,16 @@ function Row({
   return (
     <div
       className={cn(
-        "touch-44 border-b border-border py-3 last:border-b-0",
+        "border-b border-border py-3 last:border-b-0",
         wide
-          ? "flex flex-col gap-3 md:flex-row md:items-center md:gap-4"
-          : "flex min-h-10 items-center gap-4",
+          ? "flex flex-col gap-2.5 md:flex-row md:items-center md:gap-4"
+          : "flex min-h-10 items-center justify-between gap-4",
       )}
     >
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-medium leading-snug">{label}</p>
+        <p className="text-xs font-semibold tracking-tight text-foreground">
+          {label}
+        </p>
         {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
       </div>
       {children}
@@ -80,7 +83,7 @@ function UpdatesPane() {
   return (
     <>
       <Row label="Installed version" hint="Current app version.">
-        <span className="font-mono text-sm font-semibold tabular-nums text-primary">
+        <span className="font-mono text-xs font-semibold tabular-nums text-primary">
           v{__APP_VERSION__}
         </span>
       </Row>
@@ -192,18 +195,20 @@ function SecurityPane() {
     <div>
       <div
         className={cn(
-          "flex min-h-10 touch-44 items-center gap-4 py-3",
-          open && "border-b border-border",
+          "flex min-h-10 items-center justify-between gap-4 py-2",
+          open && "border-b border-border pb-3",
         )}
       >
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium leading-snug">Password</p>
+          <p className="text-xs font-semibold tracking-tight text-foreground">
+            Password
+          </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Change your account password.
           </p>
         </div>
         <Button
-          size="sm"
+          size="xs"
           variant="outline"
           className="shrink-0"
           onClick={() => setOpen((v) => !v)}
@@ -227,10 +232,10 @@ function SecurityPane() {
 /** Form-shaped placeholder while the security panel chunk arrives. */
 function FormSkeleton() {
   return (
-    <div aria-hidden className="flex flex-col gap-3 pt-4">
-      <Skeleton className="h-8 w-full rounded-2xl touch-44" />
-      <Skeleton className="h-8 w-full rounded-2xl touch-44" />
-      <Skeleton className="h-8 w-36 rounded-2xl touch-44" />
+    <div aria-hidden className="flex flex-col gap-3 pt-3">
+      <Skeleton className="h-8 w-full rounded-md" />
+      <Skeleton className="h-8 w-full rounded-md" />
+      <Skeleton className="h-8 w-32 rounded-md" />
     </div>
   );
 }
@@ -251,34 +256,37 @@ export function SettingsRoute() {
   const [active, setActive] = useState<SectionId | null>(null);
   const selected = active ?? "appearance";
   return (
-    <div className="mx-auto w-full max-w-[var(--content-max)]">
-      <h1 className="text-[length:var(--text-page)] font-semibold">Settings</h1>
-      <div className="mt-[var(--space-section)] md:flex md:gap-[var(--space-section)]">
+    <div className="page-constrained page-stack">
+      <h1 className="text-lg font-semibold tracking-tight text-foreground">
+        Settings
+      </h1>
+      <div className="flex flex-col gap-6 md:flex-row md:items-start">
         {(!phone || active === null) && (
           <nav
             aria-label="Settings sections"
-            className="md:w-[var(--sidebar-w)] md:shrink-0"
+            className="flex flex-col gap-1 md:w-56 md:shrink-0"
           >
             {SECTION_ORDER.map((id) => {
               const Icon = SECTION_META[id].icon;
+              const isSelected = !phone && selected === id;
               return (
                 <button
                   key={id}
                   type="button"
                   onClick={() => setActive(id)}
-                  aria-current={!phone && selected === id ? "page" : undefined}
+                  aria-current={isSelected ? "page" : undefined}
                   className={cn(
-                    "flex min-h-[var(--row-h-menu)] w-full items-center gap-[var(--space-inline)] rounded-[var(--radius-control)] px-3 text-left focus-visible:ring-2 focus-visible:ring-ring",
-                    !phone && selected === id
-                      ? "bg-accent font-medium text-accent-foreground"
-                      : "hover:bg-muted",
+                    "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+                    isSelected
+                      ? "bg-accent font-semibold text-accent-foreground shadow-xs ring-1 ring-foreground/5"
+                      : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
                   )}
                 >
-                  <Icon className="size-[var(--icon-size)]" aria-hidden />
+                  <Icon className="size-4 shrink-0" aria-hidden />
                   <span className="flex-1">{SECTION_META[id].label}</span>
                   {phone && (
                     <ChevronRight
-                      className="size-[var(--icon-size)]"
+                      className="size-4 text-muted-foreground"
                       aria-hidden
                     />
                   )}
@@ -293,24 +301,27 @@ export function SettingsRoute() {
             className="min-w-0 flex-1"
           >
             {phone && (
-              <button
-                type="button"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => setActive(null)}
-                className="mb-3 flex min-h-[var(--touch-min)] items-center gap-2 rounded-[var(--radius-control)] focus-visible:ring-2 focus-visible:ring-ring"
+                className="mb-3 -ml-2 text-xs"
               >
-                <ArrowLeft className="size-[var(--icon-size)]" aria-hidden />
+                <ArrowLeft className="size-4" aria-hidden />
                 Settings
-              </button>
+              </Button>
             )}
-            <h2
-              id="settings-section-title"
-              className="text-[length:var(--text-section)] font-semibold"
-            >
-              {SECTION_META[selected].label}
-            </h2>
-            <div className="mt-3">
-              <PaneBody id={selected} />
-            </div>
+            <Card>
+              <CardContent className="p-4 sm:p-5">
+                <h2
+                  id="settings-section-title"
+                  className="mb-4 text-sm font-semibold tracking-tight text-foreground"
+                >
+                  {SECTION_META[selected].label}
+                </h2>
+                <PaneBody id={selected} />
+              </CardContent>
+            </Card>
           </section>
         )}
       </div>

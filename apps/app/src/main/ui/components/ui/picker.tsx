@@ -38,7 +38,7 @@ import { Input } from "@/ui/components/ui/input";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * Every reference picker (design.md "Option lists"): one searchable dropdown
+ * Every reference picker uses one searchable dropdown
  * with a `+ Add` row at its end. `+ Add` opens the thin create dialog — name
  * only — and saving selects the new record; the open form keeps every other
  * field as typed.

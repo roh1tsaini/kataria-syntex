@@ -9,7 +9,7 @@ import { desktopWindow } from "@/lib/platform";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * Electron window chrome, blended (design.md Section 4.1): there is no bar — the
+ * Electron window chrome, blended (design.md Section 4): there is no bar — the
  * app surface runs to every window edge. Electron-only; web and Android
  * render nothing.
  *
@@ -47,7 +47,7 @@ import { cn } from "@/ui/lib/cn";
 export const dragStyle = { WebkitAppRegion: "drag" } as CSSProperties;
 export const noDragStyle = { WebkitAppRegion: "no-drag" } as CSSProperties;
 
-/** One Fluent caption glyph (design.md Section 4.1): 16px box, 1px
+/** One Fluent caption glyph (design.md Section 4): 16px box, 1px
  * hairline strokes — inline SVG, never an icon font. */
 function CaptionGlyph({ children }: { children: ReactNode }) {
   return (

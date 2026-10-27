@@ -40,7 +40,7 @@ export function FieldActionSheet({
         />
         <DialogPrimitive.Popup
           data-slot="field-action-sheet-content"
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-dvh w-screen flex-col overflow-hidden rounded-t-4xl rounded-b-none border-t border-border bg-popover text-sm text-popover-foreground outline-none"
+          className="fixed inset-x-0 bottom-0 z-50 flex max-h-dvh w-screen flex-col overflow-hidden rounded-t-xl rounded-b-none border-t border-border bg-popover text-sm text-popover-foreground shadow-2xl ring-1 ring-foreground/10 outline-none"
         >
           <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 pt-[calc(0.75rem+var(--safe-area-inset-top))] pb-3">
             <DialogPrimitive.Close

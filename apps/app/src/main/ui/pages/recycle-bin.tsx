@@ -89,12 +89,12 @@ export function RecycleBinPage() {
         {loadError && (
           <div
             role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive"
           >
-            {loadError}
+            <span>{loadError}</span>
             <LoadingButton
               variant="outline"
-              className="touch-44"
+              size="xs"
               onClick={() => void retry()}
               loading={retrying}
             >
@@ -110,11 +110,11 @@ export function RecycleBinPage() {
                 <RegisterBar
                   title={
                     <span className="flex min-w-0 items-center gap-2">
-                      <Skeleton className="h-4 w-32" />
+                      <Skeleton className="h-4 w-32 rounded-md" />
                       <Skeleton className="h-5 w-5 rounded-full" />
                     </span>
                   }
-                  note={<Skeleton className="h-3 w-24" />}
+                  note={<Skeleton className="h-3 w-24 rounded-md" />}
                 />
                 <div>
                   {Array.from({ length: 3 }).map((_, i) => (
@@ -148,28 +148,28 @@ export function RecycleBinPage() {
                     {/* ≥md: the register table (design.md "Tables"). */}
                     <table className="hidden w-full border-collapse text-left md:table">
                       <thead>
-                        <tr className="border-b border-border">
+                        <tr className="border-b border-border bg-muted/40">
                           <th
                             scope="col"
-                            className="px-3 py-3 text-xs font-medium text-muted-foreground"
+                            className="px-4 py-2 text-xs font-semibold tracking-tight text-muted-foreground"
                           >
                             Record
                           </th>
                           <th
                             scope="col"
-                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                            className="px-4 py-2 text-xs font-semibold tracking-tight text-muted-foreground"
                           >
                             Deleted
                           </th>
                           <th
                             scope="col"
-                            className="px-4 py-2.5 text-xs font-medium text-muted-foreground"
+                            className="px-4 py-2 text-xs font-semibold tracking-tight text-muted-foreground"
                           >
                             Purges
                           </th>
                           <th
                             scope="col"
-                            className="px-4 py-2.5 text-right text-xs font-medium text-muted-foreground"
+                            className="px-4 py-2 text-right text-xs font-semibold tracking-tight text-muted-foreground"
                           >
                             Actions
                           </th>
@@ -179,29 +179,28 @@ export function RecycleBinPage() {
                         {items.map((item) => (
                           <tr
                             key={item.id}
-                            className="border-b border-border text-sm last:border-b-0 [@media(hover:hover)]:hover:bg-muted"
+                            className="border-b border-border text-xs transition-colors last:border-b-0 hover:bg-muted/50"
                           >
-                            <td className="h-(--row-h-data) w-full max-w-0 px-4 leading-tight">
-                              <div className="truncate text-(length:--text-body) font-medium">
+                            <td className="w-full max-w-0 px-4 py-2.5 leading-tight">
+                              <div className="truncate text-xs font-medium text-foreground">
                                 {item.title}
                               </div>
-                              <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                                 {item.description}
                               </div>
                             </td>
-                            <td className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
+                            <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-muted-foreground">
                               {fmtRelative(item.deletedAt, {
                                 freshLabel: "just now",
                               })}
                             </td>
-                            <td className="whitespace-nowrap px-4 tabular-nums text-muted-foreground">
+                            <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-muted-foreground">
                               {fmtDay(item.purgeAt)}
                             </td>
-                            <td className="whitespace-nowrap px-4 text-right">
+                            <td className="whitespace-nowrap px-4 py-2.5 text-right">
                               <LoadingButton
                                 variant="outline"
-                                size="sm"
-                                className="touch-44"
+                                size="xs"
                                 disabled={restoringId !== null}
                                 loading={restoringId === item.id}
                                 aria-label={`Restore ${item.title}`}
@@ -216,23 +215,23 @@ export function RecycleBinPage() {
                     </table>
 
                     {/* ≤md: the stacked row, tile + record + restore. */}
-                    <div className="md:hidden">
+                    <div className="divide-y divide-border md:hidden">
                       {items.map((item) => (
                         <div
                           key={item.id}
-                          className="flex items-center gap-3 border-b border-border p-4 last:border-b-0"
+                          className="flex items-center gap-3 p-3 text-xs"
                         >
                           <LeadTile>
                             <Trash2 aria-hidden />
                           </LeadTile>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-semibold">
+                            <div className="truncate text-xs font-medium text-foreground">
                               {item.title}
                             </div>
-                            <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
                               {item.description}
                             </div>
-                            <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                            <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
                               Deleted{" "}
                               {fmtRelative(item.deletedAt, {
                                 freshLabel: "just now",
@@ -242,8 +241,8 @@ export function RecycleBinPage() {
                           </div>
                           <LoadingButton
                             variant="outline"
-                            size="sm"
-                            className="shrink-0 touch-44"
+                            size="xs"
+                            className="shrink-0"
                             disabled={restoringId !== null}
                             loading={restoringId === item.id}
                             aria-label={`Restore ${item.title}`}

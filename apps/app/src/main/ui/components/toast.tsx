@@ -76,20 +76,32 @@ export function Toaster() {
           <div
             key={notice.id}
             role={notice.kind === "error" ? "alert" : "status"}
-            className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-(--radius-overlay) border border-border bg-popover p-3 text-popover-foreground shadow-(--shadow-float)"
+            className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-border bg-popover/90 p-3 text-popover-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-md"
           >
-            <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <Icon
+              aria-hidden="true"
+              className={
+                notice.kind === "success"
+                  ? "mt-0.5 size-4.5 shrink-0 text-primary"
+                  : notice.kind === "error"
+                    ? "mt-0.5 size-4.5 shrink-0 text-destructive"
+                    : "mt-0.5 size-4.5 shrink-0 text-muted-foreground"
+              }
+            />
             <div className="min-w-0 flex-1">
-              <div className="font-medium">{notice.title}</div>
+              <div className="text-sm font-semibold tracking-tight">
+                {notice.title}
+              </div>
               {notice.description && (
-                <div className="text-sm text-muted-foreground">
+                <div className="mt-0.5 text-xs text-muted-foreground">
                   {notice.description}
                 </div>
               )}
               {notice.action && (
                 <Button
-                  size="sm"
+                  size="xs"
                   variant="outline"
+                  className="mt-2"
                   onClick={() => {
                     notice.action?.onClick();
                     dismiss(notice.id);
@@ -100,12 +112,13 @@ export function Toaster() {
               )}
             </div>
             <Button
-              size="icon-sm"
+              size="icon-xs"
               variant="ghost"
               aria-label="Dismiss notification"
+              className="size-6 text-muted-foreground hover:text-foreground"
               onClick={() => dismiss(notice.id)}
             >
-              <X aria-hidden="true" />
+              <X className="size-3.5" aria-hidden="true" />
             </Button>
           </div>
         );

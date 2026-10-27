@@ -1,12 +1,11 @@
-import type { StyleVariants } from "@/ui/lib/variants";
-
+import type { VariantProps } from "class-variance-authority";
 import type { Button as ButtonPrimitive } from "@base-ui/react/button";
 
 import { Button, buttonVariants } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 
 type LoadingButtonProps = ButtonPrimitive.Props &
-  StyleVariants<typeof buttonVariants> & {
+  VariantProps<typeof buttonVariants> & {
     /** Disables the control, marks it aria-busy, and puts a spinner before the label. */
     loading?: boolean;
   };

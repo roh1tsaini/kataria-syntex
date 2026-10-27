@@ -6,14 +6,22 @@ import { Spinner } from "@/ui/components/ui/spinner";
 import { X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
 
-type IconButtonProps = ButtonPrimitive.Props & { loading?: boolean };
+type IconButtonProps = ButtonPrimitive.Props & {
+  loading?: boolean;
+  variant?:
+    "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
+  size?:
+    "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+};
 
 const iconButtonClass =
-  "size-(--control-h) rounded-full p-0 md:rounded-(--radius-control) [&_svg:not([class*='size-'])]:size-(--icon-size)";
+  "size-8 rounded-lg p-0 [&_svg:not([class*='size-'])]:size-4";
 
 export function IconButton({
   loading = false,
   disabled,
+  variant = "outline",
+  size = "icon",
   className,
   children,
   ...props
@@ -22,8 +30,8 @@ export function IconButton({
     <Button
       aria-busy={loading}
       disabled={disabled || loading}
-      variant="outline"
-      size="icon"
+      variant={variant}
+      size={size}
       className={cn(iconButtonClass, className)}
       {...props}
     >
@@ -33,18 +41,23 @@ export function IconButton({
   );
 }
 
-/** Dialog corner close: the same circle carrying the X, wired to dismiss. */
+/** Dialog corner close: standardized close button wired to dismiss. */
 export function DialogIconButton({ className, ...props }: IconButtonProps) {
   return (
     <DialogClose
       render={
         <IconButton
-          className={cn("absolute top-4 right-4", className)}
+          variant="ghost"
+          size="icon-xs"
+          className={cn(
+            "absolute top-3.5 right-3.5 size-7 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
+            className,
+          )}
           {...props}
         />
       }
     >
-      <X aria-hidden />
+      <X className="size-4" aria-hidden />
       <span className="sr-only">Close</span>
     </DialogClose>
   );

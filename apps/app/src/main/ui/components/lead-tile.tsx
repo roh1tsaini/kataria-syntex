@@ -15,7 +15,7 @@ export function LeadTile({
     <span
       aria-hidden={ariaHidden || undefined}
       className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-(--radius-inner) bg-accent text-accent-foreground [&_svg:not([class*='size-'])]:size-5",
+        "flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground ring-1 ring-foreground/5 [&_svg:not([class*='size-'])]:size-5",
         className,
       )}
     >

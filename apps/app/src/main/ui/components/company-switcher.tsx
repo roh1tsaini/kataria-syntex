@@ -17,8 +17,8 @@ import {
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 
 /**
- * The active company, switched from the top of the app (design.md "Option
- * lists"): a bordered trigger in the desktop header and the company line in
+ * The active company, switched from the top of the app: a bordered trigger
+ * in the desktop header and the company line in
  * the nav drawer. Entries and stock are kept per company, so this drives which
  * register the pages show.
  */
@@ -93,7 +93,9 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
           </ComboboxEmpty>
           <ComboboxList>
             {(company) => (
-              <ComboboxItem value={company}>{company.name}</ComboboxItem>
+              <ComboboxItem key={company.id} value={company}>
+                {company.name}
+              </ComboboxItem>
             )}
           </ComboboxList>
           <div className="border-t border-border mt-1 pt-1">

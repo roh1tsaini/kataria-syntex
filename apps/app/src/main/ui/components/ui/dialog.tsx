@@ -1,3 +1,5 @@
+"use client";
+
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/ui/lib/cn";
@@ -29,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-(--scrim) duration-100 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className,
       )}
       {...props}
@@ -54,10 +56,9 @@ function DialogContent({
         data-slot="dialog-content"
         data-presentation={presentation}
         className={cn(
-          "fixed z-50 grid gap-6 overflow-y-auto bg-popover p-(--card-pad) text-(length:--text-body) text-popover-foreground ring-1 ring-foreground/5 outline-none",
           presentation === "form"
-            ? "inset-x-0 bottom-0 flex max-h-[100dvh] flex-col rounded-t-(--radius-overlay) md:inset-y-0 md:right-0 md:left-auto md:h-dvh md:w-(--form-drawer-w) md:max-h-none md:rounded-none"
-            : "inset-x-0 bottom-0 max-h-[100dvh] rounded-t-(--radius-overlay) md:top-1/2 md:bottom-auto md:left-1/2 md:w-full md:max-w-(--confirm-max) md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-(--radius-overlay)",
+            ? "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col gap-4 rounded-t-xl border border-border bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none md:inset-y-0 md:right-0 md:left-auto md:h-dvh md:w-(--form-drawer-w) md:max-h-none md:rounded-none md:border-l md:border-border data-open:animate-in data-closed:animate-out"
+            : "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className,
         )}
         {...props}
@@ -69,7 +70,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-4 right-4"
+                className="absolute top-2 right-2"
                 size="icon-sm"
               />
             }
@@ -96,6 +97,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 function DialogFooter({
   className,
   showCloseButton = false,
+  presentation = "dialog",
   children,
   ...props
 }: React.ComponentProps<"div"> & {
@@ -106,7 +108,10 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex flex-col-reverse gap-2 md:flex-row md:justify-end",
+        "flex gap-2 border-t bg-muted/50 p-4 sm:justify-end",
+        presentation === "form"
+          ? "shrink-0 flex-row"
+          : "-mx-4 -mb-4 flex-col-reverse rounded-b-xl sm:flex-row",
         className,
       )}
       {...props}

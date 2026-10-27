@@ -23,9 +23,13 @@ import {
 } from "@/ui/components/register-card";
 import { Button } from "@/ui/components/ui/button";
 import { ButtonGroup } from "@/ui/components/ui/button-group";
-import { IconButton } from "@/ui/components/icon-button";
+import { DialogIconButton, IconButton } from "@/ui/components/icon-button";
 import { Empty, EmptyHeader, EmptyTitle } from "@/ui/components/ui/empty";
-import { Input } from "@/ui/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
 import {
   Dialog,
   DialogContent,
@@ -182,8 +186,11 @@ export function RawMaterialPage() {
   );
   const noCompany = loaded && companies.length === 0;
   const action = !loaded ? undefined : (
-    <Button onClick={noCompany ? () => setCompanyOpen(true) : openCreate}>
-      <Plus aria-hidden />
+    <Button
+      size="sm"
+      onClick={noCompany ? () => setCompanyOpen(true) : openCreate}
+    >
+      <Plus className="size-4" aria-hidden />
       {noCompany ? "Add company" : "New entry"}
     </Button>
   );
@@ -197,10 +204,10 @@ export function RawMaterialPage() {
       {loadError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-(--radius-surface) border border-destructive/30 bg-card p-4 text-destructive"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive"
         >
           <span>{loadError}</span>
-          <Button variant="outline" onClick={retry}>
+          <Button variant="outline" size="xs" onClick={retry}>
             Try again
           </Button>
         </div>
@@ -212,19 +219,20 @@ export function RawMaterialPage() {
             count={entries === null ? undefined : filteredEntries.length}
             action={
               entries && entries.length > 0 ? (
-                <div className="relative">
-                  <Search
-                    aria-hidden
-                    className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-                  />
-                  <Input
+                <InputGroup className="h-8 w-56 max-w-full">
+                  <InputGroupAddon align="inline-start">
+                    <Search
+                      aria-hidden
+                      className="size-3.5 text-muted-foreground"
+                    />
+                  </InputGroupAddon>
+                  <InputGroupInput
                     aria-label="Search raw material"
                     placeholder="Supplier, lot or challan"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    className="w-56 max-w-full pl-9"
                   />
-                </div>
+                </InputGroup>
               ) : undefined
             }
           />
@@ -249,7 +257,11 @@ export function RawMaterialPage() {
                 </EmptyTitle>
               </EmptyHeader>
               {search && (
-                <Button variant="outline" onClick={() => setSearch("")}>
+                <Button
+                  variant="outline"
+                  size="xs"
+                  onClick={() => setSearch("")}
+                >
                   Clear search
                 </Button>
               )}
@@ -257,9 +269,9 @@ export function RawMaterialPage() {
           ) : (
             <>
               <div className="register-scroll">
-                <table className="hidden w-full border-collapse text-left text-[length:var(--text-body)] md:table">
+                <table className="hidden w-full border-collapse text-left text-xs md:table">
                   <thead>
-                    <tr className="border-b border-border text-[length:var(--text-meta)] text-muted-foreground">
+                    <tr className="border-b border-border bg-muted/40 text-xs font-semibold tracking-tight text-muted-foreground">
                       {[
                         "Supplier",
                         "Date",
@@ -272,7 +284,7 @@ export function RawMaterialPage() {
                           key={heading}
                           scope="col"
                           className={
-                            "px-3 py-3 font-medium " +
+                            "px-4 py-2 " +
                             (heading === "Net kg" || heading === "Actions"
                               ? "text-right"
                               : "")
@@ -287,30 +299,30 @@ export function RawMaterialPage() {
                     {filteredEntries.map((entry) => (
                       <tr
                         key={entry.id}
-                        className="group border-b border-border last:border-0 hover:bg-muted/50 focus-within:bg-muted/50"
+                        className="group border-b border-border text-xs transition-colors last:border-0 hover:bg-muted/50"
                       >
-                        <td className="w-full max-w-0 px-3">
+                        <td className="w-full max-w-0 px-4 py-2.5">
                           <button
                             type="button"
-                            className="block max-w-full truncate py-2 text-left font-medium hover:underline"
+                            className="block max-w-full truncate text-left text-xs font-medium text-foreground hover:underline"
                             onClick={() => openEdit(entry)}
                           >
                             {entry.supplierName}
                           </button>
                         </td>
-                        <td className="whitespace-nowrap px-3 text-muted-foreground">
+                        <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-muted-foreground">
                           {fmtDay(entry.date)}
                         </td>
-                        <td className="whitespace-nowrap px-3 tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-foreground">
                           {entry.lotNo ?? "—"}
                         </td>
-                        <td className="max-w-40 truncate px-3 text-muted-foreground">
+                        <td className="max-w-40 truncate px-4 py-2.5 text-muted-foreground">
                           {entry.ownerName}
                         </td>
-                        <td className="whitespace-nowrap px-3 text-right font-medium tabular-nums">
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right font-medium tabular-nums text-foreground">
                           {fmtKg(entry.netKg)}
                         </td>
-                        <td className="px-3">
+                        <td className="px-4 py-2.5 text-right">
                           <RowActions
                             entry={entry}
                             onEdit={openEdit}
@@ -321,21 +333,21 @@ export function RawMaterialPage() {
                     ))}
                   </tbody>
                 </table>
-                <div className="md:hidden">
+                <div className="divide-y divide-border md:hidden">
                   {filteredEntries.map((entry) => (
                     <div
                       key={entry.id}
-                      className="flex min-h-(--row-h-data) items-center gap-2 border-b border-border px-3 py-3 last:border-0"
+                      className="flex min-h-12 items-center gap-2.5 px-3 py-2.5 text-xs"
                     >
                       <button
                         type="button"
                         onClick={() => openEdit(entry)}
                         className="min-w-0 flex-1 text-left"
                       >
-                        <span className="block truncate font-medium">
+                        <span className="block truncate text-xs font-medium text-foreground">
                           {entry.supplierName}
                         </span>
-                        <span className="mt-1 block truncate text-[length:var(--text-meta)] text-muted-foreground">
+                        <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                           {fmtDay(entry.date)} ·{" "}
                           {entry.lotNo ? "Lot " + entry.lotNo : "No lot"}
                           {entry.ownerType === "party"
@@ -343,18 +355,19 @@ export function RawMaterialPage() {
                             : ""}
                         </span>
                       </button>
-                      <span className="shrink-0 text-right font-medium tabular-nums">
+                      <span className="shrink-0 text-right text-xs font-semibold tabular-nums text-foreground">
                         {fmtKg(entry.netKg)}
-                        <span className="block text-[length:var(--text-xs)] font-normal text-muted-foreground">
+                        <span className="ml-1 text-[11px] font-normal text-muted-foreground">
                           kg
                         </span>
                       </span>
                       <IconButton
-                        className="rounded-full"
+                        variant="ghost"
+                        size="icon-xs"
                         aria-label={"Actions for " + entry.supplierName}
                         onClick={() => setActionsEntry(entry)}
                       >
-                        <Ellipsis aria-hidden />
+                        <Ellipsis className="size-4" aria-hidden />
                       </IconButton>
                     </div>
                   ))}
@@ -400,36 +413,44 @@ export function RawMaterialPage() {
           if (!open) setActionsEntry(null);
         }}
       >
-        <DialogContent>
+        <DialogContent showCloseButton={false} className="max-w-xs gap-3 p-4">
+          <DialogIconButton />
           <DialogHeader className="pr-12">
             <DialogTitle>{actionsEntry?.supplierName}</DialogTitle>
           </DialogHeader>
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (actionsEntry) openEdit(actionsEntry);
-              setActionsEntry(null);
-            }}
-          >
-            <Pencil aria-hidden />
-            Edit entry
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() => {
-              setHistoryEntry(actionsEntry);
-              setActionsEntry(null);
-            }}
-          >
-            <History aria-hidden />
-            View history
-          </Button>
+          <div className="flex flex-col gap-2 pt-1">
+            <Button
+              variant="outline"
+              size="sm"
+              className="justify-start gap-2"
+              onClick={() => {
+                if (actionsEntry) openEdit(actionsEntry);
+                setActionsEntry(null);
+              }}
+            >
+              <Pencil className="size-3.5" aria-hidden />
+              Edit entry
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="justify-start gap-2"
+              onClick={() => {
+                setHistoryEntry(actionsEntry);
+                setActionsEntry(null);
+              }}
+            >
+              <History className="size-3.5" aria-hidden />
+              View history
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
       {dialog}
     </div>
   );
 }
+
 function RowActions({
   entry,
   onEdit,
@@ -442,18 +463,22 @@ function RowActions({
   return (
     <ButtonGroup className="justify-end">
       <IconButton
+        variant="ghost"
+        size="icon-xs"
         aria-label={"History for " + entry.supplierName}
         title="History"
         onClick={() => onHistory(entry)}
       >
-        <History aria-hidden />
+        <History className="size-3.5" aria-hidden />
       </IconButton>
       <IconButton
+        variant="ghost"
+        size="icon-xs"
         aria-label={"Edit " + entry.supplierName}
         title="Edit"
         onClick={() => onEdit(entry)}
       >
-        <Pencil aria-hidden />
+        <Pencil className="size-3.5" aria-hidden />
       </IconButton>
     </ButtonGroup>
   );

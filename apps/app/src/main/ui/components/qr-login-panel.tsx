@@ -155,7 +155,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
   return (
     <div ref={containerRef} className="flex w-full flex-col items-center gap-4">
       {/* Hint — short, plain words */}
-      <p className="max-w-64 text-center text-sm leading-relaxed text-muted-foreground">
+      <p className="max-w-64 text-center text-xs leading-relaxed text-muted-foreground">
         {error
           ? error.network
             ? "No connection. Try again."
@@ -164,28 +164,26 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
             ? "Code expired. Refresh."
             : "Scan with a signed-in device."}
       </p>
-      {/* The white interior only exists for the drawing's own white canvas, so
-          the quiet zone reads as one surface. Any other state uses the card
-          surface, or the panel's controls fight it for contrast. */}
+      {/* Canvas container with Nova rounded-xl surface */}
       <div
         className={cn(
-          "relative flex size-48 items-center justify-center rounded-4xl border border-border p-4",
+          "relative flex size-48 items-center justify-center rounded-xl border border-border shadow-xs ring-1 ring-foreground/10 p-4",
           error || !pairing ? "bg-card" : "bg-qr-canvas",
         )}
       >
         {error ? (
-          <div className="flex size-full flex-col items-center justify-center gap-3 p-2 text-center">
+          <div className="flex size-full flex-col items-center justify-center gap-2.5 p-2 text-center">
             <AlertCircle className="size-5 text-destructive" aria-hidden />
-            <p className="line-clamp-3 text-sm leading-tight text-destructive">
+            <p className="line-clamp-3 text-xs leading-tight text-destructive">
               {error.message}
             </p>
             <LoadingButton
               variant="outline"
+              size="xs"
               onClick={() => void refresh()}
               loading={refreshing}
-              className="touch-44"
             >
-              <RefreshCw className="size-4" aria-hidden />
+              <RefreshCw className="size-3.5" aria-hidden />
               Try again
             </LoadingButton>
           </div>
@@ -193,17 +191,17 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           <>
             <StyledQrCode data={pairing.payload} />
             {expired && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-4xl bg-card p-4 text-center">
-                <p className="text-sm font-semibold text-foreground">
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-xl bg-card/95 p-4 text-center backdrop-blur-xs">
+                <p className="text-xs font-semibold text-foreground">
                   Code expired
                 </p>
                 <LoadingButton
                   variant="outline"
+                  size="xs"
                   onClick={() => void refresh()}
                   loading={refreshing}
-                  className="touch-44"
                 >
-                  <RefreshCw className="size-4" aria-hidden />
+                  <RefreshCw className="size-3.5" aria-hidden />
                   Refresh
                 </LoadingButton>
               </div>
@@ -211,7 +209,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
           </>
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-2">
-            <Skeleton className="size-full rounded-4xl" />
+            <Skeleton className="size-full rounded-xl" />
           </div>
         )}
       </div>
@@ -219,13 +217,13 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
       {/* Alphanumeric Pairing Code & Countdown */}
       {!error && (
         <div className="flex flex-col items-center gap-1">
-          <span className="text-sm text-muted-foreground">Login code</span>
+          <span className="text-xs text-muted-foreground">Login code</span>
           {pairing ? (
-            <code className="rounded-xl border border-border bg-muted px-3 py-1.5 font-mono text-base font-bold tracking-[0.18em] text-primary">
+            <code className="rounded-lg border border-border bg-muted px-3 py-1 font-mono text-sm font-bold tracking-[0.18em] text-primary">
               {pairing.code}
             </code>
           ) : (
-            <Skeleton className="h-9 w-44 rounded-xl" />
+            <Skeleton className="h-8 w-36 rounded-lg" />
           )}
 
           <p
@@ -236,7 +234,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
                 ? "Code expired"
                 : `Code expires in ${mm} minutes ${ss} seconds`
             }
-            className="text-sm tabular-nums text-muted-foreground"
+            className="text-xs tabular-nums text-muted-foreground"
           >
             {expired
               ? "Code expired"
@@ -245,7 +243,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
                 : "Loading pairing…"}
           </p>
           {throttled && !expired && !polling && (
-            <p className="text-sm text-muted-foreground">Still checking…</p>
+            <p className="text-xs text-muted-foreground">Still checking…</p>
           )}
         </div>
       )}

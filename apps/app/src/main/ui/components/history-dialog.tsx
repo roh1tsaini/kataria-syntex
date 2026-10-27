@@ -244,7 +244,7 @@ export function HistoryDialog({
       <DialogContent
         showCloseButton={false}
         presentation="form"
-        className="flex h-dvh max-h-dvh flex-col gap-4 pt-[calc(var(--card-pad)+var(--safe-area-inset-top))]"
+        className="pt-[calc(1rem+var(--safe-area-inset-top))] pb-[calc(1rem+var(--safe-area-inset-bottom))]"
         initialFocus={titleRef}
       >
         <DialogIconButton />
