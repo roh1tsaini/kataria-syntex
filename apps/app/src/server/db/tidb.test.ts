@@ -9,6 +9,8 @@ import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
 import { appendVersion } from "../lib/history";
 import { isDuplicateKey, type Database } from "../lib/db";
 import { companies } from "./schema";
+import { masterInputSchema } from "@kataria-syntex/shared";
+import { saveMaster } from "../modules/masters";
 
 type Step = {
   query: RegExp;
@@ -69,6 +71,105 @@ const signup = {
   otpHash: "test-otp-hash",
 };
 const begin: Step = { query: /^BEGIN$/ };
+
+describe("TiDB master writes", () => {
+  test("a company and its full detail snapshot commit together", async () => {
+    const { db, done } = scriptedDatabase([
+      begin,
+      {
+        query:
+          /^insert into `companies`.*`address`.*`gstin`.*`pan`.*`mobile`.*`terms`/,
+        changed: 1,
+      },
+      { query: /^select .*`history`.*for update$/ },
+      { query: /^insert into `history`/, changed: 1 },
+      { query: /^COMMIT$/ },
+    ]);
+    const input = masterInputSchema.parse({
+      kind: "company",
+      name: "Test company",
+      address: "Surat",
+      terms: "Receive in good condition",
+    });
+    expect(await saveMaster(db, input, "test-user")).toMatchObject(input);
+    done();
+  });
+
+  test("failed history rolls back the master rather than returning a saved record", async () => {
+    const { db, done } = scriptedDatabase([
+      begin,
+      { query: /^insert into `qualities`/, changed: 1 },
+      { query: /^select .*`history`.*for update$/ },
+      {
+        query: /^insert into `history`/,
+        error: { code: "1062", message: "Conflicting version" },
+      },
+      { query: /^ROLLBACK$/ },
+    ]);
+    await expect(
+      saveMaster(
+        db,
+        masterInputSchema.parse({ kind: "quality", name: "150/48" }),
+        "test-user",
+      ),
+    ).rejects.toThrow();
+    done();
+  });
+
+  test("a delivery-location failure rolls back the party and its other locations", async () => {
+    const { db, done } = scriptedDatabase([
+      begin,
+      { query: /^insert into `parties`/, changed: 1 },
+      { query: /^delete from `locations`/ },
+      { query: /^insert into `locations`/, changed: 1 },
+      {
+        query: /^insert into `locations`/,
+        error: {
+          code: "1062",
+          message: "Location already belongs to another party",
+        },
+      },
+      { query: /^ROLLBACK$/ },
+    ]);
+    const input = masterInputSchema.parse({
+      kind: "party",
+      name: "Test party",
+      locations: [
+        {
+          id: "location-a",
+          name: "Factory",
+          address: "Surat",
+          isDefault: true,
+        },
+        {
+          id: "location-b",
+          name: "Warehouse",
+          address: "Surat",
+          isDefault: false,
+        },
+      ],
+    });
+    await expect(saveMaster(db, input, "test-user")).rejects.toThrow();
+    done();
+  });
+
+  test("a missing record cannot be edited or restored", async () => {
+    const { db, done } = scriptedDatabase([
+      begin,
+      { query: /^select .*`companies`.*`deleted_at` is null.*for update$/ },
+      { query: /^ROLLBACK$/ },
+    ]);
+    await expect(
+      saveMaster(
+        db,
+        masterInputSchema.parse({ kind: "company", name: "Missing" }),
+        "test-user",
+        "missing-id",
+      ),
+    ).rejects.toMatchObject({ code: "not_found" });
+    done();
+  });
+});
 const registrationOpen: Step = {
   query: /^select .*app_settings.*for update$/,
   rows: [["on"]],

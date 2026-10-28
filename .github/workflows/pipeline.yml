@@ -219,6 +219,15 @@ jobs:
             exit 1
           fi
 
+      # Browser checks use the isolated sample-data server, never the live API.
+      - name: Install Chromium for UI checks
+        working-directory: apps/app
+        run: bunx playwright install --with-deps chromium
+
+      - name: Check control text and dropdown options
+        working-directory: apps/app
+        run: bun run test:ui
+
       - name: Upload shared app renderer
         if: ${{ github.event_name != 'pull_request' }}
         uses: actions/upload-artifact@v7

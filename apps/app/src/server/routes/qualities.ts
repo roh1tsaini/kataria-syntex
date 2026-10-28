@@ -1,3 +1,5 @@
+import { newMaster } from "@kataria-syntex/shared";
+import { saveMaster } from "../modules/masters";
 import { Hono } from "hono";
 import { asc, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -6,9 +8,6 @@ import { qualities } from "../db/schema";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
-import { appendVersion } from "../lib/history";
-import { generateId } from "../lib/token";
-import { toIso } from "../lib/datetime";
 import { readJson } from "../lib/validate";
 import type { AuthEnv } from "./auth-shared";
 
@@ -30,24 +29,12 @@ qualitiesRoute.get("/", async (c) => {
   return c.json({ qualities: rows });
 });
 
-/** Thin create — name only; the Masters screen later owns the rest. */
+/** Name-only creation from a shared entry picker. */
 qualitiesRoute.post("/", async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
-  const db = getDb(c.env);
-  const id = generateId();
-  const now = toIso(new Date());
-  await db.transaction(async (tx) => {
-    await tx
-      .insert(qualities)
-      .values({ id, name: body.name, createdAt: now, updatedAt: now });
-    await appendVersion(tx, {
-      entity: "quality",
-      recordId: id,
-      kind: "create",
-      data: { name: body.name },
-      userId: c.get("auth").userId,
-    });
-  });
-  return c.json({ quality: { id, name: body.name } }, 201);
+  const defaults = newMaster("quality");
+  const input = { ...defaults, name: body.name };
+  const record = await saveMaster(getDb(c.env), input, c.get("auth").userId);
+  return c.json({ quality: record }, 201);
 });

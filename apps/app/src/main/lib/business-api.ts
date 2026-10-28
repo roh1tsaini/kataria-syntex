@@ -7,11 +7,39 @@ import { api } from "@kataria-syntex/app-core";
 import type {
   Company,
   HistoryPayload,
+  MasterInput,
+  MasterKind,
+  MasterRecord,
+  MasterVersion,
   Party,
   Quality,
   RawEntry,
   RecycleItem,
 } from "@kataria-syntex/shared";
+
+export function listMasterRecords(kind: MasterKind) {
+  return api<{ records: MasterRecord[] }>(`/masters/${kind}`);
+}
+
+export function saveMasterRecord(input: MasterInput, id?: string) {
+  return api<{ record: MasterRecord }>(
+    `/masters/${input.kind}${id ? `/${encodeURIComponent(id)}` : ""}`,
+    { method: id ? "PUT" : "POST", body: input },
+  );
+}
+
+export function fetchMasterHistory(record: MasterRecord) {
+  return api<{ versions: MasterVersion[] }>(
+    `/masters/${record.kind}/${encodeURIComponent(record.id)}/history`,
+  );
+}
+
+export function restoreMasterVersion(record: MasterRecord, version: number) {
+  return api<{ record: MasterRecord }>(
+    `/masters/${record.kind}/${encodeURIComponent(record.id)}/versions/${version}/restore`,
+    { method: "POST" },
+  );
+}
 
 /** Everything a create or edit sends; the company rides on create only. */
 export type RawEntryInput = {

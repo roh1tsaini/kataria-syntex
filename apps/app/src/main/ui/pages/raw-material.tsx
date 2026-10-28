@@ -8,17 +8,18 @@ import {
   PackageOpen,
   Pencil,
   Plus,
-  Search,
-  SearchX,
   UserRound,
   Weight,
-  X,
 } from "lucide-react";
 import { fmtDay, fmtKg, type RawEntry } from "@kataria-syntex/shared";
 import {
   friendlyError,
   toastError,
   toastSuccess,
+  selectRawEntries,
+  type RawEntryFilters,
+  type RawEntrySortKey,
+  type RegisterSort,
 } from "@kataria-syntex/app-core";
 
 import { deleteRawEntry, listRawEntries } from "@/lib/business-api";
@@ -26,10 +27,25 @@ import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { HistoryDialog } from "@/ui/components/history-dialog";
 import { PageHeader } from "@/ui/components/page-header";
+import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { RawMaterialFormDialog } from "@/ui/components/raw-material-form";
-import { CountPill, RegisterCard } from "@/ui/components/register-card";
+import {
+  RegisterCard,
+  RegisterTable,
+  RegisterToolbarSkeleton,
+} from "@/ui/components/register-card";
+import {
+  REGISTER_PERIOD_OPTIONS,
+  RegisterFilterField,
+  RegisterNoMatches,
+  RegisterPagination,
+  RegisterToolbar,
+  SortableHeading,
+  useRegisterPagination,
+  type RegisterSortOption,
+} from "@/ui/components/register-controls";
 import { Skeleton } from "@/ui/components/motion";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
@@ -41,22 +57,38 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/ui/components/ui/input-group";
 import { IconButton } from "@/ui/components/icon-button";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 
-/**
- * The raw material register: yarn received from suppliers, newest first.
- * The strip above the list sums the rows on screen, the table carries the
- * supplier → lot/quality → owner hierarchy, and phone cards keep Edit and
- * History one tap away. Rows open History or Edit; delete lives inside Edit
- * and lands in the Recycle bin.
- */
+const EMPTY_FILTERS: RawEntryFilters = {
+  supplierId: "",
+  ownerId: "",
+  denier: "",
+  period: "all",
+};
+const DEFAULT_SORT: RegisterSort<RawEntrySortKey> = {
+  key: "date",
+  direction: "desc",
+};
+const SORT_OPTIONS: RegisterSortOption<RawEntrySortKey>[] = [
+  { label: "Newest first", sort: DEFAULT_SORT },
+  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  {
+    label: "Supplier: A to Z",
+    sort: { key: "supplierName", direction: "asc" },
+  },
+  {
+    label: "Supplier: Z to A",
+    sort: { key: "supplierName", direction: "desc" },
+  },
+  { label: "Lot: low to high", sort: { key: "lotNo", direction: "asc" } },
+  { label: "Lot: high to low", sort: { key: "lotNo", direction: "desc" } },
+  { label: "Owner: A to Z", sort: { key: "ownerName", direction: "asc" } },
+  { label: "Owner: Z to A", sort: { key: "ownerName", direction: "desc" } },
+  { label: "Net kg: low to high", sort: { key: "netKg", direction: "asc" } },
+  { label: "Net kg: high to low", sort: { key: "netKg", direction: "desc" } },
+];
+
 export function RawMaterialPage() {
   const [params, setParams] = useSearchParams();
   const requestedEntryId = params.get("entry");
@@ -66,6 +98,8 @@ export function RawMaterialPage() {
   const addCompany = useMasters((s) => s.addCompany);
 
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [sort, setSort] = useState(DEFAULT_SORT);
   const [entries, setEntries] = useState<RawEntry[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -127,6 +161,9 @@ export function RawMaterialPage() {
   // Company switch = a different register: clear first, then load.
   useEffect(() => {
     setEntries(null);
+    setSearch("");
+    setFilters(EMPTY_FILTERS);
+    setSort(DEFAULT_SORT);
   }, [activeCompanyId]);
 
   useEffect(() => {
@@ -196,22 +233,89 @@ export function RawMaterialPage() {
     }
   };
 
-  const query = search.trim().toLocaleLowerCase();
   const filteredEntries = useMemo(
-    () =>
-      (entries ?? []).filter(
-        (entry) =>
-          !query ||
-          [
-            entry.supplierName,
-            entry.lotNo,
-            entry.ownerName,
-            entry.denier,
-            entry.challanNo,
-          ].some((value) => value?.toLocaleLowerCase().includes(query)),
-      ),
-    [entries, query],
+    () => selectRawEntries(entries ?? [], search, filters, sort),
+    [entries, search, filters, sort],
   );
+  const pagination = useRegisterPagination(
+    filteredEntries,
+    JSON.stringify([activeCompanyId, search, filters, sort]),
+  );
+  const filterOptions = useMemo(() => {
+    const suppliers = new Map<string, string>();
+    const owners = new Map<string, string>();
+    const deniers = new Set<string>();
+    for (const entry of entries ?? []) {
+      suppliers.set(entry.supplierId, entry.supplierName);
+      owners.set(entry.ownerId, entry.ownerName);
+      if (entry.denier) deniers.add(entry.denier);
+    }
+    const named = (values: Map<string, string>) =>
+      [...values]
+        .map(([value, label]) => ({ value, label }))
+        .sort((a, b) =>
+          a.label.localeCompare(b.label, "en-IN", {
+            numeric: true,
+            sensitivity: "base",
+          }),
+        );
+    return {
+      suppliers: [{ value: "", label: "All suppliers" }, ...named(suppliers)],
+      owners: [{ value: "", label: "All owners" }, ...named(owners)],
+      deniers: [
+        { value: "", label: "All deniers" },
+        ...[...deniers]
+          .sort((a, b) => a.localeCompare(b, "en-IN", { numeric: true }))
+          .map((value) => ({ value, label: value })),
+      ],
+    };
+  }, [entries]);
+  const activeFilters = [
+    ...(filters.supplierId
+      ? [
+          {
+            key: "supplier",
+            label: `Supplier: ${filterOptions.suppliers.find((option) => option.value === filters.supplierId)?.label ?? filters.supplierId}`,
+            onRemove: () =>
+              setFilters((current) => ({ ...current, supplierId: "" })),
+          },
+        ]
+      : []),
+    ...(filters.ownerId
+      ? [
+          {
+            key: "owner",
+            label: `Owner: ${filterOptions.owners.find((option) => option.value === filters.ownerId)?.label ?? filters.ownerId}`,
+            onRemove: () =>
+              setFilters((current) => ({ ...current, ownerId: "" })),
+          },
+        ]
+      : []),
+    ...(filters.denier
+      ? [
+          {
+            key: "denier",
+            label: `Denier: ${filters.denier}`,
+            onRemove: () =>
+              setFilters((current) => ({ ...current, denier: "" })),
+          },
+        ]
+      : []),
+    ...(filters.period !== "all"
+      ? [
+          {
+            key: "period",
+            label: `Received: ${REGISTER_PERIOD_OPTIONS.find((option) => option.value === filters.period)?.label}`,
+            onRemove: () =>
+              setFilters((current) => ({ ...current, period: "all" })),
+          },
+        ]
+      : []),
+  ];
+  const clearAll = () => {
+    setSearch("");
+    setFilters(EMPTY_FILTERS);
+  };
   const totalKg = useMemo(
     () => filteredEntries.reduce((sum, row) => sum + row.netKg, 0),
     [filteredEntries],
@@ -225,7 +329,6 @@ export function RawMaterialPage() {
     [companies, activeCompanyId],
   );
   const noCompany = loaded && companies.length === 0;
-  const searching = query.length > 0;
   const hasEntries = entries !== null && entries.length > 0;
 
   const action = !loaded ? undefined : (
@@ -242,10 +345,10 @@ export function RawMaterialPage() {
   );
 
   return (
-    <div className="page-stack">
+    <PageLayout>
       <PageHeader
         title="Raw material"
-        description="Yarn received from suppliers, newest first."
+        description="Yarn received from suppliers."
         action={action}
       />
 
@@ -294,47 +397,58 @@ export function RawMaterialPage() {
           )}
 
           <RegisterCard>
-            <div className="register-toolbar">
-              <div className="flex min-w-0 items-center gap-2">
-                <h2 className="text-sm font-semibold tracking-tight text-foreground">
-                  Received entries
-                </h2>
-                {entries !== null && (
-                  <CountPill>{filteredEntries.length}</CountPill>
-                )}
-                {searching && entries !== null && (
-                  <span className="truncate text-xs text-muted-foreground">
-                    of {entries.length}
-                  </span>
-                )}
-              </div>
-              {hasEntries && (
-                <InputGroup className="register-search">
-                  <InputGroupAddon align="inline-start">
-                    <Search
-                      aria-hidden
-                      className="size-4 text-muted-foreground"
-                    />
-                  </InputGroupAddon>
-                  <InputGroupInput
-                    aria-label="Search raw material entries"
-                    placeholder="Supplier, lot, denier or challan"
-                    value={search}
-                    onChange={(event) => setSearch(event.target.value)}
-                    className="h-full"
-                  />
-                  {searching && (
-                    <InputGroupButton
-                      size="icon-sm"
-                      aria-label="Clear search"
-                      onClick={() => setSearch("")}
-                    >
-                      <X className="size-4" aria-hidden />
-                    </InputGroupButton>
-                  )}
-                </InputGroup>
-              )}
-            </div>
+            {entries === null ? (
+              <RegisterToolbarSkeleton />
+            ) : (
+              <RegisterToolbar
+                title="Received entries"
+                count={entries === null ? undefined : filteredEntries.length}
+                total={entries?.length}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel="Search raw material entries"
+                placeholder="Search supplier, lot, owner, denier or challan…"
+                sort={sort}
+                sortOptions={SORT_OPTIONS}
+                onSortChange={setSort}
+                filters={activeFilters}
+                onClearFilters={() => setFilters(EMPTY_FILTERS)}
+                onClearAll={clearAll}
+              >
+                <RegisterFilterField
+                  label="Supplier"
+                  value={filters.supplierId}
+                  options={filterOptions.suppliers}
+                  onChange={(supplierId) =>
+                    setFilters((current) => ({ ...current, supplierId }))
+                  }
+                />
+                <RegisterFilterField
+                  label="Owner"
+                  value={filters.ownerId}
+                  options={filterOptions.owners}
+                  onChange={(ownerId) =>
+                    setFilters((current) => ({ ...current, ownerId }))
+                  }
+                />
+                <RegisterFilterField
+                  label="Denier"
+                  value={filters.denier}
+                  options={filterOptions.deniers}
+                  onChange={(denier) =>
+                    setFilters((current) => ({ ...current, denier }))
+                  }
+                />
+                <RegisterFilterField
+                  label="Received date"
+                  value={filters.period}
+                  options={REGISTER_PERIOD_OPTIONS}
+                  onChange={(period) =>
+                    setFilters((current) => ({ ...current, period }))
+                  }
+                />
+              </RegisterToolbar>
+            )}
 
             {entries === null ? (
               <EntriesSkeleton />
@@ -377,173 +491,168 @@ export function RawMaterialPage() {
                 </EmptyContent>
               </Empty>
             ) : filteredEntries.length === 0 ? (
-              <Empty className="m-3 border-0 md:m-4">
-                <EmptyHeader>
-                  <EmptyMedia variant="icon">
-                    <SearchX aria-hidden />
-                  </EmptyMedia>
-                  <EmptyTitle>No entries match</EmptyTitle>
-                  <EmptyDescription className="text-sm">
-                    Nothing matches &ldquo;{search.trim()}&rdquo;. Try a
-                    supplier, lot, denier or challan number.
-                  </EmptyDescription>
-                </EmptyHeader>
-                <EmptyContent>
-                  <Button variant="outline" onClick={() => setSearch("")}>
-                    Clear search
-                  </Button>
-                </EmptyContent>
-              </Empty>
+              <RegisterNoMatches onClear={clearAll} />
             ) : (
               <>
-                <table className="data-table">
-                  <caption className="sr-only">
-                    Raw material received
-                    {activeCompanyName ? ` for ${activeCompanyName}` : ""},
-                    newest first
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th
-                        scope="col"
-                        className="px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                      >
-                        Supplier
-                      </th>
-                      <th
-                        scope="col"
-                        className="w-36 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                      >
-                        Lot / denier
-                      </th>
-                      <th
-                        scope="col"
-                        className="hidden w-44 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase lg:table-cell"
-                      >
-                        Owner
-                      </th>
-                      <th
-                        scope="col"
-                        className="w-28 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                      >
-                        Date
-                      </th>
-                      <th
-                        scope="col"
-                        className="w-24 px-4 py-2.5 text-right text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                      >
-                        Net kg
-                      </th>
-                      <th
-                        scope="col"
-                        className="w-20 px-4 py-2.5 text-right text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                      >
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredEntries.map((entry) => (
-                      <tr key={entry.id} className="group/receipt">
-                        <td className="w-full max-w-0">
-                          <div className="supplier-cell">
-                            <span
-                              className="record-initial hidden xl:grid"
-                              aria-hidden
-                            >
-                              {entry.supplierName.slice(0, 2).toUpperCase()}
-                            </span>
-                            <div className="min-w-0">
-                              <button
-                                type="button"
-                                onClick={() => openEdit(entry)}
-                                className="record-link"
-                              >
-                                {entry.supplierName}
-                              </button>
-                              {entry.challanNo && (
-                                <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                                  Challan {entry.challanNo}
-                                </p>
-                              )}
-                              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
-                                <span className="truncate">
-                                  {entry.ownerName}
-                                </span>
-                                {entry.ownerType === "party" && (
-                                  <Badge
-                                    variant="outline"
-                                    className="border-transparent bg-accent text-accent-foreground"
-                                  >
-                                    Party
-                                  </Badge>
-                                )}
-                              </p>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <p className="text-sm tabular-nums text-foreground">
-                            {entry.lotNo ?? "—"}
-                          </p>
-                          {entry.denier && (
-                            <p className="mt-0.5 text-xs text-muted-foreground">
-                              {entry.denier}
-                            </p>
-                          )}
-                        </td>
-                        <td className="hidden px-4 py-3 lg:table-cell">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate text-sm text-muted-foreground">
-                              {entry.ownerName}
-                            </span>
-                            {entry.ownerType === "party" && (
-                              <Badge
-                                variant="outline"
-                                className="border-transparent bg-accent text-accent-foreground"
-                              >
-                                Party
-                              </Badge>
-                            )}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3 text-sm whitespace-nowrap tabular-nums text-muted-foreground">
-                          {fmtDay(entry.date)}
-                        </td>
-                        <td className="px-4 py-3 text-right text-sm font-semibold whitespace-nowrap tabular-nums text-foreground">
-                          {fmtKg(entry.netKg)}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex items-center justify-end gap-1">
-                            <IconButton
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`History for ${entry.supplierName}`}
-                              title="History"
-                              onClick={() => setHistoryEntry(entry)}
-                            >
-                              <History className="size-4" aria-hidden />
-                            </IconButton>
-                            <IconButton
-                              variant="ghost"
-                              size="icon-sm"
-                              aria-label={`Edit ${entry.supplierName}`}
-                              title="Edit"
-                              onClick={() => openEdit(entry)}
-                            >
-                              <Pencil className="size-4" aria-hidden />
-                            </IconButton>
-                          </div>
-                        </td>
+                <RegisterTable label="Raw material records">
+                  <table className="data-table raw-material-table">
+                    <caption className="sr-only">
+                      Raw material received
+                      {activeCompanyName ? ` for ${activeCompanyName}` : ""}
+                    </caption>
+                    <thead>
+                      <tr>
+                        <SortableHeading
+                          column="supplierName"
+                          sort={sort}
+                          onSortChange={setSort}
+                        >
+                          Supplier
+                        </SortableHeading>
+                        <SortableHeading
+                          column="lotNo"
+                          sort={sort}
+                          onSortChange={setSort}
+                          className="register-col-lot"
+                        >
+                          Lot / denier
+                        </SortableHeading>
+                        <SortableHeading
+                          column="ownerName"
+                          sort={sort}
+                          onSortChange={setSort}
+                          className="register-col-owner hidden lg:table-cell"
+                        >
+                          Owner
+                        </SortableHeading>
+                        <SortableHeading
+                          column="date"
+                          sort={sort}
+                          onSortChange={setSort}
+                          className="register-col-date"
+                        >
+                          Date
+                        </SortableHeading>
+                        <SortableHeading
+                          column="netKg"
+                          sort={sort}
+                          onSortChange={setSort}
+                          className="register-col-weight"
+                          numeric
+                        >
+                          Net kg
+                        </SortableHeading>
+                        <th
+                          scope="col"
+                          className="register-col-actions text-right"
+                        >
+                          Actions
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody>
+                      {pagination.rows.map((entry) => (
+                        <tr key={entry.id} className="group/receipt">
+                          <td>
+                            <div className="supplier-cell">
+                              <span
+                                className="record-initial hidden xl:grid"
+                                aria-hidden
+                              >
+                                {entry.supplierName.slice(0, 2).toUpperCase()}
+                              </span>
+                              <div className="min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => openEdit(entry)}
+                                  className="record-link"
+                                >
+                                  {entry.supplierName}
+                                </button>
+                                {entry.challanNo && (
+                                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                                    Challan {entry.challanNo}
+                                  </p>
+                                )}
+                                <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground lg:hidden">
+                                  <span className="record-owner-name">
+                                    {entry.ownerName}
+                                  </span>
+                                  {entry.ownerType === "party" && (
+                                    <Badge
+                                      variant="outline"
+                                      className="border-transparent bg-accent text-accent-foreground"
+                                    >
+                                      Party
+                                    </Badge>
+                                  )}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="text-sm tabular-nums text-foreground">
+                              {entry.lotNo ?? "—"}
+                            </p>
+                            {entry.denier && (
+                              <p className="mt-0.5 text-xs text-muted-foreground">
+                                {entry.denier}
+                              </p>
+                            )}
+                          </td>
+                          <td className="hidden px-4 py-3 lg:table-cell">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="record-owner-name text-sm text-muted-foreground">
+                                {entry.ownerName}
+                              </span>
+                              {entry.ownerType === "party" && (
+                                <Badge
+                                  variant="outline"
+                                  className="border-transparent bg-accent text-accent-foreground"
+                                >
+                                  Party
+                                </Badge>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 text-sm whitespace-nowrap tabular-nums text-muted-foreground">
+                            {fmtDay(entry.date)}
+                          </td>
+                          <td className="px-4 py-3 text-right text-sm font-semibold whitespace-nowrap tabular-nums text-foreground">
+                            {fmtKg(entry.netKg)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex items-center justify-end gap-1">
+                              <IconButton
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`History for ${entry.supplierName}`}
+                                title="History"
+                                onClick={() => setHistoryEntry(entry)}
+                              >
+                                <History className="size-4" aria-hidden />
+                              </IconButton>
+                              <IconButton
+                                variant="ghost"
+                                size="icon-sm"
+                                aria-label={`Edit ${entry.supplierName}`}
+                                title="Edit"
+                                onClick={() => openEdit(entry)}
+                              >
+                                <Pencil className="size-4" aria-hidden />
+                              </IconButton>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </RegisterTable>
 
                 <ul className="receipt-cards">
-                  {filteredEntries.map((entry) => (
+                  {pagination.rows.map((entry) => (
                     <li key={entry.id} className="receipt-card">
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="receipt-summary">
                         <div className="min-w-0">
                           <button
                             type="button"
@@ -583,7 +692,9 @@ export function RawMaterialPage() {
                       <div className="receipt-footer">
                         <span className="receipt-owner">
                           <UserRound className="size-3.5" aria-hidden />
-                          <span className="truncate">{entry.ownerName}</span>
+                          <span className="record-owner-name">
+                            {entry.ownerName}
+                          </span>
                         </span>
                         {entry.ownerType === "party" && (
                           <Badge
@@ -614,14 +725,7 @@ export function RawMaterialPage() {
                   ))}
                 </ul>
 
-                <div className="register-footnote">
-                  <span className="tabular-nums">
-                    {searching
-                      ? `${filteredEntries.length} of ${entries.length} entries`
-                      : `${entries.length} ${entries.length === 1 ? "entry" : "entries"}`}
-                  </span>
-                  <span>Newest first</span>
-                </div>
+                <RegisterPagination pagination={pagination} />
               </>
             )}
           </RegisterCard>
@@ -655,7 +759,7 @@ export function RawMaterialPage() {
         }}
       />
       {dialog}
-    </div>
+    </PageLayout>
   );
 }
 

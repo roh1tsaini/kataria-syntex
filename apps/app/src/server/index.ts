@@ -8,6 +8,7 @@ import { authRoute } from "./routes/auth";
 import { companiesRoute } from "./routes/companies";
 import { partiesRoute } from "./routes/parties";
 import { qualitiesRoute } from "./routes/qualities";
+import { mastersRoute } from "./routes/masters";
 import { rawMaterialRoute } from "./routes/raw-material";
 import { recycleBinRoute } from "./routes/recycle-bin";
 import { apiError } from "./lib/api-error";
@@ -87,6 +88,7 @@ app.route("/api/auth", authRoute);
 app.route("/api/companies", companiesRoute);
 app.route("/api/parties", partiesRoute);
 app.route("/api/qualities", qualitiesRoute);
+app.route("/api/masters", mastersRoute);
 app.route("/api/raw-material", rawMaterialRoute);
 app.route("/api/recycle-bin", recycleBinRoute);
 

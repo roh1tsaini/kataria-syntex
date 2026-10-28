@@ -50,6 +50,8 @@ apps/app/dist-electron/
 
 # Scratch / tool output (audit screenshots, throwaway profiles)
 apps/app/tmp/
+apps/app/test-results/
+apps/app/playwright-report/
 eslint-output.json
 apps/web/eslint-output.json
 /.agents

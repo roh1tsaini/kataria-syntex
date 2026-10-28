@@ -13,6 +13,7 @@
 
 - Routing, package-manager rules and commands: [AGENTS.md](AGENTS.md) Sections 0, 1.3 and 3.
 - Business shell contract: [spec.md](apps/app/spec.md) Section 5.
+- Local UI demo without sign-in: [spec.md](apps/app/spec.md) Section 5.1; launch command: [AGENTS.md](AGENTS.md) Section 3.
 
 **Docs**
 

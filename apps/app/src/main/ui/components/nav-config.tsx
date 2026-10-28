@@ -1,5 +1,6 @@
 import {
   Home,
+  BookOpen,
   MonitorSmartphone,
   PackageOpen,
   Settings,
@@ -38,6 +39,12 @@ export const SECTIONS: NavSection[] = [
   {
     title: "Manage",
     items: [
+      {
+        to: "/masters",
+        label: "Masters",
+        icon: BookOpen,
+        description: "Companies, parties, colors, denier and tare details",
+      },
       {
         to: "/devices",
         label: "Connected devices",

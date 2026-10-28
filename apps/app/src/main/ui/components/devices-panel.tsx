@@ -1,14 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { Globe, Monitor, Smartphone, Trash2 } from "lucide-react";
-import { MorphChevron, MorphPanel } from "@/ui/components/ui/disclosure";
+import { ChevronRight, Globe, Monitor, Smartphone } from "lucide-react";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { IconButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
-import { Button } from "@/ui/components/ui/button";
+import { DialogIconButton } from "@/ui/components/icon-button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
 import { Badge } from "@/ui/components/ui/badge";
-import { CardContent } from "@/ui/components/ui/card";
-import { RegisterBar, RegisterCard } from "@/ui/components/register-card";
+import {
+  RegisterBar,
+  RegisterCard,
+  RegisterTable,
+} from "@/ui/components/register-card";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
   Empty,
@@ -18,6 +26,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { devicePlatformLabel, fmtRelative } from "@kataria-syntex/shared";
 import {
   useAuth,
@@ -34,14 +43,13 @@ function platformIcon(platform: string) {
   return <Monitor className="size-5" aria-hidden />;
 }
 
-/** One session row: what it is, when it was last used, and the one action that
- * matters (revoke). The raw user-agent sits behind a disclosure — it is
- * diagnostic, not part of the decision. */
 function DeviceRow({
   device,
   onDelete,
   revoking,
   mutationPending,
+  phone,
+  onInspect,
 }: {
   device: Device;
   onDelete: () => void;
@@ -49,87 +57,147 @@ function DeviceRow({
   revoking: boolean;
   /** Any revoke in this list is in flight. */
   mutationPending: boolean;
+  phone: boolean;
+  onInspect: () => void;
 }) {
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const platform = devicePlatformLabel(device.platform);
 
-  return (
-    <div className="device-row">
-      <LeadTile>{platformIcon(device.platform)}</LeadTile>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="truncate text-(length:--text-body) font-medium">
-            {device.label}
-          </span>
+  const identity = (
+    <button
+      type="button"
+      className="device-open"
+      onClick={onInspect}
+      aria-label={`View ${device.label}`}
+      aria-haspopup="dialog"
+    >
+      <LeadTile ariaHidden>{platformIcon(device.platform)}</LeadTile>
+      <span className="device-identity-copy">
+        <span className="device-name-line">
+          <span className="device-name">{device.label}</span>
           {device.isCurrent && <Badge variant="secondary">This device</Badge>}
-        </div>
-        <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-          {platform} · {fmtRelative(device.lastSeenAt)}
-        </div>
-        {device.userAgent && (
+        </span>
+        <span className="device-meta">{platform}</span>
+      </span>
+      <ChevronRight className="device-open-chevron size-4" aria-hidden />
+    </button>
+  );
+  const activity = (
+    <time
+      dateTime={device.lastSeenAt}
+      title={new Date(device.lastSeenAt).toLocaleString("en-IN")}
+    >
+      {fmtRelative(device.lastSeenAt)}
+    </time>
+  );
+  const action = !device.isCurrent ? (
+    <LoadingButton
+      variant="outline"
+      size="sm"
+      onClick={onDelete}
+      disabled={mutationPending}
+      loading={revoking}
+      className="device-revoke"
+      aria-label={`Revoke ${device.label}`}
+    >
+      <span>Revoke</span>
+    </LoadingButton>
+  ) : null;
+
+  return phone ? (
+    <li className="device-session" aria-label={device.label}>
+      {identity}
+      <div className="device-session-footer">
+        <p className="device-last-active">
+          <span>Last active</span>
+          {activity}
+        </p>
+        {action}
+      </div>
+    </li>
+  ) : (
+    <tr>
+      <td>{identity}</td>
+      <td className="device-activity-cell">{activity}</td>
+      <td className="device-action-cell">
+        {action ?? <span className="sr-only">Current session</span>}
+      </td>
+    </tr>
+  );
+}
+
+function DeviceInfoDialog({
+  device,
+  open,
+  onClose,
+}: {
+  device: Device | null;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  return (
+    <Dialog
+      open={open && device !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent
+        presentation="form"
+        showCloseButton={false}
+        className="device-info-dialog"
+        initialFocus={titleRef}
+      >
+        {device && (
           <>
-            <Button
-              variant="ghost"
-              type="button"
-              id={`device-details-trigger-${device.id}`}
-              onClick={() => setDetailsOpen((v) => !v)}
-              aria-expanded={detailsOpen}
-              aria-controls={`device-details-${device.id}`}
-              className="-ml-2 mt-1 w-fit max-w-full justify-start gap-1 px-2 text-sm text-muted-foreground touch-44"
-            >
-              <MorphChevron open={detailsOpen} className="size-3.5" />
-              <span className="truncate">Device details</span>
-            </Button>
-            <MorphPanel
-              id={`device-details-${device.id}`}
-              role="region"
-              aria-labelledby={`device-details-trigger-${device.id}`}
-              open={detailsOpen}
-            >
-              <p className="mt-1 break-all font-mono text-xs leading-relaxed text-muted-foreground">
-                {device.userAgent}
-              </p>
-            </MorphPanel>
+            <DialogHeader className="device-info-header">
+              <LeadTile ariaHidden>{platformIcon(device.platform)}</LeadTile>
+              <div className="device-identity-copy">
+                <DialogTitle ref={titleRef} tabIndex={-1}>
+                  {device.label}
+                </DialogTitle>
+                <DialogDescription>
+                  {devicePlatformLabel(device.platform)}
+                </DialogDescription>
+                {device.isCurrent && (
+                  <Badge variant="secondary">This device</Badge>
+                )}
+              </div>
+              <DialogIconButton className="device-info-close" />
+            </DialogHeader>
+            <dl className="device-info-body">
+              <div>
+                <dt>Last active</dt>
+                <dd>
+                  <time dateTime={device.lastSeenAt}>
+                    {new Date(device.lastSeenAt).toLocaleString("en-IN", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                  </time>
+                </dd>
+              </div>
+              {device.userAgent && (
+                <div>
+                  <dt>Device information</dt>
+                  <dd className="device-agent">{device.userAgent}</dd>
+                </div>
+              )}
+            </dl>
           </>
         )}
-      </div>
-
-      {!device.isCurrent && (
-        <>
-          <IconButton
-            className="text-destructive [@media(hover:hover)]:hover:text-destructive md:hidden"
-            onClick={onDelete}
-            disabled={mutationPending}
-            loading={revoking}
-            aria-label={`Revoke ${device.label}`}
-            title={`Revoke ${device.label}`}
-          >
-            <Trash2 aria-hidden />
-          </IconButton>
-          <LoadingButton
-            variant="ghost"
-            size="sm"
-            onClick={onDelete}
-            disabled={mutationPending}
-            loading={revoking}
-            className="hidden shrink-0 text-destructive [@media(hover:hover)]:hover:text-destructive touch-44 md:inline-flex"
-            aria-label={`Revoke ${device.label}`}
-          >
-            <Trash2 aria-hidden />
-            <span>Revoke</span>
-          </LoadingButton>
-        </>
-      )}
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 /** Matches the session rows while their first request is pending. */
 function DevicesPanelSkeleton() {
   return (
-    <div>
+    <div role="status" aria-live="polite">
+      <span className="sr-only">Loading devices</span>
       {Array.from({ length: 3 }).map((_, i) => (
-        <DeviceRowSkeleton key={i} padded action={i > 0} />
+        <DeviceRowSkeleton key={i} action={i > 0} />
       ))}
     </div>
   );
@@ -167,12 +235,17 @@ function LoadErrorNotice({
 
 /** Signed-in sessions list for the Devices page — the surface's one home. */
 export function DevicesPanel() {
+  const phone = useFormFactor();
   const devices = useAuth((s) => s.devices);
   const refreshDevices = useAuth((s) => s.refreshDevices);
   const deleteDevice = useAuth((s) => s.deleteDevice);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [inspection, setInspection] = useState<{
+    id: Device["id"];
+    open: boolean;
+  } | null>(null);
   // The row whose confirmation is open. Gates every revoke while it is set.
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   // Synchronous guard: a second click in the same tick must not queue a second
@@ -228,11 +301,27 @@ export function DevicesPanel() {
   );
   const showSkeleton = loading && devices.length === 0;
   const mutationPending = deletingId !== null || confirmingId !== null;
+  const inspecting =
+    devices.find((device) => device.id === inspection?.id) ?? null;
+  const rows = ordered.map((device) => (
+    <DeviceRow
+      key={device.id}
+      device={device}
+      phone={phone}
+      revoking={deletingId === device.id}
+      mutationPending={mutationPending}
+      onDelete={() => void onDelete(device.id)}
+      onInspect={() => setInspection({ id: device.id, open: true })}
+    />
+  ));
 
   return (
     <>
-      <RegisterCard>
-        <RegisterBar title="Signed-in sessions" count={ordered.length} />
+      <RegisterCard className="devices-register">
+        <RegisterBar
+          title={<h2>Signed-in sessions</h2>}
+          count={showSkeleton ? undefined : ordered.length}
+        />
         {loadError && ordered.length > 0 && (
           <div className="px-4 pt-4 md:px-5">
             <LoadErrorNotice
@@ -261,23 +350,41 @@ export function DevicesPanel() {
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
+        ) : phone ? (
+          <ul className="device-list" aria-label="Signed-in sessions">
+            {rows}
+          </ul>
         ) : (
-          <CardContent className="p-0">
-            <div>
-              {ordered.map((d) => (
-                <div key={d.id}>
-                  <DeviceRow
-                    device={d}
-                    revoking={deletingId === d.id}
-                    mutationPending={mutationPending}
-                    onDelete={() => void onDelete(d.id)}
-                  />
-                </div>
-              ))}
-            </div>
-          </CardContent>
+          <RegisterTable label="Signed-in sessions">
+            <table className="data-table device-table">
+              <caption className="sr-only">
+                Signed-in devices, current session first
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Device</th>
+                  <th scope="col" className="device-activity-column">
+                    Last active
+                  </th>
+                  <th scope="col" className="device-action-column">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+              <tbody>{rows}</tbody>
+            </table>
+          </RegisterTable>
         )}
       </RegisterCard>
+      <DeviceInfoDialog
+        device={inspecting}
+        open={inspection?.open ?? false}
+        onClose={() =>
+          setInspection((current) =>
+            current ? { ...current, open: false } : null,
+          )
+        }
+      />
       {dialog}
     </>
   );

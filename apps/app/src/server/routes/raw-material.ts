@@ -16,7 +16,7 @@ import { apiError } from "../lib/api-error";
 import { getDb, type Db } from "../lib/db";
 import { toIso } from "../lib/datetime";
 import { listVersions, appendVersion } from "../lib/history";
-import { parseTags, withTag } from "../lib/tags";
+import { tagPartyByUse } from "../modules/masters";
 import { generateId } from "../lib/token";
 import { readJson } from "../lib/validate";
 import type { AuthEnv } from "./auth-shared";
@@ -287,8 +287,6 @@ rawMaterialRoute.post("/", async (c) => {
     challanNo: body.challanNo,
   };
 
-  const supplierTags = parseTags(supplier.tags);
-  const tags = withTag(supplierTags, "supplier");
   await db.transaction(async (tx) => {
     await tx.insert(batches).values({
       id: batchId,
@@ -314,12 +312,7 @@ rawMaterialRoute.post("/", async (c) => {
       createdAt: now,
       updatedAt: now,
     });
-    if (tags !== supplierTags) {
-      await tx
-        .update(parties)
-        .set({ tags: JSON.stringify(tags), updatedAt: now })
-        .where(eq(parties.id, supplier.id));
-    }
+    await tagPartyByUse(tx, supplier.id, "supplier", c.get("auth").userId);
     await appendVersion(tx, {
       entity: "raw_entry",
       recordId: entryId,
@@ -379,8 +372,6 @@ rawMaterialRoute.put("/:id", async (c) => {
     challanNo: body.challanNo,
   };
 
-  const supplierTags = parseTags(supplier.tags);
-  const tags = withTag(supplierTags, "supplier");
   await db.transaction(async (tx) => {
     await tx
       .update(rawEntries)
@@ -403,12 +394,7 @@ rawMaterialRoute.put("/:id", async (c) => {
         updatedAt: now,
       })
       .where(eq(batches.id, current.batchId));
-    if (tags !== supplierTags) {
-      await tx
-        .update(parties)
-        .set({ tags: JSON.stringify(tags), updatedAt: now })
-        .where(eq(parties.id, supplier.id));
-    }
+    await tagPartyByUse(tx, supplier.id, "supplier", c.get("auth").userId);
     await appendVersion(tx, {
       entity: "raw_entry",
       recordId: id,

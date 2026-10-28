@@ -1,8 +1,12 @@
 import { type CSSProperties } from "react";
 
 import { Skeleton } from "@/ui/components/motion";
+import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
-import { RegisterFooterSkeleton } from "@/ui/components/register-card";
+import {
+  RegisterFooterSkeleton,
+  RegisterToolbarSkeleton,
+} from "@/ui/components/register-card";
 import { Card } from "@/ui/components/ui/card";
 import { cn } from "@/ui/lib/cn";
 
@@ -35,7 +39,7 @@ function PageHeaderSkeleton({ action = true }: { action?: boolean }) {
 
 function HomeSkeleton() {
   return (
-    <div role="status">
+    <PageLayout role="status">
       <span className="sr-only">Loading workspace</span>
       <div className="page-stack" aria-hidden>
         <PageHeaderSkeleton />
@@ -87,48 +91,32 @@ function HomeSkeleton() {
           </div>
         </div>
       </div>
-    </div>
+    </PageLayout>
   );
 }
 
 /** One device row, shared with the devices panel's own loading state. */
-export function DeviceRowSkeleton({
-  padded = false,
-  action = true,
-}: {
-  padded?: boolean;
-  action?: boolean;
-}) {
+export function DeviceRowSkeleton({ action = true }: { action?: boolean }) {
   return (
-    <div
-      className={cn(
-        "flex gap-3 border-b py-2.5 last:border-b-0",
-        padded
-          ? "items-start border-border px-4"
-          : "items-center border-border",
-      )}
-    >
-      <Skeleton className="size-10 shrink-0 rounded-xl" />
-      <div className={cn("min-w-0 flex-1", padded && "space-y-2")}>
-        <Skeleton className="h-4 w-40" />
-        <Skeleton
-          className={
-            padded ? "h-3 max-w-full w-52" : "mt-1.5 h-3 max-w-full w-56"
-          }
-        />
+    <div className="device-session-skeleton" aria-hidden>
+      <div className="device-identity">
+        <Skeleton className="size-10 shrink-0 rounded-(--radius-control)" />
+        <div className="device-identity-copy space-y-2">
+          <Skeleton className="h-4 w-36 max-w-full" />
+          <Skeleton className="h-3 w-28 max-w-full" />
+        </div>
       </div>
-      {action && (
-        <Skeleton className="size-11 shrink-0 rounded-lg md:h-8 md:w-24 touch-44" />
-      )}
+      <Skeleton className="device-skeleton-activity h-3 w-20" />
+      {action ? <Skeleton className="h-(--control-h-sm) w-20" /> : <span />}
     </div>
   );
 }
 
 function DevicesSkeleton() {
   return (
-    <>
+    <PageLayout width="compact">
       <PageHeaderSkeleton />
-      <Card style={NO_CARD_SPACING} className="mt-6">
+      <Card style={NO_CARD_SPACING}>
         <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
           <div className="flex min-w-0 items-center gap-2">
             <Skeleton className="h-4 w-36" />
@@ -137,11 +125,34 @@ function DevicesSkeleton() {
         </div>
         <div>
           {Array.from({ length: 3 }).map((_, i) => (
-            <DeviceRowSkeleton key={i} padded action={i > 0} />
+            <DeviceRowSkeleton key={i} action={i > 0} />
           ))}
         </div>
       </Card>
-    </>
+    </PageLayout>
+  );
+}
+
+function SettingsSkeleton() {
+  return (
+    <PageLayout width="compact" role="status" aria-label="Loading Settings">
+      <PageHeaderSkeleton action={false} />
+      <Skeleton
+        aria-hidden
+        className="h-(--control-h) w-full rounded-(--radius-full)"
+      />
+      <div className="settings-nav-list" aria-hidden>
+        {Array.from({ length: 3 }, (_, index) => (
+          <div key={index} className="settings-nav-item">
+            <Skeleton className="size-6 shrink-0 rounded-(--radius-control)" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-28" />
+              <Skeleton className="h-3 w-full max-w-56" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </PageLayout>
   );
 }
 
@@ -178,7 +189,7 @@ export function RecycleItemRowSkeleton() {
 
 function RawMaterialSkeleton() {
   return (
-    <div className="page-stack" role="status" aria-label="Loading raw material">
+    <PageLayout role="status" aria-label="Loading raw material">
       <PageHeaderSkeleton />
       <div aria-hidden>
         <MetricStrip
@@ -202,41 +213,29 @@ function RawMaterialSkeleton() {
         />
       </div>
       <Card style={NO_CARD_SPACING}>
-        <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <Skeleton className="h-4 w-28" />
-            <Skeleton className="size-5 rounded-full" />
-          </div>
-          <Skeleton className="h-3 w-20" />
-        </div>
+        <RegisterToolbarSkeleton />
         {Array.from({ length: 5 }).map((_, i) => (
           <RawEntryRowSkeleton key={i} />
         ))}
         <RegisterFooterSkeleton />
       </Card>
-    </div>
+    </PageLayout>
   );
 }
 
 function RecycleBinSkeleton() {
   return (
-    <div className="page-stack" role="status" aria-label="Loading recycle bin">
+    <PageLayout role="status" aria-label="Loading recycle bin">
       <PageHeaderSkeleton action={false} />
       <Skeleton className="h-14 w-full" />
       <Card style={NO_CARD_SPACING}>
-        <div className="flex min-h-12 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="size-5 rounded-full" />
-          </div>
-          <Skeleton className="h-3 w-24" />
-        </div>
+        <RegisterToolbarSkeleton />
         {Array.from({ length: 3 }).map((_, i) => (
           <RecycleItemRowSkeleton key={i} />
         ))}
-        <RegisterFooterSkeleton countOnly />
+        <RegisterFooterSkeleton />
       </Card>
-    </div>
+    </PageLayout>
   );
 }
 
@@ -364,6 +363,8 @@ export const SHELL_ROUTES = [
   "/devices",
   "/raw-material",
   "/recycle-bin",
+  "/settings",
+  "/masters",
 ] as const;
 
 export type ShellRoute = (typeof SHELL_ROUTES)[number];
@@ -373,7 +374,34 @@ const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/devices": <DevicesSkeleton />,
   "/raw-material": <RawMaterialSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
+  "/settings": <SettingsSkeleton />,
+  "/masters": <MastersSkeleton />,
 };
+
+export function MastersSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading Masters">
+      <PageHeaderSkeleton />
+      <div className="flex flex-wrap gap-2" aria-hidden>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Skeleton
+            key={i}
+            className="h-(--control-h) w-28 rounded-(--radius-full)"
+          />
+        ))}
+      </div>
+      <div
+        className="ui-register overflow-hidden rounded-(--radius-surface) border border-border bg-card"
+        aria-hidden
+      >
+        <RegisterToolbarSkeleton />
+        {[0, 1, 2, 3].map((i) => (
+          <RawEntryRowSkeleton key={i} />
+        ))}
+      </div>
+    </PageLayout>
+  );
+}
 
 /** `/devices/` resolves to the same screen as `/devices`; `/` stays `/`. */
 function normalizePathname(pathname: string): string {

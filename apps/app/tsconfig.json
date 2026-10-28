@@ -6,5 +6,11 @@
     },
     "types": ["bun"]
   },
-  "include": ["src/main", "scripts", "vite.config.ts"]
+  "include": [
+    "src/main",
+    "scripts",
+    "tests/ui",
+    "vite.config.ts",
+    "playwright.config.ts"
+  ]
 }

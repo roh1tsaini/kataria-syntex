@@ -32,3 +32,5 @@ apps/app/Docs Template/
 
 # Screenshots (kept on disk, not part of the repo)
 apps/app/tmp/
+apps/app/test-results/
+apps/app/playwright-report/

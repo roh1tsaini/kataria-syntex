@@ -11,6 +11,7 @@ import { UpdateDialog } from "@/ui/components/update-dialog";
 import { ErrorBoundary } from "@/ui/components/error-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
 import { settingsBackground } from "@/ui/hooks/use-settings-navigation";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   AuthSkeleton,
   DownloadSkeleton,
@@ -48,6 +49,9 @@ const RawMaterialPage = lazyRoute(() =>
     default: m.RawMaterialPage,
   })),
 );
+const MastersPage = lazyRoute(() =>
+  import("@/ui/pages/masters").then((m) => ({ default: m.MastersPage })),
+);
 const RecycleBinPage = lazyRoute(() =>
   import("@/ui/pages/recycle-bin").then((m) => ({
     default: m.RecycleBinPage,
@@ -58,11 +62,13 @@ const RecycleBinPage = lazyRoute(() =>
  * (page-skeletons.tsx): a route that isn't a `ShellRoute` cannot be declared
  * here, and every `ShellRoute` needs a skeleton there. "/" has its own
  * top-level route — HomeOrDownload picks the shell or the download page.
- * `/settings` renders separately over the current route. */
+ * `/settings` is a shell page on phone and overlays the current route on wide layouts. */
 const SHELL_SCREENS: Record<Exclude<ShellRoute, "/">, ReactNode> = {
   "/devices": <DevicesPage />,
   "/raw-material": <RawMaterialPage />,
   "/recycle-bin": <RecycleBinPage />,
+  "/settings": <SettingsRoute />,
+  "/masters": <MastersPage />,
 };
 
 /** Signed-out browsers open the canonical download page. Native shells go
@@ -92,10 +98,13 @@ export function App() {
   const bootstrap = useAuth((s) => s.bootstrap);
   const scrollRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
-  const settingsOpen = location.pathname === "/settings";
-  const background = settingsOpen ? settingsBackground(location.state) : null;
-  const renderedLocation = settingsOpen ? (background ?? "/") : location;
-  const renderedPath = settingsOpen
+  const phone = useFormFactor();
+  const settingsOverlay = location.pathname === "/settings" && !phone;
+  const background = settingsOverlay
+    ? settingsBackground(location.state)
+    : null;
+  const renderedLocation = settingsOverlay ? (background ?? "/") : location;
+  const renderedPath = settingsOverlay
     ? (background?.split(/[?#]/)[0] ?? "/")
     : location.pathname;
 
@@ -157,7 +166,7 @@ export function App() {
           </Routes>
         </Suspense>
       </div>
-      {settingsOpen && (
+      {settingsOverlay && (
         <ProtectedRoute>
           <Suspense fallback={null}>
             <SettingsRoute />

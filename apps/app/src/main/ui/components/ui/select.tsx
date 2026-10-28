@@ -78,7 +78,7 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
-      className={cn("flex flex-1 text-left", className)}
+      className={cn("ui-select-value flex flex-1 text-left", className)}
       {...props}
     />
   );
@@ -87,17 +87,20 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
 function SelectTrigger({
   className,
   size = "default",
+  layout = "content",
   children,
   ...props
 }: SelectPrimitive.Trigger.Props & {
   size?: "sm" | "default" | "icon";
+  layout?: "content" | "field";
 }) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
+      data-layout={layout}
       className={cn(
-        "ui-select-trigger flex w-fit min-w-0 items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-3 text-sm text-foreground whitespace-nowrap transition-colors outline-none select-none hover:bg-(--surface-hover) focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-(--control-h) data-[size=sm]:h-(--control-h-sm) *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-2 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-3 py-1 text-sm text-foreground transition-colors outline-none select-none hover:bg-(--surface-hover) focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         size === "icon" &&
           "size-(--control-h) justify-center rounded-(--radius-full) p-0 [&>svg:last-of-type]:hidden",
         className,
@@ -115,6 +118,7 @@ function SelectTrigger({
 function SelectContent({
   className,
   children,
+  footer,
   side = "bottom",
   sideOffset = 4,
   align = "start",
@@ -125,12 +129,13 @@ function SelectContent({
   Pick<
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
-  >) {
+  > & { footer?: React.ReactNode }) {
   const sheet = React.useContext(SelectSheetContext);
+  const listRef = React.useRef<HTMLDivElement>(null);
   const list = (
     <>
       <SelectScrollUpButton />
-      <SelectPrimitive.List className="flex flex-col gap-0.5">
+      <SelectPrimitive.List ref={listRef} className="flex flex-col gap-0.5">
         {children}
       </SelectPrimitive.List>
       <SelectScrollDownButton />
@@ -143,6 +148,15 @@ function SelectContent({
         open={sheet.open}
         onOpenChange={sheet.onOpenChange}
         title={sheet.title}
+        initialFocus={() =>
+          listRef.current?.querySelector<HTMLElement>(
+            '[role="option"][aria-selected="true"]',
+          ) ??
+          listRef.current?.querySelector<HTMLElement>(
+            '[role="option"]:not([aria-disabled="true"])',
+          ) ??
+          true
+        }
       >
         <SelectPrimitive.Positioner
           side="bottom"
@@ -161,6 +175,7 @@ function SelectContent({
             {...props}
           >
             {list}
+            {footer}
           </SelectPrimitive.Popup>
         </SelectPrimitive.Positioner>
       </FieldActionSheet>
@@ -181,12 +196,13 @@ function SelectContent({
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            "ui-menu isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-40 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-1.5 text-popover-foreground shadow-(--shadow-float) duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none",
+            "ui-menu isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-40 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-1.5 text-popover-foreground shadow-(--shadow-float) outline-none",
             className,
           )}
           {...props}
         >
           {list}
+          {footer}
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
@@ -220,7 +236,7 @@ function SelectItem({
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="truncate">
+      <SelectPrimitive.ItemText className="ui-select-item-text">
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator

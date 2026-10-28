@@ -36,7 +36,17 @@
 - Masters: Companies, Parties, Color book, Denier/quality list, Tare items
 - Screen implementation order and gaps: `backlog.md`
 - Every master can be created inline from a form's picker — name only, rest filled in Masters (the Owner picker is the exception: it lists existing companies and parties without `+ Add`)
+- Searchable master fields accept typing in the field and show matching options in an attached dropdown. A named Add option creates and selects a new record where creation is allowed; typing alone never creates a record. Owner accepts existing owners only.
 - Screen presentation: `design.md` Section 4
+
+**Masters management**
+
+- `/masters` manages Companies, Parties, Color book, Denier/quality and Tare items. Each list supports search, alphabetical sorting, paging, creation, editing and version history with restore.
+- Full detail forms supplement the existing name-only inline creation. Company details include address, GSTIN, PAN, mobile and terms; challan series remain part of the challan workflow.
+- Party details include tags, delivery locations with exactly one default when any exist, and optional job-worker capacity, alert days and tube-weight basis. The built-in `in-house` worker keeps its identity and job-worker tag.
+- Color names may repeat for different parties. Party selection is optional, and a color can hold several recipes. Recipe quantities use grams per kg of yarn (implementation assumption); time uses minutes and temperature uses Celsius. Editing a recipe advances its version; history retains every recipe revision. Restoring a color advances changed recipe versions rather than reusing an old version number.
+- Tare weights are stored in grams and entered in kg by default, with a grams switch. The average helper divides a measured total by its piece count. A name-only tare item can have no weight until completed; inactive or unweighed items cannot supply automatic tare.
+- Changing a master name updates reference pickers; saved denier text and stock quantities remain unchanged. Master writes and full history snapshots commit together. Deletion remains unavailable pending the decision in `backlog.md`.
 
 **Auth**
 
@@ -497,6 +507,14 @@
 - `Open web app` opens `/auth`
 - Signed-in users opening `/` get the app shell; native shells redirect `/` and `/downloads` to `/auth`
 
+**Local UI demo**
+
+- Web: the demo command in `../../AGENTS.md` Section 3 opens the shared app at `/raw-material` on localhost port 1421, already using a sample account. A visible notice identifies sample records.
+- Vite's `demo` mode uses an in-memory API in `scripts/demo`, with fixtures in its `content` directory. It supports company switching, Masters detail editing and version restore, receipt creation/editing, history, deletion/restoration and device-list review. Restarting the server resets all sample changes.
+- Device approval accepts only the sample login request/code defined in `scripts/demo/content/records.ts`. QR details and success responses stay local and create no real session; other account-security actions remain blocked.
+- The demo neither loads environment files nor proxies API requests to a real server. Unknown endpoints fail locally; account security and device approval cannot change real accounts or send messages.
+- Demo mode is rejected for builds and production previews. Normal builds retain the existing authentication and API behavior.
+
 **5.2 Android native project**
 
 **Gradle & manifest**
@@ -548,7 +566,7 @@
 
 **Schema & migrations**
 
-- TiDB Cloud Starter, MySQL-compatible Free instance; schema: `src/server/db/schema.ts` (13 tables — 7 auth + 6 business)
+- TiDB Cloud Starter, MySQL-compatible Free instance; schema: `src/server/db/schema.ts` (17 tables — 7 auth + 10 business)
 - Migrations: `drizzle/`; generation, application and export: `../../DEPLOY.md`
 - Development starts with a fresh database; no D1 data is copied or deleted. The initial MySQL migration is for an empty database.
 - Multi-statement invariants use awaited Drizzle transactions; every query uses the transaction handle and runs sequentially. Stock changes and history commit together; signup consumes the OTP and inserts the user together.
@@ -569,6 +587,9 @@
 - `companies` — the owner's own companies; the entries and stock a session works on are scoped to one company
 - `parties` — suppliers and job workers; `tags` JSON array (preset tags plus tags added by use)
 - `qualities` — the shared denier list picked from in entry forms
+- `locations` / `job_workers` — party delivery addresses and job-worker settings; the built-in `in-house` party is seeded by migration
+- `colors` — shared party shades and current recipes serialized as JSON; full color history retains immutable recipe revisions, including removed recipes
+- `tare_items` — shared tube, box and bag weights in grams, with active/inactive state
 - `batches` — the stock batch behind each raw entry: lot no, owner (company or party), holder, stage, denier, kg
 - `raw_entries` — the raw register: date, supplier, batch link, gross kg, supplier challan no
 - `history` — every record version (entity, record id, version, kind, snapshot JSON, user, at); unique on (entity, record_id, version)
@@ -592,6 +613,7 @@
 - `auth`, `auth-otp`, `auth-qr`, `auth-session`, `auth-shared`: lookup, OTP, signup, QR and sessions
 - Password-route implementation conflict: `backlog.md` Implementation gaps
 - `companies` / `parties` / `qualities` — the reference lists: list + create
+- `masters` — list, full-detail create/update, history and version restore for company, party, color, quality and tare item; business writes live in `src/server/modules/masters.ts`
 - `raw-material` — the raw register: list per company, create, update, delete, duplicate-challan check, history, version restore
 - `recycle-bin` — deleted records list + restore; a list or restore purges anything past its 30 days
 - `health` — `GET /api/health`
@@ -639,6 +661,7 @@
 - New user: check registration switch, collect name and identifier, send OTP, verify and create through `/api/auth/signup`
 - Signup atomically rechecks permission and consumes the OTP once
 - Signed-in users manage devices and approved OTP methods in Settings
+- Device approval offers QR scanning and full-code entry. Scanning opens a full-screen camera with a marked scan area, then shows the requesting device and account and asks for the last four code characters. Full-code entry accepts pasted codes with or without separators. Both paths require an explicit approval action.
 - Telegram webhook → owner-only private commands update the database switch; deployments register the webhook and fail if Telegram rejects setup; the switch starts off — a fresh database blocks signup until the owner runs `/registrations_on`
 
 **9. Connectivity**
@@ -662,9 +685,12 @@
 - Loading and pending controls: `design.md` Section 3
 - Errors/toasts — copy via `friendlyError`
 - Update actions and blocking dialog: Section 5.3; visual contract: `design.md` Section 3
-- Settings uses `/settings` as a dialog over the previous shell route; direct visits use Home behind it. Closing returns to the previous screen without unmounting it. Phone sections have back navigation; wide sections use a searchable rail. Presentation: `design.md` Section 4.
-- Raw-material search filters loaded entries by supplier, owner, lot, denier and challan number
-- Search count and net total follow the visible rows; clearing search restores the register
+- Settings uses `/settings`. On phone it is a normal page inside the app shell, with the `section` query parameter set to `appearance`, `updates` or `security`. Section links and Back use browser history; a direct section visit can return to the Settings index. On wide layouts Settings stays a dialog over the previous shell route; direct visits use Home behind it, and closing returns to the previous screen without unmounting it. The controls and saved values are shared. Presentation: `design.md` Section 4.
+- Register search ignores case and extra spaces; every search word must match a displayed record field. Raw material searches supplier, owner, lot, denier and challan; Recycle bin searches record title and description.
+- Raw material combines search with supplier, owner, denier and receipt-date filters. Recycle bin combines search with deletion-date and restore-deadline filters. Date choices are Today, Last 7 days, Last 30 days and This month; periods include today and use local calendar days. The restore-deadline filter selects records expiring within the next 7 days.
+- Raw-material and Recycle bin table headings toggle ascending/descending sorting; a labelled sort picker provides the same fields and directions on every layout. Raw material defaults to receipt date descending, with creation time descending as the tie-breaker; Recycle bin defaults to deletion time descending. Text sorting ignores case and orders embedded numbers naturally; missing optional values remain last in either direction.
+- Search, filters, sorting and paging apply to the loaded records without changing saved data. Raw-material criteria reset when switching company; both registers reset on leaving the page. Phone cards and wide tables use the same result set and ordering.
+- Counts and raw-material net totals cover all matching records, including other pages. Raw material and Recycle bin show 25 records per page by default, with 50 and 100 choices. Search, filter, sort and page-size changes return to the first page; refreshes clamp the page to the available results. Active filters can be removed individually or cleared together; Clear all resets search and filters.
 - Raw-entry create/edit is one shared form; new entries require an active company
 - Home shows the active company's received net weight, receipt count, supplier count and latest five receipts; its New entry action opens the shared receipt form
 - A recent receipt links to `/raw-material?entry=<id>`; the register opens the matching loaded entry and consumes the query parameter
@@ -678,8 +704,8 @@
 - Motion loads with animated sign-in/approval routes; shell loading and lists use CSS skeletons
 - Fonts: self-hosted Inter Variable for body text and Geist Variable for headings
 - QR camera decoder loads only when scanning starts
-- Scan width is capped at 640 pixels; decode interval is 120ms
-- Camera tracks stop on success, failure, dismissal and unmount
+- The marked camera region is decoded at a width capped at 640 pixels, every 120ms
+- Camera tracks stop on success, failure, dismissal, backgrounding and unmount; startup, permission errors, retry and manual-code entry stay available
 - Appearance changes apply immediately; named skins, modes and native background synchronization: `design.md` Section 3.1
 
 **11. Infra facts**
@@ -749,6 +775,7 @@
 - HTTP API + releases: `src/server/index.ts` middleware · `lib/releases.ts` — every `/api/*` response `Cache-Control: no-store`; release manifests `max-age=60`; versioned artifacts `immutable`
 - Client data: `packages/app-core/src/data-caches.ts` — registered client caches (`invalidateDataCaches`) + cached auth user snapshot (`clearSessionCache`) wiped on logout/401/account switch
 - Client data is keyed by account; refetch on mount, including stale-while-revalidate views
+- Masters lists fetch on each visit and refresh; their page state is discarded on leaving or changing lists. The reference store refreshes on Masters visits and accepts saved records immediately, preserving the active company. Account resets discard in-flight reference responses and clear the store.
 - A cached profile is identity display only; it never enables offline work
 - Every added cache declares its TTL, version key or explicit wipe event
 - Device presentation preference: `src/main/store/shell.ts` stores the sidebar choice under `ks-sidebar.v1`; only `expanded` or `rail` is accepted. It contains no account data and persists across sign-out, like the theme choice.

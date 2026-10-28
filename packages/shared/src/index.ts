@@ -19,6 +19,7 @@ export const COMPANY_DETAILS: CompanyInfo = {
 export { cn } from "./cn";
 export * from "./errors";
 export * from "./business";
+export * from "./masters";
 export * from "./shades";
 export * from "./products";
 export * from "./validation";

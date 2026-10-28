@@ -73,38 +73,6 @@
   border-top: var(--border-w) solid var(--border);
 }
 
-.qr-camera-frame {
-  --camera-inset: 12px;
-  --radius-camera-hint: max(
-    0px,
-    calc(var(--radius-surface) - var(--camera-inset))
-  );
-  position: relative;
-  overflow: hidden;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--qr-ink);
-}
-
-.qr-camera-frame video {
-  display: block;
-}
-
-.qr-camera-hint {
-  position: absolute;
-  right: var(--camera-inset);
-  bottom: var(--camera-inset);
-  left: var(--camera-inset);
-  padding: 10px 12px;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-camera-hint);
-  background: var(--popover);
-  color: var(--popover-foreground);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-  text-align: center;
-}
-
 .approval-frame {
   width: 100%;
   max-width: 448px;
@@ -122,15 +90,6 @@
 .approval-details dd {
   min-width: 0;
   max-width: 65%;
-}
-
-.approval-success {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 24px 0;
-  text-align: center;
 }
 
 .public-empty-state {

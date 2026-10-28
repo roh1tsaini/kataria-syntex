@@ -1,3 +1,5 @@
+import { newMaster } from "@kataria-syntex/shared";
+import { saveMaster } from "../modules/masters";
 import { Hono } from "hono";
 import { asc, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -6,10 +8,7 @@ import { parties } from "../db/schema";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
-import { appendVersion } from "../lib/history";
 import { parseTags } from "../lib/tags";
-import { generateId } from "../lib/token";
-import { toIso } from "../lib/datetime";
 import { readJson } from "../lib/validate";
 import type { AuthEnv } from "./auth-shared";
 
@@ -40,29 +39,17 @@ partiesRoute.get("/", async (c) => {
   });
 });
 
-/** Thin create — name only; the Masters screen later owns the rest. */
+/** Name-only creation from a shared entry picker. */
 partiesRoute.post("/", async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
-  const db = getDb(c.env);
-  const id = generateId();
-  const now = toIso(new Date());
-  const tags = body.tag ? [body.tag] : [];
-  await db.transaction(async (tx) => {
-    await tx.insert(parties).values({
-      id,
-      name: body.name,
-      tags: JSON.stringify(tags),
-      createdAt: now,
-      updatedAt: now,
-    });
-    await appendVersion(tx, {
-      entity: "party",
-      recordId: id,
-      kind: "create",
-      data: { name: body.name, tags },
-      userId: c.get("auth").userId,
-    });
-  });
-  return c.json({ party: { id, name: body.name, tags } }, 201);
+  const defaults = newMaster("party");
+  if (defaults.kind !== "party") return apiError(c, "invalid_request", 400);
+  const input = {
+    ...defaults,
+    name: body.name,
+    tags: body.tag ? [body.tag] : [],
+  };
+  const record = await saveMaster(getDb(c.env), input, c.get("auth").userId);
+  return c.json({ party: record }, 201);
 });

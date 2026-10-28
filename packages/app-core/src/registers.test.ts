@@ -1,0 +1,260 @@
+import { expect, test } from "bun:test";
+import type { RawEntry, RecycleItem } from "@kataria-syntex/shared";
+import {
+  selectRawEntries,
+  selectRecycleItems,
+  type RawEntryFilters,
+  type RegisterSort,
+  type RawEntrySortKey,
+} from "./registers";
+
+const now = new Date(2026, 9, 28, 12);
+const filters: RawEntryFilters = {
+  supplierId: "",
+  ownerId: "",
+  denier: "",
+  period: "all",
+};
+const newest: RegisterSort<RawEntrySortKey> = {
+  key: "date",
+  direction: "desc",
+};
+function receipt(id: string, changes: Partial<RawEntry> = {}): RawEntry {
+  return {
+    id,
+    date: "2026-10-28",
+    supplierId: "supplier-1",
+    supplierName: "Shreeji Yarns",
+    ownerId: "company-1",
+    ownerType: "company",
+    ownerName: "Kataria Syntex",
+    lotNo: null,
+    netKg: 100,
+    grossKg: null,
+    denier: null,
+    challanNo: null,
+    createdAt: "2026-10-28T06:30:00.000Z",
+    ...changes,
+  };
+}
+const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+
+test("search combines case-insensitive words across record fields with all filters", () => {
+  const entries = [
+    receipt("match", { lotNo: "KS-10", denier: "150/48" }),
+    receipt("other-supplier", {
+      supplierId: "supplier-2",
+      lotNo: "KS-10",
+      denier: "150/48",
+    }),
+    receipt("other-owner", {
+      ownerId: "party-1",
+      lotNo: "KS-10",
+      denier: "150/48",
+    }),
+    receipt("other-denier", { lotNo: "KS-10", denier: "75/36" }),
+    receipt("old", { lotNo: "KS-10", denier: "150/48", date: "2026-10-01" }),
+  ];
+  expect(
+    ids(
+      selectRawEntries(
+        entries,
+        "  SHREEJI   ks-10 syntex  ",
+        {
+          supplierId: "supplier-1",
+          ownerId: "company-1",
+          denier: "150/48",
+          period: "week",
+        },
+        newest,
+        now,
+      ),
+    ),
+  ).toEqual(["match"]);
+  expect(
+    selectRawEntries(entries, "no such challan", filters, newest, now),
+  ).toEqual([]);
+  expect(selectRawEntries(entries, "   ", filters, newest, now)).toHaveLength(
+    entries.length,
+  );
+});
+
+test("natural sorting keeps missing lots last in both directions without mutating data", () => {
+  const entries = [
+    receipt("missing"),
+    receipt("ten", { lotNo: "KS-10" }),
+    receipt("two", { lotNo: "KS-2" }),
+  ];
+  expect(
+    ids(
+      selectRawEntries(
+        entries,
+        "",
+        filters,
+        { key: "lotNo", direction: "asc" },
+        now,
+      ),
+    ),
+  ).toEqual(["two", "ten", "missing"]);
+  expect(
+    ids(
+      selectRawEntries(
+        entries,
+        "",
+        filters,
+        { key: "lotNo", direction: "desc" },
+        now,
+      ),
+    ),
+  ).toEqual(["ten", "two", "missing"]);
+  expect(ids(entries)).toEqual(["missing", "ten", "two"]);
+});
+
+test("weights sort numerically, including decimal values", () => {
+  const entries = [
+    receipt("big", { netKg: 1200 }),
+    receipt("small", { netKg: 9.125 }),
+    receipt("middle", { netKg: 80.5 }),
+  ];
+  expect(
+    ids(
+      selectRawEntries(
+        entries,
+        "",
+        filters,
+        { key: "netKg", direction: "asc" },
+        now,
+      ),
+    ),
+  ).toEqual(["small", "middle", "big"]);
+  expect(
+    ids(
+      selectRawEntries(
+        entries,
+        "",
+        filters,
+        { key: "netKg", direction: "desc" },
+        now,
+      ),
+    ),
+  ).toEqual(["big", "middle", "small"]);
+});
+
+test("same-day receipts use creation time for deterministic ordering", () => {
+  const entries = [
+    receipt("earlier", { createdAt: "2026-10-28T05:00:00Z" }),
+    receipt("later"),
+  ];
+  expect(ids(selectRawEntries(entries, "", filters, newest, now))).toEqual([
+    "later",
+    "earlier",
+  ]);
+});
+
+test("date periods include their first calendar day and today, excluding future receipts", () => {
+  const entries = [
+    "2026-10-29",
+    "2026-10-28",
+    "2026-10-22",
+    "2026-10-21",
+    "2026-10-01",
+    "2026-09-29",
+    "2026-09-28",
+  ].map((date) => receipt(date, { date }));
+  const select = (period: RawEntryFilters["period"]) =>
+    ids(selectRawEntries(entries, "", { ...filters, period }, newest, now));
+  expect(select("today")).toEqual(["2026-10-28"]);
+  expect(select("week")).toEqual(["2026-10-28", "2026-10-22"]);
+  expect(select("month")).toEqual([
+    "2026-10-28",
+    "2026-10-22",
+    "2026-10-21",
+    "2026-10-01",
+    "2026-09-29",
+  ]);
+  expect(select("this-month")).toEqual([
+    "2026-10-28",
+    "2026-10-22",
+    "2026-10-21",
+    "2026-10-01",
+  ]);
+});
+
+test("date boundaries remain correct when the period crosses a year", () => {
+  const entries = [
+    receipt("inside", { date: "2025-12-28" }),
+    receipt("outside", { date: "2025-12-27" }),
+  ];
+  expect(
+    ids(
+      selectRawEntries(
+        entries,
+        "",
+        { ...filters, period: "week" },
+        newest,
+        new Date(2026, 0, 3, 1),
+      ),
+    ),
+  ).toEqual(["inside"]);
+});
+
+function binned(id: string, days: number): RecycleItem {
+  const purge = new Date(now);
+  purge.setDate(purge.getDate() + days);
+  return {
+    id,
+    entity: "raw_entry",
+    title: "Shreeji · 120 kg",
+    description: "Kataria Syntex · Lot KS-10",
+    deletedAt: now.toISOString(),
+    purgeAt: purge.toISOString(),
+  };
+}
+
+test("bin search and deadline filters combine and include the seven-day boundary", () => {
+  const items = [
+    binned("later", 8),
+    binned("boundary", 7),
+    binned("soon", 1),
+    binned("expired", -1),
+  ];
+  expect(
+    ids(
+      selectRecycleItems(
+        items,
+        "KATARIA  ks-10",
+        { period: "today", deadline: "week" },
+        { key: "purgeAt", direction: "asc" },
+        now,
+      ),
+    ),
+  ).toEqual(["soon", "boundary"]);
+  expect(
+    selectRecycleItems(
+      items,
+      "unmatched company",
+      { period: "all", deadline: "all" },
+      { key: "title", direction: "asc" },
+      now,
+    ),
+  ).toEqual([]);
+});
+
+test("bin deletion periods use local calendar days rather than UTC date slices", () => {
+  const localMidnight = new Date(2026, 9, 28, 0, 1);
+  const item = {
+    ...binned("midnight", 2),
+    deletedAt: localMidnight.toISOString(),
+  };
+  expect(
+    ids(
+      selectRecycleItems(
+        [item],
+        "",
+        { period: "today", deadline: "all" },
+        { key: "deletedAt", direction: "desc" },
+        now,
+      ),
+    ),
+  ).toEqual(["midnight"]);
+});

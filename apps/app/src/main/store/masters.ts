@@ -7,7 +7,12 @@
 import { create } from "zustand";
 
 import { registerDataCache, useAuth } from "@kataria-syntex/app-core";
-import type { Company, Party, Quality } from "@kataria-syntex/shared";
+import type {
+  Company,
+  MasterRecord,
+  Party,
+  Quality,
+} from "@kataria-syntex/shared";
 
 import {
   createCompany,
@@ -28,7 +33,8 @@ type MastersState = {
   activeCompanyId: string | null;
   /** One shared flight; concurrent callers await the same fetch. Rejects on
    *  failure, and the next call retries. */
-  load: () => Promise<void>;
+  load: (refresh?: boolean) => Promise<void>;
+  acceptRecord: (record: MasterRecord) => void;
   setActiveCompany: (id: string) => void;
   addCompany: (name: string) => Promise<Company>;
   addParty: (name: string, tag?: string) => Promise<Party>;
@@ -91,6 +97,7 @@ const byName = <T extends { name: string }>(a: T, b: T) =>
   a.name.localeCompare(b.name);
 
 let flight: Promise<void> | null = null;
+let generation = 0;
 
 export const useMasters = create<MastersState>()((set, get) => ({
   loaded: false,
@@ -99,19 +106,19 @@ export const useMasters = create<MastersState>()((set, get) => ({
   qualities: [],
   activeCompanyId: null,
 
-  load: () => {
+  load: (refresh = false) => {
     if (flight) return flight;
-    // Reference data changes only through this store's own add* calls; once
-    // loaded it stays put until an account reset wipes it.
-    if (get().loaded) return Promise.resolve();
+    if (get().loaded && !refresh) return Promise.resolve();
+    const started = generation;
+    const uid = accountId();
     flight = (async () => {
       const [companies, parties, qualities] = await Promise.all([
         listCompanies(),
         listParties(),
         listQualities(),
       ]);
-      const uid = accountId();
-      let active = uid ? readActive(uid) : null;
+      if (started !== generation || accountId() !== uid) return;
+      let active = get().activeCompanyId ?? (uid ? readActive(uid) : null);
       if (!active || !companies.companies.some((row) => row.id === active)) {
         active = companies.companies[0]?.id ?? null;
         if (uid && active) writeActive(uid, active);
@@ -124,9 +131,24 @@ export const useMasters = create<MastersState>()((set, get) => ({
         activeCompanyId: active,
       });
     })().finally(() => {
-      flight = null;
+      if (started === generation) flight = null;
     });
     return flight;
+  },
+
+  acceptRecord: (record) => {
+    const replace = <T extends { id: string; name: string }>(
+      rows: T[],
+      row: T,
+    ) => [...rows.filter((item) => item.id !== row.id), row].sort(byName);
+    if (record.kind === "company") {
+      set((state) => ({ companies: replace(state.companies, record) }));
+      if (!get().activeCompanyId) get().setActiveCompany(record.id);
+    } else if (record.kind === "party") {
+      set((state) => ({ parties: replace(state.parties, record) }));
+    } else if (record.kind === "quality") {
+      set((state) => ({ qualities: replace(state.qualities, record) }));
+    }
   },
 
   setActiveCompany: (id) => {
@@ -136,7 +158,9 @@ export const useMasters = create<MastersState>()((set, get) => ({
   },
 
   addCompany: async (name) => {
+    const started = generation;
     const { company } = await createCompany(name);
+    if (started !== generation) return company;
     set((state) => ({
       companies: [...state.companies, company].sort(byName),
     }));
@@ -148,13 +172,17 @@ export const useMasters = create<MastersState>()((set, get) => ({
   },
 
   addParty: async (name, tag) => {
+    const started = generation;
     const { party } = await createParty(name, tag);
+    if (started !== generation) return party;
     set((state) => ({ parties: [...state.parties, party].sort(byName) }));
     return party;
   },
 
   addQuality: async (name) => {
+    const started = generation;
     const { quality } = await createQuality(name);
+    if (started !== generation) return quality;
     set((state) => ({ qualities: [...state.qualities, quality].sort(byName) }));
     return quality;
   },
@@ -163,6 +191,8 @@ export const useMasters = create<MastersState>()((set, get) => ({
 // Logout, 401 and a fresh sign-in all invoke invalidateDataCaches() — the
 // snapshot and every stored company pointer die there, nowhere else.
 registerDataCache(() => {
+  generation += 1;
+  flight = null;
   clearStored();
   useMasters.setState({
     loaded: false,

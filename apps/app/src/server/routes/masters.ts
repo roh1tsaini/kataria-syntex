@@ -1,0 +1,84 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import {
+  masterInputSchema,
+  masterKindSchema,
+  newMaster,
+} from "@kataria-syntex/shared";
+import { requireAuth } from "../auth/session";
+import { getDb } from "../lib/db";
+import { apiError } from "../lib/api-error";
+import { readJson } from "../lib/validate";
+import {
+  listMasters,
+  masterHistory,
+  MasterError,
+  saveMaster,
+} from "../modules/masters";
+import type { AuthEnv } from "./auth-shared";
+
+const paramsSchema = z.object({
+  kind: masterKindSchema,
+  id: z.string().trim().min(1).max(36),
+});
+export const mastersRoute = new Hono<AuthEnv>();
+mastersRoute.use("*", requireAuth);
+mastersRoute.onError((error, c) => {
+  if (error instanceof MasterError)
+    return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
+  throw error;
+});
+mastersRoute.get("/:kind", async (c) => {
+  const kind = masterKindSchema.safeParse(c.req.param("kind"));
+  if (!kind.success) return apiError(c, "invalid_request");
+  return c.json({ records: await listMasters(getDb(c.env), kind.data) });
+});
+mastersRoute.post("/:kind", async (c) => {
+  const kind = masterKindSchema.safeParse(c.req.param("kind"));
+  const body = await readJson(c.req, masterInputSchema);
+  if (!kind.success || !body || body.kind !== kind.data)
+    return apiError(c, "invalid_request");
+  return c.json(
+    { record: await saveMaster(getDb(c.env), body, c.get("auth").userId) },
+    201,
+  );
+});
+mastersRoute.put("/:kind/:id", async (c) => {
+  const params = paramsSchema.safeParse(c.req.param());
+  const body = await readJson(c.req, masterInputSchema);
+  if (!params.success || !body || body.kind !== params.data.kind)
+    return apiError(c, "invalid_request");
+  return c.json({
+    record: await saveMaster(
+      getDb(c.env),
+      body,
+      c.get("auth").userId,
+      params.data.id,
+    ),
+  });
+});
+mastersRoute.get("/:kind/:id/history", async (c) => {
+  const params = paramsSchema.safeParse(c.req.param());
+  if (!params.success) return apiError(c, "invalid_request");
+  const db = getDb(c.env);
+  if (!(await listMasters(db, params.data.kind, params.data.id))[0])
+    return apiError(c, "not_found", 404);
+  return c.json({
+    versions: await masterHistory(db, params.data.kind, params.data.id),
+  });
+});
+mastersRoute.post("/:kind/:id/versions/:version/restore", async (c) => {
+  const params = paramsSchema
+    .extend({ version: z.coerce.number().int().positive() })
+    .safeParse(c.req.param());
+  if (!params.success) return apiError(c, "invalid_request");
+  return c.json({
+    record: await saveMaster(
+      getDb(c.env),
+      newMaster(params.data.kind),
+      c.get("auth").userId,
+      params.data.id,
+      params.data.version,
+    ),
+  });
+});

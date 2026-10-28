@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { Link } from "react-router-dom";
 import { RotateCcw, Trash2 } from "lucide-react";
@@ -7,18 +7,33 @@ import {
   friendlyError,
   toastError,
   toastSuccess,
+  selectRecycleItems,
+  type RecycleFilters,
+  type RecycleSortKey,
+  type RegisterSort,
 } from "@kataria-syntex/app-core";
 
 import { listRecycleBin, restoreRecycleItem } from "@/lib/business-api";
 import { Skeleton } from "@/ui/components/motion";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { PageHeader } from "@/ui/components/page-header";
+import { PageLayout } from "@/ui/components/page-layout";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
-  RegisterBar,
   RegisterCard,
-  RegisterFooter,
+  RegisterTable,
+  RegisterToolbarSkeleton,
 } from "@/ui/components/register-card";
+import {
+  REGISTER_PERIOD_OPTIONS,
+  RegisterFilterField,
+  RegisterNoMatches,
+  RegisterPagination,
+  RegisterToolbar,
+  SortableHeading,
+  useRegisterPagination,
+  type RegisterSortOption,
+} from "@/ui/components/register-controls";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { buttonVariants } from "@/ui/components/ui/button";
 import {
@@ -30,7 +45,26 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 
-const RECORD_LABELS = { singular: "record", plural: "records" };
+const EMPTY_FILTERS: RecycleFilters = { period: "all", deadline: "all" };
+const DEFAULT_SORT: RegisterSort<RecycleSortKey> = {
+  key: "deletedAt",
+  direction: "desc",
+};
+const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
+  { label: "Newest deleted first", sort: DEFAULT_SORT },
+  {
+    label: "Oldest deleted first",
+    sort: { key: "deletedAt", direction: "asc" },
+  },
+  { label: "Record: A to Z", sort: { key: "title", direction: "asc" } },
+  { label: "Record: Z to A", sort: { key: "title", direction: "desc" } },
+  { label: "Expiring soonest", sort: { key: "purgeAt", direction: "asc" } },
+  { label: "Expiring latest", sort: { key: "purgeAt", direction: "desc" } },
+];
+const DEADLINE_OPTIONS = [
+  { value: "all", label: "Any deadline" },
+  { value: "week", label: "Within 7 days" },
+] as const;
 
 /**
  * Deleted records stay here for 30 days (spec.md "History and recycle bin").
@@ -38,6 +72,9 @@ const RECORD_LABELS = { singular: "record", plural: "records" };
  * inside the list call itself, so this page never needs a timer.
  */
 export function RecycleBinPage() {
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [sort, setSort] = useState(DEFAULT_SORT);
   const [items, setItems] = useState<RecycleItem[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
@@ -80,8 +117,43 @@ export function RecycleBinPage() {
     }
   };
 
+  const filteredItems = useMemo(
+    () => selectRecycleItems(items ?? [], search, filters, sort),
+    [items, search, filters, sort],
+  );
+  const pagination = useRegisterPagination(
+    filteredItems,
+    JSON.stringify([search, filters, sort]),
+  );
+  const activeFilters = [
+    ...(filters.period !== "all"
+      ? [
+          {
+            key: "period",
+            label: `Deleted: ${REGISTER_PERIOD_OPTIONS.find((option) => option.value === filters.period)?.label}`,
+            onRemove: () =>
+              setFilters((current) => ({ ...current, period: "all" })),
+          },
+        ]
+      : []),
+    ...(filters.deadline !== "all"
+      ? [
+          {
+            key: "deadline",
+            label: "Restore deadline: Within 7 days",
+            onRemove: () =>
+              setFilters((current) => ({ ...current, deadline: "all" })),
+          },
+        ]
+      : []),
+  ];
+  const clearAll = () => {
+    setSearch("");
+    setFilters(EMPTY_FILTERS);
+  };
+
   return (
-    <div className="page-stack">
+    <PageLayout>
       <PageHeader
         title="Recycle bin"
         description="Recover deleted records from any company."
@@ -114,22 +186,43 @@ export function RecycleBinPage() {
         <RegisterCard>
           {items === null ? (
             <>
-              <div className="flex min-h-12 items-center justify-between gap-3 border-b border-border px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="size-5 rounded-full" />
-                </div>
-                <Skeleton className="h-3 w-24" />
-              </div>
+              <RegisterToolbarSkeleton />
               <BinSkeleton />
             </>
           ) : (
             <>
-              <RegisterBar
+              <RegisterToolbar
                 title="Deleted records"
-                count={items.length}
-                note={items.length > 0 ? "Newest deleted first" : undefined}
-              />
+                count={filteredItems.length}
+                total={items.length}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel="Search deleted records"
+                placeholder="Search record, company or lot…"
+                sort={sort}
+                sortOptions={SORT_OPTIONS}
+                onSortChange={setSort}
+                filters={activeFilters}
+                onClearFilters={() => setFilters(EMPTY_FILTERS)}
+                onClearAll={clearAll}
+              >
+                <RegisterFilterField
+                  label="Deleted date"
+                  value={filters.period}
+                  options={REGISTER_PERIOD_OPTIONS}
+                  onChange={(period) =>
+                    setFilters((current) => ({ ...current, period }))
+                  }
+                />
+                <RegisterFilterField
+                  label="Restore deadline"
+                  value={filters.deadline}
+                  options={DEADLINE_OPTIONS}
+                  onChange={(deadline) =>
+                    setFilters((current) => ({ ...current, deadline }))
+                  }
+                />
+              </RegisterToolbar>
 
               {items.length === 0 ? (
                 <Empty className="m-3 border-0 md:m-4">
@@ -152,78 +245,85 @@ export function RecycleBinPage() {
                     </Link>
                   </EmptyContent>
                 </Empty>
+              ) : filteredItems.length === 0 ? (
+                <RegisterNoMatches onClear={clearAll} />
               ) : (
                 <>
-                  <table className="data-table">
-                    <caption className="sr-only">
-                      Deleted records, newest deleted first
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th
-                          scope="col"
-                          className="px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                        >
-                          Record
-                        </th>
-                        <th
-                          scope="col"
-                          className="w-36 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                        >
-                          Deleted
-                        </th>
-                        <th
-                          scope="col"
-                          className="w-36 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                        >
-                          Restore until
-                        </th>
-                        <th
-                          scope="col"
-                          className="w-28 px-4 py-2.5 text-right text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
-                        >
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((item) => (
-                        <tr key={item.id} className="group/deleted-record">
-                          <td className="w-full max-w-0 px-4 py-3">
-                            <p className="truncate text-sm font-medium text-foreground">
-                              {item.title}
-                            </p>
-                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                              {item.description}
-                            </p>
-                          </td>
-                          <td className="px-4 py-3 text-sm whitespace-nowrap text-muted-foreground">
-                            {fmtRelative(item.deletedAt, {
-                              freshLabel: "just now",
-                            })}
-                          </td>
-                          <td className="px-4 py-3 text-sm whitespace-nowrap tabular-nums text-muted-foreground">
-                            {fmtDay(item.purgeAt)}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <LoadingButton
-                              variant="outline"
-                              size="sm"
-                              disabled={restoringId !== null}
-                              loading={restoringId === item.id}
-                              aria-label={`Restore ${item.title}`}
-                              onClick={() => void onRestore(item)}
-                            >
-                              Restore
-                            </LoadingButton>
-                          </td>
+                  <RegisterTable label="Deleted records">
+                    <table className="data-table">
+                      <caption className="sr-only">Deleted records</caption>
+                      <thead>
+                        <tr>
+                          <SortableHeading
+                            column="title"
+                            sort={sort}
+                            onSortChange={setSort}
+                          >
+                            Record
+                          </SortableHeading>
+                          <SortableHeading
+                            column="deletedAt"
+                            sort={sort}
+                            onSortChange={setSort}
+                            className="w-36"
+                          >
+                            Deleted
+                          </SortableHeading>
+                          <SortableHeading
+                            column="purgeAt"
+                            sort={sort}
+                            onSortChange={setSort}
+                            className="w-40"
+                          >
+                            Restore until
+                          </SortableHeading>
+                          <th
+                            scope="col"
+                            className="register-col-actions text-right"
+                          >
+                            Actions
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody>
+                        {pagination.rows.map((item) => (
+                          <tr key={item.id} className="group/deleted-record">
+                            <td className="w-full max-w-0 px-4 py-3">
+                              <p className="record-owner-name text-sm font-medium text-foreground">
+                                {item.title}
+                              </p>
+                              <p className="record-owner-name mt-0.5 text-xs text-muted-foreground">
+                                {item.description}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3 text-sm whitespace-nowrap text-muted-foreground">
+                              {fmtRelative(item.deletedAt, {
+                                freshLabel: "just now",
+                              })}
+                            </td>
+                            <td className="px-4 py-3 text-sm whitespace-nowrap tabular-nums text-muted-foreground">
+                              {fmtDay(item.purgeAt)}
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <LoadingButton
+                                variant="outline"
+                                size="sm"
+                                disabled={restoringId !== null}
+                                loading={restoringId === item.id}
+                                aria-label={`Restore ${item.title}`}
+                                onClick={() => void onRestore(item)}
+                              >
+                                Restore
+                              </LoadingButton>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </RegisterTable>
 
                   <ul className="receipt-cards">
-                    {items.map((item) => (
+                    {pagination.rows.map((item) => (
                       <li key={item.id} className="receipt-card">
                         <div className="flex items-start gap-3">
                           <LeadTile ariaHidden>
@@ -262,14 +362,14 @@ export function RecycleBinPage() {
                     ))}
                   </ul>
 
-                  <RegisterFooter count={items.length} labels={RECORD_LABELS} />
+                  <RegisterPagination pagination={pagination} />
                 </>
               )}
             </>
           )}
         </RegisterCard>
       )}
-    </div>
+    </PageLayout>
   );
 }
 

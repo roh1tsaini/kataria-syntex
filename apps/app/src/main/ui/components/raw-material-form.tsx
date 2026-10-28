@@ -168,12 +168,10 @@ function WeightField({
 function FormSection({
   id,
   title,
-  description,
   children,
 }: {
   id: string;
   title: string;
-  description: string;
   children: ReactNode;
 }) {
   return (
@@ -182,7 +180,6 @@ function FormSection({
         <h2 id={id} className="form-section-title">
           {title}
         </h2>
-        <p className="form-section-description">{description}</p>
       </div>
       {children}
     </section>
@@ -417,16 +414,21 @@ export function RawMaterialFormDialog({
         initialFocus={titleRef}
         className="gap-0 overflow-hidden p-0"
       >
-        <DialogIconButton className="top-[calc(var(--safe-area-inset-top)+0.75rem)] right-4 md:top-5 md:right-5" />
-        <DialogHeader className="shrink-0 border-b border-border px-4 pt-[calc(1rem+var(--safe-area-inset-top))] pr-16 pb-3.5 md:px-5 md:pt-5 md:pb-4">
-          <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
-            {editing ? "Edit receipt" : "New receipt"}
-          </DialogTitle>
-          <DialogDescription>
-            {editing
-              ? "Changes are saved as a new version in this entry's history."
-              : "Record yarn received from a supplier."}
-          </DialogDescription>
+        <DialogHeader className="receipt-form-header">
+          <div className="receipt-form-heading">
+            <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
+              {editing ? "Edit receipt" : "New receipt"}
+            </DialogTitle>
+            <DialogDescription>
+              {editing
+                ? "Changes are saved as a new version in this entry's history."
+                : "Record yarn received from a supplier."}
+            </DialogDescription>
+          </div>
+          <DialogIconButton
+            className="receipt-form-close"
+            disabled={saving || deleting}
+          />
         </DialogHeader>
 
         <form
@@ -446,12 +448,8 @@ export function RawMaterialFormDialog({
             disabled={saving || deleting}
             className="receipt-form-content"
           >
-            <FormSection
-              id="raw-receipt-heading"
-              title="Receipt"
-              description="When the yarn arrived and who sent it."
-            >
-              <div className="grid gap-4 md:grid-cols-2 md:gap-3">
+            <FormSection id="raw-receipt-heading" title="Receipt details">
+              <div className="receipt-details-grid">
                 <DateField
                   key={open ? (editing?.id ?? "new") : "closed"}
                   label="Date"
@@ -470,24 +468,22 @@ export function RawMaterialFormDialog({
                     setSupplierId(id);
                     clearError("supplier");
                   }}
-                  placeholder="Choose supplier"
+                  placeholder="Choose or type a supplier"
                   addLabel="Add supplier"
                   onAdd={async (name) => (await addParty(name, "supplier")).id}
                   error={errors.supplier}
                 />
-                <div className="md:col-span-2">
-                  <PickerField
-                    label="Owner"
-                    value={ownerId}
-                    options={ownerOptions}
-                    onChange={(id) => {
-                      setOwnerId(id);
-                      clearError("owner");
-                    }}
-                    placeholder="Choose owner"
-                    error={errors.owner}
-                  />
-                </div>
+                <PickerField
+                  label="Owner"
+                  value={ownerId}
+                  options={ownerOptions}
+                  onChange={(id) => {
+                    setOwnerId(id);
+                    clearError("owner");
+                  }}
+                  placeholder="Choose or search owners"
+                  error={errors.owner}
+                />
               </div>
             </FormSection>
 
@@ -495,8 +491,8 @@ export function RawMaterialFormDialog({
               aria-labelledby="raw-weight-heading"
               className="receipt-weights"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
+              <div className="receipt-weights-heading">
+                <div className="receipt-weights-copy">
                   <h2 id="raw-weight-heading" className="form-section-title">
                     Weights
                   </h2>
@@ -517,7 +513,6 @@ export function RawMaterialFormDialog({
                     <SelectTrigger
                       size="sm"
                       aria-label={`Weight unit: ${unit}`}
-                      className="w-16"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -531,7 +526,7 @@ export function RawMaterialFormDialog({
                   </Select>
                 </div>
               </div>
-              <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <div className="receipt-weight-grid">
                 <WeightField
                   label="Net weight"
                   value={netText}
@@ -558,12 +553,8 @@ export function RawMaterialFormDialog({
               </div>
             </section>
 
-            <FormSection
-              id="raw-optional-heading"
-              title="Optional details"
-              description="Lot, denier and the supplier's challan number."
-            >
-              <div className="grid gap-4 md:grid-cols-2 md:gap-3">
+            <FormSection id="raw-optional-heading" title="Optional details">
+              <div className="receipt-reference-grid">
                 <Field>
                   <OptionalFieldLabel htmlFor="raw-lot-no" label="Lot no" />
                   <Input
@@ -584,7 +575,7 @@ export function RawMaterialFormDialog({
                   onChange={(value) => {
                     setDenier(value);
                   }}
-                  placeholder="Choose denier"
+                  placeholder="Choose or type denier"
                   addLabel="Add denier"
                   onAdd={async (name) => (await addQuality(name)).name}
                   optional
@@ -620,10 +611,7 @@ export function RawMaterialFormDialog({
           </fieldset>
         </form>
 
-        <DialogFooter
-          presentation="form"
-          className="border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom))] md:px-5"
-        >
+        <DialogFooter presentation="form" className="receipt-form-footer">
           {editing && onDelete && (
             <LoadingButton
               variant="destructive"
@@ -640,7 +628,7 @@ export function RawMaterialFormDialog({
             </LoadingButton>
           )}
           <Button
-            variant="outline"
+            variant="ghost"
             type="button"
             onClick={() => handleOpenChange(false)}
             disabled={saving || deleting}

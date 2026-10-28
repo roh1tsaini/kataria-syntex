@@ -1,4 +1,5 @@
 .ui-button {
+  overflow-wrap: anywhere;
   transition:
     background-color 140ms ease,
     border-color 140ms ease,
@@ -17,6 +18,9 @@
 }
 
 .ui-input-group {
+  height: auto;
+  min-height: var(--control-h);
+  align-items: stretch;
   --radius-group-button: max(
     0px,
     calc(var(--radius-control) - var(--space-unit))
@@ -28,7 +32,82 @@
 }
 
 .ui-input-group [data-slot="input-group-control"] {
+  height: auto;
   outline: none;
+}
+
+.ui-input {
+  min-block-size: calc(1lh + var(--space-unit) * 2 + var(--border-w) * 2);
+}
+
+.ui-select-trigger {
+  --select-h: var(--control-h);
+  line-height: var(--leading-body);
+}
+
+.ui-select-trigger[data-size="sm"] {
+  --select-h: var(--control-h-sm);
+}
+
+.ui-select-trigger:where(:not([data-size="icon"])) {
+  min-block-size: max(
+    var(--select-h),
+    var(--touch-min),
+    calc(1lh + var(--space-unit) * 2 + var(--border-w) * 2)
+  );
+  block-size: auto;
+}
+
+.ui-select-trigger[data-layout="content"]:where(:not([data-size="icon"])) {
+  min-inline-size: max-content;
+  inline-size: fit-content;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.ui-select-trigger[data-layout="field"]:where(:not([data-size="icon"])) {
+  min-inline-size: 0;
+  inline-size: 100%;
+  max-inline-size: 100%;
+}
+
+.ui-select-value,
+.ui-select-item-text {
+  display: flex;
+  min-inline-size: 0;
+  align-items: center;
+  gap: var(--space-inline);
+  overflow: visible;
+  line-height: inherit;
+}
+
+.ui-select-trigger[data-layout="content"] .ui-select-value {
+  flex-shrink: 0;
+}
+
+.ui-select-trigger[data-layout="field"] .ui-select-value,
+.ui-select-item-text {
+  flex: 1;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.picker-option {
+  flex-wrap: wrap;
+}
+
+.picker-option-name {
+  min-width: 0;
+  flex: 1 1 50%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.picker-option-tags {
+  display: flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: var(--space-unit);
 }
 
 .ui-menu {
@@ -39,13 +118,37 @@
   );
 }
 
+.ui-menu-item {
+  flex-shrink: 0;
+  overflow-wrap: anywhere;
+}
+
 .ui-field-sheet {
   --menu-padding: calc(var(--space-unit) * 4);
   --radius-menu-item: max(
     0px,
     calc(var(--radius-overlay) - var(--menu-padding))
   );
-  bottom: max(0.75rem, var(--safe-area-inset-bottom));
+  inset-inline: 0;
+  bottom: 0;
+  max-height: calc(
+    100dvh - var(--sheet-top-gap) -
+      max(var(--safe-area-inset-top), var(--chrome-top-inset))
+  );
+  border-inline-width: 0;
+  border-bottom-width: 0;
+  border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
+}
+
+.ui-field-sheet-header,
+.ui-field-sheet-body {
+  padding: var(--space-grid)
+    max(var(--space-grid), var(--safe-area-inset-right)) var(--space-grid)
+    max(var(--space-grid), var(--safe-area-inset-left));
+}
+
+.ui-field-sheet-body {
+  padding-bottom: calc(var(--space-grid) + var(--safe-area-inset-bottom));
 }
 
 .ui-popover {
@@ -74,6 +177,22 @@
   border-radius: var(--radius-dialog-inner);
 }
 
+.ui-fullscreen-dialog {
+  inset: 0;
+  width: 100%;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+}
+
+.ui-fullscreen-dialog[data-slot="dialog-content"]:is(
+    [data-starting-style],
+    [data-ending-style],
+    [data-closed]
+  ) {
+  transform: none;
+}
+
 .ui-dialog-footer {
   --radius-footer-inner: max(
     0px,
@@ -85,42 +204,184 @@
   border-radius: var(--radius-footer-inner);
 }
 
-.ui-form-dialog[data-open] {
-  animation: ui-form-enter var(--duration-morph-open) var(--ease-out) both;
+.ui-form-dialog {
+  --form-top-inset: max(var(--safe-area-inset-top), var(--chrome-top-inset));
+  top: calc(50% + (var(--form-top-inset) - var(--safe-area-inset-bottom)) / 2);
+  left: calc(
+    50% + (var(--safe-area-inset-left) - var(--safe-area-inset-right)) / 2
+  );
+  width: min(
+    var(--form-dialog-w),
+    calc(
+      100vw - var(--space-group) * 2 - var(--safe-area-inset-left) -
+        var(--safe-area-inset-right)
+    )
+  );
+  max-height: min(
+    var(--form-dialog-max-h),
+    calc(
+      100dvh - var(--space-group) * 2 - var(--form-top-inset) -
+        var(--safe-area-inset-bottom)
+    )
+  );
+  translate: -50% -50%;
 }
 
-.ui-form-dialog[data-closed] {
-  animation: ui-form-exit var(--duration-morph-exit) var(--ease-out) both;
+.date-picker-popover.ui-popover {
+  width: var(--calendar-w);
+  max-height: min(var(--available-height, 100dvh), calc(100dvh - 24px));
+  overflow: auto;
+  padding: var(--calendar-padding);
+  scrollbar-width: thin;
 }
 
-.ui-calendar [aria-current="date"] {
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--primary);
+.date-picker {
+  display: flex;
+  width: 100%;
+  max-width: var(--calendar-w);
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--calendar-padding);
+  margin-inline: auto;
 }
 
-.ui-calendar [aria-selected="true"] [data-slot="button"] {
-  color: var(--primary-foreground);
+.ui-calendar {
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.calendar-header {
+  --calendar-navigation-size: max(var(--control-h), var(--touch-min));
+  display: grid;
+  grid-template-columns: var(--calendar-navigation-size) minmax(0, 1fr) var(
+      --calendar-navigation-size
+    );
+  align-items: center;
+  gap: var(--space-inline);
+}
+
+.calendar-heading {
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-align: center;
+}
+
+.calendar-navigation {
+  width: var(--calendar-navigation-size);
+  height: var(--calendar-navigation-size);
+}
+
+.calendar-grid {
+  display: grid;
+  gap: var(--calendar-gap);
+  margin-top: var(--space-inline);
+}
+
+.calendar-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--calendar-gap);
 }
 
 .ui-calendar [role="gridcell"] {
   display: grid;
-  width: 100%;
   min-width: 0;
+  aspect-ratio: 1;
   place-items: center;
 }
 
-.ui-calendar [role="gridcell"] > [data-slot="button"] {
-  width: min(100%, var(--control-h-sm));
+.ui-calendar .calendar-day {
+  width: min(100%, var(--calendar-day-size));
   height: auto;
   min-width: 0;
   min-height: 0;
   aspect-ratio: 1;
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 450;
+}
+
+.ui-calendar .calendar-day[data-outside] {
+  color: var(--muted-foreground);
+}
+
+.ui-calendar .calendar-day[aria-current="date"] {
+  box-shadow: inset 0 0 0 var(--border-w) var(--primary);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.ui-calendar .calendar-day[data-selected] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  box-shadow: none;
+  font-weight: 600;
+}
+
+.ui-calendar .calendar-day[data-selected]:hover {
+  background: var(--primary-hover);
 }
 
 .ui-calendar [role="columnheader"] {
   display: grid;
-  min-height: var(--control-h-sm);
-  align-items: center;
+  min-height: calc(var(--space-unit) * 7);
+  place-items: center;
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.calendar-shortcuts {
+  --shortcut-padding: var(--space-unit);
+  --shortcut-radius: var(--radius-control);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-unit);
+  padding: var(--shortcut-padding);
+  border-radius: var(--shortcut-radius);
+  background: var(--muted);
+}
+
+.calendar-shortcuts .calendar-shortcut {
+  min-width: 0;
+  padding-inline: var(--space-unit);
+  border-radius: max(
+    0px,
+    calc(var(--shortcut-radius) - var(--shortcut-padding))
+  );
+  font-size: var(--text-xs);
+}
+
+.calendar-shortcut[data-active] {
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-control);
+}
+
+.picker-create-option {
+  color: var(--primary);
+}
+
+.picker-create-option:not([data-only-option]) {
+  margin-top: calc(var(--space-unit) * 2);
+}
+
+.picker-create-option:not([data-only-option])::before {
+  position: absolute;
+  inset-inline: var(--space-inline);
+  top: calc(var(--space-unit) * -1);
+  height: var(--border-w);
+  background: var(--border);
+  content: "";
+}
+
+.picker-dropdown [data-slot="combobox-empty"] {
+  padding: var(--surface-padding);
+  text-align: left;
 }
 
 .ui-button-group > [data-slot] {
@@ -147,29 +408,11 @@
   border-end-end-radius: inherit;
 }
 
-@keyframes ui-form-enter {
-  from {
-    opacity: 0;
-    transform: translateX(1rem);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes ui-form-exit {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(1rem);
-  }
-}
-
 @media (width < 768px) {
+  .calendar-shortcuts {
+    --shortcut-radius: var(--radius-full);
+  }
+
   .ui-button[data-shape="default"],
   .ui-select-trigger,
   .ui-input-group {
@@ -209,45 +452,37 @@
   }
 
   .ui-form-dialog {
-    bottom: max(0.75rem, var(--safe-area-inset-bottom));
+    top: auto;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: auto;
+    translate: none;
+    border-inline-width: 0;
+    border-bottom-width: 0;
+    border-radius: var(--radius-overlay) var(--radius-overlay) 0 0;
   }
 
   .ui-form-dialog,
   .ui-field-sheet {
     max-height: calc(
-      100dvh - max(0.75rem, var(--safe-area-inset-bottom)) -
-        max(0.75rem, var(--safe-area-inset-top) + var(--chrome-top-inset))
+      100dvh - var(--sheet-top-gap) -
+        max(var(--safe-area-inset-top), var(--chrome-top-inset))
     );
   }
-
-  .ui-form-dialog[data-open] {
-    animation-name: ui-form-phone-enter;
-  }
-
-  .ui-form-dialog[data-closed] {
-    animation-name: ui-form-phone-exit;
-  }
 }
 
-@keyframes ui-form-phone-enter {
-  from {
-    opacity: 0;
-    transform: translateY(1rem);
+@media (width < 768px) {
+  .ui-form-dialog[data-slot="dialog-content"] {
+    transition-timing-function: var(--ease-drawer);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
-@keyframes ui-form-phone-exit {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(1rem);
+  .ui-form-dialog[data-slot="dialog-content"]:is(
+      [data-starting-style],
+      [data-ending-style],
+      [data-closed]
+    ) {
+    transform: translateY(100%);
   }
 }
 
@@ -257,10 +492,5 @@
   .ui-input-group,
   .ui-select-trigger {
     transition: none;
-  }
-
-  .ui-form-dialog[data-open],
-  .ui-form-dialog[data-closed] {
-    animation: none;
   }
 }

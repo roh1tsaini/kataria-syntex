@@ -1,5 +1,4 @@
 import type { HTMLAttributes, ReactNode } from "react";
-import { fmtKg } from "@kataria-syntex/shared";
 import { Skeleton } from "@/ui/components/motion";
 import { cn } from "@/ui/lib/cn";
 
@@ -35,6 +34,25 @@ export function CountPill({
     >
       {children}
     </span>
+  );
+}
+
+export function RegisterTable({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="register-table-scroll"
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -77,55 +95,30 @@ export function RegisterBar({
   );
 }
 
-const ENTRY_LABELS = { singular: "entry", plural: "entries" };
-export function RegisterFooter({
-  count,
-  totalKg,
-  labels = ENTRY_LABELS,
-  className,
-}: {
-  count: number;
-  totalKg?: number;
-  labels?: { singular: string; plural: string };
-  className?: string;
-}) {
+export function RegisterToolbarSkeleton() {
   return (
-    <div
-      className={cn(
-        "flex min-h-11 items-center justify-between gap-3 border-t border-border bg-muted px-5 py-2.5 text-xs",
-        className,
-      )}
-    >
-      <span className="tabular-nums text-muted-foreground">
-        {count} {count === 1 ? labels.singular : labels.plural}
-      </span>
-      {totalKg !== undefined && (
-        <span className="flex items-baseline gap-1.5">
-          <span className="text-muted-foreground">Net</span>
-          <strong className="text-sm font-semibold tabular-nums text-foreground">
-            {fmtKg(totalKg)} kg
-          </strong>
-        </span>
-      )}
+    <div className="register-tools" aria-hidden>
+      <div className="register-heading">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="size-5 rounded-full" />
+      </div>
+      <div className="register-toolbar">
+        <Skeleton className="register-search h-(--control-h)" />
+        <Skeleton className="h-(--control-h) w-24" />
+        <Skeleton className="h-(--control-h) w-36" />
+      </div>
     </div>
   );
 }
-export function RegisterFooterSkeleton({
-  className,
-  countOnly = false,
-}: {
-  className?: string;
-  countOnly?: boolean;
-}) {
+
+export function RegisterFooterSkeleton() {
   return (
-    <div
-      className={cn(
-        "flex min-h-11 items-center justify-between border-t border-border bg-muted px-5 py-3",
-        className,
-      )}
-    >
+    <div className="register-pagination" aria-hidden>
       <Skeleton className="h-4 w-24 rounded-md" />
-      {!countOnly && <Skeleton className="h-4 w-28 rounded-md" />}
+      <div className="register-page-controls">
+        <Skeleton className="h-(--control-h-sm) w-28" />
+        <Skeleton className="h-(--control-h-sm) w-28" />
+      </div>
     </div>
   );
 }

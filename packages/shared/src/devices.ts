@@ -11,6 +11,13 @@ export const DEVICE_LABELS = {
   desktop: "Desktop app",
 } as const;
 
+/** Public request details shown before approving a scanned device login. */
+export type QrLoginInfo = {
+  status: "pending" | "approved" | "expired" | "not_found";
+  targetName: string | null;
+  deviceLabel: string | null;
+};
+
 /** Display name for a stored platform token; unknown tokens read as "App". */
 export function devicePlatformLabel(platform: string): string {
   return (DEVICE_LABELS as Record<string, string>)[platform] ?? "App";

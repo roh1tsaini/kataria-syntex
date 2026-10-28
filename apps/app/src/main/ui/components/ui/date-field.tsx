@@ -1,6 +1,7 @@
 import {
   useEffect,
   useId,
+  useRef,
   useState,
   type KeyboardEvent,
   type Ref,
@@ -33,7 +34,6 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
-import { cn } from "@/ui/lib/cn";
 
 /**
  * Desktop date entry and the shared calendar. Values stay local-time
@@ -172,7 +172,12 @@ export function DateField({
   const [view, setView] = useState(() => selected ?? new Date());
   const [draft, setDraft] = useState(() => (selected ? fmtDay(value) : ""));
   const [invalid, setInvalid] = useState(false);
+  const pickerRef = useRef<HTMLDivElement>(null);
   const today = todayIso();
+  const focusSelectedDate = () =>
+    pickerRef.current?.querySelector<HTMLElement>(
+      '.calendar-day[tabindex="0"]',
+    ) ?? null;
 
   useEffect(() => {
     const nextSelected = parseIso(value);
@@ -231,18 +236,19 @@ export function DateField({
   };
 
   const quickPicks = [
+    { offset: -1, label: "Yesterday" },
     { offset: 0, label: "Today" },
     { offset: 1, label: "Tomorrow" },
-    { offset: -1, label: "Yesterday" },
   ];
   const pickerContent = (
-    <div
-      className={cn(
-        "flex min-h-0 flex-col gap-2",
-        !smallScreen && "ring-room overflow-y-auto",
-      )}
-    >
-      <div className="flex gap-1.5 px-3 max-[360px]:px-0">
+    <div ref={pickerRef} className="date-picker">
+      <Calendar
+        selected={selected}
+        month={view}
+        onMonthChange={setView}
+        onSelect={(date) => pick(toIsoDate(date))}
+      />
+      <div className="calendar-shortcuts" role="group" aria-label="Quick dates">
         {quickPicks.map((pickOption) => {
           const iso = addDaysIso(today, pickOption.offset);
           const active = iso === value;
@@ -250,13 +256,11 @@ export function DateField({
             <Button
               key={pickOption.label}
               type="button"
-              variant="outline"
+              variant="ghost"
               size="sm"
               aria-pressed={active}
-              className={cn(
-                "flex-1 touch-44",
-                active && "font-medium text-primary",
-              )}
+              data-active={active || undefined}
+              className="calendar-shortcut"
               onClick={() => pick(addDaysIso(todayIso(), pickOption.offset))}
             >
               {pickOption.label}
@@ -264,15 +268,6 @@ export function DateField({
           );
         })}
       </div>
-      <Calendar
-        className={cn("max-[360px]:px-0", smallScreen && "max-[360px]:p-0")}
-        selected={selected}
-        month={view}
-        onMonthChange={setView}
-        onSelect={(date) => {
-          if (date) pick(toIsoDate(date));
-        }}
-      />
     </div>
   );
 
@@ -340,17 +335,13 @@ export function DateField({
         )}
         <PopoverContent
           align="end"
-          collisionPadding={4}
-          className={cn(
-            "w-auto gap-2 overflow-visible max-h-[calc(100dvh-2rem)]",
-            "max-[360px]:px-0",
-          )}
+          collisionPadding={12}
+          className="date-picker-popover"
+          initialFocus={focusSelectedDate}
         >
           <PopoverTitle className="sr-only">
             {`Choose ${label.toLowerCase()}`}
           </PopoverTitle>
-          {/* The scroller owns the max-height so it can keep 4px of focus-ring
-              room at every width, including the zero-inset <360px popover. */}
           {pickerContent}
         </PopoverContent>
       </Popover>
@@ -359,7 +350,7 @@ export function DateField({
           open={open}
           onOpenChange={handleOpenChange}
           title={`Choose ${label.toLowerCase()}`}
-          bodyClassName="px-1 py-0"
+          initialFocus={focusSelectedDate}
         >
           {pickerContent}
         </FieldActionSheet>

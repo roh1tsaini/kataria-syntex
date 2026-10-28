@@ -6,7 +6,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import {
+  Link,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from "react-router-dom";
 import {
   ArrowLeft,
   Check,
@@ -24,6 +29,8 @@ import { UPDATE_ACTION_COPY } from "@/ui/components/update-dialog";
 import { Skeleton } from "@/ui/components/motion";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ProgressBar } from "@/ui/components/progress-bar";
+import { PageHeader } from "@/ui/components/page-header";
+import { PageLayout } from "@/ui/components/page-layout";
 import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
@@ -352,6 +359,140 @@ function PaneBody({ id }: { id: SectionId }) {
 
 export function SettingsRoute() {
   const phone = useFormFactor();
+  return phone ? <PhoneSettingsPage /> : <SettingsWindow />;
+}
+
+function PhoneSettingsPage() {
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const active =
+    SECTION_ORDER.find((id) => id === params.get("section")) ?? null;
+  const [query, setQuery] = useState("");
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const previousSection = useRef<SectionId | null>(null);
+  const state: unknown = location.state;
+  const fromIndex =
+    state !== null &&
+    typeof state === "object" &&
+    "settingsIndex" in state &&
+    state.settingsIndex === true;
+  const matches = SECTION_ORDER.filter((id) => {
+    const section = SECTION_META[id];
+    return `${section.label} ${section.description} ${section.keywords}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase());
+  });
+
+  useEffect(() => {
+    pageRef.current
+      ?.closest(".shell-scroll")
+      ?.scrollTo({ top: 0, behavior: "instant" });
+    const previous = previousSection.current;
+    if (active === null && previous !== null) {
+      document
+        .getElementById(`settings-nav-${previous}`)
+        ?.focus({ preventScroll: true });
+    } else {
+      titleRef.current?.focus({ preventScroll: true });
+    }
+    previousSection.current = active;
+  }, [active]);
+
+  return (
+    <PageLayout
+      ref={pageRef}
+      width="compact"
+      className="settings-page"
+      data-settings-page
+    >
+      <div className="settings-page-heading">
+        {active && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="settings-page-back"
+            onClick={() => {
+              if (fromIndex) navigate(-1);
+              else navigate("/settings", { replace: true });
+            }}
+          >
+            <ArrowLeft aria-hidden />
+            Back to Settings
+          </Button>
+        )}
+        <PageHeader
+          titleRef={titleRef}
+          title={active ? SECTION_META[active].label : "Settings"}
+          description={
+            active
+              ? SECTION_META[active].description
+              : "Appearance, updates and account security."
+          }
+        />
+      </div>
+      {active ? (
+        <section aria-label={SECTION_META[active].label}>
+          <PaneBody key={active} id={active} />
+        </section>
+      ) : (
+        <nav
+          aria-label="Settings sections"
+          className="settings-page-navigation"
+        >
+          <InputGroup>
+            <InputGroupAddon align="inline-start">
+              <Search className="size-4" aria-hidden />
+            </InputGroupAddon>
+            <InputGroupInput
+              placeholder="Search settings"
+              aria-label="Search settings"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </InputGroup>
+          <div className="settings-nav-list">
+            {matches.map((id) => {
+              const Icon = SECTION_META[id].icon;
+              return (
+                <Link
+                  key={id}
+                  id={`settings-nav-${id}`}
+                  to={`/settings?section=${id}`}
+                  state={{ settingsIndex: true }}
+                  className="settings-nav-item"
+                >
+                  <Icon className="size-4 shrink-0" aria-hidden />
+                  <span className="min-w-0 flex-1">
+                    <span className="block">{SECTION_META[id].label}</span>
+                    <span
+                      data-setting-description
+                      className="block text-muted-foreground"
+                    >
+                      {SECTION_META[id].description}
+                    </span>
+                  </span>
+                  <ChevronRight
+                    className="size-4 text-muted-foreground"
+                    aria-hidden
+                  />
+                </Link>
+              );
+            })}
+          </div>
+          {matches.length === 0 && (
+            <p role="status" className="text-sm text-muted-foreground">
+              No matching settings.
+            </p>
+          )}
+        </nav>
+      )}
+    </PageLayout>
+  );
+}
+
+function SettingsWindow() {
   const navigate = useNavigate();
   const location = useLocation();
   const background = settingsBackground(location.state);
@@ -360,7 +501,6 @@ export function SettingsRoute() {
   const [active, setActive] = useState<SectionId | null>(null);
   const selected = active ?? "appearance";
   const searchRef = useRef<HTMLInputElement>(null);
-  const titleRef = useRef<HTMLHeadingElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef(
     document.activeElement instanceof HTMLElement
@@ -377,9 +517,6 @@ export function SettingsRoute() {
   useEffect(() => {
     paneRef.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [selected]);
-  useEffect(() => {
-    if (phone && active !== null) titleRef.current?.focus();
-  }, [active, phone]);
 
   function restoreFocus() {
     const opener = openerRef.current;
@@ -413,151 +550,90 @@ export function SettingsRoute() {
         showCloseButton={false}
         className="settings-dialog"
         style={noDragStyle}
-        initialFocus={phone ? titleRef : searchRef}
+        initialFocus={searchRef}
         finalFocus={restoreFocus}
         aria-describedby={undefined}
       >
         <header className="settings-header">
-          {phone ? (
-            <>
+          <DialogTitle
+            tabIndex={-1}
+            className="min-w-0 flex-1 text-sm font-semibold"
+          >
+            Settings
+          </DialogTitle>
+          <DialogClose
+            render={
               <Button
-                variant="outline"
+                variant="ghost"
                 size="icon"
+                aria-label="Close settings"
                 shape="circle"
-                aria-label={
-                  active === null ? "Close settings" : "Back to Settings"
-                }
-                onClick={() => {
-                  if (active === null) {
-                    setOpen(false);
-                  } else {
-                    setActive(null);
-                    requestAnimationFrame(() =>
-                      document
-                        .getElementById(`settings-nav-${selected}`)
-                        ?.focus(),
-                    );
-                  }
-                }}
-              >
-                {active === null ? (
-                  <X className="size-5" aria-hidden />
-                ) : (
-                  <ArrowLeft className="size-5" aria-hidden />
-                )}
-              </Button>
-              <DialogTitle ref={titleRef} tabIndex={-1}>
-                {active === null ? "Settings" : SECTION_META[selected].label}
-              </DialogTitle>
-              <span aria-hidden />
-            </>
-          ) : (
-            <>
-              <DialogTitle
-                ref={titleRef}
-                tabIndex={-1}
-                className="min-w-0 flex-1 text-sm font-semibold"
-              >
-                Settings
-              </DialogTitle>
-              <DialogClose
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    aria-label="Close settings"
-                    shape="circle"
-                  />
-                }
-              >
-                <X className="size-4" aria-hidden />
-              </DialogClose>
-            </>
-          )}
+              />
+            }
+          >
+            <X className="size-4" aria-hidden />
+          </DialogClose>
         </header>
         <div className="settings-body">
-          {(!phone || active === null) && (
-            <nav aria-label="Settings sections" className="settings-navigation">
-              <InputGroup className="h-auto shrink-0 min-h-(--touch-min)">
-                <InputGroupAddon align="inline-start">
-                  <Search className="size-4" aria-hidden />
-                </InputGroupAddon>
-                <InputGroupInput
-                  ref={searchRef}
-                  placeholder="Search settings"
-                  aria-label="Search settings"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </InputGroup>
-              <div>
-                <p className="shell-section-label">Preferences</p>
-                <div className="settings-nav-list">
-                  {matches.map((id) => {
-                    const Icon = SECTION_META[id].icon;
-                    const isSelected = !phone && selected === id;
-                    return (
-                      <button
-                        id={`settings-nav-${id}`}
-                        key={id}
-                        type="button"
-                        onClick={() => setActive(id)}
-                        aria-current={isSelected ? "page" : undefined}
-                        className="settings-nav-item"
-                      >
-                        <Icon className="size-4 shrink-0" aria-hidden />
-                        <span className="min-w-0 flex-1">
-                          <span className="block">
-                            {SECTION_META[id].label}
-                          </span>
-                          {phone && (
-                            <span
-                              data-setting-description
-                              className="block text-muted-foreground"
-                            >
-                              {SECTION_META[id].description}
-                            </span>
-                          )}
-                        </span>
-                        {phone && (
-                          <ChevronRight
-                            className="size-4 text-muted-foreground"
-                            aria-hidden
-                          />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-                {matches.length === 0 && (
-                  <p
-                    role="status"
-                    className="px-2 py-3 text-sm text-muted-foreground"
-                  >
-                    No matching settings.
-                  </p>
-                )}
+          <nav aria-label="Settings sections" className="settings-navigation">
+            <InputGroup className="h-auto shrink-0 min-h-(--touch-min)">
+              <InputGroupAddon align="inline-start">
+                <Search className="size-4" aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                ref={searchRef}
+                placeholder="Search settings"
+                aria-label="Search settings"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+            </InputGroup>
+            <div>
+              <p className="shell-section-label">Preferences</p>
+              <div className="settings-nav-list">
+                {matches.map((id) => {
+                  const Icon = SECTION_META[id].icon;
+                  const isSelected = selected === id;
+                  return (
+                    <button
+                      id={`settings-nav-${id}`}
+                      key={id}
+                      type="button"
+                      onClick={() => setActive(id)}
+                      aria-current={isSelected ? "page" : undefined}
+                      className="settings-nav-item"
+                    >
+                      <Icon className="size-4 shrink-0" aria-hidden />
+                      <span className="min-w-0 flex-1">
+                        <span className="block">{SECTION_META[id].label}</span>
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-            </nav>
-          )}
-          {(!phone || active !== null) && (
-            <section
-              ref={paneRef}
-              aria-labelledby="settings-section-title"
-              className="settings-pane"
-            >
-              <div className="settings-pane-heading">
-                <h2
-                  id="settings-section-title"
-                  className={phone ? "sr-only" : undefined}
+              {matches.length === 0 && (
+                <p
+                  role="status"
+                  className="px-2 py-3 text-sm text-muted-foreground"
                 >
-                  {SECTION_META[selected].label}
-                </h2>
-                <p>{SECTION_META[selected].description}</p>
-              </div>
-              <PaneBody key={selected} id={selected} />
-            </section>
-          )}
+                  No matching settings.
+                </p>
+              )}
+            </div>
+          </nav>
+          <section
+            ref={paneRef}
+            aria-labelledby="settings-section-title"
+            className="settings-pane"
+          >
+            <div className="settings-pane-heading">
+              <h2 id="settings-section-title">
+                {SECTION_META[selected].label}
+              </h2>
+              <p>{SECTION_META[selected].description}</p>
+            </div>
+            <PaneBody key={selected} id={selected} />
+          </section>
         </div>
       </DialogContent>
     </Dialog>

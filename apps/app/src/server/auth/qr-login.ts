@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import type { QrLoginInfo } from "@kataria-syntex/shared";
 import { changedRows, type Db } from "../lib/db";
 import { qrLogins, users } from "../db/schema";
 import { generateId, generateQrLoginCode, timingSafeEqual } from "../lib/token";
@@ -39,14 +40,7 @@ export async function createQrLogin(
 
 /** Public info for the approve page — who is asking, and whose account.
  *  Keyed by the request id the QR URL carries; never exposes the code. */
-export async function qrLoginInfo(
-  d: Db,
-  id: string,
-): Promise<{
-  status: "pending" | "approved" | "expired" | "not_found";
-  targetName: string | null;
-  deviceLabel: string | null;
-}> {
+export async function qrLoginInfo(d: Db, id: string): Promise<QrLoginInfo> {
   const rows = await d.select().from(qrLogins).where(eq(qrLogins.id, id));
   const row = rows[0];
   if (!row || row.claimedAt)

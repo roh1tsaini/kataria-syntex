@@ -17,8 +17,7 @@ import {
   ComboboxItem,
   ComboboxLabel,
   ComboboxList,
-  ComboboxTrigger,
-  ComboboxValue,
+  useComboboxAnchor,
 } from "@/ui/components/ui/combobox";
 import {
   Dialog,
@@ -35,13 +34,12 @@ import {
   FieldLabel,
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { Spinner } from "@/ui/components/ui/spinner";
 import { cn } from "@/ui/lib/cn";
 
 /**
- * Every reference picker uses one searchable dropdown
- * with a `+ Add` row at its end. `+ Add` opens the thin create dialog — name
- * only — and saving selects the new record; the open form keeps every other
- * field as typed.
+ * Reference pickers keep typing in the field. Their dropdown offers matches
+ * and an explicit Add option, so a draft name is never saved as a selection.
  */
 
 export type PickerOption = {
@@ -175,6 +173,7 @@ export function ThinCreateDialog({
 
 /** Sentinel for the clear row — no record carries this id. */
 const NONE_ID = "__none__";
+const CREATE_ID = "__create__";
 
 function groupOptions(options: PickerOption[]): PickerGroup[] | null {
   if (!options.every((option) => option.group)) return null;
@@ -190,20 +189,24 @@ function groupOptions(options: PickerOption[]): PickerGroup[] | null {
 
 function PickerItem({ id, option }: { id: string; option: PickerOption }) {
   return (
-    <ComboboxItem value={id}>
+    <ComboboxItem value={id} className="picker-option">
       <span
         className={cn(
-          "min-w-0 flex-1 truncate",
+          "picker-option-name",
           id === NONE_ID && "font-normal text-muted-foreground",
         )}
       >
         {option.name}
       </span>
-      {option.tags?.map((tag) => (
-        <Badge key={tag} variant="secondary" className="shrink-0">
-          {tag}
-        </Badge>
-      ))}
+      {option.tags && (
+        <span className="picker-option-tags">
+          {option.tags.map((tag) => (
+            <Badge key={tag} variant="secondary" className="shrink-0">
+              {tag}
+            </Badge>
+          ))}
+        </span>
+      )}
     </ComboboxItem>
   );
 }
@@ -225,9 +228,9 @@ export function PickerField({
   value: string | null;
   options: PickerOption[];
   onChange: (id: string | null) => void;
-  /** Shown inside the trigger when nothing is picked. */
+  /** Shown inside the input when nothing is picked. */
   placeholder: string;
-  /** One-line hint under the trigger. */
+  /** One-line hint under the input. */
   description?: string;
   /** Renders the `+ Add` row; the resolver creates the record and returns its
    *  id, which the picker then selects. */
@@ -239,21 +242,48 @@ export function PickerField({
   error?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [thinOpen, setThinOpen] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const creatingRef = useRef(false);
+  const previousValueRef = useRef(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const anchorRef = useComboboxAnchor();
   const fieldId = useId();
+  const errorId = `${fieldId}-error`;
+  const descriptionId = `${fieldId}-description`;
+  const selected = options.find((option) => option.id === value) ?? null;
+  const typedName = query?.trim() ?? "";
+  const search = typedName.toLocaleLowerCase();
+  const canCreate = Boolean(
+    onAdd &&
+    addLabel &&
+    typedName &&
+    !options.some(
+      (option) => option.name.trim().toLocaleLowerCase() === search,
+    ),
+  );
+  const visibleError = createError ?? error;
 
   const items = useMemo<PickerOption[]>(
     () =>
-      optional ? [{ id: NONE_ID, name: clearLabel }, ...options] : options,
-    [optional, clearLabel, options],
+      [...(optional ? [{ id: NONE_ID, name: clearLabel }] : []), ...options]
+        .filter(
+          (option) =>
+            !search || option.name.toLocaleLowerCase().includes(search),
+        )
+        .concat(canCreate ? [{ id: CREATE_ID, name: typedName }] : []),
+    [optional, clearLabel, options, search, canCreate, typedName],
   );
   const optionById = useMemo(
-    () => new Map(items.map((option) => [option.id, option])),
-    [items],
+    () =>
+      new Map([
+        ...options.map((option) => [option.id, option] as const),
+        [NONE_ID, { id: NONE_ID, name: clearLabel }] as const,
+        [CREATE_ID, { id: CREATE_ID, name: typedName }] as const,
+      ]),
+    [options, clearLabel, typedName],
   );
-  const selected = options.find((option) => option.id === value) ?? null;
-  const noneOption = optional ? items[0] : null;
   const groups = useMemo(
     () => (optional ? null : groupOptions(items)),
     [items, optional],
@@ -270,63 +300,128 @@ export function PickerField({
   );
 
   const renderOption = (id: string) => {
+    if (id === CREATE_ID) {
+      return (
+        <ComboboxItem
+          key={id}
+          value={id}
+          disabled={creating}
+          className="picker-create-option"
+          data-only-option={items.length === 1 || undefined}
+        >
+          {creating ? (
+            <Spinner aria-label="Adding" />
+          ) : (
+            <Plus className="size-4" aria-hidden />
+          )}
+          <span className="min-w-0 flex-1 whitespace-normal wrap-anywhere">
+            {creating ? "Adding…" : `Add “${typedName}”`}
+          </span>
+        </ComboboxItem>
+      );
+    }
     const option = optionById.get(id);
     return option ? <PickerItem key={id} id={id} option={option} /> : null;
   };
 
   const handleOpenChange = (next: boolean) => {
     setOpen(next);
-    if (!next) setQuery("");
+    if (next) previousValueRef.current = value;
+    else if (!creatingRef.current) setQuery(null);
+  };
+
+  const createOption = async () => {
+    if (!onAdd || !canCreate || creatingRef.current) return;
+    creatingRef.current = true;
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const id = await onAdd(typedName);
+      onChange(id);
+      setQuery(null);
+      setOpen(false);
+      inputRef.current?.focus();
+    } catch (cause) {
+      setCreateError(
+        friendlyError(cause, "Could not add this name. Try again."),
+      );
+      setOpen(true);
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
   };
 
   return (
-    <Field data-invalid={error ? true : undefined}>
+    <Field data-invalid={visibleError ? true : undefined}>
       <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
       <Combobox
         items={comboboxItems}
+        filter={null}
+        autoHighlight
         value={value ?? (optional ? NONE_ID : null)}
+        readOnly={creating}
         open={open}
-        onOpenChange={handleOpenChange}
-        inputValue={query}
-        onInputValueChange={setQuery}
+        onOpenChange={(next, details) => {
+          if (!next && details.reason === "escape-key" && query !== null) {
+            onChange(previousValueRef.current);
+          }
+          handleOpenChange(next);
+        }}
+        inputValue={query ?? selected?.name ?? ""}
+        onInputValueChange={(text, details) => {
+          if (
+            details.reason !== "input-change" &&
+            details.reason !== "input-clear"
+          )
+            return;
+          setQuery(text);
+          setCreateError(null);
+          if (value) onChange(null);
+        }}
         itemToStringLabel={(id) => optionById.get(id)?.name ?? ""}
-        onValueChange={(next) => {
+        onValueChange={(next, details) => {
+          if (next === CREATE_ID) {
+            details.cancel();
+            void createOption();
+            return;
+          }
+          if (
+            details.reason === "input-change" ||
+            details.reason === "input-clear"
+          )
+            return;
           handleOpenChange(false);
+          setCreateError(null);
           onChange(!next || next === NONE_ID ? null : next);
         }}
       >
-        <ComboboxTrigger
+        <ComboboxInput
+          ref={inputRef}
+          anchorRef={anchorRef}
           id={fieldId}
-          aria-label={`${label}: ${selected?.name ?? noneOption?.name ?? placeholder}`}
-          aria-invalid={error ? true : undefined}
-          render={
-            <Button
-              variant="outline"
-              className={cn(
-                "w-full justify-between bg-card font-normal text-left",
-                !selected && "text-muted-foreground",
-              )}
-            />
+          aria-label={label}
+          aria-invalid={visibleError ? true : undefined}
+          aria-describedby={
+            [description && descriptionId, visibleError && errorId]
+              .filter(Boolean)
+              .join(" ") || undefined
           }
+          placeholder={placeholder}
+          triggerLabel={`Show ${label.toLowerCase()} options`}
+          autoComplete="off"
+          maxLength={160}
+          onFocus={(event) => event.currentTarget.select()}
           className="w-full"
-        >
-          <ComboboxValue>
-            {(selectedId) =>
-              optionById.get(typeof selectedId === "string" ? selectedId : "")
-                ?.name ?? placeholder
-            }
-          </ComboboxValue>
-        </ComboboxTrigger>
+        />
         <ComboboxContent
+          anchor={anchorRef}
+          presentation="dropdown"
+          className="picker-dropdown"
           sheetOpen={open}
           onSheetOpenChange={handleOpenChange}
           sheetTitle={`Choose ${label.toLowerCase()}`}
         >
-          <ComboboxInput
-            showTrigger={false}
-            placeholder="Search"
-            aria-label={`Search ${label.toLowerCase()}`}
-          />
           <ComboboxEmpty>No matches.</ComboboxEmpty>
           {groups ? (
             <ComboboxList>
@@ -342,38 +437,12 @@ export function PickerField({
           ) : (
             <ComboboxList>{(id: string) => renderOption(id)}</ComboboxList>
           )}
-          {onAdd && addLabel && (
-            <div className="border-t border-border mt-1 pt-1">
-              <Button
-                type="button"
-                variant="ghost"
-                className="h-10 w-full justify-start gap-2 rounded-(--radius-inner) px-3 font-medium text-foreground hover:bg-muted touch-44"
-                onClick={() => {
-                  handleOpenChange(false);
-                  setThinOpen(true);
-                }}
-              >
-                <Plus className="size-4" aria-hidden />
-                {addLabel}
-              </Button>
-            </div>
-          )}
         </ComboboxContent>
       </Combobox>
-      {description && <FieldDescription>{description}</FieldDescription>}
-      {error && <FieldError>{error}</FieldError>}
-
-      {onAdd && addLabel && (
-        <ThinCreateDialog
-          open={thinOpen}
-          onOpenChange={setThinOpen}
-          title={addLabel}
-          onSubmit={async (name) => {
-            const createdId = await onAdd(name);
-            onChange(createdId);
-          }}
-        />
+      {description && (
+        <FieldDescription id={descriptionId}>{description}</FieldDescription>
       )}
+      {visibleError && <FieldError id={errorId}>{visibleError}</FieldError>}
     </Field>
   );
 }

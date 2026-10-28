@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
 import { Button } from "@/ui/components/ui/button";
@@ -38,21 +38,21 @@ function Calendar({
   className,
 }: CalendarProps) {
   const today = new Date();
+  const headingId = useId();
   const [focused, setFocused] = useState(() => selected ?? today);
   const focusPending = useRef(false);
   const grid = useRef<HTMLDivElement>(null);
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
   const first = localDate(year, monthIndex, 1).getDay();
-  const count = localDate(year, monthIndex + 1, 0).getDate();
-  const activeDay =
+  const activeDate =
     focused.getFullYear() === year && focused.getMonth() === monthIndex
-      ? focused.getDate()
+      ? focused
       : selected &&
           selected.getFullYear() === year &&
           selected.getMonth() === monthIndex
-        ? selected.getDate()
-        : 1;
+        ? selected
+        : localDate(year, monthIndex, 1);
   useEffect(() => {
     if (focusPending.current) {
       grid.current?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
@@ -100,29 +100,26 @@ function Calendar({
     year: "numeric",
   });
   return (
-    <div
-      className={cn(
-        "ui-calendar w-full bg-popover p-0 md:w-fit md:p-1",
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between gap-2">
+    <div className={cn("ui-calendar", className)}>
+      <div className="calendar-header">
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
+          className="calendar-navigation"
           aria-label="Previous month"
           onClick={() => onMonthChange(localDate(year, monthIndex - 1, 1))}
         >
           <ChevronLeft />
         </Button>
-        <div aria-live="polite" className="font-medium">
+        <div id={headingId} aria-live="polite" className="calendar-heading">
           {label}
         </div>
         <Button
           type="button"
           variant="ghost"
-          size="icon-sm"
+          size="icon"
+          className="calendar-navigation"
           aria-label="Next month"
           onClick={() => onMonthChange(localDate(year, monthIndex + 1, 1))}
         >
@@ -132,15 +129,14 @@ function Calendar({
       <div
         ref={grid}
         role="grid"
-        aria-label={label}
-        className="mt-2 grid grid-cols-7 justify-items-center gap-0 md:gap-1"
+        aria-labelledby={headingId}
+        className="calendar-grid"
       >
-        <div role="row" className="contents">
+        <div role="row" className="calendar-week calendar-weekdays">
           {Array.from({ length: 7 }, (_, i) => (
             <div
               key={i}
               role="columnheader"
-              className="text-center text-xs text-muted-foreground"
               aria-label={
                 [
                   "Sunday",
@@ -157,22 +153,24 @@ function Calendar({
             </div>
           ))}
         </div>
-        {Array.from({ length: Math.ceil((first + count) / 7) }, (_, week) => (
-          <div role="row" className="contents" key={week}>
+        {Array.from({ length: 6 }, (_, week) => (
+          <div role="row" className="calendar-week" key={week}>
             {Array.from({ length: 7 }, (_, weekday) => {
               const day = week * 7 + weekday - first + 1;
-              if (day < 1 || day > count)
-                return <div role="gridcell" key={weekday} />;
               const date = localDate(year, monthIndex, day);
+              const outside = date.getMonth() !== monthIndex;
               const isSelected = !!selected && sameDay(date, selected);
               return (
                 <div role="gridcell" aria-selected={isSelected} key={weekday}>
                   <Button
                     type="button"
                     variant={isSelected ? "default" : "ghost"}
-                    size="icon-sm"
+                    size="icon"
                     shape="circle"
-                    tabIndex={day === activeDay ? 0 : -1}
+                    className="calendar-day"
+                    data-outside={outside || undefined}
+                    data-selected={isSelected || undefined}
+                    tabIndex={sameDay(date, activeDate) ? 0 : -1}
                     aria-label={date.toLocaleDateString("en-IN", {
                       weekday: "long",
                       day: "numeric",
@@ -184,7 +182,7 @@ function Calendar({
                     onKeyDown={(event) => move(event, date)}
                     onClick={() => onSelect(date)}
                   >
-                    {day}
+                    {date.getDate()}
                   </Button>
                 </div>
               );

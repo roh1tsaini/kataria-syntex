@@ -126,6 +126,11 @@ export const appSettings = mysqlTable("app_settings", {
 export const companies = mysqlTable("companies", {
   id: varchar("id", { length: 36 }).primaryKey(),
   name: varchar("name", { length: 120 }).notNull(),
+  address: text("address"),
+  gstin: varchar("gstin", { length: 15 }),
+  pan: varchar("pan", { length: 10 }),
+  mobile: varchar("mobile", { length: 24 }),
+  terms: text("terms"),
   createdAt: varchar("created_at", { length: 24 }).notNull(),
   updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   deletedAt: varchar("deleted_at", { length: 24 }),
@@ -134,6 +139,9 @@ export const companies = mysqlTable("companies", {
 export const parties = mysqlTable("parties", {
   id: varchar("id", { length: 36 }).primaryKey(),
   name: varchar("name", { length: 120 }).notNull(),
+  address: text("address"),
+  gstin: varchar("gstin", { length: 15 }),
+  mobile: varchar("mobile", { length: 24 }),
   // JSON array — preset tags (supplier, customer, job worker) plus customs;
   // the system adds tags by use (a first purchase tags supplier).
   tags: text("tags")
@@ -148,6 +156,60 @@ export const parties = mysqlTable("parties", {
 export const qualities = mysqlTable("qualities", {
   id: varchar("id", { length: 36 }).primaryKey(),
   name: varchar("name", { length: 60 }).notNull(),
+  createdAt: varchar("created_at", { length: 24 }).notNull(),
+  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+  deletedAt: varchar("deleted_at", { length: 24 }),
+});
+
+export const locations = mysqlTable(
+  "locations",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    partyId: varchar("party_id", { length: 36 })
+      .notNull()
+      .references(() => parties.id),
+    name: varchar("name", { length: 120 }).notNull(),
+    address: text("address").notNull(),
+    isDefault: int("is_default").notNull().default(0),
+  },
+  (t) => [index("idx_locations_party").on(t.partyId)],
+);
+
+export const jobWorkers = mysqlTable("job_workers", {
+  partyId: varchar("party_id", { length: 36 })
+    .primaryKey()
+    .references(() => parties.id),
+  capacityCones: int("capacity_cones"),
+  alertDays: int("alert_days"),
+  kgBasis: varchar("kg_basis", { length: 20 }).notNull().default("unknown"),
+});
+
+export const colors = mysqlTable(
+  "colors",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    code: varchar("code", { length: 40 }),
+    partyId: varchar("party_id", { length: 36 }).references(() => parties.id),
+    notes: text("notes"),
+    isDark: int("is_dark").notNull().default(0),
+    // Current recipes; immutable revisions are retained in the color's history.
+    recipes: longtext("recipes")
+      .notNull()
+      .$defaultFn(() => "[]"),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    deletedAt: varchar("deleted_at", { length: 24 }),
+  },
+  (t) => [index("idx_colors_party").on(t.partyId)],
+);
+
+export const tareItems = mysqlTable("tare_items", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  type: varchar("type", { length: 8 }).notNull(),
+  grams: double("grams"),
+  active: int("active").notNull().default(1),
   createdAt: varchar("created_at", { length: 24 }).notNull(),
   updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   deletedAt: varchar("deleted_at", { length: 24 }),

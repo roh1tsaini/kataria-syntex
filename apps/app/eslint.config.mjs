@@ -18,6 +18,8 @@ const eslintConfig = [
       "build/",
       ".wrangler/",
       "tmp/",
+      "test-results/",
+      "playwright-report/",
     ],
   },
   {

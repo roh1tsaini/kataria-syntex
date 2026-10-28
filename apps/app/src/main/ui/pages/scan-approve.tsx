@@ -3,6 +3,7 @@ import { useParams, Navigate, Link } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
+import type { QrLoginInfo } from "@kataria-syntex/shared";
 import { BrandLockup } from "@/ui/components/brand";
 import { IconButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
@@ -28,12 +29,6 @@ import { SuffixInput } from "@/ui/components/suffix-input";
 import { EASE_OUT } from "@/ui/lib/motion";
 import "@/ui/styles/signed-out.css";
 
-type QrInfo = {
-  status: "pending" | "approved" | "expired" | "not_found";
-  targetName: string | null;
-  deviceLabel: string | null;
-};
-
 /**
  * Approve page opened by scanning the login QR from any camera device.
  * Requires a session on THIS device; grants the waiting device either the
@@ -45,7 +40,7 @@ export function ScanApprovePage() {
   const { id = "" } = useParams();
   const status = useAuth((s) => s.status);
   const approveQrLoginBySuffix = useAuth((s) => s.approveQrLoginBySuffix);
-  const [info, setInfo] = useState<QrInfo | null>(null);
+  const [info, setInfo] = useState<QrLoginInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [approvedAs, setApprovedAs] = useState<string | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
@@ -58,7 +53,7 @@ export function ScanApprovePage() {
     let cancelled = false;
     setInfo(null);
     setInfoError(null);
-    api<QrInfo>(`/auth/qr/info?id=${encodeURIComponent(id)}`)
+    api<QrLoginInfo>(`/auth/qr/info?id=${encodeURIComponent(id)}`)
       .then((res) => {
         if (!cancelled) setInfo(res);
       })

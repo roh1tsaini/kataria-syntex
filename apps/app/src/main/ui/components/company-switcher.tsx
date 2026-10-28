@@ -1,19 +1,12 @@
 import { useState } from "react";
 import { Building2, Plus } from "lucide-react";
+import { Select as SelectPrimitive } from "@base-ui/react/select";
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxItem,
-  ComboboxList,
-  ComboboxTrigger,
-  ComboboxValue,
-} from "@/ui/components/ui/combobox";
+import { Select, SelectContent, SelectItem } from "@/ui/components/ui/select";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 
 /**
@@ -46,9 +39,7 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
           className="size-4 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="company-switcher-label">
-          <ComboboxValue placeholder={label} />
-        </span>
+        <span className="company-switcher-label">{label}</span>
       </Button>
     ) : (
       <Button
@@ -61,61 +52,60 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
           className="size-4 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="company-switcher-label">
-          <ComboboxValue placeholder={label} />
-        </span>
+        <span className="company-switcher-label">{label}</span>
       </Button>
     );
 
   return (
     <>
-      <Combobox
-        items={companies}
-        value={active}
+      <Select
+        items={companies.map((company) => ({
+          value: company.id,
+          label: company.name,
+        }))}
+        value={active?.id ?? null}
         open={open}
         onOpenChange={setOpen}
-        itemToStringLabel={(company) => company.name}
-        itemToStringValue={(company) => company.id}
-        isItemEqualToValue={(company, current) => company.id === current.id}
+        sheetTitle="Choose company"
         onValueChange={(next) => {
           setOpen(false);
-          if (next) setActiveCompany(next.id);
+          if (next) setActiveCompany(next);
         }}
       >
-        <ComboboxTrigger render={trigger} />
-        <ComboboxContent
+        <SelectPrimitive.Trigger render={trigger} />
+        <SelectContent
           align="end"
+          alignItemWithTrigger={false}
           className="min-w-56"
-          sheetOpen={open}
-          onSheetOpenChange={setOpen}
-          sheetTitle="Choose company"
+          footer={
+            <div className="border-t border-border mt-1 pt-1">
+              <Button
+                type="button"
+                variant="ghost"
+                className="w-full justify-start gap-2 px-3 font-medium"
+                onClick={() => {
+                  setOpen(false);
+                  setThinOpen(true);
+                }}
+              >
+                <Plus className="size-4" aria-hidden />
+                Add company
+              </Button>
+            </div>
+          }
         >
-          <ComboboxEmpty>
-            No company yet. Add one to start entering stock.
-          </ComboboxEmpty>
-          <ComboboxList>
-            {(company) => (
-              <ComboboxItem key={company.id} value={company}>
-                {company.name}
-              </ComboboxItem>
-            )}
-          </ComboboxList>
-          <div className="border-t border-border mt-1 pt-1">
-            <Button
-              type="button"
-              variant="ghost"
-              className="w-full justify-start gap-2 px-3 font-medium"
-              onClick={() => {
-                setOpen(false);
-                setThinOpen(true);
-              }}
-            >
-              <Plus className="size-4" aria-hidden />
-              Add company
-            </Button>
-          </div>
-        </ComboboxContent>
-      </Combobox>
+          {companies.length === 0 && (
+            <p className="px-3 py-2 text-muted-foreground">
+              No company yet. Add one to start entering stock.
+            </p>
+          )}
+          {companies.map((company) => (
+            <SelectItem key={company.id} value={company.id}>
+              {company.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
       <ThinCreateDialog
         open={thinOpen}
         onOpenChange={setThinOpen}

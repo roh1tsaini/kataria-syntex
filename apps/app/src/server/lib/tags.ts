@@ -12,8 +12,3 @@ export function parseTags(raw: string): string[] {
     return [];
   }
 }
-
-/** Adds a tag in place of a set (returns the same array when already tagged). */
-export function withTag(tags: string[], tag: string): string[] {
-  return tags.includes(tag) ? tags : [...tags, tag];
-}

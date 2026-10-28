@@ -1,0 +1,181 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import {
+  IN_HOUSE_PARTY_ID,
+  masterInputSchema,
+  masterKindSchema,
+  newMaster,
+  type MasterInput,
+  type MasterRecord,
+  type MasterVersion,
+} from "@kataria-syntex/shared/masters";
+import { versionRecipes } from "../../src/server/modules/master-recipes.ts";
+import type { createDemoRecords } from "./content/records.ts";
+
+export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
+  const app = new Hono();
+  const records = data.masters;
+  const versions = new Map<string, MasterVersion[]>(
+    records.map((record) => [
+      record.id,
+      [
+        {
+          version: 1,
+          kind: "create",
+          byName: data.user.name,
+          at: new Date().toISOString(),
+          data: masterInputSchema.parse(record),
+        },
+      ],
+    ]),
+  );
+  function save(
+    input: MasterInput,
+    id: string = crypto.randomUUID(),
+    restoring = false,
+  ): MasterRecord {
+    const current = records.find((row) => row.id === id);
+    const history = versions.get(id) ?? [];
+    input = versionRecipes(input, current, history);
+    if (input.kind === "party" && input.jobWorker)
+      input = { ...input, tags: [...new Set([...input.tags, "job worker"])] };
+    const record = { ...input, id };
+    const index = records.findIndex((row) => row.id === id);
+    if (index < 0) records.push(record);
+    else records.splice(index, 1, record);
+    versions.set(id, [
+      {
+        version: (history[0]?.version ?? 0) + 1,
+        kind: restoring ? "restore" : current ? "edit" : "create",
+        byName: data.user.name,
+        at: new Date().toISOString(),
+        data: structuredClone(input),
+      },
+      ...history,
+    ]);
+    if (record.kind === "company") {
+      const found = data.companies.find((row) => row.id === id);
+      if (found) Object.assign(found, record);
+      else data.companies.push(record);
+    } else if (record.kind === "party") {
+      const found = data.parties.find((row) => row.id === id);
+      if (found) Object.assign(found, record);
+      else data.parties.push(record);
+    } else if (record.kind === "quality") {
+      const found = data.qualities.find((row) => row.id === id);
+      if (found) Object.assign(found, record);
+      else data.qualities.push(record);
+    }
+    for (const entry of data.entries) {
+      if (entry.supplierId === id && record.kind === "party")
+        entry.supplierName = record.name;
+      if (entry.ownerId === id) entry.ownerName = record.name;
+    }
+    return record;
+  }
+  const valid = (input: MasterInput, id?: string) => {
+    if (
+      input.kind === "color" &&
+      input.partyId &&
+      !data.parties.some((row) => row.id === input.partyId)
+    )
+      return false;
+    return !(
+      input.kind === "party" &&
+      id === IN_HOUSE_PARTY_ID &&
+      (input.name !== "in-house" ||
+        !input.tags.includes("job worker") ||
+        !input.jobWorker)
+    );
+  };
+  app.get("/masters/:kind", (c) => {
+    const kind = masterKindSchema.safeParse(c.req.param("kind"));
+    if (!kind.success) return c.json({ error: "invalid_request" }, 400);
+    return c.json({ records: records.filter((row) => row.kind === kind.data) });
+  });
+  app.post("/masters/:kind", async (c) => {
+    const parsed = masterInputSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (
+      !parsed.success ||
+      parsed.data.kind !== c.req.param("kind") ||
+      !valid(parsed.data)
+    )
+      return c.json({ error: "invalid_request" }, 400);
+    return c.json({ record: save(parsed.data) }, 201);
+  });
+  app.put("/masters/:kind/:id", async (c) => {
+    const id = c.req.param("id").trim();
+    const record = records.find(
+      (row) => row.id === id && row.kind === c.req.param("kind"),
+    );
+    if (!record) return c.json({ error: "not_found" }, 404);
+    const parsed = masterInputSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (
+      !parsed.success ||
+      parsed.data.kind !== record.kind ||
+      !valid(parsed.data, id)
+    )
+      return c.json({ error: "invalid_request" }, 400);
+    return c.json({ record: save(parsed.data, id) });
+  });
+  app.get("/masters/:kind/:id/history", (c) => {
+    const record = records.find(
+      (row) => row.id === c.req.param("id") && row.kind === c.req.param("kind"),
+    );
+    if (!record) return c.json({ error: "not_found" }, 404);
+    return c.json({ versions: versions.get(record.id) ?? [] });
+  });
+  app.post("/masters/:kind/:id/versions/:version/restore", (c) => {
+    const record = records.find(
+      (row) => row.id === c.req.param("id") && row.kind === c.req.param("kind"),
+    );
+    const number = z.coerce
+      .number()
+      .int()
+      .positive()
+      .safeParse(c.req.param("version"));
+    if (!number.success) return c.json({ error: "invalid_request" }, 400);
+    const version = versions
+      .get(record?.id ?? "")
+      ?.find((row) => row.version === number.data);
+    if (!record || !version) return c.json({ error: "not_found" }, 404);
+    if (!valid(version.data, record.id))
+      return c.json({ error: "invalid_request" }, 400);
+    return c.json({ record: save(version.data, record.id, true) });
+  });
+  for (const [path, kind] of [
+    ["companies", "company"],
+    ["parties", "party"],
+    ["qualities", "quality"],
+  ] as const) {
+    app.get(`/${path}`, (c) =>
+      c.json({
+        [path]: records
+          .filter((row) => row.kind === kind)
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      }),
+    );
+    app.post(`/${path}`, async (c) => {
+      const body = z
+        .object({
+          name: z
+            .string()
+            .trim()
+            .min(1)
+            .max(kind === "quality" ? 60 : 120),
+          tag: z.string().trim().min(1).max(24).optional(),
+        })
+        .safeParse(await c.req.json<unknown>().catch(() => null));
+      if (!body.success) return c.json({ error: "invalid_request" }, 400);
+      const defaults = newMaster(kind);
+      const input = { ...defaults, name: body.data.name };
+      if (input.kind === "party" && body.data.tag) input.tags = [body.data.tag];
+      return c.json({ [kind]: save(input) }, 201);
+    });
+  }
+  return app;
+}

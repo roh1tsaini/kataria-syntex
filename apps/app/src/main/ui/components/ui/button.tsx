@@ -4,7 +4,7 @@ import { cn } from "@/ui/lib/utils";
 import "./primitives.css";
 
 const buttonVariants = cva(
-  "ui-button group/button inline-flex shrink-0 items-center justify-center rounded-(--radius-control) border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "ui-button group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-(--radius-control) border border-transparent bg-clip-padding text-center text-sm font-medium whitespace-normal transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
@@ -21,10 +21,10 @@ const buttonVariants = cva(
         link: "text-primary underline-offset-4 hover:underline",
       },
       size: {
-        default: "h-(--control-h) gap-2 px-4",
-        xs: "h-(--control-h-sm) gap-1.5 px-2.5 text-xs",
-        sm: "h-(--control-h-sm) gap-1.5 px-3 text-sm",
-        lg: "h-(--control-h-lg) gap-2 px-5",
+        default: "min-h-(--control-h) gap-2 px-4 py-1",
+        xs: "min-h-(--control-h-sm) gap-1.5 px-2.5 py-1 text-xs",
+        sm: "min-h-(--control-h-sm) gap-1.5 px-3 py-1 text-sm",
+        lg: "min-h-(--control-h-lg) gap-2 px-5 py-1",
         icon: "size-(--control-h)",
         "icon-xs": "size-(--control-h-sm)",
         "icon-sm": "size-(--control-h-sm)",

@@ -18,6 +18,7 @@ import { listRawEntries } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
+import { PageLayout } from "@/ui/components/page-layout";
 import { RawMaterialFormDialog } from "@/ui/components/raw-material-form";
 import { RegisterBar, RegisterCard } from "@/ui/components/register-card";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -88,7 +89,7 @@ export function HomePage() {
   };
 
   return (
-    <div className="page-stack">
+    <PageLayout>
       <PageHeader
         title="Overview"
         description={
@@ -318,6 +319,6 @@ export function HomePage() {
           setCompanyOpen(false);
         }}
       />
-    </div>
+    </PageLayout>
   );
 }

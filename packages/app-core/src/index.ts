@@ -30,3 +30,14 @@ export { useNetworkState } from "./network";
 // Page-level module caches (spec.md Section 13): a page module registers its
 // cache clear here once, and every account reset invokes it.
 export { invalidateDataCaches, registerDataCache } from "./data-caches";
+
+export {
+  selectRawEntries,
+  selectRecycleItems,
+  type RegisterSort,
+  type RegisterPeriod,
+  type RawEntryFilters,
+  type RawEntrySortKey,
+  type RecycleFilters,
+  type RecycleSortKey,
+} from "./registers";

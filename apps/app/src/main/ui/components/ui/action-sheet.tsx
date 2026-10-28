@@ -23,6 +23,7 @@ export function FieldActionSheet({
   children,
   bodyClassName,
   portalContainerRef,
+  initialFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -30,6 +31,7 @@ export function FieldActionSheet({
   children: ReactNode;
   bodyClassName?: string;
   portalContainerRef?: RefObject<HTMLDivElement | null>;
+  initialFocus?: DialogPrimitive.Popup.Props["initialFocus"];
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -39,10 +41,11 @@ export function FieldActionSheet({
           className="w-screen"
         />
         <DialogPrimitive.Popup
+          initialFocus={initialFocus}
           data-slot="field-action-sheet-content"
-          className="ui-field-sheet fixed inset-x-3 bottom-3 z-50 flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-(--radius-overlay) border border-border bg-popover text-sm text-popover-foreground shadow-(--shadow-float) outline-none"
+          className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-sm text-popover-foreground shadow-(--shadow-float) outline-none"
         >
-          <div className="flex shrink-0 items-center gap-3 border-b border-border p-4">
+          <div className="ui-field-sheet-header flex shrink-0 items-center gap-3 border-b border-border">
             <DialogPrimitive.Close
               render={
                 <IconButton type="button" aria-label="Back" shape="circle" />
@@ -53,12 +56,7 @@ export function FieldActionSheet({
             <DialogTitle>{title}</DialogTitle>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <div
-              className={cn(
-                "p-4 pb-[calc(1rem+var(--safe-area-inset-bottom))]",
-                bodyClassName,
-              )}
-            >
+            <div className={cn("ui-field-sheet-body", bodyClassName)}>
               <div ref={portalContainerRef} className="ring-room">
                 {children}
               </div>

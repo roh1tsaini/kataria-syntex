@@ -10,8 +10,8 @@
 **Planned implementation**
 
 - TypeScript lint coverage: `eslint.config.mjs` does not parse `.ts`/`.tsx`; keep typecheck and browser checks until the parser supports the installed compiler ([support](https://typescript-eslint.io/users/dependency-versions/)).
-- Add Masters pages after the raw-material register and its History/Recycle bin flows.
-- Add the remaining operation and master screens listed in `spec.md` Part 1 Navigation.
+- Add the remaining operation screens listed in `spec.md` Part 1 Navigation.
+- Color-book sample photos: implement storage and uploads after the photo-retention decision below; current color forms manage text details and recipes.
 - Implement roles, saved-entry permissions and Settings invitations from `spec.md` Part 1.
 - Data model candidate: `users.role`, `users.status`, `permissions(user_id, key, on)`.
 - Add company access checks to list and by-id routes together.
@@ -31,7 +31,7 @@
 **TanStack follow-up recommendations**
 
 - Recommended, not implemented: adopt Query first for register/master/history/recycle-bin loading and refresh after saves. Record the cache contract in `spec.md` Section 13 before implementation; scope data by account/company, clear it on account reset and retain online-only writes.
-- Add Table when registers need shared sorting, filtering, pagination and column controls, using the app's phone and wide presentations.
+- Consider Table if registers need column visibility, grouping or more complex row models; current registers share app-owned search, filter, sort and paging controls.
 - Consider Virtual only if measured long-list scrolling needs it. Keep Zustand for UI state and remembered choices.
 
 **Implementation gaps**
@@ -46,6 +46,7 @@
 
 **Open decisions**
 
+- Assumed: color-recipe quantities use grams per kg of yarn, with minutes and Celsius for process settings (`spec.md` Part 1 Masters management).
 - Assumed: raw-yarn worker sends use kg; cone counts begin when softening output is known (`spec.md` Part 1 Send to job worker).
 - Storage horizon: 10 to 20 years; long-term capacity remains unverified under the selected provider baseline and `../../AGENTS.md` Section 4.2's budget.
 - Backup policy: choose a free durable destination, schedule and retention period, including whether daily SQL exports should be delivered through Telegram. Implementation and restore verification are tracked under TiDB launch work above.

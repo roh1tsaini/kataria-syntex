@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import { CodeEntryForm } from "@/ui/components/code-entry-form";
-import { useAuth } from "@kataria-syntex/app-core";
 import { DialogIconButton } from "@/ui/components/icon-button";
 import {
   Dialog,
@@ -17,9 +16,8 @@ export function QrApproveDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const approveQrLoginByCode = useAuth((s) => s.approveQrLoginByCode);
-  const approveQrLoginBySuffix = useAuth((s) => s.approveQrLoginBySuffix);
   const busyRef = useRef(false);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   return (
     <Dialog
@@ -29,31 +27,32 @@ export function QrApproveDialog({
         onOpenChange(next);
       }}
     >
-      <DialogContent showCloseButton={false} className="approval-dialog">
-        <DialogIconButton disabled={busy} />
-        <DialogHeader className="pr-16">
-          <DialogTitle>Approve a device</DialogTitle>
-          <DialogDescription>
-            Approving signs the other device in as you.
-          </DialogDescription>
+      <DialogContent
+        presentation="form"
+        showCloseButton={false}
+        className="device-approval-dialog"
+        initialFocus={titleRef}
+      >
+        <DialogHeader className="device-approval-header">
+          <div>
+            <DialogTitle ref={titleRef} tabIndex={-1}>
+              Approve a device
+            </DialogTitle>
+            <DialogDescription>
+              Sign in another device to your account.
+            </DialogDescription>
+          </div>
+          <DialogIconButton className="device-approval-close" disabled={busy} />
         </DialogHeader>
-        <CodeEntryForm
-          onBusyChange={(next) => {
-            busyRef.current = next;
-            setBusy(next);
-          }}
-          submitCode={approveQrLoginByCode}
-          submitScanned={approveQrLoginBySuffix}
-          label="Login code"
-          description="Open the login page on the other device and scan its QR code, or type the full code shown below it."
-          scanHint="Point the camera at the QR code on the other device"
-          buttonLabel="Approve device"
-          success={
-            <p className="text-sm font-medium">
-              Approved. The other device is now signed in.
-            </p>
-          }
-        />
+        <div className="device-approval-body">
+          <CodeEntryForm
+            onBusyChange={(next) => {
+              busyRef.current = next;
+              setBusy(next);
+            }}
+            onDone={() => onOpenChange(false)}
+          />
+        </div>
       </DialogContent>
     </Dialog>
   );

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Dialog as Drawer } from "@base-ui/react/dialog";
+import { Drawer } from "@base-ui/react/drawer";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -62,8 +62,9 @@ function RouteLinks({
   onNavigate?: () => void;
 }) {
   const openSettings = useOpenSettings();
+  const phone = useFormFactor();
   return routes.map((item) =>
-    item.to === "/settings" ? (
+    item.to === "/settings" && !phone ? (
       <button
         key={item.to}
         type="button"
@@ -381,177 +382,199 @@ function Shell({ children }: { children?: ReactNode }) {
 
   return (
     <ShellContext.Provider value={true}>
-      <div
-        data-sidebar={expanded ? "expanded" : "rail"}
-        className="app-shell-root"
-      >
-        <a href="#main-content" className="shell-skip-link">
-          Skip to main content
-        </a>
-        <aside className="shell-sidebar">
-          <div className="shell-brand-row" style={dragStyle}>
-            <BrandMark />
-            {expanded && (
-              <div className="shell-brand-copy">
-                <p>Kataria Syntex</p>
-                <span>Stock workspace</span>
+      <Drawer.Provider>
+        <div
+          data-sidebar={expanded ? "expanded" : "rail"}
+          className="app-shell-root"
+        >
+          <a href="#main-content" className="shell-skip-link">
+            Skip to main content
+          </a>
+          <aside className="shell-sidebar">
+            <div className="shell-brand-row" style={dragStyle}>
+              <BrandMark />
+              {expanded && (
+                <div className="shell-brand-copy">
+                  <p>Kataria Syntex</p>
+                  <span>Stock workspace</span>
+                </div>
+              )}
+            </div>
+            <div className="shell-search-trigger-wrap">
+              <button
+                type="button"
+                onClick={() => setSearchOpen(true)}
+                aria-label="Search pages"
+                title="Search pages (Ctrl or Cmd + K)"
+                className="shell-search-trigger"
+              >
+                <Search aria-hidden />
+                {expanded && (
+                  <>
+                    <span>Go to a page</span>
+                    <kbd>Ctrl K</kbd>
+                  </>
+                )}
+              </button>
+            </div>
+            <Navigation compact={!expanded} id="desktop-navigation" />
+            <div className="shell-sidebar-tools">
+              <RouteLinks
+                routes={items.filter((item) => item.to === "/settings")}
+                compact={!expanded}
+              />
+              <button
+                type="button"
+                onClick={() => toggleSidebar(expanded)}
+                aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+                title={
+                  expanded
+                    ? "Collapse sidebar (Ctrl or Cmd + B)"
+                    : "Expand sidebar (Ctrl or Cmd + B)"
+                }
+                aria-expanded={expanded}
+                aria-controls="desktop-navigation"
+                className={cn(
+                  "shell-nav-link",
+                  !expanded && "shell-nav-link-compact",
+                )}
+              >
+                {expanded ? (
+                  <PanelLeftClose aria-hidden />
+                ) : (
+                  <PanelLeftOpen aria-hidden />
+                )}
+                {expanded && <span>Collapse sidebar</span>}
+              </button>
+            </div>
+            <div className="shell-sidebar-account">
+              <AccountMenu compact={!expanded} />
+            </div>
+          </aside>
+          <Drawer.Indent className="app-shell-col">
+            <header className="mobile-shell-header" style={noDragStyle}>
+              <Button
+                ref={menuRef}
+                variant="outline"
+                size="icon"
+                shape="circle"
+                className="mobile-shell-circle"
+                aria-label="Open navigation"
+                aria-haspopup="dialog"
+                aria-expanded={mobileNavOpen}
+                aria-controls={mobileNavOpen ? "mobile-navigation" : undefined}
+                onClick={() => setMobileNavOpen(true)}
+              >
+                <Menu className="size-5" aria-hidden />
+              </Button>
+              <CompanySwitcher variant="header" />
+              <Button
+                variant="outline"
+                size="icon"
+                shape="circle"
+                className="mobile-shell-circle"
+                aria-label="Search pages"
+                onClick={() => setSearchOpen(true)}
+              >
+                <Search className="size-5" aria-hidden />
+              </Button>
+            </header>
+            <header className="shell-topbar" style={dragStyle}>
+              <nav aria-label="Breadcrumb" className="shell-breadcrumb">
+                <span>Workspace</span>
+                <ChevronRight className="size-3.5" aria-hidden />
+                <span aria-current="page">{currentRoute?.label ?? "Home"}</span>
+              </nav>
+              <div className="shell-topbar-company" style={noDragStyle}>
+                <CompanySwitcher variant="header" />
+              </div>
+            </header>
+            {import.meta.env.DEV && import.meta.env.MODE === "demo" && (
+              <div className="shell-demo-notice" role="note">
+                <strong>UI demo</strong>
+                <span>
+                  Sample records. Changes reset when the demo restarts.
+                </span>
               </div>
             )}
-          </div>
-          <div className="shell-search-trigger-wrap">
-            <button
-              type="button"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search pages"
-              title="Search pages (Ctrl or Cmd + K)"
-              className="shell-search-trigger"
-            >
-              <Search aria-hidden />
-              {expanded && (
-                <>
-                  <span>Go to a page</span>
-                  <kbd>Ctrl K</kbd>
-                </>
-              )}
-            </button>
-          </div>
-          <Navigation compact={!expanded} id="desktop-navigation" />
-          <div className="shell-sidebar-tools">
-            <RouteLinks
-              routes={items.filter((item) => item.to === "/settings")}
-              compact={!expanded}
-            />
-            <button
-              type="button"
-              onClick={() => toggleSidebar(expanded)}
-              aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
-              title={
-                expanded
-                  ? "Collapse sidebar (Ctrl or Cmd + B)"
-                  : "Expand sidebar (Ctrl or Cmd + B)"
-              }
-              aria-expanded={expanded}
-              aria-controls="desktop-navigation"
-              className={cn(
-                "shell-nav-link",
-                !expanded && "shell-nav-link-compact",
-              )}
-            >
-              {expanded ? (
-                <PanelLeftClose aria-hidden />
-              ) : (
-                <PanelLeftOpen aria-hidden />
-              )}
-              {expanded && <span>Collapse sidebar</span>}
-            </button>
-          </div>
-          <div className="shell-sidebar-account">
-            <AccountMenu compact={!expanded} />
-          </div>
-        </aside>
-        <div className="app-shell-col">
-          <header className="mobile-shell-header" style={noDragStyle}>
-            <Button
-              ref={menuRef}
-              variant="outline"
-              size="icon"
-              shape="circle"
-              className="mobile-shell-circle"
-              aria-label="Open navigation"
-              aria-haspopup="dialog"
-              aria-expanded={mobileNavOpen}
-              aria-controls={mobileNavOpen ? "mobile-navigation" : undefined}
-              onClick={() => setMobileNavOpen(true)}
-            >
-              <Menu className="size-5" aria-hidden />
-            </Button>
-            <CompanySwitcher variant="header" />
-            <Button
-              variant="outline"
-              size="icon"
-              shape="circle"
-              className="mobile-shell-circle"
-              aria-label="Search pages"
-              onClick={() => setSearchOpen(true)}
-            >
-              <Search className="size-5" aria-hidden />
-            </Button>
-          </header>
-          <header className="shell-topbar" style={dragStyle}>
-            <nav aria-label="Breadcrumb" className="shell-breadcrumb">
-              <span>Workspace</span>
-              <ChevronRight className="size-3.5" aria-hidden />
-              <span aria-current="page">{currentRoute?.label ?? "Home"}</span>
-            </nav>
-            <div className="shell-topbar-company" style={noDragStyle}>
-              <CompanySwitcher variant="header" />
+            <OfflineBanner />
+            <div ref={scrollRef} className="shell-scroll">
+              <main id="main-content" tabIndex={-1} className="shell-main">
+                <Suspense fallback={routeSkeleton(location.pathname)}>
+                  {children ?? <Outlet />}
+                </Suspense>
+              </main>
             </div>
-          </header>
-          <OfflineBanner />
-          <div ref={scrollRef} className="shell-scroll">
-            <main id="main-content" tabIndex={-1} className="shell-main">
-              <Suspense fallback={routeSkeleton(location.pathname)}>
-                {children ?? <Outlet />}
-              </Suspense>
-            </main>
-          </div>
-        </div>
-        {phone && (
-          <Drawer.Root open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
-            <Drawer.Portal>
-              <Drawer.Backdrop className="shell-drawer-scrim" />
-              <Drawer.Popup
-                id="mobile-navigation"
-                className="shell-nav-drawer"
-                finalFocus={() =>
-                  document.querySelector("[data-settings-dialog]")
-                    ? false
-                    : menuRef.current
-                }
-                aria-describedby={undefined}
-                style={noDragStyle}
-              >
-                <div className="shell-drawer-header">
-                  <BrandLockup />
-                  <Drawer.Close
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        shape="circle"
-                        aria-label="Close navigation"
-                      />
+          </Drawer.Indent>
+          {phone && (
+            <Drawer.Root
+              open={mobileNavOpen}
+              onOpenChange={setMobileNavOpen}
+              swipeDirection="left"
+            >
+              <Drawer.SwipeArea
+                className="shell-nav-swipe-area"
+                aria-hidden="true"
+              />
+              <Drawer.Portal>
+                <Drawer.Viewport className="shell-nav-viewport">
+                  <Drawer.Backdrop className="shell-drawer-scrim" />
+                  <Drawer.Popup
+                    id="mobile-navigation"
+                    className="shell-nav-drawer"
+                    finalFocus={() =>
+                      document.querySelector("[data-settings-dialog]")
+                        ? false
+                        : menuRef.current
                     }
+                    aria-describedby={undefined}
+                    style={noDragStyle}
                   >
-                    <X className="size-5" aria-hidden />
-                  </Drawer.Close>
-                </div>
-                <Drawer.Title className="sr-only">Main navigation</Drawer.Title>
-                <div className="shell-drawer-company">
-                  <CompanySwitcher variant="drawer" />
-                </div>
-                <Navigation
-                  id="phone-navigation"
-                  onNavigate={() => setMobileNavOpen(false)}
-                />
-                <div className="shell-drawer-tools">
-                  <RouteLinks
-                    routes={items.filter((item) => item.to === "/settings")}
-                    onNavigate={() => setMobileNavOpen(false)}
-                  />
-                </div>
-                <div className="shell-sidebar-account">
-                  <AccountMenu
-                    side="top"
-                    onNavigate={() => setMobileNavOpen(false)}
-                  />
-                </div>
-              </Drawer.Popup>
-            </Drawer.Portal>
-          </Drawer.Root>
-        )}
-        <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
-      </div>
+                    <div className="shell-drawer-header">
+                      <BrandLockup />
+                      <Drawer.Close
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            shape="circle"
+                            aria-label="Close navigation"
+                          />
+                        }
+                      >
+                        <X className="size-5" aria-hidden />
+                      </Drawer.Close>
+                    </div>
+                    <Drawer.Title className="sr-only">
+                      Main navigation
+                    </Drawer.Title>
+                    <div className="shell-drawer-company">
+                      <CompanySwitcher variant="drawer" />
+                    </div>
+                    <Navigation
+                      id="phone-navigation"
+                      onNavigate={() => setMobileNavOpen(false)}
+                    />
+                    <div className="shell-drawer-tools">
+                      <RouteLinks
+                        routes={items.filter((item) => item.to === "/settings")}
+                        onNavigate={() => setMobileNavOpen(false)}
+                      />
+                    </div>
+                    <div className="shell-sidebar-account">
+                      <AccountMenu
+                        side="top"
+                        onNavigate={() => setMobileNavOpen(false)}
+                      />
+                    </div>
+                  </Drawer.Popup>
+                </Drawer.Viewport>
+              </Drawer.Portal>
+            </Drawer.Root>
+          )}
+          <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+        </div>
+      </Drawer.Provider>
     </ShellContext.Provider>
   );
 }

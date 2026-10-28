@@ -301,8 +301,8 @@ export function HistoryDialog({
         className="gap-0 overflow-hidden p-0"
         initialFocus={titleRef}
       >
-        <DialogIconButton className="top-[calc(var(--safe-area-inset-top)+0.75rem)] right-4 md:top-5 md:right-5" />
-        <DialogHeader className="shrink-0 border-b border-border px-4 pt-[calc(1rem+var(--safe-area-inset-top))] pr-16 pb-3.5 md:px-5 md:pt-5 md:pb-4">
+        <DialogIconButton className="history-dialog-close top-4 right-4 md:top-5 md:right-5" />
+        <DialogHeader className="history-dialog-header shrink-0 border-b border-border px-4 pt-4 pr-16 pb-3.5 md:px-5 md:pt-5 md:pb-4">
           <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
             Entry history
           </DialogTitle>
@@ -316,7 +316,7 @@ export function HistoryDialog({
           )}
         </DialogHeader>
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(1rem+var(--safe-area-inset-bottom))] md:p-5">
+        <div className="history-dialog-body min-h-0 flex-1 overflow-y-auto p-4 md:p-5">
           {loadError ? (
             <div
               role="alert"

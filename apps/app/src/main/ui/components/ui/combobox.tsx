@@ -56,13 +56,17 @@ function ComboboxInput({
   disabled = false,
   showTrigger = true,
   showClear = false,
+  anchorRef,
+  triggerLabel = "Show options",
   ...props
 }: ComboboxPrimitive.Input.Props & {
   showTrigger?: boolean;
   showClear?: boolean;
+  anchorRef?: React.Ref<HTMLDivElement>;
+  triggerLabel?: string;
 }) {
   return (
-    <InputGroup className={cn("w-auto", className)}>
+    <InputGroup ref={anchorRef} className={cn("w-auto", className)}>
       <ComboboxPrimitive.Input
         render={<InputGroupInput disabled={disabled} />}
         {...props}
@@ -76,6 +80,7 @@ function ComboboxInput({
             data-slot="input-group-button"
             className="group-has-data-[slot=combobox-clear]/input-group:hidden data-pressed:bg-transparent"
             disabled={disabled}
+            aria-label={triggerLabel}
           />
         )}
         {showClear && <ComboboxClear disabled={disabled} />}
@@ -95,6 +100,7 @@ function ComboboxContent({
   sheetOpen,
   onSheetOpenChange,
   sheetTitle,
+  presentation = "auto",
   ...props
 }: ComboboxPrimitive.Popup.Props &
   Pick<
@@ -104,11 +110,12 @@ function ComboboxContent({
     sheetOpen: boolean;
     onSheetOpenChange: (open: boolean) => void;
     sheetTitle: string;
+    presentation?: "auto" | "dropdown";
   }) {
   const smallScreen = useSmallScreen();
   const portalContainerRef = React.useRef<HTMLDivElement>(null);
 
-  if (smallScreen) {
+  if (smallScreen && presentation === "auto") {
     // The sheet owns scrolling; anchor space can be negative near the edge.
     return (
       <FieldActionSheet
@@ -155,7 +162,7 @@ function ComboboxContent({
           data-slot="combobox-content"
           data-chips={!!anchor}
           className={cn(
-            "ui-menu group/combobox-content relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-44 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-1.5 text-popover-foreground shadow-(--shadow-float) duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none *:data-[slot=input-group]:mb-1.5 *:data-[slot=input-group]:rounded-(--radius-menu-item) *:data-[slot=input-group]:bg-card",
+            "ui-menu group/combobox-content relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-44 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-1.5 text-popover-foreground shadow-(--shadow-float) outline-none *:data-[slot=input-group]:mb-1.5 *:data-[slot=input-group]:rounded-(--radius-menu-item) *:data-[slot=input-group]:bg-card",
             className,
           )}
           {...props}

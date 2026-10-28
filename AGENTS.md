@@ -128,36 +128,39 @@
 
 **3. Commands**
 
-| Directory      | Command                                                | Purpose                                     |
-| -------------- | ------------------------------------------------------ | ------------------------------------------- |
-| Root           | `bun install`                                          | Install and refresh lockfile                |
-| Root           | `bun run dev`                                          | All dev servers                             |
-| Root           | `bun run dev:web` / `bun run dev:app`                  | Targeted dev server                         |
-| Root           | `bun run build`                                        | Production build gate                       |
-| Root           | `bun run build:web` / `bun run build:app`              | Targeted build                              |
-| Root           | `bun run typecheck` / `bun run lint`                   | Type and lint gates                         |
-| Root           | `bun run format:check`                                 | Formatting gate                             |
-| Root           | `bun run format`                                       | Format repo; only when scope permits        |
-| Root           | `bun run check:updates`                                | Check for package updates when requested    |
-| Root           | `bun run prepare`                                      | Install Husky hooks                         |
-| `apps/app`     | `bun run dev`                                          | Vite port 1420; API proxy port 3000         |
-| `apps/app`     | `bun run dev:server`                                   | Workerd API port 3000                       |
-| `apps/app`     | `bun run electron:dev`                                 | Electron with Vite                          |
-| `apps/app`     | `bun run build`                                        | Renderer bundle                             |
-| `apps/app`     | `bun run build:electron`                               | Main and preload bundles                    |
-| `apps/app`     | `bun run electron:package`                             | Local installers                            |
-| `apps/app`     | `bun run typecheck` / `bun run lint`                   | App, server and Electron checks             |
-| `apps/app`     | `bun run db:generate` / `bun run db:migrate`           | Generate or apply TiDB migrations           |
-| `apps/app`     | `bun run test:db`                                      | Database and auth driver contract tests     |
-| `apps/app`     | `bun run icons`                                        | Generate app icons                          |
-| `apps/web`     | `bun run dev`                                          | Vinext port 3000                            |
-| `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` | Website gates                               |
-| `apps/android` | `bun run build:web:apk`                                | Renderer with APK API origin                |
-| `apps/android` | `bun run build:web`                                    | Plain renderer build                        |
-| `apps/android` | `bun run sync`                                         | APK renderer build and sync                 |
-| `apps/android` | `bun run open`                                         | Android Studio                              |
-| `apps/android` | `bun run build:apk`                                    | Sync and release Gradle build; SDK required |
-| `apps/android` | `bun run typecheck` / `bun run lint`                   | Android shell checks                        |
+| Directory      | Command                                                | Purpose                                       |
+| -------------- | ------------------------------------------------------ | --------------------------------------------- |
+| Root           | `bun install`                                          | Install and refresh lockfile                  |
+| Root           | `bun run dev`                                          | All dev servers                               |
+| Root           | `bun run dev:web` / `bun run dev:app`                  | Targeted dev server                           |
+| Root           | `bun run dev:demo`                                     | Local app UI demo without sign-in             |
+| Root           | `bun run build`                                        | Production build gate                         |
+| Root           | `bun run build:web` / `bun run build:app`              | Targeted build                                |
+| Root           | `bun run typecheck` / `bun run lint`                   | Type and lint gates                           |
+| Root           | `bun run format:check`                                 | Formatting gate                               |
+| Root           | `bun run format`                                       | Format repo; only when scope permits          |
+| Root           | `bun run check:updates`                                | Check for package updates when requested      |
+| Root           | `bun run prepare`                                      | Install Husky hooks                           |
+| `apps/app`     | `bun run dev`                                          | Vite port 1420; API proxy port 3000           |
+| `apps/app`     | `bun run dev:demo`                                     | Sample-data UI demo, port 1421                |
+| `apps/app`     | `bun run dev:server`                                   | Workerd API port 3000                         |
+| `apps/app`     | `bun run electron:dev`                                 | Electron with Vite                            |
+| `apps/app`     | `bun run build`                                        | Renderer bundle                               |
+| `apps/app`     | `bun run build:electron`                               | Main and preload bundles                      |
+| `apps/app`     | `bun run electron:package`                             | Local installers                              |
+| `apps/app`     | `bun run typecheck` / `bun run lint`                   | App, server and Electron checks               |
+| `apps/app`     | `bun run db:generate` / `bun run db:migrate`           | Generate or apply TiDB migrations             |
+| `apps/app`     | `bun run test:db`                                      | Database and auth driver contract tests       |
+| `apps/app`     | `bun run test:ui`                                      | Browser checks for control text and dropdowns |
+| `apps/app`     | `bun run icons`                                        | Generate app icons                            |
+| `apps/web`     | `bun run dev`                                          | Vinext port 3000                              |
+| `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` | Website gates                                 |
+| `apps/android` | `bun run build:web:apk`                                | Renderer with APK API origin                  |
+| `apps/android` | `bun run build:web`                                    | Plain renderer build                          |
+| `apps/android` | `bun run sync`                                         | APK renderer build and sync                   |
+| `apps/android` | `bun run open`                                         | Android Studio                                |
+| `apps/android` | `bun run build:apk`                                    | Sync and release Gradle build; SDK required   |
+| `apps/android` | `bun run typecheck` / `bun run lint`                   | Android shell checks                          |
 
 - Website and API dev servers share a port; run separately when needed.
 - Husky pre-commit: lint-staged; typecheck unless only Markdown or hook scripts changed.
