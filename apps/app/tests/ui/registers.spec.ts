@@ -200,14 +200,26 @@ test("company switching clears criteria and restores the default order", async (
   await choose(page, "Denier", "150/48");
   await page.getByRole("button", { name: "Done", exact: true }).click();
   await choose(page, "Sort records", "Net kg: low to high");
+  const phone = (page.viewportSize()?.width ?? 1440) < 768;
+  if (phone) {
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+  }
   await page
     .locator(
-      ".mobile-shell-header .company-switcher:visible, .shell-topbar .company-switcher:visible",
+      ".shell-nav-drawer .company-switcher:visible, .shell-topbar .company-switcher:visible",
     )
     .click();
   await page
     .getByRole("option", { name: "Second demo company", exact: true })
     .click();
+  if (phone) {
+    await page
+      .getByRole("button", { name: "Close navigation", exact: true })
+      .click();
+    await expect(page.locator(".shell-nav-drawer")).toBeHidden();
+  }
   await expect(visibleRows(page)).toHaveCount(1);
   await expect(page.getByRole("searchbox")).toHaveValue("");
   await expect(

@@ -555,12 +555,11 @@
   );
   transition:
     transform var(--duration-navigation) var(--ease-drawer),
-    border-radius var(--duration-navigation) var(--ease-drawer),
     opacity var(--duration-navigation) var(--ease-drawer);
+  will-change: transform, opacity;
 }
 .shell-drawer-scrim[data-starting-style],
 .shell-drawer-scrim[data-ending-style] {
-  border-radius: var(--radius-none);
   opacity: 0;
   transform: translateX(0);
 }
@@ -940,28 +939,36 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     position: relative;
     z-index: 31;
     overflow: hidden;
+    border-radius: var(--radius-none);
     background: var(--background);
     transform: translateX(0);
-    transition:
-      transform var(--duration-navigation) var(--ease-drawer),
-      border-radius var(--duration-navigation) var(--ease-drawer);
+    transition: transform var(--duration-navigation) var(--ease-drawer);
+    will-change: transform;
+  }
+  body:has(.shell-nav-drawer:not([hidden])) .app-shell-col {
+    /* Keep corners stable through the slide; clear them once closing finishes. */
+    border-radius: var(--radius-navigation) 0 0 var(--radius-navigation);
+    box-shadow: var(--shadow-float);
   }
   .app-shell-col[data-active] {
-    border-radius: calc(
-        var(--radius-navigation) * (1 - var(--drawer-swipe-progress))
-      )
-      0 0 calc(var(--radius-navigation) * (1 - var(--drawer-swipe-progress)));
-    box-shadow: var(--shadow-float);
     transform: translateX(
       calc(var(--phone-nav-w) * (1 - var(--drawer-swipe-progress)))
     );
+  }
+  .app-shell-root:has(.shell-nav-swipe-area[data-swiping]) .app-shell-col {
+    /* Opening reports distance revealed; dismissing reports distance closed. */
+    transform: translateX(
+      calc(var(--phone-nav-w) * var(--drawer-swipe-progress))
+    );
+    transition: none;
   }
   .shell-sidebar,
   .shell-topbar {
     display: none;
   }
   .mobile-shell-header {
-    position: relative;
+    position: sticky;
+    top: 0;
     z-index: 30;
     display: grid;
     min-height: calc(
@@ -969,7 +976,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
         max(var(--safe-area-inset-top), var(--chrome-top-inset))
     );
     grid-template-columns: 44px minmax(0, 1fr) 44px;
-    flex-shrink: 0;
     align-items: center;
     gap: 10px;
     padding: calc(
@@ -977,35 +983,63 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       )
       max(var(--gutter), var(--safe-area-inset-right)) 10px
       max(var(--gutter), var(--safe-area-inset-left));
-    background: var(--background);
+    pointer-events: none;
+  }
+  .mobile-shell-header > button {
+    pointer-events: auto;
   }
   .mobile-shell-circle[data-slot="button"] {
     width: 44px;
     height: 44px;
-    border-radius: var(--radius-full);
-    background: var(--card);
   }
-  .mobile-shell-header .company-switcher {
+  .mobile-shell-circle[data-slot="button"],
+  .mobile-shell-topic {
+    border: var(--border-w) solid var(--navigation-control-border);
+    border-radius: var(--radius-full);
+    background: var(--navigation-control-surface);
+    color: var(--foreground);
+    box-shadow:
+      inset 0 var(--border-w) 0 var(--navigation-control-highlight),
+      var(--shadow-control);
+  }
+  @media (hover: hover) {
+    .mobile-shell-circle[data-slot="button"]:hover {
+      border-color: var(--input);
+      background: var(--navigation-control-hover);
+    }
+  }
+  .mobile-shell-circle[data-slot="button"]:is(:active, [aria-expanded="true"]) {
+    border-color: var(--ring);
+    background: var(--navigation-control-active);
+    color: var(--primary);
+  }
+  .mobile-shell-circle[data-slot="button"]:focus-visible {
+    outline: var(--focus-outline-w) solid var(--ring);
+    outline-offset: var(--focus-room);
+  }
+  .mobile-shell-topic {
+    display: grid;
     width: 100%;
+    min-width: 0;
     min-height: 44px;
-    justify-content: center;
-    gap: 6px;
-    padding-inline: 10px;
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-full);
-    background: var(--card);
-    font-size: 13px;
-  }
-  .mobile-shell-header .company-switcher > svg:first-child {
-    display: none;
-  }
-  .mobile-shell-header .company-switcher-label {
-    flex: 0 1 auto;
+    place-items: center;
+    padding: var(--space-inline) calc(var(--space-unit) * 3);
+    font-size: 0.875rem;
+    font-weight: 550;
+    line-height: 1.35;
+    text-align: center;
+    overflow-wrap: anywhere;
   }
   .shell-scroll {
     scrollbar-gutter: auto;
+    scroll-padding-top: calc(
+      var(--app-bar-h) +
+        max(var(--safe-area-inset-top), var(--chrome-top-inset)) +
+        var(--space-inline)
+    );
   }
   .shell-main {
+    min-height: 0;
     padding: 18px max(var(--gutter), var(--safe-area-inset-right))
       max(28px, var(--safe-area-inset-bottom))
       max(var(--gutter), var(--safe-area-inset-left));
@@ -1017,10 +1051,16 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .page-title {
     font-size: var(--text-page);
   }
+  .page-header-phone-title-hidden .page-title {
+    @apply sr-only;
+  }
   .page-description {
     margin-top: 7px;
     font-size: 13px;
     line-height: 1.55;
+  }
+  .page-header-phone-title-hidden .page-description {
+    margin-top: 0;
   }
   .page-eyebrow {
     margin-bottom: 7px;
@@ -1170,6 +1210,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .app-shell-col,
   .account-popup {
     transition: none;
+  }
+  .app-shell-col,
+  .shell-drawer-scrim {
+    will-change: auto;
   }
 }
 @media print {

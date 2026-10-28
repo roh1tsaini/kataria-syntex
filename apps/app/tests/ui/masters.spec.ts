@@ -110,6 +110,27 @@ async function fits(page: Page) {
   expect(overflow).toEqual([]);
 }
 
+async function expectCompanySwitcher(page: Page, name: string) {
+  const phone = (page.viewportSize()?.width ?? 1440) < 768;
+  if (phone) {
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+  }
+  await expect(
+    page.getByRole("combobox", {
+      name: `Company: ${name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  if (phone) {
+    await page
+      .getByRole("button", { name: "Close navigation", exact: true })
+      .click();
+    await expect(page.locator(".shell-nav-drawer")).toBeHidden();
+  }
+}
+
 test("company details validate, survive a failed save, update the switcher and restore with history", async ({
   page,
 }) => {
@@ -150,12 +171,7 @@ test("company details validate, survive a failed save, update the switcher and r
   await fits(page);
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(form).not.toBeVisible();
-  await expect(
-    page.getByRole("combobox", {
-      name: "Company: Kataria Syntex Trading",
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expectCompanySwitcher(page, "Kataria Syntex Trading");
   await page
     .getByRole("button", {
       name: "History for Kataria Syntex Trading",
@@ -176,12 +192,7 @@ test("company details validate, survive a failed save, update the switcher and r
     history.getByText("Version 3 · Restored · Current", { exact: true }),
   ).toBeVisible();
   await history.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(
-    page.getByRole("combobox", {
-      name: "Company: Kataria Syntex",
-      exact: true,
-    }),
-  ).toBeVisible();
+  await expectCompanySwitcher(page, "Kataria Syntex");
 });
 
 test("party locations keep one default and job-worker details persist", async ({

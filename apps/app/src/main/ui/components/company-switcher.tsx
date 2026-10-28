@@ -10,9 +10,8 @@ import { Select, SelectContent, SelectItem } from "@/ui/components/ui/select";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 
 /**
- * The active company, switched from the top of the app: a quiet trigger
- * in the content header and the company line in
- * the nav drawer. Entries and stock are kept per company, so this drives which
+ * The active company, switched from the wide header or phone navigation menu.
+ * Entries and stock are kept per company, so this drives which
  * register the pages show.
  */
 export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {

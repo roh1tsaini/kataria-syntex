@@ -1,4 +1,9 @@
-import { test as base, expect, type Locator } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { createDemoRecords } from "../../scripts/demo/content/records";
 
@@ -7,7 +12,19 @@ const test = base.extend<{ demoApi: ReturnType<typeof createDemoApi> }>({
 });
 
 const companyTrigger =
-  ".mobile-shell-header .company-switcher:visible, .shell-topbar .company-switcher:visible";
+  ".shell-nav-drawer .company-switcher:visible, .shell-topbar .company-switcher:visible";
+
+async function companyControl(page: Page) {
+  if (
+    (page.viewportSize()?.width ?? 1440) < 768 &&
+    !(await page.locator(".shell-nav-drawer").isVisible())
+  ) {
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+  }
+  return page.locator(companyTrigger);
+}
 
 async function expectTextFits(locator: Locator) {
   const issues = await locator.evaluate((element) => {
@@ -143,7 +160,7 @@ test("company dropdown keeps every option after switching, keyboard selection an
   page,
 }) => {
   await page.goto("/raw-material");
-  const trigger = page.locator(companyTrigger);
+  const trigger = await companyControl(page);
   for (let index = 0; index < 8; index++) {
     await trigger.click();
     await expect(page.getByRole("option")).toHaveCount(2);
@@ -198,7 +215,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     initialWidth,
   ]) {
     await page.setViewportSize({ width, height: 900 });
-    const trigger = page.locator(companyTrigger);
+    const trigger = await companyControl(page);
     await trigger.click();
     const options = page.getByRole("option");
     await expect(options).toHaveCount(26);
@@ -217,10 +234,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     await page.keyboard.press("Escape");
   }
   await page.setViewportSize({ width: 390, height: 844 });
-  await page
-    .getByRole("button", { name: "Open navigation", exact: true })
-    .click();
-  await page.locator(".shell-nav-drawer .company-switcher").click();
+  await (await companyControl(page)).click();
   await expect(page.getByRole("option")).toHaveCount(26);
   await page
     .getByRole("option", { name: "Second demo company", exact: true })
@@ -228,10 +242,10 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   await page
     .getByRole("button", { name: "Close navigation", exact: true })
     .click();
-  await expect(page.locator(companyTrigger)).toContainText(
-    "Second demo company",
-  );
-  await page.locator(companyTrigger).click();
+  await expect(page.locator(".mobile-shell-topic")).toHaveText("Raw material");
+  const trigger = await companyControl(page);
+  await expect(trigger).toContainText("Second demo company");
+  await trigger.click();
   await expect(page.getByRole("option")).toHaveCount(26);
   await expect(
     page.getByRole("option", { name: "Second demo company", exact: true }),

@@ -10,6 +10,7 @@ export function PageHeader({
   meta,
   className,
   titleRef,
+  showPhoneTitle = false,
 }: {
   title: string;
   description?: string;
@@ -18,9 +19,16 @@ export function PageHeader({
   meta?: ReactNode;
   className?: string;
   titleRef?: Ref<HTMLHeadingElement>;
+  showPhoneTitle?: boolean;
 }) {
   return (
-    <div className={cn("page-header", className)}>
+    <div
+      className={cn(
+        "page-header",
+        !showPhoneTitle && "page-header-phone-title-hidden",
+        className,
+      )}
+    >
       <div className="page-header-copy">
         {eyebrow && <p className="page-eyebrow">{eyebrow}</p>}
         <h1

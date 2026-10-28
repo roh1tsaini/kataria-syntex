@@ -120,8 +120,8 @@
   --wc-close-active: #b0271a;
 }
 
-/* Semantic aliases are also resolved inside skin previews. All surfaces are
-   opaque. Transparency is limited to shadows and modal scrims. */
+/* Semantic aliases are also resolved inside skin previews. Small phone header
+   controls may be translucent; other surfaces stay opaque. */
 :root,
 [data-skin] {
   --card-foreground: var(--foreground);
@@ -131,6 +131,27 @@
   --primary-hover: color-mix(in srgb, var(--primary), var(--foreground) 12%);
   --secondary-hover: color-mix(in srgb, var(--muted), var(--foreground) 7%);
   --surface-hover: color-mix(in srgb, var(--card), var(--foreground) 4%);
+  --navigation-control-surface: color-mix(
+    in srgb,
+    var(--card) 68%,
+    transparent
+  );
+  --navigation-control-border: color-mix(
+    in srgb,
+    var(--border) 80%,
+    transparent
+  );
+  --navigation-control-highlight: color-mix(
+    in srgb,
+    var(--card) 80%,
+    transparent
+  );
+  --navigation-control-hover: color-mix(in srgb, var(--card) 88%, transparent);
+  --navigation-control-active: color-mix(
+    in srgb,
+    var(--card),
+    var(--primary) 8%
+  );
   --destructive: #b73545;
   --destructive-soft: color-mix(in srgb, var(--card), var(--destructive) 8%);
   --destructive-hover: color-mix(in srgb, var(--card), var(--destructive) 14%);
@@ -745,6 +766,15 @@
   [data-skin] {
     --border: var(--foreground);
     --input: var(--foreground);
+  }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root,
+  [data-skin] {
+    --navigation-control-surface: var(--card);
+    --navigation-control-border: var(--border);
+    --navigation-control-highlight: var(--card);
+    --navigation-control-hover: var(--surface-hover);
   }
 }
 @media (forced-colors: active) {

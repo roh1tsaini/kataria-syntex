@@ -424,6 +424,7 @@ function PhoneSettingsPage() {
         )}
         <PageHeader
           titleRef={titleRef}
+          showPhoneTitle={active !== null}
           title={active ? SECTION_META[active].label : "Settings"}
           description={
             active

@@ -308,7 +308,8 @@ export function AppShell({ children }: { children?: ReactNode }) {
 function Shell({ children }: { children?: ReactNode }) {
   const location = useLocation();
   const [searchOpen, setSearchOpen] = useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [navigationHandle] = useState(() => Drawer.createHandle());
+  const navigationActionsRef = useRef<Drawer.Root.Actions>(null);
   const phone = useFormFactor();
   const sidebar = useShell((state) => state.sidebar);
   const toggleSidebar = useShell((state) => state.toggleSidebar);
@@ -330,11 +331,8 @@ function Shell({ children }: { children?: ReactNode }) {
   }, []);
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
-    setMobileNavOpen(false);
+    navigationActionsRef.current?.close();
   }, [location.pathname]);
-  useEffect(() => {
-    if (!phone) setMobileNavOpen(false);
-  }, [phone]);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if (
@@ -357,13 +355,13 @@ function Shell({ children }: { children?: ReactNode }) {
       if (businessDialog) return;
       if (event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setMobileNavOpen(false);
+        navigationActionsRef.current?.close();
         setSearchOpen(true);
       }
       if (event.key === ",") {
         event.preventDefault();
         setSearchOpen(false);
-        setMobileNavOpen(false);
+        navigationActionsRef.current?.close();
         openSettings();
       }
       const editable =
@@ -452,33 +450,6 @@ function Shell({ children }: { children?: ReactNode }) {
             </div>
           </aside>
           <Drawer.Indent className="app-shell-col">
-            <header className="mobile-shell-header" style={noDragStyle}>
-              <Button
-                ref={menuRef}
-                variant="outline"
-                size="icon"
-                shape="circle"
-                className="mobile-shell-circle"
-                aria-label="Open navigation"
-                aria-haspopup="dialog"
-                aria-expanded={mobileNavOpen}
-                aria-controls={mobileNavOpen ? "mobile-navigation" : undefined}
-                onClick={() => setMobileNavOpen(true)}
-              >
-                <Menu className="size-5" aria-hidden />
-              </Button>
-              <CompanySwitcher variant="header" />
-              <Button
-                variant="outline"
-                size="icon"
-                shape="circle"
-                className="mobile-shell-circle"
-                aria-label="Search pages"
-                onClick={() => setSearchOpen(true)}
-              >
-                <Search className="size-5" aria-hidden />
-              </Button>
-            </header>
             <header className="shell-topbar" style={dragStyle}>
               <nav aria-label="Breadcrumb" className="shell-breadcrumb">
                 <span>Workspace</span>
@@ -489,16 +460,46 @@ function Shell({ children }: { children?: ReactNode }) {
                 <CompanySwitcher variant="header" />
               </div>
             </header>
-            {import.meta.env.DEV && import.meta.env.MODE === "demo" && (
-              <div className="shell-demo-notice" role="note">
-                <strong>UI demo</strong>
-                <span>
-                  Sample records. Changes reset when the demo restarts.
-                </span>
-              </div>
-            )}
             <OfflineBanner />
             <div ref={scrollRef} className="shell-scroll">
+              <header className="mobile-shell-header" style={noDragStyle}>
+                <Drawer.Trigger
+                  handle={navigationHandle}
+                  ref={menuRef}
+                  render={
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      shape="circle"
+                      className="mobile-shell-circle"
+                      aria-label="Open navigation"
+                    />
+                  }
+                >
+                  <Menu className="size-5" aria-hidden />
+                </Drawer.Trigger>
+                <p className="mobile-shell-topic" aria-current="page">
+                  {currentRoute?.label ?? "Home"}
+                </p>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  shape="circle"
+                  className="mobile-shell-circle"
+                  aria-label="Search pages"
+                  onClick={() => setSearchOpen(true)}
+                >
+                  <Search className="size-5" aria-hidden />
+                </Button>
+              </header>
+              {import.meta.env.DEV && import.meta.env.MODE === "demo" && (
+                <div className="shell-demo-notice" role="note">
+                  <strong>UI demo</strong>
+                  <span>
+                    Sample records. Changes reset when the demo restarts.
+                  </span>
+                </div>
+              )}
               <main id="main-content" tabIndex={-1} className="shell-main">
                 <Suspense fallback={routeSkeleton(location.pathname)}>
                   {children ?? <Outlet />}
@@ -508,15 +509,15 @@ function Shell({ children }: { children?: ReactNode }) {
           </Drawer.Indent>
           {phone && (
             <Drawer.Root
-              open={mobileNavOpen}
-              onOpenChange={setMobileNavOpen}
+              handle={navigationHandle}
+              actionsRef={navigationActionsRef}
               swipeDirection="left"
             >
               <Drawer.SwipeArea
                 className="shell-nav-swipe-area"
                 aria-hidden="true"
               />
-              <Drawer.Portal>
+              <Drawer.Portal keepMounted>
                 <Drawer.Viewport className="shell-nav-viewport">
                   <Drawer.Backdrop className="shell-drawer-scrim" />
                   <Drawer.Popup
@@ -553,18 +554,18 @@ function Shell({ children }: { children?: ReactNode }) {
                     </div>
                     <Navigation
                       id="phone-navigation"
-                      onNavigate={() => setMobileNavOpen(false)}
+                      onNavigate={() => navigationActionsRef.current?.close()}
                     />
                     <div className="shell-drawer-tools">
                       <RouteLinks
                         routes={items.filter((item) => item.to === "/settings")}
-                        onNavigate={() => setMobileNavOpen(false)}
+                        onNavigate={() => navigationActionsRef.current?.close()}
                       />
                     </div>
                     <div className="shell-sidebar-account">
                       <AccountMenu
                         side="top"
-                        onNavigate={() => setMobileNavOpen(false)}
+                        onNavigate={() => navigationActionsRef.current?.close()}
                       />
                     </div>
                   </Drawer.Popup>
