@@ -46,6 +46,7 @@
 
 **Open decisions**
 
+- Yarn texture presentation: review the owner-requested [Sol study](../web/design-compare/sol.html) before any app or website integration. Its trade-name grouping and material appearances are proposals; confirm unresolved labels with samples or supplier specifications before changing stock masters.
 - Assumed: color-recipe quantities use grams per kg of yarn, with minutes and Celsius for process settings (`spec.md` Part 1 Masters management).
 - Assumed: raw-yarn worker sends use kg; cone counts begin when softening output is known (`spec.md` Part 1 Send to job worker).
 - Storage horizon: 10 to 20 years; long-term capacity remains unverified under the selected provider baseline and `../../AGENTS.md` Section 4.2's budget.

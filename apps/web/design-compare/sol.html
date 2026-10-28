@@ -1,0 +1,3500 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Sol · Yarn material studio · Kataria Syntex</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --background: #e6f0fb;
+        --foreground: #0a2540;
+        --muted: #46586e;
+        --card: #ffffff;
+        --secondary: #e6f0fb;
+        --popover: #ffffff;
+        --border: #c8d8e8;
+        --primary: #1e3a8a;
+        --primary-foreground: #ffffff;
+        --accent: #d4e7f7;
+        --ring: #1e3a8a;
+        --warning: #835119;
+        --warning-surface: #fff4df;
+        --success: #256552;
+        --success-surface: #e5f3ed;
+        --art: #eaf0f7;
+        --art-ink: #46617f;
+        --art-paper: #fbfcff;
+        --navy: #0a2540;
+        --sky: #7dd3fc;
+        --white: #ffffff;
+        --shadow: 0 8px 28px -16px #0a25404d;
+        --shadow-hover: 0 18px 36px -20px #0a254066;
+        --radius: 16px;
+        --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+        --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+        --font-mono: "Cascadia Code", "Consolas", monospace;
+        --yarn-rose: #c04c77;
+        --yarn-teal: #168a83;
+        --yarn-lilac: #8880c7;
+        --yarn-saffron: #cb963a;
+        --yarn-blue: #4d82b0;
+        --yarn-sage: #7b9470;
+        --yarn-coral: #d07a63;
+        --yarn-silver: #a3b4c3;
+        --yarn-ecru: #d6c9af;
+        --yarn-ink: #314f78;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --foreground: #e7f1fc;
+        --background: #091728;
+        --muted: #a4b7cd;
+        --card: #102339;
+        --secondary: #172e47;
+        --popover: #102339;
+        --border: #30465e;
+        --primary: #b8d8f5;
+        --primary-foreground: #0a2540;
+        --accent: #203d59;
+        --ring: #7dd3fc;
+        --warning: #f0cb8d;
+        --warning-surface: #3b3023;
+        --success: #a3d6be;
+        --success-surface: #203b35;
+        --art: #152b42;
+        --art-ink: #a2b9d3;
+        --art-paper: #c8d8e8;
+        --shadow: 0 8px 28px -16px #00000099;
+        --shadow-hover: 0 18px 36px -20px #000000cc;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+        scroll-padding-top: 24px;
+      }
+      body {
+        margin: 0;
+        color: var(--foreground);
+        font-family: var(--font-sans);
+        font-size: 15px;
+        line-height: 1.6;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+      button,
+      a,
+      input,
+      select,
+      summary {
+        -webkit-tap-highlight-color: transparent;
+      }
+      button,
+      select,
+      summary {
+        cursor: pointer;
+      }
+      button {
+        color: inherit;
+      }
+      a {
+        color: var(--primary);
+        text-underline-offset: 4px;
+      }
+      button,
+      a,
+      input,
+      select,
+      summary {
+        outline-offset: 4px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ring);
+      }
+      button {
+        transition:
+          background 180ms,
+          border-color 180ms,
+          box-shadow 180ms,
+          transform 180ms;
+      }
+      button:active {
+        transform: scale(0.98);
+      }
+      button:disabled {
+        cursor: default;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--font-display);
+        text-wrap: balance;
+      }
+      h1 {
+        font-size: clamp(42px, 5.8vw, 72px);
+        line-height: 1.02;
+        font-weight: 650;
+        letter-spacing: -0.055em;
+      }
+      h2 {
+        font-size: clamp(28px, 3.3vw, 40px);
+        line-height: 1.12;
+        font-weight: 650;
+        letter-spacing: -0.045em;
+      }
+      h3 {
+        font-size: 18px;
+        line-height: 1.3;
+        letter-spacing: -0.025em;
+        font-weight: 650;
+      }
+      p {
+        text-wrap: pretty;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .studio {
+        max-width: 1180px;
+        margin: auto;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .skip {
+        position: fixed;
+        top: -80px;
+        left: 12px;
+        z-index: 20;
+        padding: 12px;
+        background: var(--card);
+      }
+      .skip:focus {
+        top: 8px;
+      }
+      .masthead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 20px 16px;
+        border-bottom: 1px solid var(--border);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 12px;
+        font-weight: 750;
+        letter-spacing: 0.1em;
+      }
+      .brand-mark {
+        width: 32px;
+        height: 32px;
+        color: var(--primary);
+      }
+      .masthead small {
+        color: var(--muted);
+        font-family: var(--font-mono);
+        font-size: 11px;
+        letter-spacing: 0.02em;
+      }
+      .masthead-actions {
+        display: flex;
+        gap: 16px;
+        align-items: center;
+      }
+      .masthead-actions a {
+        font-size: 12px;
+        text-decoration: none;
+      }
+      .icon-button {
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--border);
+        border-radius: 50%;
+        background: var(--card);
+      }
+      .icon-button:hover {
+        background: var(--accent);
+      }
+      .icon-button svg {
+        width: 19px;
+        height: 19px;
+      }
+      .hero {
+        display: grid;
+        grid-template-columns: 0.9fr 1.1fr;
+        gap: 24px;
+        align-items: center;
+        padding: 48px 16px 36px;
+      }
+      .kicker {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 10px;
+        font-weight: 750;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        color: var(--primary);
+      }
+      .kicker::before {
+        content: "";
+        width: 24px;
+        height: 1px;
+        background: currentColor;
+      }
+      .hero h1 {
+        margin: 20px 0;
+      }
+      .hero h1 span {
+        color: var(--primary);
+      }
+      .hero-copy > p {
+        color: var(--muted);
+        max-width: 340px;
+        font-size: 15px;
+        line-height: 1.8;
+      }
+      .hero-links {
+        margin-top: 28px;
+        display: flex;
+        gap: 20px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        min-height: 44px;
+        padding: 10px 18px;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        background: var(--card);
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 650;
+        color: var(--foreground);
+      }
+      .button:hover {
+        background: var(--secondary);
+        border-color: var(--primary);
+      }
+      .button.primary {
+        background: var(--primary);
+        color: var(--primary-foreground);
+        border-color: var(--primary);
+      }
+      .button.primary:hover {
+        box-shadow: var(--shadow-hover);
+        transform: translateY(-2px);
+      }
+      .text-link {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        font-size: 12px;
+      }
+      .hero-art {
+        position: relative;
+        border-radius: 24px;
+        background: var(--art);
+        overflow: hidden;
+        border: 1px solid var(--border);
+      }
+      .hero-art canvas {
+        aspect-ratio: 1.25;
+      }
+      .art-topline,
+      .art-bottomline {
+        position: absolute;
+        left: 20px;
+        right: 20px;
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        font-family: var(--font-mono);
+        font-size: 9px;
+        color: var(--art-ink);
+      }
+      .art-topline {
+        top: 18px;
+      }
+      .art-bottomline {
+        bottom: 16px;
+      }
+      .intro-note {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 16px;
+        margin: 0 16px;
+        border-top: 1px solid var(--border);
+        border-bottom: 1px solid var(--border);
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .intro-note .dot {
+        width: 7px;
+        height: 7px;
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--primary);
+      }
+      .intro-note strong {
+        color: var(--foreground);
+        font-weight: 650;
+      }
+      .section {
+        padding: 48px 16px 0;
+      }
+      .section-heading {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        flex-wrap: wrap;
+        gap: 18px;
+        margin-bottom: 22px;
+      }
+      .section-heading .kicker {
+        margin-bottom: 12px;
+      }
+      .section-heading p {
+        max-width: 350px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .section-index {
+        font: 11px var(--font-mono);
+        color: var(--muted);
+      }
+      .toolbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        padding: 12px 0;
+      }
+      .segmented {
+        display: flex;
+        gap: 4px;
+        padding: 4px;
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        background: var(--card);
+        flex-wrap: wrap;
+      }
+      .segmented button {
+        background: transparent;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        min-height: 44px;
+        padding: 8px 14px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .segmented button:hover {
+        background: var(--secondary);
+        color: var(--foreground);
+      }
+      .segmented button[aria-pressed="true"] {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .moods {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .moods > span {
+        font-size: 11px;
+        color: var(--muted);
+        margin-right: 6px;
+      }
+      .mood {
+        min-height: 44px;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 10px;
+        border-radius: 11px;
+        border: 1px solid transparent;
+        background: transparent;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .mood[aria-pressed="true"] {
+        border-color: var(--border);
+        background: var(--card);
+        color: var(--foreground);
+      }
+      .mood:hover {
+        background: var(--accent);
+      }
+      .mini-dots {
+        display: inline-flex;
+      }
+      .mini-dots i {
+        width: 11px;
+        height: 11px;
+        border: 1px solid var(--card);
+        border-radius: 50%;
+        margin-left: -3px;
+      }
+      .mini-dots i:nth-child(1) {
+        background: var(--yarn-teal);
+      }
+      .mini-dots i:nth-child(2) {
+        background: var(--yarn-rose);
+      }
+      .mini-dots i:nth-child(3) {
+        background: var(--yarn-saffron);
+      }
+      .mini-dots.pastel {
+        opacity: 0.55;
+      }
+      .mini-dots.neutral i {
+        background: var(--yarn-ecru);
+      }
+      .mini-dots.single i {
+        background: var(--yarn-lilac);
+      }
+      .results-line {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        align-items: center;
+        color: var(--muted);
+        font-size: 11px;
+        padding: 6px 0 16px;
+      }
+      .results-line span:last-child {
+        text-align: right;
+      }
+      .material-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 18px;
+      }
+      .material {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+        box-shadow: var(--shadow);
+        transition:
+          transform 200ms,
+          box-shadow 200ms;
+        min-width: 0;
+      }
+      .material:hover {
+        transform: translateY(-3px);
+        box-shadow: var(--shadow-hover);
+      }
+      .material-art {
+        position: relative;
+        display: block;
+        padding: 0;
+        width: 100%;
+        border: 0;
+        background: var(--art);
+        color: var(--art-ink);
+        text-align: left;
+      }
+      .material-art:hover .inspect-indicator {
+        background: var(--primary);
+        color: var(--primary-foreground);
+      }
+      .material-art canvas {
+        aspect-ratio: 1.65;
+      }
+      .material-art .art-number {
+        position: absolute;
+        top: 14px;
+        left: 16px;
+        font: 10px var(--font-mono);
+      }
+      .material-art .art-type {
+        position: absolute;
+        top: 14px;
+        right: 16px;
+        font: 9px var(--font-mono);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+      }
+      .inspect-indicator {
+        position: absolute;
+        right: 12px;
+        bottom: 12px;
+        width: 34px;
+        height: 34px;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        background: var(--card);
+        color: var(--foreground);
+        transition: background 180ms;
+      }
+      .inspect-indicator svg {
+        width: 16px;
+        height: 16px;
+      }
+      .material-copy {
+        padding: 16px;
+      }
+      .material-title {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+      }
+      .material-title .small-tag {
+        font: 9px var(--font-mono);
+        white-space: nowrap;
+      }
+      .material-copy > p {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.7;
+        min-height: 41px;
+      }
+      .variant-label {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 14px 0 6px;
+        font: 10px var(--font-mono);
+        color: var(--muted);
+      }
+      .variant-select {
+        display: block;
+        width: 100%;
+        min-height: 44px;
+        padding: 8px 30px 8px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--foreground);
+        font: 11px var(--font-mono);
+        text-overflow: ellipsis;
+      }
+      .evidence {
+        color: var(--muted);
+        font-size: 10px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 11px;
+      }
+      .evidence::before {
+        content: "";
+        display: block;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: currentColor;
+        flex-shrink: 0;
+      }
+      .evidence.tentative {
+        color: var(--warning);
+      }
+      .shape-panel {
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        background: var(--secondary);
+        overflow: hidden;
+      }
+      .shape-controls {
+        padding: 20px;
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        font-size: 11px;
+        color: var(--muted);
+        min-width: 180px;
+      }
+      .shape-colors {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+      .color-dot {
+        border: 1px solid transparent;
+        width: 44px;
+        height: 44px;
+        padding: 8px;
+        background: transparent;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+      }
+      .color-dot i {
+        display: block;
+        width: 23px;
+        height: 23px;
+        border-radius: 50%;
+        background: var(--swatch);
+        border: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent);
+      }
+      .color-dot[aria-pressed="true"] {
+        border-color: var(--foreground);
+      }
+      .color-dot:hover {
+        background: var(--accent);
+      }
+      .shape-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        border-top: 1px solid var(--border);
+      }
+      .shape-cell {
+        min-width: 0;
+        border-right: 1px solid var(--border);
+      }
+      .shape-cell:last-child {
+        border-right: 0;
+      }
+      .shape-cell canvas {
+        aspect-ratio: 1.2;
+      }
+      .shape-cell figcaption {
+        padding: 0 16px 20px;
+      }
+      .shape-cell b {
+        display: block;
+        font-size: 12px;
+        font-weight: 650;
+      }
+      .shape-cell p {
+        margin-top: 4px;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.6;
+      }
+      figure {
+        margin: 0;
+      }
+      .scale-panel {
+        display: grid;
+        grid-template-columns: 0.8fr 1.2fr;
+        gap: 32px;
+        padding: 28px;
+        border-radius: var(--radius);
+        background: var(--navy);
+        color: var(--white);
+      }
+      .scale-panel .kicker {
+        color: var(--sky);
+      }
+      .scale-panel h2 {
+        margin: 14px 0;
+        font-size: 30px;
+      }
+      .scale-panel p {
+        font-size: 12px;
+        color: var(--sky);
+        line-height: 1.8;
+      }
+      .scale-panel .small-note {
+        color: color-mix(in srgb, var(--white) 72%, transparent);
+        margin-top: 18px;
+        font-size: 10px;
+      }
+      #denier-scale {
+        width: 100%;
+        aspect-ratio: 1.9;
+      }
+      .compare-legend {
+        display: flex;
+        justify-content: space-around;
+        font: 11px var(--font-mono);
+        color: var(--sky);
+      }
+      .catalog-head {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+        align-items: end;
+        margin-bottom: 20px;
+      }
+      .catalog-head .kicker {
+        margin-bottom: 12px;
+      }
+      .search-box {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .search-box input {
+        width: 100%;
+        height: 46px;
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        padding: 10px 14px;
+        color: var(--foreground);
+        background: var(--card);
+        font-size: 13px;
+      }
+      .catalog-summary {
+        margin-bottom: 14px;
+        color: var(--muted);
+        font: 11px var(--font-mono);
+      }
+      .catalog {
+        border-top: 1px solid var(--border);
+      }
+      .catalog-group {
+        border-bottom: 1px solid var(--border);
+      }
+      .catalog-group summary {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        list-style: none;
+        padding: 15px 2px;
+        min-height: 56px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+      .catalog-group summary::-webkit-details-marker {
+        display: none;
+      }
+      .catalog-group summary::after {
+        content: "+";
+        flex-shrink: 0;
+        width: 28px;
+        font-size: 18px;
+        font-weight: 400;
+        text-align: center;
+      }
+      .catalog-group[open] summary::after {
+        content: "−";
+      }
+      .catalog-group summary:hover {
+        color: var(--primary);
+        background: var(--secondary);
+      }
+      .group-summary-text {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      .group-summary-text .count {
+        font: 10px var(--font-mono);
+        color: var(--muted);
+      }
+      .group-note {
+        font-size: 12px;
+        color: var(--muted);
+        padding: 0 2px 14px;
+        max-width: 780px;
+      }
+      .name-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 20px;
+        padding: 0 2px 20px;
+        list-style: none;
+        margin: 0;
+      }
+      .name-list li {
+        padding: 10px 12px;
+        border-radius: 8px;
+        background: var(--secondary);
+        min-width: 0;
+      }
+      .name-list code {
+        font: 11px var(--font-mono);
+        overflow-wrap: anywhere;
+        color: var(--foreground);
+      }
+      .name-list small {
+        display: block;
+        font-size: 10px;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .small-tag {
+        display: inline-flex;
+        align-items: center;
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 2px 7px;
+        color: var(--muted);
+        font-size: 10px;
+        font-weight: 500;
+      }
+      .small-tag.check {
+        color: var(--warning);
+        background: var(--warning-surface);
+        border-color: transparent;
+      }
+      .checks-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 14px;
+      }
+      .check-card {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--card);
+        padding: 20px;
+      }
+      .check-card .check-label {
+        font: 10px var(--font-mono);
+        color: var(--warning);
+      }
+      .check-card h3 {
+        margin: 8px 0;
+        font-size: 16px;
+      }
+      .check-card p {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .check-card ul {
+        margin: 12px 0 0;
+        padding-left: 16px;
+        font: 11px/1.9 var(--font-mono);
+        color: var(--muted);
+      }
+      .check-card.wide {
+        grid-column: 1 / -1;
+      }
+      .candidate-list {
+        margin-top: 12px;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px 20px;
+      }
+      .candidate-list p {
+        border-top: 1px solid var(--border);
+        padding-top: 9px;
+        font: 10px/1.8 var(--font-mono);
+        overflow-wrap: anywhere;
+      }
+      .source-list {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px 24px;
+        list-style: none;
+        padding: 0;
+        margin: 20px 0 0;
+        counter-reset: sources;
+      }
+      .source-list li {
+        display: flex;
+        gap: 10px;
+        font-size: 11px;
+        line-height: 1.7;
+        color: var(--muted);
+      }
+      .source-list li::before {
+        counter-increment: sources;
+        content: "0" counter(sources);
+        color: var(--primary);
+        font: 10px/1.9 var(--font-mono);
+      }
+      .source-list a {
+        display: block;
+        color: var(--foreground);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .sources-note {
+        color: var(--muted);
+        font-size: 11px;
+        margin-top: 18px;
+      }
+      footer {
+        display: flex;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin: 48px 16px 0;
+        padding: 20px 0 24px;
+        border-top: 1px solid var(--border);
+        color: var(--muted);
+        font: 10px/1.7 var(--font-mono);
+      }
+      dialog {
+        width: min(880px, calc(100% - 24px));
+        max-height: min(820px, var(--dialog-max-height, 820px));
+        margin: auto;
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: 24px;
+        background: var(--card);
+        color: var(--foreground);
+        box-shadow: var(--shadow-hover);
+        overflow: auto;
+      }
+      dialog::backdrop {
+        background: #041525b3;
+      }
+      .dialog-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 18px 24px;
+        border-bottom: 1px solid var(--border);
+      }
+      .dialog-head .kicker {
+        font-size: 9px;
+      }
+      .dialog-head h2 {
+        font-size: 26px;
+        margin-top: 6px;
+      }
+      .dialog-grid {
+        display: grid;
+        grid-template-columns: 1.2fr 1fr;
+      }
+      .dialog-art {
+        position: relative;
+        background: var(--art);
+        align-self: stretch;
+        display: flex;
+        align-items: center;
+      }
+      .dialog-art canvas {
+        aspect-ratio: 1;
+      }
+      .dialog-art .art-bottomline {
+        bottom: 16px;
+      }
+      .dialog-settings {
+        padding: 24px;
+      }
+      .dialog-settings > p {
+        font-size: 12px;
+        color: var(--muted);
+        margin: 12px 0 20px;
+      }
+      .dialog-settings .field {
+        margin-bottom: 18px;
+      }
+      .range-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .range-row span {
+        font-size: 10px;
+      }
+      input[type="range"] {
+        accent-color: var(--primary);
+        min-height: 44px;
+        min-width: 80px;
+        flex: 1;
+        width: 100%;
+      }
+      .dialog-note {
+        padding: 14px 24px;
+        border-top: 1px solid var(--border);
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .dialog-settings .shape-colors {
+        margin-bottom: 16px;
+      }
+      .dialog-settings .button {
+        width: 100%;
+      }
+      #download-status {
+        display: block;
+        font-size: 11px;
+        min-height: 20px;
+        margin-top: 8px;
+        color: var(--muted);
+      }
+      .empty {
+        padding: 32px 12px;
+        color: var(--muted);
+        text-align: center;
+      }
+      noscript p {
+        padding: 20px;
+        background: var(--warning-surface);
+        color: var(--warning);
+      }
+      @media (max-width: 1000px) {
+        .material-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .hero {
+          gap: 20px;
+        }
+        .shape-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        .shape-cell:nth-child(2) {
+          border-right: 0;
+        }
+        .shape-cell:nth-child(-n + 2) {
+          border-bottom: 1px solid var(--border);
+        }
+        .scale-panel {
+          gap: 24px;
+        }
+      }
+      @media (max-width: 700px) {
+        .masthead small,
+        .masthead-actions a {
+          display: none;
+        }
+        .masthead {
+          padding: 14px 16px;
+        }
+        .hero {
+          grid-template-columns: 1fr;
+          padding-top: 32px;
+        }
+        .hero h1 {
+          font-size: clamp(44px, 9.5vw, 64px);
+        }
+        .hero-copy > p {
+          max-width: 460px;
+        }
+        .hero-art canvas {
+          aspect-ratio: 1.25;
+        }
+        .hero-links {
+          margin-top: 20px;
+        }
+        .hero-art {
+          margin-top: 8px;
+        }
+        .intro-note {
+          align-items: flex-start;
+          font-size: 11px;
+        }
+        .intro-note .dot {
+          margin-top: 6px;
+        }
+        .section {
+          padding-top: 36px;
+        }
+        .section-heading p {
+          max-width: 460px;
+        }
+        .material-grid {
+          gap: 12px;
+        }
+        .material-copy {
+          padding: 14px;
+        }
+        .material-title {
+          flex-wrap: wrap;
+        }
+        .material-copy > p {
+          min-height: 62px;
+        }
+        .scale-panel {
+          grid-template-columns: 1fr;
+          padding: 24px;
+          gap: 16px;
+        }
+        .catalog-head {
+          grid-template-columns: 1fr;
+        }
+        .dialog-grid {
+          grid-template-columns: 1fr;
+        }
+        .dialog-art canvas {
+          aspect-ratio: 1.35;
+        }
+        .dialog-head {
+          padding: 16px 20px;
+        }
+        .dialog-settings {
+          padding: 20px;
+        }
+        .checks-grid,
+        .source-list {
+          grid-template-columns: 1fr;
+        }
+        .candidate-list {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (max-width: 480px) {
+        .material-grid {
+          grid-template-columns: 1fr;
+        }
+        .material-art canvas {
+          aspect-ratio: 1.9;
+        }
+        .material-copy > p {
+          min-height: 0;
+        }
+        .material-title {
+          flex-wrap: nowrap;
+        }
+        .shape-controls {
+          padding: 16px;
+        }
+        .shape-controls .field {
+          width: 100%;
+        }
+        .shape-cell figcaption {
+          padding: 0 12px 16px;
+        }
+        .shape-cell p {
+          font-size: 10px;
+        }
+        .name-list {
+          grid-template-columns: 1fr;
+        }
+        .segmented {
+          width: 100%;
+        }
+        .segmented button {
+          flex: 1 1 auto;
+          padding-inline: 10px;
+        }
+        .results-line {
+          font-size: 10px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        *,
+        *::before,
+        *::after {
+          transition: none !important;
+          animation: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#materials">Skip to yarn textures</a>
+    <div class="studio">
+      <header class="masthead">
+        <div class="brand">
+          <svg
+            class="brand-mark"
+            viewBox="0 0 32 32"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M5 6c11 0 11 20 22 20M5 11c11 0 11 10 22 10M5 16h22M5 21c11 0 11-10 22-10M5 26C16 26 16 6 27 6"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span>KATARIA SYNTEX</span><small>/ MATERIAL STUDIES</small>
+        </div>
+        <div class="masthead-actions">
+          <a href="#catalogue">Your yarn list</a>
+          <button
+            class="icon-button"
+            id="theme-toggle"
+            type="button"
+            aria-label="Switch to dark theme"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              aria-hidden="true"
+            >
+              <path d="M20.3 14A8.5 8.5 0 0 1 10 3.7 8.5 8.5 0 1 0 20.3 14Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+      <main>
+        <section class="hero" aria-labelledby="hero-title">
+          <div class="hero-copy">
+            <div class="kicker">Sol / Yarn material studio</div>
+            <h1 id="hero-title">
+              Same colour.<br />A different<br /><span>kind of yarn.</span>
+            </h1>
+            <p>
+              Compare smooth filament, looped ATY, fuzzy spun yarn and irregular
+              slubs. Choose a colour, inspect a strand and move the light.
+            </p>
+            <div class="hero-links">
+              <a class="button primary" href="#materials"
+                >Explore the textures <span aria-hidden="true">↗</span></a
+              ><a class="text-link" href="#needs-checking">Names to check</a>
+            </div>
+          </div>
+          <figure
+            class="hero-art"
+            aria-label="Rose bright filament, teal air-textured and golden metallic yarn wraps, with enlarged loose strands"
+          >
+            <canvas
+              id="hero-canvas"
+              width="900"
+              height="720"
+              role="img"
+              aria-label="Three layered, individually shaded yarn wraps: rose, teal and gold"
+              >Rose bright yarn, teal air-textured yarn and gold metallic
+              yarn.</canvas
+            >
+            <div class="art-topline">
+              <span>FIBRE / FORM / FINISH</span><span>STUDY 001</span>
+            </div>
+            <figcaption class="art-bottomline">
+              <span>COLOURS FOR EXPLORATION</span><span>NOT TO SCALE ↗</span>
+            </figcaption>
+          </figure>
+        </section>
+        <div class="intro-note">
+          <span class="dot" aria-hidden="true"></span>
+          <p>
+            <strong>Texture studies, not product photographs.</strong> Colours
+            are for looks. Established structures guide the drawing; trade-name
+            matches stay provisional until checked against your yarn.
+          </p>
+        </div>
+        <noscript
+          ><p>
+            Enable JavaScript to draw the yarn textures and browse your grouped
+            list. The research sources below remain available.
+          </p></noscript
+        >
+        <section
+          class="section"
+          id="materials"
+          aria-labelledby="material-title"
+        >
+          <div class="section-heading">
+            <div>
+              <div class="kicker">01 / The swatch book</div>
+              <h2 id="material-title">Yarn, in detail.</h2>
+            </div>
+            <p>
+              Choose a name to change the sample. Tap a swatch for a closer
+              look, colour choices and a movable light.
+            </p>
+          </div>
+          <div class="toolbar">
+            <div
+              class="segmented"
+              id="family-filters"
+              role="group"
+              aria-label="Filter yarn textures"
+            >
+              <button type="button" data-filter="all" aria-pressed="true">
+                All textures</button
+              ><button type="button" data-filter="smooth" aria-pressed="false">
+                Smooth &amp; shine</button
+              ><button type="button" data-filter="texture" aria-pressed="false">
+                Textured</button
+              ><button type="button" data-filter="spun" aria-pressed="false">
+                Spun</button
+              ><button type="button" data-filter="metal" aria-pressed="false">
+                Metallic
+              </button>
+            </div>
+            <div
+              class="segmented"
+              id="view-controls"
+              role="group"
+              aria-label="Sample presentation"
+            >
+              <button type="button" data-view="wrap" aria-pressed="true">
+                Yarn wraps</button
+              ><button type="button" data-view="strand" aria-pressed="false">
+                Loose strands
+              </button>
+            </div>
+          </div>
+          <div class="toolbar">
+            <div
+              class="moods"
+              id="mood-controls"
+              role="group"
+              aria-label="Sample colour palette"
+            >
+              <span>Colour story</span
+              ><button
+                class="mood"
+                type="button"
+                data-mood="jewel"
+                aria-pressed="true"
+              >
+                <span class="mini-dots" aria-hidden="true"
+                  ><i></i><i></i><i></i></span
+                >Jewel</button
+              ><button
+                class="mood"
+                type="button"
+                data-mood="pastel"
+                aria-pressed="false"
+              >
+                <span class="mini-dots pastel" aria-hidden="true"
+                  ><i></i><i></i><i></i></span
+                >Soft</button
+              ><button
+                class="mood"
+                type="button"
+                data-mood="neutral"
+                aria-pressed="false"
+              >
+                <span class="mini-dots neutral" aria-hidden="true"><i></i></span
+                >Undyed look</button
+              ><button
+                class="mood"
+                type="button"
+                data-mood="single"
+                aria-pressed="false"
+              >
+                <span class="mini-dots single" aria-hidden="true"><i></i></span
+                >Same colour
+              </button>
+            </div>
+          </div>
+          <div class="results-line">
+            <span id="material-count" role="status"></span
+            ><span>Wraps + an enlarged strand · illustrative scale</span>
+          </div>
+          <div class="material-grid" id="material-grid"></div>
+        </section>
+        <section class="section" aria-labelledby="shape-title">
+          <div class="section-heading">
+            <div>
+              <div class="kicker">02 / Beyond the rectangle</div>
+              <h2 id="shape-title">One yarn. Four ways to show it.</h2>
+            </div>
+            <p>
+              Try a material across all four shapes. These are design ideas for
+              choosing later.
+            </p>
+          </div>
+          <div class="shape-panel">
+            <div class="shape-controls">
+              <label class="field"
+                >Material<select
+                  class="variant-select"
+                  id="shape-family"
+                ></select
+              ></label>
+              <div>
+                <span class="sr-only" id="shape-color-label">Yarn colour</span>
+                <div
+                  class="shape-colors"
+                  id="shape-colors"
+                  role="group"
+                  aria-labelledby="shape-color-label"
+                ></div>
+              </div>
+            </div>
+            <div class="shape-grid">
+              <figure class="shape-cell">
+                <canvas
+                  id="shape-band"
+                  width="480"
+                  height="400"
+                  role="img"
+                  aria-label="Yarn wrapped on a sample card"
+                ></canvas>
+                <figcaption>
+                  <b>01 / The wrap</b>
+                  <p>A familiar shade-card band. Clear texture at a glance.</p>
+                </figcaption>
+              </figure>
+              <figure class="shape-cell">
+                <canvas
+                  id="shape-loop"
+                  width="480"
+                  height="400"
+                  role="img"
+                  aria-label="Loose yarn in an open loop"
+                ></canvas>
+                <figcaption>
+                  <b>02 / The loose loop</b>
+                  <p>A single strand with room to see its structure.</p>
+                </figcaption>
+              </figure>
+              <figure class="shape-cell">
+                <canvas
+                  id="shape-disc"
+                  width="480"
+                  height="400"
+                  role="img"
+                  aria-label="Round yarn-texture sample"
+                ></canvas>
+                <figcaption>
+                  <b>03 / The yarn button</b>
+                  <p>A compact circular swatch for a list or a picker.</p>
+                </figcaption>
+              </figure>
+              <figure class="shape-cell">
+                <canvas
+                  id="shape-ribbon"
+                  width="480"
+                  height="400"
+                  role="img"
+                  aria-label="Yarn-textured flowing ribbon design"
+                ></canvas>
+                <figcaption>
+                  <b>04 / The flowing strip</b>
+                  <p>A decorative yarn surface for a larger feature.</p>
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </section>
+        <section class="section" aria-labelledby="denier-title">
+          <div class="scale-panel">
+            <div>
+              <div class="kicker">03 / Reading the numbers</div>
+              <h2 id="denier-title">150, 300, 600.<br />One Lichi family.</h2>
+              <p>
+                Keep polyester Lichi sizes together. Keep cationic Lichi as a
+                separate subgroup. Keep grade as another field.
+              </p>
+              <p class="small-note">
+                Denier measures mass per length, not diameter. The drawing
+                assumes the same material and packing: diameter varies with
+                √denier. Actual bulk and filaments change the result. Spun
+                counts are a different system.
+              </p>
+            </div>
+            <figure>
+              <canvas
+                id="denier-scale"
+                width="780"
+                height="380"
+                role="img"
+                aria-label="Illustrative relative yarn diameters: 150 denier at 1 times, 300 at 1.41 times, 600 at 2 times, assuming identical material and packing"
+              ></canvas>
+              <figcaption class="compare-legend">
+                <span>150 D · 1×</span><span>300 D · 1.41×</span
+                ><span>600 D · 2×</span>
+              </figcaption>
+            </figure>
+          </div>
+        </section>
+        <section class="section" id="catalogue" aria-labelledby="catalog-title">
+          <div class="catalog-head">
+            <div>
+              <div class="kicker">04 / Every supplied name</div>
+              <h2 id="catalog-title">Your names, grouped.</h2>
+            </div>
+            <label class="search-box"
+              >Find a name, number or family<input
+                type="search"
+                id="catalog-search"
+                placeholder="Try 300, Lichi, Dhupain or Regal…"
+                autocomplete="off"
+            /></label>
+          </div>
+          <p class="catalog-summary" id="catalog-summary" role="status"></p>
+          <div class="catalog" id="catalog"></div>
+          <p class="empty" id="catalog-empty" hidden>
+            No matching names. Try a size, spelling or family name.
+          </p>
+        </section>
+        <section
+          class="section"
+          id="needs-checking"
+          aria-labelledby="check-title"
+        >
+          <div class="section-heading">
+            <div>
+              <div class="kicker">05 / Before using these in stock</div>
+              <h2 id="check-title">A few labels need a closer look.</h2>
+            </div>
+            <p>
+              Original names are preserved. These are review suggestions, with
+              no stock records changed.
+            </p>
+          </div>
+          <div class="checks-grid">
+            <article class="check-card">
+              <span class="check-label">SPELLING / DISPLAY ALIASES</span>
+              <h3>Clean the label, keep the original.</h3>
+              <p>
+                Suggested display spellings: Catonic → Cationic; Polyster →
+                Polyester; A.T.Y → ATY; Nylone → Nylon; Stiching → Stitching;
+                Metalic Jari → Metallic zari. Lichi remains your trade spelling.
+                These spelling suggestions do not establish composition.
+              </p>
+            </article>
+            <article class="check-card">
+              <span class="check-label">STRUCTURE ≠ FINISH ≠ GRADE</span>
+              <h3>Bright is a finish. “1st” is a grade.</h3>
+              <p>
+                Cationic specifies dyeability, not lustre. ATY can have
+                different lustres. HIM means interlaced filaments, not a tightly
+                plied rope. “1st”, “1st grade” and PQ stay as separate label
+                qualifiers; confirm what PQ means.
+              </p>
+            </article>
+            <article class="check-card">
+              <span class="check-label"
+                >NOT ALL SLASHES MEAN THE SAME THING</span
+              >
+              <h3>Keep counts and twist separate.</h3>
+              <p>
+                100/36 and 150/96 commonly indicate denier/filaments. 100/450
+                TPM likely means 100 denier at 450 turns/metre. 900/160 ATY,
+                100/2 BRT, 150/2 CATONIC, 80/2 ROTO HIM and 300/96/2 HIM need
+                the supplier’s convention. Do not interpret /0 as zero
+                filaments.
+              </p>
+            </article>
+            <article class="check-card">
+              <span class="check-label">TRADE NAMES / SAMPLE NEEDED</span>
+              <h3>Don’t invent the fibre from a name.</h3>
+              <p>
+                TEX is treated as a trade label here, not the tex unit. Roto
+                needs a mill specification. Lichi, Cotlook/Cotfeel and
+                Dhupain/Dhupiyan/Dupion previews are tentative. Crackle/Cracle,
+                Ronika, Zoya, Kota and Lilon/Lino/Leno need a sample or invoice
+                description. Similar names do not prove identical yarn.
+              </p>
+            </article>
+            <article class="check-card wide">
+              <span class="check-label"
+                >POSSIBLE RELATED RECORDS / NOT AUTOMATIC DUPLICATES</span
+              >
+              <h3>One family, several sizes and grades.</h3>
+              <p>
+                No exact repeated labels were found. The nine pairs below reduce
+                to similar base names after spelling and grade cleanup. A grade
+                difference can be intentional. Review before combining anything.
+              </p>
+              <div class="candidate-list" id="candidate-list"></div>
+            </article>
+            <article class="check-card">
+              <span class="check-label">SEPARATE FROM YARN</span>
+              <h3>Cloth, supplies and length labels.</h3>
+              <p>
+                CLOTH, MALBARI CLOTH, RAYAL CLOTH and SHERVANI FABRICS belong in
+                a fabric review bucket. OIL and WASTAGE IRON are non-yarn items.
+                800 METTER REEL describes a possible length/package, not a
+                denier. TAPETA may be a fabric name; confirm rather than assume.
+              </p>
+            </article>
+            <article class="check-card">
+              <span class="check-label">UNRESOLVED / ALL RETAINED BELOW</span>
+              <h3>Brands and article numbers stay distinct.</h3>
+              <p>
+                Khadi, silk-like and named collections are not a reliable fibre
+                specification. KOHINOOR GOLD D.NO-701, 707 and 711, for example,
+                stay separate articles. Open “Trade names &amp; article codes”
+                in the full list for every unresolved name. No texture has been
+                assigned to that bucket.
+              </p>
+            </article>
+          </div>
+        </section>
+        <section class="section" aria-labelledby="source-title">
+          <div class="section-heading">
+            <div>
+              <div class="kicker">06 / Research notes</div>
+              <h2 id="source-title">The research behind the textures.</h2>
+            </div>
+            <span class="section-index"
+              >PRIMARY SOURCES / ACCESSED 28 OCT 2026</span
+            >
+          </div>
+          <ol class="source-list">
+            <li>
+              <div>
+                <a
+                  href="https://www.filatex.com/products/drawn-textured-yarn-dty"
+                  target="_blank"
+                  rel="noreferrer"
+                  >Filatex / DTY</a
+                >Crimp, lustre options and air-intermingling explain why bulk,
+                shine and HIM are separate properties.
+              </div>
+            </li>
+            <li>
+              <div>
+                <a
+                  href="https://www.aymsyntex.com/resources/pdf/textile-yarn-product.pdf"
+                  target="_blank"
+                  rel="noreferrer"
+                  >AYM Syntex / Product range</a
+                >Separates ATY, DTY, FDY, air-textured slub and twisted yarn;
+                confirms denier, filaments and TPM are separate fields.
+              </div>
+            </li>
+            <li>
+              <div>
+                <a
+                  href="https://recron.com/oriented_yarn_product.html"
+                  target="_blank"
+                  rel="noreferrer"
+                  >Recron / Lustre and cationic yarn</a
+                >Cationic yarn is offered in dull and bright forms. Cationic
+                alone does not determine surface shine.
+              </div>
+            </li>
+            <li>
+              <div>
+                <a
+                  href="https://www.sutlejtextiles.com/blogs/blog-post.php?id=D5"
+                  target="_blank"
+                  rel="noreferrer"
+                  >Sutlej Textiles / Fancy yarns</a
+                >Slub, neppy and other effects are distinct yarn treatments, not
+                interchangeable names.
+              </div>
+            </li>
+            <li>
+              <div>
+                <a
+                  href="https://cottonworks.com/learning-hub/yarn-manufacturing/yarn-ply-counts-and-treatments/"
+                  target="_blank"
+                  rel="noreferrer"
+                  >Cotton Incorporated / Count and ply</a
+                >Explains direct denier and tex versus indirect spun counts.
+                Count/ply order varies; a supplier convention is needed.
+              </div>
+            </li>
+            <li>
+              <div>
+                <a
+                  href="https://journals.sagepub.com/doi/10.1177/0040517506062614"
+                  target="_blank"
+                  rel="noreferrer"
+                  >Acar et al. / Air-jet texturing research</a
+                >Loop formation and fixation support drawing ATY with surface
+                loops rather than staple-fibre ends.
+              </div>
+            </li>
+            <li>
+              <div>
+                <a
+                  href="https://smlfilms.com/lacquer-metalized-film"
+                  target="_blank"
+                  rel="noreferrer"
+                  >SML Films / Metallic yarn and zari film</a
+                >Metallised polyester film supports the flat, reflective ribbon
+                concept. Your zari’s exact construction still needs checking.
+              </div>
+            </li>
+            <li>
+              <div>
+                <a
+                  href="https://www.jorahathi.com/poly-filament-yarn.php"
+                  target="_blank"
+                  rel="noreferrer"
+                  >Jora Hati / Trade categories</a
+                >Lists Lichi, cationic Lichi and Cotlook separately. Their
+                presence in a catalogue does not establish exact twist or
+                composition.
+              </div>
+            </li>
+          </ol>
+          <p class="sources-note">
+            Research supports the structure examples, not an identification of
+            your stock. Surface detail is enlarged, colours are illustrative,
+            and trade-family associations are proposals. No claim is made about
+            exact diameter, twist direction, filament count, fibre blend or
+            measured lustre unless your label supplies it.
+          </p>
+        </section>
+      </main>
+      <footer>
+        <span>SOL / A YARN STUDY FOR KATARIA SYNTEX</span
+        ><span>Offline HTML · no external assets · no stock changes</span>
+      </footer>
+    </div>
+    <dialog
+      id="inspector"
+      aria-labelledby="inspector-title"
+      aria-describedby="inspector-note"
+    >
+      <header class="dialog-head">
+        <div>
+          <div class="kicker">Material / Close study</div>
+          <h2 id="inspector-title"></h2>
+        </div>
+        <button
+          type="button"
+          class="icon-button"
+          id="close-inspector"
+          aria-label="Close yarn detail"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.5"
+            aria-hidden="true"
+          >
+            <path d="m6 6 12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </header>
+      <div class="dialog-grid">
+        <div class="dialog-art">
+          <canvas
+            id="detail-canvas"
+            width="900"
+            height="900"
+            role="img"
+            aria-label="Selected yarn wrap and enlarged single strand"
+          ></canvas>
+          <div class="art-bottomline">
+            <span>WRAP + STRAND DETAIL</span><span>ENLARGED</span>
+          </div>
+        </div>
+        <div class="dialog-settings">
+          <label class="field"
+            >Original name<select
+              class="variant-select"
+              id="detail-variant"
+            ></select
+          ></label>
+          <p id="detail-description"></p>
+          <span class="sr-only" id="detail-color-label"
+            >Detail yarn colour</span
+          >
+          <div
+            class="shape-colors"
+            id="detail-colors"
+            role="group"
+            aria-labelledby="detail-color-label"
+          ></div>
+          <label class="field" for="light-direction"
+            >Move the light<span class="range-row"
+              ><span>Left</span
+              ><input
+                id="light-direction"
+                type="range"
+                min="0"
+                max="100"
+                value="38"
+              /><span>Right</span></span
+            ></label
+          ><button type="button" class="button primary" id="save-sample">
+            Save sample PNG <span aria-hidden="true">↓</span></button
+          ><span role="status" id="download-status"></span>
+        </div>
+      </div>
+      <p class="dialog-note" id="inspector-note"></p>
+    </dialog>
+    <script>
+      "use strict";
+
+      // Original labels are kept verbatim apart from surrounding whitespace.
+      const RAW_NAMES = `10/1 SPUN YARN
+100 CATONIC
+100/2 BRT YARN
+100/36 HIM
+100/450 RONIKA
+100/450 TPM WHITE
+110 ATY
+110 CATONIC LICHI
+110 LILON
+120 COTFEEL
+120 COTLOOK
+120 COTLOOK (1ST)
+140 ZOYA
+150 CATONIC LICHI
+150 POLYESTER LICHI
+150 ROTO
+150 TEX
+150 TEX 1ST
+150/2 CATONIC
+150/96 BRT CD WHITE FDY
+160 A.T.Y
+160 CATONIC
+160 CATONIC YARN 1ST
+160 COTLOOK
+160 DHUPAIN
+160 DHUPIYAN YARN 1ST
+180/96 GOLDEN FILATEX
+190 ATY YARN
+190 LICHI POLYSTER
+190 SLUB
+2/15 SPUN
+2/20 SPUN YARN
+2/40 ACRYLIC
+2/40 LENO YARN
+2/42 SHT YARN
+2/45 SPUN YARN
+2/48 SPUN YARN
+2/50 PSF
+2/50 STICHING YARN
+2/51 SPUN
+2/52 SPUN
+20/1 SPUN YARN
+200 POLYESTER LICHI
+200/0 TEX
+200/0/ TEX (1ST-GRADE)
+220 CATONIC
+220-SLUB
+24/1 SPUN YARN
+240 CATONIC
+245 A.T.Y PQ
+245 A.T.Y SLUB
+245 CRACKLE (1ST GRADE)
+245 SLUB NEPS
+250  CRACLE
+250 POLYESTER
+255 NEPS
+26/1 SPUN
+27/1 SPUN YARN
+270 CRACLE
+270 NEPS
+270-SLUB
+275 CATONIC
+280 A.T.Y
+280 SLUB NEPS
+3 PLY NYLONE
+30 KOTA (1ST-GRADE)
+30/1 COTTON
+30/1 SPUN YARN
+30/1000 YARN
+300 CATONIC LICHI
+300 CATONIC LICHI  1ST
+300 POLYESTER LICHI
+300 POLYSTER LICHI (1ST)
+300 ROTO
+300 ROTO 1ST
+300 TEX
+300 TEX 1ST
+300/96 ROTO
+300/96/2 HIM
+310 A.T.Y
+310 ATY SLUB
+310 CATONIC SLUB
+310 DHUPIYAN YARN 1ST
+40/1 SPUN YARN
+450 ROTO
+450 TEX
+50/600 BRT TPM
+500 A.T.Y
+600 POLYESTER LICHI (1ST)
+600 ROTO
+75/600 TPM [1ST]
+80/0 TEX
+80/2 ROTO HIM
+800 METTER REEL
+900/160 ATY (1ST)
+BANARSI DHUPAIN
+CLOTH
+COTTON YARN
+DHUPAIN
+FLORA JARI
+FORTUNE KHADI
+KADAMBARI
+KHADI SILK
+KOHINOOR
+KOHINOOR DIAMOND
+KOHINOOR GOLD D.NO-701
+KOHINOOR GOLD D.NO-707
+KOHINOOR GOLD D.NO-711
+LINO YARN
+MALBARI CLOTH
+MARUDHAR KHADI
+METALIC JARI
+MIX YARNS
+NOVA SILVER D.NO-505
+OIL
+PARASMANI
+PAWAN KHADI
+RAYAL CLOTH
+REGAL 4 STAR
+REGAL D.NO-501
+REGAL D.NO-511
+REGAL MONOLISA
+RICH REGAL-521
+SHERVANI FABRICS
+SHIMLA KHADAR
+SILKY KHADI
+SOLAPURI
+SUNFLOWER
+SUPER KHADI
+TAPETA
+WASTAGE IRON`
+        .split("\n")
+        .map((name) => name.trim());
+
+      const GROUPS = [
+        {
+          id: "lichi-poly",
+          name: "Polyester Lichi",
+          category: "texture",
+          color: "rose",
+          model: "lichi",
+          tentative: true,
+          pitch: 5.1,
+          shine: 0.36,
+          description:
+            "A softly crimped filament study, with a gentle surface sheen.",
+          note: "Proposed Lichi family: 150, 190, 200, 300 and 600. Polyester labels stay separate from cationic Lichi. The exact Lichi process and lustre need a sample; this crimped appearance is a design proposal.",
+        },
+        {
+          id: "lichi-cat",
+          name: "Cationic Lichi",
+          category: "texture",
+          color: "lilac",
+          model: "lichi",
+          tentative: true,
+          pitch: 5.1,
+          shine: 0.36,
+          description:
+            "The same proposed Lichi structure. A different dyeability subgroup.",
+          note: "110, 150 and 300 Lichi labels mentioning Catonic. Cationic does not by itself change twist, bulk or lustre, so the same texture model is used as polyester Lichi. Exact appearance is unverified.",
+        },
+        {
+          id: "aty",
+          name: "Air-textured",
+          category: "texture",
+          color: "teal",
+          model: "aty",
+          pitch: 7.3,
+          shine: 0.13,
+          loops: true,
+          description: "Small filament loops catch a soft, scattered light.",
+          note: "ATY structure is established; the exact lustre and loop size of these entries are unknown. PQ is retained as a qualifier. Confirm the slash convention in 900/160 ATY before interpreting either number.",
+        },
+        {
+          id: "aty-slub",
+          name: "ATY slub",
+          category: "texture",
+          color: "blue",
+          model: "slub",
+          pitch: 7.5,
+          shine: 0.18,
+          loops: true,
+          slub: 1,
+          description: "Air-textured loops with longer, uneven thick places.",
+          note: "245 A.T.Y SLUB and 310 ATY SLUB share an explicit air-textured slub description. The slub lengths and spacing in this drawing are illustrative.",
+        },
+        {
+          id: "bright",
+          name: "Bright filament",
+          category: "smooth",
+          color: "rose",
+          model: "filament",
+          pitch: 4.2,
+          shine: 0.88,
+          description:
+            "Fine parallel filaments. A narrow, clean catch of light.",
+          note: "BRT explicitly suggests bright lustre. Only 150/96 BRT CD WHITE FDY explicitly states FDY; do not apply FDY to 100/2 BRT. Confirm the /2 convention. The coloured preview deliberately overrides the WHITE label for design exploration.",
+        },
+        {
+          id: "twist",
+          name: "TPM / twisted",
+          category: "smooth",
+          color: "ink",
+          model: "twist",
+          pitch: 4.7,
+          shine: 0.52,
+          description: "Slanted filament lines describe actual inserted twist.",
+          note: "TPM means turns per metre. 100/450, 50/600 and 75/600 are likely denier/TPM here, subject to supplier confirmation. Only 50/600 explicitly says BRT. Rendered twist handedness is an example, not a claim of S or Z.",
+        },
+        {
+          id: "him",
+          name: "HIM / interlaced",
+          category: "texture",
+          color: "coral",
+          model: "him",
+          pitch: 5.4,
+          shine: 0.3,
+          description: "Filament bundles gather at small interlacing points.",
+          note: "HIM is high intermingling, made with air jets. It is not proof of high twist. Slash and ply conventions in 300/96/2 and 80/2 need checking. 80/2 also carries ROTO; that overlapping label is preserved.",
+        },
+        {
+          id: "tex",
+          name: "TEX labels",
+          category: "texture",
+          color: "blue",
+          model: "crimp",
+          tentative: true,
+          pitch: 5.8,
+          shine: 0.24,
+          description:
+            "A compact crimp study, pending the mill’s TEX definition.",
+          note: "80/0, 150, 200/0, 300 and 450 are kept in the TEX trade-label family. TEX is not assumed to mean the tex measurement unit. /0 is not a literal zero-filament count. A DTY-like drawing is provisional.",
+        },
+        {
+          id: "roto",
+          name: "Roto labels",
+          category: "texture",
+          color: "sage",
+          model: "him",
+          tentative: true,
+          pitch: 5.9,
+          shine: 0.29,
+          description:
+            "An interlaced texture proposal. Confirm the Roto process.",
+          note: "150, 300, 300/96, 450 and 600 ROTO belong to a proposed label family; grade variants remain distinct. The interlaced drawing is a proposal, not a verified definition of ROTO. The additional ROTO HIM entry is in the HIM bucket.",
+        },
+        {
+          id: "cotlook",
+          name: "Cotlook / Cotfeel",
+          category: "texture",
+          color: "ecru",
+          model: "crimp",
+          tentative: true,
+          pitch: 6.2,
+          shine: 0.06,
+          fuzz: 0.25,
+          description:
+            "A low-lustre, cotton-look proposal. Not a cotton claim.",
+          note: "120 COTLOOK, 160 COTLOOK and 120 COTFEEL are shown nearby for review, not declared identical. No cotton composition is inferred. Recron’s full-dull Cotluk is related terminology, not proof of these stock items.",
+        },
+        {
+          id: "slub",
+          name: "Slub",
+          category: "texture",
+          color: "coral",
+          model: "slub",
+          pitch: 6.8,
+          shine: 0.2,
+          slub: 1.3,
+          description:
+            "Longer thick-and-thin sections along a continuous yarn.",
+          note: "190, 220 and 270 SLUB share the explicit slub description. Fibre, process, twist and lustre are unspecified. Drawn slub intervals are intentionally irregular, not measured from stock.",
+        },
+        {
+          id: "neps",
+          name: "Neps",
+          category: "texture",
+          color: "sage",
+          model: "neps",
+          pitch: 6.3,
+          shine: 0.14,
+          neps: true,
+          description: "Small, localised fibre knots, rather than long slubs.",
+          note: "255 and 270 NEPS form a label family. Neps are rendered as compact same-colour knots, not assumed contrast-colour flecks. Actual composition and knot size need a sample.",
+        },
+        {
+          id: "slub-neps",
+          name: "Slub + neps",
+          category: "texture",
+          color: "teal",
+          model: "slub",
+          pitch: 7,
+          shine: 0.17,
+          slub: 0.9,
+          neps: true,
+          description:
+            "Long thick places plus small knots. Two distinct effects.",
+          note: "245 and 280 SLUB NEPS combine explicit slub and nep labels. These two effects are shown together without assuming a fibre blend or exact manufacturing process.",
+        },
+        {
+          id: "dupion",
+          name: "Dhupain / Dhupiyan",
+          category: "texture",
+          color: "saffron",
+          model: "slub",
+          tentative: true,
+          pitch: 6.4,
+          shine: 0.45,
+          slub: 1.6,
+          description:
+            "A silk-like, uneven-yarn proposal with elongated slubs.",
+          note: "Dhupain and Dhupiyan are tentative Dupion-style trade aliases. BANARSI DHUPAIN remains a separate original entry. No silk composition, exact process or equivalence is asserted. Check samples before combining names.",
+        },
+        {
+          id: "spun",
+          name: "Spun / singles",
+          category: "spun",
+          color: "lilac",
+          model: "spun",
+          pitch: 7.1,
+          shine: 0.05,
+          fuzz: 1,
+          description: "A soft fibre halo and many short, overlapping fibres.",
+          note: "10/1, 20/1, 24/1, 26/1, 27/1, 30/1 and 40/1 are provisionally single-spun counts. The fibre and Ne versus Nm system are not supplied. No denier conversion or absolute thickness is inferred.",
+        },
+        {
+          id: "spun-plied",
+          name: "Spun / plied",
+          category: "spun",
+          color: "coral",
+          model: "plied",
+          pitch: 9,
+          shine: 0.05,
+          fuzz: 1,
+          description: "Two fibre-covered yarns winding around one another.",
+          note: "The 2/count SPUN labels are provisionally drawn as two ply. 2/50 PSF is nearby for review, not a confirmed equivalent. Count/ply order, Ne versus Nm, fibre and twist must be confirmed. The illustrated handedness is not a stock specification.",
+        },
+        {
+          id: "cotton",
+          name: "Cotton",
+          category: "spun",
+          color: "ecru",
+          model: "spun",
+          pitch: 7.2,
+          shine: 0.04,
+          fuzz: 0.8,
+          description:
+            "Matte, softly twisted staple fibres with a visible halo.",
+          note: "Only 30/1 COTTON and COTTON YARN explicitly name cotton. The uncounted label has no inferred count. Twist and combing are illustrative; no mercerisation or grade is assumed.",
+        },
+        {
+          id: "acrylic",
+          name: "Acrylic / plied",
+          category: "spun",
+          color: "blue",
+          model: "plied",
+          pitch: 8.1,
+          shine: 0.12,
+          fuzz: 1.1,
+          description:
+            "An illustrative two-ply profile with a softer fibre surface.",
+          note: "2/40 ACRYLIC likely indicates a two-ply spun yarn. The count system and order need confirmation. No automatic equivalence to a denier or a cotton count is made.",
+        },
+        {
+          id: "nylon",
+          name: "Three-ply nylon",
+          category: "smooth",
+          color: "silver",
+          model: "plied",
+          pitch: 6.5,
+          shine: 0.63,
+          plies: 3,
+          description: "Three smooth yarn ends following a shared spiral.",
+          note: "3 PLY NYLONE explicitly gives three ply and a nylon label. Total linear density, individual yarn construction, lustre, twist level and direction remain unspecified.",
+        },
+        {
+          id: "cationic",
+          name: "Cationic labels",
+          category: "smooth",
+          color: "lilac",
+          model: "filament",
+          tentative: true,
+          pitch: 4.9,
+          shine: 0.32,
+          description:
+            "A neutral filament proposal. Cationic is a dye property.",
+          note: "100, 150/2, 160, 220, 240 and 275 Catonic labels are kept together for review. Cationic does not prove a filament process or lustre. This smooth appearance is provisional; the /2 interpretation is unresolved.",
+        },
+        {
+          id: "cat-slub",
+          name: "Cationic slub",
+          category: "texture",
+          color: "rose",
+          model: "slub",
+          pitch: 7,
+          shine: 0.23,
+          slub: 1.2,
+          description: "The slub structure, kept in its cationic subgroup.",
+          note: "310 CATONIC SLUB explicitly combines a slub label and cationic dyeability. The exact process, lustre and slub dimensions are unknown.",
+        },
+        {
+          id: "zari",
+          name: "Metallic / zari",
+          category: "metal",
+          color: "saffron",
+          model: "metal",
+          pitch: 4.7,
+          shine: 1,
+          description: "Flat, sharp reflections from a metallic ribbon study.",
+          note: "METALIC JARI and FLORA JARI are provisional zari labels. A metallised-film drawing is one construction option; it does not establish whether these items are flat slit film, covered-core or another type of zari.",
+        },
+        {
+          id: "crackle",
+          name: "Crackle / Cracle",
+          note: "245 CRACKLE, 250 CRACLE and 270 CRACLE are a tentative spelling family. No physical structure is assigned. Confirm spelling, fibre, lustre and how the effect is made before choosing a texture.",
+          unresolved: true,
+        },
+        {
+          id: "leno",
+          name: "Lilon / Lino / Leno — review only",
+          note: "110 LILON, LINO YARN and 2/40 LENO YARN are shown together only to check similar names. They may be unrelated articles. Leno can refer to a weave, while linen is a fibre; neither meaning is inferred here.",
+          unresolved: true,
+        },
+        {
+          id: "technical",
+          name: "Incomplete technical labels",
+          note: "180/96 GOLDEN FILATEX names a supplier/article and a likely count/filament pair; Golden does not establish a metallic surface. 250 POLYESTER lacks construction. 2/42 SHT is an unresolved abbreviation. 2/50 STICHING describes use, not fibre. 30/1000 YARN lacks units.",
+          unresolved: true,
+        },
+        {
+          id: "trade",
+          name: "Trade names & article codes",
+          note: "Each original entry remains a distinct unresolved article. Ronika, Zoya, Kota, Khadi, Silk, collection names and D.NO codes do not establish fibre or texture. TAPETA may describe a fabric. No material rendering is assigned without a sample or supplier specification.",
+          unresolved: true,
+        },
+        {
+          id: "fabric",
+          name: "Fabric labels",
+          note: "Cloth and fabric-labelled items are kept apart from yarn. Fibre, weave, width and units need their own specification. This is a review bucket, not a verified material classification.",
+          unresolved: true,
+        },
+        {
+          id: "other",
+          name: "Supplies, waste & package labels",
+          note: "OIL and WASTAGE IRON are non-yarn labels. 800 METTER REEL may be a length/package entry and needs its contents identified. None is treated as a denier or given a yarn texture.",
+          unresolved: true,
+        },
+      ];
+
+      const normalise = (name) =>
+        name
+          .replace(/\s+/g, " ")
+          .replace(/A\.T\.Y/gi, "ATY")
+          .trim();
+      function groupFor(raw) {
+        const name = normalise(raw);
+        if (/^(OIL|WASTAGE IRON|800 METTER REEL)$/.test(name)) return "other";
+        if (/CLOTH|FABRICS/.test(name)) return "fabric";
+        if (/LICHI/.test(name))
+          return /CATONIC/.test(name) ? "lichi-cat" : "lichi-poly";
+        if (/ATY/.test(name)) return /SLUB/.test(name) ? "aty-slub" : "aty";
+        if (/SLUB NEPS/.test(name)) return "slub-neps";
+        if (/CATONIC SLUB/.test(name)) return "cat-slub";
+        if (/SLUB/.test(name)) return "slub";
+        if (/NEPS/.test(name)) return "neps";
+        if (/DHUPAIN|DHUPIYAN/.test(name)) return "dupion";
+        if (/CRACKLE|CRACLE/.test(name)) return "crackle";
+        if (/COTLOOK|COTFEEL/.test(name)) return "cotlook";
+        if (/LILON|LINO|LENO/.test(name)) return "leno";
+        if (/HIM/.test(name)) return "him";
+        if (/TPM/.test(name)) return "twist";
+        if (/BRT/.test(name)) return "bright";
+        if (/CATONIC/.test(name)) return "cationic";
+        if (/ROTO/.test(name)) return "roto";
+        if (/\bTEX\b/.test(name)) return "tex";
+        if (/SPUN|PSF/.test(name))
+          return /^2\//.test(name) ? "spun-plied" : "spun";
+        if (/COTTON/.test(name)) return "cotton";
+        if (/ACRYLIC/.test(name)) return "acrylic";
+        if (/NYLONE/.test(name)) return "nylon";
+        if (/JARI/.test(name)) return "zari";
+        if (/GOLDEN FILATEX|250 POLYESTER|SHT|STICHING|30\/1000/.test(name))
+          return "technical";
+        return "trade";
+      }
+      function recordNote(raw) {
+        const notes = [];
+        if (/1ST/.test(raw))
+          notes.push("Grade qualifier retained; not an automatic duplicate.");
+        if (/PQ/.test(raw)) notes.push("PQ qualifier needs definition.");
+        if (/^2\/|\/2\b|\/0\b|\/96\/2|900\/160|30\/1000/.test(raw))
+          notes.push("Confirm count, ply, units and slash convention.");
+        if (/SPUN/.test(raw))
+          notes.push("Spun count; unit system and fibre not supplied.");
+        if (/WHITE/.test(raw))
+          notes.push("White in the label; preview colour is decorative.");
+        if (/100\/450 RONIKA/.test(raw))
+          notes.push("450 may be TPM; Ronika construction is unverified.");
+        if (/SILVER|GOLD|SILK|KHADI|D.NO|REGAL/.test(raw))
+          notes.push("Trade or article label; composition not inferred.");
+        return notes.join(" ");
+      }
+      const RECORDS = RAW_NAMES.map((raw, index) => ({
+        raw,
+        id: index,
+        group: groupFor(raw),
+        note: recordNote(raw),
+      }));
+      GROUPS.forEach((group) => {
+        group.records = RECORDS.filter((record) => record.group === group.id);
+      });
+      const MATERIALS = GROUPS.filter((group) => !group.unresolved);
+      const byId = new Map(GROUPS.map((group) => [group.id, group]));
+      const $ = (selector) => document.querySelector(selector);
+      const state = {
+        filter: "all",
+        mood: "jewel",
+        view: "wrap",
+        shape: "aty",
+        shapeColor: "teal",
+        detail: "aty",
+        detailColor: "teal",
+        light: 0.38,
+      };
+      const selected = new Map(
+        MATERIALS.map((group) => [group.id, group.records[0].id]),
+      );
+      const PALETTE = [
+        "rose",
+        "teal",
+        "lilac",
+        "saffron",
+        "blue",
+        "sage",
+        "coral",
+        "silver",
+        "ecru",
+        "ink",
+      ];
+      const css = (token) =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue(token)
+          .trim();
+      const hexRGB = (hex) =>
+        [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16));
+      const colour = (name) => hexRGB(css(`--yarn-${name}`));
+      const mix = (rgb, other, amount) =>
+        rgb.map((value, i) => value + (other[i] - value) * amount);
+      const rgbCSS = (rgb, alpha = 1) =>
+        `rgba(${rgb.map((value) => Math.round(Math.max(0, Math.min(255, value)))).join(",")},${alpha})`;
+      function shade(rgb, amount) {
+        return mix(
+          rgb,
+          amount > 0 ? [255, 255, 255] : [0, 0, 0],
+          Math.abs(amount),
+        );
+      }
+      function rng(seed) {
+        let value = seed >>> 0;
+        return () => {
+          value = (Math.imul(value, 1664525) + 1013904223) >>> 0;
+          return value / 4294967296;
+        };
+      }
+      function sampleColor(group) {
+        if (state.mood === "single") return colour("lilac");
+        if (state.mood === "neutral") return colour("ecru");
+        const base = colour(group.color);
+        return state.mood === "pastel"
+          ? mix(base, [244, 240, 235], 0.45)
+          : base;
+      }
+      function recordScale(group, recordId) {
+        if (
+          ["spun", "spun-plied", "cotton", "acrylic", "nylon"].includes(
+            group.id,
+          )
+        )
+          return 1;
+        const record = RECORDS[recordId];
+        // Only simple leading sizes are scaled. Slash labels remain uninterpreted.
+        const match = record.raw.match(/^(\d+)(?:\s|-)/);
+        if (!match) return 1;
+        const first = group.records
+          .map((entry) => entry.raw.match(/^(\d+)(?:\s|-)/))
+          .find(Boolean);
+        return first
+          ? Math.max(
+              0.6,
+              Math.min(1.8, Math.sqrt(Number(match[1]) / Number(first[1]))),
+            )
+          : 1;
+      }
+      function setup(canvas) {
+        const ctx = canvas.getContext("2d");
+        if (!ctx) throw new Error("Canvas 2D is unavailable.");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return ctx;
+      }
+      const textureCache = new Map();
+      function texture(group, base, scale = 1, light = 0.38) {
+        const key = [
+          group.id,
+          base.join(","),
+          scale.toFixed(2),
+          light.toFixed(2),
+        ].join("/");
+        if (textureCache.has(key)) return textureCache.get(key);
+        const canvas = document.createElement("canvas");
+        canvas.width = 720;
+        canvas.height = 340;
+        const ctx = setup(canvas);
+        const w = canvas.width,
+          h = canvas.height;
+        const pixels = ctx.createImageData(w, h);
+        const random = rng(314 + MATERIALS.indexOf(group) * 113);
+        const pitch = group.pitch * 1.45 * scale;
+        const rows = Array.from({ length: Math.ceil(h / pitch) + 3 }, () => ({
+          phase: random() * 30,
+          jitter: (random() - 0.5) * 0.07,
+          slubs: Array.from({ length: 3 }, () => [
+            random() * w,
+            12 + random() * 52,
+          ]),
+        }));
+        const lightZ = -0.7 + light * 1.4;
+        const xWave = Array.from({ length: w }, (_, x) => Math.sin(x * 0.016));
+        let grain = 407;
+        for (let y = 0; y < h; y++) {
+          const rowIndex = Math.floor(y / pitch);
+          const row = rows[rowIndex];
+          for (let x = 0; x < w; x++) {
+            grain = (Math.imul(grain, 1664525) + 1013904223) >>> 0;
+            const noise = grain / 4294967296 - 0.5;
+            const wave = Math.sin(x * 0.025 + row.phase);
+            const crimp = ["crimp", "lichi", "him"].includes(group.model)
+              ? Math.sin(x * 0.13 + row.phase) * 0.5 + wave * 0.5
+              : wave * 0.15;
+            let radius = pitch * 0.51;
+            if (group.slub) {
+              for (const [position, length] of row.slubs) {
+                const distance = (x - position) / length;
+                if (Math.abs(distance) < 2.5)
+                  radius +=
+                    pitch *
+                    group.slub *
+                    0.48 *
+                    Math.exp(-distance * distance * 2);
+              }
+            }
+            let z = Math.max(
+              -1,
+              Math.min(1, ((y % pitch) - pitch * 0.5 - crimp) / radius),
+            );
+            if (group.model === "plied") {
+              let front = -2;
+              let local = z;
+              const plies = group.plies || 2;
+              for (let p = 0; p < plies; p++) {
+                const angle = x * 0.1 + row.phase + (p * Math.PI * 2) / plies;
+                const position = Math.sin(angle) * 0.45;
+                const depth = Math.cos(angle);
+                const section = (z - position) / 0.58;
+                if (Math.abs(section) < 1 && depth > front) {
+                  front = depth;
+                  local = section;
+                }
+              }
+              z = local;
+            }
+            const crown =
+              group.model === "metal"
+                ? 1 - 0.28 * Math.pow(Math.abs(z), 8)
+                : Math.sqrt(Math.max(0, 1 - z * z));
+            const facing = Math.max(
+              0,
+              crown * Math.sqrt(1 - lightZ * lightZ) + z * lightZ,
+            );
+            const exponent =
+              group.model === "metal" ? 24 : 10 + group.shine * 35;
+            let luminance = -0.37 + crown * 0.45 - z * 0.1 + row.jitter;
+            luminance +=
+              Math.pow(facing, exponent) *
+              group.shine *
+              (0.4 + xWave[x] * 0.09);
+            const filament = Math.sin(
+              z * 28 +
+                x * (group.model === "twist" ? 0.32 : 0.008) +
+                wave * 0.3,
+            );
+            luminance +=
+              filament *
+                (group.model === "metal" ? 0 : group.fuzz ? 0.035 : 0.017) +
+              noise * (group.fuzz ? 0.14 : 0.065);
+            if (group.model === "twist")
+              luminance += Math.sin(x * 0.24 + z * 4 + row.phase) * 0.06;
+            const reflection = Math.exp(
+              -Math.pow((x / w - 0.28 - light * 0.3) / 0.22, 2),
+            );
+            luminance += reflection * group.shine * 0.15;
+            if (group.model === "him") {
+              const knot = Math.sin(x * 0.04 + row.phase);
+              if (knot > 0.85) luminance -= (0.1 * (knot - 0.85)) / 0.15;
+            }
+            if (group.model === "metal")
+              luminance +=
+                Math.pow(Math.max(0, Math.sin(x * 0.034 + row.phase)), 22) *
+                0.28;
+            const index = (y * w + x) * 4;
+            const amount = Math.min(0.87, Math.max(-0.7, luminance));
+            for (let c = 0; c < 3; c++)
+              pixels.data[index + c] =
+                amount > 0
+                  ? base[c] + (255 - base[c]) * amount
+                  : base[c] * (1 + amount);
+            pixels.data[index + 3] = 255;
+          }
+        }
+        ctx.putImageData(pixels, 0, 0);
+        // Fine continuous loops belong to ATY; short, escaping fibres belong to spun yarn.
+        if (group.loops || group.fuzz) {
+          const count = group.loops ? 1350 : 1900 * group.fuzz;
+          for (let i = 0; i < count; i++) {
+            const x = random() * w,
+              y = random() * h;
+            const length = group.loops ? 3 + random() * 10 : 4 + random() * 16;
+            ctx.strokeStyle = rgbCSS(
+              shade(base, random() > 0.55 ? 0.6 : -0.45),
+              0.25 + random() * 0.25,
+            );
+            ctx.lineWidth = 0.3 + random() * 0.4;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            if (group.loops)
+              ctx.bezierCurveTo(
+                x + length * 0.8,
+                y - length * 0.8,
+                x + length * 1.5,
+                y + length * 0.5,
+                x + length * 0.5,
+                y + 1,
+              );
+            else
+              ctx.quadraticCurveTo(
+                x + length * 0.5,
+                y - 2,
+                x + length,
+                y + (random() - 0.5) * 5,
+              );
+            ctx.stroke();
+          }
+        }
+        if (group.neps) {
+          for (let i = 0; i < 190; i++) {
+            const x = random() * w,
+              y = random() * h,
+              r = 1.5 + random() * 3;
+            const gradient = ctx.createRadialGradient(
+              x - r * 0.3,
+              y - r * 0.4,
+              0.2,
+              x,
+              y,
+              r,
+            );
+            gradient.addColorStop(0, rgbCSS(shade(base, 0.28)));
+            gradient.addColorStop(0.65, rgbCSS(shade(base, -0.05)));
+            gradient.addColorStop(1, rgbCSS(shade(base, -0.35), 0.3));
+            ctx.fillStyle = gradient;
+            ctx.beginPath();
+            ctx.ellipse(x, y, r * 1.7, r, -0.3, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+        // This scratch cache is bounded; light dragging cannot retain unlimited bitmaps.
+        if (textureCache.size >= 38)
+          textureCache.delete(textureCache.keys().next().value);
+        textureCache.set(key, canvas);
+        return canvas;
+      }
+      function rounded(ctx, x, y, w, h, radius) {
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, radius);
+      }
+      function wrapPath(ctx, w, h) {
+        ctx.beginPath();
+        ctx.moveTo(-w / 2 + 15, -h / 2);
+        ctx.bezierCurveTo(
+          -w * 0.12,
+          -h * 0.51,
+          w * 0.22,
+          -h * 0.49,
+          w / 2 - 12,
+          -h / 2 + 2,
+        );
+        ctx.quadraticCurveTo(w / 2 + 5, -h * 0.22, w / 2 - 3, h / 2 - 5);
+        ctx.quadraticCurveTo(w * 0.18, h * 0.52, -w / 2 + 12, h / 2);
+        ctx.quadraticCurveTo(-w / 2 - 7, h * 0.13, -w / 2 + 15, -h / 2);
+        ctx.closePath();
+      }
+      function wrap(
+        ctx,
+        group,
+        base,
+        x,
+        y,
+        w,
+        h,
+        angle = -0.06,
+        scale = 1,
+        light = 0.38,
+        paper = false,
+      ) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(angle);
+        if (paper) {
+          ctx.save();
+          ctx.shadowColor = "rgba(3,18,34,.17)";
+          ctx.shadowBlur = 18;
+          ctx.shadowOffsetY = 9;
+          ctx.fillStyle = css("--art-paper");
+          rounded(ctx, -w / 2 + 10, -h / 2 - 16, w - 20, h + 34, 5);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.shadowColor = "rgba(2,17,30,.28)";
+        ctx.shadowBlur = 14;
+        ctx.shadowOffsetY = 8;
+        wrapPath(ctx, w, h);
+        ctx.fillStyle = rgbCSS(base);
+        ctx.fill();
+        ctx.shadowColor = "transparent";
+        ctx.save();
+        wrapPath(ctx, w, h);
+        ctx.clip();
+        ctx.drawImage(texture(group, base, scale, light), -w / 2, -h / 2, w, h);
+        const edges = ctx.createLinearGradient(-w / 2, 0, w / 2, 0);
+        edges.addColorStop(0, "rgba(0,0,0,.34)");
+        edges.addColorStop(0.035, "rgba(0,0,0,.08)");
+        edges.addColorStop(0.12, "rgba(0,0,0,0)");
+        edges.addColorStop(0.9, "rgba(0,0,0,0)");
+        edges.addColorStop(0.98, "rgba(0,0,0,.12)");
+        edges.addColorStop(1, "rgba(0,0,0,.4)");
+        ctx.fillStyle = edges;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        const bevel = ctx.createLinearGradient(0, -h / 2, 0, h / 2);
+        bevel.addColorStop(0, "rgba(255,255,255,.18)");
+        bevel.addColorStop(0.025, "rgba(255,255,255,0)");
+        bevel.addColorStop(0.94, "rgba(0,0,0,0)");
+        bevel.addColorStop(1, "rgba(0,0,0,.22)");
+        ctx.fillStyle = bevel;
+        ctx.fillRect(-w / 2, -h / 2, w, h);
+        ctx.restore();
+        ctx.restore();
+      }
+      function pliedStrand(ctx, group, base, path, radius, seed, light) {
+        const random = rng(seed),
+          plies = group.plies || 2,
+          steps = 420;
+        const at = (t, ply) => {
+          const point = path(t),
+            before = path(Math.max(0, t - 0.001)),
+            after = path(Math.min(1, t + 0.001));
+          const dx = after[0] - before[0],
+            dy = after[1] - before[1],
+            length = Math.hypot(dx, dy) || 1;
+          const nx = -dy / length,
+            ny = dx / length,
+            angle = t * Math.PI * 22 + (ply * Math.PI * 2) / plies;
+          return {
+            x: point[0] + nx * Math.sin(angle) * radius * 0.52,
+            y: point[1] + ny * Math.sin(angle) * radius * 0.52,
+            depth: Math.cos(angle),
+            nx,
+            ny,
+          };
+        };
+        ctx.save();
+        ctx.lineCap = "round";
+        for (let i = 0; i < steps; i++) {
+          const t = i / steps;
+          const layer = Array.from({ length: plies }, (_, p) => ({
+            p,
+            point: at(t, p),
+          })).sort((a, b) => a.point.depth - b.point.depth);
+          layer.forEach(({ p, point }) => {
+            const next = at((i + 1) / steps, p),
+              r = radius * 0.6;
+            const gradient = ctx.createLinearGradient(
+              point.x - point.nx * r,
+              point.y - point.ny * r,
+              point.x + point.nx * r,
+              point.y + point.ny * r,
+            );
+            gradient.addColorStop(0, rgbCSS(shade(base, -0.48)));
+            gradient.addColorStop(
+              Math.max(0.18, Math.min(0.82, light)),
+              rgbCSS(shade(base, 0.19 + group.shine * 0.36)),
+            );
+            gradient.addColorStop(1, rgbCSS(shade(base, -0.38)));
+            ctx.strokeStyle = gradient;
+            ctx.lineWidth = r * 2;
+            ctx.beginPath();
+            ctx.moveTo(point.x, point.y);
+            ctx.lineTo(next.x, next.y);
+            ctx.stroke();
+            if (group.fuzz && random() > 0.62) {
+              const side = random() > 0.5 ? 1 : -1,
+                size = 2 + random() * 5;
+              ctx.strokeStyle = rgbCSS(shade(base, 0.12), 0.42);
+              ctx.lineWidth = 0.55;
+              ctx.beginPath();
+              ctx.moveTo(
+                point.x + point.nx * r * side,
+                point.y + point.ny * r * side,
+              );
+              ctx.quadraticCurveTo(
+                point.x + 4,
+                point.y - size * side,
+                point.x + size * 2,
+                point.y - size * side * 1.4,
+              );
+              ctx.stroke();
+            }
+          });
+        }
+        ctx.restore();
+      }
+      function strand(
+        ctx,
+        group,
+        base,
+        path,
+        radius,
+        seed = 12,
+        light = 0.38,
+        detail = true,
+      ) {
+        if (group.model === "plied") {
+          pliedStrand(ctx, group, base, path, radius, seed, light);
+          return;
+        }
+        const random = rng(seed);
+        const points = Array.from({ length: 241 }, (_, i) => {
+          const t = i / 240,
+            point = path(t);
+          const before = path(Math.max(0, t - 0.001)),
+            after = path(Math.min(1, t + 0.001));
+          const dx = after[0] - before[0],
+            dy = after[1] - before[1],
+            length = Math.hypot(dx, dy) || 1;
+          let bulk = 1;
+          if (group.slub)
+            bulk +=
+              group.slub *
+              (0.6 * Math.exp(-Math.pow((t - 0.26) / 0.055, 2)) +
+                0.43 * Math.exp(-Math.pow((t - 0.68) / 0.095, 2)));
+          if (group.model === "him")
+            bulk *= 1 - Math.pow(Math.max(0, Math.sin(t * 52)), 18) * 0.26;
+          return {
+            x: point[0],
+            y: point[1],
+            nx: -dy / length,
+            ny: dx / length,
+            r: radius * bulk,
+          };
+        });
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        points.forEach((p, i) => {
+          if (i === 0) ctx.moveTo(p.x, p.y + radius * 0.45);
+          else ctx.lineTo(p.x, p.y + radius * 0.45);
+        });
+        ctx.lineWidth = radius * 1.9;
+        ctx.strokeStyle = "rgba(0,10,22,.13)";
+        ctx.shadowBlur = radius;
+        ctx.shadowColor = "rgba(0,8,16,.12)";
+        ctx.stroke();
+        ctx.shadowColor = "transparent";
+        const slices = 38;
+        for (let band = 0; band < slices; band++) {
+          const a = -1 + (band / slices) * 2,
+            b = a + 2 / slices + 0.012,
+            z = (a + b) / 2;
+          const crown =
+            group.model === "metal"
+              ? 1 - 0.28 * Math.pow(Math.abs(z), 8)
+              : Math.sqrt(Math.max(0, 1 - z * z));
+          const target = -0.65 + light * 1.3;
+          const spec = Math.pow(
+            Math.max(0, crown * Math.sqrt(1 - target * target) + z * target),
+            group.model === "metal" ? 24 : 16,
+          );
+          ctx.fillStyle = rgbCSS(
+            shade(
+              base,
+              -0.48 + crown * 0.57 - z * 0.11 + spec * group.shine * 0.45,
+            ),
+          );
+          ctx.beginPath();
+          points.forEach((p, i) => {
+            const x = p.x + p.nx * p.r * a,
+              y = p.y + p.ny * p.r * a;
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          });
+          for (let i = points.length - 1; i >= 0; i--) {
+            const p = points[i];
+            ctx.lineTo(p.x + p.nx * p.r * b, p.y + p.ny * p.r * b);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        if (detail) {
+          for (let f = 0; f < (group.model === "metal" ? 0 : 45); f++) {
+            const offset = random() * 1.8 - 0.9,
+              phase = random() * 6.28;
+            const twist = ["twist", "plied", "spun"].includes(group.model);
+            const start = group.fuzz ? Math.floor(random() * 165) : 0;
+            const end = group.fuzz
+              ? Math.min(240, start + 25 + Math.floor(random() * 90))
+              : 240;
+            ctx.beginPath();
+            for (let i = start; i <= end; i++) {
+              const p = points[i];
+              const turn = twist
+                ? Math.sin(i * (group.model === "twist" ? 0.2 : 0.11) + phase) *
+                  0.62
+                : offset + Math.sin(i * 0.1 + phase) * 0.045;
+              const x = p.x + p.nx * p.r * turn,
+                y = p.y + p.ny * p.r * turn;
+              if (i === start) ctx.moveTo(x, y);
+              else ctx.lineTo(x, y);
+            }
+            ctx.lineWidth = 0.45 + random() * 0.4;
+            ctx.strokeStyle = rgbCSS(
+              shade(base, f % 3 === 0 ? -0.48 : 0.5),
+              0.28 + random() * 0.28,
+            );
+            ctx.stroke();
+          }
+          const count = group.loops
+            ? 110
+            : group.fuzz
+              ? Math.round(115 * group.fuzz)
+              : 0;
+          for (let f = 0; f < count; f++) {
+            const p = points[Math.floor(random() * 240)],
+              side = random() > 0.5 ? 1 : -1;
+            const x = p.x + p.nx * p.r * side * 0.9,
+              y = p.y + p.ny * p.r * side * 0.9;
+            const length =
+              ((2 + random() * (group.loops ? 5 : 10)) * radius) / 9;
+            ctx.strokeStyle = rgbCSS(shade(base, 0.1 + random() * 0.35), 0.38);
+            ctx.lineWidth = 0.6;
+            ctx.beginPath();
+            ctx.moveTo(x, y);
+            if (group.loops)
+              ctx.bezierCurveTo(
+                x + length,
+                y - length * side,
+                x + length * 2,
+                y + length * side,
+                x + length,
+                y + 0.5,
+              );
+            else
+              ctx.quadraticCurveTo(
+                x + length,
+                y - length * side * 0.4,
+                x + length * 2,
+                y - length * side,
+              );
+            ctx.stroke();
+          }
+          if (group.neps) {
+            [38, 76, 143, 193, 221].forEach((i) => {
+              const p = points[i];
+              ctx.fillStyle = rgbCSS(shade(base, 0.12));
+              ctx.beginPath();
+              ctx.ellipse(p.x, p.y, p.r * 0.8, p.r * 1.3, 0.3, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          }
+        }
+        ctx.restore();
+      }
+      function drawSample(
+        canvas,
+        group,
+        base,
+        scale = 1,
+        light = 0.38,
+        mode = "wrap",
+        exportable = false,
+      ) {
+        const ctx = setup(canvas),
+          w = canvas.width,
+          h = canvas.height;
+        if (exportable) {
+          ctx.fillStyle = css("--art");
+          ctx.fillRect(0, 0, w, h);
+        }
+        if (mode === "wrap") {
+          wrap(
+            ctx,
+            group,
+            base,
+            w * 0.5,
+            h * 0.43,
+            w * 0.8,
+            h * 0.46,
+            -0.065,
+            scale,
+            light,
+            true,
+          );
+          strand(
+            ctx,
+            group,
+            base,
+            (t) => [
+              w * (0.1 + 0.8 * t),
+              h * 0.82 + Math.sin(t * 6.28 - 0.4) * h * 0.035,
+            ],
+            h * 0.023 * scale,
+            32,
+            light,
+          );
+        } else {
+          strand(
+            ctx,
+            group,
+            base,
+            (t) => [
+              w * (0.08 + 0.84 * t),
+              h * 0.48 + Math.sin(t * 6.28 - 0.7) * h * 0.19,
+            ],
+            h * 0.04 * scale,
+            32,
+            light,
+          );
+          ctx.fillStyle = css("--art-ink");
+          ctx.font = `${Math.max(12, w / 45)}px Consolas, monospace`;
+          ctx.textAlign = "center";
+          ctx.fillText("SINGLE STRAND / ENLARGED STRUCTURE", w / 2, h * 0.9);
+        }
+        return ctx;
+      }
+      function drawHero() {
+        const canvas = $("#hero-canvas"),
+          ctx = setup(canvas),
+          w = canvas.width,
+          h = canvas.height;
+        // Wound bands are display arrangements, not woven fabric simulations.
+        ctx.strokeStyle = css("--border");
+        ctx.lineWidth = 1;
+        for (let y = 70; y < h - 45; y += 55) {
+          ctx.beginPath();
+          ctx.moveTo(28, y);
+          ctx.lineTo(w - 28, y);
+          ctx.stroke();
+        }
+        wrap(
+          ctx,
+          byId.get("bright"),
+          colour("rose"),
+          w * 0.44,
+          h * 0.29,
+          w * 0.78,
+          h * 0.21,
+          -0.22,
+          0.88,
+          0.32,
+          true,
+        );
+        wrap(
+          ctx,
+          byId.get("aty"),
+          colour("teal"),
+          w * 0.53,
+          h * 0.5,
+          w * 0.81,
+          h * 0.24,
+          0.11,
+          1.5,
+          0.45,
+          true,
+        );
+        wrap(
+          ctx,
+          byId.get("zari"),
+          colour("saffron"),
+          w * 0.41,
+          h * 0.69,
+          w * 0.73,
+          h * 0.17,
+          -0.16,
+          1.15,
+          0.35,
+          true,
+        );
+        strand(
+          ctx,
+          byId.get("bright"),
+          colour("rose"),
+          (t) => [w * (0.1 + 0.8 * t), h * (0.1 + 0.055 * Math.sin(t * 5))],
+          3.5,
+          29,
+        );
+      }
+      const arrow =
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M7 17 17 7M7 7h10v10"/></svg>';
+      function options(group) {
+        return group.records
+          .map(
+            (record) => `<option value="${record.id}">${record.raw}</option>`,
+          )
+          .join("");
+      }
+      function buildGallery() {
+        const grid = $("#material-grid");
+        MATERIALS.forEach((group, i) => {
+          const article = document.createElement("article");
+          article.className = "material";
+          article.dataset.group = group.id;
+          article.innerHTML = `<button type="button" class="material-art" aria-label="Inspect ${group.name}"><canvas width="720" height="420" role="img" aria-label="${group.name} texture study"></canvas><span class="art-number">${String(i + 1).padStart(2, "0")}</span><span class="art-type">${group.model === "metal" ? "REFLECTIVE FILM" : group.fuzz ? "STAPLE FIBRES" : group.loops ? "AIR-TEXTURED" : "TEXTURE STUDY"}</span><span class="inspect-indicator">${arrow}</span></button><div class="material-copy"><div class="material-title"><h3>${group.name}</h3><span class="small-tag">${group.records.length} ${group.records.length === 1 ? "name" : "names"}</span></div><p>${group.description}</p><label class="variant-label" for="variant-${group.id}"><span>ORIGINAL NAME</span><span>↓ SELECT</span></label><select class="variant-select" id="variant-${group.id}">${options(group)}</select><div class="evidence ${group.tentative ? "tentative" : ""}">${group.tentative ? "Trade-name match · sample needed" : "Known structure · stock finish unverified"}</div></div>`;
+          article
+            .querySelector(".material-art")
+            .addEventListener("click", () => openInspector(group.id));
+          article
+            .querySelector("select")
+            .addEventListener("change", (event) => {
+              selected.set(group.id, Number(event.target.value));
+              drawCard(group);
+            });
+          grid.append(article);
+        });
+        $("#shape-family").innerHTML = MATERIALS.map(
+          (group) => `<option value="${group.id}">${group.name}</option>`,
+        ).join("");
+        $("#shape-family").value = state.shape;
+      }
+      function drawCard(group) {
+        const article = document.querySelector(`[data-group="${group.id}"]`);
+        if (article.hidden) return;
+        drawSample(
+          article.querySelector("canvas"),
+          group,
+          sampleColor(group),
+          recordScale(group, selected.get(group.id)),
+          0.38,
+          state.view,
+        );
+      }
+      function renderGallery() {
+        let count = 0;
+        MATERIALS.forEach((group) => {
+          const article = document.querySelector(`[data-group="${group.id}"]`);
+          article.hidden =
+            state.filter !== "all" && group.category !== state.filter;
+          if (!article.hidden) {
+            drawCard(group);
+            count++;
+          }
+        });
+        $("#material-count").textContent =
+          `${count} texture ${count === 1 ? "study" : "studies"} · ${RAW_NAMES.length} supplied names catalogued below`;
+      }
+      function colorButtons(container, getCurrent, onSelect) {
+        PALETTE.forEach((name) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "color-dot";
+          button.setAttribute(
+            "aria-label",
+            name === "ecru" ? "Ecru" : name[0].toUpperCase() + name.slice(1),
+          );
+          button.setAttribute("aria-pressed", String(name === getCurrent()));
+          button.style.setProperty("--swatch", `var(--yarn-${name})`);
+          button.dataset.color = name;
+          button.innerHTML = '<i aria-hidden="true"></i>';
+          button.addEventListener("click", () => {
+            onSelect(name);
+            syncColors(container, name);
+          });
+          container.append(button);
+        });
+      }
+      function syncColors(container, name) {
+        container
+          .querySelectorAll("button")
+          .forEach((button) =>
+            button.setAttribute(
+              "aria-pressed",
+              String(button.dataset.color === name),
+            ),
+          );
+      }
+      function drawShapes() {
+        const group = byId.get(state.shape),
+          base = colour(state.shapeColor);
+        const band = $("#shape-band"),
+          a = setup(band);
+        wrap(a, group, base, 240, 194, 370, 177, -0.12, 1, 0.38, true);
+        const loop = $("#shape-loop"),
+          b = setup(loop);
+        strand(
+          b,
+          group,
+          base,
+          (t) => {
+            const angle = -0.9 + t * Math.PI * 1.83;
+            return [
+              240 + Math.cos(angle) * (144 - t * 28),
+              194 + Math.sin(angle) * 111,
+            ];
+          },
+          6.5,
+          28,
+        );
+        const disc = $("#shape-disc"),
+          c = setup(disc);
+        c.save();
+        c.shadowColor = "rgba(0,12,25,.20)";
+        c.shadowBlur = 18;
+        c.shadowOffsetY = 9;
+        c.fillStyle = rgbCSS(base);
+        c.beginPath();
+        c.arc(240, 194, 125, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+        c.save();
+        c.beginPath();
+        c.arc(240, 194, 125, 0, Math.PI * 2);
+        c.clip();
+        c.translate(240, 194);
+        c.rotate(-0.25);
+        c.drawImage(texture(group, base), -145, -145, 290, 290);
+        const edge = c.createRadialGradient(-28, -30, 65, 0, 0, 128);
+        edge.addColorStop(0, "rgba(0,0,0,0)");
+        edge.addColorStop(0.87, "rgba(0,0,0,.02)");
+        edge.addColorStop(1, "rgba(0,0,0,.4)");
+        c.fillStyle = edge;
+        c.fillRect(-145, -145, 290, 290);
+        c.restore();
+        const ribbon = $("#shape-ribbon"),
+          d = setup(ribbon);
+        d.save();
+        d.beginPath();
+        d.moveTo(25, 123);
+        d.bezierCurveTo(160, 27, 280, 242, 455, 110);
+        d.lineTo(455, 259);
+        d.bezierCurveTo(280, 384, 160, 169, 25, 272);
+        d.closePath();
+        d.shadowColor = "rgba(0,12,25,.2)";
+        d.shadowBlur = 14;
+        d.shadowOffsetY = 8;
+        d.fillStyle = rgbCSS(base);
+        d.fill();
+        d.shadowColor = "transparent";
+        d.clip();
+        const tex = texture(group, base);
+        for (let x = 25; x < 455; x++) {
+          const t = (x - 25) / 430,
+            y = 120 + Math.sin(t * 6.28 - 0.7) * 38;
+          d.drawImage(tex, (x * 1.6) % 719, 0, 1, 340, x, y, 1.1, 160);
+        }
+        d.restore();
+        [band, loop, disc, ribbon].forEach((canvas) =>
+          canvas.setAttribute(
+            "aria-label",
+            `${group.name}, ${state.shapeColor}, ${canvas.id.replace("shape-", "")} design study`,
+          ),
+        );
+      }
+      function drawDenier() {
+        const canvas = $("#denier-scale"),
+          ctx = setup(canvas),
+          group = byId.get("lichi-poly");
+        [1, Math.sqrt(2), 2].forEach((factor, i) => {
+          const x = 130 + i * 260;
+          strand(
+            ctx,
+            group,
+            colour("lilac"),
+            (t) => [x + Math.sin(t * 5 - 1) * 24, 25 + t * 310],
+            factor * 7.5,
+            8,
+            0.38,
+          );
+          ctx.strokeStyle = "rgba(125,211,252,.28)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x - 55, 350);
+          ctx.lineTo(x + 55, 350);
+          ctx.stroke();
+        });
+      }
+      function buildCatalogue(query = "") {
+        const term = normalise(query).toLowerCase();
+        const catalog = $("#catalog");
+        catalog.replaceChildren();
+        let count = 0,
+          groups = 0;
+        GROUPS.forEach((group) => {
+          const records = group.records.filter((record) =>
+            `${normalise(record.raw)} ${group.name} ${group.id}`
+              .toLowerCase()
+              .includes(term),
+          );
+          if (records.length === 0) return;
+          count += records.length;
+          groups++;
+          const details = document.createElement("details");
+          details.className = "catalog-group";
+          details.open = Boolean(term);
+          const summary = document.createElement("summary");
+          const text = document.createElement("span");
+          text.className = "group-summary-text";
+          const title = document.createElement("span");
+          title.textContent = group.name;
+          const amount = document.createElement("span");
+          amount.className = "count";
+          amount.textContent = `${records.length} ${records.length === 1 ? "entry" : "entries"}`;
+          text.append(title, amount);
+          if (group.unresolved || group.tentative) {
+            const tag = document.createElement("span");
+            tag.className = "small-tag check";
+            tag.textContent = group.unresolved
+              ? "Needs identification"
+              : "Proposed family";
+            text.append(tag);
+          }
+          summary.append(text);
+          details.append(summary);
+          const note = document.createElement("p");
+          note.className = "group-note";
+          note.textContent = group.note;
+          details.append(note);
+          const list = document.createElement("ul");
+          list.className = "name-list";
+          records.forEach((record) => {
+            const li = document.createElement("li"),
+              code = document.createElement("code");
+            code.textContent = record.raw;
+            li.append(code);
+            if (record.note) {
+              const small = document.createElement("small");
+              small.textContent = record.note;
+              li.append(small);
+            }
+            list.append(li);
+          });
+          details.append(list);
+          catalog.append(details);
+        });
+        $("#catalog-summary").textContent =
+          `${count} of ${RAW_NAMES.length} original names · ${groups} review groups · no entries removed`;
+        $("#catalog-empty").hidden = count > 0;
+      }
+      function candidateKey(raw) {
+        return normalise(raw)
+          .replace(/CATONIC/g, "CATIONIC")
+          .replace(/POLYSTER/g, "POLYESTER")
+          .replace(/\s*\(?1ST(?:[- ]GRADE)?\)?/g, "")
+          .replace(/\bYARN\b/g, "")
+          .replace(/\/0\//g, "/0")
+          .replace(/(\d+) LICHI POLYESTER/g, "$1 POLYESTER LICHI")
+          .replace(/DHUPAIN|DHUPIYAN/g, "DUPION?")
+          .replace(/\s+/g, " ")
+          .trim();
+      }
+      function buildCandidates() {
+        const candidates = new Map();
+        RECORDS.forEach((record) => {
+          const key = candidateKey(record.raw);
+          if (!candidates.has(key)) candidates.set(key, []);
+          candidates.get(key).push(record.raw);
+        });
+        candidates.forEach((names) => {
+          if (names.length < 2) return;
+          const p = document.createElement("p");
+          p.textContent = names.join(" ↔ ");
+          $("#candidate-list").append(p);
+        });
+      }
+      function renderDetail() {
+        const group = byId.get(state.detail),
+          id = Number($("#detail-variant").value);
+        const canvas = $("#detail-canvas");
+        canvas.setAttribute(
+          "aria-label",
+          `${group.name}, ${RECORDS[id].raw}, ${state.detailColor} texture study`,
+        );
+        drawSample(
+          canvas,
+          group,
+          colour(state.detailColor),
+          recordScale(group, id),
+          state.light,
+          "wrap",
+          true,
+        );
+      }
+      function openInspector(id) {
+        const group = byId.get(id);
+        state.detail = id;
+        state.detailColor = group.color;
+        state.light = 0.38;
+        $("#inspector-title").textContent = group.name;
+        $("#detail-description").textContent = group.description;
+        $("#inspector-note").textContent = group.note;
+        $("#detail-variant").innerHTML = options(group);
+        $("#detail-variant").value = String(selected.get(id));
+        $("#light-direction").value = "38";
+        $("#download-status").textContent = "";
+        syncColors($("#detail-colors"), state.detailColor);
+        renderDetail();
+        $("#inspector").showModal();
+      }
+      function bindSegmented(id, attribute, update) {
+        const container = $(id);
+        container.addEventListener("click", (event) => {
+          const button = event.target.closest(`button[${attribute}]`);
+          if (!button) return;
+          container
+            .querySelectorAll("button")
+            .forEach((item) =>
+              item.setAttribute("aria-pressed", String(item === button)),
+            );
+          update(button.getAttribute(attribute));
+        });
+      }
+      function init() {
+        document.documentElement.dataset.theme = window.matchMedia(
+          "(prefers-color-scheme: dark)",
+        ).matches
+          ? "dark"
+          : "light";
+        const themeLabel = () =>
+          $("#theme-toggle").setAttribute(
+            "aria-label",
+            `Switch to ${document.documentElement.dataset.theme === "dark" ? "light" : "dark"} theme`,
+          );
+        themeLabel();
+        const fitDialog = () =>
+          $("#inspector").style.setProperty(
+            "--dialog-max-height",
+            `${Math.max(160, window.innerHeight - 32)}px`,
+          );
+        fitDialog();
+        window.addEventListener("resize", fitDialog);
+        buildGallery();
+        buildCatalogue();
+        buildCandidates();
+        colorButtons(
+          $("#shape-colors"),
+          () => state.shapeColor,
+          (name) => {
+            state.shapeColor = name;
+            drawShapes();
+          },
+        );
+        colorButtons(
+          $("#detail-colors"),
+          () => state.detailColor,
+          (name) => {
+            state.detailColor = name;
+            renderDetail();
+          },
+        );
+        bindSegmented("#family-filters", "data-filter", (filter) => {
+          state.filter = filter;
+          renderGallery();
+        });
+        bindSegmented("#view-controls", "data-view", (view) => {
+          state.view = view;
+          renderGallery();
+        });
+        bindSegmented("#mood-controls", "data-mood", (mood) => {
+          state.mood = mood;
+          renderGallery();
+        });
+        $("#shape-family").addEventListener("change", (event) => {
+          state.shape = event.target.value;
+          drawShapes();
+        });
+        $("#catalog-search").addEventListener("input", (event) =>
+          buildCatalogue(event.target.value),
+        );
+        $("#detail-variant").addEventListener("change", renderDetail);
+        let lightFrame = 0;
+        $("#light-direction").addEventListener("input", (event) => {
+          state.light = Number(event.target.value) / 100;
+          cancelAnimationFrame(lightFrame);
+          lightFrame = requestAnimationFrame(renderDetail);
+        });
+        $("#close-inspector").addEventListener("click", () =>
+          $("#inspector").close(),
+        );
+        $("#inspector").addEventListener("click", (event) => {
+          if (event.target !== $("#inspector")) return;
+          const bounds = event.target.getBoundingClientRect();
+          if (
+            event.clientX < bounds.left ||
+            event.clientX > bounds.right ||
+            event.clientY < bounds.top ||
+            event.clientY > bounds.bottom
+          )
+            event.target.close();
+        });
+        $("#save-sample").addEventListener("click", () => {
+          try {
+            const source = $("#detail-canvas"),
+              output = document.createElement("canvas");
+            output.width = 1200;
+            output.height = 1360;
+            const ctx = setup(output);
+            ctx.fillStyle = css("--art");
+            ctx.fillRect(0, 0, 1200, 1360);
+            ctx.drawImage(source, 0, 0, 1200, 1200);
+            ctx.fillStyle = css("--foreground");
+            ctx.font = "26px Segoe UI, sans-serif";
+            ctx.fillText(
+              RECORDS[Number($("#detail-variant").value)].raw,
+              48,
+              1245,
+            );
+            ctx.font = "19px Segoe UI, sans-serif";
+            ctx.fillText(
+              "SOL / KATARIA SYNTEX · Illustrative texture, colour and scale",
+              48,
+              1290,
+            );
+            const link = document.createElement("a");
+            link.download = `sol-${state.detail}-${state.detailColor}.png`;
+            link.href = output.toDataURL("image/png");
+            link.click();
+            $("#download-status").textContent =
+              "PNG prepared. Check your browser’s downloads.";
+          } catch {
+            $("#download-status").textContent =
+              "The image could not be saved. Try opening sol.html in a full browser.";
+          }
+        });
+        $("#theme-toggle").addEventListener("click", () => {
+          document.documentElement.dataset.theme =
+            document.documentElement.dataset.theme === "light"
+              ? "dark"
+              : "light";
+          themeLabel();
+          drawHero();
+          renderGallery();
+          drawShapes();
+          drawDenier();
+          if ($("#inspector").open) renderDetail();
+        });
+        drawHero();
+        renderGallery();
+        drawShapes();
+        drawDenier();
+      }
+      init();
+    </script>
+  </body>
+</html>

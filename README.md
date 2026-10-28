@@ -28,5 +28,6 @@
 | [Website design](apps/web/design.md)               | Public-site identity and responsive rules                 |
 | [Print comparison index](design-compare/README.md) | Scratch print galleries                                   |
 
+- [Website design studies](apps/web/design-compare/README.md) — scratch website and yarn previews.
 - Each fact has one owner: [AGENTS.md](AGENTS.md) Section 5.
 - Scratch directories are never product references: [AGENTS.md](AGENTS.md) Section 2.
