@@ -9,6 +9,7 @@ import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import { CardContent } from "@/ui/components/ui/card";
 import { RegisterBar, RegisterCard } from "@/ui/components/register-card";
+import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
   Empty,
   EmptyDescription,
@@ -53,7 +54,7 @@ function DeviceRow({
   const platform = devicePlatformLabel(device.platform);
 
   return (
-    <div className="flex items-start gap-3 border-b border-border px-4 py-3 last:border-b-0">
+    <div className="device-row">
       <LeadTile>{platformIcon(device.platform)}</LeadTile>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -77,7 +78,7 @@ function DeviceRow({
               className="-ml-2 mt-1 w-fit max-w-full justify-start gap-1 px-2 text-sm text-muted-foreground touch-44"
             >
               <MorphChevron open={detailsOpen} className="size-3.5" />
-              <span className="truncate">Technical details</span>
+              <span className="truncate">Device details</span>
             </Button>
             <MorphPanel
               id={`device-details-${device.id}`}
@@ -123,7 +124,7 @@ function DeviceRow({
   );
 }
 
-/** Shaped like the rows it stands in for (design.md Section 3.1). */
+/** Matches the session rows while their first request is pending. */
 function DevicesPanelSkeleton() {
   return (
     <div>
@@ -146,20 +147,21 @@ function LoadErrorNotice({
   onRetry: () => void;
 }) {
   return (
-    <p
-      role="alert"
-      className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+    <ScreenNotice
+      tone="error"
+      action={
+        <LoadingButton
+          variant="outline"
+          onClick={onRetry}
+          loading={loading}
+          className="touch-44"
+        >
+          Try again
+        </LoadingButton>
+      }
     >
       {message}
-      <LoadingButton
-        variant="outline"
-        onClick={onRetry}
-        loading={loading}
-        className="touch-44"
-      >
-        Try again
-      </LoadingButton>
-    </p>
+    </ScreenNotice>
   );
 }
 

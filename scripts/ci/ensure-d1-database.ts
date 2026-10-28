@@ -2,7 +2,7 @@
  * Ensures a D1 database exists and writes its id into ./wrangler.jsonc.
  *
  * The checked-in config carries an all-zero UUID placeholder, so CI runs this
- * from the workspace directory (apps/app or apps/web) and a fresh Cloudflare
+ * from the website workspace (apps/web) and a fresh Cloudflare
  * account needs no manual dashboard step.
  *
  * Usage: bun scripts/ci/ensure-d1-database.ts <database-name>
@@ -74,9 +74,7 @@ async function createDatabase(): Promise<string> {
 const id = (await findDatabase()) ?? (await createDatabase());
 const config = readFileSync(WRANGLER, "utf8");
 if (!config.includes(PLACEHOLDER)) {
-  fail(
-    `${WRANGLER} has no D1 id placeholder — run this from apps/app or apps/web.`,
-  );
+  fail(`${WRANGLER} has no D1 id placeholder — run this from apps/web.`);
 }
 writeFileSync(WRANGLER, config.replaceAll(PLACEHOLDER, id));
 console.log(`D1 ${NAME} -> ${id} written to ${WRANGLER}`);

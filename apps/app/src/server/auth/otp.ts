@@ -10,7 +10,7 @@ import {
   lt,
   sql,
 } from "drizzle-orm";
-import type { Db } from "../lib/db";
+import { changedRows, type Db } from "../lib/db";
 import type { Env } from "../env";
 import { otpCodes } from "../db/schema";
 import {
@@ -122,10 +122,13 @@ export async function requestOtp(
   }
 
   const apiKey = env.PINGRAM_API_KEY;
-  if (!apiKey) throw new OtpRateError(502, "otp_send_failed");
+  if (!apiKey) {
+    console.error("otp_send_failed", "missing_api_key");
+    throw new OtpRateError(502, "otp_send_failed");
+  }
 
   // The row-count checks above preserve the exact rolling windows. These
-  // atomic D1 reservations close the race where parallel requests all pass
+  // atomic database reservations close the race where parallel requests all pass
   // those checks before any one of them inserts its OTP row.
   const identifierHash = await sha256Hex(ident.value);
   const ipHash = await sha256Hex(ip);
@@ -241,14 +244,21 @@ export async function requestOtp(
       console.error("telegram_owner_notify_failed", err);
     });
     waitUntil(notifyOwner);
-  } catch {
+  } catch (error) {
     try {
       await d.delete(otpCodes).where(eq(otpCodes.id, otpId));
       await releaseBudgetsStrict(d, reservation.reserved, reservationAt);
     } catch {
       console.error("otp_failed_send_cleanup_failed");
     }
-    console.error("otp_send_failed");
+    // Only our own codes reach the log; database errors can carry SQL text
+    // and the identifier, so they collapse to one code.
+    console.error(
+      "otp_send_failed",
+      error instanceof Error && error.message.startsWith("pingram_")
+        ? error.message
+        : "unexpected_error",
+    );
     throw new OtpRateError(502, "otp_send_failed");
   }
 }
@@ -363,9 +373,8 @@ export async function verifyOtp(
           lt(otpCodes.attempts, OTP_MAX_ATTEMPTS),
           gt(otpCodes.expiresAt, nowIso),
         ),
-      )
-      .run();
-    if (verified.meta.changes === 1) return { status: "valid" };
+      );
+    if (changedRows(verified) === 1) return { status: "valid" };
 
     // A parallel correct verification may have set verifiedAt first. Allow
     // that same code to continue; consumption remains a separate one-shot CAS.
@@ -401,8 +410,7 @@ export async function verifyOtp(
         lt(otpCodes.attempts, OTP_MAX_ATTEMPTS),
         gt(otpCodes.expiresAt, nowIso),
       ),
-    )
-    .run();
+    );
   const freshRows = await d
     .select()
     .from(otpCodes)
@@ -443,7 +451,6 @@ export async function consumeVerifiedOtp(
         lt(otpCodes.attempts, OTP_MAX_ATTEMPTS),
         gt(otpCodes.expiresAt, nowIso),
       ),
-    )
-    .run();
-  return res.meta.changes === 1;
+    );
+  return changedRows(res) === 1;
 }

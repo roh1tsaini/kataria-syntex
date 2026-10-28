@@ -10,13 +10,7 @@ import {
 import { useTheme, type ThemePreference } from "@/ui/hooks/use-theme";
 import { cn } from "@/ui/lib/cn";
 
-/**
- * The one theme option list (design.md "Option lists"): System, Light, Dark.
- * The icon variant keeps the compact control in the shell footer and on the
- * download page.
- */
-
-const THEME_OPTIONS: {
+export const THEME_OPTIONS: {
   value: ThemePreference;
   label: string;
   icon: LucideIcon;
@@ -43,7 +37,7 @@ export function ThemeSelect({
 
   return (
     <Select
-      sheetTitle="Choose theme"
+      sheetTitle="Appearance mode"
       items={THEME_ITEMS}
       value={preference}
       onValueChange={(next) => {
@@ -52,9 +46,12 @@ export function ThemeSelect({
     >
       <SelectTrigger
         size={variant === "icon" ? "icon" : "default"}
-        aria-label={`Theme: ${active.label}`}
-        title={`Theme: ${active.label}`}
-        className={cn(variant === "icon" && "icon-button-glass", className)}
+        aria-label={`Appearance: ${active.label}`}
+        title={`Appearance: ${active.label}`}
+        className={cn(
+          variant === "icon" && "rounded-(--radius-full) bg-card",
+          className,
+        )}
       >
         <ActiveIcon
           className={cn("size-4", variant === "icon" && "size-5")}

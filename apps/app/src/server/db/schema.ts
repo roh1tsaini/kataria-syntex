@@ -1,25 +1,27 @@
 import {
-  sqliteTable,
+  mysqlTable,
   text,
-  integer,
-  real,
+  varchar,
+  longtext,
+  int,
+  double,
   index,
   uniqueIndex,
-} from "drizzle-orm/sqlite-core";
+} from "drizzle-orm/mysql-core";
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
-export const users = sqliteTable(
+export const users = mysqlTable(
   "users",
   {
-    id: text("id", { length: 36 }).primaryKey(),
+    id: varchar("id", { length: 36 }).primaryKey(),
     // At least one identifier required — phone OR email (enforced in app layer).
-    phone: text("phone", { length: 20 }),
-    email: text("email", { length: 200 }),
-    name: text("name", { length: 100 }).notNull(),
-    passwordHash: text("password_hash", { length: 200 }).notNull(),
-    createdAt: text("created_at").notNull(),
-    updatedAt: text("updated_at").notNull(),
+    phone: varchar("phone", { length: 20 }),
+    email: varchar("email", { length: 200 }),
+    name: varchar("name", { length: 100 }).notNull(),
+    passwordHash: varchar("password_hash", { length: 200 }).notNull(),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   },
   (t) => [
     uniqueIndex("idx_users_phone").on(t.phone),
@@ -29,34 +31,34 @@ export const users = sqliteTable(
 
 // ── Devices & sessions ─────────────────────────────────────────────────────
 
-export const devices = sqliteTable(
+export const devices = mysqlTable(
   "devices",
   {
-    id: text("id", { length: 36 }).primaryKey(),
-    userId: text("user_id", { length: 36 })
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: varchar("user_id", { length: 36 })
       .notNull()
       .references(() => users.id),
-    label: text("label", { length: 100 }).notNull(),
-    platform: text("platform", { length: 10 }).notNull(),
+    label: varchar("label", { length: 100 }).notNull(),
+    platform: varchar("platform", { length: 10 }).notNull(),
     userAgent: text("user_agent"),
-    createdAt: text("created_at").notNull(),
-    lastSeenAt: text("last_seen_at").notNull(),
-    revokedAt: text("revoked_at"),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    lastSeenAt: varchar("last_seen_at", { length: 24 }).notNull(),
+    revokedAt: varchar("revoked_at", { length: 24 }),
   },
   (t) => [index("idx_devices_user").on(t.userId)],
 );
 
-export const sessions = sqliteTable(
+export const sessions = mysqlTable(
   "sessions",
   {
-    id: text("id", { length: 36 }).primaryKey(),
-    deviceId: text("device_id", { length: 36 })
+    id: varchar("id", { length: 36 }).primaryKey(),
+    deviceId: varchar("device_id", { length: 36 })
       .notNull()
       .references(() => devices.id),
-    tokenHash: text("token_hash", { length: 64 }).notNull(),
-    createdAt: text("created_at").notNull(),
-    expiresAt: text("expires_at"),
-    revokedAt: text("revoked_at"),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull(),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    expiresAt: varchar("expires_at", { length: 24 }),
+    revokedAt: varchar("revoked_at", { length: 24 }),
   },
   (t) => [
     uniqueIndex("idx_sessions_token_hash").on(t.tokenHash),
@@ -66,118 +68,118 @@ export const sessions = sqliteTable(
 
 // ── One-time passwords (phone or email) ────────────────────────────────────
 
-export const otpCodes = sqliteTable(
+export const otpCodes = mysqlTable(
   "otp_codes",
   {
-    id: text("id", { length: 36 }).primaryKey(),
-    identifier: text("identifier").notNull(),
-    code: text("code", { length: 64 }).notNull(),
-    attempts: integer("attempts").notNull().default(0),
-    expiresAt: text("expires_at").notNull(),
-    verifiedAt: text("verified_at"),
-    consumedAt: text("consumed_at"),
-    createdAt: text("created_at").notNull(),
+    id: varchar("id", { length: 36 }).primaryKey(),
+    identifier: varchar("identifier", { length: 200 }).notNull(),
+    code: varchar("code", { length: 64 }).notNull(),
+    attempts: int("attempts").notNull().default(0),
+    expiresAt: varchar("expires_at", { length: 24 }).notNull(),
+    verifiedAt: varchar("verified_at", { length: 24 }),
+    consumedAt: varchar("consumed_at", { length: 24 }),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
   },
   (t) => [index("idx_otp_identifier").on(t.identifier)],
 );
 
 // ── QR login ────────────────────────────────────────────────────────────────
 
-export const qrLogins = sqliteTable("qr_logins", {
-  id: text("id", { length: 36 }).primaryKey(),
-  code: text("code", { length: 64 }).notNull().unique(),
+export const qrLogins = mysqlTable("qr_logins", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  code: varchar("code", { length: 64 }).notNull().unique(),
   // SHA-256 of the secret the waiting device keeps to itself. The QR carries
   // the request id only, so a screenshot or a forwarded link cannot be claimed
   // — the same reason WhatsApp's QR is a key exchange, not a session ticket.
-  // Default '' on pre-existing rows: a claim hashes to 64 chars and can
-  // never equal it, so an old row is unclaimable rather than claimable.
-  claimSecretHash: text("claim_secret_hash", { length: 64 })
+  claimSecretHash: varchar("claim_secret_hash", { length: 64 })
     .notNull()
     .default(""),
   // Shown on the approve screen so the person approving reads which device is
   // asking, not just whose account it would open.
-  deviceLabel: text("device_label", { length: 100 }).notNull().default(""),
-  status: text("status", { length: 10 }).notNull().default("pending"),
-  identifier: text("identifier"),
-  grantedTo: text("granted_to", { length: 36 }).references(() => users.id),
-  approvedBy: text("approved_by", { length: 36 }).references(() => users.id),
-  approvedAt: text("approved_at"),
-  claimedAt: text("claimed_at"),
-  expiresAt: text("expires_at").notNull(),
-  createdAt: text("created_at").notNull(),
+  deviceLabel: varchar("device_label", { length: 100 }).notNull().default(""),
+  status: varchar("status", { length: 10 }).notNull().default("pending"),
+  identifier: varchar("identifier", { length: 200 }),
+  grantedTo: varchar("granted_to", { length: 36 }).references(() => users.id),
+  approvedBy: varchar("approved_by", { length: 36 }).references(() => users.id),
+  approvedAt: varchar("approved_at", { length: 24 }),
+  claimedAt: varchar("claimed_at", { length: 24 }),
+  expiresAt: varchar("expires_at", { length: 24 }).notNull(),
+  createdAt: varchar("created_at", { length: 24 }).notNull(),
 });
 
-// ── Rate-limit counters (D1-backed windows, see lib/rate-limit.ts) ─────────
+// ── Rate-limit counters (database-backed windows, see lib/rate-limit.ts) ─────────
 
-export const rateLimits = sqliteTable("rate_limits", {
-  key: text("key", { length: 120 }).primaryKey(),
-  count: integer("count").notNull().default(0),
-  windowStart: text("window_start").notNull(),
+export const rateLimits = mysqlTable("rate_limits", {
+  key: varchar("key", { length: 120 }).primaryKey(),
+  count: int("count").notNull().default(0),
+  windowStart: varchar("window_start", { length: 24 }).notNull(),
 });
 
-export const appSettings = sqliteTable("app_settings", {
-  key: text("key", { length: 80 }).primaryKey(),
-  value: text("value", { length: 200 }).notNull(),
-  updatedAt: text("updated_at").notNull(),
+export const appSettings = mysqlTable("app_settings", {
+  key: varchar("key", { length: 80 }).primaryKey(),
+  value: varchar("value", { length: 200 }).notNull(),
+  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
 });
 
 // ── Business: companies, parties, qualities ────────────────────────────────
 
-export const companies = sqliteTable("companies", {
-  id: text("id", { length: 36 }).primaryKey(),
-  name: text("name", { length: 120 }).notNull(),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-  deletedAt: text("deleted_at"),
+export const companies = mysqlTable("companies", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
+  createdAt: varchar("created_at", { length: 24 }).notNull(),
+  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+  deletedAt: varchar("deleted_at", { length: 24 }),
 });
 
-export const parties = sqliteTable("parties", {
-  id: text("id", { length: 36 }).primaryKey(),
-  name: text("name", { length: 120 }).notNull(),
+export const parties = mysqlTable("parties", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 120 }).notNull(),
   // JSON array — preset tags (supplier, customer, job worker) plus customs;
   // the system adds tags by use (a first purchase tags supplier).
-  tags: text("tags").notNull().default("[]"),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-  deletedAt: text("deleted_at"),
+  tags: text("tags")
+    .notNull()
+    .$defaultFn(() => "[]"),
+  createdAt: varchar("created_at", { length: 24 }).notNull(),
+  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+  deletedAt: varchar("deleted_at", { length: 24 }),
 });
 
 /** The denier/quality list raw material picks from. */
-export const qualities = sqliteTable("qualities", {
-  id: text("id", { length: 36 }).primaryKey(),
-  name: text("name", { length: 60 }).notNull(),
-  createdAt: text("created_at").notNull(),
-  updatedAt: text("updated_at").notNull(),
-  deletedAt: text("deleted_at"),
+export const qualities = mysqlTable("qualities", {
+  id: varchar("id", { length: 36 }).primaryKey(),
+  name: varchar("name", { length: 60 }).notNull(),
+  createdAt: varchar("created_at", { length: 24 }).notNull(),
+  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+  deletedAt: varchar("deleted_at", { length: 24 }),
 });
 
 // ── Business: stock ────────────────────────────────────────────────────────
 
-export const batches = sqliteTable(
+export const batches = mysqlTable(
   "batches",
   {
-    id: text("id", { length: 36 }).primaryKey(),
+    id: varchar("id", { length: 36 }).primaryKey(),
     // Typed by hand at every stage; blank is allowed (spec.md Lot numbers).
-    lotNo: text("lot_no", { length: 40 }),
+    lotNo: varchar("lot_no", { length: 40 }),
     // The firm whose register the batch was created in.
-    companyId: text("company_id", { length: 36 })
+    companyId: varchar("company_id", { length: 36 })
       .notNull()
       .references(() => companies.id),
     // Who owns the yarn — a company or a party (job work).
-    ownerId: text("owner_id", { length: 36 }).notNull(),
-    ownerType: text("owner_type", { length: 10 }).notNull(),
+    ownerId: varchar("owner_id", { length: 36 }).notNull(),
+    ownerType: varchar("owner_type", { length: 10 }).notNull(),
     // Where the stock sits — the factory for raw material.
-    holderId: text("holder_id", { length: 36 }).notNull(),
-    holderType: text("holder_type", { length: 10 }).notNull(),
-    stage: text("stage", { length: 12 }).notNull(),
-    denier: text("denier", { length: 60 }),
-    colorId: text("color_id", { length: 36 }),
-    cones: integer("cones"),
+    holderId: varchar("holder_id", { length: 36 }).notNull(),
+    holderType: varchar("holder_type", { length: 10 }).notNull(),
+    stage: varchar("stage", { length: 12 }).notNull(),
+    denier: varchar("denier", { length: 60 }),
+    colorId: varchar("color_id", { length: 36 }),
+    cones: int("cones"),
     // Stored stock weight; always kg.
-    kg: real("kg").notNull(),
-    createdAt: text("created_at").notNull(),
-    updatedAt: text("updated_at").notNull(),
-    deletedAt: text("deleted_at"),
+    kg: double("kg").notNull(),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (t) => [
     index("idx_batches_company").on(t.companyId),
@@ -187,23 +189,23 @@ export const batches = sqliteTable(
 
 // ── Business: raw material register ────────────────────────────────────────
 
-export const rawEntries = sqliteTable(
+export const rawEntries = mysqlTable(
   "raw_entries",
   {
-    id: text("id", { length: 36 }).primaryKey(),
-    batchId: text("batch_id", { length: 36 })
+    id: varchar("id", { length: 36 }).primaryKey(),
+    batchId: varchar("batch_id", { length: 36 })
       .notNull()
       .references(() => batches.id),
     // YYYY-MM-DD, as entered; never a timestamp.
-    date: text("date", { length: 10 }).notNull(),
-    supplierId: text("supplier_id", { length: 36 })
+    date: varchar("date", { length: 10 }).notNull(),
+    supplierId: varchar("supplier_id", { length: 36 })
       .notNull()
       .references(() => parties.id),
-    grossKg: real("gross_kg"),
-    supplierChallanNo: text("supplier_challan_no", { length: 60 }),
-    createdAt: text("created_at").notNull(),
-    updatedAt: text("updated_at").notNull(),
-    deletedAt: text("deleted_at"),
+    grossKg: double("gross_kg"),
+    supplierChallanNo: varchar("supplier_challan_no", { length: 60 }),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    deletedAt: varchar("deleted_at", { length: 24 }),
   },
   (t) => [
     index("idx_raw_entries_batch").on(t.batchId),
@@ -214,21 +216,21 @@ export const rawEntries = sqliteTable(
 
 // ── Business: version history ──────────────────────────────────────────────
 
-export const history = sqliteTable(
+export const history = mysqlTable(
   "history",
   {
-    id: text("id", { length: 36 }).primaryKey(),
+    id: varchar("id", { length: 36 }).primaryKey(),
     // Business table the version belongs to ("raw_entry", "company", ...).
-    entity: text("entity", { length: 24 }).notNull(),
-    recordId: text("record_id", { length: 36 }).notNull(),
-    version: integer("version").notNull(),
+    entity: varchar("entity", { length: 24 }).notNull(),
+    recordId: varchar("record_id", { length: 36 }).notNull(),
+    version: int("version").notNull(),
     // "create" | "edit" | "delete" | "restore".
-    kind: text("kind", { length: 10 }).notNull(),
+    kind: varchar("kind", { length: 10 }).notNull(),
     // Full snapshot of the record at this version, JSON.
-    data: text("data").notNull(),
+    data: longtext("data").notNull(),
     // The user who made the change.
-    userId: text("user_id", { length: 36 }).notNull(),
-    at: text("at").notNull(),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    at: varchar("at", { length: 24 }).notNull(),
   },
   (t) => [
     uniqueIndex("idx_history_record").on(t.entity, t.recordId, t.version),

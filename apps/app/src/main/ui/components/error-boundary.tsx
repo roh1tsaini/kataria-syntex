@@ -32,12 +32,12 @@ export class ErrorBoundary extends React.Component<Props, State> {
         <div className="mx-auto flex min-h-[50vh] w-full max-w-xl items-center justify-center px-4 py-12">
           <Empty>
             <EmptyMedia variant="icon">
-              <AlertTriangle />
+              <AlertTriangle aria-hidden />
             </EmptyMedia>
             <EmptyHeader>
               <EmptyTitle>Something went wrong</EmptyTitle>
               <EmptyDescription>
-                The page crashed; reload this view to try again.
+                This page could not be displayed. Try opening it again.
               </EmptyDescription>
             </EmptyHeader>
             <Button

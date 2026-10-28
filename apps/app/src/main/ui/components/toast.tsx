@@ -63,7 +63,8 @@ export function Toaster() {
   return (
     <div
       aria-label="Notifications"
-      className="pointer-events-none fixed inset-x-0 top-[calc(var(--safe-area-inset-top)+var(--app-bar-h)+var(--space-inline))] z-50 flex flex-col items-center gap-2 px-4 md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:items-end"
+      aria-live="polite"
+      className="pointer-events-none fixed inset-x-0 top-[calc(var(--safe-area-inset-top)+var(--app-bar-h)+var(--space-inline))] z-[70] flex flex-col items-center gap-2 px-4 md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:items-end"
     >
       {visible.map((notice) => {
         const Icon =
@@ -76,7 +77,7 @@ export function Toaster() {
           <div
             key={notice.id}
             role={notice.kind === "error" ? "alert" : "status"}
-            className="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-xl border border-border bg-popover/90 p-3 text-popover-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-md"
+            className="app-toast"
           >
             <Icon
               aria-hidden="true"

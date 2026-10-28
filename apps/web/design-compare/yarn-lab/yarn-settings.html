@@ -1,0 +1,2349 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Yarn settings lab — RAJ shade card</title>
+    <style>
+      @font-face {
+        font-family: "Inter Variable";
+        font-style: normal;
+        font-weight: 100 900;
+        font-display: swap;
+        src: url("../../src/app/fonts/inter-latin.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "Space Grotesk Variable";
+        font-style: normal;
+        font-weight: 300 700;
+        font-display: swap;
+        src: url("../../src/app/fonts/space-grotesk-latin.woff2")
+          format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-style: normal;
+        font-weight: 400;
+        font-display: swap;
+        src: url("../../src/app/fonts/ibm-plex-mono-400-latin.woff2")
+          format("woff2");
+      }
+      @font-face {
+        font-family: "IBM Plex Mono";
+        font-style: normal;
+        font-weight: 500;
+        font-display: swap;
+        src: url("../../src/app/fonts/ibm-plex-mono-500-latin.woff2")
+          format("woff2");
+      }
+
+      :root {
+        --navy: #0a2540;
+        --royal: #1e3a8a;
+        --sky: #7dd3fc;
+        --ice: #b8d8f5;
+        --canvas: #e6f0fb;
+        --canvas-deep: #d4e7f7;
+        --paper: #fff;
+        --ink-soft: #46586e;
+        --line: rgb(10 37 64 / 0.12);
+        --line-soft: rgb(10 37 64 / 0.07);
+        --ease: cubic-bezier(0.22, 1, 0.36, 1);
+        --mono: "IBM Plex Mono", ui-monospace, monospace;
+        --display: "Space Grotesk Variable", sans-serif;
+        --body: "Inter Variable", sans-serif;
+
+        /* Driven by the controls */
+        --tex-size: 240px;
+        --tex-opacity: 1;
+        --tex-brightness: 100%;
+        --tex-contrast: 100%;
+        --blend: multiply;
+        --relief: 1;
+        --radius: 10px;
+        --aspect: 3 / 4;
+        --cols: 8;
+        --gap-x: 18px;
+        --gap-y: 22px;
+        --mel-scale: 1;
+        --macro-zoom: 2.4;
+        --tex-image: url("yarn-lichi.webp");
+        --denier-scale: 1;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        scroll-behavior: smooth;
+      }
+      body {
+        margin: 0;
+        background: var(--canvas);
+        color: var(--navy);
+        font-family: var(--body);
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input,
+      select {
+        font: inherit;
+        color: inherit;
+      }
+
+      /* ---------- top bar ---------- */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        background: rgb(230 240 251 / 0.82);
+        backdrop-filter: blur(16px);
+        border-bottom: 1px solid var(--line-soft);
+      }
+      .topbar-inner {
+        max-width: 1420px;
+        margin: 0 auto;
+        padding: 0 24px;
+        height: 68px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+      }
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        min-width: 0;
+      }
+      .brand-mark {
+        font-family: var(--display);
+        font-weight: 700;
+        font-size: 15px;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .brand-sub {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        white-space: nowrap;
+      }
+      .top-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .btn {
+        appearance: none;
+        height: 38px;
+        padding: 0 15px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background 160ms,
+          border-color 160ms,
+          transform 160ms;
+      }
+      .btn:hover {
+        border-color: rgb(10 37 64 / 0.28);
+      }
+      .btn:active {
+        transform: translateY(1px);
+      }
+      .btn:focus-visible {
+        outline: 2px solid var(--royal);
+        outline-offset: 2px;
+      }
+      .btn.dark {
+        background: var(--navy);
+        border-color: var(--navy);
+        color: #fff;
+      }
+      .btn.dark:hover {
+        background: #0d2f52;
+      }
+
+      /* ---------- layout ---------- */
+      .lab {
+        max-width: 1420px;
+        margin: 0 auto;
+        padding: 26px 24px 80px;
+        display: grid;
+        grid-template-columns: 318px minmax(0, 1fr);
+        gap: 28px;
+        align-items: start;
+      }
+
+      /* ---------- controls ---------- */
+      .controls {
+        position: sticky;
+        top: 94px;
+        max-height: calc(100vh - 118px);
+        overflow-y: auto;
+        scrollbar-width: thin;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding-bottom: 8px;
+      }
+      .panel {
+        background: var(--paper);
+        border: 1px solid var(--line-soft);
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: 0 1px 2px rgb(10 37 64 / 0.05);
+      }
+      .panel h2 {
+        margin: 0 0 12px;
+        font-family: var(--mono);
+        font-size: 10px;
+        font-weight: 500;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+      .control {
+        padding: 7px 0;
+      }
+      .control + .control {
+        border-top: 1px solid var(--line-soft);
+      }
+      .control-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 7px;
+      }
+      .control-head label {
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .control-head output {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--royal);
+        font-variant-numeric: tabular-nums;
+      }
+
+      input[type="range"] {
+        -webkit-appearance: none;
+        appearance: none;
+        display: block;
+        width: 100%;
+        height: 18px;
+        margin: 0;
+        background: transparent;
+        cursor: pointer;
+      }
+      input[type="range"]::-webkit-slider-runnable-track {
+        height: 4px;
+        border-radius: 999px;
+        background: rgb(10 37 64 / 0.13);
+      }
+      input[type="range"]::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        width: 15px;
+        height: 15px;
+        margin-top: -5.5px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid var(--royal);
+        box-shadow: 0 1px 3px rgb(10 37 64 / 0.28);
+        transition: transform 140ms;
+      }
+      input[type="range"]:active::-webkit-slider-thumb {
+        transform: scale(1.14);
+      }
+      input[type="range"]::-moz-range-track {
+        height: 4px;
+        border-radius: 999px;
+        background: rgb(10 37 64 / 0.13);
+      }
+      input[type="range"]::-moz-range-thumb {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+        background: #fff;
+        border: 2px solid var(--royal);
+        box-shadow: 0 1px 3px rgb(10 37 64 / 0.28);
+      }
+      input[type="range"]:focus-visible {
+        outline: none;
+      }
+      input[type="range"]:focus-visible::-webkit-slider-thumb {
+        box-shadow: 0 0 0 4px rgb(30 58 138 / 0.22);
+      }
+
+      select {
+        width: 100%;
+        height: 34px;
+        padding: 0 9px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      select:focus-visible {
+        outline: 2px solid var(--royal);
+        outline-offset: 1px;
+      }
+
+      .seg {
+        display: flex;
+        gap: 2px;
+        padding: 3px;
+        border-radius: 9px;
+        background: rgb(10 37 64 / 0.055);
+      }
+      .seg button {
+        flex: 1;
+        appearance: none;
+        border: 0;
+        background: transparent;
+        height: 28px;
+        padding: 0 6px;
+        border-radius: 7px;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--ink-soft);
+        cursor: pointer;
+        white-space: nowrap;
+        transition:
+          background 140ms,
+          color 140ms,
+          box-shadow 140ms;
+      }
+      .seg button:hover {
+        color: var(--navy);
+      }
+      .seg button[aria-pressed="true"] {
+        background: var(--paper);
+        color: var(--navy);
+        box-shadow: 0 1px 2px rgb(10 37 64 / 0.16);
+      }
+      .seg button:focus-visible {
+        outline: 2px solid var(--royal);
+        outline-offset: 1px;
+      }
+
+      .switch {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 7px 0;
+        cursor: pointer;
+      }
+      .switch span {
+        font-size: 12.5px;
+        font-weight: 600;
+      }
+      .switch input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
+      }
+      .switch i {
+        position: relative;
+        width: 38px;
+        height: 22px;
+        flex: none;
+        border-radius: 999px;
+        background: rgb(10 37 64 / 0.16);
+        transition: background 180ms;
+      }
+      .switch i::after {
+        content: "";
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #fff;
+        box-shadow: 0 1px 2px rgb(10 37 64 / 0.28);
+        transition: transform 180ms var(--ease);
+      }
+      .switch input:checked + i {
+        background: var(--royal);
+      }
+      .switch input:checked + i::after {
+        transform: translateX(16px);
+      }
+      .switch input:focus-visible + i {
+        box-shadow: 0 0 0 3px rgb(30 58 138 / 0.25);
+      }
+
+      .preset-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .preset {
+        appearance: none;
+        height: 28px;
+        padding: 0 11px;
+        border-radius: 999px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition:
+          background 140ms,
+          border-color 140ms,
+          color 140ms;
+      }
+      .preset:hover {
+        border-color: var(--royal);
+        color: var(--royal);
+      }
+      .preset:focus-visible {
+        outline: 2px solid var(--royal);
+        outline-offset: 2px;
+      }
+
+      .denier-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 5px;
+      }
+      .denier {
+        appearance: none;
+        height: 30px;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 500;
+        color: var(--ink-soft);
+        cursor: pointer;
+        transition:
+          background 140ms,
+          border-color 140ms,
+          color 140ms;
+      }
+      .denier:hover {
+        border-color: var(--royal);
+        color: var(--royal);
+      }
+      .denier[aria-pressed="true"] {
+        background: var(--navy);
+        border-color: var(--navy);
+        color: #fff;
+      }
+      .denier:focus-visible {
+        outline: 2px solid var(--royal);
+        outline-offset: 2px;
+      }
+      .yarn-readout {
+        margin: 11px 0 0;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        line-height: 1.55;
+        color: var(--ink-soft);
+      }
+      .yarn-readout b {
+        font-weight: 500;
+        color: var(--royal);
+      }
+
+      .hint {
+        margin: 10px 0 0;
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--ink-soft);
+      }
+
+      /* ---------- preview ---------- */
+      .preview {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        border-radius: 20px;
+        padding: 22px;
+        background: var(--canvas-deep);
+        border: 1px solid var(--line-soft);
+        transition:
+          background 240ms,
+          border-color 240ms;
+      }
+      .preview[data-canvas="dark"] {
+        background: #0a2540;
+        border-color: rgb(255 255 255 / 0.08);
+      }
+      .card {
+        background: var(--paper);
+        border: 1px solid var(--line-soft);
+        border-radius: 18px;
+        padding: 20px 20px 24px;
+        box-shadow:
+          0 1px 2px rgb(10 37 64 / 0.06),
+          0 18px 40px -32px rgb(10 37 64 / 0.5);
+        transition:
+          background 240ms,
+          border-color 240ms;
+      }
+      .preview[data-canvas="dark"] .card {
+        background: #0e2b4c;
+        border-color: rgb(255 255 255 / 0.09);
+        box-shadow:
+          0 1px 2px rgb(0 0 0 / 0.3),
+          0 18px 40px -30px rgb(0 0 0 / 0.6);
+      }
+      .card-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 13px;
+        border-bottom: 1px solid var(--line-soft);
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+      .preview[data-canvas="dark"] .card-head {
+        color: var(--ice);
+        border-color: rgb(255 255 255 / 0.1);
+      }
+      .card-head strong {
+        font-weight: 500;
+        color: var(--navy);
+      }
+      .preview[data-canvas="dark"] .card-head strong {
+        color: #fff;
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+        gap: var(--gap-y) var(--gap-x);
+        margin-top: 20px;
+      }
+
+      .type-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 20px;
+      }
+      .type-card {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        margin: 0;
+        padding: 0;
+        text-align: left;
+        cursor: pointer;
+        color: inherit;
+        font: inherit;
+        min-width: 0;
+      }
+      .type-card .swatch {
+        aspect-ratio: 16 / 9;
+        border-radius: 10px;
+      }
+      .type-card:hover .swatch {
+        transform: translateY(-3px);
+        box-shadow: 0 14px 24px -14px rgb(10 37 64 / 0.55);
+      }
+      .type-card:focus-visible {
+        outline: none;
+      }
+      .type-card:focus-visible .swatch {
+        box-shadow:
+          0 0 0 2px var(--paper),
+          0 0 0 4px var(--royal);
+      }
+      .type-card[aria-pressed="true"] .swatch {
+        box-shadow:
+          0 0 0 2px var(--paper),
+          0 0 0 4px var(--navy);
+      }
+      .preview[data-canvas="dark"] .type-card:focus-visible .swatch {
+        box-shadow:
+          0 0 0 2px #0e2b4c,
+          0 0 0 4px var(--sky);
+      }
+      .preview[data-canvas="dark"] .type-card[aria-pressed="true"] .swatch {
+        box-shadow:
+          0 0 0 2px #0e2b4c,
+          0 0 0 4px var(--sky);
+      }
+      .type-name {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 9px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--navy);
+      }
+      .preview[data-canvas="dark"] .type-name {
+        color: #fff;
+      }
+      .type-name em {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        font-weight: 400;
+        font-style: normal;
+        color: var(--ink-soft);
+      }
+      .preview[data-canvas="dark"] .type-name em {
+        color: var(--ice);
+      }
+
+      /* denier names */
+      .names-note {
+        margin: 12px 0 0;
+        max-width: 74ch;
+        font-size: 11.5px;
+        line-height: 1.55;
+        color: var(--ink-soft);
+      }
+      .preview[data-canvas="dark"] .names-note {
+        color: var(--ice);
+      }
+      .name-tools {
+        margin-top: 14px;
+      }
+      .name-tools input {
+        width: 100%;
+        height: 38px;
+        padding: 0 12px;
+        border-radius: 9px;
+        border: 1px solid var(--line);
+        background: var(--paper);
+        font-size: 12.5px;
+        font-weight: 500;
+      }
+      .name-tools input::placeholder {
+        color: var(--ink-soft);
+        opacity: 0.75;
+      }
+      .name-tools input:focus-visible {
+        outline: 2px solid var(--royal);
+        outline-offset: 1px;
+      }
+      .name-columns {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 16px;
+        margin-top: 16px;
+      }
+      .name-col {
+        min-width: 0;
+        padding: 12px;
+        border: 1px solid var(--line-soft);
+        border-radius: 12px;
+        background: rgb(10 37 64 / 0.018);
+      }
+      .name-col header {
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 7px;
+        padding-bottom: 9px;
+        border-bottom: 1px solid var(--line-soft);
+      }
+      .name-col header strong {
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .name-col header b {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        font-weight: 500;
+        color: var(--royal);
+      }
+      .name-col header small {
+        margin-left: auto;
+        font-family: var(--mono);
+        font-size: 9px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+      .name-dot {
+        width: 7px;
+        height: 7px;
+        flex: none;
+        border-radius: 50%;
+        align-self: center;
+      }
+      .name-col.sure .name-dot {
+        background: #1f7a4d;
+      }
+      .name-col.unsure .name-dot {
+        background: #b7791f;
+      }
+      .name-list {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        max-height: 440px;
+        margin-top: 8px;
+        overflow-y: auto;
+        padding-right: 4px;
+        scrollbar-width: thin;
+      }
+      .name-chip {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        width: 100%;
+        min-width: 0;
+        padding: 7px 8px;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        background: transparent;
+        text-align: left;
+        cursor: pointer;
+        color: var(--navy);
+        font: inherit;
+        transition:
+          background 140ms,
+          color 140ms;
+      }
+      .name-chip:hover {
+        background: rgb(10 37 64 / 0.05);
+      }
+      .name-chip:focus-visible {
+        outline: 2px solid var(--royal);
+        outline-offset: -1px;
+      }
+      .name-chip[aria-pressed="true"] {
+        background: var(--navy);
+        color: #fff;
+      }
+      .name-chip[aria-pressed="true"] .name-tag {
+        color: var(--ice);
+      }
+      .name-chip.is-unsure {
+        cursor: default;
+        color: var(--ink-soft);
+      }
+      .name-chip.is-unsure:hover {
+        background: transparent;
+      }
+      .name-text {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.01em;
+      }
+      .name-tag {
+        flex: none;
+        font-family: var(--mono);
+        font-size: 9px;
+        color: var(--ink-soft);
+        white-space: nowrap;
+      }
+      .name-col.unsure .name-tag {
+        color: #8a5a12;
+      }
+      .name-empty {
+        margin: 0;
+        padding: 12px 8px;
+        font-size: 11.5px;
+        color: var(--ink-soft);
+      }
+      .preview[data-canvas="dark"] .name-col {
+        border-color: rgb(255 255 255 / 0.1);
+        background: rgb(0 0 0 / 0.12);
+      }
+      .preview[data-canvas="dark"] .name-col header {
+        border-color: rgb(255 255 255 / 0.1);
+      }
+      .preview[data-canvas="dark"] .name-col header strong {
+        color: #fff;
+      }
+      .preview[data-canvas="dark"] .name-col header b {
+        color: var(--sky);
+      }
+      .preview[data-canvas="dark"] .name-col header small {
+        color: var(--ice);
+      }
+      .preview[data-canvas="dark"] .name-chip {
+        color: #fff;
+      }
+      .preview[data-canvas="dark"] .name-chip:hover {
+        background: rgb(255 255 255 / 0.06);
+      }
+      .preview[data-canvas="dark"] .name-chip[aria-pressed="true"] {
+        background: var(--sky);
+        color: var(--navy);
+      }
+      .preview[data-canvas="dark"] .name-chip[aria-pressed="true"] .name-tag {
+        color: #24425e;
+      }
+      .preview[data-canvas="dark"] .name-chip.is-unsure {
+        color: var(--ice);
+      }
+      .preview[data-canvas="dark"] .name-tag {
+        color: var(--ice);
+      }
+      .preview[data-canvas="dark"] .name-col.unsure .name-tag {
+        color: #f2c879;
+      }
+      .preview[data-canvas="dark"] .name-tools input {
+        background: rgb(0 0 0 / 0.18);
+        border-color: rgb(255 255 255 / 0.14);
+        color: #fff;
+      }
+      .preview[data-canvas="dark"] .name-tools input::placeholder {
+        color: var(--ice);
+      }
+      .preview[data-canvas="dark"] .name-empty {
+        color: var(--ice);
+      }
+
+      .shade {
+        appearance: none;
+        border: 0;
+        background: transparent;
+        margin: 0;
+        padding: 0;
+        text-align: center;
+        cursor: pointer;
+        color: inherit;
+        font: inherit;
+        min-width: 0;
+      }
+      .swatch {
+        position: relative;
+        display: block;
+        aspect-ratio: var(--aspect);
+        border-radius: var(--radius);
+        background-color: var(--s);
+        overflow: hidden;
+        isolation: isolate;
+        transition:
+          transform 300ms var(--ease),
+          box-shadow 300ms var(--ease);
+        box-shadow: 0 1px 2px rgb(10 37 64 / 0.16);
+      }
+      .shade:hover .swatch {
+        transform: translateY(-3px);
+        box-shadow: 0 14px 24px -14px rgb(10 37 64 / 0.55);
+      }
+      .shade:focus-visible {
+        outline: none;
+      }
+      .shade:focus-visible .swatch {
+        box-shadow:
+          0 0 0 2px var(--paper),
+          0 0 0 4px var(--royal);
+      }
+      .preview[data-canvas="dark"] .shade:focus-visible .swatch {
+        box-shadow:
+          0 0 0 2px #0e2b4c,
+          0 0 0 4px var(--sky);
+      }
+      .shade[aria-pressed="true"] .swatch {
+        box-shadow:
+          0 0 0 2px var(--paper),
+          0 0 0 4px var(--navy);
+      }
+      .preview[data-canvas="dark"] .shade[aria-pressed="true"] .swatch {
+        box-shadow:
+          0 0 0 2px #0e2b4c,
+          0 0 0 4px var(--sky);
+      }
+      .code {
+        display: block;
+        margin-top: 7px;
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.02em;
+        color: var(--ink-soft);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        transition: color 160ms;
+      }
+      .preview[data-canvas="dark"] .code {
+        color: var(--ice);
+      }
+      .shade:hover .code,
+      .shade:focus-visible .code,
+      .shade[aria-pressed="true"] .code {
+        color: var(--royal);
+      }
+      .preview[data-canvas="dark"] .shade:hover .code,
+      .preview[data-canvas="dark"] .shade:focus-visible .code,
+      .preview[data-canvas="dark"] .shade[aria-pressed="true"] .code {
+        color: var(--sky);
+      }
+
+      /* yarn layers */
+      .mel,
+      .tex,
+      .relief {
+        position: absolute;
+        inset: 0;
+        display: block;
+        pointer-events: none;
+      }
+      .mel {
+        background-repeat: repeat;
+        background-size: calc(
+            var(--tex-size) * var(--mel-scale) * var(--denier-scale)
+          )
+          calc(var(--tex-size) * var(--mel-scale) * var(--denier-scale));
+        mix-blend-mode: multiply;
+      }
+      .tex {
+        background-image: var(--tex-image);
+        background-repeat: repeat;
+        background-size: calc(var(--tex-size) * var(--denier-scale))
+          calc(var(--tex-size) * var(--denier-scale));
+        mix-blend-mode: var(--blend);
+        opacity: var(--tex-opacity);
+        filter: brightness(var(--tex-brightness)) contrast(var(--tex-contrast));
+      }
+      .relief {
+        border-radius: inherit;
+        box-shadow:
+          inset 0 1px 1px rgb(255 255 255 / calc(0.22 * var(--relief))),
+          inset 0 -2px 6px rgb(10 25 40 / calc(0.2 * var(--relief))),
+          inset 3px 0 6px -2px rgb(0 0 0 / calc(0.2 * var(--relief))),
+          inset -3px 0 6px -2px rgb(0 0 0 / calc(0.2 * var(--relief)));
+      }
+
+      /* macro */
+      .macro-card {
+        display: grid;
+        grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+        align-items: stretch;
+        gap: 24px;
+        padding: 16px;
+      }
+      .macro {
+        position: relative;
+        min-height: 300px;
+        border-radius: 14px;
+        overflow: hidden;
+        isolation: isolate;
+        background-color: var(--s);
+        box-shadow: 0 1px 2px rgb(10 37 64 / 0.16);
+      }
+      .macro .tex {
+        background-size: calc(
+            var(--tex-size) * var(--denier-scale) * var(--macro-zoom)
+          )
+          calc(var(--tex-size) * var(--denier-scale) * var(--macro-zoom));
+      }
+      .macro .mel {
+        background-size: calc(
+            var(--tex-size) * var(--mel-scale) * var(--denier-scale) *
+              var(--macro-zoom)
+          )
+          calc(
+            var(--tex-size) * var(--mel-scale) * var(--denier-scale) *
+              var(--macro-zoom)
+          );
+      }
+      .macro-body {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        padding: 18px 10px 18px 0;
+      }
+      .macro-kicker {
+        font-family: var(--mono);
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+      .preview[data-canvas="dark"] .macro-kicker {
+        color: var(--ice);
+      }
+      .macro-code {
+        margin: 7px 0 0;
+        font-family: var(--display);
+        font-size: clamp(30px, 4vw, 44px);
+        font-weight: 700;
+        letter-spacing: -0.03em;
+        line-height: 1;
+        color: var(--navy);
+      }
+      .preview[data-canvas="dark"] .macro-code {
+        color: #fff;
+      }
+      .macro-meta {
+        margin: 12px 0 0;
+        font-family: var(--mono);
+        font-size: 11px;
+        line-height: 1.9;
+        color: var(--ink-soft);
+      }
+      .preview[data-canvas="dark"] .macro-meta {
+        color: var(--ice);
+      }
+      .hexdot {
+        display: inline-block;
+        width: 9px;
+        height: 9px;
+        margin-right: 6px;
+        border-radius: 50%;
+        background: var(--s);
+        box-shadow: 0 0 0 1px rgb(10 37 64 / 0.18);
+        vertical-align: baseline;
+      }
+      .macro-note {
+        margin: 12px 0 0;
+        max-width: 34ch;
+        font-size: 11.5px;
+        line-height: 1.55;
+        color: var(--ink-soft);
+      }
+      .preview[data-canvas="dark"] .macro-note {
+        color: var(--ice);
+      }
+
+      /* scale check */
+      .scale-row {
+        display: flex;
+        align-items: flex-end;
+        gap: 22px;
+        margin-top: 20px;
+      }
+      .scale-item {
+        text-align: center;
+      }
+      .scale-item.s1 {
+        width: 56px;
+      }
+      .scale-item.s2 {
+        width: 96px;
+      }
+      .scale-item.s3 {
+        width: 168px;
+      }
+      .scale-item .swatch {
+        border-radius: min(var(--radius), 8px);
+      }
+      .scale-item .code {
+        margin-top: 6px;
+      }
+      .scale-label {
+        margin-top: 3px;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--ink-soft);
+      }
+      .preview[data-canvas="dark"] .scale-label {
+        color: var(--ice);
+      }
+
+      .toast {
+        position: fixed;
+        left: 50%;
+        bottom: 26px;
+        z-index: 60;
+        transform: translate(-50%, 12px);
+        padding: 10px 18px;
+        border-radius: 999px;
+        background: var(--navy);
+        color: #fff;
+        font-size: 12.5px;
+        font-weight: 600;
+        box-shadow: 0 14px 30px -12px rgb(10 37 64 / 0.6);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+          opacity 200ms,
+          transform 260ms var(--ease);
+      }
+      .toast.show {
+        opacity: 1;
+        transform: translate(-50%, 0);
+      }
+
+      @media (max-width: 1080px) {
+        .lab {
+          grid-template-columns: 1fr;
+        }
+        .controls {
+          position: static;
+          max-height: none;
+          overflow: visible;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          align-items: start;
+        }
+        .macro-card {
+          grid-template-columns: 1fr;
+          padding: 14px;
+        }
+        .macro {
+          min-height: 240px;
+        }
+        .macro-body {
+          padding: 4px 8px 12px;
+        }
+      }
+      @media (max-width: 760px) {
+        .topbar-inner {
+          padding: 0 16px;
+          height: 60px;
+        }
+        .brand-sub {
+          display: none;
+        }
+        .lab {
+          padding: 18px 14px 60px;
+          gap: 18px;
+        }
+        .controls {
+          grid-template-columns: 1fr;
+        }
+        .preview {
+          padding: 14px;
+          gap: 14px;
+          border-radius: 16px;
+        }
+        .card {
+          padding: 16px;
+          border-radius: 15px;
+        }
+        .grid {
+          grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        }
+        .type-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 14px;
+        }
+        .name-columns {
+          grid-template-columns: 1fr;
+          gap: 12px;
+        }
+        .name-list {
+          max-height: 320px;
+        }
+        .macro {
+          min-height: 200px;
+        }
+        .scale-row {
+          gap: 14px;
+        }
+        .scale-item.s1 {
+          width: 44px;
+        }
+        .scale-item.s2 {
+          width: 68px;
+        }
+        .scale-item.s3 {
+          width: 112px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+          animation: none !important;
+        }
+        html {
+          scroll-behavior: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark">RAJ · Yarn settings lab</span>
+          <span class="brand-sub">shade card texture study</span>
+        </div>
+        <div class="top-actions">
+          <button class="btn" id="copy" type="button">Copy values</button>
+          <button class="btn dark" id="reset" type="button">Reset</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="lab">
+      <aside class="controls" aria-label="Yarn settings">
+        <section class="panel">
+          <h2>Presets</h2>
+          <div class="preset-row">
+            <button class="preset" type="button" data-preset="approved">
+              Approved
+            </button>
+            <button class="preset" type="button" data-preset="fine">
+              Fine
+            </button>
+            <button class="preset" type="button" data-preset="coarse">
+              Coarse
+            </button>
+            <button class="preset" type="button" data-preset="soft">
+              Soft
+            </button>
+            <button class="preset" type="button" data-preset="graphic">
+              Graphic
+            </button>
+          </div>
+          <p class="hint">Click any yarn in the grid to inspect it large.</p>
+        </section>
+
+        <section class="panel">
+          <h2>Yarn</h2>
+          <div class="control">
+            <div class="control-head"><label>Denier</label></div>
+            <div
+              class="denier-grid"
+              id="denierGrid"
+              role="group"
+              aria-label="Denier"
+            ></div>
+          </div>
+          <p class="yarn-readout" id="yarnReadout"></p>
+          <p class="hint">
+            Count names like 2/40 convert to an approximate denier for preview.
+          </p>
+        </section>
+
+        <section class="panel">
+          <h2>Texture</h2>
+          <div class="control">
+            <div class="control-head">
+              <label for="yarnScale">Yarn scale</label>
+              <output for="yarnScale" id="yarnScale-out"></output>
+            </div>
+            <input
+              id="yarnScale"
+              type="range"
+              min="140"
+              max="560"
+              step="10"
+              data-key="yarnScale"
+            />
+          </div>
+          <div class="control">
+            <div class="control-head">
+              <label for="opacity">Opacity</label>
+              <output for="opacity" id="opacity-out"></output>
+            </div>
+            <input
+              id="opacity"
+              type="range"
+              min="30"
+              max="100"
+              step="1"
+              data-key="opacity"
+            />
+          </div>
+          <div class="control">
+            <div class="control-head">
+              <label for="brightness">Brightness</label>
+              <output for="brightness" id="brightness-out"></output>
+            </div>
+            <input
+              id="brightness"
+              type="range"
+              min="80"
+              max="130"
+              step="1"
+              data-key="brightness"
+            />
+          </div>
+          <div class="control">
+            <div class="control-head">
+              <label for="contrast">Contrast</label>
+              <output for="contrast" id="contrast-out"></output>
+            </div>
+            <input
+              id="contrast"
+              type="range"
+              min="80"
+              max="140"
+              step="1"
+              data-key="contrast"
+            />
+          </div>
+          <div class="control">
+            <div class="control-head"><label for="blend">Blend</label></div>
+            <select id="blend" data-key="blend">
+              <option value="multiply">Multiply</option>
+              <option value="soft-light">Soft light</option>
+              <option value="overlay">Overlay</option>
+              <option value="hard-light">Hard light</option>
+              <option value="color-burn">Color burn</option>
+              <option value="luminosity">Luminosity</option>
+            </select>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Light &amp; edge</h2>
+          <div class="control">
+            <div class="control-head">
+              <label for="relief">Relief</label>
+              <output for="relief" id="relief-out"></output>
+            </div>
+            <input
+              id="relief"
+              type="range"
+              min="0"
+              max="150"
+              step="5"
+              data-key="relief"
+            />
+          </div>
+          <div class="control">
+            <div class="control-head">
+              <label for="radius">Corner radius</label>
+              <output for="radius" id="radius-out"></output>
+            </div>
+            <input
+              id="radius"
+              type="range"
+              min="0"
+              max="16"
+              step="1"
+              data-key="radius"
+            />
+          </div>
+          <div class="control">
+            <div class="control-head"><label>Aspect</label></div>
+            <div class="seg" role="group" aria-label="Swatch aspect">
+              <button type="button" data-set="aspect" data-value="3 / 4">
+                3:4
+              </button>
+              <button type="button" data-set="aspect" data-value="1 / 1">
+                1:1
+              </button>
+              <button type="button" data-set="aspect" data-value="4 / 5">
+                4:5
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Grid</h2>
+          <div class="control">
+            <div class="control-head">
+              <label for="columns">Columns</label>
+              <output for="columns" id="columns-out"></output>
+            </div>
+            <input
+              id="columns"
+              type="range"
+              min="4"
+              max="10"
+              step="1"
+              data-key="columns"
+            />
+          </div>
+          <div class="control">
+            <div class="control-head">
+              <label for="gapX">Column gap</label>
+              <output for="gapX" id="gapX-out"></output>
+            </div>
+            <input
+              id="gapX"
+              type="range"
+              min="6"
+              max="28"
+              step="1"
+              data-key="gapX"
+            />
+          </div>
+          <div class="control">
+            <div class="control-head">
+              <label for="gapY">Row gap</label>
+              <output for="gapY" id="gapY-out"></output>
+            </div>
+            <input
+              id="gapY"
+              type="range"
+              min="8"
+              max="32"
+              step="1"
+              data-key="gapY"
+            />
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Multi-dye</h2>
+          <label class="switch">
+            <span>Show melange shades</span>
+            <input id="melange" type="checkbox" data-key="melange" />
+            <i aria-hidden="true"></i>
+          </label>
+          <div class="control">
+            <div class="control-head"><label>Melange ground</label></div>
+            <div class="seg" role="group" aria-label="Melange ground">
+              <button type="button" data-set="melangeGround" data-value="shade">
+                Shade tint
+              </button>
+              <button type="button" data-set="melangeGround" data-value="white">
+                White
+              </button>
+            </div>
+          </div>
+          <div class="control">
+            <div class="control-head">
+              <label for="melangeScale">Tile scale</label>
+              <output for="melangeScale" id="melangeScale-out"></output>
+            </div>
+            <input
+              id="melangeScale"
+              type="range"
+              min="0.5"
+              max="1.5"
+              step="0.1"
+              data-key="melangeScale"
+            />
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Preview</h2>
+          <div class="control">
+            <div class="control-head"><label>Canvas</label></div>
+            <div class="seg" role="group" aria-label="Preview canvas">
+              <button type="button" data-set="canvas" data-value="light">
+                Paper
+              </button>
+              <button type="button" data-set="canvas" data-value="dark">
+                Deep
+              </button>
+            </div>
+          </div>
+          <div class="control">
+            <div class="control-head">
+              <label for="macroZoom">Macro zoom</label>
+              <output for="macroZoom" id="macroZoom-out"></output>
+            </div>
+            <input
+              id="macroZoom"
+              type="range"
+              min="1"
+              max="3"
+              step="0.1"
+              data-key="macroZoom"
+            />
+          </div>
+        </section>
+      </aside>
+
+      <section
+        class="preview"
+        id="preview"
+        data-canvas="light"
+        aria-label="Preview"
+      >
+        <div class="card">
+          <div class="card-head">
+            <strong>Yarn type</strong>
+            <span>same shade · same denier</span>
+          </div>
+          <div class="type-grid" id="typeGrid"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <strong>Denier names</strong>
+            <span id="nameSummary"></span>
+          </div>
+          <p class="names-note">
+            Sure names preview on the nearest texture family. Unsure names are
+            brands, fabrics, non-yarn goods, or unclear.
+          </p>
+          <div class="name-tools">
+            <input
+              id="nameFilter"
+              type="search"
+              aria-label="Filter denier names"
+              placeholder="Filter all names"
+              autocomplete="off"
+              spellcheck="false"
+            />
+          </div>
+          <div class="name-columns">
+            <section class="name-col sure" aria-label="Sure yarn names">
+              <header>
+                <span class="name-dot" aria-hidden="true"></span>
+                <strong>Sure</strong>
+                <b id="sureCount"></b>
+                <small>type readable</small>
+              </header>
+              <div class="name-list" id="sureList"></div>
+            </section>
+            <section class="name-col unsure" aria-label="Unsure names">
+              <header>
+                <span class="name-dot" aria-hidden="true"></span>
+                <strong>Unsure</strong>
+                <b id="unsureCount"></b>
+                <small>brand · fabric · unclear</small>
+              </header>
+              <div class="name-list" id="unsureList"></div>
+            </section>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <strong>RAJ shade card</strong>
+            <span class="tnum" id="count"></span>
+          </div>
+          <div class="grid" id="grid"></div>
+        </div>
+
+        <div class="card macro-card">
+          <div class="macro" id="macro"></div>
+          <div class="macro-body">
+            <span class="macro-kicker">Selected shade</span>
+            <h3 class="macro-code" id="macroCode"></h3>
+            <p class="macro-meta" id="macroMeta"></p>
+            <p class="macro-note">
+              Screen color is indicative. Physical lots are matched on lab dips.
+            </p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <strong>Scale check</strong>
+            <span>same shade · chip sizes</span>
+          </div>
+          <div class="scale-row" id="scaleRow"></div>
+        </div>
+      </section>
+    </main>
+
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+    <script>
+      const SINGLES = [
+        { code: "58", hex: "#FFD700", page: 7 },
+        { code: "62", hex: "#00ACC1", page: 7 },
+        { code: "65", hex: "#E91E63", page: 7 },
+        { code: "69", hex: "#43A047", page: 8 },
+        { code: "82", hex: "#795548", page: 9 },
+        { code: "88", hex: "#1A237E", page: 9 },
+        { code: "90L", hex: "#D32F2F", page: 9 },
+        { code: "95", hex: "#FF6F00", page: 10 },
+        { code: "60L", hex: "#80DEEA", page: 7 },
+        { code: "64", hex: "#006064", page: 7 },
+        { code: "71D", hex: "#1B5E20", page: 8 },
+        { code: "74", hex: "#33691E", page: 8 },
+        { code: "83LL", hex: "#BCAAA4", page: 9 },
+        { code: "100", hex: "#C62828", page: 11 },
+        { code: "104L", hex: "#D7CCC8", page: 12 },
+        { code: "110D", hex: "#BF360C", page: 12 },
+      ];
+
+      const MELANGE = [
+        {
+          code: "64R",
+          hex: "#7B1F3A",
+          page: 7,
+          colors: ["#7B1F3A", "#C2185B", "#F48FB1"],
+        },
+        {
+          code: "69ND",
+          hex: "#66BB6A",
+          page: 7,
+          colors: ["#66BB6A", "#AED581", "#C8E6C9"],
+        },
+        {
+          code: "88LD",
+          hex: "#880E4F",
+          page: 9,
+          colors: ["#880E4F", "#9C27B0", "#7B1FA2", "#4A148C"],
+        },
+        {
+          code: "95R",
+          hex: "#FFCDD2",
+          page: 10,
+          colors: ["#FFCDD2", "#FFAB91", "#FF8A65"],
+        },
+        {
+          code: "102DL",
+          hex: "#FF8A65",
+          page: 11,
+          colors: ["#FF8A65", "#FF7043", "#D84315"],
+        },
+        {
+          code: "110V",
+          hex: "#BCAAA4",
+          page: 12,
+          colors: ["#BCAAA4", "#A1887F", "#795548"],
+        },
+      ];
+
+      const YARN_TYPES = [
+        {
+          id: "lichi",
+          name: "Lichi",
+          note: "slub, uneven",
+          texture: "yarn-lichi.webp",
+          rows: 26,
+        },
+        {
+          id: "spun",
+          name: "Spun",
+          note: "soft, hairy",
+          texture: "yarn-spun.webp",
+          rows: 30,
+        },
+        {
+          id: "cotlook",
+          name: "Cotlook",
+          note: "matte, cotton-like",
+          texture: "yarn-cotlook.webp",
+          rows: 36,
+        },
+        {
+          id: "dty",
+          name: "DTY",
+          note: "textured filament",
+          texture: "yarn-band-final.webp",
+          rows: 30,
+        },
+      ];
+
+      const DENIERS = [
+        50, 75, 80, 100, 110, 120, 150, 160, 170, 180, 190, 200, 220, 225, 240,
+        245, 250, 260, 275, 280, 300, 310, 450, 500, 600, 900,
+      ];
+
+      function countToDenier(spec) {
+        const [first, second] = spec.split("/").map(Number);
+        if (!first || !second) return null;
+        const count = second === 1 ? first : second / first;
+        return Math.round(5315 / count);
+      }
+
+      function makeName([name, family, type, spec]) {
+        if (typeof spec === "number") {
+          return {
+            name,
+            family,
+            type,
+            denier: spec,
+            tag: `${family} · ${spec}D`,
+          };
+        }
+        if (typeof spec === "string") {
+          return {
+            name,
+            family,
+            type,
+            count: spec,
+            denier: countToDenier(spec),
+            tag: `${family} · ${spec}`,
+          };
+        }
+        return {
+          name,
+          family,
+          type,
+          denier: null,
+          tag: `${family} · no count`,
+        };
+      }
+
+      const SURE_NAMES = [
+        ["200 DYED SILK", "Silk", "dty", 200],
+        ["10/1 SPUN YARN", "Spun", "spun", "10/1"],
+        ["100 CATONIC", "Catonic", "dty", 100],
+        ["100/2 BRT YARN", "Bright 2-ply", "dty", 100],
+        ["100/36 HIM", "Filament", "dty", 100],
+        ["100/450 RONIKA", "Twisted", "dty", 100],
+        ["100/450 TPM WHITE", "Twisted", "dty", 100],
+        ["110 ATY", "ATY", "dty", 110],
+        ["110 CATONIC LICHI", "Catonic Lichi", "lichi", 110],
+        ["120 COTFEEL", "Cotfeel", "cotlook", 120],
+        ["120 COTLOOK", "Cotlook", "cotlook", 120],
+        ["120 COTLOOK (1ST)", "Cotlook 1st", "cotlook", 120],
+        ["150 CATONIC LICHI", "Catonic Lichi", "lichi", 150],
+        ["150 POLYESTER LICHI", "Polyester Lichi", "lichi", 150],
+        ["150 ROTO", "Roto", "dty", 150],
+        ["150 TEX", "TEX", "dty", 150],
+        ["150 TEX 1ST", "TEX 1st", "dty", 150],
+        ["150/0 TEX", "TEX", "dty", 150],
+        ["150/2 CATONIC", "Catonic 2-ply", "dty", 150],
+        ["150/96 BRT CD WHITE FDY", "FDY bright", "dty", 150],
+        ["160 A.T.Y", "ATY", "dty", 160],
+        ["160 CATONIC", "Catonic", "dty", 160],
+        ["160 CATONIC YARN 1ST", "Catonic 1st", "dty", 160],
+        ["160 COTLOOK", "Cotlook", "cotlook", 160],
+        ["170 COTFEEL", "Cotfeel", "cotlook", 170],
+        ["180/96 GOLDEN JARI", "Zari", "dty", 180],
+        ["190 ATY YARN", "ATY", "dty", 190],
+        ["190 LICHI POLYSTER", "Lichi", "lichi", 190],
+        ["190 SLUB", "Slub", "lichi", 190],
+        ["2/15 PSF YARN", "PSF", "spun", "2/15"],
+        ["2/15 SPUN", "Spun", "spun", "2/15"],
+        ["2/20 COTTON YARN", "Cotton", "spun", "2/20"],
+        ["2/20 PSF LINO YARN", "PSF Lino", "spun", "2/20"],
+        ["2/20 PSF YARN", "PSF", "spun", "2/20"],
+        ["2/20 SPUN YARN", "Spun", "spun", "2/20"],
+        ["2/30 COTTON YARN", "Cotton", "spun", "2/30"],
+        ["2/30 LINO YARN", "Lino", "spun", "2/30"],
+        ["2/40 ACRYLIC", "Acrylic", "spun", "2/40"],
+        ["2/40 LENO YARN", "Leno", "spun", "2/40"],
+        ["2/40 LINO YARN", "Lino", "spun", "2/40"],
+        ["2/40 SPUN YARN", "Spun", "spun", "2/40"],
+        ["2/42 PSF YARN", "PSF", "spun", "2/42"],
+        ["2/45 SPUN YARN", "Spun", "spun", "2/45"],
+        ["2/48 SPUN YARN", "Spun", "spun", "2/48"],
+        ["2/50 PSF", "PSF", "spun", "2/50"],
+        ["2/50 PSF YARN", "PSF", "spun", "2/50"],
+        ["2/50 STICHING YARN", "Stitching", "spun", "2/50"],
+        ["2/51 LENO YARN", "Leno", "spun", "2/51"],
+        ["2/51 PSF YARN", "PSF", "spun", "2/51"],
+        ["2/51 SPUN", "Spun", "spun", "2/51"],
+        ["2/52 SPUN", "Spun", "spun", "2/52"],
+        ["2\\40 LENO YARN", "Leno", "spun", "2/40"],
+        ["20/1 SPUN YARN", "Spun", "spun", "20/1"],
+        ["200 FILAMENT YARN", "Filament", "dty", 200],
+        ["200 RESAM SILK WITH JARI", "Silk + zari", "dty", 200],
+        ["200/0 TEX", "TEX", "dty", 200],
+        ["200/0/ TEX (1ST-GRADE)", "TEX 1st", "dty", 200],
+        ["220 CATONIC", "Catonic", "dty", 220],
+        ["220-SLUB", "Slub", "lichi", 220],
+        ["225 RESAM SILK (L)", "Silk", "dty", 225],
+        ["24/1 COTTON", "Cotton", "spun", "24/1"],
+        ["24/1 SPUN YARN", "Spun", "spun", "24/1"],
+        ["240 CATONIC", "Catonic", "dty", 240],
+        ["245 A.T.Y PQ", "ATY PQ", "dty", 245],
+        ["245 A.T.Y SLUB", "ATY Slub", "lichi", 245],
+        ["245 CRACKLE (1ST GRADE)", "Crackle", "lichi", 245],
+        ["245 SLUB NEPS", "Slub + neps", "lichi", 245],
+        ["250 CRACLE", "Crackle", "lichi", 250],
+        ["250 POLYESTER", "Polyester", "dty", 250],
+        ["255 NEPS", "Neps", "lichi", 255],
+        ["26/1 SPUN", "Spun", "spun", "26/1"],
+        ["260 COTFEEL YARN", "Cotfeel", "cotlook", 260],
+        ["27/1 SPUN YARN", "Spun", "spun", "27/1"],
+        ["270 CRACLE", "Crackle", "lichi", 270],
+        ["270 NEPS", "Neps", "lichi", 270],
+        ["270-SLUB", "Slub", "lichi", 270],
+        ["275 CATONIC", "Catonic", "dty", 275],
+        ["280 A.T.Y", "ATY", "dty", 280],
+        ["280 SLUB NEPS", "Slub + neps", "lichi", 280],
+        ["3 PLY NYLONE", "Nylon 3-ply", "dty", null],
+        ["3/10 PSF YARN", "PSF", "spun", "3/10"],
+        ["3/12 PSF YARN", "PSF", "spun", "3/12"],
+        ["3/20 PSF YARN", "PSF", "spun", "3/20"],
+        ["30/1 COTTON", "Cotton", "spun", "30/1"],
+        ["30/1 SPUN YARN", "Spun", "spun", "30/1"],
+        ["300 CATONIC LICHI", "Catonic Lichi", "lichi", 300],
+        ["300 CATONIC LICHI 1ST", "Catonic Lichi 1st", "lichi", 300],
+        ["300 POLYESTER LICHI", "Polyester Lichi", "lichi", 300],
+        ["300 POLYSTER LICHI (1ST)", "Polyester Lichi 1st", "lichi", 300],
+        ["300 ROTO", "Roto", "dty", 300],
+        ["300 ROTO 1ST", "Roto 1st", "dty", 300],
+        ["300 TEX", "TEX", "dty", 300],
+        ["300 TEX 1ST", "TEX 1st", "dty", 300],
+        ["300/96 ROTO", "Roto", "dty", 300],
+        ["300/96/2 HIM", "Filament 2-ply", "dty", 300],
+        ["310 A.T.Y", "ATY", "dty", 310],
+        ["310 ATY SLUB", "ATY Slub", "lichi", 310],
+        ["310 CATONIC SLUB", "Catonic Slub", "lichi", 310],
+        ["40/1 BLICH WHITE SPUN", "Spun bleached", "spun", "40/1"],
+        ["40/1 SPUN YARN", "Spun", "spun", "40/1"],
+        ["450 ROTO", "Roto", "dty", 450],
+        ["450 TEX", "TEX", "dty", 450],
+        ["50/600 BRT TPM", "Bright twisted", "dty", 50],
+        ["500 A.T.Y", "ATY", "dty", 500],
+        ["600 POLYESTER LICHI (1ST)", "Polyester Lichi 1st", "lichi", 600],
+        ["600 ROTO", "Roto", "dty", 600],
+        ["75/2 BRT YARN", "Bright 2-ply", "dty", 75],
+        ["75/600 TPM [1ST]", "Twisted 1st", "dty", 75],
+        ["80/0 TEX", "TEX", "dty", 80],
+        ["80/2 ROTO HIM", "Roto 2-ply", "dty", 80],
+        ["900/160 ATY (1ST)", "ATY 1st", "dty", 900],
+        ["COTTON YARN", "Cotton", "spun", null],
+        ["FLORA JARI", "Zari", "dty", null],
+        ["LINO YARN", "Lino", "spun", null],
+        ["METALIC JARI", "Zari metallic", "dty", null],
+        ["MIX YARNS", "Mixed", "spun", null],
+        ["STICHING YARN", "Stitching", "spun", null],
+      ].map(makeName);
+
+      const UNSURE_NAMES = [
+        ["110 LILON", "unclear"],
+        ["140 ZOYA", "brand"],
+        ["160 DHUPAIN", "unclear"],
+        ["160 DHUPIYAN YARN 1ST", "unclear"],
+        ["180/96 GOLDEN FILATEX", "brand"],
+        ["2/42 SHT YARN", "unclear"],
+        ["2/8 GHODA MACHINE YARN", "unclear"],
+        ["20 VISCOLOOK", "unclear"],
+        ["225 RESAM SILK MILLS", "mill name"],
+        ["260 CL", "unclear"],
+        ["30 KOTA (1ST-GRADE)", "fabric"],
+        ["30/1000 YARN", "unclear"],
+        ["310 DHUPIYAN YARN 1ST", "unclear"],
+        ["800 METTER REEL", "measure"],
+        ["BANARSI DHUPAIN", "unclear"],
+        ["CLOTH", "fabric"],
+        ["DHUPAIN", "unclear"],
+        ["DUPTTA FABRICS", "fabric"],
+        ["FORTUNE KHADI", "fabric"],
+        ["KADAMBARI", "brand"],
+        ["KHADI SILK", "fabric"],
+        ["KOHINOOR", "brand"],
+        ["KOHINOOR DIAMOND", "brand"],
+        ["KOHINOOR GOLD D.NO-701", "model"],
+        ["KOHINOOR GOLD D.NO-707", "model"],
+        ["KOHINOOR GOLD D.NO-711", "model"],
+        ["MALBARI CLOTH", "fabric"],
+        ["MARUDHAR KHADI", "fabric"],
+        ["NOVA SILVER D.NO-505", "model"],
+        ["OIL", "non-yarn"],
+        ["PARASMANI", "brand"],
+        ["PAWAN KHADI", "fabric"],
+        ["RAYAL CLOTH", "fabric"],
+        ["REGAL 4 STAR", "brand"],
+        ["REGAL D.NO-501", "model"],
+        ["REGAL D.NO-511", "model"],
+        ["REGAL MONOLISA", "brand"],
+        ["RICH REGAL-521", "brand"],
+        ["SHERVANI FABRICS", "fabric"],
+        ["SHIMLA KHADAR", "fabric"],
+        ["SILKY KHADI", "fabric"],
+        ["SOLAPURI", "fabric"],
+        ["SUNFLOWER", "brand"],
+        ["SUPER KHADI", "fabric"],
+        ["TAPETA", "fabric"],
+        ["WASTAGE IRON", "non-yarn"],
+      ].map(([name, note]) => ({ name, note }));
+
+      const DEFAULTS = {
+        type: "lichi",
+        denier: 150,
+        name: null,
+        yarnScale: 240,
+        opacity: 100,
+        brightness: 100,
+        contrast: 100,
+        blend: "multiply",
+        relief: 100,
+        radius: 10,
+        aspect: "3 / 4",
+        columns: 8,
+        gapX: 18,
+        gapY: 22,
+        melange: true,
+        melangeGround: "shade",
+        melangeScale: 1,
+        canvas: "light",
+        macroZoom: 2.4,
+      };
+
+      const PRESETS = {
+        approved: {
+          yarnScale: 240,
+          opacity: 100,
+          brightness: 100,
+          contrast: 100,
+          blend: "multiply",
+          relief: 100,
+          radius: 10,
+        },
+        fine: { yarnScale: 170 },
+        coarse: { yarnScale: 360 },
+        soft: { blend: "soft-light", opacity: 92, relief: 70, contrast: 95 },
+        graphic: { brightness: 102, contrast: 128, relief: 45, radius: 4 },
+      };
+
+      const FORMAT = {
+        yarnScale: (v) => `${v} px`,
+        opacity: (v) => `${v}%`,
+        brightness: (v) => `${v}%`,
+        contrast: (v) => `${v}%`,
+        relief: (v) => `${v}%`,
+        radius: (v) => `${v} px`,
+        columns: (v) => `${v} cols`,
+        gapX: (v) => `${v} px`,
+        gapY: (v) => `${v} px`,
+        melangeScale: (v) => `${Number(v).toFixed(1)}×`,
+        macroZoom: (v) => `${Number(v).toFixed(1)}×`,
+      };
+
+      const STORAGE_KEY = "ks-yarn-lab-settings";
+
+      const preview = document.getElementById("preview");
+      const grid = document.getElementById("grid");
+      const typeGrid = document.getElementById("typeGrid");
+      const denierGrid = document.getElementById("denierGrid");
+      const yarnReadout = document.getElementById("yarnReadout");
+      const nameFilter = document.getElementById("nameFilter");
+      const nameSummary = document.getElementById("nameSummary");
+      const sureList = document.getElementById("sureList");
+      const unsureList = document.getElementById("unsureList");
+      const sureCount = document.getElementById("sureCount");
+      const unsureCount = document.getElementById("unsureCount");
+      const macro = document.getElementById("macro");
+      const macroCode = document.getElementById("macroCode");
+      const macroMeta = document.getElementById("macroMeta");
+      const scaleRow = document.getElementById("scaleRow");
+      const count = document.getElementById("count");
+      const toast = document.getElementById("toast");
+
+      const saved = (() => {
+        try {
+          return JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+        } catch {
+          return null;
+        }
+      })();
+
+      let state = {
+        ...DEFAULTS,
+        ...(saved && typeof saved === "object" ? saved : {}),
+      };
+      if (!YARN_TYPES.some((type) => type.id === state.type))
+        state.type = DEFAULTS.type;
+      const savedName = SURE_NAMES.find((entry) => entry.name === state.name);
+      state.name = savedName ? savedName.name : null;
+      if (savedName) state.type = savedName.type;
+      if (savedName && savedName.denier) state.denier = savedName.denier;
+      state.denier = Number(state.denier);
+      if (
+        !Number.isFinite(state.denier) ||
+        state.denier < 10 ||
+        state.denier > 2000
+      ) {
+        state.denier = DEFAULTS.denier;
+      }
+      let selected = state.melange ? "62" : SINGLES[0].code;
+      let toastTimer = 0;
+
+      function allShades() {
+        return state.melange ? [...SINGLES, ...MELANGE] : SINGLES;
+      }
+
+      function headerLabel() {
+        const columns = window.matchMedia("(max-width: 760px)").matches
+          ? Math.min(4, state.columns)
+          : state.columns;
+        return `${allShades().length} shades · ${columns} columns`;
+      }
+
+      function findShade(code) {
+        return (
+          allShades().find((shade) => shade.code === code) || allShades()[0]
+        );
+      }
+
+      function typeInfo() {
+        return (
+          YARN_TYPES.find((type) => type.id === state.type) || YARN_TYPES[0]
+        );
+      }
+
+      function nameMeta() {
+        return state.name
+          ? SURE_NAMES.find((entry) => entry.name === state.name) || null
+          : null;
+      }
+
+      function denierText() {
+        const meta = nameMeta();
+        if (meta && meta.count) return `${meta.count} count ≈ ${state.denier}D`;
+        if (meta && meta.denier == null)
+          return `no count · ${state.denier}D preview`;
+        return `${state.denier}D`;
+      }
+
+      function denierScale() {
+        return Math.sqrt(state.denier / 150);
+      }
+
+      function strandPx() {
+        return ((state.yarnScale * denierScale()) / typeInfo().rows).toFixed(1);
+      }
+
+      function groundFor(shade) {
+        return shade.colors && state.melangeGround === "white"
+          ? "#ffffff"
+          : shade.hex;
+      }
+
+      function layers(shade) {
+        const ground = groundFor(shade);
+        const mel = shade.colors
+          ? `<span class="mel" style="background-image:url('melange-${shade.code}.webp')"></span>`
+          : "";
+        return { ground, mel };
+      }
+
+      function swatchMarkup(shade, extraClass = "", texture = null) {
+        const { ground, mel } = layers(shade);
+        const texVar = texture ? `;--tex-image:url('${texture}')` : "";
+        return `<span class="swatch ${extraClass}" style="--s:${ground}${texVar}">${mel}<span class="tex"></span><span class="relief"></span></span>`;
+      }
+
+      function renderTypes() {
+        const shade = findShade(selected);
+        typeGrid.innerHTML = YARN_TYPES.map(
+          (type) => `
+            <button class="type-card" type="button" data-type="${type.id}" aria-pressed="${type.id === state.type}">
+              ${swatchMarkup(shade, "", type.texture)}
+              <span class="type-name">${type.name}<em>${type.note}</em></span>
+            </button>`,
+        ).join("");
+        typeGrid.querySelectorAll(".type-card").forEach((button) => {
+          button.addEventListener("click", () => {
+            setState({ type: button.dataset.type, name: null });
+            apply();
+            renderTypes();
+            renderDeniers();
+            syncNamePressed();
+            renderMacro();
+            renderScale();
+          });
+        });
+      }
+
+      function renderDeniers() {
+        denierGrid.innerHTML = DENIERS.map(
+          (denier) => `
+            <button class="denier" type="button" data-denier="${denier}" aria-pressed="${denier === state.denier}">${denier}D</button>`,
+        ).join("");
+        denierGrid.querySelectorAll(".denier").forEach((button) => {
+          button.addEventListener("click", () => {
+            setState({ denier: Number(button.dataset.denier), name: null });
+            apply();
+            renderDeniers();
+            syncNamePressed();
+            renderMacro();
+            renderScale();
+          });
+        });
+      }
+
+      function renderNames() {
+        const query = nameFilter.value.trim().toLowerCase();
+        const matches = (haystack) =>
+          !query || haystack.toLowerCase().includes(query);
+        const sure = SURE_NAMES.filter((entry) =>
+          matches(`${entry.name} ${entry.family} ${entry.tag}`),
+        );
+        const unsure = UNSURE_NAMES.filter((entry) =>
+          matches(`${entry.name} ${entry.note}`),
+        );
+        sureCount.textContent = sure.length;
+        unsureCount.textContent = unsure.length;
+        sureList.innerHTML = sure.length
+          ? sure
+              .map(
+                (entry) => `
+                  <button class="name-chip" type="button" data-name="${entry.name}" title="${entry.name}" aria-pressed="${entry.name === state.name}">
+                    <span class="name-text">${entry.name}</span>
+                    <span class="name-tag">${entry.tag}</span>
+                  </button>`,
+              )
+              .join("")
+          : `<p class="name-empty">No names match.</p>`;
+        unsureList.innerHTML = unsure.length
+          ? unsure
+              .map(
+                (entry) => `
+                  <div class="name-chip is-unsure" title="${entry.name}">
+                    <span class="name-text">${entry.name}</span>
+                    <span class="name-tag">${entry.note}</span>
+                  </div>`,
+              )
+              .join("")
+          : `<p class="name-empty">No names match.</p>`;
+      }
+
+      function syncNamePressed() {
+        sureList.querySelectorAll(".name-chip").forEach((chip) => {
+          chip.setAttribute(
+            "aria-pressed",
+            String(chip.dataset.name === state.name),
+          );
+        });
+      }
+
+      function selectName(entry) {
+        setState({
+          name: entry.name,
+          type: entry.type,
+          denier: entry.denier ?? DEFAULTS.denier,
+        });
+        apply();
+        renderTypes();
+        renderDeniers();
+        syncNamePressed();
+        renderMacro();
+        renderScale();
+      }
+
+      function renderGrid() {
+        const list = allShades();
+        if (!list.some((shade) => shade.code === selected))
+          selected = list[0].code;
+        count.textContent = headerLabel();
+        grid.innerHTML = list
+          .map(
+            (shade) => `
+              <button class="shade" type="button" data-code="${shade.code}" aria-pressed="${shade.code === selected}">
+                ${swatchMarkup(shade)}
+                <span class="code">${shade.code}</span>
+              </button>`,
+          )
+          .join("");
+        grid.querySelectorAll(".shade").forEach((button) => {
+          button.addEventListener("click", () => {
+            selected = button.dataset.code;
+            syncPressed();
+            renderTypes();
+            renderMacro();
+            renderScale();
+          });
+        });
+      }
+
+      function syncPressed() {
+        grid.querySelectorAll(".shade").forEach((button) => {
+          button.setAttribute(
+            "aria-pressed",
+            String(button.dataset.code === selected),
+          );
+        });
+      }
+
+      function renderMacro() {
+        const shade = findShade(selected);
+        const { ground, mel } = layers(shade);
+        macro.style.setProperty("--s", ground);
+        macro.innerHTML = `${mel}<span class="tex"></span><span class="relief"></span>`;
+        macroCode.textContent = shade.code;
+        const meta = nameMeta();
+        const detail = `${typeInfo().name} texture · ${denierText()} · strand ≈ ${strandPx()} px`;
+        const prefix =
+          meta && meta.family.toLowerCase() !== typeInfo().name.toLowerCase()
+            ? `${meta.family} · `
+            : "";
+        macroMeta.innerHTML =
+          `<span class="hexdot" style="--s:${shade.hex}"></span>${shade.hex} &nbsp;·&nbsp; card page ${shade.page}` +
+          (shade.colors ? " &nbsp;·&nbsp; multi-dye thread" : "") +
+          (meta ? `<br>${meta.name}<br>${prefix}${detail}` : `<br>${detail}`);
+      }
+
+      function renderScale() {
+        const shade = findShade(selected);
+        const sizes = [
+          { width: 56, label: "56 px" },
+          { width: 96, label: "96 px" },
+          { width: 168, label: "168 px" },
+        ];
+        scaleRow.innerHTML = sizes
+          .map(
+            (size, index) => `
+              <div class="scale-item s${index + 1}">
+                ${swatchMarkup(shade)}
+                <span class="code">${shade.code}</span>
+                <span class="scale-label">${size.label}</span>
+              </div>`,
+          )
+          .join("");
+      }
+
+      function apply() {
+        const root = document.documentElement.style;
+        root.setProperty("--tex-size", `${state.yarnScale}px`);
+        root.setProperty("--tex-opacity", state.opacity / 100);
+        root.setProperty("--tex-brightness", `${state.brightness}%`);
+        root.setProperty("--tex-contrast", `${state.contrast}%`);
+        root.setProperty("--blend", state.blend);
+        root.setProperty("--relief", state.relief / 100);
+        root.setProperty("--radius", `${state.radius}px`);
+        root.setProperty("--aspect", state.aspect);
+        root.setProperty("--cols", state.columns);
+        root.setProperty("--gap-x", `${state.gapX}px`);
+        root.setProperty("--gap-y", `${state.gapY}px`);
+        root.setProperty("--mel-scale", state.melangeScale);
+        root.setProperty("--macro-zoom", state.macroZoom);
+        root.setProperty("--tex-image", `url("${typeInfo().texture}")`);
+        root.setProperty("--denier-scale", denierScale());
+        preview.dataset.canvas = state.canvas;
+        count.textContent = headerLabel();
+        const meta = nameMeta();
+        yarnReadout.innerHTML = meta
+          ? `<b>${meta.name}</b><br>${meta.family} · ${denierText()}<br>${typeInfo().name} texture · strand ≈ ${strandPx()} px`
+          : `<b>${typeInfo().name}</b> · ${state.denier}D · strand ≈ ${strandPx()} px`;
+      }
+
+      function syncControls() {
+        document.querySelectorAll("input[data-key]").forEach((input) => {
+          const key = input.dataset.key;
+          if (input.type === "checkbox") {
+            input.checked = Boolean(state[key]);
+          } else {
+            input.value = state[key];
+          }
+          const out = document.getElementById(`${key}-out`);
+          if (out)
+            out.textContent = FORMAT[key]
+              ? FORMAT[key](state[key])
+              : state[key];
+        });
+        document.querySelectorAll("select[data-key]").forEach((select) => {
+          select.value = state[select.dataset.key];
+        });
+        document.querySelectorAll("[data-set]").forEach((button) => {
+          button.setAttribute(
+            "aria-pressed",
+            String(String(state[button.dataset.set]) === button.dataset.value),
+          );
+        });
+      }
+
+      function save() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {
+          /* storage unavailable — settings just won't persist */
+        }
+      }
+
+      function renderAll() {
+        nameSummary.textContent = `${SURE_NAMES.length} sure · ${UNSURE_NAMES.length} unsure`;
+        apply();
+        syncControls();
+        renderTypes();
+        renderDeniers();
+        renderNames();
+        renderGrid();
+        renderMacro();
+        renderScale();
+      }
+
+      function setState(patch) {
+        state = { ...state, ...patch };
+        if (
+          !state.melange &&
+          !SINGLES.some((shade) => shade.code === selected)
+        ) {
+          selected = SINGLES[0].code;
+        }
+        save();
+      }
+
+      document.querySelectorAll("input[data-key]").forEach((input) => {
+        input.addEventListener("input", () => {
+          const key = input.dataset.key;
+          const value =
+            input.type === "checkbox" ? input.checked : Number(input.value);
+          const rerender = key === "melange" || key === "melangeGround";
+          setState({ [key]: value });
+          apply();
+          syncControls();
+          if (rerender) {
+            renderTypes();
+            renderGrid();
+            renderMacro();
+            renderScale();
+          }
+        });
+      });
+
+      document.querySelectorAll("select[data-key]").forEach((select) => {
+        select.addEventListener("change", () => {
+          setState({ [select.dataset.key]: select.value });
+          apply();
+        });
+      });
+
+      document.querySelectorAll("[data-set]").forEach((button) => {
+        button.addEventListener("click", () => {
+          setState({ [button.dataset.set]: button.dataset.value });
+          apply();
+          syncControls();
+          if (button.dataset.set === "melangeGround") {
+            renderTypes();
+            renderGrid();
+            renderMacro();
+            renderScale();
+          }
+        });
+      });
+
+      document.querySelectorAll("[data-preset]").forEach((button) => {
+        button.addEventListener("click", () => {
+          setState({ ...PRESETS[button.dataset.preset] });
+          apply();
+          syncControls();
+        });
+      });
+
+      nameFilter.addEventListener("input", renderNames);
+
+      sureList.addEventListener("click", (event) => {
+        const chip = event.target.closest("button.name-chip");
+        if (!chip) return;
+        const entry = SURE_NAMES.find(
+          (item) => item.name === chip.dataset.name,
+        );
+        if (entry) selectName(entry);
+      });
+
+      document.getElementById("reset").addEventListener("click", () => {
+        nameFilter.value = "";
+        setState({ ...DEFAULTS });
+        selected = "62";
+        renderAll();
+      });
+
+      document.getElementById("copy").addEventListener("click", async () => {
+        const payload = JSON.stringify(state, null, 2);
+        try {
+          await navigator.clipboard.writeText(payload);
+        } catch {
+          const area = document.createElement("textarea");
+          area.value = payload;
+          document.body.appendChild(area);
+          area.select();
+          document.execCommand("copy");
+          area.remove();
+        }
+        toast.textContent = "Settings copied";
+        toast.classList.add("show");
+        window.clearTimeout(toastTimer);
+        toastTimer = window.setTimeout(
+          () => toast.classList.remove("show"),
+          1800,
+        );
+      });
+
+      window.addEventListener("resize", () => {
+        count.textContent = headerLabel();
+      });
+
+      renderAll();
+    </script>
+  </body>
+</html>

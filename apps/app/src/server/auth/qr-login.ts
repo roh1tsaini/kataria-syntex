@@ -1,5 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
-import type { Db } from "../lib/db";
+import { changedRows, type Db } from "../lib/db";
 import { qrLogins, users } from "../db/schema";
 import { generateId, generateQrLoginCode, timingSafeEqual } from "../lib/token";
 import { toIso, toDate } from "../lib/datetime";
@@ -171,9 +171,8 @@ export async function approveQrLogin(
       approvedBy: approver.userId,
       approvedAt: toIso(new Date()),
     })
-    .where(and(eq(qrLogins.id, row.id), eq(qrLogins.status, "pending")))
-    .run();
-  if (updated.meta.changes === 0) {
+    .where(and(eq(qrLogins.id, row.id), eq(qrLogins.status, "pending")));
+  if (changedRows(updated) === 0) {
     const freshRows = await d
       .select({ grantedTo: qrLogins.grantedTo })
       .from(qrLogins)
@@ -228,10 +227,9 @@ export async function claimQrLogin(
   const claim = await d
     .update(qrLogins)
     .set({ claimedAt: toIso(new Date()) })
-    .where(and(eq(qrLogins.id, row.id), isNull(qrLogins.claimedAt)))
-    .run();
+    .where(and(eq(qrLogins.id, row.id), isNull(qrLogins.claimedAt)));
   // CAS: the code may already have been claimed by another device.
-  if (claim.meta.changes !== 1) return { status: "not_found" };
+  if (changedRows(claim) !== 1) return { status: "not_found" };
 
   const { token } = await createSessionForUser(d, row.grantedTo, meta);
   return { status: "ok", userId: row.grantedTo, session: { token } };

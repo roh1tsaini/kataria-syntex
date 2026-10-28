@@ -570,11 +570,8 @@ function bakedApiOrigin(): string {
  * HttpOnly cookie, so the token hooks are no-ops there. */
 export function configureWebCore(appVersion: string): void {
   const host = detectHost();
-  // One host marker for CSS, set before the first render. The Android
-  // WebView renders the glass materials solid (design.md Section 4.2) —
-  // a fixed backdrop-filter costs a full backdrop readback on every scroll
-  // frame and every sheet frame. Host detection lives here; the visual
-  // fallback is CSS.
+  // Set the host marker before rendering; shell styling uses this adapter's
+  // resolved capabilities without detecting hosts inside pages.
   document.documentElement.dataset.host = host;
   const desktop = window.desktop;
   const apiOrigin = bakedApiOrigin();
@@ -979,7 +976,7 @@ export async function installStagedAndroidApk(): Promise<void> {
  * there is no window chrome. Everything touching window.desktop window IPC
  * lives here so no UI file branches on platform. */
 type DesktopWindow = {
-  platform: "darwin" | "win32" | "linux";
+  hasCaptionControls: boolean;
   minimize: () => Promise<void>;
   toggleMaximize: () => Promise<boolean>;
   close: () => Promise<void>;
@@ -992,11 +989,28 @@ export function desktopWindow(): DesktopWindow | null {
   const d = window.desktop;
   if (!d?.minimizeWindow || !d.platform) return null;
   return {
-    platform: d.platform,
+    hasCaptionControls: d.platform !== "darwin",
     minimize: () => d.minimizeWindow(),
     toggleMaximize: () => d.toggleMaximizeWindow(),
     close: () => d.closeWindow(),
     isMaximized: () => d.isMaximizedWindow(),
     onMaximizedChange: (cb) => d.onMaximizedChange(cb),
   };
+}
+
+/** Reserve native chrome before first paint without host branches in the UI. */
+export function initializeDesktopChrome(): void {
+  const win = desktopWindow();
+  if (!win) return;
+  const root = document.documentElement;
+  root.dataset.shell = "desktop";
+  root.style.setProperty(
+    "--chrome-top-inset",
+    "max(var(--wc-btn-h), var(--touch-min))",
+  );
+  if (win.hasCaptionControls) {
+    root.style.setProperty("--wc-w", "calc(var(--wc-btn-w) * 3)");
+  } else {
+    root.style.setProperty("--tl-inset", "2.25rem");
+  }
 }

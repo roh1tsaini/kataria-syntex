@@ -70,7 +70,7 @@ const QR_APPROVE_MAX_PER_IP = 30;
 const QR_APPROVE_MAX_PER_USER = 10;
 /* /qr/status polling budgets: generous enough that a full-length wait (10 min
    at 4s ≈ 150 polls) is never cut off, tight enough that hammering the route
-   can't burn D1 reads. Over budget the route answers 429 instead of a silent
+   cannot burn database reads. Over budget the route answers 429 instead of a silent
    "pending", so the panel can slow down and say so. */
 const QR_STATUS_MAX_PER_CODE = 200;
 const QR_STATUS_MAX_PER_IP = 2000;
@@ -81,12 +81,10 @@ const QR_STATUS_MAX_PER_IP = 2000;
  */
 authQrRoute.post("/qr/start", async (c) => {
   const ip = clientIp(c);
-  // The in-memory budget below only bounds one Worker isolate. This D1 budget
-  // is the one that actually caps the day: D1 free allows 100,000 rows
-  // written per day and crossing it takes the database offline until 00:00
-  // UTC, so an uncapped anonymous write endpoint is a whole-app outage.
+  // The database budget spans Worker isolates. Bound anonymous writes so
+  // abuse cannot exhaust the database's free allowance for every user.
   if (
-    !(await consumeBudgetsStrict(getDb(c.env.DB), [
+    !(await consumeBudgetsStrict(getDb(c.env), [
       {
         key: `qr:start:${await sha256Hex(ip)}`,
         max: QR_START_MAX_PER_IP,
@@ -101,10 +99,10 @@ authQrRoute.post("/qr/start", async (c) => {
   if (ipBudgetRemaining("qr_start", ip, 120) <= 0)
     return apiError(c, "qr_rate_limited", 429);
   recordIpAttempt("qr_start", ip);
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   // Opportunistic bounded purge of expired/claimed rows — a global
   // unbounded DELETE on every anonymous start is both wasteful and a
-  // free-tier D1 write spike.
+  // database write spike.
   const staleRows = await db
     .select({ id: qrLogins.id })
     .from(qrLogins)
@@ -165,7 +163,7 @@ authQrRoute.get("/qr/info", async (c) => {
   if (ipBudgetRemaining("qr_info", clientIp(c), 120) <= 0)
     return apiError(c, "qr_rate_limited", 429);
   recordIpAttempt("qr_info", clientIp(c));
-  const info = await qrLoginInfo(getDb(c.env.DB), parsed.data);
+  const info = await qrLoginInfo(getDb(c.env), parsed.data);
   return c.json(info);
 });
 
@@ -181,9 +179,9 @@ authQrRoute.post("/qr/approve", requireAuth, async (c) => {
   const ip = clientIp(c);
 
   // Approve was the one QR route with no budget; typed confirmation makes
-  // wrong guesses the expected abuse, and every call still touches D1.
+  // wrong guesses the expected abuse, and every call still touches the database.
   if (
-    !(await consumeBudgetsStrict(getDb(c.env.DB), [
+    !(await consumeBudgetsStrict(getDb(c.env), [
       {
         key: `qr:approve:ip:${await sha256Hex(ip)}`,
         max: QR_APPROVE_MAX_PER_IP,
@@ -201,7 +199,7 @@ authQrRoute.post("/qr/approve", requireAuth, async (c) => {
     return apiError(c, "qr_rate_limited", 429);
   recordIpAttempt("qr_approve", ip);
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const result = await approveQrLogin(db, parsed.data, {
     userId: auth.userId,
   });
@@ -226,7 +224,7 @@ authQrRoute.post("/qr/status", async (c) => {
   const { code, claimSecret } = parsed.data;
   const ip = clientIp(c);
   // Two budgets: per code+IP so one waiting session is never starved by other
-  // traffic from the same network, and per IP as the aggregate shield for D1
+  // traffic from the same network, and per IP as the aggregate shield for the database
   // reads. The code is normalized the same way claimQrLogin does, so casing
   // variants can't farm separate allowances.
   const codeKey = `qr_status:${code.trim().toUpperCase()}`;
@@ -237,7 +235,7 @@ authQrRoute.post("/qr/status", async (c) => {
     return apiError(c, "qr_rate_limited", 429);
   recordIpAttempt(codeKey, ip);
   recordIpAttempt("qr_status", ip);
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const result = await claimQrLogin(
     db,
     code,

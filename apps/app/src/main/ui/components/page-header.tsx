@@ -1,27 +1,31 @@
 import type { ReactNode } from "react";
+import { cn } from "@/ui/lib/cn";
+import "./shell.css";
 
 export function PageHeader({
   title,
   description,
   action,
+  eyebrow,
+  meta,
+  className,
 }: {
   title: string;
   description?: string;
   action?: ReactNode;
+  eyebrow?: string;
+  meta?: ReactNode;
+  className?: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-[length:var(--text-page)] font-semibold tracking-tight">
-          {title}
-        </h1>
-        {description && (
-          <p className="mt-2 max-w-prose text-[length:var(--text-meta)] text-muted-foreground">
-            {description}
-          </p>
-        )}
+    <div className={cn("page-header", className)}>
+      <div className="page-header-copy">
+        {eyebrow && <p className="page-eyebrow">{eyebrow}</p>}
+        <h1 className="page-title">{title}</h1>
+        {description && <p className="page-description">{description}</p>}
+        {meta && <div className="page-header-meta">{meta}</div>}
       </div>
-      {action && <div className="phone-primary-action shrink-0">{action}</div>}
+      {action && <div className="page-header-action">{action}</div>}
     </div>
   );
 }

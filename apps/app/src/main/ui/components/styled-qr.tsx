@@ -37,7 +37,7 @@ function resolveCanvas(): string {
 }
 
 export function StyledQrCode({ data }: { data: string }) {
-  const { theme } = useTheme();
+  const { theme, skin } = useTheme();
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -53,9 +53,9 @@ export function StyledQrCode({ data }: { data: string }) {
       margin: 0,
       data,
       qrOptions: { errorCorrectionLevel: "M" },
-      dotsOptions: { type: "rounded", color: ink },
-      cornersSquareOptions: { type: "extra-rounded", color: ink },
-      cornersDotOptions: { type: "dot", color: ink },
+      dotsOptions: { type: "square", color: ink },
+      cornersSquareOptions: { type: "square", color: ink },
+      cornersDotOptions: { type: "square", color: ink },
       // Token-driven white canvas (--qr-canvas): the quiet zone must survive
       // dark mode, and scanners need dark-on-light contrast whatever the
       // theme. Omitted when the token is absent, so the renderer's own
@@ -66,14 +66,14 @@ export function StyledQrCode({ data }: { data: string }) {
     return () => {
       host.replaceChildren();
     };
-  }, [data, theme]);
+  }, [data, theme, skin]);
 
   return (
     <div
       ref={hostRef}
       role="img"
       aria-label="Login QR code"
-      className="size-full [&_svg]:block [&_svg]:size-full [&_svg]:rounded-sm"
+      className="size-full [&_svg]:block [&_svg]:size-full"
     />
   );
 }

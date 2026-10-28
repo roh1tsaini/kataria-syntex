@@ -6,7 +6,7 @@ import { parties } from "../db/schema";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
-import { versionStatement } from "../lib/history";
+import { appendVersion } from "../lib/history";
 import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
 import { toIso } from "../lib/datetime";
@@ -25,7 +25,7 @@ partiesRoute.use("*", requireAuth);
 
 /** Active parties, alphabetical, tags parsed — every party picker's source. */
 partiesRoute.get("/", async (c) => {
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const rows = await db
     .select({ id: parties.id, name: parties.name, tags: parties.tags })
     .from(parties)
@@ -44,25 +44,25 @@ partiesRoute.get("/", async (c) => {
 partiesRoute.post("/", async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const id = generateId();
   const now = toIso(new Date());
   const tags = body.tag ? [body.tag] : [];
-  await db.batch([
-    db.insert(parties).values({
+  await db.transaction(async (tx) => {
+    await tx.insert(parties).values({
       id,
       name: body.name,
       tags: JSON.stringify(tags),
       createdAt: now,
       updatedAt: now,
-    }),
-    versionStatement(db, {
+    });
+    await appendVersion(tx, {
       entity: "party",
       recordId: id,
       kind: "create",
       data: { name: body.name, tags },
       userId: c.get("auth").userId,
-    }),
-  ]);
+    });
+  });
   return c.json({ party: { id, name: body.name, tags } }, 201);
 });

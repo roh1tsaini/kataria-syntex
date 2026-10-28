@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { QrCode, Smartphone } from "lucide-react";
+import { ArrowDownToLine, QrCode, Smartphone } from "lucide-react";
 import { isPlainBrowser } from "@/lib/platform";
 import { ApiError, useAuth, friendlyError } from "@kataria-syntex/app-core";
 import { QrLoginPanel } from "@/ui/components/qr-login-panel";
@@ -29,15 +29,9 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/ui/components/ui/field";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/ui/components/ui/select";
+import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import { cn } from "@/ui/lib/cn";
-import { EASE_OUT, MORPH, MORPH_EXIT } from "@/ui/lib/motion";
+import { EASE_OUT } from "@/ui/lib/motion";
 import { maskIdentifier } from "@/ui/lib/text";
 import { safeNextPath } from "@kataria-syntex/shared";
 import {
@@ -47,6 +41,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
+import "@/ui/styles/signed-out.css";
 
 type Step = "home" | "otp" | "password" | "create";
 
@@ -290,16 +285,12 @@ function OtpStep({
         )}
       </form>
       {showQrFallback && (
-        <div className="rounded-2xl border border-border bg-muted p-4">
-          <p className="text-sm font-medium">Can't receive the code?</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Show this QR to a signed-in device — scanning it logs this device in
-            without any SMS.
-          </p>
+        <section className="qr-fallback" aria-label="Another sign-in method">
+          <h2 className="text-sm font-semibold">Use another device</h2>
           <div className="mt-3">
             <QrLoginPanel identifier={identifier} />
           </div>
-        </div>
+        </section>
       )}
     </div>
   );
@@ -398,7 +389,7 @@ function CreateStep({
         loading={busy}
         className="touch-44"
       >
-        Send verification code
+        {verifiedCode ? "Create account" : "Send verification code"}
       </LoadingButton>
       <Button
         type="button"
@@ -572,11 +563,11 @@ export function AuthPage() {
 
   const description =
     step === "home"
-      ? "Enter your phone number or email, or scan the QR code."
+      ? "Use a verification code or a signed-in device."
       : step === "create"
-        ? "Enter your profile details."
+        ? `Create an account for ${maskIdentifier(identifier)}.`
         : step === "password"
-          ? "Enter your account password."
+          ? `Sign in to ${maskIdentifier(identifier)}.`
           : null;
 
   useEffect(() => {
@@ -588,7 +579,7 @@ export function AuthPage() {
   }, [registrationClosed, step]);
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background px-(--gutter) pt-[calc(var(--gutter)+var(--safe-area-inset-top))] pb-[calc(var(--gutter)+var(--safe-area-inset-bottom))]">
+    <main className="auth-page">
       <Dialog open={registrationClosed} onOpenChange={setRegistrationClosed}>
         <DialogContent
           showCloseButton={false}
@@ -607,182 +598,174 @@ export function AuthPage() {
           </DialogHeader>
         </DialogContent>
       </Dialog>
-      <BrandLockup />
+      <header className="public-page-header">
+        <BrandLockup />
+        <ThemeSelect variant="icon" />
+      </header>
       <p className="sr-only" role="status" aria-live="polite">
         {announcement}
       </p>
-      {isPlainBrowser() && (
-        <Button
-          render={<Link to="/downloads" />}
-          nativeButton={false}
-          variant="link"
-          size="lg"
-          className="text-muted-foreground"
+      <div className="auth-body">
+        <motion.div
+          initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: reduceMotion ? 0 : 0.2, ease: EASE_OUT }}
+          className="auth-frame"
+          data-step={step}
         >
-          Get the app for desktop or Android
-        </Button>
-      )}
-      <motion.div
-        initial={{
-          opacity: 0,
-          y: reduceMotion ? 0 : 6,
-          scale: reduceMotion ? 1 : 0.99,
-        }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: reduceMotion ? 0.15 : 0.24, ease: EASE_OUT }}
-        className="w-full max-w-md md:max-w-[40rem]"
-      >
-        <Card className="overflow-hidden">
-          <CardHeader>
-            <CardTitle
-              id="auth-step-title"
-              tabIndex={-1}
-              className="outline-none"
-            >
-              {title}
-            </CardTitle>
-            {description && <CardDescription>{description}</CardDescription>}
-          </CardHeader>
-
-          <CardContent>
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={
-                  step === "home"
-                    ? `home-${authMethod}`
-                    : `${step}-${identifier}`
-                }
-                className="ring-clip grid"
-                initial={
-                  reduceMotion
-                    ? { opacity: 0 }
-                    : { opacity: 0, gridTemplateRows: "0fr" }
-                }
-                animate={{ opacity: 1, gridTemplateRows: "1fr" }}
-                exit={
-                  reduceMotion
-                    ? { opacity: 0 }
-                    : {
-                        opacity: 0,
-                        gridTemplateRows: "0fr",
-                        transition: MORPH_EXIT,
-                      }
-                }
-                transition={reduceMotion ? { duration: 0 } : MORPH}
+          <Card className="auth-card">
+            <CardHeader>
+              <CardTitle
+                id="auth-step-title"
+                tabIndex={-1}
+                role="heading"
+                aria-level={1}
+                className="auth-title outline-none"
               >
-                <div className="ring-clip min-h-0">
-                  {step === "home" && (
-                    <div className="flex flex-col gap-4">
-                      {/* Phones: one method at a time from the picker */}
-                      <Select
-                        sheetTitle="Choose sign-in method"
-                        items={[
-                          { value: "phone", label: "Phone or email" },
-                          { value: "qr", label: "QR login" },
-                        ]}
-                        value={authMethod}
-                        onValueChange={(next) => {
-                          if (next) setAuthMethod(next);
-                        }}
-                      >
-                        <SelectTrigger
-                          className="w-full md:hidden"
-                          aria-label={`Sign-in method: ${
-                            authMethod === "qr" ? "QR login" : "Phone or email"
-                          }`}
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="phone">
+                {title}
+              </CardTitle>
+              {description && <CardDescription>{description}</CardDescription>}
+            </CardHeader>
+
+            <CardContent>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={`${step}-${step === "home" ? "" : identifier}`}
+                  className="ring-room"
+                  initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: reduceMotion ? 0 : -4 }}
+                  transition={{
+                    duration: reduceMotion ? 0 : 0.16,
+                    ease: EASE_OUT,
+                  }}
+                >
+                  <div className="min-h-0">
+                    {step === "home" && (
+                      <div className="flex flex-col gap-4">
+                        <fieldset className="auth-methods">
+                          <legend className="sr-only">Sign-in method</legend>
+                          <label>
+                            <input
+                              type="radio"
+                              name="sign-in-method"
+                              value="phone"
+                              checked={authMethod === "phone"}
+                              onChange={() => setAuthMethod("phone")}
+                              className="sr-only"
+                            />
                             <Smartphone className="size-4" aria-hidden />
                             Phone or email
-                          </SelectItem>
-                          <SelectItem value="qr">
+                          </label>
+                          <label>
+                            <input
+                              type="radio"
+                              name="sign-in-method"
+                              value="qr"
+                              checked={authMethod === "qr"}
+                              onChange={() => setAuthMethod("qr")}
+                              className="sr-only"
+                            />
                             <QrCode className="size-4" aria-hidden />
-                            QR login
-                          </SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:items-start">
-                        <div
-                          className={cn(
-                            "min-w-0",
-                            authMethod === "qr" && "max-md:hidden",
-                          )}
-                        >
-                          <IdentifierStep
-                            busy={homeBusy}
-                            error={homeError}
-                            autoFocus={homeAutoFocus}
-                            onNext={(value) => void handleIdentifier(value)}
-                          />
-                        </div>
-                        <div
-                          aria-hidden
-                          className="hidden w-px self-stretch bg-border md:block"
-                        />
-                        <div
-                          className={cn(
-                            "min-w-0",
-                            authMethod === "phone" && "max-md:hidden",
-                          )}
-                        >
-                          <div className="flex flex-col items-center justify-center max-md:py-2">
-                            <QrLoginPanel />
+                            QR code
+                          </label>
+                        </fieldset>
+                        <div className="auth-options">
+                          <div
+                            className={cn(
+                              "min-w-0",
+                              authMethod === "qr" && "max-md:hidden",
+                            )}
+                          >
+                            <p className="auth-method-label">
+                              Verification code
+                            </p>
+                            <IdentifierStep
+                              busy={homeBusy}
+                              error={homeError}
+                              autoFocus={homeAutoFocus}
+                              onNext={(value) => void handleIdentifier(value)}
+                            />
+                          </div>
+                          <div aria-hidden className="auth-divider" />
+                          <div
+                            className={cn(
+                              "min-w-0",
+                              authMethod === "phone" && "max-md:hidden",
+                            )}
+                          >
+                            <p className="auth-method-label">
+                              Use another device
+                            </p>
+                            <div className="flex flex-col items-center justify-center">
+                              <QrLoginPanel />
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  )}
+                    )}
 
-                  {step === "otp" && (
-                    <OtpStep
-                      identifier={identifier}
-                      draft={draft}
-                      hasPassword={accountExists && hasPassword}
-                      startWithQrFallback={otpFallback}
-                      onVerified={done}
-                      onNeedsSignup={(code) => {
-                        setDraft({ identifier, code });
-                        changeStep("create");
-                      }}
-                      onUsePassword={() => changeStep("password")}
-                      onRegistrationClosed={showRegistrationClosed}
-                      onBack={() => {
-                        setDraft(null);
-                        changeStep("home");
-                      }}
-                    />
-                  )}
+                    {step === "otp" && (
+                      <OtpStep
+                        identifier={identifier}
+                        draft={draft}
+                        hasPassword={accountExists && hasPassword}
+                        startWithQrFallback={otpFallback}
+                        onVerified={done}
+                        onNeedsSignup={(code) => {
+                          setDraft({ identifier, code });
+                          changeStep("create");
+                        }}
+                        onUsePassword={() => changeStep("password")}
+                        onRegistrationClosed={showRegistrationClosed}
+                        onBack={() => {
+                          setDraft(null);
+                          changeStep("home");
+                        }}
+                      />
+                    )}
 
-                  {step === "create" && (
-                    <CreateStep
-                      identifier={identifier}
-                      verifiedCode={draft?.code}
-                      onReady={(d) => {
-                        setDraft(d);
-                        changeStep("otp");
-                      }}
-                      onComplete={done}
-                      onRegistrationClosed={showRegistrationClosed}
-                      onBack={() => changeStep("home")}
-                    />
-                  )}
+                    {step === "create" && (
+                      <CreateStep
+                        identifier={identifier}
+                        verifiedCode={draft?.code}
+                        onReady={(d) => {
+                          setDraft(d);
+                          changeStep("otp");
+                        }}
+                        onComplete={done}
+                        onRegistrationClosed={showRegistrationClosed}
+                        onBack={() => changeStep("home")}
+                      />
+                    )}
 
-                  {step === "password" && (
-                    <PasswordStep
-                      identifier={identifier}
-                      onDone={done}
-                      onBack={() => changeStep("otp")}
-                    />
-                  )}
-                </div>
-              </motion.div>
-            </AnimatePresence>
-          </CardContent>
-        </Card>
-      </motion.div>
-    </div>
+                    {step === "password" && (
+                      <PasswordStep
+                        identifier={identifier}
+                        onDone={done}
+                        onBack={() => changeStep("otp")}
+                      />
+                    )}
+                  </div>
+                </motion.div>
+              </AnimatePresence>
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
+      {isPlainBrowser() && (
+        <footer className="public-page-footer">
+          <Button
+            render={<Link to="/downloads" />}
+            nativeButton={false}
+            variant="ghost"
+            size="sm"
+          >
+            <ArrowDownToLine className="size-4" aria-hidden />
+            Get the desktop or Android app
+          </Button>
+        </footer>
+      )}
+    </main>
   );
 }

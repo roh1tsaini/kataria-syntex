@@ -404,7 +404,7 @@
 
 - Internal business app shell for Kataria Syntex
 - One SPA bundle, three shells: web, Electron desktop, Android WebView (contract in Section 5)
-- Backend: Hono on Cloudflare Workers + D1 (SQLite)
+- Backend: Hono on Cloudflare Workers + TiDB Cloud Starter (MySQL-compatible)
 - Shared core: `packages/app-core` — API client, auth store, network reachability, data cache registry
 - Signed-in Home lists the available work and account routes; it contains no invented dashboard metrics
 
@@ -416,7 +416,7 @@
 - Desktop: Electron 43, electron-builder
 - Android: Capacitor 8 (`apps/android` — the shell project)
 - Backend: Hono 4 on Cloudflare Workers (`nodejs_compat`)
-- DB: D1 (SQLite) via Drizzle ORM (`drizzle-orm@1.0.0-rc.4`)
+- DB: TiDB Cloud Starter via Drizzle ORM (`drizzle-orm@1.0.0-rc.4`), MySQL schema and the TiDB HTTP driver
 - Auth: passwordless OTP and QR pairing; transport and limits: Section 8
 - Icons/assets: sharp
 - Toolchain: Bun 1.4.2 + Turborepo
@@ -548,10 +548,14 @@
 
 **Schema & migrations**
 
-- D1 (SQLite); schema: `src/server/db/schema.ts` (13 tables — 7 auth + 6 business)
+- TiDB Cloud Starter, MySQL-compatible Free instance; schema: `src/server/db/schema.ts` (13 tables — 7 auth + 6 business)
 - Migrations: `drizzle/`; generation, application and export: `../../DEPLOY.md`
-- Multi-statement invariants run inside a transaction with the sync `.run()` pattern (`db.batch()` = one atomic transaction)
-- Local D1: `.wrangler/state/v3/d1/` SQLite files
+- Development starts with a fresh database; no D1 data is copied or deleted. The initial MySQL migration is for an empty database.
+- Multi-statement invariants use awaited Drizzle transactions; every query uses the transaction handle and runs sequentially. Stock changes and history commit together; signup consumes the OTP and inserts the user together.
+- Schema strings retain ISO UTC timestamps and date-only strings; weights remain JavaScript numbers. JSON snapshots and party tags remain serialized strings.
+- Queries use Drizzle's MySQL builder. MySQL-compatible providers can reuse the schema and queries; another SQL dialect still needs schema and migration changes.
+- Worker connections use the TiDB HTTP driver; its interactive transactions are marked experimental by the provider. Live transaction verification is required before production use.
+- Local API development connects to a separate TiDB development database; there is no local D1 emulator. Setup and secret handling: `../../DEPLOY.md`.
 
 **Tables**
 
@@ -608,8 +612,8 @@
 - QR login: 10-min TTL codes in `qr_logins`; single-use CAS claim; the QR payload URL carries the request id only — never the code
 - QR claim secret: the waiting device keeps a 32-byte secret; only its SHA-256 is stored and only the secret can claim — a screenshot or forwarded link is worthless
 - QR approve proof: names the requesting device and the account it signs in as; approval needs the code's last 4 characters typed off the waiting screen (or the full code typed in the app) — a forwarded link alone cannot approve
-- QR limits: 30 starts per IP per 15 min (D1, holds across isolates) · 120 starts per IP per 15 min in-memory
-- QR limits: status 200 per code+IP / 2000 per IP per 15 min in-memory (over → 429, panel polls every 15s instead of 4s) · approve 10 per account / 30 per IP per 15 min (D1) · code space 2^79
+- QR limits: 30 starts per IP per 15 min (database-backed, holds across isolates) · 120 starts per IP per 15 min in-memory
+- QR limits: status 200 per code+IP / 2000 per IP per 15 min in-memory (over → 429, panel polls every 15s instead of 4s) · approve 10 per account / 30 per IP per 15 min (database-backed) · code space 2^79
 - OTP: 6-digit code, valid 5 min, 3 verify attempts per code (CAS update)
 - OTP resend: 30 s cooldown per identifier (429 `otp_resend_cooldown`)
 - OTP caps: 5/hr and 12/day per identifier · 10 per IP per 15 min · 300 global/day (server default)
@@ -620,7 +624,7 @@
 - Telegram-requested delivery must work without a successful email/SMS send
 - SMS monthly budget and channel priority: `backlog.md` Open decisions
 - OTP/auth-log retention ceiling: 30 days; expired codes never remain valid
-- Registration: opt-in — the D1 setting must read `on`, so a missing row blocks signup · `/registrations_on` and `/registrations_off` persist it
+- Registration: opt-in — the database setting must read `on`, so a missing row blocks signup · `/registrations_on` and `/registrations_off` persist it
 - Registration gate: unknown accounts are blocked before OTP when disabled; the signup insert re-checks the switch in the same transaction
 - Telegram control: owner numeric ID only, private chats only; webhook secret header required
 - Native credential storage: Section 5
@@ -635,7 +639,7 @@
 - New user: check registration switch, collect name and identifier, send OTP, verify and create through `/api/auth/signup`
 - Signup atomically rechecks permission and consumes the OTP once
 - Signed-in users manage devices and approved OTP methods in Settings
-- Telegram webhook → owner-only private commands update the D1 switch; deployments register the webhook and fail if Telegram rejects setup; the switch starts off — a fresh database blocks signup until the owner runs `/registrations_on`
+- Telegram webhook → owner-only private commands update the database switch; deployments register the webhook and fail if Telegram rejects setup; the switch starts off — a fresh database blocks signup until the owner runs `/registrations_on`
 
 **9. Connectivity**
 
@@ -653,15 +657,17 @@
 
 **UI contract**
 
-- Design system — `design.md` (single source of truth; read before any UI change, extend it before inventing a value)
+- Reusable tokens, components, skins and form-factor layouts: `design.md`
 - Route-level code splitting (`React.lazy` + `lib/lazy-route.ts`) keeps the entry lean; stale chunk handling: Section 5.1
-- Loading and pending controls: `design.md` Sections 3 and 3.1
+- Loading and pending controls: `design.md` Section 3
 - Errors/toasts — copy via `friendlyError`
 - Update actions and blocking dialog: Section 5.3; visual contract: `design.md` Section 3
-- Settings is a shell route at `/settings`; phone sections have back navigation, wide sections use a rail
+- Settings uses `/settings` as a dialog over the previous shell route; direct visits use Home behind it. Closing returns to the previous screen without unmounting it. Phone sections have back navigation; wide sections use a searchable rail. Presentation: `design.md` Section 4.
 - Raw-material search filters loaded entries by supplier, owner, lot, denier and challan number
 - Search count and net total follow the visible rows; clearing search restores the register
 - Raw-entry create/edit is one shared form; new entries require an active company
+- Home shows the active company's received net weight, receipt count, supplier count and latest five receipts; its New entry action opens the shared receipt form
+- A recent receipt links to `/raw-material?entry=<id>`; the register opens the matching loaded entry and consumes the query parameter
 - Input below 0.001kg is rejected before save; stock precision: Part 1 Core
 - Duplicate-challan and history responses only update the request that is still current
 
@@ -670,11 +676,11 @@
 - Tailwind and app-owned components; Base UI handles accessible interactive primitives
 - Local toast, calendar, OTP and typed style helpers; class merging comes from `packages/shared`
 - Motion loads with animated sign-in/approval routes; shell loading and lists use CSS skeletons
-- Font asset: self-hosted Inter Variable Latin; English UI needs no other font subsets
+- Fonts: self-hosted Inter Variable for body text and Geist Variable for headings
 - QR camera decoder loads only when scanning starts
 - Scan width is capped at 640 pixels; decode interval is 120ms
 - Camera tracks stop on success, failure, dismissal and unmount
-- Theme applies immediately; native window background receives the resolved color
+- Appearance changes apply immediately; named skins, modes and native background synchronization: `design.md` Section 3.1
 
 **11. Infra facts**
 
@@ -686,13 +692,13 @@
 **Infra**
 
 - Worker: one worker — static SPA + Hono API + `/releases/*` object serving (`run_worker_first` on both dynamic prefixes, so no static file can shadow them)
-- Database: D1 `ks-biz-app-db`
+- Database: TiDB Cloud Starter; provisioning and private connection URL: `../../DEPLOY.md` Database setup
 - Releases: R2 `ks-releases` bucket — installers, APK, update manifests under `app/`, served publicly at `/releases/*`
 - Hostname: `app.katariasyntex.workers.dev`; no purchased domain
 
 **Bindings & vars**
 
-- `DB` — D1 binding
+- `DATABASE_URL` — TiDB MySQL connection URL (Worker secret)
 - `ASSETS` — worker static assets
 - `RELEASES` — R2 release bucket (`/releases/*` serving)
 - `PINGRAM_API_KEY` — OTP sender (secret)
@@ -701,22 +707,22 @@
 
 **Provider allowances**
 
-- Checked against official documentation on 27 Oct 2026; verify again before a cost claim
+- TiDB checked against official documentation on 28 Oct 2026; other rows on 27 Oct 2026. Verify again before a cost claim.
 
-| Service     | Published free allowance                                                                              | Source                                                               |
-| ----------- | ----------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Workers     | 100,000 requests/day; 10ms CPU/invocation                                                             | [Limits](https://developers.cloudflare.com/workers/platform/limits/) |
-| D1          | 500MB per database; 5GB account storage; 7-day Time Travel                                            | [Limits](https://developers.cloudflare.com/d1/platform/limits/)      |
-| D1 queries  | 5,000,000 rows read/day; 100,000 rows written/day                                                     | [Pricing](https://developers.cloudflare.com/d1/platform/pricing/)    |
-| R2 Standard | 10GB-month storage/month; 1,000,000 Class A and 10,000,000 Class B requests/month; Internet egress $0 | [Pricing](https://developers.cloudflare.com/r2/pricing/)             |
-| Pingram     | Advertised 100 US-equivalent SMS and 3,000 emails/month; shared-budget terms also say either channel  | [Pricing](https://www.pingram.io/pricing)                            |
+| Service           | Published free allowance                                                                                                                          | Source                                                                                                                                              |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workers           | 100,000 requests/day; 10ms CPU/invocation                                                                                                         | [Limits](https://developers.cloudflare.com/workers/platform/limits/)                                                                                |
+| TiDB Starter Free | Per eligible MySQL instance: 5 GiB row storage, 5 GiB columnar storage, 50 million request units/month; no payment method needed at zero spending | [Pricing](https://www.pingcap.com/tidb-cloud-starter-pricing-details/), [Setup](https://docs.pingcap.com/tidbcloud/create-tidb-cluster-serverless/) |
+| R2 Standard       | 10GB-month storage/month; 1,000,000 Class A and 10,000,000 Class B requests/month; Internet egress $0                                             | [Pricing](https://developers.cloudflare.com/r2/pricing/)                                                                                            |
+| Pingram           | Advertised 100 US-equivalent SMS and 3,000 emails/month; shared-budget terms also say either channel                                              | [Pricing](https://www.pingram.io/pricing)                                                                                                           |
 
 - Provider allowances are limits, not a promise of free service forever
+- TiDB Free allowances apply per instance, not as one combined business quota. Exceeding the allowance can throttle or suspend work until reset; never enable paid overages. Website D1 limits belong to `../web/APP.md`.
 - R2 usage above the allowance is billable; do not treat R2 as a hard spending cap
 - Pingram's US SMS figure does not establish a free India SMS allowance
 - Pingram's shared-budget wording needs confirmation before relying on both channel allowances
 - Provider durability and SMS suitability remain open; never switch or add a service without the owner
-- Business DB stores text and numbers; file objects stay outside D1
+- Business DB stores text and numbers; file objects stay outside the business database
 
 **12. Updates & versioning**
 
@@ -745,6 +751,7 @@
 - Client data is keyed by account; refetch on mount, including stale-while-revalidate views
 - A cached profile is identity display only; it never enables offline work
 - Every added cache declares its TTL, version key or explicit wipe event
+- Device presentation preference: `src/main/store/shell.ts` stores the sidebar choice under `ks-sidebar.v1`; only `expanded` or `rail` is accepted. It contains no account data and persists across sign-out, like the theme choice.
 
 **14. Dev & test**
 

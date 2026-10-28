@@ -1,8 +1,8 @@
-**Print comparison index**
+**Design comparison index**
 
 **Scope**
 
-- Scratch galleries, separate from product templates.
+- Scratch galleries, separate from product templates and live UI.
 - Never source UI values, layout, business facts or code from these files.
 - Pending decisions live only in [backlog.md](../apps/app/backlog.md) Print design decisions.
 - Product print requirements: [spec.md](../apps/app/spec.md) Part 1 Printing and Challans.

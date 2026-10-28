@@ -16,7 +16,23 @@
 - Data model candidate: `users.role`, `users.status`, `permissions(user_id, key, on)`.
 - Add company access checks to list and by-id routes together.
 - Add bottom-sheet drag-to-dismiss with an explicit close action.
+- Physical Android layout, camera, motion and installation: owner-verified pending.
 - Implement scan extraction only after its provider and cost decision is settled.
+
+**TiDB launch work**
+
+- Owner setup: provision the selected Free instance and empty development database; privately configure credentials using [DEPLOY.md](../../DEPLOY.md) Database setup.
+- Live verification after setup: apply the fresh migration and run the login, concurrent OTP/QR claim, budget and stock/history checks listed in `../../DEPLOY.md` Database setup. Local contract tests do not establish live database correctness.
+- Production readiness: resolve any live transaction failures before production use; the HTTP driver's experimental status is recorded in `spec.md` Section 6.
+- Deployment preparation: configure the empty deployment database and GitHub secret using `../../DEPLOY.md`. An explicitly requested deployment must verify the shared API through web, Electron and Android; signed APK/device verification remains pending.
+- Backups: after the backup policy below is chosen, automate SQL export delivery and verify restoration into a separate empty database; procedures belong in `../../DEPLOY.md` Backups.
+- Capacity: measure database and image growth against `spec.md` Section 11 for the storage horizon below; keep the zero-cost policy.
+
+**TanStack follow-up recommendations**
+
+- Recommended, not implemented: adopt Query first for register/master/history/recycle-bin loading and refresh after saves. Record the cache contract in `spec.md` Section 13 before implementation; scope data by account/company, clear it on account reset and retain online-only writes.
+- Add Table when registers need shared sorting, filtering, pagination and column controls, using the app's phone and wide presentations.
+- Consider Virtual only if measured long-list scrolling needs it. Keep Zustand for UI state and remembered choices.
 
 **Implementation gaps**
 
@@ -31,8 +47,8 @@
 **Open decisions**
 
 - Assumed: raw-yarn worker sends use kg; cone counts begin when softening output is known (`spec.md` Part 1 Send to job worker).
-- Hosting/database: owner is comparing the current Cloudflare baseline, a factory PC with Drive backup, and TiDB; apply `../../AGENTS.md` Section 4.2.
-- Storage horizon: 10 to 20 years; image growth and local corruption/outage risk need evaluation before any hosting choice.
+- Storage horizon: 10 to 20 years; long-term capacity remains unverified under the selected provider baseline and `../../AGENTS.md` Section 4.2's budget.
+- Backup policy: choose a free durable destination, schedule and retention period, including whether daily SQL exports should be delivered through Telegram. Implementation and restore verification are tracked under TiDB launch work above.
 - Provider suitability: Pingram durability, India SMS allowance and its shared free-budget wording; evidence: `spec.md` Section 11.
 - SMS monthly budget, channel priority and exhausted-budget behavior; do not infer a free India SMS count.
 - Scan extraction: on-device tool and any permitted provider fallback; verify allowance before implementation.
@@ -44,7 +60,7 @@
 - Statutory challan fields and copy count: confirm with the owner's adviser.
 - Party report remarks: meaning and relation to delivery location.
 - Sticker labels: field set, print timing, operator and sheet arrangement.
-- Retaining scanned photos and sample images; daily backup delivery to Telegram.
+- Retaining scanned photos and sample images.
 - Admin revoking another user's session; packer's company scope and per-company permissions.
 - Order start-weight hint based on expected gain; formula and default source.
 - Prices and billing remain outside stock scope; any expansion needs an owner decision.
@@ -52,7 +68,7 @@
 - Master deletion: picker visibility and references from saved entries.
 - Send-to-worker form's initial color selection.
 - Process-board card fields; use the business batch model without inventing metrics.
-- Dashboard contents: propose only after the other screens are built.
+- Dashboard beyond the current raw-receipt summary: propose after the remaining operation screens are built.
 
 **Print design decisions**
 

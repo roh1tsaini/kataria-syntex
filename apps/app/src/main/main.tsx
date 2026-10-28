@@ -7,7 +7,7 @@ import { App } from "@/ui/App";
 import { initTheme } from "@/ui/hooks/use-theme";
 import {
   configureWebCore,
-  desktopBridge,
+  initializeDesktopChrome,
   hydrateAndroidStorage,
   initAndroidDeepLinks,
   isAndroid,
@@ -47,23 +47,7 @@ if (location.pathname.endsWith("/index.html")) {
   );
 }
 
-// Desktop shell markers go on <html> before first paint: the CSS pins the
-// document (overflow hidden, .app-scroll owns scrolling) and --wc-w reserves
-// the top-right corner for the floating window controls, so header content
-// never slides beneath them and there is no layout shift.
-const desktop = desktopBridge();
-if (desktop) {
-  document.documentElement.dataset.shell = "desktop";
-  if (desktop.platform !== "darwin") {
-    document.documentElement.style.setProperty(
-      "--wc-w",
-      "calc(var(--wc-btn-w) * 3)",
-    );
-  } else {
-    // Clear the native traffic-light strip above the sidebar brand.
-    document.documentElement.style.setProperty("--tl-inset", "2.25rem");
-  }
-}
+initializeDesktopChrome();
 
 // No service worker anywhere: web freshness rides the HTTP cache headers
 // (public/_headers) — index.html revalidates on every navigation.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ArrowRight, History, RotateCcw } from "lucide-react";
 import {
   fmtDay,
   fmtKg,
@@ -19,6 +20,7 @@ import {
 import { fetchHistory, restoreVersion } from "@/lib/business-api";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { DialogIconButton } from "@/ui/components/icon-button";
+import { Skeleton } from "@/ui/components/motion";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -28,12 +30,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
-import { Skeleton } from "@/ui/components/motion";
 
 /**
- * The History view (design.md): one row per version, newest first — version,
- * who, when, and what changed (old → new). Restore lives on each row; a
- * restore is itself a new change, so the chain stays complete.
+ * The History view: one card per version, newest first — version, who, when,
+ * and what changed (old → new). Restore lives on each older card; a restore is
+ * itself a new change, so the chain stays complete.
  */
 
 const KIND_LABEL: Record<HistoryKind, string> = {
@@ -49,11 +50,14 @@ const KIND_BADGE: Record<
 > = {
   create: {
     variant: "outline",
-    className: "border-transparent bg-success/10 text-success",
+    className: "border-transparent bg-success-soft text-success",
   },
   edit: { variant: "outline" },
   delete: { variant: "destructive" },
-  restore: { variant: "secondary" },
+  restore: {
+    variant: "outline",
+    className: "border-transparent bg-accent text-accent-foreground",
+  },
 };
 
 const NO_VALUE = "—";
@@ -98,7 +102,34 @@ function fieldValue(
   }
 }
 
-function VersionRow({
+function SnapshotSummary({
+  data,
+  payload,
+}: {
+  data: RawSnapshot;
+  payload: HistoryPayload;
+}) {
+  const rows = [
+    { label: "Supplier", value: fieldValue("supplierId", data, payload) },
+    { label: "Owner", value: fieldValue("ownerId", data, payload) },
+    { label: "Lot", value: fieldValue("lotNo", data, payload) },
+    { label: "Net", value: fieldValue("netKg", data, payload) },
+  ];
+  return (
+    <dl className="history-snapshot">
+      {rows.map((row) => (
+        <div key={row.label} className="min-w-0">
+          <dt className="text-muted-foreground">{row.label}</dt>
+          <dd className="mt-0.5 truncate font-medium text-foreground">
+            {row.value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function VersionCard({
   version,
   previous,
   payload,
@@ -129,44 +160,66 @@ function VersionRow({
   const badgeConfig = KIND_BADGE[version.kind];
 
   return (
-    <div className="flex min-h-10 flex-col gap-2 rounded-xl border border-border p-4 touch-44">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-semibold">Version {version.version}</span>
+    <li className="history-version">
+      <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3.5">
+        <span className="text-sm font-semibold text-foreground">
+          Version {version.version}
+        </span>
         <Badge variant={badgeConfig.variant} className={badgeConfig.className}>
           {KIND_LABEL[version.kind]}
         </Badge>
         {isCurrent && (
-          <Badge variant="outline" className="text-muted-foreground">
+          <Badge
+            variant="outline"
+            className="border-transparent bg-accent text-accent-foreground"
+          >
             Current
           </Badge>
         )}
+        <span className="ml-auto text-xs text-muted-foreground">
+          {fmtRelative(version.at, { freshLabel: "just now" })}
+        </span>
       </div>
-      <p className="text-xs text-muted-foreground">
-        {version.byName} · {fmtRelative(version.at)}
+      <p className="px-3.5 pt-1 text-xs text-muted-foreground">
+        {version.byName}
       </p>
-      {version.kind === "create" ? (
-        <p className="text-xs text-muted-foreground">
-          {payload.partyNames[version.data.supplierId] ?? NO_VALUE} ·{" "}
-          {fmtKg(version.data.netKg)} kg
-        </p>
-      ) : changes.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No field changes.</p>
-      ) : (
-        <ul className="flex flex-col gap-1">
-          {changes.map((change) => (
-            <li key={change.label} className="text-xs">
-              <span className="text-muted-foreground">{change.label}</span>{" "}
-              <span className="text-muted-foreground line-through">
-                {change.from}
-              </span>{" "}
-              <span aria-hidden>→</span>{" "}
-              <span className="font-medium tabular-nums">{change.to}</span>
-            </li>
-          ))}
-        </ul>
-      )}
+
+      <div className="px-3.5 pb-3.5">
+        {version.kind === "create" ? (
+          <SnapshotSummary data={version.data} payload={payload} />
+        ) : changes.length === 0 ? (
+          <p className="mt-2 text-xs text-muted-foreground">
+            No field changes.
+          </p>
+        ) : (
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {changes.map((change) => (
+              <li
+                key={change.label}
+                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs"
+              >
+                <span className="w-16 shrink-0 text-muted-foreground">
+                  {change.label}
+                </span>
+                <span className="text-muted-foreground line-through">
+                  {change.from}
+                </span>
+                <span className="sr-only">changed to</span>
+                <ArrowRight
+                  className="size-3 self-center text-muted-foreground"
+                  aria-hidden
+                />
+                <span className="font-medium tabular-nums text-foreground">
+                  {change.to}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
       {!isCurrent && (
-        <div className="flex justify-end pt-0.5">
+        <div className="flex justify-end border-t border-border px-3.5 py-2.5">
           <LoadingButton
             variant="outline"
             size="sm"
@@ -174,13 +227,14 @@ function VersionRow({
             disabled={mutationPending}
             loading={restoring}
             aria-label={`Restore version ${version.version}`}
-            className="touch-44"
+            className="h-11 md:h-8"
           >
+            <RotateCcw className="size-3.5" aria-hidden />
             Restore
           </LoadingButton>
         </div>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -244,32 +298,35 @@ export function HistoryDialog({
       <DialogContent
         showCloseButton={false}
         presentation="form"
-        className="pt-[calc(1rem+var(--safe-area-inset-top))] pb-[calc(1rem+var(--safe-area-inset-bottom))]"
+        className="gap-0 overflow-hidden p-0"
         initialFocus={titleRef}
       >
-        <DialogIconButton />
-        <DialogHeader className="shrink-0 pr-16">
+        <DialogIconButton className="top-[calc(var(--safe-area-inset-top)+0.75rem)] right-4 md:top-5 md:right-5" />
+        <DialogHeader className="shrink-0 border-b border-border px-4 pt-[calc(1rem+var(--safe-area-inset-top))] pr-16 pb-3.5 md:px-5 md:pt-5 md:pb-4">
           <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
-            History
+            Entry history
           </DialogTitle>
           {entry && (
             <DialogDescription>
-              {entry.supplierName} ·{" "}
-              {entry.lotNo ? `Lot ${entry.lotNo}` : "No lot"} ·{" "}
-              {fmtKg(entry.netKg)} kg
+              <span className="font-medium text-foreground">
+                {entry.supplierName}
+              </span>
+              {` · ${entry.lotNo ? `Lot ${entry.lotNo}` : "No lot"} · ${fmtKg(entry.netKg)} kg`}
             </DialogDescription>
           )}
         </DialogHeader>
-        <div className="ring-room min-h-0 flex-1 overflow-y-auto">
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 pb-[calc(1rem+var(--safe-area-inset-bottom))] md:p-5">
           {loadError ? (
             <div
               role="alert"
-              className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/20 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+              className="flex flex-wrap items-center gap-3 rounded-(--radius-overlay-inner) border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
             >
               {loadError}
               <Button
                 variant="outline"
-                className="touch-44"
+                size="sm"
+                className="ml-auto"
                 onClick={() => {
                   if (entry) void load(entry.id);
                 }}
@@ -278,21 +335,42 @@ export function HistoryDialog({
               </Button>
             </div>
           ) : payload === null ? (
-            <div className="flex flex-col gap-4 py-1">
-              {Array.from({ length: 3 }).map((_, i) => (
+            <div
+              role="status"
+              aria-live="polite"
+              className="flex flex-col gap-3"
+            >
+              <span className="sr-only">Loading history</span>
+              {Array.from({ length: 3 }, (_, index) => (
                 <div
-                  key={i}
-                  className="flex h-10 items-center gap-3 rounded-xl border border-border px-4 touch-44"
+                  key={index}
+                  aria-hidden
+                  className="rounded-xl border border-border p-3.5"
                 >
-                  <Skeleton className="h-4 w-32" />
-                  <Skeleton className="h-3 w-48" />
+                  <div className="flex items-center gap-2">
+                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="h-5 w-16 rounded-full" />
+                    <Skeleton className="ml-auto h-3 w-16" />
+                  </div>
+                  <Skeleton className="mt-2 h-3 w-28" />
+                  <Skeleton className="mt-3 h-12 w-full" />
                 </div>
               ))}
             </div>
+          ) : payload.versions.length === 0 ? (
+            <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border p-8 text-center">
+              <History className="size-5 text-muted-foreground" aria-hidden />
+              <p className="text-sm font-medium text-foreground">
+                No versions recorded
+              </p>
+              <p className="text-xs text-muted-foreground">
+                This entry has no saved changes yet.
+              </p>
+            </div>
           ) : (
-            <div className="flex flex-col gap-4 py-1">
+            <ol className="flex flex-col gap-3">
               {payload.versions.map((version, index) => (
-                <VersionRow
+                <VersionCard
                   key={version.version}
                   version={version}
                   previous={payload.versions[index + 1] ?? null}
@@ -303,7 +381,7 @@ export function HistoryDialog({
                   onRestore={() => void onRestore(version.version)}
                 />
               ))}
-            </div>
+            </ol>
           )}
         </div>
       </DialogContent>

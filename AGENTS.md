@@ -2,9 +2,7 @@
 
 **0. Start of every session**
 
-- This section takes precedence over every other section in this file.
-- Never open with a question. Read the request, choose the target, start.
-- Read [agent-models.md](agent-models.md) before other task files or planning work.
+- Start work when the request is clear. Use repository context to resolve routine ambiguity.
 
 | Request mentions                                    | Target                                |
 | --------------------------------------------------- | ------------------------------------- |
@@ -14,47 +12,41 @@
 | Unclear target                                      | `apps/app`                            |
 
 - An explicit path or scope wins over the routing table.
-- Never ask which app or workspace. Work in the chosen target only.
-- Unclear target: put `Assumed: apps/app.` after the result line.
+- Use the routing table when no target is named. Clarify only if choosing incorrectly risks a significant mistake.
+- When defaulting to `apps/app`, disclose the assumption if it affects the result.
 - Business-app parity: Section 2.3. Only the owner can narrow shell scope.
 
 **1. Communication**
 
 - Plain English in chat, UI, code and comments. No filler or marketing copy.
-- UI explanations: 1 to 2 lines. Name the action or problem directly.
+- UI explanations: name the action or problem and add context when useful.
 - Never use the section-sign character. Write `Section 2.4` instead.
 - Visual choices are delegated: choose and build under the owning design doc.
 - Compare pages require an explicit owner request for options: Section 2.2.
 
 **1.1 Doc rules**
 
-- Short bullets and short sentences. One idea per bullet. No paragraphs.
-- Topic headings use `**Topic**`, followed by bullets. Tables may replace bullets.
+- Keep documentation concise and easy to scan. Use bullets, paragraphs, tables or diagrams as appropriate.
+- Use descriptive headings and the clearest format for each topic.
 - Tag shell differences only: `Android:`, `Web:`, `Desktop:`.
 - Phone and wide describe form factors, never shells.
 - One fact, one owning file. Other docs link to it instead of repeating it.
 - Merge small topics into the owning file. List new docs in `README.md`.
 - Current state only. History belongs in git; plans and open items in `apps/app/backlog.md`.
-- Every number is exact. Never present an estimate as a measured limit.
+- Distinguish verified numbers, estimates and assumptions. Never present estimates as measured facts.
 - Business rules enter `apps/app/spec.md` before code. Gaps: Section 4.1.
 - Update affected docs with the change. Remove obsolete references in scope.
 - Owner-required behavior remains the contract when code differs; report the gap.
 
 **1.2 Reply format**
 
-- Lowercase, terse, direct, informal. No em-dashes. One command at a time.
-- Lowercase applies to chat only; other writing keeps normal casing.
-- Line 1: result, verdict or concrete action. A failure leads with the failure.
-- Then relevant `Chose:` and `Assumed:` lines, one decision per line.
-- Then essential evidence: changed `path:line`, checks and unresolved gaps.
-- Last line: one next command when an action remains. Never invent busywork.
-- Default: 5 lines or fewer. Required evidence or the owner's format may extend it.
-- One idea per line. Aim for 80 characters; paths and exact errors may exceed it.
-- Use bullets; group lists longer than 7 items under bold topic labels.
-- An explicit owner report limit wins. Include only checks actually run.
-- Ask only under Section 4.1: one `Ask:` line, 2 to 4 options, pick first.
-- Each option states its trade-off in fewer than 12 words.
-- No start questions, repeated approvals, hedging or progress theater.
+- Communicate clearly, naturally and directly. Match response length to task complexity.
+- Lead with the result or blocker, then explain important changes, decisions and reasoning.
+- Report relevant files, checks actually run, uncertainties and remaining issues.
+- Keep simple replies short; give complex work the detail needed to review it.
+- Use paragraphs, bullets or tables when they improve readability.
+- Avoid filler, needless repetition, rigid templates and unnecessary follow-up work.
+- Ask concise questions only for significant ambiguity or required approval. Do not repeat answered questions.
 
 **1.3 Owner memory**
 
@@ -66,13 +58,11 @@
 - Prefer app-owned UI with minimal component dependencies; implementation: `apps/app/design.md` Section 3.
 - Phone navigation can follow iOS visual patterns; the iOS platform stays excluded.
 - UI, UX, code structure, naming and tooling choices are delegated.
-- Specification discovery is complete. Business gaps follow Section 4.1; never block.
+- Use existing specifications as the baseline. Investigate unclear requirements and document meaningful discoveries.
 - Fix doc rules that cause stalling, start questions or poor UI.
 - Machine: Windows 11, Node 24. Bun only; no pnpm, yarn or npm installs.
-- Hosting is under owner review: `apps/app/backlog.md` Open decisions.
-- Keep Section 4.2's baseline until the owner chooses another provider.
+- Provider baseline: Section 4.2. Open operations and capacity questions: `apps/app/backlog.md`.
 - Data loss and factory-PC outages concern the owner; never assume local hosting.
-- General rules and owner memory live here; model assignments: [agent-models.md](agent-models.md).
 - Never create `rules.md` or a second owner-memory file.
 
 **2. Repo map**
@@ -100,8 +90,8 @@
 - Use `apps/app/design.md` Section 4 recipes and Section 5 checks.
 - Tokens: `apps/app/src/main/ui/globals.css`; components consume them.
 - No component hex, `rgb()`, `oklch()` or Tailwind palette colors.
-- Add missing values to the design doc within its ladders, then add shared tokens.
-- No per-screen geometry overrides or one-off values. No approval needed.
+- Prefer shared design tokens and reusable components; promote repeated values into shared tokens.
+- Allow screen-specific values when needed for usability, responsiveness or visual quality. Keep the design doc aligned.
 - Website identity: `apps/web/design.md`.
 - Owner-requested comparisons: `design-compare/<topic>-compare.html`.
 - Show all variants together, real focus/hover states and light/dark toggle.
@@ -123,18 +113,14 @@
 
 **2.4 Verification protocol**
 
-- Code changes: typecheck the touched app after each coherent step; fix failures first.
-- UI: run every viewport and theme in the owning design doc's checklist.
-- Business changes: verify shared logic reaches every shell.
-- Verification agent assignments: [agent-models.md](agent-models.md).
-- Non-UI verification agents are optional; use fresh context and read-only review.
-- For non-UI work without a verification agent, self-review `git diff` against the owning spec.
-- Fix findings and review again; keep the required UI model assignment.
-- Root gates: `bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`.
-- Changed files must pass `bunx prettier --check`; report unrelated formatting failures.
-- Business-app code: `bun run build:electron` in `apps/app` verifies Electron compilation.
-- Then `bunx tsc --noEmit` and `bunx cap sync android` in `apps/android`.
-- Sync consumes the built renderer. CI assembles the signed APK.
+- Run checks appropriate to the change's scope and risk; typecheck and lint affected workspaces.
+- Verify changed UI behavior in relevant viewports, themes and interaction states.
+- For business changes, verify shared logic and behavior in affected shells.
+- Review `git diff` against the owning spec and fix issues found.
+- Run full root gates (`bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`) for releases or broad changes.
+- Check changed-file formatting with `bunx prettier --check`; report unrelated failures.
+- Run Electron and Android build checks when those shells are affected or during release verification.
+- Sync Android only after building its renderer. CI assembles the signed APK.
 - Device motion, camera, install and physical layout: report `owner-verified pending`.
 - Docs-only: check links, rules, scope and formatting; validate edited tooling config.
 - Never build, sync or run app commands that load secrets for a docs-only change.
@@ -152,7 +138,7 @@
 | Root           | `bun run typecheck` / `bun run lint`                   | Type and lint gates                         |
 | Root           | `bun run format:check`                                 | Formatting gate                             |
 | Root           | `bun run format`                                       | Format repo; only when scope permits        |
-| Root           | `bun run check:updates`                                | Registry drift before authorized commit     |
+| Root           | `bun run check:updates`                                | Check for package updates when requested    |
 | Root           | `bun run prepare`                                      | Install Husky hooks                         |
 | `apps/app`     | `bun run dev`                                          | Vite port 1420; API proxy port 3000         |
 | `apps/app`     | `bun run dev:server`                                   | Workerd API port 3000                       |
@@ -161,7 +147,8 @@
 | `apps/app`     | `bun run build:electron`                               | Main and preload bundles                    |
 | `apps/app`     | `bun run electron:package`                             | Local installers                            |
 | `apps/app`     | `bun run typecheck` / `bun run lint`                   | App, server and Electron checks             |
-| `apps/app`     | `bun run db:generate` / `bun run db:migrate:local`     | Generate or apply local migrations          |
+| `apps/app`     | `bun run db:generate` / `bun run db:migrate`           | Generate or apply TiDB migrations           |
+| `apps/app`     | `bun run test:db`                                      | Database and auth driver contract tests     |
 | `apps/app`     | `bun run icons`                                        | Generate app icons                          |
 | `apps/web`     | `bun run dev`                                          | Vinext port 3000                            |
 | `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` | Website gates                               |
@@ -180,24 +167,23 @@
 
 **4. Hard rules**
 
-| Rule | Requirement                                                                                                                                  |
-| ---- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | Code is done when Section 2.4 gates pass and the feature works when run.                                                                     |
-| 2    | No starter code, placeholders or shortcuts. Follow the owning spec.                                                                          |
-| 3    | Business content and domain types live in `packages/shared` or content directories.                                                          |
-| 4    | Latest stable majors. Only exceptions: exact Electron for builder hoisting, Drizzle v1 RC. Fix upgrade failures; never downgrade to escape.  |
-| 5    | Newest owner instruction wins; otherwise shipped code defines implementation facts. Fix affected docs and report mismatches.                 |
-| 6    | Remove dead code and comments your change creates or replaces; report unrelated stale files. Authority: Section 4.1.                         |
-| 7    | Check official docs online for pricing, limits and versions before claims. Use available tools, never prescribed tool names.                 |
-| 8    | Current state only. Delete obsolete in-scope references; keep history in git.                                                                |
-| 9    | Before an authorized commit, run `bun run check:updates`; float safe versions with caret or tilde ranges and refresh with Bun. Pins: rule 4. |
+| Rule | Requirement                                                                                                                                           |
+| ---- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Code is done when Section 2.4 gates pass and the feature works when run.                                                                              |
+| 2    | No starter code, placeholders or shortcuts. Follow the owning spec.                                                                                   |
+| 3    | Business content and domain types live in `packages/shared` or content directories.                                                                   |
+| 4    | Prefer maintained stable dependency versions compatible with the project. Upgrade deliberately; avoid unrelated upgrades and verify breaking changes. |
+| 5    | Newest owner instruction wins; otherwise shipped code defines implementation facts. Fix affected docs and report mismatches.                          |
+| 6    | Remove dead code and comments your change creates or replaces; report unrelated stale files. Authority: Section 4.1.                                  |
+| 7    | Check official docs online for pricing, limits and versions before claims. Use available tools, never prescribed tool names.                          |
+| 8    | Current state only. Delete obsolete in-scope references; keep history in git.                                                                         |
 
 **4.0.1 Updates and versioning**
 
 - Agents never bump `version` or `minAppVersion` during ordinary work.
 - A bump happens only in a commit or release the owner explicitly requests.
 - For that authorized action, increment once: `0.41` to `0.42`; no skips or third part.
-- No backward-compatible API paths or payloads for stale clients.
+- Preserve API compatibility when needed for deployed clients. Plan breaking changes and remove obsolete support only when safe.
 - A breaking release also raises `minAppVersion` to its installable release version.
 - Breaking code without release authority: report the required floor change.
 - Update-floor behavior: `apps/app/spec.md` Section 12.
@@ -207,16 +193,16 @@
 
 - Section 0 controls startup and routing. Newest owner instruction wins other conflicts.
 - Decide delegated choices and report `Chose:`. Recommendations are a pick, not a menu.
-- Business gap: use the simplest reading consistent with `spec.md` Part 1.
-- Write the rule in `spec.md`, build within scope, report `Assumed:`.
-- Add the assumption to `backlog.md` Open decisions in the same change. Never block.
+- For business gaps, use the simplest reading consistent with `spec.md` Part 1 when safe.
+- Record material assumptions in `spec.md` and `backlog.md` Open decisions; explain them in the result.
+- Clarify gaps that risk a significant mistake; continue independent work where possible.
 - Open owner decisions are not delegated choices; keep their existing baseline.
 - `Audit` means investigate and report. `Fix` and `build` authorize the work.
-- Requested edits authorize replacing relevant file contents.
+- Make targeted edits and preserve unrelated changes.
 - Delete dead code your change creates or replaces, within authorized scope.
 - Report unrelated stale files; do not delete them.
 - Explicitly requested deletion is authorized; do not ask again.
-- Ask only for the unapproved actions listed below; otherwise decide and proceed.
+- Ask for approval for the actions below, or clarify when missing details risk a significant mistake. Otherwise decide and proceed.
 - Spending money or adding a paid or third-party service.
 - Deleting unrelated files/data or overwriting files outside the requested scope.
 - Moving hosting, database or auth provider.
@@ -225,23 +211,22 @@
 
 **4.2 Free-forever and zero-lock-in policy**
 
-- Cost requirement: $0 forever, including domains. Paid tiers need the owner's word.
-- Surface paid dependencies or billable-usage exposure immediately; never enable them.
+- Hard budget: $0 upfront and $0 ongoing, including domains. Use free hostnames and services requiring no payment or billing setup.
+- Never enable paid tiers, billable usage or overages. Report cost risks and find a $0 option; changing the budget requires owner approval.
 - Providers must be established and durable; no startups or niche vendors.
-- Prefer SQLite exports, portable assets and ordinary environment configuration.
+- Prefer portable SQL exports, portable assets and ordinary environment configuration.
 - Minimal upkeep; size for `spec.md` Part 1 Overview and years of history.
-- Baseline: Cloudflare free allowance, Workers plus D1, free hostnames; no VM or Docker.
+- Baseline: Cloudflare Workers and free hostnames; TiDB Cloud Starter Free for the business database; D1 for website inquiries. No VM or Docker.
 - One business database; no sharding, yearly split or archive-and-delete workaround.
 - The website inquiry database is separate from stock; it is not a stock shard.
 - Limits and overage exposure: `apps/app/spec.md` Section 11.
-- D1 provisioning: `DEPLOY.md`. Baseline additions need the owner's word.
+- Database provisioning and secrets: `DEPLOY.md`. Baseline additions need the owner's word.
 
 **5. Working agreement and doc ownership**
 
 | File                  | Owns                                          |
 | --------------------- | --------------------------------------------- |
 | `AGENTS.md`           | Agent rules and owner memory                  |
-| `agent-models.md`     | Model assignments and delegation instructions |
 | `README.md`           | Workspace map and doc index                   |
 | `apps/app/spec.md`    | Business contract and technical behavior      |
 | `apps/app/design.md`  | Business-app UI values and screen recipes     |
@@ -264,7 +249,7 @@
 - Timing-safe secret checks; avoid revealing accounts through timing or copy.
 - Secrets enter through environment bindings at use sites; no logs or fallbacks.
 - Thin Hono routes: parse, call a module, shape JSON. Logic is module-owned.
-- Drizzle query builder only; no concatenated SQL. Atomic D1 batches use sync `.run()` statements.
+- Drizzle query builder only; no concatenated SQL. Business transactions use the transaction handle with sequential awaited queries; never execute parallel queries inside a TiDB HTTP transaction.
 - Errors: `{ error: "snake_case_code" }`; copy in `packages/app-core/src/errors.ts`.
 - Never send production stack traces to clients.
 - Local React state stays local; cross-page state uses Zustand; derive values.

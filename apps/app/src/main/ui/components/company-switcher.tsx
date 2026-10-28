@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Building2, ChevronDown, Plus } from "lucide-react";
+import { Building2, Plus } from "lucide-react";
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 
@@ -17,8 +17,8 @@ import {
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 
 /**
- * The active company, switched from the top of the app: a bordered trigger
- * in the desktop header and the company line in
+ * The active company, switched from the top of the app: a quiet trigger
+ * in the content header and the company line in
  * the nav drawer. Entries and stock are kept per company, so this drives which
  * register the pages show.
  */
@@ -37,31 +37,33 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
   const trigger =
     variant === "header" ? (
       <Button
-        variant="outline"
+        variant="ghost"
         title="Switch company"
         aria-label={`Company: ${label}`}
-        className="min-w-0 gap-1.5"
+        className="company-switcher"
       >
         <Building2
           className="size-4 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="max-w-24 truncate md:max-w-48">
+        <span className="company-switcher-label">
           <ComboboxValue placeholder={label} />
         </span>
-        <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
       </Button>
     ) : (
       <Button
         variant="ghost"
         title="Switch company"
         aria-label={`Company: ${label}`}
-        className="-ml-2 max-w-full min-w-0 touch-44 justify-start gap-1 font-normal text-muted-foreground hover:text-foreground"
+        className="company-switcher company-switcher-drawer"
       >
-        <span className="truncate">
+        <Building2
+          className="size-4 shrink-0 text-muted-foreground"
+          aria-hidden
+        />
+        <span className="company-switcher-label">
           <ComboboxValue placeholder={label} />
         </span>
-        <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
       </Button>
     );
 
@@ -102,7 +104,7 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
             <Button
               type="button"
               variant="ghost"
-              className="h-10 w-full justify-start gap-2 rounded-xl px-3 font-medium text-foreground hover:bg-muted touch-44"
+              className="w-full justify-start gap-2 px-3 font-medium"
               onClick={() => {
                 setOpen(false);
                 setThinOpen(true);

@@ -10,20 +10,25 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { Button } from "@/ui/components/ui/button";
+import { ThemeSelect } from "@/ui/components/ui/theme-select";
+import "@/ui/styles/signed-out.css";
 
 export function NotFoundPage() {
   return (
-    <main className="flex min-h-dvh w-full flex-col p-4 sm:p-5 xl:p-6">
-      <header className="mx-auto flex w-full max-w-md items-center">
+    <main className="approval-page">
+      <header className="public-page-header">
         <BrandLockup />
+        <ThemeSelect variant="icon" />
       </header>
-      <div className="flex flex-1 items-center justify-center py-6">
-        <Empty className="max-w-md">
+      <div className="auth-body">
+        <Empty className="public-empty-state">
           <EmptyMedia variant="icon">
             <FileQuestion aria-hidden />
           </EmptyMedia>
           <EmptyHeader>
-            <EmptyTitle>Page not found</EmptyTitle>
+            <EmptyTitle role="heading" aria-level={1} className="text-2xl">
+              Page not found
+            </EmptyTitle>
             <EmptyDescription>
               The page you are looking for does not exist.
             </EmptyDescription>

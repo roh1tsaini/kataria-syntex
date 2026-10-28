@@ -64,7 +64,7 @@ type PickerComboboxGroup = {
   items: string[];
 };
 
-/** Name-only create dialog shared by every picker and the company switcher. */
+/** A compact name-only create dialog shared by pickers and the company switcher. */
 export function ThinCreateDialog({
   open,
   onOpenChange,
@@ -122,11 +122,7 @@ export function ThinCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        presentation="form"
-        initialFocus={nameInputRef}
-      >
+      <DialogContent showCloseButton={false} initialFocus={nameInputRef}>
         <DialogIconButton />
         <DialogHeader className="pr-16">
           <DialogTitle>{title}</DialogTitle>
@@ -140,7 +136,7 @@ export function ThinCreateDialog({
             void submit();
           }}
           noValidate
-          className="flex min-h-0 flex-1 flex-col gap-4"
+          className="flex flex-col gap-5"
         >
           <Field data-invalid={error ? true : undefined}>
             <FieldLabel htmlFor={fieldId}>Name</FieldLabel>
@@ -158,7 +154,7 @@ export function ThinCreateDialog({
             />
             {error && <FieldError>{error}</FieldError>}
           </Field>
-          <DialogFooter className="mt-auto pt-4">
+          <DialogFooter>
             <Button
               variant="outline"
               type="button"
@@ -307,7 +303,7 @@ export function PickerField({
             <Button
               variant="outline"
               className={cn(
-                "w-full justify-between font-normal text-left",
+                "w-full justify-between bg-card font-normal text-left",
                 !selected && "text-muted-foreground",
               )}
             />

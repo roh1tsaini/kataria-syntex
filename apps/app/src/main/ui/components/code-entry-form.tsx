@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { Camera, CameraOff, CheckCircle2 } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core";
 import { useCameraScanner } from "@/ui/hooks/use-camera-scanner";
@@ -14,6 +14,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/ui/components/ui/field";
+import "@/ui/styles/signed-out.css";
 
 type CodeEntryFormProps = {
   submitCode: (code: string) => Promise<unknown>;
@@ -23,6 +24,7 @@ type CodeEntryFormProps = {
   scanHint: string;
   buttonLabel: string;
   success?: ReactNode;
+  onBusyChange?: (busy: boolean) => void;
 };
 
 /** Stored login-code shape — 16 chars grouped into fours (server/lib/token.ts). */
@@ -44,11 +46,13 @@ export function CodeEntryForm({
   scanHint,
   buttonLabel,
   success,
+  onBusyChange,
 }: CodeEntryFormProps) {
   const [code, setCode] = useState("");
   const [scannedId, setScannedId] = useState<string | null>(null);
   const [suffix, setSuffix] = useState("");
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [approved, setApproved] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -66,8 +70,11 @@ export function CodeEntryForm({
   // without dashes and always submit the canonical dashed form — the server
   // matches codes exactly as stored.
   const run = async (c: string) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setError(null);
     setBusy(true);
+    onBusyChange?.(true);
     try {
       await submitCode(canonicalCode(c));
       if (success) setApproved(true);
@@ -75,13 +82,17 @@ export function CodeEntryForm({
       setError(friendlyError(err));
     } finally {
       setBusy(false);
+      busyRef.current = false;
+      onBusyChange?.(false);
     }
   };
 
   const runScanned = async () => {
-    if (!scannedId) return;
+    if (!scannedId || busyRef.current) return;
+    busyRef.current = true;
     setError(null);
     setBusy(true);
+    onBusyChange?.(true);
     try {
       await submitScanned(scannedId, suffix);
       if (success) setApproved(true);
@@ -89,6 +100,8 @@ export function CodeEntryForm({
       setError(friendlyError(err));
     } finally {
       setBusy(false);
+      busyRef.current = false;
+      onBusyChange?.(false);
     }
   };
 
@@ -99,7 +112,7 @@ export function CodeEntryForm({
 
   if (approved) {
     return (
-      <div className="flex flex-col items-center gap-3 py-6">
+      <div className="approval-success" role="status">
         <CheckCircle2 className="size-10 text-primary" aria-hidden />
         {success}
       </div>
@@ -122,6 +135,7 @@ export function CodeEntryForm({
             <FieldLabel htmlFor="code-suffix">Code ends in</FieldLabel>
             <SuffixInput
               id="code-suffix"
+              disabled={busy}
               value={suffix}
               onChange={(next) => {
                 setSuffix(next);
@@ -141,6 +155,7 @@ export function CodeEntryForm({
             <FieldLabel htmlFor="code-entry">{label}</FieldLabel>
             <Input
               id="code-entry"
+              disabled={busy}
               value={code}
               onChange={(e) => {
                 setCode(
@@ -163,16 +178,14 @@ export function CodeEntryForm({
       </FieldGroup>
 
       {scanning && (
-        <div className="relative overflow-hidden rounded-4xl border border-border bg-foreground">
+        <div className="qr-camera-frame">
           <video
             ref={videoRef}
             playsInline
             muted
             className="aspect-video w-full object-cover"
           />
-          <span className="absolute inset-x-0 top-2 text-center text-xs text-background/80">
-            {scanHint}
-          </span>
+          <span className="qr-camera-hint">{scanHint}</span>
         </div>
       )}
       {scanError && (
@@ -192,6 +205,8 @@ export function CodeEntryForm({
         {!scanned && (
           <IconButton
             type="button"
+            size="icon-lg"
+            shape="circle"
             onClick={() => setScanning((s) => !s)}
             disabled={busy}
             aria-label={scanning ? "Stop camera" : "Scan QR with camera"}
@@ -205,6 +220,7 @@ export function CodeEntryForm({
         <Button
           type="button"
           variant="link"
+          disabled={busy}
           className="self-start px-0"
           onClick={() => {
             setScannedId(null);

@@ -197,6 +197,10 @@ jobs:
           fi
           echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
 
+      - name: Database contract tests
+        working-directory: apps/app
+        run: bun run test:db
+
       # Prettier and Turbo check independent things, so the gate pays for the
       # slower of the two instead of running them back to back.
       - name: Format check, typecheck, lint, and build
@@ -301,7 +305,7 @@ jobs:
           name: ks-biz-app-renderer
           path: apps/app/dist
 
-      # Every fallible check runs before the irreversible steps below: the D1
+      # Every fallible check runs before the irreversible steps below: the TiDB
       # migration and the Worker deploy. A bad value fails the run while the
       # database and the live worker are still untouched.
       - name: Validate deploy environment
@@ -311,9 +315,11 @@ jobs:
           TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          DATABASE_URL: ${{ secrets.TIDB_DATABASE_URL }}
         run: |
           set -euo pipefail
           [ -n "${APP_URL:-}" ] || { echo "::error::APP_URL is not set"; exit 1; }
+          [ -n "${DATABASE_URL:-}" ] || { echo "::error::TIDB_DATABASE_URL secret is not set"; exit 1; }
           case "$APP_URL" in
             https://*) APP_ORIGIN="${APP_URL%/}" ;;
             http://*) echo "::error::APP_URL must use HTTPS"; exit 1 ;;
@@ -393,40 +399,35 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bun scripts/ci/ensure-r2-bucket.ts
 
-      # Auto-provisions the DB and injects its real id into wrangler.jsonc on
-      # the runner, so a fresh Cloudflare account needs no manual dashboard
-      # step.
-      - name: Ensure app D1 database exists
+      - name: Configure app owner
         working-directory: apps/app
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
         run: |
           set -euo pipefail
-          bun "$GITHUB_WORKSPACE/scripts/ci/ensure-d1-database.ts" ks-biz-app-db
           sed -i "s/\"TELEGRAM_ADMIN_ID\": \"\"/\"TELEGRAM_ADMIN_ID\": \"$TELEGRAM_ADMIN_ID\"/" wrangler.jsonc
 
-      - name: Set Telegram Worker secrets
+      - name: Set database and Telegram Worker secrets
         working-directory: apps/app
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          DATABASE_URL: ${{ secrets.TIDB_DATABASE_URL }}
         run: |
           set -euo pipefail
           SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
           printf '%s' "$TELEGRAM_BOT_TOKEN" | bunx wrangler secret put TELEGRAM_BOT_TOKEN
           printf '%s' "$SECRET" | bunx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-          echo "Telegram Worker secrets set"
+          printf '%s' "$DATABASE_URL" | bunx wrangler secret put DATABASE_URL
+          echo "Worker secrets set"
 
-      - name: Apply app D1 migrations
+      - name: Apply app TiDB migrations
         working-directory: apps/app
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx wrangler d1 migrations apply ks-biz-app-db --remote
+          DATABASE_URL: ${{ secrets.TIDB_DATABASE_URL }}
+        run: bun run db:migrate
 
       # Cloudflare's API intermittently answers 504 on deploy (the assets
       # upload session). A deploy is idempotent, so retry it here instead of

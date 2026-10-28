@@ -8,16 +8,19 @@ export function SuffixInput({
   onChange,
   error,
   describedBy,
+  disabled = false,
 }: {
   id: string;
   value: string;
   onChange: (next: string) => void;
   error?: string | null;
   describedBy?: string;
+  disabled?: boolean;
 }) {
   return (
     <Input
       id={id}
+      disabled={disabled}
       value={value}
       onChange={(e) =>
         onChange(

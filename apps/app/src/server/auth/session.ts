@@ -34,7 +34,7 @@ export const requireAuth = createMiddleware<
     c.req.header("Authorization")?.replace(/^Bearer\s+/i, "");
   if (!token) return apiError(c, "unauthorized", 401);
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const tokenHash = await sha256Hex(token);
   const sessionsRows = await db
     .select({
@@ -73,7 +73,7 @@ export const requireAuth = createMiddleware<
   }
 
   // lastSeenAt is presence info, not per-request state — throttle the
-  // write so an active session costs at most one D1 write per 5 minutes.
+  // write so an active session costs at most one database write per 5 minutes.
   const lastSeen = toDate(device.lastSeenAt);
   if (now.getTime() - lastSeen.getTime() > 5 * 60 * 1000) {
     await db

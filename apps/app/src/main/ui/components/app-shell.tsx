@@ -7,23 +7,36 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Dialog as Drawer } from "@base-ui/react/dialog";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Ellipsis, LogOut, Search, X } from "lucide-react";
-import { useAuth, useNetworkState } from "@kataria-syntex/app-core";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  X,
+} from "lucide-react";
+import { useNetworkState } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
-import { BrandMark } from "@/ui/components/brand";
+import { useShell } from "@/store/shell";
+import { AccountMenu } from "@/ui/components/account-menu";
+import { BrandLockup, BrandMark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
-import { SECTIONS, isItemActive } from "@/ui/components/nav-config";
-import { ThemeSelect } from "@/ui/components/ui/theme-select";
+import {
+  SECTIONS,
+  isItemActive,
+  type NavItem,
+} from "@/ui/components/nav-config";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { Button } from "@/ui/components/ui/button";
-import { DialogIconButton } from "@/ui/components/icon-button";
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
+  DialogDescription,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import {
@@ -32,95 +45,87 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { cn } from "@/ui/lib/cn";
+import { useFormFactor, useSidebarDefault } from "@/ui/hooks/use-form-factor";
+import { useOpenSettings } from "@/ui/hooks/use-settings-navigation";
+import "./shell.css";
 
 const items = SECTIONS.flatMap((section) => section.items);
-const primaryPaths = ["/", "/raw-material", "/devices"];
-const primary = primaryPaths.flatMap((path) =>
-  items.filter((item) => item.to === path),
-);
-const moreItems = items.filter((item) => !primaryPaths.includes(item.to));
 const ShellContext = createContext(false);
-
-function UserActions() {
-  const user = useAuth((state) => state.user);
-  const logout = useAuth((state) => state.logout);
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  async function signOut() {
-    setBusy(true);
-    try {
-      await logout();
-      navigate("/auth", { replace: true });
-    } catch {
-      // The auth store clears the local session even if the request fails.
-    } finally {
-      setBusy(false);
-    }
-  }
-  return (
-    <div className="flex min-w-0 items-center gap-2 border-t border-border p-3 md:flex-col xl:flex-row">
-      <div className="min-w-0 flex-1 md:hidden xl:block">
-        <p className="truncate text-xs font-semibold tracking-tight text-foreground">
-          {user?.name}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {user?.email ?? user?.phone}
-        </p>
-      </div>
-      <ThemeSelect variant="icon" />
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon"
-        onClick={() => void signOut()}
-        disabled={busy}
-        aria-label="Log out"
-        title="Log out"
-        className="size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-      >
-        <LogOut className="size-4" aria-hidden />
-      </Button>
-    </div>
-  );
-}
 
 function RouteLinks({
   routes,
-  onNavigate,
   compact = false,
+  onNavigate,
 }: {
-  routes: typeof items;
-  onNavigate?: () => void;
+  routes: NavItem[];
   compact?: boolean;
+  onNavigate?: () => void;
 }) {
-  return routes.map((item) => (
-    <NavLink
-      key={item.to}
-      to={item.to}
-      end={item.end}
-      onClick={onNavigate}
-      title={compact ? item.label : undefined}
-      aria-label={compact ? item.label : undefined}
-      className={({ isActive }) =>
-        cn(
-          "group flex min-h-9 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-          compact && "flex-col justify-center gap-1 px-1 py-2 text-[10px]",
-          isActive
-            ? "bg-accent font-semibold text-accent-foreground shadow-xs ring-1 ring-foreground/5"
-            : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
-        )
-      }
-    >
-      <item.icon className="size-4 shrink-0" aria-hidden />
-      {compact ? (
-        <span className="hidden text-center group-focus-visible:block">
-          {item.label}
-        </span>
-      ) : (
-        <span className="truncate">{item.label}</span>
-      )}
-    </NavLink>
-  ));
+  const openSettings = useOpenSettings();
+  return routes.map((item) =>
+    item.to === "/settings" ? (
+      <button
+        key={item.to}
+        type="button"
+        title={compact ? item.label : undefined}
+        aria-label={compact ? item.label : undefined}
+        className={cn("shell-nav-link", compact && "shell-nav-link-compact")}
+        onClick={() => {
+          onNavigate?.();
+          openSettings();
+        }}
+      >
+        <item.icon aria-hidden />
+        {!compact && <span>{item.label}</span>}
+      </button>
+    ) : (
+      <NavLink
+        key={item.to}
+        to={item.to}
+        end={item.end}
+        onClick={onNavigate}
+        title={compact ? item.label : undefined}
+        aria-label={compact ? item.label : undefined}
+        className={({ isActive }) =>
+          cn(
+            "shell-nav-link",
+            compact && "shell-nav-link-compact",
+            isActive && "shell-nav-link-active",
+          )
+        }
+      >
+        <item.icon aria-hidden />
+        {!compact && <span>{item.label}</span>}
+      </NavLink>
+    ),
+  );
+}
+
+function Navigation({
+  compact = false,
+  onNavigate,
+  id,
+}: {
+  compact?: boolean;
+  onNavigate?: () => void;
+  id: string;
+}) {
+  return (
+    <nav id={id} aria-label="Main navigation" className="shell-navigation">
+      {SECTIONS.map((section) => (
+        <div key={section.title} className="shell-nav-section">
+          {!compact && <p className="shell-section-label">{section.title}</p>}
+          <div className="shell-nav-list">
+            <RouteLinks
+              routes={section.items.filter((item) => item.to !== "/settings")}
+              compact={compact}
+              onNavigate={onNavigate}
+            />
+          </div>
+        </div>
+      ))}
+    </nav>
+  );
 }
 
 function SearchDialog({
@@ -133,16 +138,31 @@ function SearchDialog({
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const navigate = useNavigate();
+  const openSettings = useOpenSettings();
   const inputRef = useRef<HTMLInputElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
   const matches = items.filter((item) =>
-    item.label.toLowerCase().includes(query.trim().toLowerCase()),
+    `${item.label} ${item.description}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase()),
   );
+
+  useEffect(() => {
+    resultRef.current
+      ?.querySelector(`[data-result-index="${selected}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [selected]);
+
   function choose(index: number) {
     const item = matches[index];
     if (!item) return;
     onOpenChange(false);
-    navigate(item.to);
+    setQuery("");
+    setSelected(0);
+    if (item.to === "/settings") openSettings();
+    else navigate(item.to);
   }
+
   return (
     <Dialog
       open={open}
@@ -157,111 +177,123 @@ function SearchDialog({
       <DialogContent
         showCloseButton={false}
         initialFocus={inputRef}
-        className="max-w-md gap-3 p-4"
+        finalFocus={() =>
+          document.querySelector("[data-settings-dialog]") ? false : true
+        }
+        className="shell-search-dialog"
       >
-        <DialogIconButton />
-        <DialogHeader className="pr-12">
-          <DialogTitle>Search navigation</DialogTitle>
-        </DialogHeader>
-        <InputGroup className="h-9">
-          <InputGroupAddon align="inline-start">
-            <Search className="size-4 text-muted-foreground" aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            ref={inputRef}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
+        <DialogTitle className="sr-only">Go to a page</DialogTitle>
+        <DialogDescription className="sr-only">
+          Search the app. Use the arrow keys to choose a page and Enter to open
+          it.
+        </DialogDescription>
+        <div className="shell-search-input">
+          <InputGroup>
+            <InputGroupAddon align="inline-start">
+              <Search className="size-5" aria-hidden />
+            </InputGroupAddon>
+            <InputGroupInput
+              ref={inputRef}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setSelected(0);
+              }}
+              placeholder="Go to a page…"
+              aria-label="Search pages"
+              aria-controls="route-results"
+              aria-activedescendant={
+                matches[selected] ? `route-result-${selected}` : undefined
+              }
+              role="combobox"
+              aria-expanded="true"
+              aria-autocomplete="list"
+              autoComplete="off"
+              onKeyDown={(event) => {
+                if (event.key === "ArrowDown") {
+                  event.preventDefault();
+                  setSelected((value) =>
+                    Math.max(0, Math.min(value + 1, matches.length - 1)),
+                  );
+                }
+                if (event.key === "ArrowUp") {
+                  event.preventDefault();
+                  setSelected((value) => Math.max(value - 1, 0));
+                }
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  choose(selected);
+                }
+              }}
+            />
+          </InputGroup>
+          <Button
+            variant="ghost"
+            size="icon"
+            shape="circle"
+            aria-label="Close search"
+            onClick={() => {
+              setQuery("");
               setSelected(0);
+              onOpenChange(false);
             }}
-            placeholder="Search routes..."
-            aria-label="Search routes"
-            aria-controls="route-results"
-            aria-activedescendant={
-              matches[selected] ? `route-result-${selected}` : undefined
-            }
-            role="combobox"
-            aria-expanded="true"
-            autoComplete="off"
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown") {
-                event.preventDefault();
-                setSelected((value) =>
-                  Math.max(0, Math.min(value + 1, matches.length - 1)),
-                );
-              }
-              if (event.key === "ArrowUp") {
-                event.preventDefault();
-                setSelected((value) => Math.max(value - 1, 0));
-              }
-              if (event.key === "Enter") {
-                event.preventDefault();
-                choose(selected);
-              }
-            }}
-          />
-        </InputGroup>
+          >
+            <X className="size-4" aria-hidden />
+          </Button>
+        </div>
+        <p className="shell-search-label">Pages</p>
         <div
+          ref={resultRef}
           id="route-results"
           role="listbox"
-          aria-label="Routes"
-          className="mt-1 max-h-60 overflow-y-auto rounded-lg border border-border p-1"
+          aria-label="Pages"
+          className="shell-search-results"
         >
           {matches.map((item, index) => (
             <button
               id={`route-result-${index}`}
+              data-result-index={index}
               key={item.to}
               type="button"
               role="option"
               aria-selected={index === selected}
+              tabIndex={-1}
               onMouseMove={() => setSelected(index)}
               onClick={() => choose(index)}
               className={cn(
-                "flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-xs font-medium transition-colors outline-hidden",
-                index === selected
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                "shell-search-result",
+                index === selected && "shell-search-result-active",
               )}
             >
-              <item.icon className="size-4 shrink-0" aria-hidden />
-              <span>{item.label}</span>
+              <span className="shell-search-result-icon">
+                <item.icon className="size-4" aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-medium">{item.label}</span>
+                <span className="mt-0.5 block text-xs text-muted-foreground">
+                  {item.description}
+                </span>
+              </span>
+              <ArrowUpRight className="size-4" aria-hidden />
             </button>
           ))}
           {matches.length === 0 && (
-            <p className="p-3 text-center text-xs text-muted-foreground">
-              No matching routes.
+            <p role="status" className="shell-search-empty">
+              No pages match “{query.trim()}”.
             </p>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function MoreSheet({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        showCloseButton={false}
-        className="fixed inset-x-0 bottom-0 top-auto translate-y-0 max-h-[85dvh] max-w-none overflow-y-auto rounded-t-xl rounded-b-none border-t border-border bg-popover p-4 text-popover-foreground shadow-2xl ring-1 ring-foreground/10"
-      >
-        <DialogIconButton />
-        <DialogHeader className="pr-12">
-          <DialogTitle>More</DialogTitle>
-        </DialogHeader>
-        <nav aria-label="More navigation" className="my-2 flex flex-col gap-1">
-          <RouteLinks
-            routes={moreItems}
-            onNavigate={() => onOpenChange(false)}
-          />
-        </nav>
-        <UserActions />
+        <div className="shell-search-footer" aria-hidden>
+          <span>
+            <kbd>↑</kbd> <kbd>↓</kbd> to move
+          </span>
+          <span>
+            <kbd>Enter</kbd> to open
+          </span>
+          <span>
+            <kbd>Esc</kbd> to close
+          </span>
+        </div>
       </DialogContent>
     </Dialog>
   );
@@ -274,10 +306,21 @@ export function AppShell({ children }: { children?: ReactNode }) {
 
 function Shell({ children }: { children?: ReactNode }) {
   const location = useLocation();
-  const [moreOpen, setMoreOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const phone = useFormFactor();
+  const sidebar = useShell((state) => state.sidebar);
+  const toggleSidebar = useShell((state) => state.toggleSidebar);
+  const defaultExpanded = useSidebarDefault();
+  const expanded = sidebar ? sidebar === "expanded" : defaultExpanded;
+  const openSettings = useOpenSettings();
+  const currentRoute = items.find((item) =>
+    isItemActive(item, location.pathname),
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
   useNetworkState();
+
   useEffect(() => {
     void useMasters
       .getState()
@@ -285,135 +328,228 @@ function Shell({ children }: { children?: ReactNode }) {
       .catch(() => undefined);
   }, []);
   useEffect(() => {
-    setMoreOpen(false);
-    window.scrollTo({ top: 0, behavior: "instant" });
     scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
+    setMobileNavOpen(false);
   }, [location.pathname]);
   useEffect(() => {
+    if (!phone) setMobileNavOpen(false);
+  }, [phone]);
+  useEffect(() => {
     const listener = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if (
+        event.defaultPrevented ||
+        document.querySelector("[data-settings-dialog]") ||
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey
+      )
+        return;
+      const businessDialog = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '[role="dialog"], [role="alertdialog"]',
+        ),
+      ).some(
+        (dialog) =>
+          dialog.getClientRects().length > 0 &&
+          !dialog.matches(".shell-search-dialog, .shell-nav-drawer"),
+      );
+      if (businessDialog) return;
+      if (event.key.toLowerCase() === "k") {
         event.preventDefault();
+        setMobileNavOpen(false);
         setSearchOpen(true);
+      }
+      if (event.key === ",") {
+        event.preventDefault();
+        setSearchOpen(false);
+        setMobileNavOpen(false);
+        openSettings();
+      }
+      const editable =
+        event.target instanceof Element &&
+        event.target.closest(
+          "input, textarea, select, [contenteditable=true], [role=combobox]",
+        );
+      if (event.key.toLowerCase() === "b" && !editable && !phone) {
+        event.preventDefault();
+        toggleSidebar(expanded);
       }
     };
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
-  }, []);
+  }, [expanded, openSettings, phone, toggleSidebar]);
+
   return (
     <ShellContext.Provider value={true}>
-      <div className="app-shell-root min-h-dvh w-full bg-background text-foreground">
-        <a
-          href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-primary focus:p-3 focus:text-primary-foreground focus:ring-2 focus:ring-ring"
-        >
+      <div
+        data-sidebar={expanded ? "expanded" : "rail"}
+        className="app-shell-root"
+      >
+        <a href="#main-content" className="shell-skip-link">
           Skip to main content
         </a>
-        <aside className="fixed inset-y-0 left-0 z-40 hidden w-[var(--nav-rail-w)] flex-col border-r border-border bg-sidebar pt-[var(--tl-inset)] text-sidebar-foreground md:flex xl:w-[var(--sidebar-w)]">
-          <div
-            className="flex h-[var(--app-bar-h)] shrink-0 items-center justify-center border-b border-border xl:justify-start xl:px-4"
-            style={dragStyle}
-          >
+        <aside className="shell-sidebar">
+          <div className="shell-brand-row" style={dragStyle}>
             <BrandMark />
-            <span className="ml-2.5 hidden text-sm font-semibold tracking-tight xl:inline">
-              KS Biz App
-            </span>
+            {expanded && (
+              <div className="shell-brand-copy">
+                <p>Kataria Syntex</p>
+                <span>Stock workspace</span>
+              </div>
+            )}
           </div>
-          <nav
-            aria-label="Main navigation"
-            className="flex-1 overflow-y-auto p-2"
-          >
-            <div className="flex flex-col gap-1 xl:hidden">
-              <RouteLinks routes={items} compact />
-            </div>
-            <div className="hidden flex-col gap-1 xl:flex">
-              <RouteLinks routes={items} />
-            </div>
-          </nav>
-          <UserActions />
-        </aside>
-        <div className="app-shell-col flex min-h-dvh flex-col md:pl-[var(--nav-rail-w)] xl:pl-[var(--sidebar-w)]">
-          <header
-            className="sticky top-0 z-30 flex min-h-[calc(var(--app-bar-h)+var(--safe-area-inset-top))] items-center gap-2 border-b border-border bg-card/80 px-[var(--gutter)] pt-[var(--safe-area-inset-top)] pr-[calc(var(--gutter)+var(--wc-w))] backdrop-blur-xs"
-            style={dragStyle}
-          >
-            <span className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">
-              Stock
-            </span>
-            <div
-              className="flex min-w-0 items-center gap-2"
-              style={noDragStyle}
+          <div className="shell-search-trigger-wrap">
+            <button
+              type="button"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search pages"
+              title="Search pages (Ctrl or Cmd + K)"
+              className="shell-search-trigger"
             >
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Search navigation"
-                title="Search navigation (Ctrl or Cmd + K)"
-                onClick={() => setSearchOpen(true)}
-                className="size-8 rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
-              >
-                <Search className="size-4" aria-hidden />
-              </Button>
+              <Search aria-hidden />
+              {expanded && (
+                <>
+                  <span>Go to a page</span>
+                  <kbd>Ctrl K</kbd>
+                </>
+              )}
+            </button>
+          </div>
+          <Navigation compact={!expanded} id="desktop-navigation" />
+          <div className="shell-sidebar-tools">
+            <RouteLinks
+              routes={items.filter((item) => item.to === "/settings")}
+              compact={!expanded}
+            />
+            <button
+              type="button"
+              onClick={() => toggleSidebar(expanded)}
+              aria-label={expanded ? "Collapse sidebar" : "Expand sidebar"}
+              title={
+                expanded
+                  ? "Collapse sidebar (Ctrl or Cmd + B)"
+                  : "Expand sidebar (Ctrl or Cmd + B)"
+              }
+              aria-expanded={expanded}
+              aria-controls="desktop-navigation"
+              className={cn(
+                "shell-nav-link",
+                !expanded && "shell-nav-link-compact",
+              )}
+            >
+              {expanded ? (
+                <PanelLeftClose aria-hidden />
+              ) : (
+                <PanelLeftOpen aria-hidden />
+              )}
+              {expanded && <span>Collapse sidebar</span>}
+            </button>
+          </div>
+          <div className="shell-sidebar-account">
+            <AccountMenu compact={!expanded} />
+          </div>
+        </aside>
+        <div className="app-shell-col">
+          <header className="mobile-shell-header" style={noDragStyle}>
+            <Button
+              ref={menuRef}
+              variant="outline"
+              size="icon"
+              shape="circle"
+              className="mobile-shell-circle"
+              aria-label="Open navigation"
+              aria-haspopup="dialog"
+              aria-expanded={mobileNavOpen}
+              aria-controls={mobileNavOpen ? "mobile-navigation" : undefined}
+              onClick={() => setMobileNavOpen(true)}
+            >
+              <Menu className="size-5" aria-hidden />
+            </Button>
+            <CompanySwitcher variant="header" />
+            <Button
+              variant="outline"
+              size="icon"
+              shape="circle"
+              className="mobile-shell-circle"
+              aria-label="Search pages"
+              onClick={() => setSearchOpen(true)}
+            >
+              <Search className="size-5" aria-hidden />
+            </Button>
+          </header>
+          <header className="shell-topbar" style={dragStyle}>
+            <nav aria-label="Breadcrumb" className="shell-breadcrumb">
+              <span>Workspace</span>
+              <ChevronRight className="size-3.5" aria-hidden />
+              <span aria-current="page">{currentRoute?.label ?? "Home"}</span>
+            </nav>
+            <div className="shell-topbar-company" style={noDragStyle}>
               <CompanySwitcher variant="header" />
             </div>
           </header>
           <OfflineBanner />
           <div ref={scrollRef} className="shell-scroll">
-            <main
-              id="main-content"
-              tabIndex={-1}
-              className="min-w-0 px-[max(var(--gutter),var(--safe-area-inset-left))] pt-[var(--space-section)] pb-[calc(var(--tab-bar-h)+var(--safe-area-inset-bottom)+var(--space-section))] md:pb-[var(--space-section)]"
-            >
+            <main id="main-content" tabIndex={-1} className="shell-main">
               <Suspense fallback={routeSkeleton(location.pathname)}>
                 {children ?? <Outlet />}
               </Suspense>
             </main>
           </div>
         </div>
-        <div className="fixed inset-x-(--gutter) bottom-[calc(var(--safe-area-inset-bottom)+var(--space-inline))] z-40 flex items-center gap-(--nav-gap) md:hidden">
-          <nav
-            aria-label="Main navigation"
-            className="flex h-(--tab-bar-h) min-w-0 flex-1 items-center rounded-full border border-border bg-popover/90 p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 backdrop-blur-md"
-          >
-            {primary.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  cn(
-                    "flex h-full min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[10px] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-                    isActive
-                      ? "bg-accent font-semibold text-accent-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )
+        {phone && (
+          <Drawer.Root open={mobileNavOpen} onOpenChange={setMobileNavOpen}>
+            <Drawer.Portal>
+              <Drawer.Backdrop className="shell-drawer-scrim" />
+              <Drawer.Popup
+                id="mobile-navigation"
+                className="shell-nav-drawer"
+                finalFocus={() =>
+                  document.querySelector("[data-settings-dialog]")
+                    ? false
+                    : menuRef.current
                 }
+                aria-describedby={undefined}
+                style={noDragStyle}
               >
-                <item.icon className="size-4" aria-hidden />
-                <span className="max-w-full truncate px-1">
-                  {item.label === "Connected Devices" ? "Devices" : item.label}
-                </span>
-              </NavLink>
-            ))}
-          </nav>
-          <button
-            type="button"
-            aria-label="More navigation"
-            aria-haspopup="dialog"
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen(true)}
-            className={cn(
-              "flex size-(--nav-action-size) shrink-0 flex-col items-center justify-center gap-0.5 rounded-full border border-border bg-popover/90 text-[10px] font-medium shadow-lg ring-1 ring-foreground/10 backdrop-blur-md transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-              moreItems.some((item) => isItemActive(item, location.pathname))
-                ? "font-semibold text-foreground"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <Ellipsis className="size-4" aria-hidden />
-            More
-          </button>
-        </div>
-        <MoreSheet open={moreOpen} onOpenChange={setMoreOpen} />
+                <div className="shell-drawer-header">
+                  <BrandLockup />
+                  <Drawer.Close
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        shape="circle"
+                        aria-label="Close navigation"
+                      />
+                    }
+                  >
+                    <X className="size-5" aria-hidden />
+                  </Drawer.Close>
+                </div>
+                <Drawer.Title className="sr-only">Main navigation</Drawer.Title>
+                <div className="shell-drawer-company">
+                  <CompanySwitcher variant="drawer" />
+                </div>
+                <Navigation
+                  id="phone-navigation"
+                  onNavigate={() => setMobileNavOpen(false)}
+                />
+                <div className="shell-drawer-tools">
+                  <RouteLinks
+                    routes={items.filter((item) => item.to === "/settings")}
+                    onNavigate={() => setMobileNavOpen(false)}
+                  />
+                </div>
+                <div className="shell-sidebar-account">
+                  <AccountMenu
+                    side="top"
+                    onNavigate={() => setMobileNavOpen(false)}
+                  />
+                </div>
+              </Drawer.Popup>
+            </Drawer.Portal>
+          </Drawer.Root>
+        )}
         <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       </div>
     </ShellContext.Provider>

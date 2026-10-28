@@ -1,5 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
+import { CircleAlert, Trash2 } from "lucide-react";
 import { fmtDay, type RawEntry } from "@kataria-syntex/shared";
 import {
   friendlyError,
@@ -21,11 +29,17 @@ import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
-import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import {
   InputGroup,
@@ -40,6 +54,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/ui/components/ui/select";
+import { cn } from "@/ui/lib/cn";
 
 /**
  * One dialog for adding and editing a raw entry (spec.md "Raw material").
@@ -106,6 +121,8 @@ function WeightField({
   unit,
   optional,
   error,
+  hint,
+  emphasis = false,
 }: {
   label: string;
   value: string;
@@ -113,6 +130,8 @@ function WeightField({
   unit: WeightUnit;
   optional?: boolean;
   error?: string;
+  hint?: string;
+  emphasis?: boolean;
 }) {
   const fieldId = useId();
   return (
@@ -131,14 +150,42 @@ function WeightField({
           enterKeyHint="next"
           autoComplete="off"
           aria-invalid={error ? true : undefined}
-          className="tabular-nums"
+          className={cn(
+            "h-full tabular-nums",
+            emphasis && "text-base font-semibold",
+          )}
         />
         <InputGroupAddon align="inline-end" className="text-xs">
           {unit}
         </InputGroupAddon>
       </InputGroup>
+      {hint && <FieldDescription>{hint}</FieldDescription>}
       {error && <FieldError>{error}</FieldError>}
     </Field>
+  );
+}
+
+function FormSection({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id: string;
+  title: string;
+  description: string;
+  children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id}>
+      <div className="form-section-heading">
+        <h2 id={id} className="form-section-title">
+          {title}
+        </h2>
+        <p className="form-section-description">{description}</p>
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -164,7 +211,7 @@ export function RawMaterialFormDialog({
   /** Runs after a save lands, so the page refetches its list. */
   onSaved: () => void;
   /** Delete from the edit dialog; the page owns the confirm and the call. */
-  onDelete: (entry: RawEntry) => void;
+  onDelete?: (entry: RawEntry) => void;
   /** The page's delete is in flight; the Delete action shows its busy state. */
   deleting?: boolean;
 }) {
@@ -178,6 +225,7 @@ export function RawMaterialFormDialog({
   const [date, setDate] = useState(todayIso());
   const [dateInvalid, setDateInvalid] = useState(false);
   const dateInputRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const [supplierId, setSupplierId] = useState<string | null>(null);
   const [ownerId, setOwnerId] = useState<string | null>(null);
   const [lotNo, setLotNo] = useState("");
@@ -193,7 +241,7 @@ export function RawMaterialFormDialog({
 
   // A save closes on its own; every user dismissal waits for it to land.
   const handleOpenChange = (next: boolean) => {
-    if (!next && savingRef.current) return;
+    if (!next && (savingRef.current || deleting)) return;
     onOpenChange(next);
   };
 
@@ -229,6 +277,7 @@ export function RawMaterialFormDialog({
   // case-insensitive (spec.md). Purely a warning; failures stay silent.
   useEffect(() => {
     if (!open) return;
+    setDupDate(null);
     const challan = challanNo.trim();
     if (!challan || !supplierId || !activeCompanyId) {
       setDupDate(null);
@@ -298,7 +347,7 @@ export function RawMaterialFormDialog({
   };
 
   const submit = async () => {
-    if (savingRef.current) return;
+    if (savingRef.current || deleting) return;
     if (!editing && !activeCompanyId) {
       toastError("Choose a company before saving.");
       return;
@@ -365,15 +414,21 @@ export function RawMaterialFormDialog({
       <DialogContent
         showCloseButton={false}
         presentation="form"
-        initialFocus={dateInputRef}
+        initialFocus={titleRef}
         className="gap-0 overflow-hidden p-0"
       >
-        <DialogIconButton className="top-[calc(var(--safe-area-inset-top)+1rem)] right-4 md:top-[calc(var(--safe-area-inset-top)+1.25rem)] md:right-5" />
-        <DialogHeader className="shrink-0 border-b border-border p-4 pt-[calc(1rem+var(--safe-area-inset-top))] pr-16 md:p-5 md:pt-[calc(1.25rem+var(--safe-area-inset-top))] md:pr-16">
-          <DialogTitle>
-            {editing ? "Edit raw entry" : "New raw entry"}
+        <DialogIconButton className="top-[calc(var(--safe-area-inset-top)+0.75rem)] right-4 md:top-5 md:right-5" />
+        <DialogHeader className="shrink-0 border-b border-border px-4 pt-[calc(1rem+var(--safe-area-inset-top))] pr-16 pb-3.5 md:px-5 md:pt-5 md:pb-4">
+          <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
+            {editing ? "Edit receipt" : "New receipt"}
           </DialogTitle>
+          <DialogDescription>
+            {editing
+              ? "Changes are saved as a new version in this entry's history."
+              : "Record yarn received from a supplier."}
+          </DialogDescription>
         </DialogHeader>
+
         <form
           id="raw-material-form"
           onSubmit={(e) => {
@@ -385,160 +440,210 @@ export function RawMaterialFormDialog({
             void submit();
           }}
           noValidate
-          className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto p-4 md:grid-cols-2 md:gap-3 md:p-5"
+          className="min-h-0 flex-1 overflow-y-auto"
         >
-          <DateField
-            key={open ? (editing?.id ?? "new") : "closed"}
-            label="Date"
-            value={date}
-            onChange={(value) => {
-              setDate(value);
-            }}
-            onInvalidChange={setDateInvalid}
-            inputRef={dateInputRef}
-          />
-          <PickerField
-            label="Supplier"
-            value={supplierId}
-            options={supplierOptions}
-            onChange={(id) => {
-              setSupplierId(id);
-              clearError("supplier");
-            }}
-            placeholder="Choose supplier"
-            addLabel="Add supplier"
-            onAdd={async (name) => (await addParty(name, "supplier")).id}
-            error={errors.supplier}
-          />
-          <PickerField
-            label="Owner"
-            value={ownerId}
-            options={ownerOptions}
-            onChange={(id) => {
-              setOwnerId(id);
-              clearError("owner");
-            }}
-            placeholder="Choose owner"
-            description="Own stock, or a party's yarn for job work."
-            error={errors.owner}
-          />
-          <div className="flex flex-col gap-4 md:col-span-2 md:gap-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold tracking-tight">
-                Weights
-              </span>
-              <Select
-                sheetTitle="Choose weight unit"
-                items={UNIT_ITEMS}
-                value={unit}
-                onValueChange={(next) => {
-                  if (next) switchUnit(next);
-                }}
-              >
-                <SelectTrigger size="sm" aria-label={`Weight unit: ${unit}`}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent align="end">
-                  {UNITS.map((option) => (
-                    <SelectItem key={option} value={option}>
-                      {option}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-3">
-              <WeightField
-                label="Net"
-                value={netText}
-                onChange={(value) => {
-                  setNetText(value);
-                  clearError("net");
-                }}
-                unit={unit}
-                error={errors.net}
-              />
-              <WeightField
-                label="Gross"
-                value={grossText}
-                onChange={(value) => {
-                  setGrossText(value);
-                  clearError("gross");
-                }}
-                unit={unit}
-                optional
-                error={errors.gross}
-              />
-            </div>
-          </div>
-          <Field>
-            <OptionalFieldLabel htmlFor="raw-lot-no" label="Lot no" />
-            <Input
-              id="raw-lot-no"
-              value={lotNo}
-              onChange={(e) => {
-                setLotNo(e.target.value);
-              }}
-              maxLength={40}
-              autoComplete="off"
-              enterKeyHint="next"
-            />
-          </Field>
-          <PickerField
-            label="Denier"
-            value={denier}
-            options={qualityOptions}
-            onChange={(value) => {
-              setDenier(value);
-            }}
-            placeholder="Choose denier"
-            addLabel="Add denier"
-            onAdd={async (name) => (await addQuality(name)).name}
-            optional
-            clearLabel="No denier"
-          />
-          <Field>
-            <OptionalFieldLabel
-              htmlFor="raw-challan-no"
-              label="Supplier challan no"
-            />
-            <Input
-              id="raw-challan-no"
-              value={challanNo}
-              onChange={(e) => {
-                setChallanNo(e.target.value);
-              }}
-              maxLength={60}
-              autoComplete="off"
-              enterKeyHint="done"
-            />
-            {dupDate && (
-              <p role="status" className="text-xs text-warning">
-                Already entered on {fmtDay(dupDate)}.
-              </p>
-            )}
-          </Field>
+          <fieldset
+            disabled={saving || deleting}
+            className="receipt-form-content"
+          >
+            <FormSection
+              id="raw-receipt-heading"
+              title="Receipt"
+              description="When the yarn arrived and who sent it."
+            >
+              <div className="grid gap-4 md:grid-cols-2 md:gap-3">
+                <DateField
+                  key={open ? (editing?.id ?? "new") : "closed"}
+                  label="Date"
+                  value={date}
+                  onChange={(value) => {
+                    setDate(value);
+                  }}
+                  onInvalidChange={setDateInvalid}
+                  inputRef={dateInputRef}
+                />
+                <PickerField
+                  label="Supplier"
+                  value={supplierId}
+                  options={supplierOptions}
+                  onChange={(id) => {
+                    setSupplierId(id);
+                    clearError("supplier");
+                  }}
+                  placeholder="Choose supplier"
+                  addLabel="Add supplier"
+                  onAdd={async (name) => (await addParty(name, "supplier")).id}
+                  error={errors.supplier}
+                />
+                <div className="md:col-span-2">
+                  <PickerField
+                    label="Owner"
+                    value={ownerId}
+                    options={ownerOptions}
+                    onChange={(id) => {
+                      setOwnerId(id);
+                      clearError("owner");
+                    }}
+                    placeholder="Choose owner"
+                    error={errors.owner}
+                  />
+                </div>
+              </div>
+            </FormSection>
+
+            <section
+              aria-labelledby="raw-weight-heading"
+              className="receipt-weights"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h2 id="raw-weight-heading" className="form-section-title">
+                    Weights
+                  </h2>
+                  <p className="form-section-description">
+                    Net weight enters stock. Gross is optional.
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">Unit</span>
+                  <Select
+                    sheetTitle="Choose weight unit"
+                    items={UNIT_ITEMS}
+                    value={unit}
+                    onValueChange={(next) => {
+                      if (next) switchUnit(next);
+                    }}
+                  >
+                    <SelectTrigger
+                      size="sm"
+                      aria-label={`Weight unit: ${unit}`}
+                      className="w-16"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent align="end">
+                      {UNITS.map((option) => (
+                        <SelectItem key={option} value={option}>
+                          {option}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <WeightField
+                  label="Net weight"
+                  value={netText}
+                  onChange={(value) => {
+                    setNetText(value);
+                    clearError("net");
+                  }}
+                  unit={unit}
+                  error={errors.net}
+                  emphasis
+                />
+                <WeightField
+                  label="Gross weight"
+                  value={grossText}
+                  onChange={(value) => {
+                    setGrossText(value);
+                    clearError("gross");
+                  }}
+                  unit={unit}
+                  optional
+                  error={errors.gross}
+                  hint="Cannot be below net."
+                />
+              </div>
+            </section>
+
+            <FormSection
+              id="raw-optional-heading"
+              title="Optional details"
+              description="Lot, denier and the supplier's challan number."
+            >
+              <div className="grid gap-4 md:grid-cols-2 md:gap-3">
+                <Field>
+                  <OptionalFieldLabel htmlFor="raw-lot-no" label="Lot no" />
+                  <Input
+                    id="raw-lot-no"
+                    value={lotNo}
+                    onChange={(e) => {
+                      setLotNo(e.target.value);
+                    }}
+                    maxLength={40}
+                    autoComplete="off"
+                    enterKeyHint="next"
+                  />
+                </Field>
+                <PickerField
+                  label="Denier"
+                  value={denier}
+                  options={qualityOptions}
+                  onChange={(value) => {
+                    setDenier(value);
+                  }}
+                  placeholder="Choose denier"
+                  addLabel="Add denier"
+                  onAdd={async (name) => (await addQuality(name)).name}
+                  optional
+                  clearLabel="No denier"
+                />
+                <Field>
+                  <OptionalFieldLabel
+                    htmlFor="raw-challan-no"
+                    label="Supplier challan no"
+                  />
+                  <Input
+                    id="raw-challan-no"
+                    value={challanNo}
+                    onChange={(e) => {
+                      setChallanNo(e.target.value);
+                    }}
+                    maxLength={60}
+                    autoComplete="off"
+                    enterKeyHint="done"
+                  />
+                  {dupDate && (
+                    <p
+                      role="status"
+                      className="flex items-center gap-1.5 text-xs text-warning"
+                    >
+                      <CircleAlert className="size-3.5 shrink-0" aria-hidden />
+                      Already entered on {fmtDay(dupDate)}.
+                    </p>
+                  )}
+                </Field>
+              </div>
+            </FormSection>
+          </fieldset>
         </form>
+
         <DialogFooter
           presentation="form"
-          className="bg-card px-4 pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom))] md:px-5"
+          className="border-t border-border bg-card px-4 pt-3 pb-[calc(0.75rem+var(--safe-area-inset-bottom))] md:px-5"
         >
-          {editing && (
+          {editing && onDelete && (
             <LoadingButton
               variant="destructive"
               type="button"
               onClick={() => onDelete(editing)}
               loading={deleting}
-              className="mr-auto touch-44"
+              disabled={saving}
+              className="receipt-delete mr-auto touch-44"
+              aria-label="Delete entry"
+              title="Delete entry"
             >
-              Delete
+              {!deleting && <Trash2 className="size-4" aria-hidden />}
+              <span className="max-md:sr-only">Delete</span>
             </LoadingButton>
           )}
           <Button
             variant="outline"
             type="button"
             onClick={() => handleOpenChange(false)}
-            disabled={saving}
+            disabled={saving || deleting}
           >
             Cancel
           </Button>
@@ -546,6 +651,7 @@ export function RawMaterialFormDialog({
             type="submit"
             form="raw-material-form"
             loading={saving}
+            disabled={deleting}
             className="flex-1 md:flex-none"
           >
             {editing ? "Save changes" : "Add entry"}

@@ -2,14 +2,14 @@
 
 **Workspaces**
 
-| Path                | Owns                                                       | Stack                                                             |
-| ------------------- | ---------------------------------------------------------- | ----------------------------------------------------------------- |
-| `apps/app`          | Internal stock app, web and Electron renderer              | React 19, Vite, Tailwind v4, Zustand; Hono Worker, D1 and Drizzle |
-| `apps/android`      | Capacitor shell over the same app bundle                   | Capacitor 8; native Kotlin capability code                        |
-| `apps/web`          | Public website and inquiries                               | Next.js, React 19, Tailwind v4, Vinext Worker, inquiry D1         |
-| `packages/shared`   | Domain types, content, formatting and validation           | TypeScript                                                        |
-| `packages/app-core` | Shared client API, stores, reachability and cache registry | TypeScript and React                                              |
-| `packages/tsconfig` | TypeScript configuration presets                           | TypeScript                                                        |
+| Path                | Owns                                                       | Stack                                                               |
+| ------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
+| `apps/app`          | Internal stock app, web and Electron renderer              | React 19, Vite, Tailwind v4, Zustand; Hono Worker, TiDB and Drizzle |
+| `apps/android`      | Capacitor shell over the same app bundle                   | Capacitor 8; native Kotlin capability code                          |
+| `apps/web`          | Public website and inquiries                               | Next.js, React 19, Tailwind v4, Vinext Worker, inquiry D1           |
+| `packages/shared`   | Domain types, content, formatting and validation           | TypeScript                                                          |
+| `packages/app-core` | Shared client API, stores, reachability and cache registry | TypeScript and React                                                |
+| `packages/tsconfig` | TypeScript configuration presets                           | TypeScript                                                          |
 
 - Routing, package-manager rules and commands: [AGENTS.md](AGENTS.md) Sections 0, 1.3 and 3.
 - Business shell contract: [spec.md](apps/app/spec.md) Section 5.
@@ -19,7 +19,6 @@
 | File                                               | Read for                                                  |
 | -------------------------------------------------- | --------------------------------------------------------- |
 | [AGENTS.md](AGENTS.md)                             | Agent rules, owner memory, decisions and verification     |
-| [Agent models](agent-models.md)                    | Model assignments, settings and delegation instructions   |
 | [DEPLOY.md](DEPLOY.md)                             | Setup, CI, releases, signing and backups                  |
 | [Business spec](apps/app/spec.md)                  | Business contract, fields, data and technical behavior    |
 | [App design](apps/app/design.md)                   | Exact UI tokens, layouts, screen recipes and verification |

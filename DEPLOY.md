@@ -19,7 +19,8 @@
 | `CLOUDFLARE_API_TOKEN`  | D1 Edit, Workers Edit, Workers R2 Storage Edit |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare account identifier                  |
 
-- Deploy jobs create the business and inquiry D1 databases and inject their IDs on the runner.
+- The website deploy job creates its inquiry D1 database and injects its ID on the runner.
+- The owner provisions the business TiDB database using Database setup below; CI applies its Drizzle migrations.
 - CI creates the release bucket when required.
 - No dashboard-created database ID needs to be copied into tracked config.
 
@@ -62,7 +63,7 @@
 | `desktop`          | Release gate                               | Package Windows/Linux targets and macOS DMG from the shared renderer            |
 | `android`          | Release gate                               | Sync shared renderer, sign APK, verify APK signature                            |
 | `publish-releases` | Both native jobs succeed                   | Publish artifacts, feeds and manifest to R2                                     |
-| `deploy-app`       | `gate`; publication succeeds or is skipped | Ensure app DB, set bot secrets, migrate, deploy Worker, register webhook        |
+| `deploy-app`       | `gate`; publication succeeds or is skipped | Set database/bot secrets, migrate TiDB, deploy Worker, register webhook         |
 | Cleanup jobs       | Required run jobs finish                   | Delete temporary artifacts and retain the latest 5 Pipeline runs                |
 
 - `gate` runs Prettier alongside Turbo checks.
@@ -102,26 +103,33 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 - Missing signing configuration fails the APK job.
 - Native targets, application ID, permissions and version code: [spec.md](apps/app/spec.md) Section 5.2.
 
+**Database setup**
+
+- Owner choice: TiDB Cloud Starter, MySQL-compatible **Free** instance. Keep spending at zero, add no payment method, and do not enable Scalable or paid features. Allowances and provider limits: [spec.md](apps/app/spec.md) Section 11.
+- Create an empty `kataria_syntex` database with character set `utf8mb4` and collation `utf8mb4_bin` in the TiDB console. Use a separate `kataria_syntex_dev` database for local API development; each is one complete business database, never a shard.
+- Copy the instance's MySQL connection URL, select the correct database, and retain its explicit port (usually 4000). Percent-encode special characters in the username/password. The URL stays private.
+- GitHub Actions secret `TIDB_DATABASE_URL`: deployment database URL. CI uses it for migrations and writes it to Worker secret `DATABASE_URL`.
+- Local API: owner sets `DATABASE_URL` in `apps/app/.dev.vars`. For migration commands, set the same development URL privately in the shell's `DATABASE_URL` environment variable; the migration script does not read `.dev.vars`.
+- The Worker uses TiDB's HTTPS SQL gateway. The migration script uses MySQL/TLS with certificate verification; the owner's machine and the CI runner need network access to the instance. Keep the instance's connection policy suitable for those clients.
+- Start empty: existing D1 data is neither copied nor deleted. Existing accounts, sessions and settings are absent from the new database; registration stays off until the owner runs `/registrations_on` through the configured bot.
+- Live verification before production: migration, signup/login, simultaneous OTP/QR claims, strict budget exhaustion, stock create/edit/delete/restore and history rollback. TiDB marks HTTP interactive transactions experimental; contract tests alone do not verify a live database.
+
 **Database changes**
 
 - Update `apps/app/src/server/db/schema.ts` within an authorized code task.
 - In `apps/app`, run `bun run db:generate`, then review the migration.
-- Local application: `bun run db:migrate:local`.
+- Apply to the database named by the private `DATABASE_URL`: `bun run db:migrate`. This runs on the owner's machine or CI, never in a browser or native shell.
+- MySQL DDL can commit statement by statement; after a migration failure, inspect and repair the partial schema before retrying. The script never resets or drops the database.
 - An authorized deployment applies migrations before publishing the Worker.
 - Website migration must run before the Vinext build; its DB ID is baked into the Worker.
 
 **Backups**
 
-- Export D1 as portable SQL; restore procedures must be checked before relying on a backup.
-- Owner: run the matching command from its workspace.
-
-| Directory  | Remote export command                                                    |
-| ---------- | ------------------------------------------------------------------------ |
-| `apps/app` | `bunx wrangler d1 export ks-biz-app-db --remote --output backup-app.sql` |
-| `apps/web` | `bunx wrangler d1 export ks-web-db --remote --output backup-web.sql`     |
+- Business database: export SQL using TiDB Cloud's export feature or supported tools such as Dumpling; test restoration into a separate empty MySQL-compatible database. Export access and exact instructions: [TiDB SQL export](https://docs.pingcap.com/tidbcloud/serverless-export/).
+- Website: from `apps/web`, run `bunx wrangler d1 export ks-web-db --remote --output backup-web.sql`.
 
 - Keep exports in an owner-controlled durable location.
-- Automated backup delivery and alternative hosting remain open in [backlog.md](apps/app/backlog.md).
+- Automated backup delivery and restore verification remain open in [backlog.md](apps/app/backlog.md).
 
 **Releases**
 

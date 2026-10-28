@@ -31,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 bg-(--scrim) duration-150 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0 motion-reduce:animate-none",
         className,
       )}
       {...props}
@@ -44,21 +44,23 @@ function DialogContent({
   children,
   showCloseButton = true,
   presentation = "dialog",
+  overlayClassName,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   presentation?: "dialog" | "form";
+  overlayClassName?: string;
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         data-presentation={presentation}
         className={cn(
           presentation === "form"
-            ? "fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col gap-4 rounded-t-xl border border-border bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none md:inset-y-0 md:right-0 md:left-auto md:h-dvh md:w-(--form-drawer-w) md:max-h-none md:rounded-none md:border-l md:border-border data-open:animate-in data-closed:animate-out"
-            : "fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+            ? "ui-dialog ui-form-dialog fixed inset-x-3 bottom-3 z-50 flex max-h-[calc(100dvh-1.5rem)] flex-col gap-5 overflow-hidden rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-sm text-popover-foreground shadow-(--shadow-float) outline-none md:inset-y-3 md:right-3 md:left-auto md:w-(--form-drawer-w) data-open:animate-in data-closed:animate-out motion-reduce:animate-none"
+            : "ui-dialog fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-sm text-popover-foreground shadow-(--shadow-float) duration-150 outline-none data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 motion-reduce:animate-none",
           className,
         )}
         {...props}
@@ -70,7 +72,8 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-2 right-2"
+                shape="circle"
+                className="absolute top-(--overlay-padding) right-(--overlay-padding)"
                 size="icon-sm"
               />
             }
@@ -108,10 +111,10 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "flex gap-2 border-t bg-muted/50 p-4 sm:justify-end",
+        "ui-dialog-footer flex gap-2 border-t bg-muted p-(--overlay-padding) sm:justify-end",
         presentation === "form"
           ? "shrink-0 flex-row"
-          : "-mx-4 -mb-4 flex-col-reverse rounded-b-xl sm:flex-row",
+          : "-mx-(--overlay-padding) -mb-(--overlay-padding) flex-col-reverse rounded-b-[inherit] sm:flex-row",
         className,
       )}
       {...props}
@@ -131,7 +134,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-base leading-none font-medium",
+        "font-heading text-lg leading-snug font-semibold",
         className,
       )}
       {...props}

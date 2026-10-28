@@ -100,7 +100,12 @@ function Calendar({
     year: "numeric",
   });
   return (
-    <div className={cn("w-full bg-background p-0 md:w-fit md:p-3", className)}>
+    <div
+      className={cn(
+        "ui-calendar w-full bg-popover p-0 md:w-fit md:p-1",
+        className,
+      )}
+    >
       <div className="flex items-center justify-between gap-2">
         <Button
           type="button"
@@ -128,7 +133,7 @@ function Calendar({
         ref={grid}
         role="grid"
         aria-label={label}
-        className="grid grid-cols-7 justify-items-center gap-0 md:gap-1"
+        className="mt-2 grid grid-cols-7 justify-items-center gap-0 md:gap-1"
       >
         <div role="row" className="contents">
           {Array.from({ length: 7 }, (_, i) => (
@@ -166,6 +171,7 @@ function Calendar({
                     type="button"
                     variant={isSelected ? "default" : "ghost"}
                     size="icon-sm"
+                    shape="circle"
                     tabIndex={day === activeDay ? 0 : -1}
                     aria-label={date.toLocaleDateString("en-IN", {
                       weekday: "long",

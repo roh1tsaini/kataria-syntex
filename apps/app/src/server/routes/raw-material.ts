@@ -13,14 +13,13 @@ import type {
 import { batches, companies, history, parties, rawEntries } from "../db/schema";
 import { requireAuth } from "../auth/session";
 import { apiError } from "../lib/api-error";
-import { getDb, runBatch, type Db } from "../lib/db";
+import { getDb, type Db } from "../lib/db";
 import { toIso } from "../lib/datetime";
-import { listVersions, versionStatement } from "../lib/history";
+import { listVersions, appendVersion } from "../lib/history";
 import { parseTags, withTag } from "../lib/tags";
 import { generateId } from "../lib/token";
 import { readJson } from "../lib/validate";
 import type { AuthEnv } from "./auth-shared";
-import type { BatchItem } from "drizzle-orm/batch";
 
 const idSchema = z.string().min(1).max(64);
 const dateSchema = z
@@ -171,7 +170,7 @@ rawMaterialRoute.use("*", requireAuth);
 rawMaterialRoute.get("/", async (c) => {
   const parsed = listQuerySchema.safeParse({ company: c.req.query("company") });
   if (!parsed.success) return apiError(c, "invalid_request", 400);
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
 
   const rows = await db
     .select(joined)
@@ -221,7 +220,7 @@ rawMaterialRoute.get("/challan-check", async (c) => {
   const parsed = checkQuerySchema.safeParse(c.req.query());
   if (!parsed.success) return apiError(c, "invalid_request", 400);
   const { company, supplier, challan, exclude } = parsed.data;
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const rows = await db
     .select({ date: rawEntries.date })
     .from(rawEntries)
@@ -253,7 +252,7 @@ rawMaterialRoute.post("/", async (c) => {
     return apiError(c, "invalid_request", 400, { field: "grossKg" });
   }
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const companyRows = await db
     .select({ id: companies.id })
     .from(companies)
@@ -288,8 +287,10 @@ rawMaterialRoute.post("/", async (c) => {
     challanNo: body.challanNo,
   };
 
-  const statements: BatchItem<"sqlite">[] = [
-    db.insert(batches).values({
+  const supplierTags = parseTags(supplier.tags);
+  const tags = withTag(supplierTags, "supplier");
+  await db.transaction(async (tx) => {
+    await tx.insert(batches).values({
       id: batchId,
       lotNo: body.lotNo,
       companyId: body.companyId,
@@ -302,8 +303,8 @@ rawMaterialRoute.post("/", async (c) => {
       kg: netKg,
       createdAt: now,
       updatedAt: now,
-    }),
-    db.insert(rawEntries).values({
+    });
+    await tx.insert(rawEntries).values({
       id: entryId,
       batchId,
       date: body.date,
@@ -312,30 +313,21 @@ rawMaterialRoute.post("/", async (c) => {
       supplierChallanNo: body.challanNo,
       createdAt: now,
       updatedAt: now,
-    }),
-    versionStatement(db, {
+    });
+    if (tags !== supplierTags) {
+      await tx
+        .update(parties)
+        .set({ tags: JSON.stringify(tags), updatedAt: now })
+        .where(eq(parties.id, supplier.id));
+    }
+    await appendVersion(tx, {
       entity: "raw_entry",
       recordId: entryId,
       kind: "create",
       data: snapshot,
       userId: c.get("auth").userId,
-    }),
-  ];
-  // First purchase from a party tags it as a supplier — "system tags by use".
-  const supplierTags = parseTags(supplier.tags);
-  const tags = withTag(supplierTags, "supplier");
-  if (tags !== supplierTags) {
-    statements.splice(
-      2,
-      0,
-      db
-        .update(parties)
-        .set({ tags: JSON.stringify(tags), updatedAt: now })
-        .where(eq(parties.id, supplier.id)),
-    );
-  }
-
-  await runBatch(db, statements);
+    });
+  });
   const entry = await readEntry(db, entryId);
   if (!entry) return apiError(c, "internal_server_error", 500);
   return c.json({ entry }, 201);
@@ -354,7 +346,7 @@ rawMaterialRoute.put("/:id", async (c) => {
     return apiError(c, "invalid_request", 400, { field: "grossKg" });
   }
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const currentRows = await db
     .select({ batchId: rawEntries.batchId })
     .from(rawEntries)
@@ -387,8 +379,10 @@ rawMaterialRoute.put("/:id", async (c) => {
     challanNo: body.challanNo,
   };
 
-  const statements: BatchItem<"sqlite">[] = [
-    db
+  const supplierTags = parseTags(supplier.tags);
+  const tags = withTag(supplierTags, "supplier");
+  await db.transaction(async (tx) => {
+    await tx
       .update(rawEntries)
       .set({
         date: body.date,
@@ -397,8 +391,8 @@ rawMaterialRoute.put("/:id", async (c) => {
         supplierChallanNo: body.challanNo,
         updatedAt: now,
       })
-      .where(eq(rawEntries.id, id)),
-    db
+      .where(eq(rawEntries.id, id));
+    await tx
       .update(batches)
       .set({
         lotNo: body.lotNo,
@@ -408,29 +402,21 @@ rawMaterialRoute.put("/:id", async (c) => {
         kg: netKg,
         updatedAt: now,
       })
-      .where(eq(batches.id, current.batchId)),
-    versionStatement(db, {
+      .where(eq(batches.id, current.batchId));
+    if (tags !== supplierTags) {
+      await tx
+        .update(parties)
+        .set({ tags: JSON.stringify(tags), updatedAt: now })
+        .where(eq(parties.id, supplier.id));
+    }
+    await appendVersion(tx, {
       entity: "raw_entry",
       recordId: id,
       kind: "edit",
       data: snapshot,
       userId: c.get("auth").userId,
-    }),
-  ];
-  const supplierTags = parseTags(supplier.tags);
-  const tags = withTag(supplierTags, "supplier");
-  if (tags !== supplierTags) {
-    statements.splice(
-      2,
-      0,
-      db
-        .update(parties)
-        .set({ tags: JSON.stringify(tags), updatedAt: now })
-        .where(eq(parties.id, supplier.id)),
-    );
-  }
-
-  await runBatch(db, statements);
+    });
+  });
   const entry = await readEntry(db, id);
   if (!entry) return apiError(c, "internal_server_error", 500);
   return c.json({ entry });
@@ -440,7 +426,7 @@ rawMaterialRoute.put("/:id", async (c) => {
 
 rawMaterialRoute.delete("/:id", async (c) => {
   const id = c.req.param("id");
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const rows = await db
     .select(joined)
     .from(rawEntries)
@@ -450,23 +436,23 @@ rawMaterialRoute.delete("/:id", async (c) => {
   const row = rows[0];
   if (!row) return apiError(c, "not_found", 404);
   const now = toIso(new Date());
-  await db.batch([
-    db
+  await db.transaction(async (tx) => {
+    await tx
       .update(rawEntries)
       .set({ deletedAt: now, updatedAt: now })
-      .where(eq(rawEntries.id, id)),
-    db
+      .where(eq(rawEntries.id, id));
+    await tx
       .update(batches)
       .set({ deletedAt: now, updatedAt: now })
-      .where(eq(batches.id, row.batchId)),
-    versionStatement(db, {
+      .where(eq(batches.id, row.batchId));
+    await appendVersion(tx, {
       entity: "raw_entry",
       recordId: id,
       kind: "delete",
       data: toSnapshot(row),
       userId: c.get("auth").userId,
-    }),
-  ]);
+    });
+  });
   return c.body(null, 204);
 });
 
@@ -474,7 +460,7 @@ rawMaterialRoute.delete("/:id", async (c) => {
 
 rawMaterialRoute.get("/:id/history", async (c) => {
   const id = c.req.param("id");
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const liveRows = await db
     .select({ id: rawEntries.id })
     .from(rawEntries)
@@ -513,7 +499,7 @@ rawMaterialRoute.post("/:id/versions/:version/restore", async (c) => {
     return apiError(c, "invalid_request", 400);
   }
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const liveRows = await db
     .select({ batchId: rawEntries.batchId })
     .from(rawEntries)
@@ -547,8 +533,8 @@ rawMaterialRoute.post("/:id/versions/:version/restore", async (c) => {
   const grossKg = snap.grossKg === null ? null : round3(snap.grossKg);
   const data: RawSnapshot = { ...snap, netKg, grossKg };
   const now = toIso(new Date());
-  await db.batch([
-    db
+  await db.transaction(async (tx) => {
+    await tx
       .update(rawEntries)
       .set({
         date: data.date,
@@ -557,8 +543,8 @@ rawMaterialRoute.post("/:id/versions/:version/restore", async (c) => {
         supplierChallanNo: data.challanNo,
         updatedAt: now,
       })
-      .where(eq(rawEntries.id, id)),
-    db
+      .where(eq(rawEntries.id, id));
+    await tx
       .update(batches)
       .set({
         lotNo: data.lotNo,
@@ -568,15 +554,15 @@ rawMaterialRoute.post("/:id/versions/:version/restore", async (c) => {
         kg: netKg,
         updatedAt: now,
       })
-      .where(eq(batches.id, live.batchId)),
-    versionStatement(db, {
+      .where(eq(batches.id, live.batchId));
+    await appendVersion(tx, {
       entity: "raw_entry",
       recordId: id,
       kind: "restore",
       data,
       userId: c.get("auth").userId,
-    }),
-  ]);
+    });
+  });
   const entry = await readEntry(db, id);
   if (!entry) return apiError(c, "internal_server_error", 500);
   return c.json({ entry });

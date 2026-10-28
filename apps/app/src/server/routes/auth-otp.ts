@@ -1,8 +1,8 @@
 import { Hono } from "hono";
 
 import { and, eq, gt, isNull, isNotNull, lt, sql } from "drizzle-orm";
-import { getDb } from "../lib/db";
-import { users, otpCodes } from "../db/schema";
+import { getDb, isDuplicateKey } from "../lib/db";
+import { otpCodes } from "../db/schema";
 
 import { detectIdentifier } from "../lib/identifier";
 import { hashPassword, isUsablePasswordHash } from "../lib/password";
@@ -33,10 +33,8 @@ import {
   type AuthEnv,
 } from "./auth-shared";
 import { apiError } from "../lib/api-error";
-import {
-  publicSignupAllowed,
-  registrationsEnabled,
-} from "../auth/registration";
+import { registrationsEnabled } from "../auth/registration";
+import { createUserWithOtp } from "../auth/signup";
 
 export const authOtpRoute = new Hono<AuthEnv>();
 
@@ -44,7 +42,7 @@ export const authOtpRoute = new Hono<AuthEnv>();
 
 authOtpRoute.post("/lookup", async (c) => {
   // Throttled hard — this is an unauthenticated exists/has-password oracle.
-  // In-memory IP budget short-circuits the cheap bursts; the D1 budgets below
+  // In-memory IP budget short-circuits the cheap bursts; the database budgets below
   // hold across isolates (per source IP and per probed identifier).
   if (ipBudgetRemaining("lookup", clientIp(c), 30) <= 0)
     return apiError(c, "rate_limited", 429);
@@ -57,7 +55,7 @@ authOtpRoute.post("/lookup", async (c) => {
   const ident = detectIdentifier(parsed.data.identifier);
   if (!ident) return badRequest(c, "invalid_identifier");
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const ipHash = await sha256Hex(clientIp(c));
   const identifierHash = await sha256Hex(ident.value);
   if (!(await consumeBudget(db, `lookup:ip:${ipHash}`, 30, 60_000)))
@@ -66,7 +64,7 @@ authOtpRoute.post("/lookup", async (c) => {
     return apiError(c, "rate_limited", 429);
 
   const user = await findUserByIdentifier(db, ident);
-  const open = user ? true : await registrationsEnabled(c.env.DB);
+  const open = user ? true : await registrationsEnabled(getDb(c.env));
 
   return c.json({
     exists: !!user,
@@ -91,9 +89,9 @@ authOtpRoute.post("/otp/request", async (c) => {
   recordIpAttempt("otp_request", ip);
 
   try {
-    const db = getDb(c.env.DB);
+    const db = getDb(c.env);
     const user = await findUserByIdentifier(db, ident);
-    if (!user && !(await registrationsEnabled(c.env.DB)))
+    if (!user && !(await registrationsEnabled(getDb(c.env))))
       return apiError(c, "registration_closed", 403);
 
     const waitUntil = (promise: Promise<unknown>) => {
@@ -120,7 +118,7 @@ authOtpRoute.post("/otp/verify", async (c) => {
   const ident = detectIdentifier(parsed.data.identifier);
   if (!ident) return badRequest(c, "invalid_identifier");
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const result = await verifyOtp(db, ident, parsed.data.code, clientIp(c));
   if (result.status === "ip_rate_limited")
     return apiError(c, "otp_rate_limit_ip", 429);
@@ -153,11 +151,6 @@ authOtpRoute.post("/otp/verify", async (c) => {
 
 // ── Signup — account created after OTP verify ────────────────────────
 
-function isUniqueUserConflict(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  return /UNIQUE constraint failed.*users\.(phone|email)/is.test(msg);
-}
-
 authOtpRoute.post("/signup", async (c) => {
   const ip = clientIp(c);
   if (ipBudgetRemaining("signup", ip, 20) <= 0)
@@ -169,7 +162,7 @@ authOtpRoute.post("/signup", async (c) => {
   const ident = detectIdentifier(parsed.data.identifier);
   if (!ident) return badRequest(c, "invalid_identifier");
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const ipHash = await sha256Hex(ip);
   const identifierHash = await sha256Hex(ident.value);
   if (!(await consumeBudget(db, `signup:ip:${ipHash}`, 20, 60_000)))
@@ -179,7 +172,7 @@ authOtpRoute.post("/signup", async (c) => {
 
   if (await findUserByIdentifier(db, ident))
     return apiError(c, "user_exists", 409);
-  if (!(await registrationsEnabled(c.env.DB)))
+  if (!(await registrationsEnabled(getDb(c.env))))
     return apiError(c, "registration_closed", 403);
 
   const row = await findLatestActiveOtp(db, ident.value);
@@ -204,8 +197,7 @@ authOtpRoute.post("/signup", async (c) => {
           lt(otpCodes.attempts, OTP_MAX_ATTEMPTS),
           gt(otpCodes.expiresAt, nowIso),
         ),
-      )
-      .run();
+      );
     return apiError(c, "invalid_code", 400);
   }
 
@@ -216,64 +208,21 @@ authOtpRoute.post("/signup", async (c) => {
   // Reject unverified requests before spending Worker CPU on Argon2id.
   const passwordHash = await hashPassword(parsed.data.password);
   const userId = generateId();
-  const registrationOpen = publicSignupAllowed();
-
   try {
-    // D1 batches run transactionally: the OTP is consumed only if the user
-    // insert also succeeds, and only one concurrent signup can win the CAS.
-    const results = await db.batch([
-      db
-        .update(otpCodes)
-        .set({ consumedAt: nowIso })
-        .where(
-          and(
-            eq(otpCodes.identifier, ident.value),
-            eq(otpCodes.id, row.id),
-            eq(otpCodes.code, otpHash),
-            isNull(otpCodes.consumedAt),
-            isNotNull(otpCodes.verifiedAt),
-            lt(otpCodes.attempts, OTP_MAX_ATTEMPTS),
-            gt(otpCodes.expiresAt, nowIso),
-            registrationOpen,
-          ),
-        ),
-      db.insert(users).select(
-        db
-          .select({
-            id: sql<string>`${userId}`.as("id"),
-            phone: sql<
-              string | null
-            >`${ident.type === "phone" ? ident.value : null}`.as("phone"),
-            email: sql<
-              string | null
-            >`${ident.type === "email" ? ident.value : null}`.as("email"),
-            name: sql<string>`${parsed.data.name}`.as("name"),
-            passwordHash: sql<string>`${passwordHash}`.as("password_hash"),
-            createdAt: sql<string>`${nowIso}`.as("created_at"),
-            updatedAt: sql<string>`${nowIso}`.as("updated_at"),
-          })
-          .from(otpCodes)
-          .where(
-            and(
-              eq(otpCodes.id, row.id),
-              eq(otpCodes.identifier, ident.value),
-              eq(otpCodes.code, otpHash),
-              eq(otpCodes.consumedAt, nowIso),
-              isNotNull(otpCodes.verifiedAt),
-              lt(otpCodes.attempts, OTP_MAX_ATTEMPTS),
-              gt(otpCodes.expiresAt, nowIso),
-              registrationOpen,
-            ),
-          ),
-      ),
-    ]);
-    if (results[0].meta.changes !== 1 || results[1].meta.changes !== 1) {
-      if (!(await registrationsEnabled(c.env.DB)))
-        return apiError(c, "registration_closed", 403);
+    const result = await createUserWithOtp(db, {
+      userId,
+      identifier: ident,
+      name: parsed.data.name,
+      passwordHash,
+      otpId: row.id,
+      otpHash,
+    });
+    if (result === "registration_closed")
+      return apiError(c, "registration_closed", 403);
+    if (result === "otp_not_verified")
       return apiError(c, "otp_not_verified", 400);
-    }
   } catch (err) {
-    if (isUniqueUserConflict(err)) return apiError(c, "user_exists", 409);
+    if (isDuplicateKey(err)) return apiError(c, "user_exists", 409);
     throw err;
   }
 

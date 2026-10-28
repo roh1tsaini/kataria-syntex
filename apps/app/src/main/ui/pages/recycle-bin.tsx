@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-import { Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { RotateCcw, Trash2 } from "lucide-react";
 import { fmtDay, fmtRelative, type RecycleItem } from "@kataria-syntex/shared";
 import {
   friendlyError,
@@ -12,16 +13,17 @@ import { listRecycleBin, restoreRecycleItem } from "@/lib/business-api";
 import { Skeleton } from "@/ui/components/motion";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { PageHeader } from "@/ui/components/page-header";
-import { RecycleItemRowSkeleton } from "@/ui/components/page-skeletons";
+import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
   RegisterBar,
   RegisterCard,
   RegisterFooter,
-  RegisterFooterSkeleton,
 } from "@/ui/components/register-card";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { buttonVariants } from "@/ui/components/ui/button";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -79,192 +81,215 @@ export function RecycleBinPage() {
   };
 
   return (
-    <>
+    <div className="page-stack">
       <PageHeader
         title="Recycle bin"
-        description="Restore deleted entries within 30 days."
+        description="Recover deleted records from any company."
       />
 
-      <div className="mt-6 flex flex-col gap-4">
-        {loadError && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/10 p-3 text-xs text-destructive"
-          >
-            <span>{loadError}</span>
+      <ScreenNotice>
+        Records stay here for 30 days. Restoring returns the entry and its stock
+        to the original company.
+      </ScreenNotice>
+
+      {loadError && (
+        <ScreenNotice
+          tone="error"
+          action={
             <LoadingButton
               variant="outline"
-              size="xs"
+              size="sm"
               onClick={() => void retry()}
               loading={retrying}
             >
               Try again
             </LoadingButton>
-          </div>
-        )}
+          }
+        >
+          {loadError}
+        </ScreenNotice>
+      )}
 
-        {!(loadError && items === null) && (
-          <RegisterCard>
-            {items === null ? (
-              <>
-                <RegisterBar
-                  title={
-                    <span className="flex min-w-0 items-center gap-2">
-                      <Skeleton className="h-4 w-32 rounded-md" />
-                      <Skeleton className="h-5 w-5 rounded-full" />
-                    </span>
-                  }
-                  note={<Skeleton className="h-3 w-24 rounded-md" />}
-                />
-                <div>
-                  {Array.from({ length: 3 }).map((_, i) => (
-                    <RecycleItemRowSkeleton key={i} />
-                  ))}
+      {!(loadError && items === null) && (
+        <RegisterCard>
+          {items === null ? (
+            <>
+              <div className="flex min-h-12 items-center justify-between gap-3 border-b border-border px-4 py-3">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="size-5 rounded-full" />
                 </div>
-                <RegisterFooterSkeleton countOnly />
-              </>
-            ) : (
-              <>
-                <RegisterBar
-                  title="Recently deleted"
-                  count={items.length}
-                  note="Newest deleted first"
-                />
+                <Skeleton className="h-3 w-24" />
+              </div>
+              <BinSkeleton />
+            </>
+          ) : (
+            <>
+              <RegisterBar
+                title="Deleted records"
+                count={items.length}
+                note={items.length > 0 ? "Newest deleted first" : undefined}
+              />
 
-                {items.length === 0 ? (
-                  <Empty className="m-4 w-auto">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Trash2 aria-hidden />
-                      </EmptyMedia>
-                      <EmptyTitle>No deleted records.</EmptyTitle>
-                      <EmptyDescription>
-                        Restored entries return to their company.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : (
-                  <>
-                    {/* ≥md: the register table (design.md "Tables"). */}
-                    <table className="hidden w-full border-collapse text-left md:table">
-                      <thead>
-                        <tr className="border-b border-border bg-muted/40">
-                          <th
-                            scope="col"
-                            className="px-4 py-2 text-xs font-semibold tracking-tight text-muted-foreground"
-                          >
-                            Record
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-4 py-2 text-xs font-semibold tracking-tight text-muted-foreground"
-                          >
-                            Deleted
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-4 py-2 text-xs font-semibold tracking-tight text-muted-foreground"
-                          >
-                            Purges
-                          </th>
-                          <th
-                            scope="col"
-                            className="px-4 py-2 text-right text-xs font-semibold tracking-tight text-muted-foreground"
-                          >
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {items.map((item) => (
-                          <tr
-                            key={item.id}
-                            className="border-b border-border text-xs transition-colors last:border-b-0 hover:bg-muted/50"
-                          >
-                            <td className="w-full max-w-0 px-4 py-2.5 leading-tight">
-                              <div className="truncate text-xs font-medium text-foreground">
-                                {item.title}
-                              </div>
-                              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
-                                {item.description}
-                              </div>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-muted-foreground">
-                              {fmtRelative(item.deletedAt, {
-                                freshLabel: "just now",
-                              })}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-muted-foreground">
-                              {fmtDay(item.purgeAt)}
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2.5 text-right">
-                              <LoadingButton
-                                variant="outline"
-                                size="xs"
-                                disabled={restoringId !== null}
-                                loading={restoringId === item.id}
-                                aria-label={`Restore ${item.title}`}
-                                onClick={() => void onRestore(item)}
-                              >
-                                Restore
-                              </LoadingButton>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-
-                    {/* ≤md: the stacked row, tile + record + restore. */}
-                    <div className="divide-y divide-border md:hidden">
-                      {items.map((item) => (
-                        <div
-                          key={item.id}
-                          className="flex items-center gap-3 p-3 text-xs"
+              {items.length === 0 ? (
+                <Empty className="m-3 border-0 md:m-4">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Trash2 aria-hidden />
+                    </EmptyMedia>
+                    <EmptyTitle>Nothing in the bin</EmptyTitle>
+                    <EmptyDescription className="text-sm">
+                      No deleted records to restore. You can return to the raw
+                      material register.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                  <EmptyContent>
+                    <Link
+                      to="/raw-material"
+                      className={buttonVariants({ variant: "outline" })}
+                    >
+                      Open raw material
+                    </Link>
+                  </EmptyContent>
+                </Empty>
+              ) : (
+                <>
+                  <table className="data-table">
+                    <caption className="sr-only">
+                      Deleted records, newest deleted first
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th
+                          scope="col"
+                          className="px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
                         >
-                          <LeadTile>
+                          Record
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-36 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                        >
+                          Deleted
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-36 px-4 py-2.5 text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                        >
+                          Restore until
+                        </th>
+                        <th
+                          scope="col"
+                          className="w-28 px-4 py-2.5 text-right text-[11px] font-semibold tracking-wide text-muted-foreground uppercase"
+                        >
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((item) => (
+                        <tr key={item.id} className="group/deleted-record">
+                          <td className="w-full max-w-0 px-4 py-3">
+                            <p className="truncate text-sm font-medium text-foreground">
+                              {item.title}
+                            </p>
+                            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                              {item.description}
+                            </p>
+                          </td>
+                          <td className="px-4 py-3 text-sm whitespace-nowrap text-muted-foreground">
+                            {fmtRelative(item.deletedAt, {
+                              freshLabel: "just now",
+                            })}
+                          </td>
+                          <td className="px-4 py-3 text-sm whitespace-nowrap tabular-nums text-muted-foreground">
+                            {fmtDay(item.purgeAt)}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <LoadingButton
+                              variant="outline"
+                              size="sm"
+                              disabled={restoringId !== null}
+                              loading={restoringId === item.id}
+                              aria-label={`Restore ${item.title}`}
+                              onClick={() => void onRestore(item)}
+                            >
+                              Restore
+                            </LoadingButton>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  <ul className="receipt-cards">
+                    {items.map((item) => (
+                      <li key={item.id} className="receipt-card">
+                        <div className="flex items-start gap-3">
+                          <LeadTile ariaHidden>
                             <Trash2 aria-hidden />
                           </LeadTile>
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-medium text-foreground">
-                              {item.title}
-                            </div>
-                            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                            <p className="receipt-title">{item.title}</p>
+                            <p className="mt-0.5 text-xs text-muted-foreground">
                               {item.description}
-                            </div>
-                            <div className="mt-0.5 text-[11px] tabular-nums text-muted-foreground">
+                            </p>
+                            <p className="mt-1 text-xs tabular-nums text-muted-foreground">
                               Deleted{" "}
                               {fmtRelative(item.deletedAt, {
                                 freshLabel: "just now",
                               })}{" "}
-                              · purges on {fmtDay(item.purgeAt)}
-                            </div>
+                            </p>
                           </div>
+                        </div>
+                        <div className="receipt-footer">
+                          <span className="text-xs text-muted-foreground">
+                            Restore until {fmtDay(item.purgeAt)}
+                          </span>
                           <LoadingButton
                             variant="outline"
-                            size="xs"
-                            className="shrink-0"
+                            size="sm"
                             disabled={restoringId !== null}
                             loading={restoringId === item.id}
                             aria-label={`Restore ${item.title}`}
                             onClick={() => void onRestore(item)}
                           >
+                            <RotateCcw className="size-4" aria-hidden />
                             Restore
                           </LoadingButton>
                         </div>
-                      ))}
-                    </div>
+                      </li>
+                    ))}
+                  </ul>
 
-                    <RegisterFooter
-                      count={items.length}
-                      labels={RECORD_LABELS}
-                    />
-                  </>
-                )}
-              </>
-            )}
-          </RegisterCard>
-        )}
+                  <RegisterFooter count={items.length} labels={RECORD_LABELS} />
+                </>
+              )}
+            </>
+          )}
+        </RegisterCard>
+      )}
+    </div>
+  );
+}
+
+function BinSkeleton() {
+  return (
+    <div role="status" aria-live="polite">
+      <span className="sr-only">Loading deleted records</span>
+      <div aria-hidden className="divide-y divide-border">
+        {Array.from({ length: 3 }, (_, index) => (
+          <div key={index} className="flex items-center gap-3 px-4 py-4">
+            <Skeleton className="size-10 shrink-0 rounded-lg" />
+            <div className="min-w-0 flex-1 space-y-2">
+              <Skeleton className="h-4 w-44 max-w-full" />
+              <Skeleton className="h-3 w-56 max-w-full" />
+              <Skeleton className="h-3 w-40 max-w-full" />
+            </div>
+            <Skeleton className="hidden h-8 w-20 shrink-0 md:block" />
+          </div>
+        ))}
       </div>
-    </>
+    </div>
   );
 }

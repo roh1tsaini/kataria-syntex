@@ -7,6 +7,7 @@ import {
 } from "../auth/registration";
 import { answerTelegram } from "../lib/telegram";
 import { timingSafeEqual } from "../lib/token";
+import { getDb } from "../lib/db";
 
 const updateSchema = z.object({
   message: z
@@ -65,7 +66,7 @@ telegramRoute.post("/webhook", async (c) => {
     }
 
     if (command === "status") {
-      const enabled = await registrationsEnabled(c.env.DB);
+      const enabled = await registrationsEnabled(getDb(c.env));
       await answerTelegram(
         token,
         chat.id,
@@ -76,7 +77,7 @@ telegramRoute.post("/webhook", async (c) => {
 
     const enabled = command === "registrations_on";
     try {
-      await saveRegistrationsEnabled(c.env.DB, enabled);
+      await saveRegistrationsEnabled(getDb(c.env), enabled);
     } catch {
       console.error("telegram_registration_save_failed");
       await answerTelegram(

@@ -8,6 +8,7 @@ import { IconButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
+import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import {
   Card,
   CardContent,
@@ -25,6 +26,7 @@ import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { EASE_OUT } from "@/ui/lib/motion";
+import "@/ui/styles/signed-out.css";
 
 type QrInfo = {
   status: "pending" | "approved" | "expired" | "not_found";
@@ -108,35 +110,28 @@ export function ScanApprovePage() {
   const alreadyApproved = info?.status === "approved";
 
   return (
-    <main className="flex min-h-dvh flex-col p-4 md:p-5 xl:p-6">
-      <header className="mx-auto flex w-full max-w-sm flex-wrap items-center justify-between gap-3">
+    <main className="approval-page">
+      <header className="public-page-header">
         <BrandLockup />
-        <Button
-          render={<Link to="/" />}
-          nativeButton={false}
-          variant="outline"
-          size="lg"
-          className="max-md:hidden"
-        >
-          <ArrowLeft aria-hidden />
-          Back
-        </Button>
-        <IconButton
-          render={<Link to="/" aria-label="Back" title="Back" />}
-          nativeButton={false}
-          className="md:hidden"
-        >
-          <ArrowLeft aria-hidden />
-        </IconButton>
+        <div className="flex items-center gap-2">
+          <ThemeSelect variant="icon" />
+          <IconButton
+            render={<Link to="/" aria-label="Go home" title="Go home" />}
+            nativeButton={false}
+            shape="circle"
+          >
+            <ArrowLeft aria-hidden />
+          </IconButton>
+        </div>
       </header>
-      <div className="flex flex-1 items-center justify-center py-6">
+      <div className="auth-body">
         <motion.div
           initial={reduceMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduceMotion ? 0.2 : 0.24, ease: EASE_OUT }}
-          className="w-full max-w-sm"
+          transition={{ duration: reduceMotion ? 0 : 0.2, ease: EASE_OUT }}
+          className="approval-frame"
         >
-          <Card>
+          <Card className="auth-card">
             <CardHeader>
               <LeadTile>
                 {approvedAs ? (
@@ -145,7 +140,11 @@ export function ScanApprovePage() {
                   <ShieldCheck aria-hidden />
                 )}
               </LeadTile>
-              <CardTitle className="mt-3">
+              <CardTitle
+                role="heading"
+                aria-level={1}
+                className="mt-4 text-2xl font-semibold tracking-tight"
+              >
                 {approvedAs
                   ? "Approved"
                   : expiredOrUsed
@@ -198,10 +197,7 @@ export function ScanApprovePage() {
                       "Claims to be". "Signs in as" is server-derived; the typed
                       suffix beneath the block is the proof that this person can
                       see the waiting device's screen. */}
-                    <dl
-                      aria-busy={info === null}
-                      className="flex flex-col gap-2 rounded-xl border border-border bg-muted px-4 py-3 text-sm"
-                    >
+                    <dl aria-busy={info === null} className="approval-details">
                       <div className="flex items-baseline justify-between gap-3">
                         <dt className="text-muted-foreground">Claims to be</dt>
                         <dd className="truncate font-medium text-foreground">
@@ -268,6 +264,18 @@ export function ScanApprovePage() {
                     )}
                   </>
                 )}
+              </CardContent>
+            )}
+            {(approvedAs || expiredOrUsed || alreadyApproved) && (
+              <CardContent>
+                <Button
+                  render={<Link to="/" />}
+                  nativeButton={false}
+                  size="lg"
+                  className="w-full"
+                >
+                  Go home
+                </Button>
               </CardContent>
             )}
           </Card>

@@ -112,7 +112,7 @@ function ConfirmDialog({
           <AlertDialogMedia
             className={
               options.destructive
-                ? "bg-destructive/10 text-destructive"
+                ? "bg-(--destructive-soft) text-destructive"
                 : "bg-accent text-accent-foreground"
             }
           >

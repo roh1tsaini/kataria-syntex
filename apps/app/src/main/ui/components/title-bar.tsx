@@ -6,49 +6,17 @@ import {
   type ReactNode,
 } from "react";
 import { desktopWindow } from "@/lib/platform";
+import { friendlyError, toastError } from "@kataria-syntex/app-core";
 import { cn } from "@/ui/lib/cn";
 
-/**
- * Electron window chrome, blended (design.md Section 4): there is no bar — the
- * app surface runs to every window edge. Electron-only; web and Android
- * render nothing.
- *
- * **How app-region actually resolves.** Chromium collects every
- * `-webkit-app-region` rect in layout-tree pre-order
- * (`LocalFrameView::CollectDraggableRegions`) and Electron applies that list
- * in order, LAST RECT WINS — `drag_util.cc`: "where rects overlap, the later
- * rect wins, so a point ends up draggable exactly when the last rect in the
- * list that contains it is draggable". z-index is never consulted. A `no-drag`
- * rect therefore beats a `drag` rect only when it comes later, which gives
- * exactly one order-independent case: a control NESTED INSIDE the drag row it
- * sits in (a descendant is always collected after its ancestor). Everything
- * else — a no-drag rect in a sibling subtree, matched only by mount order —
- * is a trap that silently re-arms when a refactor reorders a tree.
- *
- * So the chrome obeys one rule: THE STRIP IS THE FIRST ELEMENT IN THE APP
- * ROOT, and every other app-region rect is a descendant of it or a later
- * sibling. Last-rect-wins then always lands on the surface, never on the
- * strip:
- *
- * - `ChromeDragStrip`: the one invisible drag rect across the top 3rem,
- *   rendered first in App. Its free space moves the window; double-click
- *   toggles maximize via HTCAPTION.
- * - Owned bands: the header row and the sidebar brand row are `drag` too, so
- *   the band reads as one continuous title area whatever the strip is doing
- *   beneath it. Their controls are nested `no-drag` islands.
- * - Every control in the desktop shell is `no-drag` (globals.css), so a
- *   control can never be swallowed even if a future drag rect is added.
- * - `WindowControls`: pinned flush into the top-right corner (Windows/Linux;
- *   macOS keeps its native traffic lights instead) in Windows 11 caption
- *   geometry — 46×32 Fluent buttons. Its width is reserved by --wc-w so
- *   header content never slides beneath it.
- */
+/** Electron resolves overlapping drag regions in DOM order. Keep the root
+ * strip first and nest every interactive control inside a no-drag region;
+ * z-index does not determine which region wins. */
 
 export const dragStyle = { WebkitAppRegion: "drag" } as CSSProperties;
 export const noDragStyle = { WebkitAppRegion: "no-drag" } as CSSProperties;
 
-/** One Fluent caption glyph (design.md Section 4): 16px box, 1px
- * hairline strokes — inline SVG, never an icon font. */
+/** Caption glyphs use the same native window-control geometry on every route. */
 function CaptionGlyph({ children }: { children: ReactNode }) {
   return (
     <svg
@@ -72,29 +40,30 @@ function ControlButton({
 }: {
   label: string;
   destructive?: boolean;
-  onClick: () => void;
+  onClick: () => Promise<unknown>;
   children: ReactNode;
 }) {
-  // Deliberate title-bar exception: these are the OS caption buttons, not app
-  // buttons. The official Button's pill radius and press translate cannot hold
-  // Windows 11's full-bleed 46x32 caption geometry, so the Fluent control is
-  // hand-built from the sanctioned --wc-* chrome tokens.
+  // Caption controls meet the window edge and use the native chrome tokens.
   return (
     <button
       type="button"
       aria-label={label}
       title={label}
-      onClick={onClick}
+      onClick={() =>
+        void onClick().catch((error: unknown) =>
+          toastError("Window action failed", friendlyError(error)),
+        )
+      }
       className={cn(
-        // Windows 11 caption geometry: 32px tall at the window edge; the
+        // Caption geometry: 36px tall at the window edge; the
         // coarse-pointer 44px floor grows the touch target from below.
-        "grid h-8 w-[var(--wc-btn-w)] touch-44 shrink-0 place-items-center",
+        "grid h-(--wc-btn-h) w-(--wc-btn-w) touch-44 shrink-0 place-items-center",
         "text-[var(--wc-icon)] transition-colors",
         "hover:bg-[var(--wc-hover)] active:bg-[var(--wc-active)]",
         "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         // Windows close-button red, full bleed to the corner
         destructive &&
-          "hover:bg-wc-close-hover hover:text-white active:bg-wc-close-active active:text-white",
+          "hover:bg-wc-close-hover hover:text-wc-close-foreground active:bg-wc-close-active active:text-wc-close-foreground",
       )}
     >
       {children}
@@ -102,7 +71,7 @@ function ControlButton({
   );
 }
 
-/** The window's single drag rect, across the top 3rem. Rendered FIRST in
+/** The window's base drag rect, across the app-bar height. Rendered FIRST in
  * the App root — that position is the whole correctness argument: every other
  * app-region surface (sidebar brand row, header, overlays,
  * window controls) is a descendant or a later sibling, so last-rect-wins
@@ -113,7 +82,7 @@ export function ChromeDragStrip() {
   if (!win) return null;
   return (
     <div
-      className="fixed inset-x-0 top-0 z-20 h-14 print:hidden"
+      className="fixed inset-x-0 top-0 z-20 h-(--app-bar-h) print:hidden"
       style={dragStyle}
     />
   );
@@ -128,7 +97,7 @@ export function WindowControls() {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
-    if (!win || win.platform === "darwin") return;
+    if (!win?.hasCaptionControls) return;
     void win
       .isMaximized()
       .then(setMaximized)
@@ -136,21 +105,21 @@ export function WindowControls() {
     return win.onMaximizedChange(setMaximized);
   }, [win]);
 
-  if (!win || win.platform === "darwin") return null;
+  if (!win?.hasCaptionControls) return null;
 
   return (
     <div
       className="fixed top-0 right-0 z-[60] flex print:hidden"
       style={noDragStyle}
     >
-      <ControlButton label="Minimize" onClick={() => void win.minimize()}>
+      <ControlButton label="Minimize" onClick={() => win.minimize()}>
         <CaptionGlyph>
           <path d="M3 8.5h10" />
         </CaptionGlyph>
       </ControlButton>
       <ControlButton
         label={maximized ? "Restore" : "Maximize"}
-        onClick={() => void win.toggleMaximize()}
+        onClick={() => win.toggleMaximize()}
       >
         {maximized ? (
           <CaptionGlyph>
@@ -163,7 +132,7 @@ export function WindowControls() {
           </CaptionGlyph>
         )}
       </ControlButton>
-      <ControlButton label="Close" destructive onClick={() => void win.close()}>
+      <ControlButton label="Close" destructive onClick={() => win.close()}>
         <CaptionGlyph>
           <path d="M3.5 3.5l9 9M12.5 3.5l-9 9" />
         </CaptionGlyph>

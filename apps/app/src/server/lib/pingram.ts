@@ -33,16 +33,37 @@ async function post(
     throw new Error(`pingram_${path}_network_failed`);
   }
   const text = await res.text().catch(() => "");
-  let bodyHasError = false;
+  let payload: unknown = null;
   try {
-    const body: unknown = JSON.parse(text);
-    bodyHasError = body !== null && typeof body === "object" && "error" in body;
+    payload = JSON.parse(text);
   } catch {
-    // Non-JSON 2xx body — no error field to check.
+    // Non-JSON body — no error field to read.
   }
-  if (!res.ok || bodyHasError) {
-    throw new Error(`pingram_${path}_failed_${res.status}`);
+  const payloadHasError =
+    payload !== null && typeof payload === "object" && "error" in payload;
+  if (!res.ok || payloadHasError) {
+    // Pingram answers 400/401/402/502 with `error.code`; carry it so the
+    // Worker log names the cause without echoing the key or the recipient.
+    const code = apiErrorCode(payload);
+    throw new Error(
+      `pingram_${path}_failed_${res.status}${code ? `_${code}` : ""}`,
+    );
   }
+}
+
+function apiErrorCode(body: unknown): string {
+  if (
+    body !== null &&
+    typeof body === "object" &&
+    "error" in body &&
+    body.error !== null &&
+    typeof body.error === "object" &&
+    "code" in body.error &&
+    typeof body.error.code === "string"
+  ) {
+    return body.error.code.replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase();
+  }
+  return "";
 }
 
 export function sendOtpSms(

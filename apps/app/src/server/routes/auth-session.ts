@@ -14,7 +14,7 @@ export const authSessionRoute = new Hono<AuthEnv>();
 
 authSessionRoute.get("/me", requireAuth, async (c) => {
   const auth = c.get("auth");
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const payload = await authPayload(db, auth.userId);
   if (!payload) return apiError(c, "unauthorized", 401);
   const deviceRows = await db
@@ -32,7 +32,7 @@ authSessionRoute.get("/me", requireAuth, async (c) => {
 
 authSessionRoute.post("/logout", requireAuth, async (c) => {
   const auth = c.get("auth");
-  await getDb(c.env.DB)
+  await getDb(c.env)
     .update(sessions)
     .set({ revokedAt: toIso(new Date()) })
     .where(eq(sessions.id, auth.sessionId));
@@ -42,7 +42,7 @@ authSessionRoute.post("/logout", requireAuth, async (c) => {
 
 authSessionRoute.get("/devices", requireAuth, async (c) => {
   const auth = c.get("auth");
-  const list = await getDb(c.env.DB)
+  const list = await getDb(c.env)
     .select()
     .from(devices)
     .where(and(eq(devices.userId, auth.userId), isNull(devices.revokedAt)))
@@ -64,7 +64,7 @@ authSessionRoute.get("/devices", requireAuth, async (c) => {
 authSessionRoute.delete("/devices/:id", requireAuth, async (c) => {
   const auth = c.get("auth");
   const deviceId = c.req.param("id");
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const deviceRows = await db
     .select()
     .from(devices)

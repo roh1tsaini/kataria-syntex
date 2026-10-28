@@ -12,16 +12,17 @@ type IconButtonProps = ButtonPrimitive.Props & {
     "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
   size?:
     "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
+  shape?: "default" | "capsule" | "circle";
 };
 
-const iconButtonClass =
-  "size-8 rounded-lg p-0 [&_svg:not([class*='size-'])]:size-4";
+const iconButtonClass = "p-0 [&_svg:not([class*='size-'])]:size-4";
 
 export function IconButton({
   loading = false,
   disabled,
   variant = "outline",
   size = "icon",
+  shape = "default",
   className,
   children,
   ...props
@@ -32,11 +33,18 @@ export function IconButton({
       disabled={disabled || loading}
       variant={variant}
       size={size}
+      shape={shape}
       className={cn(iconButtonClass, className)}
       {...props}
     >
-      {loading && <Spinner />}
-      {children}
+      {loading ? (
+        <>
+          <Spinner />
+          <span className="sr-only">{children}</span>
+        </>
+      ) : (
+        children
+      )}
     </Button>
   );
 }
@@ -49,8 +57,9 @@ export function DialogIconButton({ className, ...props }: IconButtonProps) {
         <IconButton
           variant="ghost"
           size="icon-xs"
+          shape="circle"
           className={cn(
-            "absolute top-3.5 right-3.5 size-7 rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
+            "absolute top-(--overlay-padding) right-(--overlay-padding) text-muted-foreground hover:bg-accent hover:text-foreground",
             className,
           )}
           {...props}

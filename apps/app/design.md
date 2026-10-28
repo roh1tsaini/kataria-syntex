@@ -1,148 +1,176 @@
-**apps/app - design rulebook**
+# App design
 
-**Scope**
+## 1. Shared design system
 
-- Owns business-app presentation, design tokens, component architecture, and screen recipes for `apps/app`.
-- Design system: shadcn preset `b3XngymDbO` built on Base UI Nova (`base-nova`), `neutral` base color, `@fontsource-variable/inter` (body), `@fontsource-variable/geist` (headings), and `lucide-react` icons.
-- Business behavior and fields: `spec.md`. Implementation tracking: `backlog.md`.
-- Read before making UI edits. Shared theme tokens live in `src/main/ui/globals.css`; generated component spacing stays in locally owned primitives.
-- Preset configuration: `components.json`. Decode with `bunx --bun shadcn preset decode b3XngymDbO`.
-- Website design is separate: `../web/design.md`.
+The business app uses one design system across its shared web, Electron and Android bundle. Layout follows viewport size. There is no iOS app.
 
-**1. Principles**
+The system separates geometry and behavior from color. Tokens define the scales, components implement interactions, and skins supply color. Screens compose these pieces without creating their own control styles.
 
-- Clean, modern, high-density Base UI Nova styling with accessible defaults.
-- Responsive phone and wide screens: phone (<768px) and wide (≥768px) share data models, validation, and business logic while optimizing layout presentation.
-- Standardized UI component primitives: locally owned, reusable shadcn/ui components in `src/main/ui/components/ui/` driven by `@base-ui/react` and `class-variance-authority` (`cva`).
-- Functional density: no unnecessary nested cards or random decoration; actions live immediately beside the relevant data.
-- Crisp accessibility: robust keyboard navigation, visible focus rings, ARIA roles/live regions, and 44px minimum touch targets under coarse pointers.
+| Source                                                                                                    | Owns                                                                          |
+| --------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [globals.css](src/main/ui/globals.css)                                                                    | Semantic colors, geometry, density, type, focus and motion tokens             |
+| [UI components](src/main/ui/components/ui) and [primitives.css](src/main/ui/components/ui/primitives.css) | Buttons, fields, pickers, calendars, menus, dialogs and their shared geometry |
+| [shell.css](src/main/ui/components/shell.css)                                                             | Navigation, page headers, company/account controls and settings               |
+| [screens.css](src/main/ui/styles/screens.css) and [signed-out.css](src/main/ui/styles/signed-out.css)     | Metrics, registers, receipts, devices and signed-out screens                  |
+| [use-theme.ts](src/main/ui/hooks/use-theme.ts)                                                            | Named skins, color mode and persistence                                       |
+| [spec.md](spec.md)                                                                                        | Business behavior and shell capabilities                                      |
 
-**2. Foundations**
+Use plain English, a clear reading order and one clear primary action. Show real records and useful totals. Empty, loading and error states explain the current task. Do not add decorative charts, dummy activity or promotional copy.
 
-**2.0 Layouts and density**
+## 2. Geometry and layout
 
-| Role                        | Phone (<768px)             | Wide (≥768px)                                 | Required token / class            |
-| --------------------------- | -------------------------- | --------------------------------------------- | --------------------------------- |
-| Layout switch               | Width below 768px          | Width from 768px                              | `--breakpoint-md` (`md:`)         |
-| Navigation                  | Bottom pill and More sheet | Icon rail through 1279px; sidebar from 1280px | `--breakpoint-xl` (`xl:`)         |
-| Rail width                  | Not used                   | 64px                                          | `--nav-rail-w`                    |
-| Sidebar width               | Not used                   | 248px                                         | `--sidebar-w`                     |
-| Form/detail content maximum | Available width            | 1280px                                        | `--content-max`                   |
-| Table width                 | Stacked list recipe        | Full available width                          | No width cap                      |
-| Page gutter                 | 16px                       | 24px; 32px from 1280px                        | `--gutter`                        |
-| Section gap                 | 24px                       | 32px                                          | `--space-section`                 |
-| Form body padding           | 16px                       | 20px                                          | `p-4 md:p-5`                      |
-| Field gap                   | 16px                       | 12px                                          | `gap-4 md:gap-3`                  |
-| Control height              | 32px / 44px coarse pointer | 32px (`h-8` Nova standard)                    | `h-8`, `h-7` (sm), `h-9` (lg)     |
-| Touch target                | Minimum 44px square        | Minimum 44px square under coarse pointer      | `touch-44`, `--touch-min`         |
-| Body text                   | 14px / 16px                | 14px                                          | `text-sm` (`--text-body`)         |
-| Control radius              | 8px                        | 8px                                           | `rounded-lg` (`--radius-control`) |
-| Card / Dialog radius        | 12px                       | 12px                                          | `rounded-xl` (`--radius-overlay`) |
-| Inner / Item radius         | 6px                        | 6px                                           | `rounded-md` (`--radius-inner`)   |
-| Top app bar                 | 56px plus top safe area    | 48px                                          | `--app-bar-h`                     |
-| Bottom tabs                 | 64px plus bottom safe area | Not used                                      | `--tab-bar-h`                     |
-| Sidebar item                | Not used                   | 36px                                          | `min-h-9` (`--nav-item-h`)        |
+### 2.0 Two presentations
 
-- Breakpoints: `--breakpoint-md: 768px`, `--breakpoint-xl: 1280px`.
-- Layout responds to container width and media query, never platform adapter or shell host.
-- Wide registers cap scrolling at `65dvh` (`--register-body-max`) to keep totals visible; phone lists use native page scrolling.
-- Use CSS first; conditional tree rendering uses the shared `useFormFactor()` hook.
+The phone layout applies below **768px**. The wide layout starts at **768px**. This breakpoint is shared by CSS and `useFormFactor`; it is independent of the host shell.
 
-**2.1 Token contract**
+| Element             | Wide                                            | Phone                                                              |
+| ------------------- | ----------------------------------------------- | ------------------------------------------------------------------ |
+| Navigation          | Persistent sidebar or compact rail              | Inset left drawer; no bottom navigation                            |
+| Default sidebar     | Rail below 1280px; expanded at 1280px and above | Closed until opened                                                |
+| Header              | Breadcrumb and company picker                   | Circular menu and search buttons around a centered company capsule |
+| Main content        | Dense register tables and adjacent panels       | Single-column sections and receipt cards                           |
+| Primary page action | Text and icon; a capsule can distinguish it     | Circular icon control with an accessible action name               |
+| Entry form          | Right drawer                                    | Inset bottom sheet                                                 |
+| Settings            | Centered window with searchable navigation rail | Full-height settings view with section/back navigation             |
 
-- Color, typography, and geometry tokens belong in `src/main/ui/globals.css`.
-- Radius hierarchy follows shadcn preset `b3XngymDbO`:
-  - `rounded-lg` (`0.5rem` / `--radius-control`): Standard controls (buttons, inputs, select triggers, combobox, popovers).
-  - `rounded-xl` (`0.75rem` / `--radius-overlay`): Cards, dialogs, action sheets, floating notifications.
-  - `rounded-md` (`0.375rem` / `--radius-inner`): Menu items, select options, input add-ons, badges, item chips.
-  - `rounded-full`: Avatars, count pills, icon buttons, mobile navigation pill capsule.
-- Safe-area tokens: `--safe-area-inset-top`, `--safe-area-inset-right`, `--safe-area-inset-bottom`, `--safe-area-inset-left`.
-- Full-height layouts use `100dvh`; bars and overlays respect safe areas without double-insetting.
-- Keep the preset's Tailwind radius ladder across form factors; do not replace it with phone-specific radii.
-- Preserve Nova's generated `--spacing()` expressions and small-card spacing; these are Tailwind v4 syntax.
+The sidebar choice is remembered and overrides its default. The content scrolls inside the shell while navigation and the header remain available. Safe-area and native window-control insets keep content reachable.
 
-**2.2 Color and surfaces**
+Phone controls near the screen edge use capsules or circles, separated from the edge by visible space. Drawer and sheet surfaces are also inset. Wide controls use compact rounded rectangles; capsules emphasize a main action. Align related controls and content to common edges.
 
-- Built on the neutral palette with subtle translucency and elevated rings:
-  - Surface: `bg-card text-card-foreground border border-border shadow-xs ring-1 ring-foreground/10`
-  - Floating overlays: `bg-popover/70 text-popover-foreground shadow-md ring-1 ring-foreground/10 before:backdrop-blur-2xl before:backdrop-saturate-150`
-  - Dialog popups: `bg-background text-foreground border border-border shadow-2xl ring-1 ring-foreground/10`
-  - Primary actions: `bg-primary text-primary-foreground hover:bg-primary/90 shadow-xs`
-  - Accent / Focus: `bg-accent text-accent-foreground`, focus ring `ring-2 ring-ring ring-offset-2 ring-offset-background`
-  - Status: semantic tokens `--destructive`, `--warning`, `--success`, `--muted`.
-- Light and dark themes are fully supported through CSS custom properties with identical semantic roles.
+### 2.1 Three shapes
 
-**2.3 Typography**
+- **Fixed radius:** a token from the shape scale, independent of the component's width.
+- **Capsule:** the radius clamps to half the control's height. Equal width and height make a circle.
+- **Concentric:** derive the child radius from the parent's radius and the actual shared inset: `max(0px, parent radius - padding)`.
 
-- Fonts:
-  - Body / UI: `@fontsource-variable/inter` (`--font-sans`, `font-sans`)
-  - Headings: `@fontsource-variable/geist` (`--font-heading`, `font-heading`)
-- Scale:
-  - `text-[10px]` / `text-xs`: Badges, helper text, metadata, mobile tab bar labels.
-  - `text-xs` / `text-sm`: Form labels, table cells, buttons, inputs.
-  - `text-sm` / `text-base`: Subtitles, card titles, section headers.
-  - `text-lg` / `text-2xl`: Page headers, auth titles, dialog headers.
-- Tabular numerals (`tabular-nums`) are mandatory for weights (`kg`), box numbers, lots, dates, countdown timers, and serials.
+Nested images, cards, menu items, segmented controls and buttons in bars follow the concentric rule. Use the actual inset; a generic inner-radius token is only correct when its padding matches. Keep shared corner padding symmetrical to prevent pinched or flared corners. Center icons and labels mathematically; make a small optical adjustment only when the glyph needs it.
 
-**3. Components**
+Radii come from tokens or calculations based on those tokens. Components do not introduce standalone radius values.
 
-- All component primitives live in `src/main/ui/components/ui/*`.
-- Component utilities import `cn` through `@/ui/lib/utils`; no bare-package alias.
-- `shadcn` is a build dependency for its Tailwind variants; component source remains local.
+| Token                            | Value                           | Use                                                    |
+| -------------------------------- | ------------------------------- | ------------------------------------------------------ |
+| `--shape-xs/sm/md/lg/xl/2xl/3xl` | 4 / 6 / 8 / 10 / 14 / 20 / 28px | Fixed shape scale; mapped to Tailwind radius utilities |
+| `--radius-control`               | 10px                            | Wide controls                                          |
+| `--radius-surface`               | 20px                            | Cards and menus                                        |
+| `--radius-overlay`               | 28px                            | Dialogs and sheets                                     |
+| `--radius-navigation`            | 40px                            | Phone navigation drawer                                |
+| `--radius-full`                  | 9999px, clamped by the element  | Capsules and circles                                   |
+| `--radius-none`                  | 0px                             | Full-viewport surfaces and joined edges                |
+| `--surface-padding`              | 12px                            | Default card inset                                     |
+| `--overlay-padding`              | 20px                            | Default dialog inset                                   |
+| `--radius-inner`                 | 20 - 12 = 8px                   | Default card content corner                            |
+| `--radius-overlay-inner`         | 28 - 20 = 8px                   | Default dialog content corner                          |
 
-- `Button` (`button.tsx`): Built on `@base-ui/react/button` and `cva`. Variants: `default`, `outline`, `secondary`, `ghost`, `destructive`, `link`. Sizes: `default` (`h-8`), `xs` (`h-6`), `sm` (`h-7`), `lg` (`h-9`), `icon` (`size-8`), `icon-xs` (`size-6`), `icon-sm` (`size-7`), `icon-lg` (`size-9`).
-- `Input` (`input.tsx`): Built on `@base-ui/react/input`. Standard `h-8 px-2.5 text-xs rounded-lg border border-input bg-transparent dark:bg-input/30`.
-- `InputGroup` (`input-group.tsx`): Composite control supporting leading/trailing addons and action buttons with unified focus rings.
-- `ButtonGroup` (`button-group.tsx`): Groups buttons horizontally or vertically with merged borders and outer radii.
-- `Select` (`select.tsx`): Desktop popup with `bg-popover/70`, `backdrop-blur-2xl`, `shadow-md`, `ring-1 ring-foreground/10`; mobile adapts to `FieldActionSheet`.
-- `Combobox` (`combobox.tsx`): Searchable dropdown pairing input field with filtered list items and action sheet support.
-- `Dialog` & `AlertDialog` (`dialog.tsx`, `alert-dialog.tsx`): Accessible modals with smooth open/close transitions, header, title, description, and footer actions.
-- `Card` (`card.tsx`): Standard content container with `rounded-xl`, subtle border, shadow, and ring.
-- `Badge` (`badge.tsx`): Category, platform, or status tag with `cva` variants (`default`, `secondary`, `destructive`, `outline`).
-- `Field` (`field.tsx`): Complete form field with label, description, and validation error messages.
-- `Empty` (`empty.tsx`): Empty state placeholder with media icon, title, description, and action button.
-- `ThemeSelect` (`theme-select.tsx`): System / Light / Dark selector with compact icon mode for headers and footers.
-- `Toast` (`toast.tsx`): Notification toaster rendered at top-center on phone or bottom-right on wide screens.
+### 2.2 Density and type
 
-**3.1 Loading, empty and error**
+| Token            | Wide                           | Phone                |
+| ---------------- | ------------------------------ | -------------------- |
+| `--gutter`       | 28px                           | 18px                 |
+| `--control-h`    | 36px                           | 44px                 |
+| `--control-h-sm` | 32px                           | 44px                 |
+| `--control-h-lg` | 44px                           | 48px                 |
+| `--touch-min`    | 32px; 44px for coarse pointers | 44px                 |
+| `--row-h-data`   | 56px                           | 64px                 |
+| `--row-h-menu`   | 36px                           | 48px                 |
+| `--app-bar-h`    | 60px                           | 68px, plus safe area |
+| `--text-body`    | 14px                           | 16px                 |
+| `--text-page`    | 30px                           | 28px                 |
 
-- Loading uses content-shaped skeletons with the final content's dimensions.
-- Pending actions keep their label and show a spinner; block repeated submission.
-- Empty states use one factual line and one action without duplicating the header action.
-- Errors use `friendlyError` and retain form input for explicit retry.
-- Network blocking and failed saves follow `spec.md` Section 9.
-- Updates follow `spec.md` Section 5.3; never add routine release notices.
+- Sidebar and rail widths: `--sidebar-w: 232px`, `--nav-rail-w: 72px`.
+- Main content maximum: `--content-max: 1480px`.
+- Form drawer width: `--form-drawer-w: 560px`, constrained by the viewport.
+- Settings maximum: `--settings-w: 960px`, `--settings-h: 720px`, constrained by the viewport.
+- Spacing uses a 4px base, with optical adjustments where the layout needs them.
+- Body type is self-hosted Inter Variable. Headings use self-hosted Geist Variable.
+- Weights and counts use tabular numerals; numeric columns align right. Units have lower emphasis than their values.
+- Secondary labels can be smaller than the base body size. Forms retain readable phone input text and sufficient touch targets.
+- Calendar day circles fit their seven-column grid. Very narrow phone widths reduce their diameter below 44px to avoid overlapping targets; other phone controls keep the shared touch size.
 
-**4. Screen recipes**
+## 3. Components, skins and interaction
 
-- **Shell & Navigation (`app-shell.tsx`)**:
-  - Wide (≥1280px): Full sidebar with brand lockup, route links, company switcher, user profile, and theme toggle.
-  - Rail (768px - 1279px): Icon rail with accessible tooltips and focus states.
-  - Phone (<768px): Floating capsule tab bar at bottom with Home, Raw Material, Devices, and a "More" trigger opening the action sheet.
-  - Search: Quick route command dialog (`Ctrl/Cmd + K`).
-- **Registers & Tables (`raw-material.tsx`, `recycle-bin.tsx`)**:
-  - Wide: Full table with sticky header (`bg-muted/40`), right-aligned numeric data, row hover highlights, and sticky totals footer.
-  - Phone: Stacked card rows with supplier, lot, date, and leading tile; trailing net weight and action trigger.
-- **Forms & Dialogs (`raw-material-form.tsx`, `history-dialog.tsx`)**:
-  - Phone form sheets use a shared `92dvh` maximum; wide forms use a full-height side drawer.
-  - Scroll the form body; keep Cancel and Save inside the visible footer, including safe areas.
-  - Clear headers, autofocus, keyboard-accessible date pickers and comboboxes remain shared.
-- **Settings (`settings-window.tsx`)**:
-  - Wide: Master-detail layout with section navigation rail (Appearance, Updates, Security) and card content pane.
-  - Phone: Drill-down navigation stack with back button.
-- **Auth & Onboarding (`auth.tsx`)**:
-  - Multi-step flow: Identifier lookup, OTP verification, password login, and account setup. Includes QR code sign-in fallback.
-- **Downloads (`download.tsx`)**:
-  - Platform-detected download cards (Windows, macOS, Linux, Android) with version indicators and direct download triggers.
+### 3.0 Shared components
 
-**5. Verification Checklist**
+Use the app-owned components in `components/ui`. Base UI supplies accessible interaction behavior; shared styles supply the app's appearance.
 
-- Run the following viewports in both light and dark themes.
+| Component                           | Contract                                                                                                                                |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `Button`                            | Shared size scale; `default`, `capsule` and `circle` shapes; consistent primary, outline, secondary, ghost, destructive and link styles |
+| `Input`, `InputGroup`, `Field`      | Persistent labels, inline validation, clear focus and aligned prefix/suffix controls                                                    |
+| `Select`, `Combobox`, `PickerField` | Search where useful; highlighted selection and keyboard support; phone option sheets                                                    |
+| `DateField`, `Calendar`             | Typed entry and calendar selection share one value and validation                                                                       |
+| `Card`, register components         | One surface with deliberate grouping; avoid unnecessary card-within-card wrappers                                                       |
+| `Dialog`, `ConfirmDialog`           | Named purpose, accessible dismissal and clear confirmation; scrollable body with reachable actions                                      |
+| `LoadingButton`, `Skeleton`, toast  | Pending state stays in place; task feedback is brief and readable                                                                       |
+| `PageHeader`                        | Title, optional context and one main action; shared alignment across routes                                                             |
 
-- `360x800` (Small phone): Bottom tab pill, compact form controls, action sheets.
-- `390x844` (Modern phone): Stacked register rows, touch targets ≥44px.
-- `768x1024` (Tablet / Narrow desktop): Navigation rail, two-column forms.
-- `1440x900` (Standard desktop): Sidebar layout, wide tables, dialog overlays.
-- `1920x1080` (Wide monitor): Content constraint bounds, high density, empty states.
-- Check auth, navigation, registers, forms, pickers, history, settings, dialogs, and empty/error states.
-- Check keyboard focus, touch targets, reduced motion, horizontal overflow, and visible footer actions.
+Use semantic color tokens, never component palette literals. Surfaces, menus, notices and toasts are opaque. There is no glass, blur, backdrop filter or translucent UI surface. Modal scrims and shadows may use opacity to separate layers. Transparent interactive backgrounds expose their opaque parent.
+
+### 3.1 Named skins and color modes
+
+| Skin       | Character       |
+| ---------- | --------------- |
+| Tokyo      | Indigo; default |
+| Solar Blue | Clear blue      |
+| Matcha     | Natural green   |
+| Nord       | Cool slate      |
+| Graphite   | Neutral gray    |
+
+Every skin has light and dark colors. Mode is selected separately: **System**, **Light** or **Dark**. System follows the device preference live. Settings shows real radio controls and skin previews in the current mode; selected options have a border/check as well as color.
+
+- `data-skin` selects semantic color tokens; `.dark` selects the dark palette. Nested previews use the same tokens as the app.
+- Mode persists under `kataria-theme`; absence means System. Skin persists under `kataria-skin.v1`; an absent or invalid value uses Tokyo.
+- Changes apply immediately and synchronize across tabs. Blocked storage still permits selection for the current window.
+- [theme-init.js](public/theme-init.js) applies saved settings before paint. The theme hook updates the browser theme-color and reports the resolved background through the platform adapter.
+- Status meaning stays consistent across skins: destructive, success and warning each have a readable foreground and an opaque soft surface.
+
+### 3.2 Focus, keyboard and motion
+
+- Keep visible focus on all interactive controls. The shared outline is 2px with space outside the control; clipped groups reserve focus room.
+- Use native labels, fieldsets and radio groups. Icon-only controls keep a meaningful accessible name.
+- Menus and dialogs support keyboard navigation, Escape and focus return. Opening the phone drawer returns focus to its menu control when closed.
+- A skip link moves keyboard users to the main content.
+- `Ctrl/Cmd K` opens page search; arrow keys choose a result and Enter opens it. `Ctrl/Cmd ,` opens Settings. `Ctrl/Cmd B` toggles the wide sidebar outside editable controls.
+- Shell shortcuts pause while an entry or approval dialog is open, keeping the active task in place.
+- Motion explains a state change: short color transitions, restrained layer entry and directional drawers/sheets. Repeated animation is reserved for active loading indicators.
+- Shared open/exit timing tokens are 220/160ms; individual menus and drawer recipes use short transitions appropriate to their distance.
+- `prefers-reduced-motion` removes decorative motion, transitions and animated scrolling. Higher-contrast and forced-color preferences keep controls usable.
+
+## 4. Screen recipes
+
+### Home
+
+Show the active company's received weight, material-entry count and supplier count. Recent receipts lead to real records; workspace links lead to implemented pages. On phone, received weight spans the metric grid and the two counts share the next row. Company setup, loading and failure states remain actionable.
+
+### Raw material and receipt form
+
+The register combines a clear page action, useful totals, search, records and a record-count footer. Wide rows align dates, supplier/lot details, weights and actions. Phone receipt cards preserve the same records and actions without horizontal table scrolling. Search and totals reflect the visible records.
+
+The shared create/edit form groups receipt details, ownership, weight and optional references. Weight gets a meaningful grouped surface with derived inner corners. Validation stays beside the relevant field. Keep save/cancel actions available outside the scrolling form body. A delete action is visually distinct and requires confirmation.
+
+### Recycle bin and history
+
+Show the record's identity, company and relevant timestamp. Restore is the clear action. Version history keeps chronology, change details and restore controls readable. Use the same register and dialog language as raw material.
+
+### Devices and approval
+
+Device rows prioritize name, platform, sign-in context and current-device status. Separate approval and revocation actions. QR and typed-code approval share the same outcome and clear pending/error states. Keep the QR quiet zone opaque and high-contrast in every skin.
+
+### Settings
+
+Appearance, updates and security use one settings window. Wide navigation is searchable; phone starts with section rows and a clear back action. Appearance has a mode group and named skin tiles. Update and security controls explain their current state and next action without exposing implementation details.
+
+### Sign-in and downloads
+
+Signed-out pages share the product identity, appearance control and restrained panel system. Wide sign-in shows identifier and QR methods side by side. Phone uses a capsule method selector and shows one method at a time. Verification and account setup preserve the same form language.
+
+Downloads groups actual installer links by platform, identifies the detected target when available, and gives direct access to the web app. Platform cards use two columns on wide screens and one on phone. Unavailable releases show an honest unavailable state.
+
+## 5. Review checks
+
+- Check phone, intermediate and wide widths, including narrow phone screens, long company names and safe-area insets.
+- Check each named skin in light and dark mode, plus live System changes and saved appearance on reload.
+- Check equal dimensions for circular controls, shared radii and actual parent/child insets. Look for pinched corners, flared corners and off-center glyphs.
+- Check populated, empty, loading, error, disabled, focused, hovered and selected states relevant to the change.
+- Walk navigation, company switching, page search, form validation, dialogs and settings with keyboard and pointer.
+- Keep shared behavior and data consistent across the web, Electron and Android shells. Report device-only verification separately.
+- Run the checks required by [AGENTS.md](../../AGENTS.md) Section 2.4; record actual results in the task report.

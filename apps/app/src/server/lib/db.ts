@@ -1,28 +1,44 @@
-import { drizzle } from "drizzle-orm/d1";
-import type { BatchItem } from "drizzle-orm/batch";
+import { drizzle } from "drizzle-orm/tidb-serverless";
+import type { Env } from "../env";
 
-/**
- * D1 is async and per-request: build the drizzle handle from the env binding
- * inside each handler (`const db = getDb(c.env.DB)`). No singletons, no
- * pragmas — D1 manages the file, WAL, and foreign keys itself.
- */
-export function getDb(d1: D1Database) {
-  return drizzle(d1);
+/** Build a stateless HTTP client from this request's private Worker binding. */
+export function getDb(env: Pick<Env, "DATABASE_URL">) {
+  if (!env.DATABASE_URL) throw new Error("database_not_configured");
+  try {
+    const url = new URL(env.DATABASE_URL);
+    if (url.protocol !== "mysql:" || !url.hostname || url.pathname.length <= 1)
+      throw new Error("invalid_database_url");
+    return drizzle({ connection: { url: env.DATABASE_URL } });
+  } catch {
+    // URL/driver configuration errors must never log the private input URL.
+    throw new Error("invalid_database_url");
+  }
 }
 
-/** Query-capable surface — accepts the D1 drizzle handle. */
-export type Db = ReturnType<typeof getDb>;
+export type Database = ReturnType<typeof getDb>;
+/** Shared query surface accepted by both the database and its transactions. */
+export type Db = Pick<Database, "select" | "insert" | "update" | "delete">;
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-/**
- * One atomic transaction across every statement: all of them land or none
- * do. Wraps drizzle's tuple-typed `db.batch` so callers can build the
- * statement list conditionally.
- */
-export async function runBatch(
-  db: Db,
-  statements: BatchItem<"sqlite">[],
-): Promise<void> {
-  const [first, ...rest] = statements;
-  if (!first) throw new Error("runBatch: empty statement list");
-  await db.batch([first, ...rest]);
+/** Keep driver result handling out of auth and business modules. */
+export function changedRows(result: { rowsAffected?: number | null }): number {
+  return result.rowsAffected ?? 0;
+}
+
+/** Drizzle wraps driver errors; never depend on a message containing SQL/data. */
+export function isDuplicateKey(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (
+    ("code" in error && error.code === "ER_DUP_ENTRY") ||
+    ("errno" in error && error.errno === 1062) ||
+    ("details" in error &&
+      typeof error.details === "object" &&
+      error.details !== null &&
+      "code" in error.details &&
+      (error.details.code === "1062" || error.details.code === "ER_DUP_ENTRY"))
+  )
+    return true;
+  return error.cause !== undefined && error.cause !== error
+    ? isDuplicateKey(error.cause)
+    : false;
 }

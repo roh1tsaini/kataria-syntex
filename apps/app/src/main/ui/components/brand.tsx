@@ -1,7 +1,8 @@
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 import { cn } from "@/ui/lib/cn";
+import "./shell.css";
 
-/** K mark tile — foreground square, background initials. */
+/** Shared product identity for the shell and signed-out screens. */
 export function BrandMark({
   label = "K",
   size = "md",
@@ -10,21 +11,8 @@ export function BrandMark({
   size?: "md" | "lg";
 }) {
   return (
-    <div
-      className={cn(
-        "grid shrink-0 place-items-center bg-primary text-primary-foreground",
-        size === "lg" ? "size-11 rounded-2xl" : "size-8 rounded-xl",
-      )}
-    >
-      <span
-        className={cn(
-          "font-semibold leading-none",
-          size === "lg" ? "text-lg tracking-tight" : "text-xs",
-        )}
-        aria-hidden
-      >
-        {label}
-      </span>
+    <div className={cn("brand-mark", size === "lg" && "brand-mark-lg")}>
+      <span aria-hidden>{label}</span>
     </div>
   );
 }
@@ -32,10 +20,11 @@ export function BrandMark({
 /** One-line lockup — mark + product name (auth, download). */
 export function BrandLockup() {
   return (
-    <div className="flex items-center gap-2.5">
+    <div className="brand-lockup">
       <BrandMark size="lg" />
-      <div className="text-lg font-semibold tracking-tight">
-        {COMPANY_DETAILS.name} Biz App
+      <div className="min-w-0">
+        <div className="brand-lockup-name">{COMPANY_DETAILS.name}</div>
+        <div className="brand-lockup-caption">Stock workspace</div>
       </div>
     </div>
   );

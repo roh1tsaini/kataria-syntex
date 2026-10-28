@@ -29,11 +29,13 @@ function InputOTP({
     <Context.Provider value={{ value, active }}>
       <div
         className={cn(
-          "relative flex items-center has-disabled:opacity-50",
+          "relative flex w-full min-w-0 items-center has-disabled:opacity-50",
           containerClassName,
         )}
       >
-        <div aria-hidden="true">{children}</div>
+        <div aria-hidden="true" className="w-full min-w-0">
+          {children}
+        </div>
         <input
           {...props}
           data-slot="input-otp"
@@ -72,7 +74,7 @@ function InputOTPGroup({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="input-otp-group"
-      className={cn("flex items-center", className)}
+      className={cn("grid w-full auto-cols-fr grid-flow-col gap-2", className)}
       {...props}
     />
   );
@@ -88,7 +90,7 @@ function InputOTPSlot({
       data-slot="input-otp-slot"
       data-active={active === index}
       className={cn(
-        "relative flex size-(--control-h) items-center justify-center border-y border-r border-input bg-input/30 text-base first:rounded-l-(--radius-control) first:border-l last:rounded-r-(--radius-control) data-[active=true]:z-10 data-[active=true]:border-ring data-[active=true]:ring-[3px] data-[active=true]:ring-ring/50 data-[invalid=true]:border-destructive",
+        "relative flex aspect-square w-full max-w-(--control-h-lg) items-center justify-center rounded-(--radius-control) border border-input bg-card font-heading text-lg font-medium tabular-nums data-[active=true]:z-10 data-[active=true]:border-ring data-[active=true]:ring-2 data-[active=true]:ring-ring/20 data-[invalid=true]:border-destructive",
         className,
       )}
       {...props}

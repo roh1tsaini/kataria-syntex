@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Smartphone } from "lucide-react";
+import { ScanLine } from "lucide-react";
 import { PageHeader } from "@/ui/components/page-header";
 import { DevicesPanel } from "@/ui/components/devices-panel";
 import { Button } from "@/ui/components/ui/button";
@@ -15,11 +15,14 @@ export function DevicesPage() {
         description="Review sign-ins and approve another device."
         action={
           <Button
+            shape="capsule"
+            className="page-primary-action"
+            aria-label="Approve a device"
             onClick={() => setQrApproveOpen(true)}
             title="Scan the QR code or type the code shown on another device to sign it in as you"
           >
-            <Smartphone aria-hidden />
-            Approve a device
+            <ScanLine aria-hidden />
+            <span>Approve a device</span>
           </Button>
         }
       />

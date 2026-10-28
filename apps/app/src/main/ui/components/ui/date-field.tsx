@@ -36,8 +36,8 @@ import {
 import { cn } from "@/ui/lib/cn";
 
 /**
- * The one date field (design.md "Date field"): desktop date entry and the
- * shared calendar. Values stay local-time `YYYY-MM-DD` strings; converting
+ * Desktop date entry and the shared calendar. Values stay local-time
+ * `YYYY-MM-DD` strings; converting
  * through `toISOString` shifts the day for timezones east or west of UTC.
  */
 
@@ -336,9 +336,7 @@ export function DateField({
             : "Enter a date or choose one from the calendar."}
         </FieldDescription>
         {invalid && (
-          <FieldError id={errorId}>
-            Enter a valid date, such as 26/10/2026.
-          </FieldError>
+          <FieldError id={errorId}>Enter a valid date (DD/MM/YYYY).</FieldError>
         )}
         <PopoverContent
           align="end"

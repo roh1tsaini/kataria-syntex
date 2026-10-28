@@ -1,9 +1,9 @@
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 import type { HistoryKind } from "@kataria-syntex/shared";
 
 import { history, users } from "../db/schema";
-import type { Db } from "./db";
+import type { Db, Transaction } from "./db";
 import { generateId } from "./token";
 import { toIso } from "./datetime";
 
@@ -17,17 +17,32 @@ type VersionEntry = {
 };
 
 /**
- * The insert statement for one version. Callers place it in the same
- * `db.batch()` as the write it describes, so a change and its version land in
- * one transaction; the number is computed inside the statement (the unique
- * index turns a lost race into a loud failure, never silent history loss).
+ * Append within the stock/master transaction, after its record write has
+ * acquired a row lock. A locking read sees the latest version even when
+ * another writer committed after this TiDB transaction began. The unique
+ * index rejects conflicting versions rather than silently losing history.
  */
-export function versionStatement(db: Db, entry: VersionEntry) {
-  return db.insert(history).values({
+export async function appendVersion(
+  db: Transaction,
+  entry: VersionEntry,
+): Promise<void> {
+  const rows = await db
+    .select({ version: history.version })
+    .from(history)
+    .where(
+      and(
+        eq(history.entity, entry.entity),
+        eq(history.recordId, entry.recordId),
+      ),
+    )
+    .orderBy(desc(history.version))
+    .limit(1)
+    .for("update");
+  await db.insert(history).values({
     id: generateId(),
     entity: entry.entity,
     recordId: entry.recordId,
-    version: sql`(COALESCE((SELECT MAX(${history.version}) FROM ${history} WHERE ${history.entity} = ${entry.entity} AND ${history.recordId} = ${entry.recordId}), 0) + 1)`,
+    version: (rows[0]?.version ?? 0) + 1,
     kind: entry.kind,
     data: JSON.stringify(entry.data),
     userId: entry.userId,

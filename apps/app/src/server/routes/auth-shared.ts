@@ -73,7 +73,7 @@ export function buildDeviceMeta(c: AuthCtx): {
         : DEVICE_LABELS.desktop);
   // These land verbatim in devices rows on unauthenticated endpoints —
   // clamp them so a client can't store arbitrary-size strings (the devices
-  // schema caps label at 100; SQLite enforces nothing).
+  // schema caps label at 100).
   return {
     label: label.slice(0, 100),
     platform:

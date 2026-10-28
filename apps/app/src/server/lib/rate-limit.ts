@@ -1,6 +1,6 @@
 import { and, eq, gt, lt, lte, or, sql } from "drizzle-orm";
 import { rateLimits } from "../db/schema";
-import type { Db } from "./db";
+import { changedRows, type Db } from "./db";
 
 export type StrictBudget = {
   key: string;
@@ -17,7 +17,7 @@ type StrictBudgetReservation = {
 const STRICT_BUDGET_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 let lastStrictBudgetSweep = 0;
 
-/** Atomic D1 reservations for expensive auth operations. */
+/** Atomic conditional updates enforce each budget across Worker isolates. */
 export async function reserveBudgetsStrict(
   d: Db,
   budgets: readonly StrictBudget[],
@@ -47,28 +47,41 @@ export async function reserveBudgetsStrict(
     }
   }
   const results = await Promise.allSettled(
-    budgets.map((budget) => {
+    budgets.map(async (budget) => {
       const cutoff = new Date(now - budget.windowMs).toISOString();
-      return d
+      // A no-op duplicate update creates missing keys without overwriting a
+      // live window. Its MySQL affected-row count is deliberately ignored.
+      await d
         .insert(rateLimits)
-        .values({ key: budget.key, count: 1, windowStart: nowIso })
-        .onConflictDoUpdate({
-          target: rateLimits.key,
-          set: {
-            count: sql`CASE WHEN ${rateLimits.windowStart} <= ${cutoff} OR ${rateLimits.count} = 0 THEN 1 ELSE ${rateLimits.count} + 1 END`,
-            windowStart: sql`CASE WHEN ${rateLimits.windowStart} <= ${cutoff} OR ${rateLimits.count} = 0 THEN ${nowIso} ELSE ${rateLimits.windowStart} END`,
-          },
-          setWhere: or(
-            lte(rateLimits.windowStart, cutoff),
+        .values({ key: budget.key, count: 0, windowStart: nowIso })
+        .onDuplicateKeyUpdate({ set: { key: sql`${rateLimits.key}` } });
+      const reset = await d
+        .update(rateLimits)
+        .set({ count: 1, windowStart: nowIso })
+        .where(
+          and(
+            eq(rateLimits.key, budget.key),
+            or(lte(rateLimits.windowStart, cutoff), eq(rateLimits.count, 0)),
+          ),
+        );
+      if (changedRows(reset) === 1) return true;
+      const increment = await d
+        .update(rateLimits)
+        .set({ count: sql`${rateLimits.count} + 1` })
+        .where(
+          and(
+            eq(rateLimits.key, budget.key),
+            gt(rateLimits.windowStart, cutoff),
+            gt(rateLimits.count, 0),
             lt(rateLimits.count, budget.max),
           ),
-        })
-        .run();
+        );
+      return changedRows(increment) === 1;
     }),
   );
   const reserved = budgets.filter((_, index) => {
     const result = results[index];
-    return result.status === "fulfilled" && result.value.meta.changes === 1;
+    return result.status === "fulfilled" && result.value;
   });
   const failed = results.find((result) => result.status === "rejected");
   if (failed?.status === "rejected") {
@@ -76,8 +89,7 @@ export async function reserveBudgetsStrict(
     throw failed.reason;
   }
   const deniedIndex = results.findIndex(
-    (result) =>
-      result.status === "fulfilled" && result.value.meta.changes !== 1,
+    (result) => result.status === "fulfilled" && !result.value,
   );
   return {
     allowed: reserved.length === budgets.length,
@@ -94,7 +106,6 @@ export async function releaseBudgetsStrict(
   reservedAt: Date,
 ): Promise<void> {
   const reservedAtIso = reservedAt.toISOString();
-  const releasedAtIso = new Date().toISOString();
   for (const budget of budgets) {
     const cutoff = new Date(
       reservedAt.getTime() - budget.windowMs,
@@ -102,8 +113,9 @@ export async function releaseBudgetsStrict(
     await d
       .update(rateLimits)
       .set({
+        // The next reservation resets a zero count to a new window. Updating
+        // only count avoids depending on MySQL assignment evaluation order.
         count: sql`CASE WHEN ${rateLimits.count} > 1 THEN ${rateLimits.count} - 1 ELSE 0 END`,
-        windowStart: sql`CASE WHEN ${rateLimits.count} <= 1 THEN ${releasedAtIso} ELSE ${rateLimits.windowStart} END`,
       })
       .where(
         and(
@@ -112,12 +124,11 @@ export async function releaseBudgetsStrict(
           gt(rateLimits.windowStart, cutoff),
           gt(rateLimits.count, 0),
         ),
-      )
-      .run();
+      );
   }
 }
 
-/** Atomic D1 budgets for expensive auth operations. Storage errors fail closed. */
+/** Strict budgets for expensive auth operations. Storage errors fail closed. */
 export async function consumeBudgetsStrict(
   d: Db,
   budgets: readonly StrictBudget[],
@@ -130,13 +141,13 @@ export async function consumeBudgetsStrict(
 }
 
 /**
- * D1-backed fixed-window budget. Survives isolate restarts and spans all
+ * Database-backed fixed-window budget. Survives isolate restarts and spans all
  * Worker isolates (the in-memory budgets in auth/otp.ts only bound one
  * isolate). Each accepted call pays one read + one write — reserve it for
  * endpoints whose abuse is expensive or dangerous: the unauthenticated
  * lookup oracle and the CPU-heavy PDF render.
  *
- * Fail-open: a D1 hiccup must not take the endpoint down, so contention and
+ * Fail-open: a database hiccup must not take the endpoint down, so contention and
  * storage errors let the request through.
  */
 export async function consumeBudget(
@@ -171,12 +182,8 @@ export async function consumeBudget(
                   eq(rateLimits.windowStart, row.windowStart),
                 ),
               )
-              .run()
-          : await d
-              .insert(rateLimits)
-              .values({ key, count: 1, windowStart })
-              .run();
-        if (res.meta.changes > 0) return true;
+          : await d.insert(rateLimits).values({ key, count: 1, windowStart });
+        if (changedRows(res) > 0) return true;
         continue; // lost the reset race — re-read
       }
 
@@ -185,11 +192,10 @@ export async function consumeBudget(
       const res = await d
         .update(rateLimits)
         .set({ count: row.count + 1 })
-        .where(and(eq(rateLimits.key, key), eq(rateLimits.count, row.count)))
-        .run();
-      if (res.meta.changes > 0) return true;
+        .where(and(eq(rateLimits.key, key), eq(rateLimits.count, row.count)));
+      if (changedRows(res) > 0) return true;
     } catch {
-      // Lost a CAS race or D1 failed — one request slipping through (or
+      // Lost a CAS race or storage failed — one request slipping through (or
       // skipping the counter) is the acceptable failure mode here.
       return true;
     }

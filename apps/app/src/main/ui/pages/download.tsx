@@ -6,14 +6,12 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Download } from "lucide-react";
 import { apiOrigin } from "@kataria-syntex/app-core";
-import { COMPANY_DETAILS } from "@kataria-syntex/shared";
 import type { ReleaseManifest } from "@kataria-syntex/shared";
 import { detectDownloadTarget, type DownloadTarget } from "@/lib/platform";
 import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
-import { Card, CardContent } from "@/ui/components/ui/card";
 import { Skeleton } from "@/ui/components/motion";
 import {
   AndroidGlyph,
@@ -22,6 +20,7 @@ import {
   WindowsGlyph,
 } from "@/ui/components/brand-icons";
 import { cn } from "@/ui/lib/cn";
+import "@/ui/styles/signed-out.css";
 
 /** One published build: platform + CPU target where the platform ships more
  *  than one. Windows/Linux carry x64 and arm64; macOS is Apple Silicon only;
@@ -168,24 +167,6 @@ async function fetchRelease(): Promise<ReleaseFetchResult> {
   }
 }
 
-/** Version at the end of a row. Empty until the manifest resolves; the
- *  skeleton keeps the row's shape while it loads. */
-function VersionTag({
-  version,
-  loading,
-}: {
-  version: string | null;
-  loading: boolean;
-}) {
-  if (loading) return <Skeleton className="h-3 w-10 shrink-0" />;
-  if (!version) return null;
-  return (
-    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-      v{version}
-    </span>
-  );
-}
-
 function DownloadAction({
   href,
   label,
@@ -234,103 +215,53 @@ function DownloadAction({
   );
 }
 
-/** One installer row: name + file-type pill, version, action. */
+/** One installer row; platform sections own the only surrounding surface. */
 function TargetRow({
   target,
   href,
-  version,
   loading,
   recommended,
 }: {
   target: DownloadTargetKey;
   href: string | null;
-  version: string | null;
   loading: boolean;
   recommended: boolean;
 }) {
   const meta = TARGET_META[target];
 
   return (
-    <Card size="sm" className="py-0">
-      <CardContent className="flex min-h-12 items-center gap-2 p-3">
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="min-w-0 text-sm font-medium">{meta.name}</span>
-            <Badge variant="secondary" className="shrink-0">
-              {meta.ext}
-            </Badge>
-          </div>
-          {recommended && (
-            <p className="mt-0.5 text-xs text-muted-foreground">Recommended</p>
-          )}
+    <>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm font-medium">{meta.name}</span>
+          <Badge variant="outline" className="shrink-0">
+            {meta.ext}
+          </Badge>
         </div>
-        <VersionTag version={version} loading={loading} />
-        <DownloadAction
-          href={href}
-          label="Download"
-          ariaLabel={`Download ${meta.name} (${meta.ext})`}
-          loading={loading}
-          recommended={recommended}
-        />
-      </CardContent>
-    </Card>
-  );
-}
-
-/** Linux sub-block: title + version header over the one AppImage button. */
-function LinuxTarget({
-  target,
-  href,
-  version,
-  loading,
-  recommended,
-}: {
-  target: DownloadTargetKey;
-  href: string | null;
-  version: string | null;
-  loading: boolean;
-  recommended: boolean;
-}) {
-  const meta = TARGET_META[target];
-
-  return (
-    <Card size="sm" className="py-0">
-      <CardContent className="flex flex-col gap-3 p-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-sm font-medium">{meta.name}</p>
-            {recommended && (
-              <p className="mt-0.5 text-xs text-muted-foreground">
-                Recommended
-              </p>
-            )}
-          </div>
-          <VersionTag version={version} loading={loading} />
-        </div>
-        <DownloadAction
-          href={href}
-          label={meta.ext}
-          ariaLabel={`Download ${meta.name} (${meta.ext})`}
-          loading={loading}
-          recommended={recommended}
-          // Stretches to the phone edge for a 44px touch lead, but a full
-          // desktop-width bar is unreadable — hug text from sm.
-          className="w-full sm:w-auto sm:self-start"
-        />
-      </CardContent>
-    </Card>
+        {recommended && (
+          <p className="mt-1 text-xs text-primary">
+            Recommended for your device
+          </p>
+        )}
+      </div>
+      <DownloadAction
+        href={href}
+        label="Download"
+        ariaLabel={`Download ${meta.name} (${meta.ext})`}
+        loading={loading}
+        recommended={recommended}
+      />
+    </>
   );
 }
 
 function PlatformSection({
   group,
-  version,
   loading,
   target,
   hrefFor,
 }: {
   group: PlatformGroup;
-  version: string | null;
   loading: boolean;
   target: DownloadTargetKey | null;
   hrefFor: (key: DownloadTargetKey) => string | null;
@@ -339,28 +270,27 @@ function PlatformSection({
   const titleId = `download-${group.key}-title`;
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby={titleId}>
-      <div className="flex items-center gap-2 px-1">
-        <Icon className="size-5 shrink-0" />
-        <h2 id={titleId} className="text-base font-medium">
+    <section
+      className="download-platform"
+      data-recommended={target !== null && group.targets.includes(target)}
+      aria-labelledby={titleId}
+    >
+      <div className="flex items-center gap-3">
+        <Icon className="size-6 shrink-0" />
+        <h2 id={titleId} className="font-heading text-base font-semibold">
           {group.name}
         </h2>
       </div>
-      <ul className="flex flex-col gap-2">
+      <ul>
         {group.targets.map((key) => {
           const common = {
             href: hrefFor(key),
-            version,
             loading,
             recommended: key === target,
           };
           return (
-            <li key={key}>
-              {group.key === "linux" ? (
-                <LinuxTarget target={key} {...common} />
-              ) : (
-                <TargetRow target={key} {...common} />
-              )}
+            <li key={key} className="download-target">
+              <TargetRow target={key} {...common} />
             </li>
           );
         })}
@@ -416,8 +346,6 @@ export function DownloadPage() {
     const path = release?.paths[key];
     return path ? `${apiOrigin()}${path}` : null;
   };
-  const version = release?.version ?? null;
-
   // The section the detected device points at leads the stack; the rest keep
   // the declared order. No detection = declared order for everyone.
   const orderedGroups: readonly PlatformGroup[] = target
@@ -428,20 +356,18 @@ export function DownloadPage() {
     : PLATFORM_GROUPS;
 
   return (
-    <main className="min-h-dvh bg-background px-4 py-10 sm:px-5 sm:py-12 xl:px-6">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-8">
-        <div className="flex items-center justify-between gap-3">
-          <BrandLockup />
-          <ThemeSelect variant="icon" />
-        </div>
+    <main className="download-page">
+      <header className="public-page-header">
+        <BrandLockup />
+        <ThemeSelect variant="icon" />
+      </header>
 
-        <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      <div className="download-content">
+        <div className="download-heading">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold tracking-tight">
-              All Downloads
-            </h1>
+            <h1 className="download-title">Get the app</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              All {COMPANY_DETAILS.name} Biz App installers for every platform
+              Install on your device, or open the web app.
             </p>
             <div
               className="mt-2 min-h-5 text-sm tabular-nums text-muted-foreground"
@@ -461,20 +387,20 @@ export function DownloadPage() {
             render={<Link to="/auth" />}
             nativeButton={false}
             variant="outline"
-            size="sm"
-            className="shrink-0 touch-44 max-sm:w-full"
+            size="lg"
+            shape="capsule"
+            className="shrink-0 max-sm:w-full"
           >
             Open web app
             <ArrowRight aria-hidden />
           </Button>
-        </header>
+        </div>
 
-        <div className="flex flex-col gap-6" aria-busy={loading}>
+        <div className="download-grid" aria-busy={loading}>
           {orderedGroups.map((group) => (
             <PlatformSection
               key={group.key}
               group={group}
-              version={version}
               loading={loading}
               target={target}
               hrefFor={hrefFor}

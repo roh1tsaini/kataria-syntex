@@ -1,10 +1,21 @@
-import { Suspense, lazy, useEffect, useState, type ReactNode } from "react";
+import {
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
+  Check,
   ChevronRight,
   KeyRound,
   Palette,
   RefreshCw,
+  Search,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { updateAction } from "@/lib/platform";
@@ -14,11 +25,25 @@ import { Skeleton } from "@/ui/components/motion";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { Button } from "@/ui/components/ui/button";
-import { Card, CardContent } from "@/ui/components/ui/card";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
+import { noDragStyle } from "@/ui/components/title-bar";
 import { MorphPanel } from "@/ui/components/ui/disclosure";
-import { ThemeSelect } from "@/ui/components/ui/theme-select";
+import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
+import { SKINS, useTheme } from "@/ui/hooks/use-theme";
 import { cn } from "@/ui/lib/cn";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { settingsBackground } from "@/ui/hooks/use-settings-navigation";
+import "./shell.css";
 
 const SecurityPanel = lazy(() =>
   import("@/ui/components/security-panel").then((m) => ({
@@ -28,18 +53,33 @@ const SecurityPanel = lazy(() =>
 
 type SectionId = "appearance" | "updates" | "security";
 
-/** The rail reads this order at ≥sm; ≤sm stacks the same sections as cards. */
 const SECTION_ORDER: SectionId[] = ["appearance", "updates", "security"];
 
-const SECTION_META: Record<SectionId, { label: string; icon: LucideIcon }> = {
-  appearance: { label: "Appearance", icon: Palette },
-  updates: { label: "Updates", icon: RefreshCw },
-  security: { label: "Security", icon: KeyRound },
+const SECTION_META: Record<
+  SectionId,
+  { label: string; icon: LucideIcon; description: string; keywords: string }
+> = {
+  appearance: {
+    label: "Appearance",
+    icon: Palette,
+    description: "Color themes and light or dark mode.",
+    keywords:
+      "theme skin light dark system tokyo solar blue matcha nord graphite",
+  },
+  updates: {
+    label: "Updates",
+    icon: RefreshCw,
+    description: "Installed version and available updates.",
+    keywords: "version check install restart reload download",
+  },
+  security: {
+    label: "Security",
+    icon: KeyRound,
+    description: "Manage your account password.",
+    keywords: "password sign in login verification code",
+  },
 };
 
-/** One grouped row — label (+ optional hint) left, control right. `wide`
- *  stacks the control under the label at ≤sm for controls that need the
- *  full width (the updates action cluster). */
 function Row({
   label,
   hint,
@@ -52,19 +92,10 @@ function Row({
   children?: ReactNode;
 }) {
   return (
-    <div
-      className={cn(
-        "border-b border-border py-3 last:border-b-0",
-        wide
-          ? "flex flex-col gap-2.5 md:flex-row md:items-center md:gap-4"
-          : "flex min-h-10 items-center justify-between gap-4",
-      )}
-    >
+    <div className={cn("settings-row", wide && "settings-row-wide")}>
       <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold tracking-tight text-foreground">
-          {label}
-        </p>
-        {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
+        <p className="settings-row-title">{label}</p>
+        {hint && <p className="settings-row-hint">{hint}</p>}
       </div>
       {children}
     </div>
@@ -72,10 +103,87 @@ function Row({
 }
 
 function AppearancePane() {
+  const { preference, setTheme, skin, setSkin } = useTheme();
   return (
-    <Row label="Theme" hint="Follow your device or choose a theme.">
-      <ThemeSelect />
-    </Row>
+    <div>
+      <fieldset className="appearance-section">
+        <legend className="appearance-legend">Color mode</legend>
+        <p className="appearance-hint">
+          Use a light or dark workspace, or follow your device.
+        </p>
+        <div className="mode-options">
+          {THEME_OPTIONS.map((option) => (
+            <label key={option.value} className="mode-option">
+              <input
+                type="radio"
+                name="appearance-mode"
+                value={option.value}
+                checked={preference === option.value}
+                onChange={() => setTheme(option.value)}
+                className="sr-only"
+              />
+              <option.icon className="size-4" aria-hidden />
+              <span>{option.label}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <fieldset className="appearance-section">
+        <legend className="appearance-legend">Theme</legend>
+        <p className="appearance-hint">
+          Every theme includes light and dark colors.
+        </p>
+        <div className="skin-options">
+          {SKINS.map((option) => (
+            <label
+              key={option.value}
+              className="skin-option"
+              title={option.description}
+            >
+              <input
+                type="radio"
+                name="appearance-skin"
+                value={option.value}
+                checked={skin === option.value}
+                onChange={() => setSkin(option.value)}
+                className="sr-only"
+                aria-label={`${option.label}: ${option.description}`}
+              />
+              <span
+                className="skin-preview"
+                data-skin={option.value}
+                aria-hidden
+              >
+                <span className="skin-preview-sidebar">
+                  <span className="skin-preview-logo" />
+                  <span className="skin-preview-nav skin-preview-nav-active" />
+                  <span className="skin-preview-nav" />
+                  <span className="skin-preview-nav" />
+                </span>
+                <span className="skin-preview-content">
+                  <span className="skin-preview-title" />
+                  <span className="skin-preview-metrics">
+                    <span />
+                    <span />
+                  </span>
+                  <span className="skin-preview-table">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                </span>
+              </span>
+              <span className="skin-option-copy">
+                <span>{option.label}</span>
+                <span className="skin-option-check" aria-hidden>
+                  <Check className="size-2.5" />
+                </span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    </div>
   );
 }
 
@@ -193,22 +301,13 @@ function SecurityPane() {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <div
-        className={cn(
-          "flex min-h-10 items-center justify-between gap-4 py-2",
-          open && "border-b border-border pb-3",
-        )}
-      >
+      <div className="settings-row">
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold tracking-tight text-foreground">
-            Password
-          </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            Change your account password.
-          </p>
+          <p className="settings-row-title">Password</p>
+          <p className="settings-row-hint">Change your account password.</p>
         </div>
         <Button
-          size="xs"
+          size="sm"
           variant="outline"
           className="shrink-0"
           onClick={() => setOpen((v) => !v)}
@@ -253,78 +352,214 @@ function PaneBody({ id }: { id: SectionId }) {
 
 export function SettingsRoute() {
   const phone = useFormFactor();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const background = settingsBackground(location.state);
+  const [open, setOpen] = useState(true);
+  const [query, setQuery] = useState("");
   const [active, setActive] = useState<SectionId | null>(null);
   const selected = active ?? "appearance";
+  const searchRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const paneRef = useRef<HTMLDivElement>(null);
+  const openerRef = useRef(
+    document.activeElement instanceof HTMLElement
+      ? document.activeElement
+      : null,
+  );
+  const matches = SECTION_ORDER.filter((id) => {
+    const section = SECTION_META[id];
+    return `${section.label} ${section.description} ${section.keywords}`
+      .toLowerCase()
+      .includes(query.trim().toLowerCase());
+  });
+
+  useEffect(() => {
+    paneRef.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [selected]);
+  useEffect(() => {
+    if (phone && active !== null) titleRef.current?.focus();
+  }, [active, phone]);
+
+  function restoreFocus() {
+    const opener = openerRef.current;
+    if (
+      opener?.isConnected &&
+      opener.matches("button, a[href], input, select, textarea, [tabindex]") &&
+      opener.getClientRects().length > 0
+    )
+      return opener;
+    return (
+      Array.from(
+        document.querySelectorAll<HTMLElement>("[data-account-menu-trigger]"),
+      ).find((element) => element.getClientRects().length > 0) ??
+      document.getElementById("main-content")
+    );
+  }
+
   return (
-    <div className="page-constrained page-stack">
-      <h1 className="text-lg font-semibold tracking-tight text-foreground">
-        Settings
-      </h1>
-      <div className="flex flex-col gap-6 md:flex-row md:items-start">
-        {(!phone || active === null) && (
-          <nav
-            aria-label="Settings sections"
-            className="flex flex-col gap-1 md:w-56 md:shrink-0"
-          >
-            {SECTION_ORDER.map((id) => {
-              const Icon = SECTION_META[id].icon;
-              const isSelected = !phone && selected === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setActive(id)}
-                  aria-current={isSelected ? "page" : undefined}
-                  className={cn(
-                    "flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-xs font-medium transition-colors outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-                    isSelected
-                      ? "bg-accent font-semibold text-accent-foreground shadow-xs ring-1 ring-foreground/5"
-                      : "text-muted-foreground hover:bg-muted/80 hover:text-foreground",
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" aria-hidden />
-                  <span className="flex-1">{SECTION_META[id].label}</span>
-                  {phone && (
-                    <ChevronRight
-                      className="size-4 text-muted-foreground"
-                      aria-hidden
-                    />
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        )}
-        {(!phone || active !== null) && (
-          <section
-            aria-labelledby="settings-section-title"
-            className="min-w-0 flex-1"
-          >
-            {phone && (
+    <Dialog
+      open={open}
+      onOpenChange={setOpen}
+      onOpenChangeComplete={(next) => {
+        if (!next) {
+          if (background) navigate(-1);
+          else navigate("/", { replace: true });
+        }
+      }}
+    >
+      <DialogContent
+        data-settings-dialog
+        showCloseButton={false}
+        className="settings-dialog"
+        style={noDragStyle}
+        initialFocus={phone ? titleRef : searchRef}
+        finalFocus={restoreFocus}
+        aria-describedby={undefined}
+      >
+        <header className="settings-header">
+          {phone ? (
+            <>
               <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setActive(null)}
-                className="mb-3 -ml-2 text-xs"
+                variant="outline"
+                size="icon"
+                shape="circle"
+                aria-label={
+                  active === null ? "Close settings" : "Back to Settings"
+                }
+                onClick={() => {
+                  if (active === null) {
+                    setOpen(false);
+                  } else {
+                    setActive(null);
+                    requestAnimationFrame(() =>
+                      document
+                        .getElementById(`settings-nav-${selected}`)
+                        ?.focus(),
+                    );
+                  }
+                }}
               >
-                <ArrowLeft className="size-4" aria-hidden />
-                Settings
+                {active === null ? (
+                  <X className="size-5" aria-hidden />
+                ) : (
+                  <ArrowLeft className="size-5" aria-hidden />
+                )}
               </Button>
-            )}
-            <Card>
-              <CardContent className="p-4 sm:p-5">
+              <DialogTitle ref={titleRef} tabIndex={-1}>
+                {active === null ? "Settings" : SECTION_META[selected].label}
+              </DialogTitle>
+              <span aria-hidden />
+            </>
+          ) : (
+            <>
+              <DialogTitle
+                ref={titleRef}
+                tabIndex={-1}
+                className="min-w-0 flex-1 text-sm font-semibold"
+              >
+                Settings
+              </DialogTitle>
+              <DialogClose
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Close settings"
+                    shape="circle"
+                  />
+                }
+              >
+                <X className="size-4" aria-hidden />
+              </DialogClose>
+            </>
+          )}
+        </header>
+        <div className="settings-body">
+          {(!phone || active === null) && (
+            <nav aria-label="Settings sections" className="settings-navigation">
+              <InputGroup className="h-auto shrink-0 min-h-(--touch-min)">
+                <InputGroupAddon align="inline-start">
+                  <Search className="size-4" aria-hidden />
+                </InputGroupAddon>
+                <InputGroupInput
+                  ref={searchRef}
+                  placeholder="Search settings"
+                  aria-label="Search settings"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                />
+              </InputGroup>
+              <div>
+                <p className="shell-section-label">Preferences</p>
+                <div className="settings-nav-list">
+                  {matches.map((id) => {
+                    const Icon = SECTION_META[id].icon;
+                    const isSelected = !phone && selected === id;
+                    return (
+                      <button
+                        id={`settings-nav-${id}`}
+                        key={id}
+                        type="button"
+                        onClick={() => setActive(id)}
+                        aria-current={isSelected ? "page" : undefined}
+                        className="settings-nav-item"
+                      >
+                        <Icon className="size-4 shrink-0" aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block">
+                            {SECTION_META[id].label}
+                          </span>
+                          {phone && (
+                            <span
+                              data-setting-description
+                              className="block text-muted-foreground"
+                            >
+                              {SECTION_META[id].description}
+                            </span>
+                          )}
+                        </span>
+                        {phone && (
+                          <ChevronRight
+                            className="size-4 text-muted-foreground"
+                            aria-hidden
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {matches.length === 0 && (
+                  <p
+                    role="status"
+                    className="px-2 py-3 text-sm text-muted-foreground"
+                  >
+                    No matching settings.
+                  </p>
+                )}
+              </div>
+            </nav>
+          )}
+          {(!phone || active !== null) && (
+            <section
+              ref={paneRef}
+              aria-labelledby="settings-section-title"
+              className="settings-pane"
+            >
+              <div className="settings-pane-heading">
                 <h2
                   id="settings-section-title"
-                  className="mb-4 text-sm font-semibold tracking-tight text-foreground"
+                  className={phone ? "sr-only" : undefined}
                 >
                   {SECTION_META[selected].label}
                 </h2>
-                <PaneBody id={selected} />
-              </CardContent>
-            </Card>
-          </section>
-        )}
-      </div>
-    </div>
+                <p>{SECTION_META[selected].description}</p>
+              </div>
+              <PaneBody key={selected} id={selected} />
+            </section>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

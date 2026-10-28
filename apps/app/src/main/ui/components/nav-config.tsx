@@ -7,48 +7,54 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-type NavItem = {
+export type NavItem = {
   to: string;
   label: string;
   icon: LucideIcon;
+  description: string;
   end?: boolean;
 };
 export type NavSection = { title: string; items: NavItem[] };
 
 export const SECTIONS: NavSection[] = [
   {
-    title: "General",
+    title: "Workspace",
     items: [
       {
         to: "/",
         label: "Home",
         icon: Home,
+        description: "Company overview and recent material",
         end: true,
       },
       {
-        to: "/devices",
-        label: "Connected Devices",
-        icon: MonitorSmartphone,
+        to: "/raw-material",
+        label: "Raw material",
+        icon: PackageOpen,
+        description: "Received yarn, suppliers and entry history",
       },
+    ],
+  },
+  {
+    title: "Manage",
+    items: [
       {
-        to: "/settings",
-        label: "Settings",
-        icon: Settings,
+        to: "/devices",
+        label: "Connected devices",
+        icon: MonitorSmartphone,
+        description: "Review sign-ins and approve a device",
       },
       {
         to: "/recycle-bin",
         label: "Recycle bin",
         icon: Trash2,
+        description: "Restore deleted records within 30 days",
       },
-    ],
-  },
-  {
-    title: "Operations",
-    items: [
       {
-        to: "/raw-material",
-        label: "Raw material",
-        icon: PackageOpen,
+        to: "/settings",
+        label: "Settings",
+        icon: Settings,
+        description: "Appearance, updates and account security",
       },
     ],
   },

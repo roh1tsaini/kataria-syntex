@@ -3,6 +3,7 @@ import { fmtKg } from "@kataria-syntex/shared";
 import { Skeleton } from "@/ui/components/motion";
 import { cn } from "@/ui/lib/cn";
 
+/** Shared register surface; toolbars and totals stay within the same boundary. */
 export function RegisterCard({
   className,
   ...props
@@ -10,7 +11,7 @@ export function RegisterCard({
   return (
     <div
       className={cn(
-        "overflow-clip rounded-xl border border-border bg-card shadow-xs ring-1 ring-foreground/10",
+        "ui-register overflow-clip rounded-(--radius-surface) border border-border bg-card",
         className,
       )}
       {...props}
@@ -28,7 +29,7 @@ export function CountPill({
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground",
+        "inline-flex min-h-5 items-center rounded-(--radius-control) bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground",
         className,
       )}
     >
@@ -55,7 +56,7 @@ export function RegisterBar({
   return (
     <div
       className={cn(
-        "flex min-h-11 flex-wrap items-center justify-between gap-3 border-b border-border bg-card/60 px-3 py-2.5 backdrop-blur-xs md:px-4",
+        "flex min-h-14 flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-5 py-3",
         className,
       )}
     >
@@ -91,7 +92,7 @@ export function RegisterFooter({
   return (
     <div
       className={cn(
-        "sticky bottom-[calc(var(--tab-bar-h)+var(--safe-area-inset-bottom)+2*var(--space-inline))] flex min-h-11 items-center justify-between gap-3 border-t border-border bg-card/90 px-4 py-2.5 text-xs backdrop-blur-xs md:bottom-0",
+        "flex min-h-11 items-center justify-between gap-3 border-t border-border bg-muted px-5 py-2.5 text-xs",
         className,
       )}
     >
@@ -119,7 +120,7 @@ export function RegisterFooterSkeleton({
   return (
     <div
       className={cn(
-        "flex min-h-11 items-center justify-between border-t border-border p-3.5",
+        "flex min-h-11 items-center justify-between border-t border-border bg-muted px-5 py-3",
         className,
       )}
     >

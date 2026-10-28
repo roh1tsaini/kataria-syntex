@@ -13,6 +13,7 @@ import { useCountdown } from "@/ui/hooks/use-countdown";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Skeleton } from "@/ui/components/motion";
 import { cn } from "@/ui/lib/cn";
+import "@/ui/styles/signed-out.css";
 
 const POLL_INTERVAL_MS = 4000;
 /** Cadence after the server's polling budgets trip (429). */
@@ -142,6 +143,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
   }, [pairing, pollQrLogin, visible]);
 
   const expired = pairing !== null && secondsLeft <= 0;
+  const inactive = expired || polling === "expired" || polling === "not_found";
 
   const refresh = async () => {
     setRefreshing(true);
@@ -153,21 +155,19 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
   };
 
   return (
-    <div ref={containerRef} className="flex w-full flex-col items-center gap-4">
-      {/* Hint — short, plain words */}
-      <p className="max-w-64 text-center text-xs leading-relaxed text-muted-foreground">
+    <div ref={containerRef} className="qr-login-panel">
+      <p className="qr-instruction">
         {error
           ? error.network
             ? "No connection. Try again."
             : null
-          : expired || polling === "not_found" || polling === "expired"
-            ? "Code expired. Refresh."
+          : inactive
+            ? "Refresh the code to continue."
             : "Scan with a signed-in device."}
       </p>
-      {/* Canvas container with Nova rounded-xl surface */}
       <div
         className={cn(
-          "relative flex size-48 items-center justify-center rounded-xl border border-border shadow-xs ring-1 ring-foreground/10 p-4",
+          "qr-code-frame",
           error || !pairing ? "bg-card" : "bg-qr-canvas",
         )}
       >
@@ -179,7 +179,7 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
             </p>
             <LoadingButton
               variant="outline"
-              size="xs"
+              size="sm"
               onClick={() => void refresh()}
               loading={refreshing}
             >
@@ -190,59 +190,56 @@ export function QrLoginPanel({ identifier }: { identifier?: string }) {
         ) : pairing ? (
           <>
             <StyledQrCode data={pairing.payload} />
-            {expired && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 rounded-xl bg-card/95 p-4 text-center backdrop-blur-xs">
-                <p className="text-xs font-semibold text-foreground">
-                  Code expired
+            {inactive && (
+              <div className="qr-code-expired" role="status">
+                <p className="text-sm font-semibold text-foreground">
+                  {polling === "not_found"
+                    ? "Code no longer valid"
+                    : "Code expired"}
                 </p>
                 <LoadingButton
                   variant="outline"
-                  size="xs"
+                  size="sm"
                   onClick={() => void refresh()}
                   loading={refreshing}
                 >
                   <RefreshCw className="size-3.5" aria-hidden />
-                  Refresh
+                  Refresh code
                 </LoadingButton>
               </div>
             )}
           </>
         ) : (
           <div className="flex size-full flex-col items-center justify-center gap-2">
-            <Skeleton className="size-full rounded-xl" />
+            <Skeleton className="size-full rounded-(--radius-qr-inner)" />
           </div>
         )}
       </div>
 
-      {/* Alphanumeric Pairing Code & Countdown */}
       {!error && (
-        <div className="flex flex-col items-center gap-1">
+        <div className="qr-code-details">
           <span className="text-xs text-muted-foreground">Login code</span>
           {pairing ? (
-            <code className="rounded-lg border border-border bg-muted px-3 py-1 font-mono text-sm font-bold tracking-[0.18em] text-primary">
-              {pairing.code}
-            </code>
+            <code className="qr-login-code">{pairing.code}</code>
           ) : (
             <Skeleton className="h-8 w-36 rounded-lg" />
           )}
 
           <p
-            role="status"
-            aria-live="polite"
             aria-label={
-              expired
+              inactive
                 ? "Code expired"
                 : `Code expires in ${mm} minutes ${ss} seconds`
             }
             className="text-xs tabular-nums text-muted-foreground"
           >
-            {expired
+            {inactive
               ? "Code expired"
               : secondsLeft > 0
                 ? `Expires in ${mm}:${String(ss).padStart(2, "0")}`
                 : "Loading pairing…"}
           </p>
-          {throttled && !expired && !polling && (
+          {throttled && !inactive && !polling && (
             <p className="text-xs text-muted-foreground">Still checking…</p>
           )}
         </div>

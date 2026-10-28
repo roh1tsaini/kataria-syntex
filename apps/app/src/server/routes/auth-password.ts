@@ -51,14 +51,14 @@ authPasswordRoute.post("/password/login", async (c) => {
   }
   recordIpAttempt("password_login", ip);
 
-  // D1 counters cover IP, identifier, and device. The identifier ceiling
+  // Database counters cover IP, identifier, and device. The identifier ceiling
   // prevents rotating client-controlled device fingerprints from bypassing it.
   const meta = buildDeviceMeta(c);
   const deviceKey =
     c.req.header("x-device-fingerprint")?.slice(0, 64) ??
     `${meta.platform}:${meta.label}`.slice(0, 80);
 
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const identifierHash = await sha256Hex(ident.value);
   const ipHash = await sha256Hex(ip);
   const deviceHash = await sha256Hex(`${ident.value}\u0000${deviceKey}`);
@@ -129,7 +129,7 @@ authPasswordRoute.post("/password/change", requireAuth, async (c) => {
     return badRequest(c, "invalid_request");
 
   const auth = c.get("auth");
-  const db = getDb(c.env.DB);
+  const db = getDb(c.env);
   const ip = clientIp(c);
   if (ipBudgetRemaining("password_change", ip, 30) <= 0)
     return apiError(c, "password_change_rate_limited", 429);
