@@ -11,7 +11,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api, friendlyError, useAuth } from "@kataria-syntex/app-core";
-import type { QrLoginInfo } from "@kataria-syntex/shared";
+import type { QrLoginInfo, StaffAccount } from "@kataria-syntex/shared";
+import { StaffTargetField } from "@/ui/components/staff-target-field";
 import { QrScannerDialog } from "@/ui/components/qr-scanner-dialog";
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
@@ -48,6 +49,10 @@ export function CodeEntryForm({
   onBusyChange: (busy: boolean) => void;
   onDone: () => void;
 }) {
+  const user = useAuth((s) => s.user);
+  const owner = user?.role === "super_admin";
+  const [selected, setSelected] = useState<StaffAccount | null>(null);
+  const [claimMethod, setClaimMethod] = useState<"qr" | "otp">("qr");
   const approveCode = useAuth((s) => s.approveQrLoginByCode);
   const approveScanned = useAuth((s) => s.approveQrLoginBySuffix);
   const [method, setMethod] = useState<"choose" | "code" | "scanned">("choose");
@@ -74,11 +79,17 @@ export function CodeEntryForm({
     if (approved) successRef.current?.focus();
   }, [approved]);
   useEffect(() => {
-    if (!scannedId) return;
-    let cancelled = false;
+    const lookup =
+      method === "scanned" && scannedId
+        ? `id=${encodeURIComponent(scannedId)}`
+        : method === "code" && code.replace(/-/g, "").length === CODE_LENGTH
+          ? `code=${encodeURIComponent(code.replace(/-/g, ""))}`
+          : null;
     setInfo(null);
     setInfoError(null);
-    api<QrLoginInfo>(`/auth/qr/info?id=${encodeURIComponent(scannedId)}`)
+    if (!owner || !lookup) return;
+    let cancelled = false;
+    api<QrLoginInfo>(`/auth/qr/info?${lookup}`)
       .then((result) => {
         if (!cancelled) setInfo(result);
       })
@@ -88,12 +99,14 @@ export function CodeEntryForm({
     return () => {
       cancelled = true;
     };
-  }, [scannedId, infoAttempt]);
+  }, [scannedId, code, method, owner, infoAttempt]);
 
   function chooseCode() {
     setScannerOpen(false);
     setMethod("code");
     setScannedId(null);
+    setSelected(null);
+    setClaimMethod("qr");
     setSuffix("");
     setError(null);
   }
@@ -102,7 +115,15 @@ export function CodeEntryForm({
     setScannerOpen(true);
   }
   async function submit() {
-    if (busyRef.current) return;
+    const target = info?.purpose === "owner" ? user?.id : selected?.id;
+    if (
+      busyRef.current ||
+      !owner ||
+      !target ||
+      info?.status !== "pending" ||
+      (info.purpose === "owner" && !info.ownerProofReady)
+    )
+      return;
     busyRef.current = true;
     setError(null);
     setBusy(true);
@@ -110,8 +131,17 @@ export function CodeEntryForm({
     try {
       const result =
         method === "scanned" && scannedId
-          ? await approveScanned(scannedId, suffix)
-          : await approveCode(canonicalCode(code));
+          ? await approveScanned(
+              scannedId,
+              suffix,
+              target,
+              info.purpose === "staff" ? claimMethod : "qr",
+            )
+          : await approveCode(
+              canonicalCode(code),
+              target,
+              info.purpose === "staff" ? claimMethod : "qr",
+            );
       setApproved(result);
     } catch (err) {
       setError(friendlyError(err));
@@ -122,6 +152,8 @@ export function CodeEntryForm({
     }
   }
 
+  if (!owner) return <p>Only the Super Admin can approve a login.</p>;
+
   if (approved) {
     return (
       <div className="device-approval-success" role="status">
@@ -131,13 +163,19 @@ export function CodeEntryForm({
         <h2 ref={successRef} tabIndex={-1}>
           Device approved
         </h2>
-        <p>
-          The other device is now signed in{" "}
-          {approved.grantedSelf
-            ? "as you"
-            : `as ${approved.grantedName ?? "the account"}`}
-          .
-        </p>
+        {approved.otp ? (
+          <p>
+            Give this code to the staff member: <strong>{approved.otp}</strong>
+          </p>
+        ) : (
+          <p>
+            The other device can now sign in{" "}
+            {approved.grantedSelf
+              ? "as you"
+              : `as ${approved.grantedName ?? "the account"}`}
+            .
+          </p>
+        )}
         <Button size="lg" onClick={onDone}>
           Done
         </Button>
@@ -147,10 +185,21 @@ export function CodeEntryForm({
 
   const scanned = method === "scanned";
   const requestReady = info?.status === "pending";
-  const canSubmit = scanned
-    ? requestReady && suffix.length === 4
-    : code.replace(/-/g, "").length === CODE_LENGTH;
-
+  const targetReady =
+    info?.purpose === "owner"
+      ? !!info.ownerProofReady && !!user?.id
+      : info?.purpose === "staff" &&
+        !!selected &&
+        selected.status === "active" &&
+        (selected.role === "admin" || selected.role === "packer") &&
+        (!info.identifier || selected.phone === info.identifier);
+  const canSubmit =
+    owner &&
+    requestReady &&
+    targetReady &&
+    (scanned
+      ? suffix.length === 4
+      : code.replace(/-/g, "").length === CODE_LENGTH);
   return (
     <>
       {method === "choose" ? (
@@ -260,9 +309,30 @@ export function CodeEntryForm({
                     </div>
                     <div>
                       <dt>Signs in as</dt>
-                      <dd>{info.targetName || "You"}</dd>
+                      <dd>
+                        {info.purpose === "owner"
+                          ? user?.name
+                          : (selected?.name ?? "Choose an account below")}
+                      </dd>
                     </div>
                   </dl>
+                  {info.purpose === "owner" && !info.ownerProofReady && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => setInfoAttempt((value) => value + 1)}
+                    >
+                      Check verification again
+                    </Button>
+                  )}
+                  <StaffTargetField
+                    info={info}
+                    selected={selected}
+                    onSelect={setSelected}
+                    method={claimMethod}
+                    onMethodChange={setClaimMethod}
+                    disabled={busy}
+                  />
                   <Field>
                     <FieldLabel htmlFor={`${id}-suffix`}>
                       Last 4 characters
@@ -295,12 +365,24 @@ export function CodeEntryForm({
                 className="device-approval-code"
                 value={code}
                 onChange={(event) => {
-                  setCode(canonicalCode(event.target.value));
+                  const next = canonicalCode(event.target.value);
+                  if (next !== code) {
+                    setSelected(null);
+                    setInfo(null);
+                  }
+                  setCode(next);
                   setError(null);
                 }}
                 onPaste={(event) => {
                   event.preventDefault();
-                  setCode(canonicalCode(event.clipboardData.getData("text")));
+                  const next = canonicalCode(
+                    event.clipboardData.getData("text"),
+                  );
+                  if (next !== code) {
+                    setSelected(null);
+                    setInfo(null);
+                  }
+                  setCode(next);
                   setError(null);
                 }}
                 placeholder={CODE_PLACEHOLDER}
@@ -318,6 +400,52 @@ export function CodeEntryForm({
               </FieldDescription>
             </Field>
           )}
+          {!scanned &&
+            code.replace(/-/g, "").length === CODE_LENGTH &&
+            (infoError ? (
+              <div role="alert">
+                <p>{infoError}</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setInfoAttempt((value) => value + 1)}
+                >
+                  Try again
+                </Button>
+              </div>
+            ) : !info ? (
+              <p role="status">Checking the device...</p>
+            ) : info.status !== "pending" ? (
+              <p role="status">
+                This code is no longer valid. Ask for a new code.
+              </p>
+            ) : (
+              <>
+                <dl className="device-approval-request">
+                  <div>
+                    <dt>Claims to be</dt>
+                    <dd>{info.deviceLabel || "Unknown device"}</dd>
+                  </div>
+                </dl>
+                {info.purpose === "owner" && !info.ownerProofReady && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setInfoAttempt((value) => value + 1)}
+                  >
+                    Check verification again
+                  </Button>
+                )}
+                <StaffTargetField
+                  info={info}
+                  selected={selected}
+                  onSelect={setSelected}
+                  method={claimMethod}
+                  onMethodChange={setClaimMethod}
+                  disabled={busy}
+                />
+              </>
+            ))}
           {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
           {(!scanned || requestReady) && (
             <LoadingButton
@@ -355,6 +483,8 @@ export function CodeEntryForm({
         onOpenChange={setScannerOpen}
         onUseCode={chooseCode}
         onScan={(requestId) => {
+          setSelected(null);
+          setClaimMethod("qr");
           setScannedId(requestId);
           setSuffix("");
           setInfo(null);

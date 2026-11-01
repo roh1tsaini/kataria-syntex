@@ -137,6 +137,8 @@
 | Root           | `bun run build`                                        | Production build gate                         |
 | Root           | `bun run build:web` / `bun run build:app`              | Targeted build                                |
 | Root           | `bun run typecheck` / `bun run lint`                   | Type and lint gates                           |
+| Root           | `bun run test` / `bun run test:coverage`               | Business-app unit, API and database contracts |
+| Root           | `bun run test:e2e` / `bun run test:all`                | Browser suite / all business-app tests        |
 | Root           | `bun run format:check`                                 | Formatting gate                               |
 | Root           | `bun run format`                                       | Format repo; only when scope permits          |
 | Root           | `bun run check:updates`                                | Check for package updates when requested      |
@@ -151,7 +153,7 @@
 | `apps/app`     | `bun run typecheck` / `bun run lint`                   | App, server and Electron checks               |
 | `apps/app`     | `bun run db:generate` / `bun run db:migrate`           | Generate or apply TiDB migrations             |
 | `apps/app`     | `bun run test:db`                                      | Database and auth driver contract tests       |
-| `apps/app`     | `bun run test:ui`                                      | Browser checks for control text and dropdowns |
+| `apps/app`     | `bun run test:ui` / `bun run test:e2e`                 | Browser journeys and UI regression checks     |
 | `apps/app`     | `bun run icons`                                        | Generate app icons                            |
 | `apps/web`     | `bun run dev`                                          | Vinext port 3000                              |
 | `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` | Website gates                                 |
@@ -164,7 +166,7 @@
 
 - Website and API dev servers share a port; run separately when needed.
 - Husky pre-commit: lint-staged; typecheck unless only Markdown or hook scripts changed.
-- Validate changed hook scripts with `sh -n`. Pre-push: lint and build.
+- Validate changed hook scripts with `sh -n`. Pre-push: unit/API/database tests, lint and build; stop on the first failure.
 - Never bypass hooks with `--no-verify`.
 - Before Turbo config edits, resolve installed `turbo` and read its bundled docs.
 

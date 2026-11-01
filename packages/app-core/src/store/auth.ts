@@ -1,15 +1,25 @@
 import { create } from "zustand";
-import { api, ApiError } from "../api";
+import { api, ApiError, setPermissionHandlers } from "../api";
+import {
+  parseAuthUser,
+  type AuthUser,
+  type AuthConfig,
+  type AuthSessionPayload,
+  type ConfirmOwnerEnrollment,
+  type OwnerEnrollment,
+  type OwnerEnrollmentProof,
+  type OwnerLoginProofResult,
+  type QrApproveOutcome,
+  type QrClaimResult,
+  type SignInRequest,
+  type StaffEnrollmentRequest,
+  type StartSignIn,
+} from "@kataria-syntex/shared";
 import { core } from "../adapter";
 import { cacheSession, clearSessionCache, readSession } from "../offline/core";
 import { invalidateDataCaches } from "../data-caches";
 
-export type User = {
-  id: string;
-  phone: string | null;
-  email: string | null;
-  name: string;
-};
+export type User = AuthUser;
 
 export type Device = {
   id: string;
@@ -24,98 +34,85 @@ type MePayload = {
   user: User;
 };
 
-type LookupResult = {
-  exists: boolean;
-  hasPassword: boolean;
-  registrationClosed: boolean;
-};
-
-type VerifyResult =
-  { status: "needs_signup" } | ({ status: "ok" } & SessionPayload);
-
 /** QR payloads are URLs (`<origin>/login/scan/<id>`) so any camera works;
  *  the link carries the request id only, never the code. */
-export type QrLoginCode = {
-  code: string;
-  /** Secret half of the pairing. Kept by this device, never shown or
-   *  transmitted to the scanning device — without it the code cannot be
-   *  claimed, so a screenshot or forwarded link is worthless. */
-  claimSecret: string;
-  payload: string;
-  expiresAt: string;
-};
-
-/** What an approve call reports: whose account was signed in. */
-type QrApproveOutcome = {
-  grantedName: string | null;
-  grantedSelf: boolean;
-};
-
-type SessionPayload = MePayload & {
-  token: string;
-};
+export type QrLoginCode = SignInRequest;
+type SessionPayload = AuthSessionPayload;
 
 type AuthState = {
   status: "loading" | "guest" | "authed";
   user: User | null;
   devices: Device[];
   bootstrap: () => Promise<void>;
-  lookupIdentifier: (identifier: string) => Promise<LookupResult>;
-  requestOtp: (identifier: string) => Promise<void>;
-  verifyOtp: (
-    identifier: string,
-    code: string,
-  ) => Promise<{ outcome: "needs_signup" | "ok" }>;
-  signup: (input: {
-    identifier: string;
-    name: string;
-    password: string;
-    code: string;
-  }) => Promise<void>;
-  loginPassword: (identifier: string, password: string) => Promise<void>;
-  changePassword: (input: {
-    currentPassword?: string;
-    code?: string;
-    newPassword: string;
-  }) => Promise<void>;
+  loadAuthConfig: () => Promise<AuthConfig>;
+  signup: (input: StaffEnrollmentRequest) => Promise<SignInRequest>;
+  beginOwnerEnrollment: (
+    input: OwnerEnrollmentProof & { turnstileToken?: string },
+  ) => Promise<OwnerEnrollment>;
+  confirmOwnerEnrollment: (input: ConfirmOwnerEnrollment) => Promise<void>;
+  proveOwnerLogin: (
+    request: SignInRequest,
+    totp: string,
+    method: "telegram" | "device",
+  ) => Promise<OwnerLoginProofResult>;
+  verifyOwnerProof: (code: string) => Promise<void>;
+  requestStaffSms: (request: SignInRequest) => Promise<{
+    sms: "accepted" | "unavailable" | "rejected" | "uncertain";
+    delivery: "delivered" | "uncertain" | "failed";
+  }>;
   logout: () => Promise<void>;
   refreshDevices: () => Promise<void>;
   deleteDevice: (id: string) => Promise<void>;
-  startQrLogin: (identifier?: string) => Promise<QrLoginCode>;
-  approveQrLoginByCode: (code: string) => Promise<QrApproveOutcome>;
+  startQrLogin: (input?: StartSignIn) => Promise<QrLoginCode>;
+  approveQrLoginByCode: (
+    code: string,
+    targetUserId: string,
+    claimMethod?: "qr" | "otp",
+  ) => Promise<QrApproveOutcome>;
   approveQrLoginBySuffix: (
     id: string,
     suffix: string,
+    targetUserId: string,
+    claimMethod?: "qr" | "otp",
   ) => Promise<QrApproveOutcome>;
-  pollQrLogin: (
-    code: string,
-    claimSecret: string,
-  ) => Promise<"pending" | "expired" | "not_found" | "ok">;
+  pollQrLogin: (request: SignInRequest, otp?: string) => Promise<QrClaimResult>;
 };
 
-function applySession(
+async function applySession(
   set: (
     partial: Partial<AuthState> | ((state: AuthState) => Partial<AuthState>),
   ) => void,
   payload: SessionPayload,
-): void {
+): Promise<void> {
   // A fresh login supersedes any in-flight bootstrap reconciliation.
-  ++bootstrapGeneration;
+  const generation = ++bootstrapGeneration;
+  ++sessionGeneration;
+  const user = parseAuthUser(payload.user);
+  if (!user || !/^[A-Za-z0-9_-]{43}$/.test(payload.token))
+    throw new ApiError(401, "unauthorized");
+  await persistToken(payload.token);
+  if (generation !== bootstrapGeneration) return;
   invalidateDataCaches();
   set({
     status: "authed",
-    user: payload.user,
+    user,
+    devices: [],
   });
-  cacheSession({ user: payload.user });
-  core()
-    .writeToken(payload.token)
-    .catch(() => {
-      // Non-fatal — the web session still works; worst case the user signs in
-      // again on next launch instead of a silent failed keychain write.
-    });
+  cacheSession({ user });
 }
 
 let bootstrapGeneration = 0;
+// Own-device reads survive permission reconciliation, but never a session change.
+let sessionGeneration = 0;
+let tokenWrite: Promise<void> = Promise.resolve();
+function persistToken(token: string | null): Promise<void> {
+  const adapter = core();
+  const next = tokenWrite
+    .catch(() => undefined)
+    .then(() => adapter.writeToken(token));
+  tokenWrite = next;
+  return next;
+}
 
 export const useAuth = create<AuthState>()((set, get) => ({
   // No storage reads at module scope — stores evaluate before the shell's
@@ -140,8 +137,19 @@ export const useAuth = create<AuthState>()((set, get) => ({
     try {
       const me = await api<MePayload>("/auth/me", {});
       if (!current()) return;
-      set({ status: "authed", user: me.user });
-      cacheSession({ user: me.user });
+      const user = parseAuthUser(me.user);
+      if (!user) throw new ApiError(401, "unauthorized");
+      const previous = get().user;
+      if (
+        previous &&
+        (previous.id !== me.user.id ||
+          previous.permissionVersion !== me.user.permissionVersion ||
+          previous.role !== me.user.role)
+      ) {
+        invalidateDataCaches();
+      }
+      set({ status: "authed", user });
+      cacheSession({ user });
     } catch (err) {
       if (err instanceof ApiError && err.isNetworkError) {
         // Server unreachable: a device that signed in before stays usable
@@ -158,12 +166,11 @@ export const useAuth = create<AuthState>()((set, get) => ({
         set({ status: "guest" });
       } else if (err instanceof ApiError && err.status === 401) {
         if (!current()) return;
+        ++sessionGeneration;
         clearSessionCache();
         invalidateDataCaches();
-        void core()
-          .writeToken(null)
-          .catch(() => {});
-        set({ status: "guest", user: null });
+        set({ status: "guest", user: null, devices: [] });
+        await persistToken(null).catch(() => {});
       } else {
         if (!current()) return;
         set({ status: "guest" });
@@ -171,133 +178,185 @@ export const useAuth = create<AuthState>()((set, get) => ({
     }
   },
 
-  lookupIdentifier: async (identifier) =>
-    api<LookupResult>("/auth/lookup", {
+  loadAuthConfig: () => api<AuthConfig>("/auth/config"),
+  signup: (input) =>
+    api<SignInRequest>("/auth/signup", { method: "POST", body: input }),
+  beginOwnerEnrollment: (input) =>
+    api<OwnerEnrollment>("/auth/owner/enrollment/start", {
       method: "POST",
-      body: { identifier },
+      body: input,
     }),
-
-  requestOtp: async (identifier) => {
-    await api<{ ok: boolean }>("/auth/otp/request", {
-      method: "POST",
-      body: { identifier },
-    });
+  confirmOwnerEnrollment: async (input) => {
+    await applySession(
+      set,
+      await api<SessionPayload>("/auth/owner/enrollment/confirm", {
+        method: "POST",
+        body: input,
+      }),
+    );
   },
-
-  verifyOtp: async (identifier, code) => {
-    const res = await api<VerifyResult>("/auth/otp/verify", {
+  proveOwnerLogin: (request, totp, method) =>
+    api<OwnerLoginProofResult>("/auth/owner/prove", {
       method: "POST",
-      body: { identifier, code },
-    });
-    if (res.status === "needs_signup") return { outcome: "needs_signup" };
-    applySession(set, res);
-    return { outcome: "ok" };
+      body: {
+        code: request.code,
+        claimSecret: request.claimSecret,
+        ticket: request.ticket,
+        totp,
+        method,
+      },
+    }),
+  verifyOwnerProof: async (code) => {
+    await api("/auth/owner/totp/verify", { method: "POST", body: { code } });
   },
-
-  signup: async (input) => {
-    const res = await api<SessionPayload>("/auth/signup", {
+  requestStaffSms: (request) =>
+    api("/auth/qr/sms", {
       method: "POST",
-      body: input,
-    });
-    applySession(set, res);
-  },
-
-  loginPassword: async (identifier, password) => {
-    const res = await api<SessionPayload>("/auth/password/login", {
-      method: "POST",
-      body: { identifier, password },
-    });
-    applySession(set, res);
-  },
-
-  changePassword: async (input) => {
-    await api<{ ok: boolean }>("/auth/password/change", {
-      method: "POST",
-      body: input,
-    });
-  },
+      body: {
+        code: request.code,
+        claimSecret: request.claimSecret,
+        ticket: request.ticket,
+      },
+    }),
 
   logout: async () => {
     ++bootstrapGeneration;
+    ++sessionGeneration;
     try {
       await api("/auth/logout", { method: "POST" });
     } catch {
       // Server unreachable — local teardown below must always win, otherwise
       // the user is stuck "logged in" on a dead session.
     } finally {
-      await core().writeToken(null);
-      clearSessionCache();
-      invalidateDataCaches();
-      set({
-        status: "guest",
-        user: null,
-        devices: [],
-      });
+      try {
+        await persistToken(null);
+      } finally {
+        // A keychain failure must still discard the current account's data.
+        clearSessionCache();
+        invalidateDataCaches();
+        set({ status: "guest", user: null, devices: [] });
+      }
     }
   },
 
   refreshDevices: async () => {
+    const generation = sessionGeneration;
+    const userId = get().user?.id;
+    if (get().status !== "authed" || !userId) return;
     const res = await api<{ devices: Device[] }>("/auth/devices", {});
+    const state = get();
+    if (
+      generation !== sessionGeneration ||
+      state.status !== "authed" ||
+      state.user?.id !== userId
+    )
+      return;
     set({ devices: res.devices });
   },
 
   deleteDevice: async (id) => {
-    await api(`/auth/devices/${id}`, {
-      method: "DELETE",
-    });
+    const result = await api<{ revokedCurrent: boolean }>(
+      `/auth/devices/${id}`,
+      {
+        method: "DELETE",
+      },
+    );
+    if (result.revokedCurrent) {
+      await get().logout();
+      return;
+    }
     await get().refreshDevices();
   },
 
-  startQrLogin: async (identifier) => {
+  startQrLogin: async (input = {}) => {
     const res = await api<QrLoginCode>("/auth/qr/start", {
       method: "POST",
-      ...(identifier ? { body: { identifier } } : {}),
+      body: input,
     });
     return res;
   },
 
-  approveQrLoginByCode: async (code) => {
+  approveQrLoginByCode: async (code, targetUserId, claimMethod = "qr") => {
     const res = await api<{ status: "ok" } & QrApproveOutcome>(
       "/auth/qr/approve",
       {
         method: "POST",
-        body: { code },
+        body: { code, targetUserId, claimMethod },
       },
     );
-    return { grantedName: res.grantedName, grantedSelf: res.grantedSelf };
+    return res;
   },
 
-  approveQrLoginBySuffix: async (id, suffix) => {
+  approveQrLoginBySuffix: async (
+    id,
+    suffix,
+    targetUserId,
+    claimMethod = "qr",
+  ) => {
     const res = await api<{ status: "ok" } & QrApproveOutcome>(
       "/auth/qr/approve",
       {
         method: "POST",
-        body: { id, suffix },
+        body: { id, suffix, targetUserId, claimMethod },
       },
     );
-    return { grantedName: res.grantedName, grantedSelf: res.grantedSelf };
+    return res;
   },
 
-  pollQrLogin: async (code, claimSecret) => {
+  pollQrLogin: async (request, otp) => {
     // POST — claiming a session is a state change; GET only reads status
     // (login-CSRF hardening). The claim secret rides in the body, never the
     // query string, so it stays out of platform logs and proxy traces.
-    const res = await api<
-      {
-        status: "pending" | "expired" | "not_found" | "ok";
-      } & Partial<SessionPayload>
-    >("/auth/qr/status", { method: "POST", body: { code, claimSecret } });
+    const res = await api<QrClaimResult>("/auth/qr/status", {
+      method: "POST",
+      body: {
+        code: request.code,
+        claimSecret: request.claimSecret,
+        ticket: request.ticket,
+        ...(otp ? { otp } : {}),
+      },
+    });
     if (
       res.status === "ok" &&
       typeof res.token === "string" &&
       res.token &&
       res.user
     ) {
-      applySession(set, {
+      await applySession(set, {
         token: res.token,
         user: res.user,
       });
     }
-    return res.status;
+    return res;
   },
 }));
+
+let refreshingPermission = false;
+setPermissionHandlers(
+  (role, version, context) => {
+    const state = useAuth.getState();
+    const user = state.user;
+    if (
+      !user ||
+      context !== bootstrapGeneration ||
+      version <= user.permissionVersion
+    )
+      return;
+    ++bootstrapGeneration;
+    const updated = { ...user, role, permissionVersion: version };
+    invalidateDataCaches();
+    cacheSession({ user: updated });
+    useAuth.setState({ user: updated });
+  },
+  () => {
+    if (refreshingPermission || useAuth.getState().status !== "authed") return;
+    refreshingPermission = true;
+    void useAuth
+      .getState()
+      .bootstrap()
+      .finally(() => {
+        refreshingPermission = false;
+      });
+  },
+  () => bootstrapGeneration,
+);

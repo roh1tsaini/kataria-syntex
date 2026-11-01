@@ -23,14 +23,14 @@ const securityHeaders = [
     value: [
       "default-src 'self'",
       process.env.NODE_ENV === "development"
-        ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
-        : "script-src 'self' 'unsafe-inline'",
+        ? "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://challenges.cloudflare.com"
+        : "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: https:",
       "font-src 'self' data:",
-      "connect-src 'self'",
+      "connect-src 'self' https://challenges.cloudflare.com",
       // Contact page embeds a Google Maps iframe (maps.google.com).
-      "frame-src https://maps.google.com https://www.google.com",
+      "frame-src https://maps.google.com https://www.google.com https://challenges.cloudflare.com",
       "frame-ancestors 'none'",
       "form-action 'self'",
     ].join("; "),
@@ -39,6 +39,7 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  output: "export",
   reactStrictMode: true,
   poweredByHeader: false,
   // Images ship as pre-optimized static WebP (public/images/) — there is no

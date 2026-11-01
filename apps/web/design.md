@@ -5,7 +5,7 @@
 - One brand, two surfaces: a light, airy showcase site and a navy print identity
 - Every page must look like the same product built by one hand, and the same blue family that goes on the visiting card
 - Add a missing value to this document within its ladders, then add the shared token; no approval needed
-- Applies to `apps/web` ONLY — `apps/app` has its own identity
+- Applies to `apps/web` and the separate planned public status surface in Section 8; `apps/app` keeps its own identity
 - Tokens live in `src/app/globals.css`; code never hardcodes what a token already provides
 - Brand blues are owner-locked (navy + royal + sky + ice)
 - Where files live: `APP.md` Section 3
@@ -208,3 +208,12 @@
 - [ ] Verify 360x800, 390x844, 768x1024, 1440x900 and 1920x1080; no horizontal overflow.
 - [ ] Phone uses one column; wide uses readable grids; forms retain labels and numeric keyboards.
 - [ ] Navigation and inquiry actions work by keyboard and touch; hover is never the only path.
+
+**8. Public status page**
+
+- Behavior, public access and monitored services: [business spec](../app/spec.md) Section 7. The approved implementation lives in `../status`; deployment and provider verification remain pending.
+- Use Kataria Syntex branding and the existing brand/type tokens. The owner supplied Claude Status and Better Stack screenshots as layout references: choose the quiet grouped service panels from Better Stack with the clear service labels and 90-day bars shown in both examples. These are visual references, not selected providers or integrations.
+- Show a compact brand header, overall operational/degraded/down/unknown summary, actual last-check time with timezone, service rows and sampled-uptime bars, followed by a sanitized incident timeline on the same page. Include the public website and business app; distinguish backend readiness where it differs from page reachability. Use visitor-facing service names, not repository paths.
+- This is a status surface: no contact, Get in touch, subscribe, sign-in, marketing, extra navigation tabs or action buttons. The showcase site's primary-action and alternating marketing-band recipes do not apply here. Keep the page focused on branding and operational information.
+- Use a quiet canvas, readable panels, light separators and semantic status colors separate from brand blues. Daily bars need readable date/status details by keyboard and touch, with text and state indicators alongside color. Keep phone and wide layouts readable without horizontal overflow.
+- The 90-day bar window must show unknown/unmonitored days where observations are absent; do not seed green bars, invented incidents or a 100% claim. Display the measurement period and coverage. History retention and query/storage budgets are owned by the [backlog status plan](../app/backlog.md#security-review-approved-implementation), separately from the visual window.

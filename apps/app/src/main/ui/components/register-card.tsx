@@ -28,7 +28,7 @@ export function CountPill({
   return (
     <span
       className={cn(
-        "inline-flex min-h-5 items-center rounded-(--radius-control) bg-muted px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground",
+        "inline-flex min-h-5 items-center rounded-(--radius-control) bg-muted px-2 py-0.5 text-[length:calc(11px*var(--text-scale))] font-medium tabular-nums text-muted-foreground",
         className,
       )}
     >

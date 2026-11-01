@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { qualities } from "../db/schema";
 import { requireAuth } from "../auth/session";
+import { requireBusinessAdmin } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { readJson } from "../lib/validate";
@@ -30,11 +31,11 @@ qualitiesRoute.get("/", async (c) => {
 });
 
 /** Name-only creation from a shared entry picker. */
-qualitiesRoute.post("/", async (c) => {
+qualitiesRoute.post("/", requireBusinessAdmin, async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
   const defaults = newMaster("quality");
   const input = { ...defaults, name: body.name };
-  const record = await saveMaster(getDb(c.env), input, c.get("auth").userId);
+  const record = await saveMaster(getDb(c.env), input, c.get("auth"));
   return c.json({ quality: record }, 201);
 });

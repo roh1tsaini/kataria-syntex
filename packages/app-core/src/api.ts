@@ -6,6 +6,11 @@
  */
 
 import { DEVICE_LABELS, hasUpdateFloor } from "@kataria-syntex/shared";
+import { parseUserRole, type UserRole } from "@kataria-syntex/shared";
+import {
+  stockOperationReferenceSchema,
+  type StockOperationReference,
+} from "@kataria-syntex/shared";
 import { core } from "./adapter";
 import { randomId } from "./id";
 
@@ -18,14 +23,17 @@ export class ApiError extends Error {
   }
 
   /**
-   * True when the request never reached the app server — offline, or a proxy
-   * reporting a dead upstream (502/504).
+   * True when the response is a transport-level failure — offline, a failed
+   * IPC bridge call, or a proxy reporting a dead upstream (502/504). This does
+   * not prove the request never reached the server: a write may have committed
+   * before its acknowledgement was lost, so callers must reconcile uncertain
+   * writes instead of assuming they failed.
    */
   get isNetworkError(): boolean {
     return (
       this.code === "network_error" ||
-      this.status === 502 ||
-      this.status === 504
+      ((this.status === 502 || this.status === 504) &&
+        this.code === `http_${this.status}`)
     );
   }
 }
@@ -35,6 +43,19 @@ export class ApiError extends Error {
  * without a circular import (the updates store wires it at boot).
  */
 let onUpdateRequired: ((minVersion: string) => void) | null = null;
+let onPermission:
+  ((role: UserRole, version: number, context: number) => void) | null = null;
+let onForbidden: (() => void) | null = null;
+let permissionContext: () => number = () => 0;
+export function setPermissionHandlers(
+  permission: (role: UserRole, version: number, context: number) => void,
+  forbidden: () => void,
+  context: () => number,
+): void {
+  onPermission = permission;
+  onForbidden = forbidden;
+  permissionContext = context;
+}
 export function setUpdateRequiredHandler(
   fn: (minVersion: string) => void,
 ): void {
@@ -83,7 +104,11 @@ function deviceHeaders(): Record<string, string> {
   const a = core();
   // Version gate: every client announces its build (the Electron main process
   // overrides with the packaged app.getVersion() for the desktop shell).
-  const version: Record<string, string> = { "X-App-Version": a.appVersion };
+  const fp = deviceFingerprint();
+  const version: Record<string, string> = {
+    "X-App-Version": a.appVersion,
+    ...(fp ? { "X-Device-Fingerprint": fp } : {}),
+  };
   if (a.host === "electron")
     return {
       ...version,
@@ -96,15 +121,33 @@ function deviceHeaders(): Record<string, string> {
       "X-Platform": "android",
       "X-Device-Label": DEVICE_LABELS.android,
     };
-  const fp = deviceFingerprint();
-  return fp
-    ? { ...version, "X-Platform": "web", "X-Device-Fingerprint": fp }
-    : { ...version, "X-Platform": "web" };
+  return { ...version, "X-Platform": "web" };
 }
 
 /** Network-level failure (server unreachable) → ApiError(0, "network_error"). */
 function networkError(): ApiError {
   return new ApiError(0, "network_error");
+}
+
+const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+
+/**
+ * Fixed operation-reference headers for a write. Validation runs before any
+ * transport, token or storage access. The caller owns the reference and must
+ * reuse it for an explicit retry; this client never generates or refreshes it.
+ */
+function stockOperationHeaders(
+  method: string,
+  operation: StockOperationReference | undefined,
+): Record<string, string> {
+  if (operation === undefined) return {};
+  const parsed = stockOperationReferenceSchema.safeParse(operation);
+  if (!parsed.success || !WRITE_METHODS.has(method.toUpperCase()))
+    throw new ApiError(400, "invalid_request");
+  return {
+    "X-Operation-Id": parsed.data.id,
+    "X-Operation-Created-At": parsed.data.createdAt,
+  };
 }
 
 /**
@@ -121,10 +164,10 @@ function classify<T>(status: number, body: unknown): T {
     if (status === 426 || code === "update_required") raiseUpdateRequired(body);
     throw new ApiError(status, code);
   }
-  if (status === 204 || body === undefined) return undefined as T;
+  if (status === 204) return undefined as T;
   // A 2xx with an empty/HTML body (captive portal, truncated response) must
   // classify as a network error rather than crashing on an unexpected null body.
-  if (body === null) throw networkError();
+  if (body === null || body === undefined) throw networkError();
   return body as T;
 }
 
@@ -135,10 +178,19 @@ export async function api<T>(
     body?: unknown;
     token?: string;
     timeoutMs?: number;
+    operation?: StockOperationReference;
   } = {},
 ): Promise<T> {
-  const { method = "GET", body, token, timeoutMs = 30_000 } = options;
+  const {
+    method = "GET",
+    body,
+    token,
+    timeoutMs = 30_000,
+    operation,
+  } = options;
+  const operationHeaderValues = stockOperationHeaders(method, operation);
   const a = core();
+  const context = permissionContext();
 
   // Electron routes API calls through the main-process net.fetch bridge —
   // no renderer CORS, no cookie flags, no Node in the renderer. The main
@@ -148,13 +200,14 @@ export async function api<T>(
     try {
       res = await a.transport(path, {
         method,
-        headers: deviceHeaders(),
+        headers: { ...deviceHeaders(), ...operationHeaderValues },
         body: body !== undefined ? JSON.stringify(body) : undefined,
         timeoutMs,
       });
     } catch {
       throw networkError();
     }
+    if (res.status === 403 && path !== "/auth/me") onForbidden?.();
     return classify<T>(res.status, res.body);
   }
 
@@ -174,6 +227,7 @@ export async function api<T>(
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(resolvedToken ? { Authorization: `Bearer ${resolvedToken}` } : {}),
         ...deviceHeaders(),
+        ...operationHeaderValues,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: ctrl.signal,
@@ -184,6 +238,12 @@ export async function api<T>(
     clearTimeout(timer);
   }
 
+  const role = parseUserRole(res.headers.get("X-User-Role"));
+  const rawVersion = res.headers.get("X-Permission-Version");
+  const version = rawVersion === null ? NaN : Number(rawVersion);
+  if (role && Number.isSafeInteger(version) && version >= 0)
+    onPermission?.(role, version, context);
+  if (res.status === 403 && path !== "/auth/me") onForbidden?.();
   if (res.status === 204) return undefined as T;
   let resBody: unknown;
   try {

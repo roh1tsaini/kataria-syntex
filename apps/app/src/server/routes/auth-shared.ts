@@ -1,19 +1,21 @@
 import { type Context } from "hono";
 
-import { z } from "zod";
 import { setCookie, deleteCookie } from "hono/cookie";
 import { eq } from "drizzle-orm";
 import { type Db } from "../lib/db";
 import type { Env } from "../env";
 import { users } from "../db/schema";
-import { type ApiCode, DEVICE_LABELS } from "@kataria-syntex/shared";
+import {
+  type ApiCode,
+  DEVICE_LABELS,
+  parseUserRole,
+} from "@kataria-syntex/shared";
 import { apiError } from "../lib/api-error";
-import { type Identifier } from "../lib/identifier";
 
 import {
-  createSessionForUser,
   SESSION_TTL_MS,
   type AuthVariables,
+  type DeviceMeta,
 } from "../auth/session";
 
 export type AuthEnv = { Bindings: Env; Variables: AuthVariables };
@@ -21,44 +23,12 @@ type AuthCtx = Context<AuthEnv>;
 
 const SESSION_COOKIE = "kc_session";
 const SESSION_MAX_AGE = Math.floor(SESSION_TTL_MS / 1000);
-export const PASSWORD_LOGIN_MAX_ATTEMPTS = 10;
-export const PASSWORD_LOGIN_WINDOW_MS = 15 * 60 * 1000;
-
-export const identifierSchema = z.object({
-  identifier: z.string().min(3).max(200),
-});
-export const otpVerifySchema = z.object({
-  identifier: z.string().min(3).max(200),
-  code: z.string().regex(/^\d{6}$/),
-});
-export const signupSchema = z.object({
-  identifier: z.string().min(3).max(200),
-  name: z.string().trim().min(1).max(60),
-  password: z.string().min(10).max(200),
-  code: z.string().regex(/^\d{6}$/),
-});
-export const passwordLoginSchema = z.object({
-  identifier: z.string().min(3).max(200),
-  password: z.string().min(10).max(200),
-});
-export const changePasswordSchema = z.object({
-  newPassword: z.string().min(10).max(200),
-  currentPassword: z.string().min(1).max(200).optional(),
-  code: z
-    .string()
-    .regex(/^\d{6}$/)
-    .optional(),
-});
 
 export function badRequest(c: AuthCtx, message: ApiCode) {
   return apiError(c, message, 400);
 }
 
-export function buildDeviceMeta(c: AuthCtx): {
-  label: string;
-  platform: string;
-  userAgent?: string;
-} {
+export function buildDeviceMeta(c: AuthCtx): DeviceMeta {
   const platform = (c.req.header("x-platform") ?? "web").toLowerCase();
   const userAgent = c.req.header("user-agent");
   const fingerprint = c.req.header("x-device-fingerprint") ?? null;
@@ -79,12 +49,15 @@ export function buildDeviceMeta(c: AuthCtx): {
     platform:
       platform === "web" || platform === "android" ? platform : "desktop",
     userAgent: userAgent?.slice(0, 500),
+    installationId:
+      fingerprint && /^[A-Za-z0-9_-]{16,64}$/.test(fingerprint)
+        ? fingerprint
+        : undefined,
   };
 }
 
 function isHttpsRequest(c: AuthCtx): boolean {
-  const forwarded = c.req.header("x-forwarded-proto");
-  return forwarded ? forwarded.split(",")[0].trim() === "https" : false;
+  return new URL(c.req.url).protocol === "https:";
 }
 
 /**
@@ -117,32 +90,19 @@ export function clearSessionCookie(c: AuthCtx) {
   });
 }
 
-export async function findUserByIdentifier(
-  d: Db,
-  ident: Identifier,
-): Promise<typeof users.$inferSelect | undefined> {
-  const column = ident.type === "phone" ? users.phone : users.email;
-  const rows = await d.select().from(users).where(eq(column, ident.value));
-  return rows[0];
-}
-
 export async function authPayload(d: Db, userId: string) {
   const userRows = await d.select().from(users).where(eq(users.id, userId));
   const user = userRows[0];
-  if (!user) return null;
+  const role = parseUserRole(user?.role);
+  if (!user || user.status !== "active" || !role) return null;
   return {
     user: {
       id: user.id,
       phone: user.phone,
       email: user.email,
       name: user.name,
+      role,
+      permissionVersion: user.permissionVersion,
     },
   };
-}
-
-export async function issueSession(c: AuthCtx, d: Db, userId: string) {
-  const meta = buildDeviceMeta(c);
-  const { token } = await createSessionForUser(d, userId, meta);
-  setSessionCookie(c, token);
-  return { token };
 }

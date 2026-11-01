@@ -1,5 +1,6 @@
-import { versionRecipes } from "./master-recipes";
 import { and, asc, eq, isNull } from "drizzle-orm";
+import { businessTransaction } from "../auth/permissions";
+import type { AuthContext } from "../auth/session";
 import {
   IN_HOUSE_PARTY_ID,
   masterInputSchema,
@@ -18,7 +19,8 @@ import {
   tareItems,
 } from "../db/schema";
 import { type Database, type Db, type Transaction } from "../lib/db";
-import { appendVersion, listVersions } from "../lib/history";
+import { appendVersion, listVersions, retainedVersion } from "../lib/history";
+import { versionColorRecipes } from "../lib/history-counters";
 import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
 import { toIso } from "../lib/datetime";
@@ -157,6 +159,23 @@ export async function listMasters(
   }
 }
 
+function historyMasterInput(kind: MasterKind, text: string): MasterInput {
+  const raw: unknown = JSON.parse(text);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new MasterError("invalid_request");
+  }
+  const parsed = masterInputSchema.safeParse({ ...raw, kind });
+  if (!parsed.success) throw new MasterError("invalid_request");
+  return parsed.data;
+}
+
+function nullableHistoryMasterInput(
+  kind: MasterKind,
+  text: string,
+): MasterInput | null {
+  return text === "null" ? null : historyMasterInput(kind, text);
+}
+
 export async function masterHistory(
   db: Db,
   kind: MasterKind,
@@ -172,10 +191,11 @@ export async function masterHistory(
     at: row.at,
     byName: row.byName ?? "System",
     // Earlier inline-created records have only name (and possibly tags).
-    data: masterInputSchema.parse({
-      ...(JSON.parse(row.data) as object),
-      kind,
-    }),
+    data: historyMasterInput(kind, row.data),
+    before:
+      row.beforeData === null
+        ? undefined
+        : nullableHistoryMasterInput(kind, row.beforeData),
   }));
 }
 
@@ -203,6 +223,7 @@ export async function tagPartyByUse(
     recordId: id,
     kind: "edit",
     data: masterInputSchema.parse(data),
+    before: masterInputSchema.parse(record),
     userId,
   });
 }
@@ -210,13 +231,14 @@ export async function tagPartyByUse(
 export async function saveMaster(
   db: Database,
   input: MasterInput,
-  userId: string,
+  auth: AuthContext,
   id?: string,
   restoreVersion?: number,
 ): Promise<MasterRecord> {
+  const userId = auth.userId;
   const recordId = id ?? generateId();
   const table = tableFor(input.kind);
-  return db.transaction(async (tx) => {
+  return businessTransaction(db, auth, async (tx) => {
     // Serialize detail writes before reading the old state or changing children.
     if (id) {
       const locked = await tx
@@ -227,13 +249,17 @@ export async function saveMaster(
       if (!locked[0]) throw new MasterError("not_found");
     }
     const current = id ? (await listMasters(tx, input.kind, id))[0] : undefined;
-    const versions = id ? await masterHistory(tx, input.kind, recordId) : [];
     if (restoreVersion !== undefined) {
-      const version = versions.find((row) => row.version === restoreVersion);
+      const version = await retainedVersion(
+        tx,
+        input.kind,
+        recordId,
+        restoreVersion,
+      );
       if (!version) throw new MasterError("not_found");
-      input = version.data;
+      input = historyMasterInput(input.kind, version.data);
     }
-    input = versionRecipes(input, current, versions);
+    input = await versionColorRecipes(tx, input, current, recordId);
     if (input.kind === "color" && input.partyId) {
       const party = await tx
         .select({ id: parties.id })
@@ -355,6 +381,7 @@ export async function saveMaster(
       recordId,
       kind: restoreVersion !== undefined ? "restore" : id ? "edit" : "create",
       data: input,
+      before: current ? masterInputSchema.parse(current) : null,
       userId,
     });
     return { ...input, id: recordId };

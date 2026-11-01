@@ -1,101 +1,91 @@
-/**
- * Pingram client — direct REST calls (same API key for SMS + email).
- *
- * SMS: POST /sms — https://www.pingram.io/docs/api-reference/operations/sms_send/
- * Email: POST /email — https://www.pingram.io/docs/api-reference/operations/email_send/
- *
- * The account lives on the EU region (Frankfurt), hence api.eu.pingram.io.
- * SMS `to` must be E.164 (+CC...). The API returns HTTP 200 with an `error`
- * object when the account cannot deliver (e.g. billing not configured) —
- * treat that as failure.
- */
-const SENDER_NAME = "Kataria Syntex Biz App";
-const API_BASE_URL = "https://api.eu.pingram.io";
-const REQUEST_TIMEOUT_MS = 10_000;
+import { readBoundedJson } from "./http-json";
 
-async function post(
+const API_BASE_URL = "https://api.eu.pingram.io";
+const REQUEST_TIMEOUT_MS = 5_000;
+
+export class SmsSendError extends Error {
+  constructor(
+    public readonly outcome: "unavailable" | "rejected" | "uncertain",
+    public readonly code: string,
+  ) {
+    super(code);
+    this.name = "SmsSendError";
+  }
+}
+
+/** The optional SMS adapter. Account credit is provider-controlled, never a local count. */
+export async function sendOtpSms(
   apiKey: string,
-  path: "sms" | "email",
-  body: Record<string, unknown>,
+  phone: string,
+  code: string,
 ): Promise<void> {
-  let res: Response;
+  if (!apiKey) throw new SmsSendError("unavailable", "sms_unconfigured");
+  if (!/^\+[1-9]\d{7,14}$/.test(phone) || !/^\d{6}$/.test(code)) {
+    throw new SmsSendError("rejected", "sms_invalid_request");
+  }
+
+  let response: Response;
   try {
-    res = await fetch(`${API_BASE_URL}/${path}`, {
+    response = await fetch(`${API_BASE_URL}/sms`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        type: "otp",
+        to: phone,
+        message: `Kataria Syntex code: ${code}. Expires in 5 minutes.`,
+      }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      redirect: "error",
     });
   } catch {
-    throw new Error(`pingram_${path}_network_failed`);
+    // A timeout can happen after acceptance. The caller must not blindly resend.
+    throw new SmsSendError("uncertain", "sms_delivery_uncertain");
   }
-  const text = await res.text().catch(() => "");
-  let payload: unknown = null;
+
+  if (response.status === 402) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new SmsSendError("unavailable", "sms_credit_unavailable");
+  }
+  if (response.status >= 400 && response.status < 500) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new SmsSendError("rejected", `sms_http_${response.status}`);
+  }
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new SmsSendError("uncertain", "sms_provider_unavailable");
+  }
+
+  let payload: unknown;
   try {
-    payload = JSON.parse(text);
+    payload = await readBoundedJson(response);
   } catch {
-    // Non-JSON body — no error field to read.
+    throw new SmsSendError("uncertain", "sms_response_uncertain");
   }
-  const payloadHasError =
-    payload !== null && typeof payload === "object" && "error" in payload;
-  if (!res.ok || payloadHasError) {
-    // Pingram answers 400/401/402/502 with `error.code`; carry it so the
-    // Worker log names the cause without echoing the key or the recipient.
-    const code = apiErrorCode(payload);
-    throw new Error(
-      `pingram_${path}_failed_${res.status}${code ? `_${code}` : ""}`,
-    );
+  if (typeof payload !== "object" || payload === null) {
+    throw new SmsSendError("uncertain", "sms_response_uncertain");
   }
-}
-
-function apiErrorCode(body: unknown): string {
   if (
-    body !== null &&
-    typeof body === "object" &&
-    "error" in body &&
-    body.error !== null &&
-    typeof body.error === "object" &&
-    "code" in body.error &&
-    typeof body.error.code === "string"
+    "error" in payload &&
+    payload.error !== null &&
+    payload.error !== undefined
   ) {
-    return body.error.code.replace(/[^a-zA-Z0-9]+/g, "_").toLowerCase();
+    // Do not propagate provider messages: they can contain recipient/code values.
+    throw new SmsSendError("rejected", "sms_provider_rejected");
   }
-  return "";
-}
-
-export function sendOtpSms(
-  apiKey: string,
-  phone: string,
-  code: string,
-): Promise<void> {
-  return post(apiKey, "sms", {
-    type: "otp",
-    to: phone,
-    message: `${SENDER_NAME}: your verification code is ${code}. Valid for 5 minutes.`,
-  });
-}
-
-export function sendOtpEmail(
-  apiKey: string,
-  email: string,
-  code: string,
-): Promise<void> {
-  return post(apiKey, "email", {
-    type: "otp",
-    to: email,
-    fromName: SENDER_NAME,
-    subject: `${code} is your ${SENDER_NAME} verification code`,
-    previewText: `Your verification code expires in 5 minutes.`,
-    html: [
-      `<div style="font-family:-apple-system,'Segoe UI',Roboto,sans-serif;max-width:480px;margin:0 auto;padding:32px 24px;">`,
-      `<h1 style="font-size:20px;margin:0 0 12px;">Verify your login</h1>`,
-      `<p style="font-size:14px;color:#555;margin:0 0 24px;">Enter this code to continue. It expires in <strong>5 minutes</strong>.</p>`,
-      `<div style="font-size:32px;font-weight:700;letter-spacing:8px;background:#f4f4f5;border-radius:12px;padding:20px;text-align:center;">${code}</div>`,
-      `<p style="font-size:12px;color:#888;margin:24px 0 0;">If you didn't request this, you can safely ignore this email.</p>`,
-      `</div>`,
-    ].join(""),
-  });
+  if (
+    !("trackingId" in payload) ||
+    typeof payload.trackingId !== "string" ||
+    payload.trackingId.length === 0 ||
+    payload.trackingId.length > 200 ||
+    !("messages" in payload) ||
+    !Array.isArray(payload.messages) ||
+    payload.messages.length === 0 ||
+    payload.messages.length > 20 ||
+    !payload.messages.every((message: unknown) => typeof message === "string")
+  ) {
+    throw new SmsSendError("uncertain", "sms_response_uncertain");
+  }
 }

@@ -14,9 +14,6 @@ type StrictBudgetReservation = {
   denied?: StrictBudget;
 };
 
-const STRICT_BUDGET_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
-let lastStrictBudgetSweep = 0;
-
 /** Atomic conditional updates enforce each budget across Worker isolates. */
 export async function reserveBudgetsStrict(
   d: Db,
@@ -36,16 +33,6 @@ export async function reserveBudgetsStrict(
   );
   if (invalidBudget)
     return { allowed: false, reserved: [], denied: invalidBudget };
-  if (now - lastStrictBudgetSweep >= STRICT_BUDGET_SWEEP_INTERVAL_MS) {
-    lastStrictBudgetSweep = now;
-    const stale = new Date(now - 24 * 60 * 60 * 1000).toISOString();
-    try {
-      await d.delete(rateLimits).where(lt(rateLimits.windowStart, stale));
-    } catch (error) {
-      lastStrictBudgetSweep = 0;
-      throw error;
-    }
-  }
   const results = await Promise.allSettled(
     budgets.map(async (budget) => {
       const cutoff = new Date(now - budget.windowMs).toISOString();
@@ -138,67 +125,4 @@ export async function consumeBudgetsStrict(
   if (!reservation.allowed && reservation.reserved.length > 0)
     await releaseBudgetsStrict(d, reservation.reserved, at);
   return reservation.allowed;
-}
-
-/**
- * Database-backed fixed-window budget. Survives isolate restarts and spans all
- * Worker isolates (the in-memory budgets in auth/otp.ts only bound one
- * isolate). Each accepted call pays one read + one write — reserve it for
- * endpoints whose abuse is expensive or dangerous: the unauthenticated
- * lookup oracle and the CPU-heavy PDF render.
- *
- * Fail-open: a database hiccup must not take the endpoint down, so contention and
- * storage errors let the request through.
- */
-export async function consumeBudget(
-  d: Db,
-  key: string,
-  max: number,
-  windowMs: number,
-): Promise<boolean> {
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      const rows = await d
-        .select()
-        .from(rateLimits)
-        .where(eq(rateLimits.key, key))
-        .limit(1);
-      const row = rows[0];
-      const now = Date.now();
-
-      if (!row || now - new Date(row.windowStart).getTime() >= windowMs) {
-        // New key or expired window — restart the counter via CAS on the
-        // window we read, and sweep rows nobody has touched for a day.
-        const windowStart = new Date(now).toISOString();
-        const stale = new Date(now - 24 * 60 * 60 * 1000).toISOString();
-        await d.delete(rateLimits).where(lt(rateLimits.windowStart, stale));
-        const res = row
-          ? await d
-              .update(rateLimits)
-              .set({ count: 1, windowStart })
-              .where(
-                and(
-                  eq(rateLimits.key, key),
-                  eq(rateLimits.windowStart, row.windowStart),
-                ),
-              )
-          : await d.insert(rateLimits).values({ key, count: 1, windowStart });
-        if (changedRows(res) > 0) return true;
-        continue; // lost the reset race — re-read
-      }
-
-      if (row.count >= max) return false;
-
-      const res = await d
-        .update(rateLimits)
-        .set({ count: row.count + 1 })
-        .where(and(eq(rateLimits.key, key), eq(rateLimits.count, row.count)));
-      if (changedRows(res) > 0) return true;
-    } catch {
-      // Lost a CAS race or storage failed — one request slipping through (or
-      // skipping the counter) is the acceptable failure mode here.
-      return true;
-    }
-  }
-  return true;
 }

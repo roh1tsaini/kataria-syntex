@@ -61,6 +61,8 @@ export type HistoryVersion = {
   byName: string;
   at: string;
   data: RawSnapshot;
+  /** Undefined is a legacy gap; null explicitly means no prior record. */
+  before?: RawSnapshot | null;
 };
 
 /** History response — versions plus the id→name maps a diff renders with. */

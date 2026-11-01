@@ -4,6 +4,7 @@ import {
   cloneElement,
   useCallback,
   useEffect,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -17,6 +18,25 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        element: HTMLElement,
+        options: {
+          sitekey: string;
+          action: string;
+          callback: (token: string) => void;
+          "expired-callback": () => void;
+          "error-callback": () => void;
+        },
+      ) => string;
+      remove: (id: string) => void;
+      reset: (id: string) => void;
+    };
+  }
+}
 
 type Status = "idle" | "submitting" | "success" | "error";
 
@@ -116,17 +136,52 @@ function FormField({ id, label, children, hint, error }: FormFieldProps) {
  * locally (localStorage), validation is shared with the server (Zod), and a
  * hidden honeypot field quietly filters bots.
  */
-export function InquiryForm({ initialProduct }: { initialProduct?: string }) {
+export function InquiryForm() {
   const draft = useDraft();
   const [status, setStatus] = useState<Status>("idle");
   const [serverError, setServerError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [website, setWebsite] = useState(""); // honeypot
+  const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
+  const challenge = useRef<HTMLDivElement>(null);
+  const widget = useRef<string | null>(null);
+  const [challengeToken, setChallengeToken] = useState("");
+
+  useEffect(() => {
+    if (!siteKey || status === "success") return;
+    let active = true;
+    const render = () => {
+      if (active && challenge.current && window.turnstile && !widget.current) {
+        widget.current = window.turnstile.render(challenge.current, {
+          sitekey: siteKey,
+          action: "inquiry",
+          callback: setChallengeToken,
+          "expired-callback": () => setChallengeToken(""),
+          "error-callback": () => setChallengeToken(""),
+        });
+      }
+    };
+    if (window.turnstile) render();
+    else {
+      const script = document.createElement("script");
+      script.src =
+        "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = render;
+      document.head.appendChild(script);
+    }
+    return () => {
+      active = false;
+      if (widget.current) window.turnstile?.remove(widget.current);
+      widget.current = null;
+    };
+  }, [siteKey, status === "success"]);
 
   // Deep links like /contact?product=... pre-fill the draft.
   useEffect(() => {
-    if (initialProduct) draft.setField("product", initialProduct);
-  }, [initialProduct, draft.setField]);
+    const product = new URLSearchParams(window.location.search).get("product");
+    if (product) draft.setField("product", product);
+  }, [draft.setField]);
 
   const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -143,6 +198,7 @@ export function InquiryForm({ initialProduct }: { initialProduct?: string }) {
       quantity: draft.quantity,
       message: draft.message,
       website,
+      turnstileToken: challengeToken,
     };
 
     const local = inquirySchema.safeParse(payload);
@@ -151,6 +207,10 @@ export function InquiryForm({ initialProduct }: { initialProduct?: string }) {
       return;
     }
     setFieldErrors({});
+    if (!payload.turnstileToken) {
+      setServerError("Please complete the security check.");
+      return;
+    }
     setStatus("submitting");
 
     try {
@@ -186,6 +246,9 @@ export function InquiryForm({ initialProduct }: { initialProduct?: string }) {
     } catch {
       setServerError("Network error — please try again, or use WhatsApp.");
       setStatus("error");
+    } finally {
+      setChallengeToken("");
+      if (widget.current) window.turnstile?.reset(widget.current);
     }
   };
 
@@ -364,6 +427,14 @@ export function InquiryForm({ initialProduct }: { initialProduct?: string }) {
         />
       </FormField>
 
+      {siteKey ? (
+        <div ref={challenge} />
+      ) : (
+        <p role="alert">
+          The security check is unavailable. Please try again later.
+        </p>
+      )}
+
       {serverError ? (
         <p role="alert" className="font-mono text-xs text-danger">
           {serverError}
@@ -375,7 +446,7 @@ export function InquiryForm({ initialProduct }: { initialProduct?: string }) {
           type="submit"
           variant="primary"
           size="lg"
-          disabled={status === "submitting"}
+          disabled={status === "submitting" || !siteKey}
         >
           {status === "submitting" ? "Sending…" : "Send the inquiry"}
           <ArrowRight aria-hidden="true" />

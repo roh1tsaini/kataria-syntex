@@ -312,6 +312,57 @@ async function handleApi(raw: unknown) {
 }
 
 function registerIpc(): void {
+  ipcMain.handle("kc:print", async (event, raw: unknown) => {
+    if (
+      !isTrustedSender(event) ||
+      typeof raw !== "object" ||
+      raw === null ||
+      !("html" in raw) ||
+      typeof raw.html !== "string" ||
+      raw.html.length > 2_000_000 ||
+      !("title" in raw) ||
+      typeof raw.title !== "string" ||
+      raw.title.length > 100
+    )
+      throw new Error("invalid_print_request");
+    const printWindow = new BrowserWindow({
+      show: false,
+      title: raw.title,
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        javascript: false,
+      },
+    });
+    printWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    try {
+      await printWindow.loadURL(
+        `data:text/html;charset=utf-8,${encodeURIComponent(raw.html)}`,
+      );
+      await new Promise<void>((resolve, reject) =>
+        printWindow.webContents.print(
+          {
+            silent: false,
+            printBackground: false,
+            pageSize: "A5",
+            margins: { marginType: "printableArea" },
+          },
+          (success, reason) => {
+            if (success || reason.toLowerCase().includes("cancel")) resolve();
+            else
+              reject(
+                new Error(
+                  "Could not print the challan. Check the printer and try again.",
+                ),
+              );
+          },
+        ),
+      );
+    } finally {
+      printWindow.destroy();
+    }
+  });
   ipcMain.handle("kc:get-token", (event) =>
     isTrustedSender(event) ? readToken() : null,
   );

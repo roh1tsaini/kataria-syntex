@@ -20,11 +20,34 @@ type SelectSheetContextValue = {
   onOpenChange: (open: boolean) => void;
   smallScreen: boolean;
   title?: string;
+  selectedLabel?: string;
 };
 
 const SelectSheetContext = React.createContext<SelectSheetContextValue | null>(
   null,
 );
+
+function selectedOptionLabel(
+  items: unknown,
+  value: unknown,
+): string | undefined {
+  if (!Array.isArray(items)) return undefined;
+  const selected: unknown = items.find(
+    (item: unknown) =>
+      typeof item === "object" &&
+      item !== null &&
+      "value" in item &&
+      item.value === value,
+  );
+  if (
+    typeof selected === "object" &&
+    selected !== null &&
+    "label" in selected &&
+    typeof selected.label === "string"
+  )
+    return selected.label;
+  return undefined;
+}
 
 function Select<Value, Multiple extends boolean | undefined = false>({
   sheetTitle,
@@ -37,6 +60,10 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   const smallScreen = useSmallScreen();
   const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
   const open = openProp ?? internalOpen;
+  const selectedLabel = selectedOptionLabel(
+    props.items,
+    props.value ?? props.defaultValue,
+  );
   const handleOpenChange = React.useCallback(
     (nextOpen: boolean) => {
       if (openProp === undefined) setInternalOpen(nextOpen);
@@ -52,6 +79,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
         onOpenChange: handleOpenChange,
         smallScreen,
         title: sheetTitle,
+        selectedLabel,
       }}
     >
       <SelectPrimitive.Root
@@ -148,6 +176,7 @@ function SelectContent({
         open={sheet.open}
         onOpenChange={sheet.onOpenChange}
         title={sheet.title}
+        selectedLabel={sheet.selectedLabel}
         initialFocus={() =>
           listRef.current?.querySelector<HTMLElement>(
             '[role="option"][aria-selected="true"]',

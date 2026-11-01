@@ -26,6 +26,8 @@ type DesktopApiResponse = {
 };
 
 const desktop = {
+  printDocument: (html: string, title: string): Promise<void> =>
+    ipcRenderer.invoke("kc:print", { html, title }),
   getToken: (): Promise<string | null> => ipcRenderer.invoke("kc:get-token"),
   setToken: (token: string | null): Promise<void> =>
     ipcRenderer.invoke("kc:set-token", token),

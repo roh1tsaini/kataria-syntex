@@ -1,20 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
-import { createUserWithOtp } from "../auth/signup";
-import { consumeVerifiedOtp } from "../auth/otp";
+import { getColumns } from "drizzle-orm";
+import { requestEnrollment } from "../auth/enrollment";
 import { claimQrLogin } from "../auth/qr-login";
 import { saveRegistrationsEnabled } from "../auth/registration";
 import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
 import { appendVersion } from "../lib/history";
 import { isDuplicateKey, type Database } from "../lib/db";
-import { companies } from "./schema";
+import { companies, qrLogins } from "./schema";
 import { masterInputSchema } from "@kataria-syntex/shared";
 import { saveMaster } from "../modules/masters";
+import { fixtureAuth, writeAuthority } from "./auth-fixture";
 
 type Step = {
   query: RegExp;
-  rows?: string[][];
+  optional?: boolean;
+  rows?: (string | null)[][];
   types?: { name: string; type: string }[];
   changed?: number;
   error?: { code: string; message: string };
@@ -37,6 +39,9 @@ function scriptedDatabase(steps: Step[]): { db: Database; done: () => void } {
         typeof body.query !== "string"
       )
         throw new Error("invalid_test_request");
+      // Periodic maintenance depends on isolate state, not test execution order.
+      while (steps[index]?.optional && !steps[index]?.query.test(body.query))
+        index++;
       const step = steps[index++];
       if (!step) throw new Error("unexpected_test_query");
       expect(body.query).toMatch(step.query);
@@ -62,26 +67,51 @@ function scriptedDatabase(steps: Step[]): { db: Database; done: () => void } {
   };
 }
 
-const signup = {
-  userId: "user-id",
-  identifier: { type: "email" as const, value: "user@example.invalid" },
-  name: "Test user",
-  passwordHash: "test-password-hash",
-  otpId: "otp-id",
-  otpHash: "test-otp-hash",
-};
 const begin: Step = { query: /^BEGIN$/ };
+const businessAuth = fixtureAuth("test-user");
+function writeSteps(): Step[] {
+  return writeAuthority(businessAuth.userId).map(({ query, row }) => ({
+    query,
+    rows: [
+      Object.values(row).map((value) =>
+        value === null ? null : String(value),
+      ),
+    ],
+    types: Object.entries(row).map(([name, value]) => ({
+      name,
+      type: typeof value === "number" ? "INT" : "VARCHAR",
+    })),
+  }));
+}
+
+function historyAllocation(version = 0): Step[] {
+  return [
+    {
+      query: /^select .*history.*order by.*limit/,
+      rows: version ? [[String(version)]] : [],
+      types: [{ name: "version", type: "INT" }],
+    },
+    { query: /^insert into .history_version_counters/, changed: 1 },
+    {
+      query: /^select .*history_version_counters.*for update$/,
+      rows: [[String(version)]],
+      types: [{ name: "last_version", type: "INT" }],
+    },
+    { query: /^insert into .history_version_counters/, changed: 1 },
+  ];
+}
 
 describe("TiDB master writes", () => {
   test("a company and its full detail snapshot commit together", async () => {
     const { db, done } = scriptedDatabase([
       begin,
+      ...writeSteps(),
       {
         query:
           /^insert into `companies`.*`address`.*`gstin`.*`pan`.*`mobile`.*`terms`/,
         changed: 1,
       },
-      { query: /^select .*`history`.*for update$/ },
+      ...historyAllocation(),
       { query: /^insert into `history`/, changed: 1 },
       { query: /^COMMIT$/ },
     ]);
@@ -91,15 +121,16 @@ describe("TiDB master writes", () => {
       address: "Surat",
       terms: "Receive in good condition",
     });
-    expect(await saveMaster(db, input, "test-user")).toMatchObject(input);
+    expect(await saveMaster(db, input, businessAuth)).toMatchObject(input);
     done();
   });
 
   test("failed history rolls back the master rather than returning a saved record", async () => {
     const { db, done } = scriptedDatabase([
       begin,
+      ...writeSteps(),
       { query: /^insert into `qualities`/, changed: 1 },
-      { query: /^select .*`history`.*for update$/ },
+      ...historyAllocation(),
       {
         query: /^insert into `history`/,
         error: { code: "1062", message: "Conflicting version" },
@@ -110,7 +141,7 @@ describe("TiDB master writes", () => {
       saveMaster(
         db,
         masterInputSchema.parse({ kind: "quality", name: "150/48" }),
-        "test-user",
+        businessAuth,
       ),
     ).rejects.toThrow();
     done();
@@ -119,6 +150,7 @@ describe("TiDB master writes", () => {
   test("a delivery-location failure rolls back the party and its other locations", async () => {
     const { db, done } = scriptedDatabase([
       begin,
+      ...writeSteps(),
       { query: /^insert into `parties`/, changed: 1 },
       { query: /^delete from `locations`/ },
       { query: /^insert into `locations`/, changed: 1 },
@@ -149,13 +181,14 @@ describe("TiDB master writes", () => {
         },
       ],
     });
-    await expect(saveMaster(db, input, "test-user")).rejects.toThrow();
+    await expect(saveMaster(db, input, businessAuth)).rejects.toThrow();
     done();
   });
 
   test("a missing record cannot be edited or restored", async () => {
     const { db, done } = scriptedDatabase([
       begin,
+      ...writeSteps(),
       { query: /^select .*`companies`.*`deleted_at` is null.*for update$/ },
       { query: /^ROLLBACK$/ },
     ]);
@@ -163,7 +196,7 @@ describe("TiDB master writes", () => {
       saveMaster(
         db,
         masterInputSchema.parse({ kind: "company", name: "Missing" }),
-        "test-user",
+        businessAuth,
         "missing-id",
       ),
     ).rejects.toMatchObject({ code: "not_found" });
@@ -175,39 +208,48 @@ const registrationOpen: Step = {
   rows: [["on"]],
   types: [{ name: "value", type: "VARCHAR" }],
 };
-const consumeOtp: Step = {
-  query:
-    /^update `otp_codes`.*`consumed_at` is null.*`verified_at` is not null.*`expires_at` > /,
-  changed: 1,
-};
 
 describe("TiDB auth and transaction contracts", () => {
-  test("signup consumes its OTP and inserts its user before committing", async () => {
+  test("public enrollment inserts a waiting request without creating an account or session", async () => {
     const { db, done } = scriptedDatabase([
       begin,
       registrationOpen,
-      consumeOtp,
-      { query: /^insert into `users`/, changed: 1 },
+      { query: /^insert into `qr_logins`/, changed: 1 },
       { query: /^COMMIT$/ },
     ]);
-    expect(await createUserWithOtp(db, signup)).toBe("ok");
+    const result = await requestEnrollment(
+      db,
+      "+919987654321",
+      "Staff",
+      "c".repeat(64),
+      {
+        platform: "web",
+        label: "Browser",
+        installationId: "browser-installation",
+      },
+    );
+    expect(result.id).toMatch(/^[a-f0-9-]{36}$/);
+    expect(result.code).toMatch(/^[A-Z2-9]{4}(?:-[A-Z2-9]{4}){3}$/);
     done();
   });
 
-  test("a duplicate account rolls back OTP consumption and remains recognizable through Drizzle", async () => {
+  test("a failed waiting-request insert rolls back enrollment and keeps driver errors recognizable", async () => {
     const { db, done } = scriptedDatabase([
       begin,
       registrationOpen,
-      consumeOtp,
       {
-        query: /^insert into `users`/,
+        query: /^insert into `qr_logins`/,
         error: { code: "1062", message: "Duplicate entry" },
       },
       { query: /^ROLLBACK$/ },
     ]);
     let duplicate = false;
     try {
-      await createUserWithOtp(db, signup);
+      await requestEnrollment(db, "+919987654321", "Staff", "c".repeat(64), {
+        platform: "web",
+        label: "Browser",
+        installationId: "browser-installation",
+      });
     } catch (error) {
       duplicate = isDuplicateKey(error);
     }
@@ -215,24 +257,33 @@ describe("TiDB auth and transaction contracts", () => {
     done();
   });
 
-  test("a lost OTP claim cannot insert a user", async () => {
+  test("closed public registration rejects enrollment before creating a waiting request", async () => {
     const { db, done } = scriptedDatabase([
       begin,
-      registrationOpen,
-      { ...consumeOtp, changed: 0 },
-      { query: /^COMMIT$/ },
+      { ...registrationOpen, rows: [["off"]] },
+      { query: /^ROLLBACK$/ },
     ]);
-    expect(await createUserWithOtp(db, signup)).toBe("otp_not_verified");
+    await expect(
+      requestEnrollment(db, "+919987654321", "Staff", "c".repeat(64), {
+        platform: "web",
+        label: "Browser",
+      }),
+    ).rejects.toMatchObject({ code: "registration_closed" });
     done();
   });
 
-  test("a fresh database with no registration setting blocks signup", async () => {
+  test("a fresh database with no registration setting blocks enrollment", async () => {
     const { db, done } = scriptedDatabase([
       begin,
       { ...registrationOpen, rows: [] },
-      { query: /^COMMIT$/ },
+      { query: /^ROLLBACK$/ },
     ]);
-    expect(await createUserWithOtp(db, signup)).toBe("registration_closed");
+    await expect(
+      requestEnrollment(db, "+919987654321", "Staff", "c".repeat(64), {
+        platform: "web",
+        label: "Browser",
+      }),
+    ).rejects.toMatchObject({ code: "registration_closed" });
     done();
   });
 
@@ -247,87 +298,34 @@ describe("TiDB auth and transaction contracts", () => {
     done();
   });
 
-  test("OTP consumption interprets the HTTP driver's affected-row count", async () => {
+  test("a wrong QR claim secret cannot mutate the request", async () => {
     const future = new Date(Date.now() + 60_000).toISOString();
-    const { db, done } = scriptedDatabase([
-      {
-        query: /^select .*otp_codes/,
-        rows: [
-          [
-            "otp-id",
-            "user@example.invalid",
-            "hash",
-            "0",
-            future,
-            future,
-            "",
-            future,
-          ],
-        ],
-        types: [
-          "id",
-          "identifier",
-          "code",
-          "attempts",
-          "expires_at",
-          "verified_at",
-          "consumed_at",
-          "created_at",
-        ].map((name) => ({
-          name,
-          type: name === "attempts" ? "INT" : "VARCHAR",
-        })),
-      },
-      { query: /^update `otp_codes`.*`consumed_at` is null/, changed: 1 },
-    ]);
-    expect(await consumeVerifiedOtp(db, signup.identifier)).toBe(true);
-    done();
-  });
-
-  test("a lost QR claim cannot create a device or session", async () => {
-    const future = new Date(Date.now() + 60_000).toISOString();
+    const columns = Object.values(getColumns(qrLogins));
+    const record: Record<string, string | null> = {
+      id: "qr-id",
+      code: "ABCD-EFGH-JKMN-PQRS",
+      claim_secret_hash: "proof-hash",
+      device_label: "Test",
+      status: "approved",
+      expires_at: future,
+      created_at: future,
+    };
     const { db, done } = scriptedDatabase([
       {
         query: /^select .*qr_logins/,
-        rows: [
-          [
-            "qr-id",
-            "CODE",
-            "proof-hash",
-            "Test",
-            "approved",
-            "",
-            "user-id",
-            "user-id",
-            future,
-            "",
-            future,
-            future,
-          ],
-        ],
-        types: [
-          "id",
-          "code",
-          "claim_secret_hash",
-          "device_label",
-          "status",
-          "identifier",
-          "granted_to",
-          "approved_by",
-          "approved_at",
-          "claimed_at",
-          "expires_at",
-          "created_at",
-        ].map((name) => ({ name, type: "VARCHAR" })),
+        rows: [columns.map((column) => record[column.name] ?? null)],
+        types: columns.map((column) => ({
+          name: column.name,
+          type: column.dataType.startsWith("number") ? "INT" : "VARCHAR",
+        })),
       },
-      { query: /^update `qr_logins`.*`claimed_at` is null/, changed: 0 },
     ]);
     expect(
-      await claimQrLogin(db, "CODE", "proof-hash", {
+      await claimQrLogin(db, "abcd efgh jkmn pqrs", "wrong", {
         label: "Test",
         platform: "web",
       }),
-    ).toEqual({ status: "not_found" });
+    ).toEqual({ status: "pending", reason: "invalid_proof" });
     done();
   });
 
@@ -335,12 +333,7 @@ describe("TiDB auth and transaction contracts", () => {
     const { db, done } = scriptedDatabase([
       begin,
       { query: /^insert into `companies`/, changed: 1 },
-      {
-        query:
-          /^select `version` from `history`.*order by .*desc limit 1 for update$/,
-        rows: [["2"]],
-        types: [{ name: "version", type: "INT" }],
-      },
+      ...historyAllocation(2),
       {
         query: /^insert into `history`.* 3, /,
         error: { code: "1062", message: "Duplicate version" },
@@ -371,7 +364,7 @@ describe("TiDB auth and transaction contracts", () => {
 
 describe("TiDB strict budgets", () => {
   const budget = { key: "test-budget", max: 2, windowMs: 60_000 };
-  const sweep: Step = { query: /^delete from `rate_limits`/ };
+  const sweep: Step = { query: /^delete from `rate_limits`/, optional: true };
   const ensureKey: Step = {
     query: /^insert into `rate_limits`.*on duplicate key update/,
   };
@@ -412,6 +405,7 @@ describe("TiDB strict budgets", () => {
 
   test("storage failures fail closed", async () => {
     const { db, done } = scriptedDatabase([
+      sweep,
       {
         ...ensureKey,
         error: { code: "1105", message: "Database unavailable" },
@@ -423,6 +417,7 @@ describe("TiDB strict budgets", () => {
 
   test("denying one budget refunds the other reservation", async () => {
     const { db, done } = scriptedDatabase([
+      sweep,
       ensureKey,
       ensureKey,
       { ...reset, changed: 1 },

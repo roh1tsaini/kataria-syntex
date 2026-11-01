@@ -5,6 +5,8 @@ import {
   PackageOpen,
   Settings,
   Trash2,
+  ArrowUpFromLine,
+  ArrowDownToLine,
   type LucideIcon,
 } from "lucide-react";
 
@@ -33,6 +35,18 @@ export const SECTIONS: NavSection[] = [
         label: "Raw material",
         icon: PackageOpen,
         description: "Received yarn, suppliers and entry history",
+      },
+      {
+        to: "/send-to-job-worker",
+        label: "Send to job worker",
+        icon: ArrowUpFromLine,
+        description: "Issue send-out challans and track yarn at workers",
+      },
+      {
+        to: "/receive-from-job-worker",
+        label: "Receive from job worker",
+        icon: ArrowDownToLine,
+        description: "Full and partial returns, and pending yarn",
       },
     ],
   },

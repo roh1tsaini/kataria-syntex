@@ -21,9 +21,18 @@ export function demoPlugin(): Plugin {
               return;
             }
           }
+          const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+          };
+          const operationId = request.headers["x-operation-id"];
+          const operationCreatedAt = request.headers["x-operation-created-at"];
+          if (typeof operationId === "string")
+            headers["X-Operation-Id"] = operationId;
+          if (typeof operationCreatedAt === "string")
+            headers["X-Operation-Created-At"] = operationCreatedAt;
           const result = await api.request(`http://demo.local${path}`, {
             method: request.method,
-            headers: { "Content-Type": "application/json" },
+            headers,
             body: body || undefined,
           });
           response.writeHead(result.status, {

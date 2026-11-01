@@ -17,6 +17,21 @@ const CLIENT_MESSAGES = {
 } satisfies Record<ClientCode, string>;
 
 const SERVER_MESSAGES = {
+  stock_unavailable:
+    "That quantity is no longer available. Refresh the stock and try again.",
+  job_work_conflict:
+    "This send-out changed. Reload it before receiving more yarn.",
+  invalid_job_work: "Check the quantities, dates, colors and tare selections.",
+  stock_already_moved:
+    "This stock has moved onward. Keep its owner and denier, and a weight at least as large as the quantity already sent.",
+  history_preparing:
+    "Change history is being prepared. Your form is kept; try again shortly.",
+  history_version_exhausted:
+    "This record needs attention before another change can be saved.",
+  operation_conflict:
+    "This save reference belongs to different details. Confirm the original result before saving new details.",
+  operation_expired:
+    "This save reference has expired. The original save must be checked before another save.",
   invalid_request: "Check the form fields and try again.",
   invalid_identifier: "Enter a valid phone number or email address.",
   unknown_identifier: "No account exists for that yet.",
@@ -47,6 +62,12 @@ const SERVER_MESSAGES = {
   user_exists:
     "An account already exists for this phone/email. Log in instead.",
   registration_closed: "New account registration is currently closed.",
+  auth_not_ready: "Sign-in is not ready. Ask Super Admin to check setup.",
+  totp_required: "Enter your authenticator code to continue.",
+  recent_totp_required: "Confirm with your authenticator code to continue.",
+  approval_required: "Super Admin approval is required for this sign-in.",
+  turnstile_required: "Complete the browser security check.",
+  turnstile_failed: "The browser security check expired. Please try again.",
   // qr login
   qr_code_invalid: "That code is not valid or was already used.",
   qr_code_expired: "That code has expired. Ask for a new one.",

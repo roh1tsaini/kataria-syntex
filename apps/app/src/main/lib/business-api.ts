@@ -15,7 +15,34 @@ import type {
   Quality,
   RawEntry,
   RecycleItem,
+  JobWorkData,
+  JobSend,
+  JobSendInput,
+  JobReceiptInput,
+  JobVersion,
+  RawEntryInput,
 } from "@kataria-syntex/shared";
+
+export function listJobWork(companyId: string) {
+  return api<JobWorkData>(`/job-work?company=${encodeURIComponent(companyId)}`);
+}
+export function createJobSend(input: JobSendInput) {
+  return api<{ send: JobSend }>("/job-work/send", {
+    method: "POST",
+    body: input,
+  });
+}
+export function createJobReceipt(input: JobReceiptInput) {
+  return api<{ send: JobSend }>("/job-work/receive", {
+    method: "POST",
+    body: input,
+  });
+}
+export function fetchJobHistory(companyId: string, id: string) {
+  return api<{ versions: JobVersion[] }>(
+    `/job-work/${encodeURIComponent(id)}/history?company=${encodeURIComponent(companyId)}`,
+  );
+}
 
 export function listMasterRecords(kind: MasterKind) {
   return api<{ records: MasterRecord[] }>(`/masters/${kind}`);
@@ -42,16 +69,7 @@ export function restoreMasterVersion(record: MasterRecord, version: number) {
 }
 
 /** Everything a create or edit sends; the company rides on create only. */
-export type RawEntryInput = {
-  date: string;
-  supplierId: string;
-  ownerId: string;
-  lotNo: string | null;
-  netKg: number;
-  grossKg: number | null;
-  denier: string | null;
-  challanNo: string | null;
-};
+export type { RawEntryInput } from "@kataria-syntex/shared";
 
 export function listCompanies() {
   return api<{ companies: Company[] }>("/companies");

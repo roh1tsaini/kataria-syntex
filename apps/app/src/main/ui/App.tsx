@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, type ReactNode } from "react";
-import { Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { Routes, Route, useLocation, Navigate, Link } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core";
 import { initUpdateChecks } from "@/store/updates";
 import { lazyRoute } from "@/lib/lazy-route";
@@ -49,6 +49,9 @@ const RawMaterialPage = lazyRoute(() =>
     default: m.RawMaterialPage,
   })),
 );
+const JobWorkPage = lazyRoute(() =>
+  import("@/ui/pages/job-work").then((m) => ({ default: m.JobWorkPage })),
+);
 const MastersPage = lazyRoute(() =>
   import("@/ui/pages/masters").then((m) => ({ default: m.MastersPage })),
 );
@@ -60,12 +63,14 @@ const RecycleBinPage = lazyRoute(() =>
 
 /** The shell's screens, keyed by the same union as the skeleton map
  * (page-skeletons.tsx): a route that isn't a `ShellRoute` cannot be declared
- * here, and every `ShellRoute` needs a skeleton there. "/" has its own
- * top-level route — HomeOrDownload picks the shell or the download page.
+ * here, and every `ShellRoute` needs a skeleton there.
  * `/settings` is a shell page on phone and overlays the current route on wide layouts. */
-const SHELL_SCREENS: Record<Exclude<ShellRoute, "/">, ReactNode> = {
+const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
+  "/": <HomePage />,
   "/devices": <DevicesPage />,
   "/raw-material": <RawMaterialPage />,
+  "/send-to-job-worker": <JobWorkPage key="send" mode="send" />,
+  "/receive-from-job-worker": <JobWorkPage key="receive" mode="receive" />,
   "/recycle-bin": <RecycleBinPage />,
   "/settings": <SettingsRoute />,
   "/masters": <MastersPage />,
@@ -73,16 +78,35 @@ const SHELL_SCREENS: Record<Exclude<ShellRoute, "/">, ReactNode> = {
 
 /** Signed-out browsers open the canonical download page. Native shells go
  * straight to sign-in; signed-in users get the full app shell. */
-function HomeOrDownload() {
+function ShellAccess() {
   const status = useAuth((s) => s.status);
-  if (status === "guest") {
+  const role = useAuth((s) => s.user?.role);
+  const logout = useAuth((s) => s.logout);
+  const location = useLocation();
+  if (status === "guest" && location.pathname === "/") {
     return <Navigate to={isNative() ? "/auth" : "/downloads"} replace />;
+  }
+  if (status === "authed" && role === "packer") {
+    return location.pathname === "/devices" ? (
+      <Suspense fallback={null}>
+        <DevicesPage />
+      </Suspense>
+    ) : (
+      <main className="p-6">
+        <h1 className="text-xl font-semibold">Account access</h1>
+        <p className="mt-3">Packing is not available in this app yet.</p>
+        <div className="mt-4 flex gap-4">
+          <Link to="/devices">Devices</Link>
+          <button type="button" onClick={() => void logout()}>
+            Sign out
+          </button>
+        </div>
+      </main>
+    );
   }
   return (
     <ProtectedRoute>
-      <AppShell>
-        <HomePage />
-      </AppShell>
+      <AppShell />
     </ProtectedRoute>
   );
 }
@@ -96,6 +120,7 @@ function DownloadOrAuth() {
 
 export function App() {
   const bootstrap = useAuth((s) => s.bootstrap);
+  const role = useAuth((s) => s.user?.role);
   const scrollRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const phone = useFormFactor();
@@ -111,6 +136,15 @@ export function App() {
   useEffect(() => {
     void bootstrap();
     initUpdateChecks();
+    const refresh = () => {
+      if (
+        document.visibilityState === "visible" &&
+        useAuth.getState().status === "authed"
+      )
+        void bootstrap();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    return () => document.removeEventListener("visibilitychange", refresh);
   }, [bootstrap]);
 
   useEffect(() => {
@@ -118,13 +152,12 @@ export function App() {
   }, [renderedPath]);
 
   return (
-    <ErrorBoundary key={renderedPath}>
+    <ErrorBoundary resetOn={renderedPath}>
       <ChromeDragStrip />
       <UpdateDialog />
       <div ref={scrollRef} className="app-scroll">
         <Suspense fallback={null}>
           <Routes location={renderedLocation}>
-            <Route path="/" element={<HomeOrDownload />} />
             <Route
               path="/downloads"
               element={
@@ -151,22 +184,20 @@ export function App() {
                 </Suspense>
               }
             />
-            <Route
-              element={
-                <ProtectedRoute>
-                  <AppShell />
-                </ProtectedRoute>
-              }
-            >
+            <Route element={<ShellAccess />}>
               {Object.entries(SHELL_SCREENS).map(([path, element]) => (
-                <Route key={path} path={path} element={element} />
+                <Route
+                  key={path}
+                  path={path}
+                  element={<ErrorBoundary key={path}>{element}</ErrorBoundary>}
+                />
               ))}
             </Route>
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
         </Suspense>
       </div>
-      {settingsOverlay && (
+      {settingsOverlay && role !== "packer" && (
         <ProtectedRoute>
           <Suspense fallback={null}>
             <SettingsRoute />

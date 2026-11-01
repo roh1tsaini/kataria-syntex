@@ -46,29 +46,27 @@ function baseHeaders(key: string, size: number, etag: string): Headers {
   return headers;
 }
 
-/** bytes=0-99 | bytes=0- | bytes=99 → [start, end] or null. */
+/** One HTTP byte range, including open ends and suffixes. */
 function parseRange(
   value: string | null,
   size: number,
 ): [number, number] | null {
-  if (!value) return null;
-  const [unit, spec] = value.split("=", 2);
-  if (!unit || unit.trim().toLowerCase() !== "bytes" || spec === undefined) {
-    return null;
-  }
-  const [rawStart, rawEnd] = spec.trim().split("-", 2);
+  if (!value || size <= 0) return null;
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(value.trim());
+  if (!match) return null;
+  const [, rawStart, rawEnd] = match;
   // A suffix range (bytes=-500) is the last 500 bytes.
   if (rawStart === "") {
     const length = Number(rawEnd);
-    if (!Number.isInteger(length) || length <= 0) return null;
+    if (!Number.isSafeInteger(length) || length <= 0) return null;
     const start = Math.max(0, size - length);
     return [start, size - 1];
   }
   const start = Number(rawStart);
-  if (!Number.isInteger(start) || start < 0 || start >= size) return null;
+  if (!Number.isSafeInteger(start) || start < 0 || start >= size) return null;
   if (rawEnd === undefined || rawEnd === "") return [start, size - 1];
   const end = Number(rawEnd);
-  if (!Number.isInteger(end) || end < start) return null;
+  if (!Number.isSafeInteger(end) || end < start) return null;
   // The end is inclusive by HTTP contract and clamped to the object size.
   return [start, Math.min(end, size - 1)];
 }

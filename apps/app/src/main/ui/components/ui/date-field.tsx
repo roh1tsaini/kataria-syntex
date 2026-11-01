@@ -12,6 +12,10 @@ import { CalendarIcon } from "lucide-react";
 import { fmtDay } from "@kataria-syntex/shared";
 
 import { Button } from "@/ui/components/ui/button";
+import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
 import { Calendar } from "@/ui/components/ui/calendar";
 import {
   FieldActionSheet,
@@ -248,7 +252,11 @@ export function DateField({
         onMonthChange={setView}
         onSelect={(date) => pick(toIsoDate(date))}
       />
-      <div className="calendar-shortcuts" role="group" aria-label="Quick dates">
+      <SlidingChoiceGroup
+        className="calendar-shortcuts"
+        role="group"
+        aria-label="Quick dates"
+      >
         {quickPicks.map((pickOption) => {
           const iso = addDaysIso(today, pickOption.offset);
           const active = iso === value;
@@ -261,13 +269,15 @@ export function DateField({
               aria-pressed={active}
               data-active={active || undefined}
               className="calendar-shortcut"
+              data-choice-item=""
               onClick={() => pick(addDaysIso(todayIso(), pickOption.offset))}
             >
+              <SlidingChoiceIndicator active={active} />
               {pickOption.label}
             </Button>
           );
         })}
-      </div>
+      </SlidingChoiceGroup>
     </div>
   );
 
@@ -350,6 +360,7 @@ export function DateField({
           open={open}
           onOpenChange={handleOpenChange}
           title={`Choose ${label.toLowerCase()}`}
+          selectedLabel={selected ? fmtDay(value) : "No date selected"}
           initialFocus={focusSelectedDate}
         >
           {pickerContent}

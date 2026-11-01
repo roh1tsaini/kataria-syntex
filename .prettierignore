@@ -1,5 +1,9 @@
 # Dependencies & build output
 node_modules/
+.env*
+**/.env*
+.dev.vars*
+**/.dev.vars*
 **/node_modules/
 .next/
 .vinext/
@@ -34,3 +38,5 @@ apps/app/Docs Template/
 apps/app/tmp/
 apps/app/test-results/
 apps/app/playwright-report/
+apps/status/test-results/
+apps/status/playwright-report/

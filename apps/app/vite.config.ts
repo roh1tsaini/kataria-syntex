@@ -43,7 +43,8 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
     : [];
 
   return {
-    envDir: demo ? false : undefined,
+    // Public build inputs come from the process/CI. The renderer never reads private environment files.
+    envDir: false,
     envPrefix: demo ? [] : undefined,
     define: {
       __APP_VERSION__: JSON.stringify(APP_VERSION),

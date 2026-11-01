@@ -34,7 +34,11 @@
   gap: 6px;
   margin-top: 14px;
   font-family: var(--font-heading);
-  font-size: clamp(24px, 2.4vw, 34px);
+  font-size: clamp(
+    calc(24px * var(--text-scale)),
+    calc(2.4vw * var(--text-scale)),
+    calc(34px * var(--text-scale))
+  );
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.045em;
@@ -466,7 +470,7 @@
 
 .receipt-title {
   overflow-wrap: anywhere;
-  font-size: 15px;
+  font-size: calc(15px * var(--text-scale));
   font-weight: 600;
   line-height: 1.4;
 }
@@ -560,6 +564,39 @@ button.receipt-title {
   padding: var(--space-grid) var(--space-group);
   border-color: var(--border);
   background: var(--popover);
+}
+
+.receipt-form-footer[data-recovering="true"] {
+  flex-wrap: wrap;
+}
+
+.receipt-recovery {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: var(--space-inline);
+}
+
+.receipt-recovery-status {
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.receipt-recovery-status:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.receipt-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-inline);
+}
+
+.receipt-recovery-actions > [data-slot="button"] {
+  min-width: 0;
+  flex: 1 1 10rem;
 }
 
 .receipt-details-grid,
@@ -875,7 +912,7 @@ button.receipt-title {
 
 .auth-title {
   font-family: var(--font-heading);
-  font-size: 28px;
+  font-size: calc(28px * var(--text-scale));
   font-weight: 600;
   letter-spacing: -0.04em;
 }
@@ -928,7 +965,7 @@ button.receipt-title {
 
 .download-title {
   font-family: var(--font-heading);
-  font-size: 36px;
+  font-size: calc(36px * var(--text-scale));
   font-weight: 600;
   letter-spacing: -0.045em;
 }
@@ -1040,19 +1077,19 @@ button.receipt-title {
     grid-column: 1 / -1;
   }
   .metric-label {
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
   }
   .metric-value {
     margin-top: 10px;
     min-height: 29px;
-    font-size: 25px;
+    font-size: calc(25px * var(--text-scale));
   }
   .metric:first-child .metric-value {
-    font-size: 32px;
+    font-size: calc(32px * var(--text-scale));
   }
   .metric-detail {
     margin-top: 6px;
-    font-size: 11px;
+    font-size: calc(11px * var(--text-scale));
   }
   .overview-tools-list {
     display: flex;
@@ -1075,7 +1112,7 @@ button.receipt-title {
     border-radius: var(--radius-full);
   }
   .recent-weight {
-    font-size: 14px;
+    font-size: calc(14px * var(--text-scale));
   }
   .register-tools {
     padding: var(--space-grid);
@@ -1152,32 +1189,26 @@ button.receipt-title {
     height: 21px;
   }
   .receipt-form-content {
-    padding: var(--space-group) max(var(--gutter), var(--safe-area-inset-right))
-      var(--space-group) max(var(--gutter), var(--safe-area-inset-left));
+    padding: var(--space-group) var(--gutter);
   }
   .receipt-form-header {
-    padding: var(--space-group) max(var(--gutter), var(--safe-area-inset-right))
-      var(--space-group) max(var(--gutter), var(--safe-area-inset-left));
+    padding: var(--space-group) var(--gutter);
   }
   .receipt-form-footer {
-    padding: var(--space-grid) max(var(--gutter), var(--safe-area-inset-right))
-      calc(var(--space-grid) + var(--safe-area-inset-bottom))
-      max(var(--gutter), var(--safe-area-inset-left));
+    padding: var(--space-grid) var(--gutter);
   }
   .history-dialog-close {
-    right: max(var(--space-grid), var(--safe-area-inset-right));
+    right: var(--space-grid);
   }
   .history-dialog-header {
     padding-right: calc(
-      max(var(--space-grid), var(--safe-area-inset-right)) + var(--control-h) +
-        var(--space-inline)
+      var(--space-grid) + var(--control-h) + var(--space-inline)
     );
-    padding-left: max(var(--space-grid), var(--safe-area-inset-left));
+    padding-left: var(--space-grid);
   }
   .history-dialog-body {
-    padding-inline: max(var(--space-grid), var(--safe-area-inset-left))
-      max(var(--space-grid), var(--safe-area-inset-right));
-    padding-bottom: calc(var(--space-grid) + var(--safe-area-inset-bottom));
+    padding-inline: var(--space-grid);
+    padding-bottom: var(--space-grid);
   }
   .receipt-details-grid,
   .receipt-reference-grid,
@@ -1219,7 +1250,7 @@ button.receipt-title {
     border-radius: var(--radius-overlay);
   }
   .auth-title {
-    font-size: 26px;
+    font-size: calc(26px * var(--text-scale));
   }
   .auth-methods {
     --segment-padding: 4px;
@@ -1242,14 +1273,13 @@ button.receipt-title {
     padding: 8px;
     border-radius: var(--radius-full);
     color: var(--muted-foreground);
-    font-size: 12px;
+    font-size: calc(12px * var(--text-scale));
     font-weight: 500;
     cursor: pointer;
   }
   .auth-methods label:has(input:checked) {
-    background: var(--card);
+    background: transparent;
     color: var(--foreground);
-    box-shadow: var(--shadow-control);
   }
   .auth-methods label:has(input:focus-visible) {
     outline: var(--focus-outline-w) solid var(--ring);
@@ -1272,7 +1302,7 @@ button.receipt-title {
     margin-bottom: 28px;
   }
   .download-title {
-    font-size: 30px;
+    font-size: calc(30px * var(--text-scale));
   }
   .download-grid {
     grid-template-columns: minmax(0, 1fr);

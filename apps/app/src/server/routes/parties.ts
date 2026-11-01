@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { parties } from "../db/schema";
 import { requireAuth } from "../auth/session";
+import { requireBusinessAdmin } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { parseTags } from "../lib/tags";
@@ -40,7 +41,7 @@ partiesRoute.get("/", async (c) => {
 });
 
 /** Name-only creation from a shared entry picker. */
-partiesRoute.post("/", async (c) => {
+partiesRoute.post("/", requireBusinessAdmin, async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
   const defaults = newMaster("party");
@@ -50,6 +51,6 @@ partiesRoute.post("/", async (c) => {
     name: body.name,
     tags: body.tag ? [body.tag] : [],
   };
-  const record = await saveMaster(getDb(c.env), input, c.get("auth").userId);
+  const record = await saveMaster(getDb(c.env), input, c.get("auth"));
   return c.json({ party: record }, 201);
 });

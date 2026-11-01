@@ -242,7 +242,9 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   await page
     .getByRole("button", { name: "Close navigation", exact: true })
     .click();
-  await expect(page.locator(".mobile-shell-topic")).toHaveText("Raw material");
+  await expect(
+    page.locator(".mobile-shell-header .shell-page-topic"),
+  ).toHaveText("Raw material");
   const trigger = await companyControl(page);
   await expect(trigger).toContainText("Second demo company");
   await trigger.click();

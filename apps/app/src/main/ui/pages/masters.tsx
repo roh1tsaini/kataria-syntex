@@ -2,6 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { BookOpen, History, Pencil, Plus, RefreshCw } from "lucide-react";
 import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
+import {
   friendlyError,
   useAuth,
   type RegisterSort,
@@ -213,16 +217,23 @@ function MastersList({ kind }: { kind: MasterKind }) {
           </Button>
         }
       />
-      <nav className="master-list-nav" aria-label="Master lists">
-        {MASTER_LISTS.map((item) => (
-          <Link
-            key={item.kind}
-            to={`/masters?list=${item.kind}`}
-            aria-current={item.kind === kind ? "page" : undefined}
-          >
-            {item.label}
-          </Link>
-        ))}
+      <nav aria-label="Master lists">
+        <SlidingChoiceGroup className="master-list-nav">
+          {MASTER_LISTS.map((item) => (
+            <Link
+              key={item.kind}
+              to={`/masters?list=${item.kind}`}
+              aria-current={item.kind === kind ? "page" : undefined}
+              data-choice-item=""
+            >
+              <SlidingChoiceIndicator
+                active={item.kind === kind}
+                className="border-primary bg-primary shadow-none"
+              />
+              <span>{item.label}</span>
+            </Link>
+          ))}
+        </SlidingChoiceGroup>
       </nav>
       <div className="master-section-heading">
         <p className="text-sm text-muted-foreground">{list.description}</p>

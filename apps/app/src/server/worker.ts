@@ -2,6 +2,7 @@ import type { ExportedHandler } from "@cloudflare/workers-types";
 import type { Env } from "./env";
 import { app } from "./index";
 import { serveReleases } from "./lib/releases";
+import { runScheduledMaintenance } from "./lib/maintenance";
 
 // Worker entry: every /api/* request hits the Hono app — unknown API paths
 // answer JSON not_found from the app itself, never the SPA. /releases/*
@@ -16,6 +17,9 @@ type FetchHandler = NonNullable<ExportedHandler<Env>["fetch"]>;
 type FetchResult = ReturnType<FetchHandler>;
 
 export default {
+  scheduled: (_controller, env, ctx) => {
+    ctx.waitUntil(runScheduledMaintenance(env));
+  },
   fetch: (request, env, ctx): FetchResult => {
     const { pathname } = new URL(request.url);
     if (pathname.startsWith("/api")) {

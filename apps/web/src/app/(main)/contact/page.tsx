@@ -11,13 +11,7 @@ export const metadata: Metadata = {
     "Send a yarn inquiry to Kataria Syntex — counts, quantity, and destination get you a commercial answer, usually within one working day.",
 };
 
-export default async function ContactPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ product?: string }>;
-}) {
-  const { product } = await searchParams;
-
+export default function ContactPage() {
   return (
     <>
       <PageHead
@@ -30,7 +24,7 @@ export default async function ContactPage({
         <div className="grid gap-12 lg:grid-cols-12">
           {/* Form */}
           <Reveal className="lg:col-span-7">
-            <InquiryForm key={product ?? ""} initialProduct={product} />
+            <InquiryForm />
           </Reveal>
 
           {/* Contact ledger */}

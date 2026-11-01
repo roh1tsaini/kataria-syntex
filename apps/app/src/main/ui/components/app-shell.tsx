@@ -3,15 +3,22 @@ import {
   Suspense,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
+  type RefObject,
   type ReactNode,
 } from "react";
 import { Drawer } from "@base-ui/react/drawer";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import {
+  AnimatePresence,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+} from "motion/react";
+import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
 import {
   ArrowUpRight,
-  ChevronRight,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
@@ -21,10 +28,13 @@ import {
 import { useNetworkState } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
 import { useShell } from "@/store/shell";
-import { AccountMenu } from "@/ui/components/account-menu";
 import { BrandLockup, BrandMark } from "@/ui/components/brand";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
+import {
+  PageHeadingProvider,
+  ScrolledPageTitle,
+} from "@/ui/components/page-heading";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
@@ -47,6 +57,7 @@ import {
 import { cn } from "@/ui/lib/cn";
 import { useFormFactor, useSidebarDefault } from "@/ui/hooks/use-form-factor";
 import { useOpenSettings } from "@/ui/hooks/use-settings-navigation";
+import { EASE_OUT } from "@/ui/lib/motion";
 import "./shell.css";
 
 const items = SECTIONS.flatMap((section) => section.items);
@@ -126,6 +137,41 @@ function Navigation({
         </div>
       ))}
     </nav>
+  );
+}
+
+function ShellPageFrame({
+  children,
+  scrollRef,
+  reducedMotion,
+}: {
+  children: ReactNode;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  reducedMotion: boolean;
+}) {
+  const present = useIsPresent();
+
+  // Reset before the new page paints; a normal effect shows a frame at the old scroll offset.
+  useLayoutEffect(() => {
+    if (present) scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [present, scrollRef]);
+
+  return (
+    <motion.div
+      className="shell-page-frame"
+      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
+      transition={
+        reducedMotion
+          ? { duration: 0 }
+          : { duration: present ? 0.22 : 0.16, ease: EASE_OUT }
+      }
+      aria-hidden={!present}
+      inert={!present}
+    >
+      {children}
+    </motion.div>
   );
 }
 
@@ -302,15 +348,23 @@ function SearchDialog({
 
 export function AppShell({ children }: { children?: ReactNode }) {
   const inside = useContext(ShellContext);
-  return inside ? <>{children}</> : <Shell>{children}</Shell>;
+  return inside ? (
+    <>{children}</>
+  ) : (
+    <PageHeadingProvider>
+      <Shell>{children}</Shell>
+    </PageHeadingProvider>
+  );
 }
 
 function Shell({ children }: { children?: ReactNode }) {
   const location = useLocation();
+  const outlet = useOutlet();
   const [searchOpen, setSearchOpen] = useState(false);
   const [navigationHandle] = useState(() => Drawer.createHandle());
   const navigationActionsRef = useRef<Drawer.Root.Actions>(null);
   const phone = useFormFactor();
+  const reducedMotion = useReducedMotion() ?? false;
   const sidebar = useShell((state) => state.sidebar);
   const toggleSidebar = useShell((state) => state.toggleSidebar);
   const defaultExpanded = useSidebarDefault();
@@ -320,6 +374,7 @@ function Shell({ children }: { children?: ReactNode }) {
     isItemActive(item, location.pathname),
   );
   const scrollRef = useRef<HTMLDivElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   useNetworkState();
 
@@ -330,9 +385,11 @@ function Shell({ children }: { children?: ReactNode }) {
       .catch(() => undefined);
   }, []);
   useEffect(() => {
-    scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
     navigationActionsRef.current?.close();
   }, [location.pathname]);
+  useEffect(() => {
+    if (!phone) pageRef.current?.classList.remove("drawer-moving");
+  }, [phone]);
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if (
@@ -417,10 +474,6 @@ function Shell({ children }: { children?: ReactNode }) {
             </div>
             <Navigation compact={!expanded} id="desktop-navigation" />
             <div className="shell-sidebar-tools">
-              <RouteLinks
-                routes={items.filter((item) => item.to === "/settings")}
-                compact={!expanded}
-              />
               <button
                 type="button"
                 onClick={() => toggleSidebar(expanded)}
@@ -445,17 +498,71 @@ function Shell({ children }: { children?: ReactNode }) {
                 {expanded && <span>Collapse sidebar</span>}
               </button>
             </div>
-            <div className="shell-sidebar-account">
-              <AccountMenu compact={!expanded} />
+            <div className="shell-sidebar-footer">
+              <RouteLinks
+                routes={items.filter((item) => item.to === "/settings")}
+                compact={!expanded}
+              />
             </div>
           </aside>
-          <Drawer.Indent className="app-shell-col">
+          <Drawer.Indent
+            ref={pageRef}
+            className="app-shell-col"
+            onClickCapture={(event) => {
+              if (!event.currentTarget.hasAttribute("data-active")) return;
+              event.preventDefault();
+              event.stopPropagation();
+              navigationActionsRef.current?.close();
+            }}
+            onTransitionStart={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                event.nativeEvent.propertyName === "transform"
+              ) {
+                event.currentTarget.classList.add("drawer-moving");
+              }
+            }}
+            onTransitionEnd={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                event.nativeEvent.propertyName === "transform" &&
+                !event.currentTarget.hasAttribute("data-active") &&
+                Math.abs(event.currentTarget.getBoundingClientRect().x) <= 1
+              ) {
+                event.currentTarget.classList.remove("drawer-moving");
+              }
+            }}
+            onTransitionCancel={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                event.nativeEvent.propertyName === "transform" &&
+                !event.currentTarget.hasAttribute("data-active") &&
+                Math.abs(event.currentTarget.getBoundingClientRect().x) <= 1
+              ) {
+                event.currentTarget.classList.remove("drawer-moving");
+              }
+            }}
+          >
             <header className="shell-topbar" style={dragStyle}>
-              <nav aria-label="Breadcrumb" className="shell-breadcrumb">
-                <span>Workspace</span>
-                <ChevronRight className="size-3.5" aria-hidden />
-                <span aria-current="page">{currentRoute?.label ?? "Home"}</span>
-              </nav>
+              <div className="shell-topbar-heading">
+                <nav aria-label="Breadcrumb" className="shell-breadcrumb">
+                  <span>Workspace</span>
+                  <span className="shell-breadcrumb-separator" aria-hidden>
+                    /
+                  </span>
+                  <span aria-current="page">
+                    {currentRoute?.label ?? "Home"}
+                  </span>
+                </nav>
+                <ScrolledPageTitle
+                  active={!phone}
+                  parentTitle={
+                    currentRoute?.to !== location.pathname
+                      ? currentRoute?.label
+                      : undefined
+                  }
+                />
+              </div>
               <div className="shell-topbar-company" style={noDragStyle}>
                 <CompanySwitcher variant="header" />
               </div>
@@ -478,9 +585,7 @@ function Shell({ children }: { children?: ReactNode }) {
                 >
                   <Menu className="size-5" aria-hidden />
                 </Drawer.Trigger>
-                <p className="mobile-shell-topic" aria-current="page">
-                  {currentRoute?.label ?? "Home"}
-                </p>
+                <ScrolledPageTitle active={phone} floating />
                 <Button
                   variant="outline"
                   size="icon"
@@ -501,9 +606,19 @@ function Shell({ children }: { children?: ReactNode }) {
                 </div>
               )}
               <main id="main-content" tabIndex={-1} className="shell-main">
-                <Suspense fallback={routeSkeleton(location.pathname)}>
-                  {children ?? <Outlet />}
-                </Suspense>
+                <div className="shell-page-stage">
+                  <AnimatePresence initial={false} mode="sync">
+                    <ShellPageFrame
+                      key={location.pathname}
+                      scrollRef={scrollRef}
+                      reducedMotion={reducedMotion}
+                    >
+                      <Suspense fallback={routeSkeleton(location.pathname)}>
+                        {children ?? outlet}
+                      </Suspense>
+                    </ShellPageFrame>
+                  </AnimatePresence>
+                </div>
               </main>
             </div>
           </Drawer.Indent>
@@ -512,6 +627,24 @@ function Shell({ children }: { children?: ReactNode }) {
               handle={navigationHandle}
               actionsRef={navigationActionsRef}
               swipeDirection="left"
+              onOpenChangeComplete={(open) => {
+                if (!open) pageRef.current?.classList.remove("drawer-moving");
+              }}
+              onOpenChange={(open) => {
+                const page = pageRef.current;
+                if (open || !page) return;
+                // Closing can remove data-active before transform's transitionstart;
+                // retain the rounded clip during that frame and interrupted swipes.
+                const moving =
+                  page.hasAttribute("data-active") ||
+                  Math.abs(page.getBoundingClientRect().x) > 1;
+                if (
+                  moving &&
+                  !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+                )
+                  page.classList.add("drawer-moving");
+                else page.classList.remove("drawer-moving");
+              }}
             >
               <Drawer.SwipeArea
                 className="shell-nav-swipe-area"
@@ -556,15 +689,9 @@ function Shell({ children }: { children?: ReactNode }) {
                       id="phone-navigation"
                       onNavigate={() => navigationActionsRef.current?.close()}
                     />
-                    <div className="shell-drawer-tools">
+                    <div className="shell-sidebar-footer">
                       <RouteLinks
                         routes={items.filter((item) => item.to === "/settings")}
-                        onNavigate={() => navigationActionsRef.current?.close()}
-                      />
-                    </div>
-                    <div className="shell-sidebar-account">
-                      <AccountMenu
-                        side="top"
                         onNavigate={() => navigationActionsRef.current?.close()}
                       />
                     </div>

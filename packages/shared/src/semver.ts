@@ -72,10 +72,12 @@ export function floorAppliesTo(
 }
 
 function parse(v: string): [number, number, number] {
-  const parts = v.trim().replace(/^v/, "").split(".");
-  const num = (s: string | undefined) => {
-    const n = Number.parseInt(s ?? "", 10);
-    return Number.isFinite(n) && n >= 0 ? n : 0;
-  };
-  return [num(parts[0]), num(parts[1]), num(parts[2])];
+  const match = /^v?(\d+)\.(\d+)(?:\.(\d+))?$/.exec(v.trim());
+  if (!match) return [0, 0, 0];
+  const parts: [number, number, number] = [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3] ?? 0),
+  ];
+  return parts.every(Number.isSafeInteger) ? parts : [0, 0, 0];
 }

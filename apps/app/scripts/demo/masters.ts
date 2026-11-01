@@ -15,6 +15,8 @@ import type { createDemoRecords } from "./content/records.ts";
 export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
   const app = new Hono();
   const records = data.masters;
+  const recordCounters = new Map(records.map((record) => [record.id, 1]));
+  const recipeCounters = new Map<string, Map<string, number>>();
   const versions = new Map<string, MasterVersion[]>(
     records.map((record) => [
       record.id,
@@ -36,7 +38,23 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
   ): MasterRecord {
     const current = records.find((row) => row.id === id);
     const history = versions.get(id) ?? [];
-    input = versionRecipes(input, current, history);
+    const maximums = recipeCounters.get(id) ?? new Map<string, number>();
+    if (current?.kind === "color") {
+      for (const recipe of current.recipes) {
+        maximums.set(
+          recipe.id,
+          Math.max(maximums.get(recipe.id) ?? 0, recipe.version),
+        );
+      }
+    }
+    input = versionRecipes(input, current, maximums);
+    if (input.kind === "color") {
+      for (const recipe of input.recipes)
+        maximums.set(recipe.id, recipe.version);
+      recipeCounters.set(id, maximums);
+    }
+    const nextVersion = (recordCounters.get(id) ?? 0) + 1;
+    recordCounters.set(id, nextVersion);
     if (input.kind === "party" && input.jobWorker)
       input = { ...input, tags: [...new Set([...input.tags, "job worker"])] };
     const record = { ...input, id };
@@ -45,11 +63,14 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     else records.splice(index, 1, record);
     versions.set(id, [
       {
-        version: (history[0]?.version ?? 0) + 1,
+        version: nextVersion,
         kind: restoring ? "restore" : current ? "edit" : "create",
         byName: data.user.name,
         at: new Date().toISOString(),
         data: structuredClone(input),
+        before: current
+          ? masterInputSchema.parse(structuredClone(current))
+          : null,
       },
       ...history,
     ]);

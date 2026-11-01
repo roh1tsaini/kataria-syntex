@@ -9,7 +9,7 @@ import {
 import { Button } from "@/ui/components/ui/button";
 import { AlertTriangle } from "lucide-react";
 
-type Props = { children: React.ReactNode };
+type Props = { children: React.ReactNode; resetOn?: string };
 type State = { hasError: boolean; message: string };
 
 export class ErrorBoundary extends React.Component<Props, State> {
@@ -24,6 +24,12 @@ export class ErrorBoundary extends React.Component<Props, State> {
 
   componentDidCatch(error: unknown, info: unknown) {
     console.error("unhandled_error", error, info);
+  }
+
+  componentDidUpdate(previous: Props) {
+    if (this.state.hasError && previous.resetOn !== this.props.resetOn) {
+      this.setState({ hasError: false, message: "" });
+    }
   }
 
   render() {

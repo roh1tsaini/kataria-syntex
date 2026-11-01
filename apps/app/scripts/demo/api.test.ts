@@ -24,10 +24,19 @@ describe("local UI demo", () => {
       status: "pending",
       deviceLabel: DEMO_LOGIN.deviceLabel,
     });
+    for (const code of [DEMO_LOGIN.code, DEMO_LOGIN.code.replace(/-/g, "")]) {
+      const lookup = await api.request(
+        `/api/auth/qr/info?code=${encodeURIComponent(code)}`,
+      );
+      expect(await lookup.json()).toMatchObject({ status: "pending" });
+    }
     const approve = (body: object) =>
       api.request("/api/auth/qr/approve", {
         method: "POST",
-        body: JSON.stringify(body),
+        body: JSON.stringify({
+          targetUserId: "11111111-1111-4111-8111-111111111111",
+          ...body,
+        }),
         headers: { "Content-Type": "application/json" },
       });
     expect((await approve({ code: DEMO_LOGIN.code })).status).toBe(200);
@@ -47,6 +56,10 @@ describe("local UI demo", () => {
       ).status,
     ).toBe(403);
     expect((await approve({ code: "OTHER-ACCOUNT-CODE" })).status).toBe(403);
+    expect(
+      (await approve({ code: DEMO_LOGIN.code, targetUserId: "demo-user" }))
+        .status,
+    ).toBe(403);
   });
   test("opens with a sample account and rejects account security actions", async () => {
     const api = createDemoApi();
@@ -122,6 +135,177 @@ describe("local UI demo", () => {
     expect((await freshDemo.request(path, { method: "DELETE" })).status).toBe(
       404,
     );
+  });
+
+  test("replays one raw create receipt without a second entry", async () => {
+    const api = createDemoApi();
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const body = { ...input, companyId: "demo-company", lotNo: "REPLAY-LOT" };
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Operation-Id": id,
+      "X-Operation-Created-At": createdAt,
+    };
+    const first = await api.request("/api/raw-material", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers,
+    });
+    expect(first.status).toBe(201);
+    const firstBody: unknown = await first.json();
+    const entry = z
+      .object({ entry: z.object({ id: z.string() }) })
+      .parse(firstBody).entry;
+
+    const replay = await api.request("/api/raw-material", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers,
+    });
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toEqual(firstBody);
+
+    const list = await api.request("/api/raw-material?company=demo-company");
+    const entries = z
+      .object({ entries: z.array(z.object({ id: z.string() })) })
+      .parse(await list.json()).entries;
+    expect(entries).toHaveLength(9);
+    expect(entries.filter((row) => row.id === entry.id)).toHaveLength(1);
+
+    const lookup = await api.request(`/api/raw-material/operations/${id}`);
+    expect(await lookup.json()).toMatchObject({
+      status: "committed",
+      scope: "raw-material.create",
+      createdAt,
+      result: { entry: { id: entry.id } },
+    });
+  });
+
+  test("rejects a changed payload, timestamp or unknown receipt", async () => {
+    const api = createDemoApi();
+    const id = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const body = { ...input, companyId: "demo-company", lotNo: "CONFLICT-LOT" };
+    const headers = {
+      "Content-Type": "application/json",
+      "X-Operation-Id": id,
+      "X-Operation-Created-At": createdAt,
+    };
+    expect(
+      (
+        await api.request("/api/raw-material", {
+          method: "POST",
+          body: JSON.stringify(body),
+          headers,
+        })
+      ).status,
+    ).toBe(201);
+
+    const changed = await api.request("/api/raw-material", {
+      method: "POST",
+      body: JSON.stringify({ ...body, netKg: 101 }),
+      headers,
+    });
+    expect(changed.status).toBe(409);
+    expect(await changed.json()).toEqual({ error: "operation_conflict" });
+
+    const retimed = await api.request("/api/raw-material", {
+      method: "POST",
+      body: JSON.stringify(body),
+      headers: {
+        ...headers,
+        "X-Operation-Created-At": new Date(Date.now() + 1_000).toISOString(),
+      },
+    });
+    expect(retimed.status).toBe(409);
+    expect(await retimed.json()).toEqual({ error: "operation_conflict" });
+
+    const unknown = await api.request(
+      `/api/raw-material/operations/${crypto.randomUUID()}`,
+    );
+    expect(unknown.status).toBe(200);
+    expect(await unknown.json()).toEqual({ status: "unknown" });
+  });
+
+  test("rejects stale or malformed operation references", async () => {
+    const api = createDemoApi();
+    const body = { ...input, companyId: "demo-company", lotNo: "EXPIRED-LOT" };
+    const post = (headers: Record<string, string>) =>
+      api.request("/api/raw-material", {
+        method: "POST",
+        body: JSON.stringify(body),
+        headers: { "Content-Type": "application/json", ...headers },
+      });
+
+    const expired = await post({
+      "X-Operation-Id": crypto.randomUUID(),
+      "X-Operation-Created-At": new Date(
+        Date.now() - 25 * 60 * 60 * 1000,
+      ).toISOString(),
+    });
+    expect(expired.status).toBe(409);
+    expect(await expired.json()).toEqual({ error: "operation_expired" });
+
+    const future = await post({
+      "X-Operation-Id": crypto.randomUUID(),
+      "X-Operation-Created-At": new Date(
+        Date.now() + 2 * 60 * 1000,
+      ).toISOString(),
+    });
+    expect(future.status).toBe(409);
+    expect(await future.json()).toEqual({ error: "operation_expired" });
+
+    const partial = await post({ "X-Operation-Id": crypto.randomUUID() });
+    expect(partial.status).toBe(400);
+    expect(await partial.json()).toEqual({ error: "invalid_request" });
+
+    const badId = await post({
+      "X-Operation-Id": "not-a-uuid",
+      "X-Operation-Created-At": new Date().toISOString(),
+    });
+    expect(badId.status).toBe(400);
+
+    const badTime = await post({
+      "X-Operation-Id": crypto.randomUUID(),
+      "X-Operation-Created-At": "2026-01-01",
+    });
+    expect(badTime.status).toBe(400);
+
+    const lookup = await api.request("/api/raw-material/operations/not-a-uuid");
+    expect(lookup.status).toBe(400);
+  });
+
+  test("bounds stored operation receipts", async () => {
+    const api = createDemoApi();
+    const ids = Array.from({ length: 65 }, () => crypto.randomUUID());
+    const createdAt = new Date().toISOString();
+    for (const [index, id] of ids.entries()) {
+      const created = await api.request("/api/raw-material", {
+        method: "POST",
+        body: JSON.stringify({
+          ...input,
+          companyId: "demo-company",
+          lotNo: `BOUND-${index}`,
+        }),
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Id": id,
+          "X-Operation-Created-At": createdAt,
+        },
+      });
+      expect(created.status).toBe(201);
+    }
+    expect(
+      await (
+        await api.request(`/api/raw-material/operations/${ids[0]}`)
+      ).json(),
+    ).toEqual({ status: "unknown" });
+    expect(
+      await (
+        await api.request(`/api/raw-material/operations/${ids[64]}`)
+      ).json(),
+    ).toMatchObject({ status: "committed" });
   });
 
   test("rejects invalid weights and unknown owners", async () => {

@@ -11,6 +11,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(InstallerPlugin::class.java)
         // Session token at rest, encrypted with a keystore key.
         registerPlugin(SecureTokenPlugin::class.java)
+        registerPlugin(DocumentPrintPlugin::class.java)
         super.onCreate(savedInstanceState)
     }
 }

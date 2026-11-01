@@ -4,6 +4,9 @@
   "main": "src/server/worker.ts",
   "compatibility_date": "2026-08-30",
   "compatibility_flags": ["nodejs_compat"],
+  "triggers": {
+    "crons": ["*/5 * * * *"],
+  },
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,
@@ -38,5 +41,6 @@
     // Non-secret config. Secrets (PINGRAM_API_KEY etc.) live in .dev.vars
     // locally and `wrangler secret put` in production.
     "TELEGRAM_ADMIN_ID": "",
+    "HISTORY_PURGE_ENABLED": "false",
   },
 }

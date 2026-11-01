@@ -30,7 +30,6 @@ type BusinessCardProps = {
   tagline: string;
   city: string;
   meta: readonly { term: string; value: string }[];
-  status: OpenStatus;
   links: CardLink[];
 };
 
@@ -52,10 +51,9 @@ export function BusinessCard({
   tagline,
   city,
   meta,
-  status,
   links,
 }: BusinessCardProps) {
-  const [liveStatus, setLiveStatus] = useState<OpenStatus>(status);
+  const [liveStatus, setLiveStatus] = useState<OpenStatus | null>(null);
 
   useEffect(() => {
     setLiveStatus(openStatus());
@@ -242,9 +240,9 @@ export function BusinessCard({
               <span className="tnum flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.14em] text-ice-soft">
                 <span
                   aria-hidden="true"
-                  className={`h-1.5 w-1.5 flex-none rounded-full ${liveStatus.open ? "animate-pulse bg-sky" : "bg-danger"}`}
+                  className={`h-1.5 w-1.5 flex-none rounded-full ${liveStatus?.open ? "animate-pulse bg-sky" : "bg-danger"}`}
                 />
-                {liveStatus.label}
+                {liveStatus?.label ?? "Checking hours"}
               </span>
             </div>
 

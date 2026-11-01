@@ -4,6 +4,10 @@ import { reportThemeBackground } from "@/lib/platform";
 export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
 export type Skin = "tokyo" | "solar-blue" | "matcha" | "nord" | "graphite";
+export const MIN_TEXT_SIZE = 90;
+export const MAX_TEXT_SIZE = 150;
+export const TEXT_SIZE_STEP = 5;
+export const DEFAULT_TEXT_SIZE = 100;
 
 export const SKINS: readonly {
   value: Skin;
@@ -19,7 +23,33 @@ export const SKINS: readonly {
 
 const THEME_KEY = "kataria-theme";
 const SKIN_KEY = "kataria-skin.v1";
+const TEXT_SIZE_KEY = "kataria-text-size.v1";
 const DEFAULT_SKIN: Skin = "tokyo";
+const MODE_TRANSITION_MS = 300;
+// The palette's cubic-bezier(0.4, 0, 0.2, 1) reaches its visual midpoint
+// at 35% of the elapsed time. Switch foreground contrast at that point.
+const MODE_TEXT_SWITCH_MS = MODE_TRANSITION_MS * 0.35;
+const MODE_SURFACE_COLORS = [
+  "--background",
+  "--card",
+  "--popover",
+  "--sidebar",
+  "--muted",
+  "--accent",
+  "--border",
+  "--input",
+  "--primary",
+  "--destructive",
+  "--success",
+  "--warning",
+] as const;
+const MODE_TEXT_COLORS = [
+  "--foreground",
+  "--secondary-foreground",
+  "--muted-foreground",
+  "--primary-foreground",
+  "--accent-foreground",
+] as const;
 const listeners = new Set<() => void>();
 const systemMode = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -39,14 +69,31 @@ function parseSkin(value: string | null): Skin {
   return SKINS.find((skin) => skin.value === value)?.value ?? DEFAULT_SKIN;
 }
 
+function parseTextSize(value: string | null): number {
+  // Keep the earlier three-option preferences working after the UI change.
+  if (value === "large") return 115;
+  if (value === "extra-large") return 125;
+  const parsed = Number(value);
+  return value !== null &&
+    Number.isInteger(parsed) &&
+    parsed >= MIN_TEXT_SIZE &&
+    parsed <= MAX_TEXT_SIZE &&
+    (parsed - MIN_TEXT_SIZE) % TEXT_SIZE_STEP === 0
+    ? parsed
+    : DEFAULT_TEXT_SIZE;
+}
+
 let preference = parsePreference(read(THEME_KEY));
 let skin = parseSkin(read(SKIN_KEY));
+let textSize = parseTextSize(read(TEXT_SIZE_KEY));
 let theme: Theme =
   preference === "system"
     ? systemMode.matches
       ? "dark"
       : "light"
     : preference;
+let modeTransitionTimeout: ReturnType<typeof setTimeout> | undefined;
+let activeModeAnimations: Animation[] = [];
 
 function emit() {
   listeners.forEach((listener) => listener());
@@ -73,12 +120,117 @@ function apply() {
       : preference;
   const root = document.documentElement;
   root.dataset.skin = skin;
+  root.dataset.textSize = String(textSize);
+  root.toggleAttribute("data-text-large", textSize > DEFAULT_TEXT_SIZE);
+  root.style.setProperty("--text-scale", String(textSize / 100));
   root.classList.toggle("dark", theme === "dark");
   root.style.colorScheme = theme;
 
   // Report the destination token; an interpolating body color can still be
   // the previous theme. Development styles may arrive after module startup.
   if (!syncThemeBackground()) requestAnimationFrame(syncThemeBackground);
+}
+
+function stopModeAnimations() {
+  clearTimeout(modeTransitionTimeout);
+  activeModeAnimations.forEach((animation) => animation.cancel());
+  activeModeAnimations = [];
+  modeTransitionTimeout = undefined;
+}
+
+function paletteColors(element: Element, names: readonly string[]) {
+  const style = getComputedStyle(element);
+  return Object.fromEntries(
+    names.map((name) => [name, style.getPropertyValue(name).trim()]),
+  );
+}
+
+function applyThemeWithMotion() {
+  const nextTheme: Theme =
+    preference === "system"
+      ? systemMode.matches
+        ? "dark"
+        : "light"
+      : preference;
+  const root = document.documentElement;
+  if (nextTheme === theme) {
+    apply();
+    return;
+  }
+
+  const canAnimate =
+    document.visibilityState === "visible" &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
+    !window.matchMedia("(forced-colors: active), (prefers-contrast: more)")
+      .matches &&
+    typeof CSS !== "undefined" &&
+    typeof CSS.registerProperty === "function" &&
+    typeof root.animate === "function";
+
+  // Capture live colors before cancelling the old motion: this lets a quick
+  // reverse start at exactly the color already visible on screen.
+  // Mode preview scenes keep their own fixed light/dark palette. Animating
+  // those extra color properties on every switch adds work without changing
+  // their appearance.
+  const elements = canAnimate
+    ? [
+        root,
+        ...root.querySelectorAll<HTMLElement>(
+          "[data-skin]:not([data-mode-preview])",
+        ),
+      ]
+    : [];
+  const current = elements.map((element) => ({
+    surfaces: paletteColors(element, MODE_SURFACE_COLORS),
+    text: paletteColors(element, MODE_TEXT_COLORS),
+  }));
+
+  stopModeAnimations();
+  root.toggleAttribute("data-mode-transition", canAnimate);
+  apply();
+  if (!canAnimate) return;
+
+  try {
+    const animations: Animation[] = [];
+    activeModeAnimations = animations;
+    elements.forEach((element, index) => {
+      animations.push(
+        element.animate(
+          [
+            current[index].surfaces,
+            paletteColors(element, MODE_SURFACE_COLORS),
+          ],
+          {
+            duration: MODE_TRANSITION_MS,
+            easing: "cubic-bezier(0.4, 0, 0.2, 1)",
+            fill: "both",
+          },
+        ),
+      );
+      // Keep labels readable by changing contrast when the eased surfaces
+      // reach the visual midpoint, not halfway through the clock duration.
+      animations.push(
+        element.animate(
+          [current[index].text, paletteColors(element, MODE_TEXT_COLORS)],
+          {
+            delay: MODE_TEXT_SWITCH_MS,
+            duration: 1,
+            easing: "steps(1, end)",
+            fill: "both",
+          },
+        ),
+      );
+    });
+    modeTransitionTimeout = setTimeout(() => {
+      if (activeModeAnimations !== animations) return;
+      stopModeAnimations();
+      root.removeAttribute("data-mode-transition");
+      syncThemeBackground();
+    }, MODE_TRANSITION_MS + 40);
+  } catch {
+    stopModeAnimations();
+    root.removeAttribute("data-mode-transition");
+  }
 }
 
 function persist(key: string, value: string | null) {
@@ -103,7 +255,7 @@ export function initTheme() {
 
 systemMode.addEventListener("change", () => {
   if (preference !== "system") return;
-  apply();
+  applyThemeWithMotion();
   emit();
 });
 
@@ -111,25 +263,49 @@ window.addEventListener("storage", (event) => {
   if (event.key === null) {
     preference = parsePreference(read(THEME_KEY));
     skin = parseSkin(read(SKIN_KEY));
+    textSize = parseTextSize(read(TEXT_SIZE_KEY));
   } else if (event.key === THEME_KEY) {
     preference = parsePreference(event.newValue);
   } else if (event.key === SKIN_KEY) {
     skin = parseSkin(event.newValue);
+  } else if (event.key === TEXT_SIZE_KEY) {
+    textSize = parseTextSize(event.newValue);
   } else return;
-  apply();
+  if (event.key === THEME_KEY || event.key === null) applyThemeWithMotion();
+  else apply();
   emit();
 });
 
 function savePreference(next: ThemePreference) {
   preference = next;
   persist(THEME_KEY, next === "system" ? null : next);
-  apply();
+  applyThemeWithMotion();
   emit();
 }
 
 function saveSkin(next: Skin) {
+  // Choosing a different skin takes priority over the outgoing mode palette.
+  stopModeAnimations();
+  document.documentElement.removeAttribute("data-mode-transition");
   skin = next;
   persist(SKIN_KEY, next);
+  apply();
+  emit();
+}
+
+function saveTextSize(next: number) {
+  textSize = Math.min(
+    MAX_TEXT_SIZE,
+    Math.max(
+      MIN_TEXT_SIZE,
+      Math.round((next - MIN_TEXT_SIZE) / TEXT_SIZE_STEP) * TEXT_SIZE_STEP +
+        MIN_TEXT_SIZE,
+    ),
+  );
+  persist(
+    TEXT_SIZE_KEY,
+    textSize === DEFAULT_TEXT_SIZE ? null : String(textSize),
+  );
   apply();
   emit();
 }
@@ -150,11 +326,17 @@ export function useTheme() {
     () => skin,
     () => skin,
   );
+  const selectedTextSize = useSyncExternalStore(
+    subscribe,
+    () => textSize,
+    () => textSize,
+  );
   const setTheme = useCallback(
     (next: ThemePreference) => savePreference(next),
     [],
   );
   const setSkin = useCallback((next: Skin) => saveSkin(next), []);
+  const setTextSize = useCallback((next: number) => saveTextSize(next), []);
   const toggleTheme = useCallback(
     () => savePreference(theme === "dark" ? "light" : "dark"),
     [],
@@ -163,8 +345,10 @@ export function useTheme() {
     theme: resolvedTheme,
     preference: selectedPreference,
     skin: selectedSkin,
+    textSize: selectedTextSize,
     setTheme,
     setSkin,
+    setTextSize,
     toggleTheme,
   };
 }

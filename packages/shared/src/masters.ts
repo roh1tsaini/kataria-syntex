@@ -212,6 +212,7 @@ export type MasterVersion = {
   byName: string;
   at: string;
   data: MasterInput;
+  before?: MasterInput | null;
 };
 
 export function newMaster(kind: MasterKind): MasterInput {

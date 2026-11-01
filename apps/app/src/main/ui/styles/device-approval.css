@@ -399,12 +399,9 @@
 
 @media (width < 768px) {
   .device-approval-header {
-    padding-inline: max(var(--gutter), var(--safe-area-inset-left))
-      max(var(--gutter), var(--safe-area-inset-right));
+    padding-inline: var(--gutter);
   }
   .device-approval-body {
-    padding: var(--space-group) max(var(--gutter), var(--safe-area-inset-right))
-      calc(var(--space-group) + var(--safe-area-inset-bottom))
-      max(var(--gutter), var(--safe-area-inset-left));
+    padding: var(--space-group) var(--gutter);
   }
 }

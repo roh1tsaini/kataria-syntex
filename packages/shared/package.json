@@ -8,6 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./masters": "./src/masters.ts",
+    "./job-work": "./src/job-work.ts",
+    "./raw-material": "./src/raw-material.ts",
     "./semver": "./src/semver.ts"
   },
   "scripts": {

@@ -1,8 +1,13 @@
 import { Hono } from "hono";
-import { logger } from "hono/logger";
 import { secureHeaders } from "hono/secure-headers";
 import { cors } from "hono/cors";
 import type { Env } from "./env";
+import type { AuthVariables } from "./auth/session";
+import { AuthorizationError } from "./auth/permissions";
+import { AuthFlowError } from "./auth/errors";
+import { boundedJson } from "./lib/bounded-json";
+import { protectCookieMutation } from "./lib/csrf";
+import { HistoryError } from "./lib/history";
 import { healthRoute } from "./routes/health";
 import { authRoute } from "./routes/auth";
 import { companiesRoute } from "./routes/companies";
@@ -10,23 +15,31 @@ import { partiesRoute } from "./routes/parties";
 import { qualitiesRoute } from "./routes/qualities";
 import { mastersRoute } from "./routes/masters";
 import { rawMaterialRoute } from "./routes/raw-material";
+import { jobWorkRoute } from "./routes/job-work";
 import { recycleBinRoute } from "./routes/recycle-bin";
 import { apiError } from "./lib/api-error";
 import { versionGate } from "./lib/version-gate";
 import { telegramRoute } from "./routes/telegram";
+import { diagnosticsRoute } from "./routes/diagnostics";
+import { diagnosticRoute, reportFailure } from "./lib/diagnostic-alert";
+import { consumeFastBudget } from "./lib/fast-budget";
 
 // The worker entry (src/server/worker.ts) routes every /api/* request here.
 // Static SPA assets are served by the assets layer — this app only knows
 // /api/*.
-export const app = new Hono<{ Bindings: Env }>();
+export const app = new Hono<{ Bindings: Env; Variables: AuthVariables }>();
 
-// Log requests without query strings — opaque ids and other client values
-// ride in URLs, and the default hono logger writes the full path to stdout.
+// Correlate failures without logging every rejected bot request or URL value.
+app.use("*", async (c, next) => {
+  const requestId = crypto.randomUUID();
+  c.set("requestId", requestId);
+  c.header("X-Request-Id", requestId);
+  await next();
+});
 app.use(
   "*",
-  logger((message) => console.log(message.replace(/\?[^\s]*/g, ""))),
+  secureHeaders({ xFrameOptions: "DENY", referrerPolicy: "no-referrer" }),
 );
-app.use("*", secureHeaders());
 /**
  * Origins of the app's own native shells. The Capacitor Android WebView
  * serves the bundle from a fixed synthetic origin — apps/android's
@@ -65,8 +78,16 @@ app.use(
       "X-Platform",
       "X-Device-Label",
       "X-Device-Fingerprint",
+      "X-Operation-Id",
+      "X-Operation-Created-At",
     ],
     maxAge: 86_400,
+    exposeHeaders: [
+      "X-User-Role",
+      "X-Permission-Version",
+      "X-Request-Id",
+      "Retry-After",
+    ],
   }),
 );
 
@@ -77,6 +98,8 @@ app.use("/api/*", async (c, next) => {
   await next();
   c.header("Cache-Control", "no-store");
 });
+app.use("/api/*", protectCookieMutation);
+app.use("/api/*", boundedJson);
 
 app.route("/api", healthRoute);
 app.route("/api/telegram", telegramRoute);
@@ -90,13 +113,40 @@ app.route("/api/parties", partiesRoute);
 app.route("/api/qualities", qualitiesRoute);
 app.route("/api/masters", mastersRoute);
 app.route("/api/raw-material", rawMaterialRoute);
+app.route("/api/job-work", jobWorkRoute);
 app.route("/api/recycle-bin", recycleBinRoute);
+app.route("/api/diagnostics", diagnosticsRoute);
 
 app.notFound((c) => {
   return apiError(c, "not_found", 404);
 });
 
 app.onError((err, c) => {
-  console.error("unhandled_error", err);
+  if (err instanceof AuthFlowError)
+    return c.json({ error: err.code }, err.status);
+  if (err instanceof AuthorizationError) return apiError(c, "forbidden", 403);
+  if (err instanceof HistoryError)
+    return c.json({ error: err.code }, err.status);
+  if (consumeFastBudget("diagnostics:console", 40, 60_000))
+    console.error("unhandled_error", {
+      requestId: c.get("requestId"),
+      code: "internal_server_error",
+    });
+  const report = reportFailure(
+    c.env,
+    {
+      code: "server_error",
+      category: "server",
+      platform: "server",
+      route: diagnosticRoute(c.req.path),
+    },
+    c.get("requestId"),
+    err,
+  ).catch(() => undefined);
+  try {
+    c.executionCtx.waitUntil(report);
+  } catch {
+    void report;
+  }
   return c.json({ error: "internal_server_error" }, 500);
 });

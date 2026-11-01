@@ -10,6 +10,7 @@
 
 export {
   configureCore,
+  printDocument,
   type Host,
   type CoreStorage,
   type PlatformAdapter,
@@ -18,6 +19,15 @@ export {
 export { ApiError, api, apiOrigin, setUpdateRequiredHandler } from "./api";
 
 export { friendlyError } from "./errors";
+export * from "./job-work";
+export {
+  RawCreateSaveController,
+  type RawCreateSaveContext,
+  type RawCreateSaveError,
+  type RawCreateSaveOptions,
+  type RawCreateSaveRejection,
+  type RawCreateSaveState,
+} from "./raw-create-save";
 export { configureToasts, toastSuccess, toastError } from "./toast";
 
 // Stores

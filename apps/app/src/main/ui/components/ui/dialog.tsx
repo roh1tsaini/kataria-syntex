@@ -3,9 +3,15 @@
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/ui/lib/cn";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import {
+  SheetHostContext,
+  useSheetChoiceHost,
+  useSheetResizeMotion,
+} from "./sheet-morph";
 
 import { Button } from "@/ui/components/ui/button";
-import { XIcon } from "lucide-react";
+import { ArrowLeft, XIcon } from "lucide-react";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -42,18 +48,37 @@ function DialogContent({
   showCloseButton = true,
   presentation = "dialog",
   overlayClassName,
+  onKeyDownCapture,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   presentation?: "dialog" | "form" | "fullscreen";
   overlayClassName?: string;
 }) {
+  const phone = useFormFactor();
+  const sheet = phone && presentation === "form";
+  const sheetRef = useSheetResizeMotion(sheet);
+  const { choice, slot, context } = useSheetChoiceHost(sheet);
+  const choiceTitleId = React.useId();
+
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Popup
+        ref={sheetRef}
         data-slot="dialog-content"
         data-presentation={presentation}
+        data-choosing={sheet && choice ? "true" : undefined}
+        {...(sheet && choice ? { "aria-labelledby": choiceTitleId } : {})}
+        onKeyDownCapture={(event) => {
+          if (sheet && choice && event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            choice.close();
+            return;
+          }
+          onKeyDownCapture?.(event);
+        }}
         className={cn(
           presentation === "fullscreen"
             ? "ui-dialog ui-fullscreen-dialog fixed z-50 flex flex-col overflow-hidden bg-background text-foreground outline-none"
@@ -64,23 +89,62 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
-        {showCloseButton && (
-          <DialogPrimitive.Close
-            data-slot="dialog-close"
-            render={
-              <Button
-                variant="ghost"
-                shape="circle"
-                className="absolute top-(--overlay-padding) right-(--overlay-padding)"
-                size="icon-sm"
-              />
-            }
-          >
-            <XIcon />
-            <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        )}
+        <SheetHostContext.Provider value={sheet ? context : null}>
+          {children}
+          {showCloseButton && (
+            <DialogPrimitive.Close
+              data-slot="dialog-close"
+              render={
+                <Button
+                  variant="ghost"
+                  shape="circle"
+                  className="absolute top-(--overlay-padding) right-(--overlay-padding)"
+                  size="icon-sm"
+                />
+              }
+            >
+              <XIcon />
+              <span className="sr-only">Close</span>
+            </DialogPrimitive.Close>
+          )}
+          {sheet && (
+            <div
+              className="ui-form-sheet-choice"
+              data-slot="form-sheet-choice"
+              hidden={!choice}
+            >
+              <div className="ui-form-sheet-choice-header">
+                <Button
+                  type="button"
+                  variant="outline"
+                  shape="circle"
+                  size="icon-sm"
+                  aria-label="Back to form"
+                  onClick={choice?.close}
+                >
+                  <ArrowLeft aria-hidden="true" />
+                </Button>
+                <div className="ui-field-sheet-heading">
+                  <p className="ui-field-sheet-context">Choosing</p>
+                  <h2
+                    className="font-heading text-lg font-semibold"
+                    id={choiceTitleId}
+                  >
+                    {choice?.title}
+                  </h2>
+                  {choice?.selectedLabel !== undefined && (
+                    <p className="ui-field-sheet-selection">
+                      Current: {choice.selectedLabel}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="ui-form-sheet-choice-scroll">
+                <div ref={slot} />
+              </div>
+            </div>
+          )}
+        </SheetHostContext.Provider>
       </DialogPrimitive.Popup>
     </DialogPortal>
   );

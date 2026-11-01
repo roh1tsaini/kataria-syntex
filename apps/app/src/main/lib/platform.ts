@@ -568,6 +568,67 @@ function bakedApiOrigin(): string {
  * keychain via the IPC bridge; Android keeps its token in Preferences and
  * its offline KV in the hydrated session map; the web session is the
  * HttpOnly cookie, so the token hooks are no-ops there. */
+async function printDocumentInHost(html: string, title: string): Promise<void> {
+  const host = detectHost();
+  if (host === "electron") {
+    const desktop = desktopBridge();
+    if (!desktop?.printDocument)
+      throw new Error("Install the latest desktop app to print challans.");
+    await desktop.printDocument(html, title);
+    return;
+  }
+  if (host === "android") {
+    const { registerPlugin, Capacitor } = await import("@capacitor/core");
+    if (!Capacitor.isPluginAvailable("DocumentPrint"))
+      throw new Error("Install the latest Android app to print challans.");
+    const plugin = registerPlugin<{
+      printDocument(options: { html: string; title: string }): Promise<void>;
+    }>("DocumentPrint");
+    await plugin.printDocument({ html, title });
+    return;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const frame = document.createElement("iframe");
+    frame.title = title;
+    frame.setAttribute("sandbox", "allow-same-origin allow-modals");
+    Object.assign(frame.style, {
+      position: "fixed",
+      width: "0",
+      height: "0",
+      border: "0",
+    });
+    let finished = false;
+    const finish = (error?: Error) => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(timer);
+      frame.remove();
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(
+      () => finish(new Error("The print dialog did not open. Try again.")),
+      120_000,
+    );
+    frame.onload = () => {
+      const target = frame.contentWindow;
+      if (!target) {
+        finish(new Error("Could not prepare the challan."));
+        return;
+      }
+      target.addEventListener("afterprint", () => finish(), { once: true });
+      try {
+        target.focus();
+        target.print();
+      } catch {
+        finish(new Error("Could not open the print dialog."));
+      }
+    };
+    frame.srcdoc = html;
+    document.body.append(frame);
+  });
+}
+
 export function configureWebCore(appVersion: string): void {
   const host = detectHost();
   // Set the host marker before rendering; shell styling uses this adapter's
@@ -579,6 +640,7 @@ export function configureWebCore(appVersion: string): void {
     host,
     apiBaseUrl: apiOrigin,
     appVersion,
+    printDocument: printDocumentInHost,
     storage: host === "android" ? androidStorage() : localStorageStorage(),
     async readToken() {
       const shell = detectHost();

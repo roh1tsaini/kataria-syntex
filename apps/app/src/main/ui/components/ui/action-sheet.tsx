@@ -1,4 +1,13 @@
-import { type ReactNode, type RefObject } from "react";
+import {
+  useContext,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { ArrowLeft } from "lucide-react";
@@ -11,6 +20,7 @@ import {
 } from "@/ui/components/ui/dialog";
 import { IconButton } from "@/ui/components/icon-button";
 import { cn } from "@/ui/lib/cn";
+import { SheetHostContext, useSheetChoiceHost } from "./sheet-morph";
 
 export function useSmallScreen() {
   return useFormFactor();
@@ -20,6 +30,7 @@ export function FieldActionSheet({
   open,
   onOpenChange,
   title,
+  selectedLabel,
   children,
   bodyClassName,
   portalContainerRef,
@@ -28,11 +39,99 @@ export function FieldActionSheet({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  selectedLabel?: string;
   children: ReactNode;
   bodyClassName?: string;
   portalContainerRef?: RefObject<HTMLDivElement | null>;
   initialFocus?: DialogPrimitive.Popup.Props["initialFocus"];
 }) {
+  const parent = useContext(SheetHostContext);
+  const id = useId();
+  const { choice, slot, context } = useSheetChoiceHost(open);
+  const popup = useRef<HTMLDivElement>(null);
+  const previousHeight = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!parent) return;
+    if (open && parent.open) {
+      parent.show({
+        id,
+        title,
+        selectedLabel,
+        close: () => onOpenChange(false),
+      });
+    } else {
+      parent.hide(id);
+    }
+  }, [parent, open, id, title, selectedLabel, onOpenChange]);
+
+  useEffect(() => {
+    if (!parent) return;
+    return () => parent.hide(id);
+  }, [parent, id]);
+
+  // The same popup remains mounted while its contents change. Animate its
+  // actual height, so a short choice list grows back into the full filter form.
+  useLayoutEffect(() => {
+    if (!open || parent) {
+      previousHeight.current = null;
+      return;
+    }
+    const element = popup.current;
+    if (!element) return;
+    const currentAnimation = element
+      .getAnimations()
+      .find((animation) =>
+        animation.effect instanceof KeyframeEffect
+          ? animation.effect.getKeyframes().some((frame) => "height" in frame)
+          : false,
+      );
+    const from = currentAnimation
+      ? element.getBoundingClientRect().height
+      : previousHeight.current;
+    currentAnimation?.cancel();
+    const to = element.getBoundingClientRect().height;
+    previousHeight.current = to;
+    if (
+      from === null ||
+      Math.abs(from - to) < 1 ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    element.animate([{ height: `${from}px` }, { height: `${to}px` }], {
+      duration: 300,
+      easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+    });
+  }, [open, parent, choice]);
+
+  const body = (
+    <div className={cn("ui-field-sheet-body", bodyClassName)}>
+      <div ref={portalContainerRef} className="ring-room">
+        {children}
+      </div>
+    </div>
+  );
+
+  if (parent) {
+    return open && parent.open && parent.slot.current
+      ? createPortal(
+          <div
+            data-slot="field-action-sheet-choice"
+            onKeyDownCapture={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                event.stopPropagation();
+                onOpenChange(false);
+              }
+            }}
+          >
+            {body}
+          </div>,
+          parent.slot.current,
+        )
+      : null;
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogPortal keepMounted>
@@ -41,27 +140,55 @@ export function FieldActionSheet({
           className="w-screen"
         />
         <DialogPrimitive.Popup
+          ref={popup}
           initialFocus={initialFocus}
           data-slot="field-action-sheet-content"
+          data-choosing={choice ? "true" : undefined}
           className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-sm text-popover-foreground shadow-(--shadow-float) outline-none"
         >
           <div className="ui-field-sheet-header flex shrink-0 items-center gap-3 border-b border-border">
-            <DialogPrimitive.Close
-              render={
-                <IconButton type="button" aria-label="Back" shape="circle" />
-              }
-            >
-              <ArrowLeft aria-hidden="true" />
-            </DialogPrimitive.Close>
-            <DialogTitle>{title}</DialogTitle>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <div className={cn("ui-field-sheet-body", bodyClassName)}>
-              <div ref={portalContainerRef} className="ring-room">
-                {children}
-              </div>
+            {choice ? (
+              <IconButton
+                type="button"
+                aria-label={`Back to ${title}`}
+                shape="circle"
+                onClick={choice.close}
+              >
+                <ArrowLeft aria-hidden="true" />
+              </IconButton>
+            ) : (
+              <DialogPrimitive.Close
+                render={
+                  <IconButton type="button" aria-label="Back" shape="circle" />
+                }
+              >
+                <ArrowLeft aria-hidden="true" />
+              </DialogPrimitive.Close>
+            )}
+            <div className="ui-field-sheet-heading">
+              {choice && (
+                <p className="ui-field-sheet-context">{title} · Choosing</p>
+              )}
+              <DialogTitle>{choice?.title ?? title}</DialogTitle>
+              {(choice?.selectedLabel ?? selectedLabel) !== undefined && (
+                <p className="ui-field-sheet-selection">
+                  Current: {choice?.selectedLabel ?? selectedLabel}
+                </p>
+              )}
             </div>
           </div>
+          <SheetHostContext.Provider value={context}>
+            <div className="ui-field-sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <div className="ui-field-sheet-primary" hidden={Boolean(choice)}>
+                {body}
+              </div>
+              <div
+                className="ui-field-sheet-choice"
+                hidden={!choice}
+                ref={slot}
+              />
+            </div>
+          </SheetHostContext.Provider>
         </DialogPrimitive.Popup>
       </DialogPortal>
     </Dialog>

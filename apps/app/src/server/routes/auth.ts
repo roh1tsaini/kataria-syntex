@@ -1,16 +1,24 @@
-/**
- * Auth endpoints — thin composer over four focused routers. Shared infra
- * (cookies, device meta, IP budgets, session payloads) lives in auth-shared.
- */
 import { Hono } from "hono";
-import { authOtpRoute } from "./auth-otp";
-import { authPasswordRoute } from "./auth-password";
+import { authOwnerRoute } from "./auth-owner";
+import { authStaffRoute } from "./auth-staff";
+import { authPublicRoute } from "./auth-public";
 import { authSessionRoute } from "./auth-session";
 import { authQrRoute } from "./auth-qr";
 import type { AuthEnv } from "./auth-shared";
+import { consumeFastBudget } from "../lib/fast-budget";
+import { clientIp } from "./auth-shared";
+import { apiError } from "../lib/api-error";
 
 export const authRoute = new Hono<AuthEnv>()
-  .route("/", authOtpRoute)
-  .route("/", authPasswordRoute)
+  .use("*", async (c, next) => {
+    if (!consumeFastBudget(`auth:${clientIp(c)}`, 180, 60_000)) {
+      c.header("Retry-After", "10");
+      return apiError(c, "rate_limited", 429);
+    }
+    await next();
+  })
+  .route("/", authPublicRoute)
+  .route("/", authOwnerRoute)
+  .route("/", authStaffRoute)
   .route("/", authSessionRoute)
   .route("/", authQrRoute);

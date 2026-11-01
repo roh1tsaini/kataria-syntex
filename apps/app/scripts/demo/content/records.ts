@@ -10,6 +10,7 @@ import type {
   Party,
   Quality,
   RawEntry,
+  StaffAccount,
 } from "@kataria-syntex/shared";
 
 export type DemoEntry = RawEntry & {
@@ -20,7 +21,7 @@ export type DemoEntry = RawEntry & {
 
 export const DEMO_LOGIN = {
   id: "demo-login-request",
-  code: "KSYN-DEMO-2026-ABCD",
+  code: "KSYN-DEMK-2226-ABCD",
   deviceLabel: "Demo computer",
 };
 
@@ -32,8 +33,28 @@ export function createDemoRecords() {
     id: "demo-user",
     name: "Demo user",
     email: "demo@example.test",
-    phone: null,
+    phone: "+919987654321",
+    role: "super_admin",
+    permissionVersion: 1,
   };
+  const staff: StaffAccount[] = [
+    {
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "Packing operator",
+      phone: "+919876543210",
+      role: "packer",
+      status: "active",
+      permissionVersion: 1,
+    },
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      name: "Stock manager",
+      phone: "+919876543211",
+      role: "admin",
+      status: "active",
+      permissionVersion: 1,
+    },
+  ];
   const companies: Company[] = [
     { id: "demo-company", name: "Kataria Syntex" },
     { id: "demo-company-2", name: "Second demo company" },
@@ -48,6 +69,7 @@ export function createDemoRecords() {
     },
     { id: "demo-owner", name: "Shah Textiles", tags: ["customer"] },
     { id: IN_HOUSE_PARTY_ID, name: "in-house", tags: ["job worker"] },
+    { id: "demo-worker", name: "Surat Dye Works", tags: ["job worker"] },
   ];
   const qualities: Quality[] = [
     { id: "demo-quality-1", name: "150/48" },
@@ -136,10 +158,10 @@ export function createDemoRecords() {
       ...newMaster("party"),
       ...row,
       jobWorker:
-        row.id === IN_HOUSE_PARTY_ID
+        row.id === IN_HOUSE_PARTY_ID || row.id === "demo-worker"
           ? {
-              capacityCones: null,
-              alertDays: null,
+              capacityCones: row.id === "demo-worker" ? 80 : null,
+              alertDays: row.id === "demo-worker" ? 3 : null,
               kgBasis: "unknown" as const,
             }
           : null,
@@ -165,5 +187,14 @@ export function createDemoRecords() {
       active: true,
     },
   ];
-  return { user, companies, parties, qualities, devices, entries, masters };
+  return {
+    user,
+    staff,
+    companies,
+    parties,
+    qualities,
+    devices,
+    entries,
+    masters,
+  };
 }

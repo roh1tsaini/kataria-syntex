@@ -3,7 +3,12 @@ import { useParams, Navigate, Link } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
-import type { QrLoginInfo } from "@kataria-syntex/shared";
+import type {
+  QrLoginInfo,
+  StaffAccount,
+  QrApproveOutcome,
+} from "@kataria-syntex/shared";
+import { StaffTargetField } from "@/ui/components/staff-target-field";
 import { BrandLockup } from "@/ui/components/brand";
 import { IconButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
@@ -39,6 +44,11 @@ export function ScanApprovePage() {
   const reduceMotion = useReducedMotion();
   const { id = "" } = useParams();
   const status = useAuth((s) => s.status);
+  const user = useAuth((s) => s.user);
+  const [selected, setSelected] = useState<StaffAccount | null>(null);
+  const [claimMethod, setClaimMethod] = useState<"qr" | "otp">("qr");
+  const [outcome, setOutcome] = useState<QrApproveOutcome | null>(null);
+  const isOwner = useAuth((s) => s.user?.role === "super_admin");
   const approveQrLoginBySuffix = useAuth((s) => s.approveQrLoginBySuffix);
   const [info, setInfo] = useState<QrLoginInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -49,9 +59,10 @@ export function ScanApprovePage() {
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
-    if (status !== "authed" || !id) return;
+    if (status !== "authed" || !isOwner || !id) return;
     let cancelled = false;
     setInfo(null);
+    setSelected(null);
     setInfoError(null);
     api<QrLoginInfo>(`/auth/qr/info?id=${encodeURIComponent(id)}`)
       .then((res) => {
@@ -63,7 +74,7 @@ export function ScanApprovePage() {
     return () => {
       cancelled = true;
     };
-  }, [status, id, reloadToken]);
+  }, [status, isOwner, id, reloadToken]);
 
   if (!id || status === "guest")
     return (
@@ -74,9 +85,24 @@ export function ScanApprovePage() {
     );
 
   if (status === "loading") return <ScanApproveSkeleton />;
+  if (!isOwner) return <Navigate to="/" replace />;
 
   const infoLoaded = info !== null && !infoError;
-  const ready = infoLoaded && suffix.length === 4;
+  const target = info?.purpose === "owner" ? user?.id : selected?.id;
+  const targetReady =
+    info?.purpose === "owner"
+      ? !!info.ownerProofReady && !!user?.id
+      : info?.purpose === "staff" &&
+        !!selected &&
+        selected.status === "active" &&
+        (selected.role === "admin" || selected.role === "packer") &&
+        (!info.identifier || selected.phone === info.identifier);
+  const ready =
+    infoLoaded &&
+    info.status === "pending" &&
+    targetReady &&
+    !!target &&
+    suffix.length === 4;
 
   const retryInfo = () => {
     setInfo(null);
@@ -86,10 +112,17 @@ export function ScanApprovePage() {
   };
 
   const approve = async () => {
+    if (!ready || !target || busy) return;
     setSubmitError(null);
     setBusy(true);
     try {
-      const res = await approveQrLoginBySuffix(id, suffix);
+      const res = await approveQrLoginBySuffix(
+        id,
+        suffix,
+        target,
+        info?.purpose === "staff" ? claimMethod : "qr",
+      );
+      setOutcome(res);
       setApprovedAs(
         res.grantedSelf ? "you" : (res.grantedName ?? "the account"),
       );
@@ -151,11 +184,20 @@ export function ScanApprovePage() {
               <CardDescription>
                 {approvedAs ? (
                   <>
-                    {info?.deviceLabel || "That device"} is now signed in as{" "}
-                    <span className="font-medium text-foreground">
-                      {approvedAs}
-                    </span>
-                    .
+                    {outcome?.otp ? (
+                      <>
+                        Give this code to the staff member:{" "}
+                        <strong>{outcome.otp}</strong>
+                      </>
+                    ) : (
+                      <>
+                        {info?.deviceLabel || "That device"} can now sign in as{" "}
+                        <span className="font-medium text-foreground">
+                          {approvedAs}
+                        </span>
+                        .
+                      </>
+                    )}
                   </>
                 ) : expiredOrUsed ? (
                   "Ask the other device to show a fresh QR code."
@@ -208,8 +250,10 @@ export function ScanApprovePage() {
                         <dd className="truncate font-medium text-foreground">
                           {info === null ? (
                             <Skeleton className="h-3 w-20" />
+                          ) : info.purpose === "owner" ? (
+                            user?.name
                           ) : (
-                            info.targetName || "you"
+                            (selected?.name ?? "Choose an account below")
                           )}
                         </dd>
                       </div>
@@ -222,6 +266,23 @@ export function ScanApprovePage() {
                           if (ready && !busy) void approve();
                         }}
                       >
+                        {info.purpose === "owner" && !info.ownerProofReady && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            onClick={retryInfo}
+                          >
+                            Check verification again
+                          </Button>
+                        )}
+                        <StaffTargetField
+                          info={info}
+                          selected={selected}
+                          onSelect={setSelected}
+                          method={claimMethod}
+                          onMethodChange={setClaimMethod}
+                          disabled={busy}
+                        />
                         <Field>
                           <FieldLabel htmlFor="code-suffix">
                             Code ends in

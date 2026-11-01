@@ -56,6 +56,224 @@ test.beforeEach(async ({ page }) => {
   ).toBeVisible();
 });
 
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`sidebar navigation preserves the shell and slide with ${reducedMotion} motion`, async ({
+    page,
+    isMobile,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await page.locator(".app-shell-col").evaluate((element) => {
+      (window as Window & { savedShellPage?: Element }).savedShellPage =
+        element;
+    });
+    for (const [name, path] of [
+      ["Masters", "/masters"],
+      ["Connected devices", "/devices"],
+      ["Home", "/"],
+      ["Raw material", "/raw-material"],
+    ]) {
+      if (isMobile) {
+        await page.getByRole("button", menuName).click();
+        const width = await page
+          .locator(".shell-nav-drawer")
+          .evaluate((element) => element.clientWidth);
+        await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+      }
+      const link = page
+        .getByRole("link", { name, exact: true })
+        .filter({ visible: true });
+      const frames = await link.evaluate(async (element) => {
+        if (!(element instanceof HTMLAnchorElement))
+          throw new Error("Missing route link");
+        const original = document.querySelector(".app-shell-col");
+        const sample = () => {
+          const shell = document.querySelector(".app-shell-col");
+          const main = document.querySelector(".shell-main");
+          return {
+            sameShell: shell === original,
+            contentVisible: Boolean(
+              main &&
+              [...main.children].some(
+                (child) => child.getBoundingClientRect().height > 0,
+              ),
+            ),
+            x: shell?.getBoundingClientRect().x ?? 0,
+            radius: shell
+              ? parseFloat(getComputedStyle(shell).borderTopLeftRadius)
+              : 0,
+            dim: shell ? Number(getComputedStyle(shell, "::after").opacity) : 0,
+          };
+        };
+        const result = [sample()];
+        element.click();
+        const end = performance.now() + 450;
+        while (performance.now() < end) {
+          await new Promise(requestAnimationFrame);
+          result.push(sample());
+        }
+        return result;
+      });
+      for (const frame of frames) {
+        expect(frame.sameShell).toBe(true);
+        expect(frame.contentVisible).toBe(true);
+        if (isMobile && frame.x > 1) expect(frame.radius).toBeGreaterThan(0);
+      }
+      if (isMobile) {
+        const first = frames[0];
+        if (!first) throw new Error("Missing navigation frames");
+        if (reducedMotion === "no-preference") {
+          expect(
+            frames.some((frame) => frame.x > 1 && frame.x < first.x - 1),
+          ).toBe(true);
+        }
+        await expect.poll(() => pageOffset(page)).toBe(0);
+        await expect(page.locator(".app-shell-col")).toHaveCSS(
+          "border-radius",
+          "0px",
+        );
+        await expect
+          .poll(() =>
+            page
+              .locator(".app-shell-col")
+              .evaluate((element) =>
+                Number(getComputedStyle(element, "::after").opacity),
+              ),
+          )
+          .toBe(0);
+      }
+      await expect(page).toHaveURL(new RegExp(`${path === "/" ? "/$" : path}`));
+      expect(
+        await page
+          .locator(".app-shell-col")
+          .evaluate(
+            (element) =>
+              element ===
+              (window as Window & { savedShellPage?: Element }).savedShellPage,
+          ),
+      ).toBe(true);
+    }
+  });
+}
+
+test("page navigation crossfades without a blank frame", async ({
+  page,
+  isMobile,
+}) => {
+  const scroll = page.locator(".shell-scroll");
+  await scroll.evaluate((element) => {
+    element.scrollTop = 200;
+  });
+  if (isMobile) await page.getByRole("button", menuName).click();
+
+  const transition = await page
+    .getByRole("link", { name: "Masters", exact: true })
+    .filter({ visible: true })
+    .evaluate(async (element) => {
+      if (!(element instanceof HTMLAnchorElement))
+        throw new Error("Missing route link");
+      const stage = document.querySelector(".shell-page-stage");
+      if (!stage) throw new Error("Missing page stage");
+      let overlapped = false;
+      const observer = new MutationObserver(() => {
+        if (stage.querySelectorAll(".shell-page-frame").length === 2) {
+          overlapped = true;
+        }
+      });
+      observer.observe(stage, { childList: true });
+      const sample = () => {
+        const frames = Array.from(
+          stage.querySelectorAll<HTMLElement>(".shell-page-frame"),
+        );
+        return {
+          count: frames.length,
+          heading: frames[0]?.querySelector("h1")?.textContent,
+          visible: frames.some(
+            (frame) =>
+              frame.getBoundingClientRect().height > 0 &&
+              Number(getComputedStyle(frame).opacity) > 0.01,
+          ),
+        };
+      };
+      const result = [sample()];
+      element.click();
+      const deadline = performance.now() + 5_000;
+      let newPageAt: number | null = null;
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        result.push(sample());
+        if (
+          stage.querySelector(".shell-page-frame h1")?.textContent === "Masters"
+        ) {
+          newPageAt ??= performance.now();
+          if (performance.now() - newPageAt >= 250) break;
+        }
+      }
+      observer.disconnect();
+      return {
+        samples: result,
+        overlapped,
+        reachedDestination: newPageAt !== null,
+      };
+    });
+
+  expect(transition.reachedDestination).toBe(true);
+  expect(transition.overlapped).toBe(true);
+  expect(transition.samples.every((frame) => frame.visible)).toBe(true);
+  await expect(
+    page.getByRole("heading", { name: "Masters", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".shell-page-frame")).toHaveCount(1);
+  await expect
+    .poll(() => scroll.evaluate((element) => element.scrollTop))
+    .toBe(0);
+});
+
+test("a delayed destination keeps the shell visible while loading", async ({
+  page,
+  isMobile,
+}) => {
+  let release: () => void = () => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requested: () => void = () => {};
+  const requestStarted = new Promise<void>((resolve) => {
+    requested = resolve;
+  });
+  await page.route("**/src/main/ui/pages/masters.tsx*", async (route) => {
+    requested();
+    await gate;
+    await route.continue();
+  });
+  const shell = page.locator(".app-shell-col");
+  await shell.evaluate((element) => {
+    (window as Window & { savedShellPage?: Element }).savedShellPage = element;
+  });
+  if (isMobile) await page.getByRole("button", menuName).click();
+  await page
+    .getByRole("link", { name: "Masters", exact: true })
+    .filter({ visible: true })
+    .click();
+  try {
+    await requestStarted;
+    await expect(shell).toBeVisible();
+    expect(
+      await shell.evaluate(
+        (element) =>
+          element ===
+          (window as Window & { savedShellPage?: Element }).savedShellPage,
+      ),
+    ).toBe(true);
+    await expect(page.locator(".shell-main")).toBeVisible();
+    await expect(page.locator(".shell-main > :visible")).not.toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(
+    page.getByRole("heading", { name: "Masters", exact: true }),
+  ).toBeVisible();
+});
+
 for (const mode of ["light", "dark"] as const) {
   test(`${mode} phone navigation slides without animating its clip and retains dismissal and focus`, async ({
     page,
@@ -64,9 +282,9 @@ for (const mode of ["light", "dark"] as const) {
     test.skip(!isMobile, "Phone navigation");
     await page.emulateMedia({ colorScheme: mode });
     const header = page.locator(".mobile-shell-header");
-    await expect(header.locator(".mobile-shell-topic")).toHaveText(
-      "Raw material",
-    );
+    const topic = header.locator(".shell-page-topic");
+    await expect(topic).toHaveText("Raw material");
+    await expect(topic).toBeHidden();
     await expect(header.getByRole("button")).toHaveCount(2);
     const title = page.getByRole("heading", {
       name: "Raw material",
@@ -75,7 +293,7 @@ for (const mode of ["light", "dark"] as const) {
     await expect(title).toHaveCount(1);
     expect(
       await title.evaluate((element) => element.getBoundingClientRect().width),
-    ).toBe(1);
+    ).toBeGreaterThan(1);
     await expect(
       page.getByText("Yarn received from suppliers.", { exact: true }),
     ).toBeVisible();
@@ -93,6 +311,8 @@ for (const mode of ["light", "dark"] as const) {
       element.scrollTop = 260;
     });
     await nextFrames(page);
+    await expect(topic).toHaveAttribute("data-visible", "true");
+    await expect(topic).toBeVisible();
     expect(
       await header.evaluate((element) => element.getBoundingClientRect().top),
     ).toBe(initialTop);
@@ -135,7 +355,9 @@ for (const mode of ["light", "dark"] as const) {
         radiusAfter: getComputedStyle(content).borderTopLeftRadius,
       };
     });
-    expect(motion.properties).toEqual(["transform"]);
+    expect(motion.properties).toContain("transform");
+    expect(motion.properties).not.toContain("border-radius");
+    expect(motion.properties).not.toContain("box-shadow");
     expect(motion.radiusBefore).toBe("0px");
     expect(parseFloat(motion.radiusAfter)).toBeGreaterThan(0);
     await expect(drawer).toBeVisible();
@@ -178,15 +400,22 @@ for (const mode of ["light", "dark"] as const) {
     await page.keyboard.press("Escape");
 
     await menu.click();
-    await drawer.getByRole("link", { name: "Settings", exact: true }).click();
+    const settingsLink = drawer
+      .locator(".shell-sidebar-footer")
+      .getByRole("link", { name: "Settings", exact: true });
+    await expect(settingsLink).toBeVisible();
+    await expect(drawer.locator("[data-account-menu-trigger]")).toHaveCount(0);
+    await settingsLink.click();
     await expect(page).toHaveURL(/\/settings$/);
     await expect(drawer).toBeHidden();
-    await expect(header.locator(".mobile-shell-topic")).toHaveText("Settings");
+    await expect(topic).toHaveText("Settings");
+    await expect(topic).toHaveAttribute("data-visible", "false");
     await expect(
       page.getByRole("heading", { name: "Settings", exact: true }),
     ).toBeVisible();
     await page.getByRole("link", { name: /Appearance/ }).click();
-    await expect(header.locator(".mobile-shell-topic")).toHaveText("Settings");
+    await expect(topic).toHaveText("Appearance");
+    await expect(topic).toHaveAttribute("data-visible", "false");
     const sectionTitle = page.getByRole("heading", {
       name: "Appearance",
       exact: true,
@@ -199,6 +428,108 @@ for (const mode of ["light", "dark"] as const) {
     ).toBeGreaterThan(1);
   });
 }
+
+test("phone drawer clears its page effects with the slide", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  const menu = page.getByRole("button", menuName);
+  const frames = await menu.evaluate(async (button) => {
+    const content = document.querySelector<HTMLElement>(".app-shell-col");
+    if (!(button instanceof HTMLButtonElement) || !content)
+      throw new Error("Missing shell");
+    const sample = () => ({
+      x: content.getBoundingClientRect().x,
+      opacity: Number(getComputedStyle(content, "::after").opacity),
+      radius: parseFloat(getComputedStyle(content).borderTopLeftRadius),
+      shadow: getComputedStyle(content).boxShadow,
+    });
+    const record = async (duration: number) => {
+      const result: ReturnType<typeof sample>[] = [];
+      const end = performance.now() + duration;
+      while (performance.now() < end) {
+        await new Promise(requestAnimationFrame);
+        result.push(sample());
+      }
+      return result;
+    };
+    button.click();
+    const startedBy = performance.now() + 2_000;
+    while (
+      content.getBoundingClientRect().x === 0 &&
+      performance.now() < startedBy
+    ) {
+      await new Promise(requestAnimationFrame);
+    }
+    const opening = await record(130);
+    document.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+    );
+    const closing = await record(500);
+    return { opening, closing };
+  });
+  expect(frames.opening.some((frame) => frame.x > 1 && frame.opacity > 0)).toBe(
+    true,
+  );
+  expect(frames.closing.some((frame) => frame.x > 1)).toBe(true);
+  const settled = frames.closing.filter((frame) => frame.x < 0.01);
+  expect(settled.length).toBeGreaterThan(0);
+  for (const frame of settled.slice(2)) {
+    expect(frame.opacity).toBe(0);
+    expect(frame.radius).toBe(0);
+    expect(frame.shadow).toBe("none");
+  }
+});
+
+test("tapping the page during opening dismisses navigation without activating the page", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  const position = await page
+    .getByRole("button", menuName)
+    .evaluate(async (button) => {
+      const content = document.querySelector(".app-shell-col");
+      if (!(button instanceof HTMLButtonElement) || !content)
+        throw new Error("Missing shell");
+      button.click();
+      const deadline = performance.now() + 2_000;
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        const slide = content
+          .getAnimations()
+          .find(
+            (animation) =>
+              animation instanceof CSSTransition &&
+              animation.transitionProperty === "transform",
+          );
+        if (slide) {
+          slide.pause();
+          slide.currentTime = 40;
+          const popup = document.querySelector(".shell-nav-drawer");
+          if (!popup) throw new Error("Missing navigation");
+          return {
+            x: content.getBoundingClientRect().x,
+            width: popup.getBoundingClientRect().width,
+          };
+        }
+      }
+      throw new Error("Navigation did not start moving");
+    });
+  expect(position.x).toBeGreaterThan(0);
+  expect(position.x).toBeLessThan(position.width);
+  await page.mouse.click((position.x + position.width) / 2, 350);
+  await expect(drawer).toBeHidden();
+  await expect.poll(() => pageOffset(page)).toBe(0);
+  await expect(page.locator(".app-shell-col")).toHaveCSS(
+    "border-radius",
+    "0px",
+  );
+  await expect(page).toHaveURL(/\/raw-material$/);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
 
 test("phone swipes follow the finger in both directions and cancel without jumping", async ({
   page,
@@ -252,6 +583,41 @@ test("phone swipes follow the finger in both directions and cancel without jumpi
     "0px",
   );
   await cdp.detach();
+});
+
+test("phone closing clears its effects when reduced motion interrupts the slide", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone navigation");
+  const menu = page.getByRole("button", menuName);
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  const content = page.locator(".app-shell-col");
+  for (const changeWhileClosing of [false, true]) {
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await menu.click();
+    await expect(drawer).toBeVisible();
+    const width = await drawer.evaluate((element) => element.clientWidth);
+    await expect.poll(() => pageOffset(page)).toBeCloseTo(width, 0);
+    if (changeWhileClosing) {
+      await page.keyboard.press("Escape");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+    } else {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.keyboard.press("Escape");
+    }
+    await expect(drawer).toBeHidden();
+    await expect.poll(() => pageOffset(page)).toBe(0);
+    await expect(content).toHaveCSS("border-radius", "0px");
+    await expect(content).toHaveCSS("box-shadow", "none");
+    expect(
+      await content.evaluate(
+        (element) => getComputedStyle(element, "::after").opacity,
+      ),
+    ).toBe("0");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(content).toHaveCSS("border-radius", "0px");
+  }
 });
 
 test("phone navigation respects reduced motion, scrolls on short screens and resets at the wide breakpoint", async ({
@@ -317,4 +683,13 @@ test("wide navigation retains its expanded sidebar and compact rail", async ({
     "expanded",
   );
   await expect(page.locator(".app-shell-col")).toHaveCSS("transform", "none");
+  const settingsButton = sidebar
+    .locator(".shell-sidebar-footer")
+    .getByRole("button", { name: "Settings", exact: true });
+  await expect(settingsButton).toBeVisible();
+  await expect(sidebar.locator("[data-account-menu-trigger]")).toHaveCount(0);
+  await settingsButton.click();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await page.getByRole("button", { name: "Security", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
 });

@@ -1,0 +1,564 @@
+/**
+ * One raw-material create intent. The controller owns the payload and the
+ * operation reference for the lifetime of that intent; the server owns the
+ * receipt and its replay rules.
+ *
+ * It deliberately has no React, storage, timer or reachability integration.
+ * A form creates one controller per save intent, calls submit() on an explicit
+ * save, and calls dispose() when the form or its captured context goes away.
+ */
+
+import {
+  RAW_CREATE_OPERATION_SCOPE,
+  rawCreateOperationLookupSchema,
+  rawEntryCreateSchema,
+  rawEntrySaveResultSchema,
+  stockOperationReferenceSchema,
+  type RawEntry,
+  type RawEntryInput,
+  type StockOperationReference,
+  type UserRole,
+  parseUserRole,
+} from "@kataria-syntex/shared";
+import { api, ApiError } from "./api";
+import { friendlyError } from "./errors";
+import { randomId } from "./id";
+
+/** The identity and company a save belongs to. */
+export type RawCreateSaveContext = {
+  userId: string;
+  companyId: string;
+  permissionVersion: number;
+  role: UserRole;
+};
+
+export type RawCreateSaveError = {
+  /** A stable, sanitized code — never a server stack or raw message. */
+  code: string;
+  /** User-facing copy suitable for a toast or inline notice. */
+  message: string;
+};
+
+export type RawCreateSaveRejection =
+  | "invalid_input"
+  | "invalid_context"
+  | "payload_mismatch"
+  | "validation"
+  | "unauthorized"
+  | "forbidden"
+  | "update_required"
+  | "rate_limited"
+  | "conflict"
+  | "expired"
+  | "rejected";
+
+/**
+ * - saving: the one POST for this intent is active.
+ * - checking: one read-only receipt GET is active.
+ * - uncertain: a write may have committed; the original intent is preserved.
+ * - rejected: a definitive response, or a local refusal. Conflict/expiry still
+ *   require check() against the original reference before any new save.
+ * - invalidated: the captured context changed or dispose() was called.
+ */
+export type RawCreateSaveState =
+  | { status: "idle" }
+  | { status: "saving" }
+  | { status: "checking" }
+  | {
+      status: "uncertain";
+      error: RawCreateSaveError;
+      retryBlocked?: "conflict" | "expired";
+    }
+  | { status: "committed"; entry: RawEntry }
+  | {
+      status: "rejected";
+      reason: RawCreateSaveRejection;
+      error: RawCreateSaveError;
+    }
+  | { status: "invalidated" };
+
+export type RawCreateSaveOptions = {
+  /**
+   * Synchronous snapshot of the signed-in context. Return null when there is
+   * no current account. The controller checks it before every action and
+   * after every await; a changed value invalidates the intent.
+   */
+  readCurrentContext: () => RawCreateSaveContext | null;
+};
+
+type RawCreatePayload = RawEntryInput & { companyId: string };
+
+type Intent = {
+  context: RawCreateSaveContext;
+  payload: RawCreatePayload;
+  reference: StockOperationReference;
+};
+
+const INVALID_INPUT: RawCreateSaveError = {
+  code: "invalid_request",
+  message: "Check the form fields and try again.",
+};
+const INVALID_CONTEXT: RawCreateSaveError = {
+  code: "invalid_context",
+  message: "Your session, company or permissions changed. Reopen the form.",
+};
+const PAYLOAD_MISMATCH: RawCreateSaveError = {
+  code: "payload_mismatch",
+  message:
+    "This save belongs to different details. Check the original save before starting a new one.",
+};
+const INTERNAL_ERROR: RawCreateSaveError = {
+  code: "internal_error",
+  message: "Something went wrong. Try again.",
+};
+const INVALID_RESPONSE: RawCreateSaveError = {
+  code: "invalid_response",
+  message:
+    "The server reply could not be verified. Check the original save before trying again.",
+};
+const INVALID_RECEIPT: RawCreateSaveError = {
+  code: "invalid_receipt",
+  message:
+    "The saved result could not be verified. Check the original save before trying again.",
+};
+const RECEIPT_UNKNOWN: RawCreateSaveError = {
+  code: "receipt_unknown",
+  message: "The save could not be confirmed yet. Check again before retrying.",
+};
+const LOOKUP_FAILED: RawCreateSaveError = {
+  code: "lookup_failed",
+  message: "The save could not be confirmed yet. Check again before retrying.",
+};
+
+function normalizeContext(
+  value: RawCreateSaveContext | null,
+): RawCreateSaveContext | null {
+  if (!value || typeof value !== "object") return null;
+  const role = parseUserRole(value.role);
+  if (
+    !role ||
+    (role !== "admin" && role !== "super_admin") ||
+    typeof value.userId !== "string" ||
+    value.userId.length === 0 ||
+    value.userId.length > 64 ||
+    value.userId.trim().length === 0 ||
+    typeof value.companyId !== "string" ||
+    value.companyId.length === 0 ||
+    value.companyId.length > 64 ||
+    value.companyId.trim().length === 0 ||
+    typeof value.permissionVersion !== "number" ||
+    !Number.isSafeInteger(value.permissionVersion) ||
+    value.permissionVersion < 1 ||
+    value.permissionVersion > 2_147_483_647
+  )
+    return null;
+  return {
+    userId: value.userId,
+    companyId: value.companyId,
+    permissionVersion: value.permissionVersion,
+    role,
+  };
+}
+
+function sameContext(
+  left: RawCreateSaveContext,
+  right: RawCreateSaveContext,
+): boolean {
+  return (
+    left.userId === right.userId &&
+    left.companyId === right.companyId &&
+    left.permissionVersion === right.permissionVersion &&
+    left.role === right.role
+  );
+}
+
+function normalizePayload(
+  input: RawEntryInput,
+  companyId: string,
+): RawCreatePayload | null {
+  if (!input || typeof input !== "object") return null;
+  const parsed = rawEntryCreateSchema.safeParse({ ...input, companyId });
+  return parsed.success ? parsed.data : null;
+}
+
+function samePayload(left: RawCreatePayload, right: RawCreatePayload): boolean {
+  return (
+    left.companyId === right.companyId &&
+    left.date === right.date &&
+    left.supplierId === right.supplierId &&
+    left.ownerId === right.ownerId &&
+    left.lotNo === right.lotNo &&
+    left.netKg === right.netKg &&
+    left.grossKg === right.grossKg &&
+    left.denier === right.denier &&
+    left.challanNo === right.challanNo
+  );
+}
+
+function matchesSavedEntry(
+  payload: RawCreatePayload,
+  entry: RawEntry,
+): boolean {
+  // Company is bound by the captured reference; the entry response carries
+  // the remaining saved fields and must agree with that exact intent.
+  return samePayload(payload, { ...entry, companyId: payload.companyId });
+}
+
+function createReference(): StockOperationReference | null {
+  try {
+    const parsed = stockOperationReferenceSchema.safeParse({
+      id: randomId(),
+      createdAt: new Date().toISOString(),
+    });
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function rejectionState(
+  reason: RawCreateSaveRejection,
+  error: RawCreateSaveError,
+): RawCreateSaveState {
+  return { status: "rejected", reason, error };
+}
+
+function isUncertain(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  return error.isNetworkError || error.status >= 500;
+}
+
+function uncertainError(error: unknown): RawCreateSaveError {
+  if (error instanceof ApiError)
+    return { code: error.code, message: friendlyError(error) };
+  return {
+    code: "network_error",
+    message: "Could not reach the server. Check your connection and try again.",
+  };
+}
+
+function rejectionFromError(error: unknown): {
+  reason: RawCreateSaveRejection;
+  error: RawCreateSaveError;
+} {
+  if (!(error instanceof ApiError))
+    return { reason: "rejected", error: INTERNAL_ERROR };
+  const failure = { code: error.code, message: friendlyError(error) };
+  if (error.status === 400) return { reason: "validation", error: failure };
+  if (error.status === 401) return { reason: "unauthorized", error: failure };
+  if (error.status === 403) return { reason: "forbidden", error: failure };
+  if (error.status === 426)
+    return { reason: "update_required", error: failure };
+  if (error.status === 429) return { reason: "rate_limited", error: failure };
+  if (error.status === 409) {
+    if (error.code === "operation_conflict")
+      return { reason: "conflict", error: failure };
+    if (error.code === "operation_expired")
+      return { reason: "expired", error: failure };
+  }
+  return { reason: "rejected", error: failure };
+}
+
+export class RawCreateSaveController {
+  private readonly readCurrentContext: () => RawCreateSaveContext | null;
+  private intent: Intent | null = null;
+  private state: RawCreateSaveState = { status: "idle" };
+  private active: Promise<RawCreateSaveState> | null = null;
+  private generation = 0;
+  private disposed = false;
+  private unresolvedPost = false;
+  private retryBlocked: "conflict" | "expired" | null = null;
+
+  constructor(options: RawCreateSaveOptions) {
+    this.readCurrentContext = options.readCurrentContext;
+  }
+
+  /** Current state. A changed context clears a captured result immediately. */
+  getState(): RawCreateSaveState {
+    if (!this.disposed && this.intent && !this.isContextCurrent(this.intent))
+      return this.invalidateIntent();
+    return this.state;
+  }
+
+  /**
+   * Explicit save. Invalid input or context never creates a reference or
+   * touches the network. Once an intent exists, a different payload is
+   * refused without replacing it, and repeated calls do not replay a write.
+   */
+  submit(input: RawEntryInput): Promise<RawCreateSaveState> {
+    if (this.disposed) return Promise.resolve(this.state);
+    const current = this.currentContext();
+    if (!current) {
+      return Promise.resolve(
+        this.intent
+          ? this.invalidateIntent()
+          : this.reject("invalid_context", INVALID_CONTEXT),
+      );
+    }
+    if (this.intent && !sameContext(current, this.intent.context))
+      return Promise.resolve(this.invalidateIntent());
+
+    const companyId = this.intent?.context.companyId ?? current.companyId;
+    const payload = normalizePayload(input, companyId);
+    if (!payload) {
+      return Promise.resolve(
+        this.intent
+          ? rejectionState("invalid_input", INVALID_INPUT)
+          : this.reject("invalid_input", INVALID_INPUT),
+      );
+    }
+
+    if (this.intent) {
+      if (!samePayload(payload, this.intent.payload))
+        return Promise.resolve(
+          rejectionState("payload_mismatch", PAYLOAD_MISMATCH),
+        );
+      if (this.active) return this.active;
+      return Promise.resolve(this.state);
+    }
+
+    const reference = createReference();
+    if (!reference)
+      return Promise.resolve(this.reject("rejected", INTERNAL_ERROR));
+
+    this.intent = {
+      context: Object.freeze({ ...current }),
+      payload: Object.freeze(payload),
+      reference: Object.freeze(reference),
+    };
+    return this.runPost();
+  }
+
+  /**
+   * Read-only reconciliation. It never POSTs. A valid committed receipt for
+   * this reference resolves the intent; unknown or failed lookups preserve it.
+   */
+  check(): Promise<RawCreateSaveState> {
+    if (this.disposed) return Promise.resolve(this.state);
+    const intent = this.intent;
+    if (!intent) return Promise.resolve(this.state);
+    if (this.active) return this.active;
+    if (!this.isContextCurrent(intent))
+      return Promise.resolve(this.invalidateIntent());
+    if (this.state.status === "committed") return Promise.resolve(this.state);
+    return this.runCheck(intent, this.state);
+  }
+
+  /**
+   * Explicit retry of the original payload and reference. Never generates a
+   * new reference, never runs in the background, and refuses conflict/expiry
+   * states: those must be reconciled with check() first.
+   */
+  retry(): Promise<RawCreateSaveState> {
+    if (this.disposed) return Promise.resolve(this.state);
+    const intent = this.intent;
+    if (!intent) return Promise.resolve(this.state);
+    if (this.active) return this.active;
+    if (!this.isContextCurrent(intent))
+      return Promise.resolve(this.invalidateIntent());
+    if (this.state.status === "committed") return Promise.resolve(this.state);
+    if (this.retryBlocked) return Promise.resolve(this.state);
+    if (this.state.status === "saving" || this.state.status === "checking")
+      return Promise.resolve(this.state);
+    return this.runPost();
+  }
+
+  /** Clear the private intent and suppress any completion still in flight. */
+  dispose(): void {
+    this.invalidateIntent();
+  }
+
+  /** Alias for dispose(), named for context-change wiring. */
+  invalidate(): void {
+    this.invalidateIntent();
+  }
+
+  private currentContext(): RawCreateSaveContext | null {
+    try {
+      return normalizeContext(this.readCurrentContext());
+    } catch {
+      return null;
+    }
+  }
+
+  private isContextCurrent(intent: Intent): boolean {
+    const current = this.currentContext();
+    return current !== null && sameContext(current, intent.context);
+  }
+
+  private isCurrent(intent: Intent, generation: number): boolean {
+    return (
+      !this.disposed &&
+      generation === this.generation &&
+      this.intent === intent &&
+      this.isContextCurrent(intent)
+    );
+  }
+
+  private stale(generation: number): RawCreateSaveState {
+    if (!this.disposed && generation === this.generation)
+      return this.invalidateIntent();
+    return this.state;
+  }
+
+  private invalidateIntent(): RawCreateSaveState {
+    if (this.disposed) return this.state;
+    this.disposed = true;
+    this.intent = null;
+    this.unresolvedPost = false;
+    this.retryBlocked = null;
+    this.generation += 1;
+    this.state = { status: "invalidated" };
+    return this.state;
+  }
+
+  private reject(
+    reason: RawCreateSaveRejection,
+    error: RawCreateSaveError,
+  ): RawCreateSaveState {
+    this.state = rejectionState(reason, error);
+    return this.state;
+  }
+
+  private uncertain(error: RawCreateSaveError): RawCreateSaveState {
+    this.state = {
+      status: "uncertain",
+      error,
+      ...(this.retryBlocked ? { retryBlocked: this.retryBlocked } : {}),
+    };
+    return this.state;
+  }
+
+  private commit(entry: RawEntry): RawCreateSaveState {
+    this.unresolvedPost = false;
+    this.retryBlocked = null;
+    this.state = { status: "committed", entry: Object.freeze({ ...entry }) };
+    return this.state;
+  }
+
+  private runPost(): Promise<RawCreateSaveState> {
+    const intent = this.intent;
+    if (!intent) return Promise.resolve(this.state);
+    const generation = this.generation;
+    this.state = { status: "saving" };
+    let task: Promise<RawCreateSaveState>;
+    task = this.performPost(intent, generation).finally(() => {
+      if (this.active === task) this.active = null;
+    });
+    this.active = task;
+    return task;
+  }
+
+  private runCheck(
+    intent: Intent,
+    fallback: RawCreateSaveState,
+  ): Promise<RawCreateSaveState> {
+    const generation = this.generation;
+    let task: Promise<RawCreateSaveState>;
+    task = this.reconcile(intent, generation, fallback).finally(() => {
+      if (this.active === task) this.active = null;
+    });
+    this.active = task;
+    return task;
+  }
+
+  private async performPost(
+    intent: Intent,
+    generation: number,
+  ): Promise<RawCreateSaveState> {
+    let body: unknown;
+    try {
+      body = await api<unknown>("/raw-material", {
+        method: "POST",
+        body: intent.payload,
+        operation: intent.reference,
+      });
+    } catch (error) {
+      if (!this.isCurrent(intent, generation)) return this.stale(generation);
+      if (isUncertain(error)) {
+        this.unresolvedPost = true;
+        return this.reconcile(intent, generation, {
+          status: "uncertain",
+          error: uncertainError(error),
+        });
+      }
+      const rejection = rejectionFromError(error);
+      const earlierPostUnresolved = this.unresolvedPost;
+      if (rejection.reason === "conflict" || rejection.reason === "expired") {
+        this.retryBlocked = rejection.reason;
+        this.unresolvedPost = true;
+      }
+      // A rejected retry says nothing about an earlier lost acknowledgement.
+      // Only a matching receipt can clear uncertainty about that earlier POST.
+      if (earlierPostUnresolved)
+        return this.reconcile(intent, generation, {
+          status: "uncertain",
+          error: rejection.error,
+        });
+      return this.reject(rejection.reason, rejection.error);
+    }
+    if (!this.isCurrent(intent, generation)) return this.stale(generation);
+    const parsed = rawEntrySaveResultSchema.safeParse(body);
+    if (parsed.success && matchesSavedEntry(intent.payload, parsed.data.entry))
+      return this.commit(parsed.data.entry);
+    this.unresolvedPost = true;
+    return this.reconcile(intent, generation, {
+      status: "uncertain",
+      error: INVALID_RESPONSE,
+    });
+  }
+
+  /**
+   * One receipt GET. The caller must already have checked the context; every
+   * await is followed by another check before state or follow-up work.
+   */
+  private async reconcile(
+    intent: Intent,
+    generation: number,
+    fallback: RawCreateSaveState,
+  ): Promise<RawCreateSaveState> {
+    if (!this.isCurrent(intent, generation)) return this.stale(generation);
+    this.state = { status: "checking" };
+    let body: unknown;
+    try {
+      body = await api<unknown>(
+        `/raw-material/operations/${encodeURIComponent(intent.reference.id)}`,
+      );
+    } catch {
+      if (!this.isCurrent(intent, generation)) return this.stale(generation);
+      return this.receiptUnavailable(fallback, LOOKUP_FAILED);
+    }
+    if (!this.isCurrent(intent, generation)) return this.stale(generation);
+    return this.applyReceipt(intent, body, fallback);
+  }
+
+  private applyReceipt(
+    intent: Intent,
+    body: unknown,
+    fallback: RawCreateSaveState,
+  ): RawCreateSaveState {
+    const parsed = rawCreateOperationLookupSchema.safeParse(body);
+    if (!parsed.success)
+      return this.receiptUnavailable(fallback, INVALID_RECEIPT);
+    if (parsed.data.status === "unknown")
+      return this.receiptUnavailable(fallback, RECEIPT_UNKNOWN);
+    if (
+      parsed.data.scope !== RAW_CREATE_OPERATION_SCOPE ||
+      parsed.data.createdAt !== intent.reference.createdAt ||
+      !matchesSavedEntry(intent.payload, parsed.data.result.entry)
+    )
+      return this.receiptUnavailable(fallback, INVALID_RECEIPT);
+    return this.commit(parsed.data.result.entry);
+  }
+
+  private receiptUnavailable(
+    fallback: RawCreateSaveState,
+    error: RawCreateSaveError,
+  ): RawCreateSaveState {
+    if (fallback.status === "rejected") {
+      this.state = fallback;
+      return fallback;
+    }
+    return this.uncertain(error);
+  }
+}

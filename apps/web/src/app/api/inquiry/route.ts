@@ -1,140 +1,167 @@
-import { NextResponse } from "next/server";
+import { and, count, eq, gt, lt, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/d1";
+import { inquiries } from "../../../schema";
 import { inquirySchema } from "@kataria-syntex/shared";
 
 export const dynamic = "force-dynamic";
+const headers = { "Cache-Control": "no-store" };
+const failure = (status: number, error: string) =>
+  Response.json({ ok: false, error }, { status, headers });
 
-// Inquiry responses carry per-submission results — never cacheable by the
-// browser or the edge. POSTs are not cached by default, but the header pins
-// the contract explicitly (same story as the business app's /api/* no-store).
-const NO_STORE = { "Cache-Control": "no-store" };
-
-// Separate D1 (ks-web-db) keeps public inquiries isolated from the
-// business app D1. Free tier: 500MB/DB, 5M reads/day.
-
-function clientIp(request: Request): string {
-  const cfIp = request.headers.get("cf-connecting-ip");
-  if (cfIp) return cfIp.trim();
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const last = forwarded
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .pop();
-    if (last) return last;
+async function readBody(
+  request: Request | Response,
+  limit = 16384,
+): Promise<unknown> {
+  if (!request.body) throw new Error("missing body");
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const deadline = Date.now() + 5000;
+  while (true) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      void reader.cancel();
+      throw new Error("body timed out");
+    }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const { done, value } = await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          void reader.cancel();
+          reject(new Error("body timed out"));
+        }, remaining);
+      }),
+    ]).finally(() => clearTimeout(timer));
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      void reader.cancel();
+      throw new Error("body too large");
+    }
+    chunks.push(value);
   }
-  return "unknown";
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
 
-async function getInquiryDb(): Promise<D1Database | null> {
-  try {
-    // workerd only — resolves in `vinext dev` and on Workers, throws under
-    // plain Node (`vinext start`), where there is no binding to read.
-    const { env } = await import("cloudflare:workers");
-    return (env as { INQUIRY_DB?: D1Database }).INQUIRY_DB ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export async function POST(request: Request) {
+export async function handleInquiry(
+  request: Request,
+  bindings: { INQUIRY_DB?: D1Database; TURNSTILE_SECRET_KEY?: string },
+) {
   let body: unknown;
   try {
-    body = await request.json();
+    body = await readBody(request);
   } catch {
-    return NextResponse.json(
-      { ok: false, error: "Invalid request body." },
-      { status: 400, headers: NO_STORE },
-    );
+    return failure(400, "Invalid request body.");
   }
-
-  const rawWebsite =
-    typeof body === "object" && body !== null && "website" in body
-      ? (body as { website?: unknown }).website
-      : undefined;
-  if (rawWebsite) {
-    return NextResponse.json({ ok: true }, { headers: NO_STORE });
-  }
-
+  if (typeof body !== "object" || body === null || Array.isArray(body))
+    return failure(400, "Invalid request body.");
+  if ("website" in body && body.website)
+    return Response.json({ ok: true }, { headers });
   const parsed = inquirySchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
+  if (!parsed.success)
+    return Response.json(
       {
         ok: false,
         error: "Please review the highlighted fields.",
         fields: parsed.error.flatten().fieldErrors,
       },
-      { status: 422, headers: NO_STORE },
+      { status: 422, headers },
     );
-  }
-
-  const data = parsed.data;
-  const ip = clientIp(request);
-  const userAgent = request.headers.get("user-agent") ?? null;
-
-  // Persist to D1 when bound (Workers runtime). Without the binding the DB is
-  // absent — validation still runs, but a missing binding in production must
-  // fail loudly instead of silently discarding inquiries.
-  const db = await getInquiryDb();
-  if (!db) {
-    if (process.env.NODE_ENV === "development") {
-      console.warn(
-        "inquiry: INQUIRY_DB not bound — dev fallback, not persisting",
-      );
-      return NextResponse.json({ ok: true }, { headers: NO_STORE });
-    }
-    return NextResponse.json(
-      { ok: false, error: "Could not save inquiry — please try again." },
-      { status: 500, headers: NO_STORE },
-    );
-  }
-
+  const token = "turnstileToken" in body ? body.turnstileToken : null;
+  if (typeof token !== "string" || token.length === 0 || token.length > 2048)
+    return failure(422, "Please complete the security check.");
   try {
-    // Simple per-IP rate limit: 5 submissions / 15 minutes
-    const windowIso = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-    const rate = await db
-      .prepare(
-        "SELECT COUNT(*) AS c FROM inquiries WHERE ip = ? AND created_at > ?",
-      )
-      .bind(ip, windowIso)
-      .first<{ c: number }>();
-    if ((rate?.c ?? 0) >= 5) {
-      return NextResponse.json(
-        { ok: false, error: "Too many inquiries — please try again later." },
-        { status: 429, headers: NO_STORE },
-      );
-    }
-
+    if (!bindings.INQUIRY_DB || !bindings.TURNSTILE_SECRET_KEY)
+      return failure(503, "Could not save inquiry — please try again.");
+    const ip = request.headers.get("cf-connecting-ip")?.trim();
+    if (!ip || ip.length > 64)
+      return failure(503, "Could not save inquiry — please try again.");
+    const verify = await fetch(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        body: new URLSearchParams({
+          secret: bindings.TURNSTILE_SECRET_KEY,
+          response: token,
+          remoteip: ip,
+        }),
+        signal: AbortSignal.timeout(5000),
+      },
+    );
+    const result: unknown = await readBody(verify, 8192);
+    if (
+      !verify.ok ||
+      typeof result !== "object" ||
+      result === null ||
+      !("success" in result) ||
+      result.success !== true ||
+      !("action" in result) ||
+      result.action !== "inquiry" ||
+      !("hostname" in result) ||
+      result.hostname !== new URL(request.url).hostname
+    )
+      return failure(403, "Security check failed. Please try again.");
+    const data = parsed.data;
+    const now = new Date();
     const id = crypto.randomUUID();
-    const now = new Date().toISOString();
-    await db
-      .prepare(
-        `INSERT INTO inquiries (id, name, company, email, phone, country, product, shade, quantity, message, ip, user_agent, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    const db = drizzle(bindings.INQUIRY_DB);
+    const recent = db
+      .select({ value: count().as("value") })
+      .from(inquiries)
+      .where(
+        and(
+          eq(inquiries.ip, ip),
+          gt(
+            inquiries.createdAt,
+            new Date(now.getTime() - 900000).toISOString(),
+          ),
+        ),
       )
-      .bind(
-        id,
-        data.name,
-        data.company || null,
-        data.email,
-        data.phone || null,
-        data.country || null,
-        data.product || null,
-        data.shade || null,
-        data.quantity || null,
-        data.message,
-        ip,
-        userAgent,
-        now,
+      .as("recent");
+    const inserted = await db
+      .insert(inquiries)
+      .select(
+        db
+          .select({
+            id: sql<string>`${id}`.as("id"),
+            name: sql<string>`${data.name}`.as("name"),
+            company: sql<string | null>`${data.company || null}`.as("company"),
+            email: sql<string>`${data.email}`.as("email"),
+            phone: sql<string | null>`${data.phone || null}`.as("phone"),
+            country: sql<string | null>`${data.country || null}`.as("country"),
+            product: sql<string | null>`${data.product || null}`.as("product"),
+            shade: sql<string | null>`${data.shade || null}`.as("shade"),
+            quantity: sql<string | null>`${data.quantity || null}`.as(
+              "quantity",
+            ),
+            message: sql<string>`${data.message}`.as("message"),
+            ip: sql<string>`${ip}`.as("ip"),
+            userAgent:
+              sql<string>`${(request.headers.get("user-agent") ?? "").slice(0, 512)}`.as(
+                "userAgent",
+              ),
+            createdAt: sql<string>`${now.toISOString()}`.as("createdAt"),
+          })
+          .from(recent)
+          .where(lt(recent.value, 5)),
       )
       .run();
-
-    return NextResponse.json({ ok: true, id }, { headers: NO_STORE });
-  } catch (err) {
-    console.error("inquiry insert failed", err);
-    return NextResponse.json(
-      { ok: false, error: "Could not save inquiry — please try again." },
-      { status: 500, headers: NO_STORE },
-    );
+    if (inserted.meta.changes !== 1)
+      return failure(429, "Too many inquiries — please try again later.");
+    return Response.json({ ok: true, id }, { headers });
+  } catch {
+    return failure(503, "Could not save inquiry — please try again.");
   }
+}
+
+export async function POST(request: Request) {
+  const { env } = await import("cloudflare:workers");
+  return handleInquiry(request, env);
 }

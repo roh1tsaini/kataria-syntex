@@ -1,0 +1,58 @@
+import type { Env } from "../env";
+import {
+  diagnosticFrames,
+  recordDiagnostic,
+  type DiagnosticInput,
+} from "./diagnostics";
+import { sendOwnerMessage } from "./telegram";
+import { consumeFastBudget } from "./fast-budget";
+
+/** Optional reporting. Call through waitUntil; a report must never become part of a stock transaction. */
+export async function reportFailure(
+  env: Env,
+  input: DiagnosticInput,
+  requestId?: string,
+  error?: unknown,
+): Promise<void> {
+  if (
+    !env.DIAGNOSTICS_DB ||
+    !consumeFastBudget("diagnostics:server", 60, 60_000)
+  )
+    return;
+  try {
+    const result = await recordDiagnostic(
+      env.DIAGNOSTICS_DB,
+      input,
+      Date.now(),
+      { correlationId: requestId, frames: diagnosticFrames(error) },
+    );
+    if (result.alert) await sendDiagnosticAlert(env, result.alert);
+  } catch {
+    /* Reporting has no effect on the operation being reported. */
+  }
+}
+
+export async function sendDiagnosticAlert(
+  env: Env,
+  alert: {
+    code: string;
+    route: string;
+    platform: string;
+    version: string;
+    correlationId: string;
+    frames: string[];
+  },
+): Promise<void> {
+  await sendOwnerMessage(
+    env,
+    `Kataria Syntex error\nCode: ${alert.code}\nArea: ${alert.route}\nPlatform: ${alert.platform}\nBuild: ${alert.version}\nReference: ${alert.correlationId}${alert.frames.length ? `\nSource: ${alert.frames.join(", ")}` : ""}\nRepeated reports are grouped for one hour. Private reports remain available for up to 30 days.`,
+  );
+}
+
+export function diagnosticRoute(path: string): DiagnosticInput["route"] {
+  if (path.startsWith("/api/raw-material")) return "/api/raw-material";
+  if (path.startsWith("/api/job-work")) return "/api/job-work";
+  if (path.startsWith("/api/masters")) return "/api/masters";
+  if (path.startsWith("/api/auth")) return "/auth";
+  return "unknown";
+}

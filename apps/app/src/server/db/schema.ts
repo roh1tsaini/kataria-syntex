@@ -8,6 +8,7 @@ import {
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
+export { stockOperations } from "./stock-operations";
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
@@ -15,11 +16,15 @@ export const users = mysqlTable(
   "users",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    // At least one identifier required — phone OR email (enforced in app layer).
+    // Mobile identifies staff accounts; email remains optional legacy contact data.
     phone: varchar("phone", { length: 20 }),
     email: varchar("email", { length: 200 }),
     name: varchar("name", { length: 100 }).notNull(),
-    passwordHash: varchar("password_hash", { length: 200 }).notNull(),
+    role: varchar("role", { length: 20 }).notNull().default("packer"),
+    status: varchar("status", { length: 20 }).notNull().default("pending"),
+    permissionVersion: int("permission_version").notNull().default(1),
+    approvedBy: varchar("approved_by", { length: 36 }),
+    approvedAt: varchar("approved_at", { length: 24 }),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   },
@@ -38,6 +43,7 @@ export const devices = mysqlTable(
     userId: varchar("user_id", { length: 36 })
       .notNull()
       .references(() => users.id),
+    installationId: varchar("installation_id", { length: 64 }),
     label: varchar("label", { length: 100 }).notNull(),
     platform: varchar("platform", { length: 10 }).notNull(),
     userAgent: text("user_agent"),
@@ -45,7 +51,10 @@ export const devices = mysqlTable(
     lastSeenAt: varchar("last_seen_at", { length: 24 }).notNull(),
     revokedAt: varchar("revoked_at", { length: 24 }),
   },
-  (t) => [index("idx_devices_user").on(t.userId)],
+  (t) => [
+    index("idx_devices_user").on(t.userId),
+    uniqueIndex("idx_devices_user_installation").on(t.userId, t.installationId),
+  ],
 );
 
 export const sessions = mysqlTable(
@@ -59,6 +68,7 @@ export const sessions = mysqlTable(
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     expiresAt: varchar("expires_at", { length: 24 }),
     revokedAt: varchar("revoked_at", { length: 24 }),
+    totpVerifiedAt: varchar("totp_verified_at", { length: 24 }),
   },
   (t) => [
     uniqueIndex("idx_sessions_token_hash").on(t.tokenHash),
@@ -66,54 +76,80 @@ export const sessions = mysqlTable(
   ],
 );
 
-// ── One-time passwords (phone or email) ────────────────────────────────────
-
-export const otpCodes = mysqlTable(
-  "otp_codes",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    identifier: varchar("identifier", { length: 200 }).notNull(),
-    code: varchar("code", { length: 64 }).notNull(),
-    attempts: int("attempts").notNull().default(0),
-    expiresAt: varchar("expires_at", { length: 24 }).notNull(),
-    verifiedAt: varchar("verified_at", { length: 24 }),
-    consumedAt: varchar("consumed_at", { length: 24 }),
-    createdAt: varchar("created_at", { length: 24 }).notNull(),
-  },
-  (t) => [index("idx_otp_identifier").on(t.identifier)],
-);
-
 // ── QR login ────────────────────────────────────────────────────────────────
 
-export const qrLogins = mysqlTable("qr_logins", {
-  id: varchar("id", { length: 36 }).primaryKey(),
-  code: varchar("code", { length: 64 }).notNull().unique(),
-  // SHA-256 of the secret the waiting device keeps to itself. The QR carries
-  // the request id only, so a screenshot or a forwarded link cannot be claimed
-  // — the same reason WhatsApp's QR is a key exchange, not a session ticket.
-  claimSecretHash: varchar("claim_secret_hash", { length: 64 })
-    .notNull()
-    .default(""),
-  // Shown on the approve screen so the person approving reads which device is
-  // asking, not just whose account it would open.
-  deviceLabel: varchar("device_label", { length: 100 }).notNull().default(""),
-  status: varchar("status", { length: 10 }).notNull().default("pending"),
-  identifier: varchar("identifier", { length: 200 }),
-  grantedTo: varchar("granted_to", { length: 36 }).references(() => users.id),
-  approvedBy: varchar("approved_by", { length: 36 }).references(() => users.id),
-  approvedAt: varchar("approved_at", { length: 24 }),
-  claimedAt: varchar("claimed_at", { length: 24 }),
-  expiresAt: varchar("expires_at", { length: 24 }).notNull(),
-  createdAt: varchar("created_at", { length: 24 }).notNull(),
+export const qrLogins = mysqlTable(
+  "qr_logins",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    code: varchar("code", { length: 64 }).notNull().unique(),
+    // SHA-256 of the secret the waiting device keeps to itself. The QR carries
+    // the request id only, so a screenshot or a forwarded link cannot be claimed
+    // — the same reason WhatsApp's QR is a key exchange, not a session ticket.
+    claimSecretHash: varchar("claim_secret_hash", { length: 64 })
+      .notNull()
+      .default(""),
+    // Shown on the approve screen so the person approving reads which device is
+    // asking, not just whose account it would open.
+    deviceLabel: varchar("device_label", { length: 100 }).notNull().default(""),
+    requestedName: varchar("requested_name", { length: 60 }),
+    devicePlatform: varchar("device_platform", { length: 10 })
+      .notNull()
+      .default("web"),
+    installationId: varchar("installation_id", { length: 64 }),
+    deviceUserAgent: varchar("device_user_agent", { length: 500 }),
+    purpose: varchar("purpose", { length: 20 }).notNull().default("staff"),
+    claimMethod: varchar("claim_method", { length: 10 })
+      .notNull()
+      .default("qr"),
+    targetUserId: varchar("target_user_id", { length: 36 }),
+    targetPermissionVersion: int("target_permission_version"),
+    status: varchar("status", { length: 10 }).notNull().default("pending"),
+    identifier: varchar("identifier", { length: 200 }),
+    grantedTo: varchar("granted_to", { length: 36 }).references(() => users.id),
+    approvedBy: varchar("approved_by", { length: 36 }).references(
+      () => users.id,
+    ),
+    approvedAt: varchar("approved_at", { length: 24 }),
+    approvedDeviceId: varchar("approved_device_id", { length: 36 }),
+    approvedSessionId: varchar("approved_session_id", { length: 36 }),
+    approverPermissionVersion: int("approver_permission_version"),
+    approvalMethod: varchar("approval_method", { length: 24 }),
+    totpVerifiedAt: varchar("totp_verified_at", { length: 24 }),
+    otpHash: varchar("otp_hash", { length: 64 }),
+    otpAttempts: int("otp_attempts").notNull().default(0),
+    otpExpiresAt: varchar("otp_expires_at", { length: 24 }),
+    otpSentAt: varchar("otp_sent_at", { length: 24 }),
+    claimedAt: varchar("claimed_at", { length: 24 }),
+    expiresAt: varchar("expires_at", { length: 24 }).notNull(),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+  },
+  (t) => [index("idx_qr_expiry").on(t.expiresAt, t.id)],
+);
+
+export const ownerAuthenticators = mysqlTable("owner_authenticators", {
+  userId: varchar("user_id", { length: 36 })
+    .primaryKey()
+    .references(() => users.id),
+  encryptedSecret: varchar("encrypted_secret", { length: 192 }),
+  lastCounter: int("last_counter").notNull().default(-1),
+  pendingSecret: varchar("pending_secret", { length: 192 }),
+  pendingRequestId: varchar("pending_request_id", { length: 36 }),
+  pendingExpiresAt: varchar("pending_expires_at", { length: 24 }),
+  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
 });
 
 // ── Rate-limit counters (database-backed windows, see lib/rate-limit.ts) ─────────
 
-export const rateLimits = mysqlTable("rate_limits", {
-  key: varchar("key", { length: 120 }).primaryKey(),
-  count: int("count").notNull().default(0),
-  windowStart: varchar("window_start", { length: 24 }).notNull(),
-});
+export const rateLimits = mysqlTable(
+  "rate_limits",
+  {
+    key: varchar("key", { length: 120 }).primaryKey(),
+    count: int("count").notNull().default(0),
+    windowStart: varchar("window_start", { length: 24 }).notNull(),
+  },
+  (t) => [index("idx_rate_window").on(t.windowStart, t.key)],
+);
 
 export const appSettings = mysqlTable("app_settings", {
   key: varchar("key", { length: 80 }).primaryKey(),
@@ -239,6 +275,8 @@ export const batches = mysqlTable(
     cones: int("cones"),
     // Stored stock weight; always kg.
     kg: double("kg").notNull(),
+    allocatedKg: double("allocated_kg").notNull().default(0),
+    weightSupplied: int("weight_supplied").notNull().default(1),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),
@@ -250,6 +288,82 @@ export const batches = mysqlTable(
 );
 
 // ── Business: raw material register ────────────────────────────────────────
+
+export const jobSends = mysqlTable(
+  "job_sends",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    companyId: varchar("company_id", { length: 36 })
+      .notNull()
+      .references(() => companies.id),
+    workerId: varchar("worker_id", { length: 36 })
+      .notNull()
+      .references(() => parties.id),
+    sourceBatchId: varchar("source_batch_id", { length: 36 })
+      .notNull()
+      .references(() => batches.id),
+    number: varchar("number", { length: 16 }).notNull(),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    date: varchar("date", { length: 10 }).notNull(),
+    data: longtext("data").notNull(),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex("idx_job_number").on(t.companyId, t.number),
+    index("idx_job_company_date").on(t.companyId, t.date),
+    index("idx_job_source").on(t.sourceBatchId),
+    index("idx_job_worker").on(t.workerId),
+  ],
+);
+
+export const jobSequences = mysqlTable("job_sequences", {
+  companyId: varchar("company_id", { length: 36 })
+    .primaryKey()
+    .references(() => companies.id),
+  nextNumber: int("next_number").notNull(),
+});
+
+export const jobReceipts = mysqlTable(
+  "job_receipts",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    sendId: varchar("send_id", { length: 36 })
+      .notNull()
+      .references(() => jobSends.id),
+    requestHash: varchar("request_hash", { length: 64 }).notNull(),
+    date: varchar("date", { length: 10 }).notNull(),
+    data: longtext("data").notNull(),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+  },
+  (t) => [index("idx_job_receipt_send").on(t.sendId)],
+);
+
+export const movements = mysqlTable(
+  "movements",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    fromBatchId: varchar("from_batch_id", { length: 36 })
+      .notNull()
+      .references(() => batches.id),
+    toBatchId: varchar("to_batch_id", { length: 36 })
+      .notNull()
+      .references(() => batches.id),
+    entryId: varchar("entry_id", { length: 36 }).notNull(),
+    type: varchar("type", { length: 12 }).notNull(),
+    kg: double("kg").notNull(),
+    stockKg: double("stock_kg").notNull(),
+    cones: int("cones"),
+    userId: varchar("user_id", { length: 36 }).notNull(),
+    at: varchar("at", { length: 24 }).notNull(),
+  },
+  (t) => [
+    index("idx_movement_source").on(t.fromBatchId),
+    index("idx_movement_target").on(t.toBatchId),
+    index("idx_movement_entry").on(t.entryId),
+  ],
+);
 
 export const rawEntries = mysqlTable(
   "raw_entries",
@@ -290,11 +404,20 @@ export const history = mysqlTable(
     kind: varchar("kind", { length: 10 }).notNull(),
     // Full snapshot of the record at this version, JSON.
     data: longtext("data").notNull(),
+    // Null means a legacy change whose prior state was not captured.
+    beforeData: longtext("before_data"),
     // The user who made the change.
     userId: varchar("user_id", { length: 36 }).notNull(),
     at: varchar("at", { length: 24 }).notNull(),
   },
   (t) => [
     uniqueIndex("idx_history_record").on(t.entity, t.recordId, t.version),
+    index("idx_history_expiry").on(t.at, t.id),
   ],
 );
+
+/** Small monotonic metadata, independent of expiring change snapshots. */
+export const versionCounters = mysqlTable("history_version_counters", {
+  key: varchar("key", { length: 191 }).primaryKey(),
+  lastVersion: int("last_version").notNull().default(0),
+});

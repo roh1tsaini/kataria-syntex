@@ -33,10 +33,14 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 export function GuestRoute({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
   const [params] = useSearchParams();
+  const role = useAuth((s) => s.user?.role);
   if (status === "loading") {
     return <Splash />;
   }
-  if (status === "authed") {
+  if (
+    status === "authed" &&
+    !(role === "super_admin" && params.get("mode") === "owner-setup")
+  ) {
     return <Navigate to={safeNextPath(params.get("next"))} replace />;
   }
   return <>{children}</>;

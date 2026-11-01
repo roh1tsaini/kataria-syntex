@@ -1,15 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ArrowRight, History, RotateCcw } from "lucide-react";
+import { History, RotateCcw } from "lucide-react";
 import {
-  fmtDay,
   fmtKg,
   fmtRelative,
   type HistoryKind,
   type HistoryPayload,
   type HistoryVersion,
   type RawEntry,
-  type RawSnapshot,
 } from "@kataria-syntex/shared";
 import {
   friendlyError,
@@ -17,7 +15,11 @@ import {
   toastSuccess,
 } from "@kataria-syntex/app-core";
 
+import { HistoryComparison } from "./history-comparison";
+import { rawFields } from "./history-diff";
+
 import { fetchHistory, restoreVersion } from "@/lib/business-api";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { DialogIconButton } from "@/ui/components/icon-button";
 import { Skeleton } from "@/ui/components/motion";
@@ -60,78 +62,8 @@ const KIND_BADGE: Record<
   },
 };
 
-const NO_VALUE = "—";
-
-const FIELDS: { key: keyof RawSnapshot; label: string }[] = [
-  { key: "date", label: "Date" },
-  { key: "supplierId", label: "Supplier" },
-  { key: "ownerId", label: "Owner" },
-  { key: "lotNo", label: "Lot" },
-  { key: "netKg", label: "Net" },
-  { key: "grossKg", label: "Gross" },
-  { key: "denier", label: "Denier" },
-  { key: "challanNo", label: "Challan" },
-];
-
-function ownerName(id: string, payload: HistoryPayload): string {
-  return payload.companyNames[id] ?? payload.partyNames[id] ?? NO_VALUE;
-}
-
-function fieldValue(
-  key: keyof RawSnapshot,
-  data: RawSnapshot,
-  payload: HistoryPayload,
-): string {
-  switch (key) {
-    case "date":
-      return fmtDay(data.date);
-    case "supplierId":
-      return payload.partyNames[data.supplierId] ?? NO_VALUE;
-    case "ownerId":
-      return ownerName(data.ownerId, payload);
-    case "lotNo":
-      return data.lotNo ?? NO_VALUE;
-    case "netKg":
-      return `${fmtKg(data.netKg)} kg`;
-    case "grossKg":
-      return data.grossKg === null ? NO_VALUE : `${fmtKg(data.grossKg)} kg`;
-    case "denier":
-      return data.denier ?? NO_VALUE;
-    case "challanNo":
-      return data.challanNo ?? NO_VALUE;
-  }
-}
-
-function SnapshotSummary({
-  data,
-  payload,
-}: {
-  data: RawSnapshot;
-  payload: HistoryPayload;
-}) {
-  const rows = [
-    { label: "Supplier", value: fieldValue("supplierId", data, payload) },
-    { label: "Owner", value: fieldValue("ownerId", data, payload) },
-    { label: "Lot", value: fieldValue("lotNo", data, payload) },
-    { label: "Net", value: fieldValue("netKg", data, payload) },
-  ];
-  return (
-    <dl className="history-snapshot">
-      {rows.map((row) => (
-        <div key={row.label} className="min-w-0">
-          <dt className="text-muted-foreground">{row.label}</dt>
-          <dd className="mt-0.5 truncate font-medium text-foreground">
-            {row.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 function VersionCard({
   version,
-  previous,
   payload,
   isCurrent,
   restoring,
@@ -139,7 +71,6 @@ function VersionCard({
   onRestore,
 }: {
   version: HistoryVersion;
-  previous: HistoryVersion | null;
   payload: HistoryPayload;
   isCurrent: boolean;
   /** This version is the one in flight. */
@@ -148,15 +79,6 @@ function VersionCard({
   mutationPending: boolean;
   onRestore: () => void;
 }) {
-  const changes =
-    version.kind === "create" || !previous
-      ? []
-      : FIELDS.flatMap((field) => {
-          const from = fieldValue(field.key, previous.data, payload);
-          const to = fieldValue(field.key, version.data, payload);
-          return from === to ? [] : [{ label: field.label, from, to }];
-        });
-
   const badgeConfig = KIND_BADGE[version.kind];
 
   return (
@@ -185,37 +107,15 @@ function VersionCard({
       </p>
 
       <div className="px-3.5 pb-3.5">
-        {version.kind === "create" ? (
-          <SnapshotSummary data={version.data} payload={payload} />
-        ) : changes.length === 0 ? (
-          <p className="mt-2 text-xs text-muted-foreground">
-            No field changes.
-          </p>
-        ) : (
-          <ul className="mt-2 flex flex-col gap-1.5">
-            {changes.map((change) => (
-              <li
-                key={change.label}
-                className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-xs"
-              >
-                <span className="w-16 shrink-0 text-muted-foreground">
-                  {change.label}
-                </span>
-                <span className="text-muted-foreground line-through">
-                  {change.from}
-                </span>
-                <span className="sr-only">changed to</span>
-                <ArrowRight
-                  className="size-3 self-center text-muted-foreground"
-                  aria-hidden
-                />
-                <span className="font-medium tabular-nums text-foreground">
-                  {change.to}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <HistoryComparison
+          before={
+            version.before == null
+              ? version.before
+              : rawFields(version.before, payload)
+          }
+          after={rawFields(version.data, payload)}
+          created={version.kind === "create"}
+        />
       </div>
 
       {!isCurrent && (
@@ -256,6 +156,8 @@ export function HistoryDialog({
   const [restoring, setRestoring] = useState<number | null>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const requestSequence = useRef(0);
+  const restorePending = useRef(false);
+  const { confirm, dialog } = useConfirm();
 
   const load = useCallback(async (id: string) => {
     const sequence = ++requestSequence.current;
@@ -279,7 +181,17 @@ export function HistoryDialog({
   }, [open, entry, load]);
 
   const onRestore = async (version: number) => {
-    if (!entry) return;
+    if (!entry || restorePending.current) return;
+    restorePending.current = true;
+    const approved = await confirm({
+      title: `Restore version ${version}?`,
+      description: "The saved details will become a new change.",
+      confirmLabel: "Restore version",
+    });
+    if (!approved) {
+      restorePending.current = false;
+      return;
+    }
     setRestoring(version);
     try {
       await restoreVersion(entry.id, version);
@@ -290,6 +202,7 @@ export function HistoryDialog({
       toastError("Could not restore version", friendlyError(err));
     } finally {
       setRestoring(null);
+      restorePending.current = false;
     }
   };
 
@@ -317,6 +230,9 @@ export function HistoryDialog({
         </DialogHeader>
 
         <div className="history-dialog-body min-h-0 flex-1 overflow-y-auto p-4 md:p-5">
+          <p className="mb-3 text-xs text-muted-foreground">
+            Changes are retained for 30 days.
+          </p>
           {loadError ? (
             <div
               role="alert"
@@ -373,7 +289,6 @@ export function HistoryDialog({
                 <VersionCard
                   key={version.version}
                   version={version}
-                  previous={payload.versions[index + 1] ?? null}
                   payload={payload}
                   isCurrent={index === 0}
                   restoring={restoring === version.version}
@@ -384,6 +299,7 @@ export function HistoryDialog({
             </ol>
           )}
         </div>
+        {dialog}
       </DialogContent>
     </Dialog>
   );

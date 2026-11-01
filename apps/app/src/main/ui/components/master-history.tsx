@@ -5,7 +5,9 @@ import { fetchMasterHistory, restoreMasterVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { DialogIconButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { MasterFields } from "@/ui/components/master-fields";
+import { HistoryComparison } from "./history-comparison";
+import { masterFields } from "./history-diff";
+import { useMasters } from "@/store/masters";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
@@ -28,6 +30,7 @@ export function MasterHistoryDialog({
   onOpenChange: (open: boolean) => void;
   onRestored: (record: MasterRecord) => void;
 }) {
+  const parties = useMasters((state) => state.parties);
   const [versions, setVersions] = useState<MasterVersion[] | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -111,6 +114,9 @@ export function MasterHistoryDialog({
           <DialogIconButton className="receipt-form-close" disabled={saving} />
         </DialogHeader>
         <div className="master-form-content min-h-0 overflow-y-auto">
+          <p className="mb-3 text-xs text-muted-foreground">
+            Changes are retained for 30 days.
+          </p>
           {error && (
             <ScreenNotice
               tone="error"
@@ -176,14 +182,15 @@ export function MasterHistoryDialog({
                 </div>
                 {selected === version.version && (
                   <>
-                    <fieldset disabled className="master-history-fields">
-                      <MasterFields
-                        value={version.data}
-                        onChange={() => undefined}
-                        readOnly
-                        recordId={record.id}
-                      />
-                    </fieldset>
+                    <HistoryComparison
+                      before={
+                        version.before == null
+                          ? version.before
+                          : masterFields(version.before, parties)
+                      }
+                      after={masterFields(version.data, parties)}
+                      created={version.kind === "create"}
+                    />
                     {index > 0 && (
                       <LoadingButton
                         variant="outline"

@@ -1,4 +1,5 @@
 import type { ReactNode, Ref } from "react";
+import { usePageHeading } from "@/ui/components/page-heading";
 import { cn } from "@/ui/lib/cn";
 import "./shell.css";
 
@@ -10,7 +11,6 @@ export function PageHeader({
   meta,
   className,
   titleRef,
-  showPhoneTitle = false,
 }: {
   title: string;
   description?: string;
@@ -19,20 +19,14 @@ export function PageHeader({
   meta?: ReactNode;
   className?: string;
   titleRef?: Ref<HTMLHeadingElement>;
-  showPhoneTitle?: boolean;
 }) {
+  const headingRef = usePageHeading(title, titleRef);
   return (
-    <div
-      className={cn(
-        "page-header",
-        !showPhoneTitle && "page-header-phone-title-hidden",
-        className,
-      )}
-    >
+    <div className={cn("page-header", className)}>
       <div className="page-header-copy">
         {eyebrow && <p className="page-eyebrow">{eyebrow}</p>}
         <h1
-          ref={titleRef}
+          ref={headingRef}
           tabIndex={titleRef ? -1 : undefined}
           className="page-title"
         >

@@ -47,6 +47,8 @@ export interface PlatformAdapter {
   onNetworkChange(onChange: (online: boolean) => void): () => void;
   /** Electron IPC transport — unset on web and Android. */
   transport?: DesktopTransport;
+  /** Opens the host print dialog for an app-generated, self-contained HTML document. */
+  printDocument(html: string, title: string): Promise<void>;
 }
 
 let adapter: PlatformAdapter | null = null;
@@ -60,4 +62,8 @@ export function configureCore(next: PlatformAdapter): void {
 export function core(): PlatformAdapter {
   if (!adapter) throw new Error("app-core used before configureCore()");
   return adapter;
+}
+
+export function printDocument(html: string, title: string): Promise<void> {
+  return core().printDocument(html, title);
 }

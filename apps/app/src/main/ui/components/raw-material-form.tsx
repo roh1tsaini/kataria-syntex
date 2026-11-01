@@ -10,14 +10,17 @@ import {
 import { CircleAlert, Trash2 } from "lucide-react";
 import { fmtDay, type RawEntry } from "@kataria-syntex/shared";
 import {
+  RawCreateSaveController,
   friendlyError,
   toastError,
   toastSuccess,
+  useAuth,
+  type RawCreateSaveContext,
+  type RawCreateSaveState,
 } from "@kataria-syntex/app-core";
 
 import {
   checkChallan,
-  createRawEntry,
   updateRawEntry,
   type RawEntryInput,
 } from "@/lib/business-api";
@@ -68,6 +71,42 @@ type WeightUnit = "kg" | "g";
 const UNITS: WeightUnit[] = ["kg", "g"];
 
 const UNIT_ITEMS = UNITS.map((value) => ({ value, label: value }));
+
+/** Synchronous snapshot for one create intent — never a platform branch. */
+function readRawSaveContext(): RawCreateSaveContext | null {
+  const auth = useAuth.getState();
+  const companyId = useMasters.getState().activeCompanyId;
+  if (auth.status !== "authed" || !auth.user || !companyId) return null;
+  return {
+    userId: auth.user.id,
+    companyId,
+    permissionVersion: auth.user.permissionVersion,
+    role: auth.user.role,
+  };
+}
+
+function isBlockingRejection(
+  state: RawCreateSaveState,
+): state is Extract<RawCreateSaveState, { status: "rejected" }> {
+  return (
+    state.status === "rejected" &&
+    (state.reason === "conflict" || state.reason === "expired")
+  );
+}
+
+/** Short, neutral status for an unresolved create. No failure claims. */
+function recoveryText(state: RawCreateSaveState): string {
+  if (state.status === "saving")
+    return "Saving receipt. Keep this open until it finishes.";
+  if (state.status === "checking") return "Checking save status.";
+  if (state.status === "uncertain")
+    return state.retryBlocked
+      ? "Save not confirmed. This save can't be retried; check its status."
+      : "Save not confirmed. Check its status before trying again.";
+  if (isBlockingRejection(state))
+    return "This save can't be retried. Check its status instead.";
+  return "";
+}
 
 function trimNumber(value: number): string {
   return String(Math.round(value * 1000) / 1000);
@@ -235,10 +274,53 @@ export function RawMaterialFormDialog({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const [dupDate, setDupDate] = useState<string | null>(null);
+  const [createState, setCreateState] = useState<RawCreateSaveState>({
+    status: "idle",
+  });
+  const controllerRef = useRef<RawCreateSaveController | null>(null);
+  const createActionRef = useRef(false);
+  const commitHandledRef = useRef(false);
+  const sessionRef = useRef(0);
+  const mountedRef = useRef(true);
+  const contextKeyRef = useRef<string | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const wasLockedRef = useRef(false);
+
+  const authStatus = useAuth((s) => s.status);
+  const authUser = useAuth((s) => s.user);
+  const contextKey = [
+    authStatus,
+    authUser?.id ?? "",
+    authUser?.role ?? "",
+    authUser?.permissionVersion ?? 0,
+    activeCompanyId ?? "",
+  ].join(":");
+
+  const createBlocked =
+    !editing &&
+    (createState.status === "saving" ||
+      createState.status === "checking" ||
+      createState.status === "uncertain" ||
+      createState.status === "committed" ||
+      isBlockingRejection(createState));
+  const createRecovery =
+    !editing &&
+    (createState.status === "saving" ||
+      createState.status === "checking" ||
+      createState.status === "uncertain" ||
+      isBlockingRejection(createState));
+  const formLocked = saving || deleting || createBlocked;
+  const checkAvailable =
+    createRecovery &&
+    createState.status !== "saving" &&
+    createState.status !== "checking";
+  const retryAllowed =
+    createState.status === "uncertain" && !createState.retryBlocked;
 
   // A save closes on its own; every user dismissal waits for it to land.
   const handleOpenChange = (next: boolean) => {
-    if (!next && (savingRef.current || deleting)) return;
+    if (!next && (formLocked || savingRef.current || createActionRef.current))
+      return;
     onOpenChange(next);
   };
 
@@ -255,7 +337,32 @@ export function RawMaterialFormDialog({
 
   // One reset per open — the dialog instance is reused for add and edit.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+      createActionRef.current = false;
+      commitHandledRef.current = false;
+      sessionRef.current += 1;
+      wasLockedRef.current = false;
+      setCreateState({ status: "idle" });
+      setSupplierId(null);
+      setOwnerId(null);
+      setLotNo("");
+      setNetText("");
+      setGrossText("");
+      setDenier(null);
+      setChallanNo("");
+      setErrors({});
+      setDupDate(null);
+      return;
+    }
+    controllerRef.current?.dispose();
+    controllerRef.current = null;
+    createActionRef.current = false;
+    commitHandledRef.current = false;
+    sessionRef.current += 1;
+    wasLockedRef.current = false;
+    setCreateState({ status: "idle" });
     setDate(editing?.date ?? todayIso());
     setDateInvalid(false);
     setSupplierId(editing?.supplierId ?? null);
@@ -269,6 +376,47 @@ export function RawMaterialFormDialog({
     setErrors({});
     setDupDate(null);
   }, [open, editing, activeCompanyId]);
+
+  // The account, role, permission version or company owns the save context.
+  // A change while open discards the private intent and closes the dialog.
+  useEffect(() => {
+    if (!open) {
+      contextKeyRef.current = null;
+      return;
+    }
+    if (contextKeyRef.current === null) {
+      contextKeyRef.current = contextKey;
+      return;
+    }
+    if (contextKeyRef.current === contextKey) return;
+    contextKeyRef.current = contextKey;
+    controllerRef.current?.dispose();
+    controllerRef.current = null;
+    createActionRef.current = false;
+    commitHandledRef.current = false;
+    sessionRef.current += 1;
+    wasLockedRef.current = false;
+    setCreateState({ status: "idle" });
+    onOpenChange(false);
+  }, [open, contextKey, onOpenChange]);
+
+  // The dialog may unmount with an unresolved intent; suppress its callbacks.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      sessionRef.current += 1;
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+    };
+  }, []);
+
+  // Focus the live status once when a save stops being an editable draft.
+  useEffect(() => {
+    if (createBlocked && !wasLockedRef.current)
+      statusRef.current?.focus({ preventScroll: true });
+    wasLockedRef.current = createBlocked;
+  }, [createBlocked]);
 
   // Live duplicate check — same supplier, same number, trimmed and
   // case-insensitive (spec.md). Purely a warning; failures stay silent.
@@ -343,8 +491,89 @@ export function RawMaterialFormDialog({
     clearError("net", "gross");
   };
 
+  const handleCreateState = (result: RawCreateSaveState) => {
+    const state = controllerRef.current?.getState() ?? result;
+    if (state.status === "committed") {
+      if (commitHandledRef.current) return;
+      commitHandledRef.current = true;
+      setCreateState(state);
+      toastSuccess("Entry saved.");
+      onSaved();
+      onOpenChange(false);
+      return;
+    }
+    if (state.status === "invalidated") {
+      controllerRef.current = null;
+      setCreateState({ status: "idle" });
+      onOpenChange(false);
+      return;
+    }
+    if (state.status === "rejected") {
+      if (state.reason === "conflict" || state.reason === "expired") {
+        setCreateState(state);
+        return;
+      }
+      // A definitive first response leaves the draft editable; the next save
+      // starts a fresh intent with a fresh reference.
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+      commitHandledRef.current = false;
+      setCreateState({ status: "idle" });
+      toastError("Could not save entry", state.error.message);
+      return;
+    }
+    setCreateState(state);
+  };
+
+  const checkSave = async () => {
+    const controller = controllerRef.current;
+    if (!controller || createActionRef.current) return;
+    if (createState.status === "saving" || createState.status === "checking")
+      return;
+    createActionRef.current = true;
+    const session = sessionRef.current;
+    setCreateState({ status: "checking" });
+    try {
+      const state = await controller.check();
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      handleCreateState(state);
+    } catch (err) {
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      toastError("Could not check save status", friendlyError(err));
+      setCreateState(controller.getState());
+    } finally {
+      createActionRef.current = false;
+    }
+  };
+
+  const retrySave = async () => {
+    const controller = controllerRef.current;
+    if (!controller || createActionRef.current) return;
+    if (createState.status !== "uncertain" || createState.retryBlocked) return;
+    createActionRef.current = true;
+    const session = sessionRef.current;
+    setCreateState({ status: "saving" });
+    try {
+      const state = await controller.retry();
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      handleCreateState(state);
+    } catch (err) {
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      toastError("Could not save entry", friendlyError(err));
+      setCreateState(controller.getState());
+    } finally {
+      createActionRef.current = false;
+    }
+  };
+
   const submit = async () => {
-    if (savingRef.current || deleting) return;
+    if (
+      savingRef.current ||
+      deleting ||
+      createBlocked ||
+      createActionRef.current
+    )
+      return;
     if (!editing && !activeCompanyId) {
       toastError("Choose a company before saving.");
       return;
@@ -387,22 +616,44 @@ export function RawMaterialFormDialog({
       challanNo: challanNo.trim() || null,
     };
 
-    savingRef.current = true;
-    setSaving(true);
-    try {
-      if (editing) {
+    if (editing) {
+      savingRef.current = true;
+      setSaving(true);
+      try {
         await updateRawEntry(editing.id, input);
-      } else if (activeCompanyId) {
-        await createRawEntry(activeCompanyId, input);
+        toastSuccess("Entry saved.");
+        onSaved();
+        onOpenChange(false);
+      } catch (err) {
+        toastError("Could not save entry", friendlyError(err));
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
       }
-      toastSuccess("Entry saved.");
-      onSaved();
-      onOpenChange(false);
+      return;
+    }
+
+    const controller =
+      controllerRef.current ??
+      new RawCreateSaveController({
+        readCurrentContext: readRawSaveContext,
+      });
+    controllerRef.current = controller;
+    createActionRef.current = true;
+    const session = sessionRef.current;
+    setCreateState({ status: "saving" });
+    try {
+      const state = await controller.submit(input);
+      if (!mountedRef.current || session !== sessionRef.current) return;
+      handleCreateState(state);
     } catch (err) {
+      if (!mountedRef.current || session !== sessionRef.current) return;
       toastError("Could not save entry", friendlyError(err));
+      controller.dispose();
+      controllerRef.current = null;
+      setCreateState({ status: "idle" });
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+      createActionRef.current = false;
     }
   };
 
@@ -427,7 +678,7 @@ export function RawMaterialFormDialog({
           </div>
           <DialogIconButton
             className="receipt-form-close"
-            disabled={saving || deleting}
+            disabled={formLocked}
           />
         </DialogHeader>
 
@@ -444,10 +695,7 @@ export function RawMaterialFormDialog({
           noValidate
           className="min-h-0 flex-1 overflow-y-auto"
         >
-          <fieldset
-            disabled={saving || deleting}
-            className="receipt-form-content"
-          >
+          <fieldset disabled={formLocked} className="receipt-form-content">
             <FormSection id="raw-receipt-heading" title="Receipt details">
               <div className="receipt-details-grid">
                 <DateField
@@ -611,14 +859,54 @@ export function RawMaterialFormDialog({
           </fieldset>
         </form>
 
-        <DialogFooter presentation="form" className="receipt-form-footer">
+        <DialogFooter
+          presentation="form"
+          className="receipt-form-footer"
+          data-recovering={createRecovery ? "true" : undefined}
+        >
+          {createRecovery && (
+            <div className="receipt-recovery">
+              <p
+                ref={statusRef}
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+                tabIndex={-1}
+                className="receipt-recovery-status"
+              >
+                {recoveryText(createState)}
+              </p>
+              <div className="receipt-recovery-actions">
+                <LoadingButton
+                  variant="outline"
+                  type="button"
+                  onClick={() => void checkSave()}
+                  loading={createState.status === "checking"}
+                  disabled={!checkAvailable}
+                  className="touch-44"
+                >
+                  Check save status
+                </LoadingButton>
+                {retryAllowed && (
+                  <Button
+                    variant="secondary"
+                    type="button"
+                    onClick={() => void retrySave()}
+                    className="touch-44"
+                  >
+                    Retry original save
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
           {editing && onDelete && (
             <LoadingButton
               variant="destructive"
               type="button"
               onClick={() => onDelete(editing)}
               loading={deleting}
-              disabled={saving}
+              disabled={formLocked}
               className="receipt-delete mr-auto touch-44"
               aria-label="Delete entry"
               title="Delete entry"
@@ -631,19 +919,21 @@ export function RawMaterialFormDialog({
             variant="ghost"
             type="button"
             onClick={() => handleOpenChange(false)}
-            disabled={saving || deleting}
+            disabled={formLocked}
           >
             Cancel
           </Button>
-          <LoadingButton
-            type="submit"
-            form="raw-material-form"
-            loading={saving}
-            disabled={deleting}
-            className="flex-1 md:flex-none"
-          >
-            {editing ? "Save changes" : "Add entry"}
-          </LoadingButton>
+          {!createRecovery && createState.status !== "committed" && (
+            <LoadingButton
+              type="submit"
+              form="raw-material-form"
+              loading={saving}
+              disabled={deleting}
+              className="flex-1 md:flex-none"
+            >
+              {editing ? "Save changes" : "Add entry"}
+            </LoadingButton>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -11,11 +11,15 @@ export const DEVICE_LABELS = {
   desktop: "Desktop app",
 } as const;
 
-/** Public request details shown before approving a scanned device login. */
+/** Private request details shown only to the configured Super Admin. */
 export type QrLoginInfo = {
   status: "pending" | "approved" | "expired" | "not_found";
   targetName: string | null;
   deviceLabel: string | null;
+  purpose?: "staff" | "owner";
+  requestedName?: string | null;
+  identifier?: string | null;
+  ownerProofReady?: boolean;
 };
 
 /** Display name for a stored platform token; unknown tokens read as "App". */

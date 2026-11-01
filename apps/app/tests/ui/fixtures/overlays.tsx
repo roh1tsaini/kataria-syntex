@@ -21,6 +21,8 @@ if (!import.meta.env.DEV || import.meta.env.MODE !== "demo")
 
 function Overlays() {
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [unit, setUnit] = useState("kg");
   const kind = new URLSearchParams(location.search).get("kind");
   return (
     <>
@@ -33,6 +35,54 @@ function Overlays() {
         <FieldActionSheet open={open} onOpenChange={setOpen} title="Options">
           <button>Choose option</button>
         </FieldActionSheet>
+      ) : kind === "morph" ? (
+        <Dialog open={open} onOpenChange={setOpen}>
+          <DialogContent
+            presentation="form"
+            showCloseButton={false}
+            className="gap-0 p-0"
+          >
+            <div className="border-b border-border p-4">
+              <DialogTitle>Sheet motion</DialogTitle>
+            </div>
+            <div className="flex flex-col gap-3 p-4">
+              <button
+                data-testid="resize"
+                onClick={() => setExpanded((value) => !value)}
+              >
+                {expanded ? "Less details" : "More details"}
+              </button>
+              {expanded && (
+                <div
+                  data-testid="extra-details"
+                  className="flex flex-col gap-3"
+                >
+                  <p>First description for this record</p>
+                  <p>Another important piece of record information</p>
+                  <p>Third detail from this operation</p>
+                  <p>Fourth detail from this operation</p>
+                </div>
+              )}
+              <Select
+                value={unit}
+                items={[
+                  { value: "kg", label: "Kilograms" },
+                  { value: "g", label: "Grams" },
+                ]}
+                onValueChange={(value) => value && setUnit(value)}
+                sheetTitle="Weight unit"
+              >
+                <SelectTrigger aria-label="Weight unit" layout="field">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  <SelectItem value="kg">Kilograms</SelectItem>
+                  <SelectItem value="g">Grams</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </DialogContent>
+        </Dialog>
       ) : kind === "popover" ? (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger data-testid="toggle">Open popover</PopoverTrigger>

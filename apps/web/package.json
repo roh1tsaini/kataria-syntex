@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vinext dev --port 3000",
-    "build": "vinext build",
+    "build": "vinext build && bun --no-env-file scripts/static-metadata.ts",
     "lint": "eslint .",
-    "typecheck": "bunx wrangler types cloudflare-env.d.ts && bunx tsc --noEmit"
+    "typecheck": "bunx wrangler types cloudflare-env.d.ts --include-env=false && bunx tsc --noEmit"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
     "@kataria-syntex/shared": "*",
     "class-variance-authority": "^0.7.1",
+    "drizzle-orm": "^1.0.0-rc.4",
     "lucide-react": "^1.41.0",
     "next": "^16.3.4",
     "react": "^19.2.8",
@@ -24,6 +25,7 @@
     "@cloudflare/vite-plugin": "^1.54.4",
     "@cloudflare/workers-types": "^5.20260830.1",
     "@kataria-syntex/tsconfig": "*",
+    "@playwright/test": "1.64.1",
     "@next/eslint-plugin-next": "^16.3.4",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/bun": "^1.4.2",

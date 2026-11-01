@@ -362,6 +362,8 @@ export const SHELL_ROUTES = [
   "/",
   "/devices",
   "/raw-material",
+  "/send-to-job-worker",
+  "/receive-from-job-worker",
   "/recycle-bin",
   "/settings",
   "/masters",
@@ -373,10 +375,26 @@ const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/": <HomeSkeleton />,
   "/devices": <DevicesSkeleton />,
   "/raw-material": <RawMaterialSkeleton />,
+  "/send-to-job-worker": <JobWorkSkeleton />,
+  "/receive-from-job-worker": <JobWorkSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
   "/settings": <SettingsSkeleton />,
   "/masters": <MastersSkeleton />,
 };
+
+export function JobWorkSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading job work">
+      <PageHeaderSkeleton />
+      <div aria-hidden>
+        <RegisterToolbarSkeleton />
+        {[0, 1, 2].map((i) => (
+          <RawEntryRowSkeleton key={i} />
+        ))}
+      </div>
+    </PageLayout>
+  );
+}
 
 export function MastersSkeleton() {
   return (

@@ -14,10 +14,11 @@ import {
 } from "react-router-dom";
 import {
   ArrowLeft,
-  Check,
   ChevronRight,
   KeyRound,
+  Minus,
   Palette,
+  Plus,
   RefreshCw,
   Search,
   X,
@@ -44,9 +45,16 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { noDragStyle } from "@/ui/components/title-bar";
-import { MorphPanel } from "@/ui/components/ui/disclosure";
 import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
-import { SKINS, useTheme } from "@/ui/hooks/use-theme";
+import {
+  MAX_TEXT_SIZE,
+  MIN_TEXT_SIZE,
+  SKINS,
+  TEXT_SIZE_STEP,
+  useTheme,
+  type Skin,
+  type ThemePreference,
+} from "@/ui/hooks/use-theme";
 import { cn } from "@/ui/lib/cn";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { settingsBackground } from "@/ui/hooks/use-settings-navigation";
@@ -69,9 +77,9 @@ const SECTION_META: Record<
   appearance: {
     label: "Appearance",
     icon: Palette,
-    description: "Color themes and light or dark mode.",
+    description: "Color mode, themes and text size.",
     keywords:
-      "theme skin light dark system tokyo solar blue matcha nord graphite",
+      "theme skin light dark system tokyo solar blue matcha nord graphite text font size larger smaller",
   },
   updates: {
     label: "Updates",
@@ -82,8 +90,9 @@ const SECTION_META: Record<
   security: {
     label: "Security",
     icon: KeyRound,
-    description: "Manage your account password.",
-    keywords: "password sign in login verification code",
+    description: "Staff access, sign-in approval and account security.",
+    keywords:
+      "staff admin packer access sign in login authenticator verification devices",
   },
 };
 
@@ -109,12 +118,59 @@ function Row({
   );
 }
 
+function ModePreview({ mode, skin }: { mode: ThemePreference; skin: Skin }) {
+  return (
+    <span className="mode-preview" data-mode={mode} aria-hidden="true">
+      {(["light", "dark"] as const).map((previewMode) => (
+        <span
+          key={previewMode}
+          className="mode-preview-scene"
+          data-skin={skin}
+          data-mode-preview={previewMode}
+        >
+          <span className="mode-preview-sidebar">
+            <span className="mode-preview-nav-logo" />
+            <span className="mode-preview-nav-line" />
+            <span className="mode-preview-nav-line" />
+            <span className="mode-preview-nav-line" />
+          </span>
+          <span className="mode-preview-main">
+            <span className="mode-preview-topbar">
+              <span className="mode-preview-page-title" />
+              <span className="mode-preview-topbar-action" />
+            </span>
+            <span className="mode-preview-lines">
+              <span />
+              <span />
+            </span>
+            <span className="mode-preview-data-row">
+              <span />
+              <span />
+            </span>
+            <span className="mode-preview-popup">
+              <span />
+              <span />
+              <span />
+            </span>
+            <span className="mode-preview-phone-nav">
+              <span />
+              <span />
+              <span />
+            </span>
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function AppearancePane() {
-  const { preference, setTheme, skin, setSkin } = useTheme();
+  const { preference, setTheme, skin, setSkin, textSize, setTextSize } =
+    useTheme();
   return (
     <div>
       <fieldset className="appearance-section">
-        <legend className="appearance-legend">Color mode</legend>
+        <legend className="appearance-legend">Color scheme</legend>
         <p className="appearance-hint">
           Use a light or dark workspace, or follow your device.
         </p>
@@ -129,10 +185,67 @@ function AppearancePane() {
                 onChange={() => setTheme(option.value)}
                 className="sr-only"
               />
-              <option.icon className="size-4" aria-hidden />
-              <span>{option.label}</span>
+              <ModePreview mode={option.value} skin={skin} />
+              <span className="mode-option-caption">
+                <span>{option.label}</span>
+              </span>
             </label>
           ))}
+        </div>
+      </fieldset>
+      <fieldset className="appearance-section">
+        <legend className="appearance-legend">Text size</legend>
+        <p className="appearance-hint">
+          Adjust the size of text throughout the app.
+        </p>
+        <div className="text-size-control">
+          <div className="text-size-control-heading">
+            <span className="text-size-control-label">Current size</span>
+            <output htmlFor="appearance-text-size" className="text-size-value">
+              {textSize}%
+            </output>
+          </div>
+          <div className="text-size-stepper">
+            <Button
+              type="button"
+              variant="outline"
+              shape="circle"
+              className="text-size-step-button"
+              aria-label="Decrease text size"
+              disabled={textSize <= MIN_TEXT_SIZE}
+              onClick={() => setTextSize(textSize - TEXT_SIZE_STEP)}
+            >
+              <Minus aria-hidden="true" />
+            </Button>
+            <input
+              id="appearance-text-size"
+              className="text-size-range"
+              type="range"
+              min={MIN_TEXT_SIZE}
+              max={MAX_TEXT_SIZE}
+              step={TEXT_SIZE_STEP}
+              value={textSize}
+              aria-label="Text size"
+              aria-valuetext={`${textSize} percent`}
+              onChange={(event) => setTextSize(Number(event.target.value))}
+              style={
+                {
+                  "--text-progress": `${((textSize - MIN_TEXT_SIZE) / (MAX_TEXT_SIZE - MIN_TEXT_SIZE)) * 100}%`,
+                } as React.CSSProperties
+              }
+            />
+            <Button
+              type="button"
+              variant="outline"
+              shape="circle"
+              className="text-size-step-button"
+              aria-label="Increase text size"
+              disabled={textSize >= MAX_TEXT_SIZE}
+              onClick={() => setTextSize(textSize + TEXT_SIZE_STEP)}
+            >
+              <Plus aria-hidden="true" />
+            </Button>
+          </div>
         </div>
       </fieldset>
       <fieldset className="appearance-section">
@@ -182,9 +295,6 @@ function AppearancePane() {
               </span>
               <span className="skin-option-copy">
                 <span>{option.label}</span>
-                <span className="skin-option-check" aria-hidden>
-                  <Check className="size-2.5" />
-                </span>
               </span>
             </label>
           ))}
@@ -305,33 +415,10 @@ function UpdateRow() {
 }
 
 function SecurityPane() {
-  const [open, setOpen] = useState(false);
   return (
-    <div>
-      <div className="settings-row">
-        <div className="min-w-0 flex-1">
-          <p className="settings-row-title">Password</p>
-          <p className="settings-row-hint">Change your account password.</p>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          className="shrink-0"
-          onClick={() => setOpen((v) => !v)}
-          aria-expanded={open}
-          aria-controls="settings-password-form"
-        >
-          {open ? "Hide" : "Change"}
-        </Button>
-      </div>
-      <MorphPanel open={open} id="settings-password-form">
-        {open && (
-          <Suspense fallback={<FormSkeleton />}>
-            <SecurityPanel />
-          </Suspense>
-        )}
-      </MorphPanel>
-    </div>
+    <Suspense fallback={<FormSkeleton />}>
+      <SecurityPanel />
+    </Suspense>
   );
 }
 
@@ -409,22 +496,29 @@ function PhoneSettingsPage() {
     >
       <div className="settings-page-heading">
         {active && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="settings-page-back"
-            onClick={() => {
-              if (fromIndex) navigate(-1);
-              else navigate("/settings", { replace: true });
-            }}
-          >
-            <ArrowLeft aria-hidden />
-            Back to Settings
-          </Button>
+          <nav className="settings-path" aria-label="Settings location">
+            <button
+              type="button"
+              className="settings-page-back"
+              aria-label="Back to Settings"
+              onClick={() => {
+                if (fromIndex) navigate(-1);
+                else navigate("/settings", { replace: true });
+              }}
+            >
+              <ArrowLeft aria-hidden />
+              Settings
+            </button>
+            <span className="settings-path-divider" aria-hidden="true">
+              /
+            </span>
+            <span className="settings-path-current" aria-current="page">
+              {SECTION_META[active].label}
+            </span>
+          </nav>
         )}
         <PageHeader
           titleRef={titleRef}
-          showPhoneTitle={active !== null}
           title={active ? SECTION_META[active].label : "Settings"}
           description={
             active
@@ -496,11 +590,12 @@ function PhoneSettingsPage() {
 function SettingsWindow() {
   const navigate = useNavigate();
   const location = useLocation();
+  const [params, setParams] = useSearchParams();
   const background = settingsBackground(location.state);
   const [open, setOpen] = useState(true);
   const [query, setQuery] = useState("");
-  const [active, setActive] = useState<SectionId | null>(null);
-  const selected = active ?? "appearance";
+  const selected =
+    SECTION_ORDER.find((id) => id === params.get("section")) ?? "appearance";
   const searchRef = useRef<HTMLInputElement>(null);
   const paneRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef(
@@ -529,7 +624,9 @@ function SettingsWindow() {
       return opener;
     return (
       Array.from(
-        document.querySelectorAll<HTMLElement>("[data-account-menu-trigger]"),
+        document.querySelectorAll<HTMLElement>(
+          ".shell-sidebar-footer .shell-nav-link",
+        ),
       ).find((element) => element.getClientRects().length > 0) ??
       document.getElementById("main-content")
     );
@@ -556,11 +653,12 @@ function SettingsWindow() {
         aria-describedby={undefined}
       >
         <header className="settings-header">
-          <DialogTitle
-            tabIndex={-1}
-            className="min-w-0 flex-1 text-sm font-semibold"
-          >
-            Settings
+          <DialogTitle tabIndex={-1} className="settings-dialog-path">
+            <span className="settings-path-parent">Settings</span>
+            <span className="settings-path-divider">/</span>
+            <span className="settings-path-current">
+              {SECTION_META[selected].label}
+            </span>
           </DialogTitle>
           <DialogClose
             render={
@@ -600,7 +698,16 @@ function SettingsWindow() {
                       id={`settings-nav-${id}`}
                       key={id}
                       type="button"
-                      onClick={() => setActive(id)}
+                      onClick={() =>
+                        setParams(
+                          (current) => {
+                            const next = new URLSearchParams(current);
+                            next.set("section", id);
+                            return next;
+                          },
+                          { replace: true, state: location.state },
+                        )
+                      }
                       aria-current={isSelected ? "page" : undefined}
                       className="settings-nav-item"
                     >
@@ -627,7 +734,12 @@ function SettingsWindow() {
             aria-labelledby="settings-section-title"
             className="settings-pane"
           >
-            <div className="settings-pane-heading">
+            <div
+              className={cn(
+                "settings-pane-heading",
+                selected === "appearance" && "sr-only",
+              )}
+            >
               <h2 id="settings-section-title">
                 {SECTION_META[selected].label}
               </h2>

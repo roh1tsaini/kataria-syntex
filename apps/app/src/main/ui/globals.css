@@ -6,11 +6,100 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Native palette interpolation keeps each surface and glyph as live UI.
+   Unlike a full-page image dissolve, it never overlays duplicate text. */
+@property --background {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #f5f5fa;
+}
+@property --card {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --popover {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --sidebar {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #eeeef5;
+}
+@property --muted {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #eeeff6;
+}
+@property --accent {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #eeedfc;
+}
+@property --border {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #dfe1ec;
+}
+@property --input {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #d4d7e3;
+}
+@property --primary {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #5d55cf;
+}
+@property --foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #242638;
+}
+@property --secondary-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #50536a;
+}
+@property --muted-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #646678;
+}
+@property --primary-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #ffffff;
+}
+@property --accent-foreground {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #4942ad;
+}
+@property --destructive {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #b73545;
+}
+@property --success {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #27724e;
+}
+@property --warning {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #89600e;
+}
+
 /* Geometry and density belong to the system; skins only change color. */
 :root {
   color-scheme: light;
   --font-sans: "Inter Variable", sans-serif;
   --font-heading: "Geist Variable", sans-serif;
+  --text-scale: 1;
   --space-unit: 4px;
   --gutter: 28px;
   --space-section: 28px;
@@ -62,6 +151,7 @@
     calc(100vw - var(--phone-nav-peek))
   );
   --sheet-top-gap: 16px;
+  --sheet-island-gap: 12px;
   --approval-dialog-w: 480px;
   --scanner-frame-size: 288px;
   --scanner-corner-size: 36px;
@@ -89,13 +179,23 @@
   --focus-ring-w: 3px;
   --focus-outline-w: 2px;
   --focus-room: 4px;
-  --text-xs: 12px;
-  --text-dense: 13px;
-  --text-meta: 12px;
-  --text-body: 14px;
-  --text-section: 16px;
-  --text-title: 20px;
-  --text-page: 30px;
+  --text-xs: calc(12px * var(--text-scale));
+  --text-sm: calc(14px * var(--text-scale));
+  --text-base: calc(16px * var(--text-scale));
+  --text-lg: calc(18px * var(--text-scale));
+  --text-xl: calc(20px * var(--text-scale));
+  --text-2xl: calc(24px * var(--text-scale));
+  --text-3xl: calc(30px * var(--text-scale));
+  --text-4xl: calc(36px * var(--text-scale));
+  --text-5xl: calc(48px * var(--text-scale));
+  --text-6xl: calc(60px * var(--text-scale));
+  --text-7xl: calc(72px * var(--text-scale));
+  --text-dense: calc(13px * var(--text-scale));
+  --text-meta: calc(12px * var(--text-scale));
+  --text-body: calc(14px * var(--text-scale));
+  --text-section: calc(16px * var(--text-scale));
+  --text-title: calc(20px * var(--text-scale));
+  --text-page: calc(30px * var(--text-scale));
   --leading-body: 1.5;
   --leading-heading: 1.2;
   --duration-fast: 120ms;
@@ -118,6 +218,34 @@
   --wc-close-foreground: #ffffff;
   --wc-close-hover: #c42b1c;
   --wc-close-active: #b0271a;
+}
+
+/* Theme motion animates the semantic tokens themselves. A control's separate
+   hover-color transition would chase those tokens and visibly lag behind its
+   surrounding surface. Pause only those control transitions during the mode
+   switch; overlays, sheets and navigation can still animate their geometry. */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-mode-transition]
+    :is(
+      .ui-button,
+      .ui-input,
+      .ui-input-group,
+      .ui-select-trigger,
+      .mode-option,
+      .shell-search-trigger,
+      .shell-nav-link,
+      .settings-nav-item,
+      .skin-option,
+      .workspace-link,
+      .recent-row,
+      .table-sort-button,
+      .data-table tbody tr,
+      .master-list-nav a,
+      [class~="transition-colors"],
+      [class~="transition-all"]
+    ) {
+    transition-property: none !important;
+  }
 }
 
 /* Semantic aliases are also resolved inside skin previews. Small phone header
@@ -198,7 +326,8 @@
 }
 
 :root,
-[data-skin="tokyo"] {
+[data-skin="tokyo"],
+:root.dark [data-mode-preview="light"][data-skin="tokyo"] {
   --background: #f5f5fa;
   --foreground: #242638;
   --card: #ffffff;
@@ -217,7 +346,8 @@
 
 .dark:not([data-skin]),
 .dark[data-skin="tokyo"],
-.dark [data-skin="tokyo"] {
+.dark [data-skin="tokyo"],
+[data-mode-preview="dark"][data-skin="tokyo"] {
   --background: #13141e;
   --foreground: #edf0ff;
   --card: #1b1d2b;
@@ -234,7 +364,8 @@
   --sidebar: #171824;
 }
 
-[data-skin="solar-blue"] {
+[data-skin="solar-blue"],
+:root.dark [data-mode-preview="light"][data-skin="solar-blue"] {
   --background: #f3f7fb;
   --foreground: #202b3c;
   --card: #ffffff;
@@ -252,7 +383,8 @@
 }
 
 .dark[data-skin="solar-blue"],
-.dark [data-skin="solar-blue"] {
+.dark [data-skin="solar-blue"],
+[data-mode-preview="dark"][data-skin="solar-blue"] {
   --background: #101923;
   --foreground: #eaf2ff;
   --card: #182330;
@@ -269,7 +401,8 @@
   --sidebar: #14202d;
 }
 
-[data-skin="matcha"] {
+[data-skin="matcha"],
+:root.dark [data-mode-preview="light"][data-skin="matcha"] {
   --background: #f5f7f2;
   --foreground: #29332a;
   --card: #ffffff;
@@ -287,7 +420,8 @@
 }
 
 .dark[data-skin="matcha"],
-.dark [data-skin="matcha"] {
+.dark [data-skin="matcha"],
+[data-mode-preview="dark"][data-skin="matcha"] {
   --background: #141b15;
   --foreground: #e9f0e5;
   --card: #1c271e;
@@ -304,7 +438,8 @@
   --sidebar: #19221a;
 }
 
-[data-skin="nord"] {
+[data-skin="nord"],
+:root.dark [data-mode-preview="light"][data-skin="nord"] {
   --background: #f1f4f7;
   --foreground: #2e3440;
   --card: #ffffff;
@@ -322,7 +457,8 @@
 }
 
 .dark[data-skin="nord"],
-.dark [data-skin="nord"] {
+.dark [data-skin="nord"],
+[data-mode-preview="dark"][data-skin="nord"] {
   --background: #202733;
   --foreground: #eceff4;
   --card: #293342;
@@ -339,7 +475,8 @@
   --sidebar: #252e3b;
 }
 
-[data-skin="graphite"] {
+[data-skin="graphite"],
+:root.dark [data-mode-preview="light"][data-skin="graphite"] {
   --background: #f5f5f5;
   --foreground: #242628;
   --card: #ffffff;
@@ -357,7 +494,8 @@
 }
 
 .dark[data-skin="graphite"],
-.dark [data-skin="graphite"] {
+.dark [data-skin="graphite"],
+[data-mode-preview="dark"][data-skin="graphite"] {
   --background: #161719;
   --foreground: #eeeef0;
   --card: #202124;
@@ -389,10 +527,10 @@
     --control-h-lg: 48px;
     --calendar-w: 356px;
     --calendar-day-size: 44px;
-    --text-page: 28px;
+    --text-page: calc(28px * var(--text-scale));
     --nav-item-h: 48px;
-    --text-body: 16px;
-    --text-meta: 13px;
+    --text-body: calc(16px * var(--text-scale));
+    --text-meta: calc(13px * var(--text-scale));
   }
 }
 
@@ -669,6 +807,12 @@
   display: contents;
 }
 
+/* The spring indicator moves behind existing controls; focus stays on those controls. */
+[data-slot="sliding-choice-group"] [data-choice-item] {
+  position: relative;
+  isolation: isolate;
+}
+
 /* Base UI keeps exit styles applied until unmount and reverses interrupted motion. */
 :is(
   [data-slot="dialog-overlay"],
@@ -740,7 +884,7 @@
   [data-ending-style],
   [data-closed]
 ) {
-  transform: translateY(100%);
+  transform: translateY(calc(100% + var(--sheet-island-gap)));
 }
 
 @media (width < 768px) {

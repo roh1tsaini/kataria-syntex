@@ -6,6 +6,8 @@ import {
   newMaster,
 } from "@kataria-syntex/shared";
 import { requireAuth } from "../auth/session";
+import { requireBusinessAdmin } from "../auth/permissions";
+import { HistoryError } from "../lib/history";
 import { getDb } from "../lib/db";
 import { apiError } from "../lib/api-error";
 import { readJson } from "../lib/validate";
@@ -23,7 +25,10 @@ const paramsSchema = z.object({
 });
 export const mastersRoute = new Hono<AuthEnv>();
 mastersRoute.use("*", requireAuth);
+mastersRoute.use("*", requireBusinessAdmin);
 mastersRoute.onError((error, c) => {
+  if (error instanceof HistoryError)
+    return c.json({ error: error.code }, error.status);
   if (error instanceof MasterError)
     return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
   throw error;
@@ -39,7 +44,7 @@ mastersRoute.post("/:kind", async (c) => {
   if (!kind.success || !body || body.kind !== kind.data)
     return apiError(c, "invalid_request");
   return c.json(
-    { record: await saveMaster(getDb(c.env), body, c.get("auth").userId) },
+    { record: await saveMaster(getDb(c.env), body, c.get("auth")) },
     201,
   );
 });
@@ -49,12 +54,7 @@ mastersRoute.put("/:kind/:id", async (c) => {
   if (!params.success || !body || body.kind !== params.data.kind)
     return apiError(c, "invalid_request");
   return c.json({
-    record: await saveMaster(
-      getDb(c.env),
-      body,
-      c.get("auth").userId,
-      params.data.id,
-    ),
+    record: await saveMaster(getDb(c.env), body, c.get("auth"), params.data.id),
   });
 });
 mastersRoute.get("/:kind/:id/history", async (c) => {
@@ -76,7 +76,7 @@ mastersRoute.post("/:kind/:id/versions/:version/restore", async (c) => {
     record: await saveMaster(
       getDb(c.env),
       newMaster(params.data.kind),
-      c.get("auth").userId,
+      c.get("auth"),
       params.data.id,
       params.data.version,
     ),

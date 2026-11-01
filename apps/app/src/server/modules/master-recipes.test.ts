@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { masterInputSchema, type MasterVersion } from "@kataria-syntex/shared";
-import { versionRecipes } from "./master-recipes";
+import { masterInputSchema } from "@kataria-syntex/shared";
+import { recipeContentEqual } from "./master-recipes";
 
 const color = masterInputSchema.parse({
   kind: "color",
@@ -14,49 +14,21 @@ const color = masterInputSchema.parse({
   ],
 });
 if (color.kind !== "color") throw new Error("Expected color fixture");
-const history: MasterVersion[] = [
-  {
-    version: 1,
-    kind: "create",
-    byName: "Test",
-    at: "2026-10-28T00:00:00.000Z",
-    data: color,
-  },
-];
-
-test("client-supplied recipe versions cannot skip the server's sequence", () => {
-  const input = {
-    ...color,
-    recipes: color.recipes.map((recipe) => ({ ...recipe, version: 500 })),
-  };
-  expect(versionRecipes(input, undefined, [])).toMatchObject({
-    recipes: [{ version: 1 }],
-  });
-  expect(
-    versionRecipes(input, { ...color, id: "color-a" }, history),
-  ).toMatchObject({ recipes: [{ version: 1 }] });
+test("recipe identity content ignores a client-supplied version", () => {
+  const recipe = color.recipes[0];
+  if (!recipe) throw new Error("missing_fixture");
+  expect(recipeContentEqual(recipe, { ...recipe, version: 500 })).toBe(true);
 });
 
-test("changed and restored recipes advance versions even when removed between saves", () => {
-  const changed = {
-    ...color,
-    recipes: color.recipes.map((recipe) => ({
+test("changed recipe quantities are different even when identities match", () => {
+  const recipe = color.recipes[0];
+  if (!recipe) throw new Error("missing_fixture");
+  expect(
+    recipeContentEqual(recipe, {
       ...recipe,
       items: [{ name: "Red", gramsPerKg: 20 }],
-    })),
-  };
-  const next = versionRecipes(changed, { ...color, id: "color-a" }, history);
-  expect(next).toMatchObject({
-    recipes: [{ version: 2, items: [{ gramsPerKg: 20 }] }],
-  });
-  const versions = [
-    { ...history[0], version: 2, data: next },
-    ...history,
-  ] satisfies MasterVersion[];
-  expect(
-    versionRecipes(color, { ...color, id: "color-a", recipes: [] }, versions),
-  ).toMatchObject({ recipes: [{ version: 3, items: [{ gramsPerKg: 15 }] }] });
-  expect(color.recipes[0]?.version).toBe(1);
+    }),
+  ).toBe(false);
 });
 
 test("delivery locations require one default and unique identities", () => {

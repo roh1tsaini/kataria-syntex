@@ -1,16 +1,10 @@
 import type { Env } from "../env";
+import { readBoundedJson } from "./http-json";
 
 const API = "https://api.telegram.org";
 const REQUEST_TIMEOUT_MS = 5_000;
 
-function isTelegramOk(value: unknown): boolean {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "ok" in value &&
-    value.ok === true
-  );
-}
+class TelegramSendError extends Error {}
 
 function telegramErrorCode(value: unknown): string {
   if (
@@ -37,33 +31,58 @@ async function postMessage(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ chat_id: chatId, text }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      redirect: "error",
     });
   } catch {
-    throw new Error("telegram_network_error");
+    throw new TelegramSendError("telegram_network_error");
   }
 
-  if (!response.ok) throw new Error(`telegram_http_${response.status}`);
-  const result: unknown = await response.json().catch(() => null);
-  if (!isTelegramOk(result)) throw new Error(telegramErrorCode(result));
+  if (!response.ok) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new TelegramSendError(`telegram_http_${response.status}`);
+  }
+  let result: unknown;
+  try {
+    result = await readBoundedJson(response);
+  } catch {
+    throw new TelegramSendError("telegram_response_invalid");
+  }
+  if (
+    typeof result !== "object" ||
+    result === null ||
+    !("ok" in result) ||
+    result.ok !== true
+  ) {
+    throw new TelegramSendError(telegramErrorCode(result));
+  }
 }
 
+/** Returns a real delivery result; never logs the bot URL, message or credential. */
 export async function sendOwnerMessage(
   env: Pick<Env, "TELEGRAM_ADMIN_ID" | "TELEGRAM_BOT_TOKEN">,
   text: string,
-): Promise<void> {
-  if (!env.TELEGRAM_ADMIN_ID || !env.TELEGRAM_BOT_TOKEN) {
-    console.error("telegram_otp_copy_failed", "missing_configuration");
-    return;
+): Promise<boolean> {
+  if (
+    !env.TELEGRAM_ADMIN_ID ||
+    !/^\d{1,16}$/.test(env.TELEGRAM_ADMIN_ID) ||
+    !env.TELEGRAM_BOT_TOKEN ||
+    text.length === 0 ||
+    text.length > 4096
+  ) {
+    console.error("telegram_owner_delivery_failed", "invalid_configuration");
+    return false;
   }
   try {
     await postMessage(env.TELEGRAM_BOT_TOKEN, env.TELEGRAM_ADMIN_ID, text);
-    console.info("telegram_otp_copy_sent");
+    return true;
   } catch (error) {
-    // Errors contain only a failure code; never log the request URL or token.
     console.error(
-      "telegram_otp_copy_failed",
-      error instanceof Error ? error.message : "telegram_unknown_error",
+      "telegram_owner_delivery_failed",
+      error instanceof TelegramSendError
+        ? error.message
+        : "telegram_send_failed",
     );
+    return false;
   }
 }
 

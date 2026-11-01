@@ -3,7 +3,13 @@
  *  protocol-relative (`//evil.test`) or absolute URL would bounce a fresh
  *  session off-site. */
 export function safeNextPath(raw: string | null): string {
-  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
+  if (
+    !raw ||
+    !raw.startsWith("/") ||
+    raw.startsWith("//") ||
+    /[\\\u0000-\u0020\u007f]/.test(raw)
+  )
+    return "/";
   return raw;
 }
 
@@ -14,6 +20,10 @@ export function safeNextPath(raw: string | null): string {
  *  value has the shape of an id. */
 export function parseQrScanId(data: string): string | null {
   const fromUrl = data.match(/\/login\/scan\/([^/?#\s]+)/);
-  const raw = fromUrl ? decodeURIComponent(fromUrl[1]) : data.trim();
-  return raw.length >= 8 && raw.length <= 64 ? raw : null;
+  try {
+    const raw = fromUrl ? decodeURIComponent(fromUrl[1]) : data.trim();
+    return /^[A-Za-z0-9_-]{8,64}$/.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
 }
