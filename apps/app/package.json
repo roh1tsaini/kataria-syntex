@@ -1,7 +1,7 @@
 {
   "name": "@kataria-syntex/biz-app",
   "version": "0.71",
-  "minAppVersion": "0.32",
+  "minAppVersion": "0.71",
   "private": true,
   "type": "module",
   "main": "dist-electron/main.cjs",

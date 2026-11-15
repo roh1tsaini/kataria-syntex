@@ -9,7 +9,6 @@
 
 ## UI verification and register loading
 
-- Before deploying the incompatible authentication and stock/return rebuild, raise `minAppVersion` to its installable release version. A code-only commit does not publish that release or change the live update floor.
 - Verify packaged Electron window behavior and Android device behavior. Android physical layout, install and motion remain owner-verified pending.
 - Replace raw-material, job-send, Masters and Recycle-bin whole-list reads with server cursor batching, bounded client memory, full-dataset criteria/aggregates and direct record lookup. The company-wide overview also uses the raw-material and job-send whole-list reads. Automatic local reveal and virtual rows/cards do not satisfy the server-loading contract in `spec.md` Sections 7 and 13.
 
