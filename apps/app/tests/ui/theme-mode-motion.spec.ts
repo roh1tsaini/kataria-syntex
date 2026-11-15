@@ -1,6 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 test.use({ reducedMotion: "no-preference" });
+
+const themeMotionMs = (page: Page) =>
+  page.evaluate(() => {
+    const raw = getComputedStyle(document.documentElement)
+      .getPropertyValue("--duration-theme")
+      .trim();
+    return raw.endsWith("ms") ? parseFloat(raw) : parseFloat(raw) * 1000;
+  });
 
 test("Light and Dark smoothly change real surface colors without a page dissolve", async ({
   page,
@@ -13,7 +21,8 @@ test("Light and Dark smoothly change real surface colors without a page dissolve
   await modes.locator('label:has(input[value="light"])').click();
   await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
 
-  const samples = await modes.evaluate(async (group) => {
+  const themeMs = await themeMotionMs(page);
+  const samples = await modes.evaluate((group, durationMs) => {
     const root = document.documentElement;
     const pageSurface = document.querySelector<HTMLElement>(".app-shell-root");
     const preview = document.querySelector<HTMLElement>(
@@ -33,13 +42,28 @@ test("Light and Dark smoothly change real surface colors without a page dissolve
     const before = sample();
     dark.click();
     const active = root.hasAttribute("data-mode-transition");
+    // Seek equal positions in the real color animations. Headless frame
+    // delivery under load must not change the number of colors inspected.
+    const animations = document.getAnimations().filter((animation) => {
+      if (!(animation.effect instanceof KeyframeEffect)) return false;
+      const target = animation.effect.target;
+      return (
+        target instanceof HTMLElement &&
+        (target === root ||
+          target.matches("[data-skin]:not([data-mode-preview])"))
+      );
+    });
+    for (const animation of animations) animation.pause();
     const frames: ReturnType<typeof sample>[] = [];
-    for (let i = 0; i < 20; i++) {
-      await new Promise(requestAnimationFrame);
+    const frameCount = Math.max(2, Math.ceil(durationMs / 16) + 1);
+    for (let i = 0; i < frameCount; i++) {
+      for (const animation of animations)
+        animation.currentTime = (durationMs * i) / (frameCount - 1);
       frames.push(sample());
     }
+    for (const animation of animations) animation.finish();
     return { before, frames, active };
-  });
+  }, themeMs);
   expect(samples.active).toBe(true);
   expect(
     samples.frames.some(
@@ -84,7 +108,8 @@ test("controls and labels follow the live palette without delayed color transiti
     "",
   );
 
-  const frames = await modes.evaluate(async (group) => {
+  const themeMs = await themeMotionMs(page);
+  const frames = await modes.evaluate(async (group, durationMs) => {
     const dark = group.querySelector<HTMLLabelElement>(
       'label:has(input[value="dark"])',
     );
@@ -101,9 +126,22 @@ test("controls and labels follow the live palette without delayed color transiti
     document.body.append(probe);
 
     dark.click();
+    // Sample the same timeline positions on every machine. Real-frame
+    // interpolation is covered below; this check isolates color tracking
+    // from dropped frames and compositor advancement between style reads.
+    const animations = document
+      .getAnimations()
+      .filter(
+        (animation) =>
+          animation.effect instanceof KeyframeEffect &&
+          animation.effect.target === document.documentElement,
+      );
+    for (const animation of animations) animation.pause();
     const result = [];
-    for (let i = 0; i < 18; i++) {
-      await new Promise(requestAnimationFrame);
+    const frameCount = Math.max(2, Math.ceil(durationMs / 16) + 1);
+    for (let i = 0; i < frameCount; i++) {
+      for (const animation of animations)
+        animation.currentTime = (durationMs * i) / (frameCount - 1);
       const expected = getComputedStyle(probe);
       const button = getComputedStyle(outline);
       const label = getComputedStyle(dark);
@@ -116,9 +154,10 @@ test("controls and labels follow the live palette without delayed color transiti
         label: label.color,
       });
     }
+    for (const animation of animations) animation.finish();
     probe.remove();
     return result;
-  });
+  }, themeMs);
 
   expect(new Set(frames.map((frame) => frame.card)).size).toBeGreaterThan(5);
   for (const frame of frames) {
@@ -170,7 +209,8 @@ test("rapid mode reversals continue from their current surface color", async ({
   );
   await modes.locator('label:has(input[value="light"])').click();
 
-  const samples = await modes.evaluate(async (group) => {
+  const themeMs = await themeMotionMs(page);
+  const samples = await modes.evaluate(async (group, durationMs) => {
     const light = group.querySelector<HTMLLabelElement>(
       'label:has(input[value="light"])',
     );
@@ -183,15 +223,25 @@ test("rapid mode reversals continue from their current surface color", async ({
     const color = () => getComputedStyle(surface).backgroundColor;
     const before = color();
     dark.click();
-    for (let index = 0; index < 7; index++)
+    const midFrames = Math.max(3, Math.floor((durationMs * 0.4) / 16));
+    for (let index = 0; index < midFrames; index++)
       await new Promise(requestAnimationFrame);
     const atReversal = color();
     light.click();
     const immediatelyAfterReversal = color();
-    await new Promise(requestAnimationFrame);
+    // The first frame establishes the new animation's start time; the next
+    // frame measures travel without assuming a fixed frame rate.
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
     const afterReversal = color();
-    for (let index = 0; index < 25; index++)
+    const settleDeadline = performance.now() + durationMs + 500;
+    while (
+      document.documentElement.hasAttribute("data-mode-transition") &&
+      performance.now() < settleDeadline
+    ) {
       await new Promise(requestAnimationFrame);
+    }
     return {
       before,
       atReversal,
@@ -199,7 +249,7 @@ test("rapid mode reversals continue from their current surface color", async ({
       afterReversal,
       end: color(),
     };
-  });
+  }, themeMs);
   expect(samples.atReversal).not.toBe(samples.before);
   expect(samples.afterReversal).not.toBe(samples.before);
   // Continuity is measured immediately after reversing. The next frame may
@@ -309,30 +359,39 @@ test("mode previews show both palettes of the chosen skin in desktop or phone sh
   await expect.poll(() => background(darkScene)).not.toBe(originalDark);
 });
 
-test("Settings shows the current section in its path", async ({
+test("Settings uses one section heading and section history", async ({
   page,
   isMobile,
 }) => {
   await page.goto("/settings?section=appearance");
-  if (isMobile) {
-    const path = page.getByRole("navigation", { name: "Settings location" });
-    await expect(path).toContainText("Settings");
-    await expect(path).toContainText("Appearance");
-    await path.getByRole("button", { name: "Back to Settings" }).click();
-    await expect(page).toHaveURL(/\/settings$/);
+  if (!isMobile) {
+    const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+    await expect(
+      dialog.getByRole("heading", {
+        name: "Appearance",
+        exact: true,
+        level: 1,
+      }),
+    ).toHaveCount(1);
+    await expect(
+      dialog.getByRole("navigation", { name: "Settings location" }),
+    ).toHaveCount(0);
+    await dialog.getByRole("link", { name: "Updates", exact: true }).click();
+    await expect(page).toHaveURL(/section=updates/);
+    await page.goBack();
+    await expect(page).toHaveURL(/section=appearance/);
     return;
   }
-
-  const title = page.locator(".settings-header [data-slot='dialog-title']");
-  await expect(title).toHaveText("Settings/Appearance");
-  await page
-    .locator(".settings-navigation")
-    .getByRole("button", { name: "Updates" })
-    .click();
-  await expect(title).toHaveText("Settings/Updates");
-  await page
-    .locator(".settings-navigation")
-    .getByRole("button", { name: "Security" })
-    .click();
-  await expect(title).toHaveText("Settings/Security");
+  const path = page.getByRole("navigation", { name: "Settings location" });
+  await expect(path).toContainText("Settings");
+  await expect(path).not.toContainText("Appearance");
+  await expect(
+    page.getByRole("heading", { name: "Appearance", exact: true, level: 1 }),
+  ).toHaveCount(1);
+  await path.getByRole("button", { name: "Back to Settings" }).click();
+  await expect(page).toHaveURL(/\/settings$/);
+  await page.getByRole("link", { name: /^Appearance/ }).click();
+  await expect(page).toHaveURL(/section=appearance/);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings$/);
 });

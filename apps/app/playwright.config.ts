@@ -22,6 +22,7 @@ export default defineConfig({
     serviceWorkers: "block",
   },
   webServer: {
+    env: { KC_UI_TEST: "1" },
     command:
       "bun --no-env-file ../../node_modules/vite/bin/vite.js --mode demo --host 127.0.0.1 --port 1422 --strictPort",
     url: "http://127.0.0.1:1422",

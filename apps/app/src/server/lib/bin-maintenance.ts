@@ -1,5 +1,5 @@
-import { and, eq, isNotNull, lte, or } from "drizzle-orm";
-import { batches, movements, rawEntries, jobSends } from "../db/schema";
+import { and, eq, isNotNull, lte, notExists } from "drizzle-orm";
+import { batches, rawEntries, jobSends, rawStockEvidence } from "../db/schema";
 import type { Database } from "./db";
 import { historyCutoff } from "./history";
 
@@ -15,7 +15,22 @@ export async function purgeExpiredBin(
     .select({ id: rawEntries.id })
     .from(rawEntries)
     .where(
-      and(isNotNull(rawEntries.deletedAt), lte(rawEntries.deletedAt, cutoff)),
+      and(
+        isNotNull(rawEntries.deletedAt),
+        lte(rawEntries.deletedAt, cutoff),
+        notExists(
+          db
+            .select({ id: rawStockEvidence.id })
+            .from(rawStockEvidence)
+            .where(eq(rawStockEvidence.batchId, rawEntries.batchId)),
+        ),
+        notExists(
+          db
+            .select({ id: jobSends.id })
+            .from(jobSends)
+            .where(eq(jobSends.sourceBatchId, rawEntries.batchId)),
+        ),
+      ),
     )
     .orderBy(rawEntries.deletedAt, rawEntries.id)
     .limit(limit);
@@ -31,29 +46,26 @@ export async function purgeExpiredBin(
         .limit(1)
         .for("update");
       if (!row) return false;
-      const linked = await tx
-        .select({ id: movements.id })
-        .from(movements)
-        .where(
-          or(
-            eq(movements.fromBatchId, row.batchId),
-            eq(movements.toBatchId, row.batchId),
-          ),
-        )
-        .limit(1);
+      const [evidence] = await tx
+        .select({ id: rawStockEvidence.id })
+        .from(rawStockEvidence)
+        .where(eq(rawStockEvidence.batchId, row.batchId))
+        .limit(1)
+        .for("update");
+      if (evidence) return false;
       const sends = await tx
         .select({ id: jobSends.id })
         .from(jobSends)
         .where(eq(jobSends.sourceBatchId, row.batchId))
-        .limit(1);
+        .limit(1)
+        .for("update");
+      if (sends.length > 0) return false;
       await tx
         .delete(rawEntries)
         .where(
           and(eq(rawEntries.id, item.id), lte(rawEntries.deletedAt, cutoff)),
         );
-      if (linked.length === 0 && sends.length === 0) {
-        await tx.delete(batches).where(eq(batches.id, row.batchId));
-      }
+      await tx.delete(batches).where(eq(batches.id, row.batchId));
       return true;
     });
     if (deleted) removed++;

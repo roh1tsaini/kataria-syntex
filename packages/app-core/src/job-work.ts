@@ -1,4 +1,7 @@
-import { pendingJobKg, type JobSend } from "@kataria-syntex/shared";
+import {
+  type JobSend,
+  type WorkerSendBalanceRecord,
+} from "@kataria-syntex/shared";
 import type { RegisterSort } from "./registers";
 import { create } from "zustand";
 import { registerDataCache } from "./data-caches";
@@ -30,11 +33,12 @@ export function selectJobSends(
   search: string,
   filters: JobWorkFilters,
   sort: RegisterSort<JobWorkSortKey>,
+  balances: Record<string, WorkerSendBalanceRecord>,
 ): JobSend[] {
   const query = search.trim().toLocaleLowerCase();
   return sends
     .filter((send) => {
-      const pending = pendingJobKg(send) > 0;
+      const pending = !balances[send.id]?.quantities.closed;
       return (
         (!filters.workerId || send.workerId === filters.workerId) &&
         (filters.status === "all" ||
@@ -47,17 +51,21 @@ export function selectJobSends(
             send.ownerName,
             send.denier,
             ...send.rows.map((row) => row.colorName),
-            ...send.receipts.flatMap((receipt) => [
-              receipt.challanNo,
-              ...receipt.rows.map((row) => row.lotNo),
-            ]),
           ].some((value) => value?.toLocaleLowerCase().includes(query)))
       );
     })
     .sort((a, b) => {
+      const aPending = balances[a.id]?.quantities.pendingKg ?? null;
+      const bPending = balances[b.id]?.quantities.pendingKg ?? null;
+      if (
+        sort.key === "pendingKg" &&
+        (aPending === null || bPending === null)
+      ) {
+        if (aPending !== bPending) return aPending === null ? 1 : -1;
+      }
       const compared =
         sort.key === "pendingKg"
-          ? pendingJobKg(a) - pendingJobKg(b)
+          ? (aPending ?? 0) - (bPending ?? 0)
           : a[sort.key].localeCompare(b[sort.key], "en", { numeric: true });
       return (
         (sort.direction === "asc" ? compared : -compared) ||

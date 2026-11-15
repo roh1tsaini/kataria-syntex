@@ -5,6 +5,10 @@ import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
 import {
+  fixtureWorkRoleId,
+  fixtureWorkRoleRow,
+} from "../../src/server/db/auth-fixture";
+import {
   buildDeviceMeta,
   setSessionCookie,
   type AuthEnv,
@@ -21,7 +25,7 @@ const databaseEnv = {
   DATABASE_URL: "mysql://test:test@database.example.invalid/test",
 } as Env;
 
-function session(role = "packer") {
+function session(role = "staff", assigned = false) {
   const now = new Date();
   return Response.json(
     {
@@ -29,6 +33,7 @@ function session(role = "packer") {
         [
           "staff",
           "Staff member",
+          "staff.member",
           "+919987654321",
           null,
           "session",
@@ -38,6 +43,7 @@ function session(role = "packer") {
           role,
           "active",
           "1",
+          assigned ? fixtureWorkRoleId : null,
           null,
           null,
           new Date(now.getTime() + 30 * 86_400_000).toISOString(),
@@ -47,6 +53,7 @@ function session(role = "packer") {
       types: [
         { name: "user_id", type: "VARCHAR" },
         { name: "name", type: "VARCHAR" },
+        { name: "username", type: "VARCHAR" },
         { name: "phone", type: "VARCHAR" },
         { name: "email", type: "VARCHAR" },
         { name: "session_id", type: "VARCHAR" },
@@ -56,6 +63,7 @@ function session(role = "packer") {
         { name: "role", type: "VARCHAR" },
         { name: "status", type: "VARCHAR" },
         { name: "permission_version", type: "INT" },
+        { name: "work_role_id", type: "VARCHAR" },
         { name: "session_revoked_at", type: "VARCHAR" },
         { name: "device_revoked_at", type: "VARCHAR" },
         { name: "expires_at", type: "VARCHAR" },
@@ -91,13 +99,80 @@ function databaseReply(row?: Record<string, string | number | null>) {
 
 describe("business role enforcement through actual Hono routes", () => {
   test.each([
+    {
+      permissions: ["job_work.manage"],
+      action: {
+        kind: "settle",
+        caseId: "11111111-1111-4111-8111-111111111111",
+        expectedCaseRevision: 1,
+        quantity: "all",
+      },
+    },
+    {
+      permissions: ["job_work.settle"],
+      action: {
+        kind: "declare",
+        caseId: "11111111-1111-4111-8111-111111111111",
+        date: "2026-11-08",
+        quantity: { netKg: 20, cones: null },
+        coneRelation: "unknown",
+      },
+    },
+  ])(
+    "worker responsibility denies the action missing from $permissions before any business SQL",
+    async ({ permissions, action }) => {
+      const transport = spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(session("staff", true))
+        .mockResolvedValueOnce(
+          databaseReply({
+            ...fixtureWorkRoleRow,
+            permissions: JSON.stringify(permissions),
+            all_work_permissions: 0,
+          }),
+        );
+      const response = await app.request(
+        "/api/job-work/responsibility",
+        {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            companyId: "company",
+            sendId: "send",
+            expectedBalanceRevision: 1,
+            notes: null,
+            ...action,
+          }),
+        },
+        databaseEnv,
+      );
+      expect(response.status).toBe(403);
+      expect(await response.json()).toEqual({ error: "forbidden" });
+      expect(transport).toHaveBeenCalledTimes(2);
+    },
+  );
+  test.each([
     ["GET", "/api/raw-material?company=company"],
     ["POST", "/api/raw-material"],
     ["GET", "/api/raw-material/record/history"],
+    ["GET", "/api/raw-material/record/stock"],
+    ["POST", "/api/raw-material/record/physical-check"],
+    ["POST", "/api/raw-material/record/weight-correction"],
     ["POST", "/api/raw-material/record/versions/1/restore"],
     ["GET", "/api/masters/company"],
     ["POST", "/api/masters/company"],
     ["GET", "/api/job-work?company=company"],
+    ["GET", "/api/job-work/balances?company=company&sendId=send-id"],
+    ["POST", "/api/job-work/complete"],
+    ["POST", "/api/job-work/responsibility"],
+    ["GET", "/api/job-work/responsibility?company=company&sendId=send"],
+    ["GET", "/api/job-work/responsibility/history?company=company&sendId=send"],
+    ["GET", "/api/job-work/responsibility/operations/record-id"],
+    ["GET", "/api/job-work/operations/record-id"],
+    ["GET", "/api/job-work/arrivals?company=company"],
+    ["POST", "/api/job-work/arrivals"],
+    ["GET", "/api/job-work/arrivals/record-id?company=company"],
+    ["PUT", "/api/job-work/arrivals/record-id"],
+    ["GET", "/api/job-work/arrivals/operations/record-id"],
     ["POST", "/api/job-work/send"],
     ["GET", "/api/recycle-bin"],
     ["POST", "/api/recycle-bin/raw_entry/record/restore"],
@@ -133,7 +208,12 @@ describe("business role enforcement through actual Hono routes", () => {
 
   for (const path of ["/api/qualities", "/api/masters/quality"]) {
     test.each([
-      { name: "role reduced", table: 0, patch: { role: "packer" } },
+      {
+        name: "work permission removed",
+        table: 3,
+        patch: { permissions: '["stock.view"]', all_work_permissions: 0 },
+      },
+      { name: "work role changed", table: 3, patch: { version: 2 } },
       { name: "account disabled", table: 0, patch: { status: "disabled" } },
       {
         name: "permissions changed",
@@ -156,9 +236,10 @@ describe("business role enforcement through actual Hono routes", () => {
         const locked: Record<string, string | number | null>[] = [
           {
             id: "staff",
-            role: "admin",
+            role: "staff",
             status: "active",
             permission_version: 1,
+            work_role_id: fixtureWorkRoleId,
           },
           {
             id: "device",
@@ -170,13 +251,15 @@ describe("business role enforcement through actual Hono routes", () => {
             revoked_at: null,
             expires_at: "2099-01-01T00:00:00.000Z",
           },
+          { ...fixtureWorkRoleRow },
         ];
         Object.assign(locked[table], patch);
         const transport = spyOn(globalThis, "fetch");
         for (const reply of [
-          session("admin"),
+          session("staff", true),
+          databaseReply(fixtureWorkRoleRow),
           databaseReply(),
-          ...locked.map(databaseReply),
+          ...locked.slice(0, table === 3 ? 4 : 3).map(databaseReply),
           databaseReply(),
         ])
           transport.mockResolvedValueOnce(reply);
@@ -191,11 +274,11 @@ describe("business role enforcement through actual Hono routes", () => {
         );
         expect(result.status).toBe(403);
         expect(await result.json()).toEqual({ error: "forbidden" });
-        expect(transport).toHaveBeenCalledTimes(6);
-        expect(transport.mock.calls[2]?.[1]?.body).toContain("users");
-        expect(transport.mock.calls[3]?.[1]?.body).toContain("devices");
-        expect(transport.mock.calls[4]?.[1]?.body).toContain("sessions");
-        expect(transport.mock.calls[5]?.[1]?.body).toContain("ROLLBACK");
+        expect(transport).toHaveBeenCalledTimes(table === 3 ? 8 : 7);
+        expect(transport.mock.calls[3]?.[1]?.body).toContain("users");
+        expect(transport.mock.calls[4]?.[1]?.body).toContain("devices");
+        expect(transport.mock.calls[5]?.[1]?.body).toContain("sessions");
+        expect(transport.mock.calls.at(-1)?.[1]?.body).toContain("ROLLBACK");
         expect(
           transport.mock.calls.some(
             (call) =>

@@ -15,6 +15,7 @@
 import { formatUpdateProgress } from "@kataria-syntex/shared";
 import { Progress } from "@/ui/components/ui/progress";
 import { cn } from "@/ui/lib/cn";
+import "./progress-bar.css";
 
 export function ProgressBar({
   percent,
@@ -35,7 +36,7 @@ export function ProgressBar({
         "w-full flex-col gap-1.5",
         // Unknown size — an honest shimmer instead of a bar pinned at 0%.
         "[&_[data-slot=progress-indicator][data-indeterminate]]:w-2/5",
-        "[&_[data-slot=progress-indicator][data-indeterminate]]:motion-safe:animate-[shimmer_1.1s_var(--ease-out)_infinite]",
+        "[&_[data-slot=progress-indicator][data-indeterminate]]:motion-safe:animate-[shimmer_var(--duration-loading)_var(--ease-linear)_infinite]",
         className,
       )}
     >

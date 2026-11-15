@@ -23,6 +23,7 @@ import { telegramRoute } from "./routes/telegram";
 import { diagnosticsRoute } from "./routes/diagnostics";
 import { diagnosticRoute, reportFailure } from "./lib/diagnostic-alert";
 import { consumeFastBudget } from "./lib/fast-budget";
+import { validTelegramWebhookSecret } from "./auth/telegram-authority";
 
 // The worker entry (src/server/worker.ts) routes every /api/* request here.
 // Static SPA assets are served by the assets layer — this app only knows
@@ -34,6 +35,7 @@ app.use("*", async (c, next) => {
   const requestId = crypto.randomUUID();
   c.set("requestId", requestId);
   c.header("X-Request-Id", requestId);
+  c.header("X-Robots-Tag", "noindex, nofollow, nosnippet");
   await next();
 });
 app.use(
@@ -85,6 +87,7 @@ app.use(
     exposeHeaders: [
       "X-User-Role",
       "X-Permission-Version",
+      "X-Work-Role-Version",
       "X-Request-Id",
       "Retry-After",
     ],
@@ -99,6 +102,16 @@ app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
 });
 app.use("/api/*", protectCookieMutation);
+app.use("/api/telegram/*", async (c, next) => {
+  if (
+    !validTelegramWebhookSecret(
+      c.env,
+      c.req.header("X-Telegram-Bot-Api-Secret-Token"),
+    )
+  )
+    return apiError(c, "unauthorized", 401);
+  await next();
+});
 app.use("/api/*", boundedJson);
 
 app.route("/api", healthRoute);

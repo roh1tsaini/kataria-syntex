@@ -83,7 +83,7 @@ export function Toaster() {
               aria-hidden="true"
               className={
                 notice.kind === "success"
-                  ? "mt-0.5 size-4.5 shrink-0 text-primary"
+                  ? "mt-0.5 size-4.5 shrink-0 text-success"
                   : notice.kind === "error"
                     ? "mt-0.5 size-4.5 shrink-0 text-destructive"
                     : "mt-0.5 size-4.5 shrink-0 text-muted-foreground"

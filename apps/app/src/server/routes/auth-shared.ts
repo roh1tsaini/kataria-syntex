@@ -7,13 +7,15 @@ import type { Env } from "../env";
 import { users } from "../db/schema";
 import {
   type ApiCode,
+  type UserRole,
   DEVICE_LABELS,
   parseUserRole,
 } from "@kataria-syntex/shared";
 import { apiError } from "../lib/api-error";
+import { readWorkRoleAccess } from "../auth/work-access";
 
 import {
-  SESSION_TTL_MS,
+  sessionCookieMaxAgeSeconds,
   type AuthVariables,
   type DeviceMeta,
 } from "../auth/session";
@@ -22,7 +24,6 @@ export type AuthEnv = { Bindings: Env; Variables: AuthVariables };
 type AuthCtx = Context<AuthEnv>;
 
 const SESSION_COOKIE = "kc_session";
-const SESSION_MAX_AGE = Math.floor(SESSION_TTL_MS / 1000);
 
 export function badRequest(c: AuthCtx, message: ApiCode) {
   return apiError(c, message, 400);
@@ -45,7 +46,7 @@ export function buildDeviceMeta(c: AuthCtx): DeviceMeta {
   // clamp them so a client can't store arbitrary-size strings (the devices
   // schema caps label at 100).
   return {
-    label: label.slice(0, 100),
+    label: label.replace(/[\u0000-\u001f\u007f]/g, " ").slice(0, 100),
     platform:
       platform === "web" || platform === "android" ? platform : "desktop",
     userAgent: userAgent?.slice(0, 500),
@@ -71,13 +72,17 @@ export function clientIp(c: AuthCtx): string {
   return c.req.header("cf-connecting-ip") ?? "127.0.0.1";
 }
 
-export function setSessionCookie(c: AuthCtx, token: string) {
+export function setSessionCookie(
+  c: AuthCtx,
+  token: string,
+  role: UserRole = "super_admin",
+) {
   setCookie(c, SESSION_COOKIE, token, {
     httpOnly: true,
     secure: isHttpsRequest(c),
     sameSite: "Lax",
     path: "/",
-    maxAge: SESSION_MAX_AGE,
+    maxAge: sessionCookieMaxAgeSeconds(role),
   });
 }
 
@@ -100,9 +105,14 @@ export async function authPayload(d: Db, userId: string) {
       id: user.id,
       phone: user.phone,
       email: user.email,
+      username: user.username,
       name: user.name,
       role,
       permissionVersion: user.permissionVersion,
+      workRole:
+        role === "super_admin"
+          ? null
+          : await readWorkRoleAccess(d, user.workRoleId),
     },
   };
 }

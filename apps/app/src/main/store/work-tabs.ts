@@ -1,0 +1,110 @@
+import { create } from "zustand";
+
+/** A retained work tab keeps its own identity; its page may be replaced. */
+export type WorkTab = { id: string; path: string; href: string };
+type WorkPage = { path: string; href: string };
+type WorkTabs = {
+  tabs: WorkTab[];
+  activeId: string | null;
+  /** Adds a new tab, even for a page that is already open. */
+  open: (page: WorkPage) => string | null;
+  /** Replaces the active tab's page in place; creates a tab when none is active. */
+  navigate: (page: WorkPage) => void;
+  select: (id: string) => void;
+  close: (id: string) => void;
+  reorder: (fromId: string, toId: string) => void;
+  reconcile: (allowedPaths: string[]) => void;
+  reset: () => void;
+};
+
+const origin = "https://workspace.invalid";
+let nextTabNumber = 0;
+
+function validPage(page: WorkPage) {
+  if (
+    !page.path.startsWith("/") ||
+    page.path.startsWith("//") ||
+    !page.href.startsWith("/") ||
+    page.href.startsWith("//")
+  )
+    return false;
+  try {
+    const url = new URL(page.href, origin);
+    return url.origin === origin && url.pathname === page.path;
+  } catch {
+    return false;
+  }
+}
+
+function newTab(page: WorkPage): WorkTab {
+  nextTabNumber += 1;
+  return { id: `tab-${nextTabNumber}`, path: page.path, href: page.href };
+}
+
+// Local workspace only: no business data or drafts are persisted by the tab strip.
+export const useWorkTabs = create<WorkTabs>()((set, get) => ({
+  tabs: [],
+  activeId: null,
+  open: (page) => {
+    if (!validPage(page)) return null;
+    const tab = newTab(page);
+    set((state) => ({ tabs: [...state.tabs, tab], activeId: tab.id }));
+    return tab.id;
+  },
+  navigate: (page) => {
+    if (!validPage(page)) return;
+    const state = get();
+    const index = state.tabs.findIndex((tab) => tab.id === state.activeId);
+    if (index === -1) {
+      const tab = newTab(page);
+      set((current) => ({
+        tabs: [...current.tabs, tab],
+        activeId: tab.id,
+      }));
+      return;
+    }
+    const active = state.tabs[index];
+    if (!active) return;
+    if (active.path === page.path && active.href === page.href) return;
+    const tabs = [...state.tabs];
+    tabs[index] = { ...active, path: page.path, href: page.href };
+    set({ tabs });
+  },
+  select: (id) =>
+    set((state) => {
+      if (state.activeId === id) return state;
+      if (!state.tabs.some((tab) => tab.id === id)) return state;
+      return { activeId: id };
+    }),
+  close: (id) =>
+    set((state) => {
+      const index = state.tabs.findIndex((tab) => tab.id === id);
+      if (index === -1) return state;
+      const tabs = state.tabs.filter((tab) => tab.id !== id);
+      if (state.activeId !== id) return { tabs };
+      return { tabs, activeId: tabs[index]?.id ?? tabs[index - 1]?.id ?? null };
+    }),
+  reorder: (fromId, toId) =>
+    set((state) => {
+      const source = state.tabs.findIndex((tab) => tab.id === fromId);
+      const target = state.tabs.findIndex((tab) => tab.id === toId);
+      if (source === -1 || target === -1 || source === target) return state;
+      const tabs = [...state.tabs];
+      const moved = tabs.splice(source, 1)[0];
+      if (!moved) return state;
+      tabs.splice(target, 0, moved);
+      return { tabs };
+    }),
+  reconcile: (allowedPaths) =>
+    set((state) => {
+      const allowed = new Set(allowedPaths);
+      const tabs = state.tabs.filter((tab) => allowed.has(tab.path));
+      const activeId = tabs.some((tab) => tab.id === state.activeId)
+        ? state.activeId
+        : (tabs[0]?.id ?? null);
+      if (tabs.length === state.tabs.length && activeId === state.activeId)
+        return state;
+      return { tabs, activeId };
+    }),
+  reset: () => set({ tabs: [], activeId: null }),
+}));

@@ -93,7 +93,7 @@ describe("private diagnostics", () => {
       (await listDiagnostics(db.client, undefined, cutoff)).items,
     ).toHaveLength(1);
   });
-  test.each(["admin", "packer", "super_admin"])(
+  test.each(["staff", "super_admin"])(
     "private report authority for %s is checked before D1 reads",
     async (role) => {
       const db = await setup();
@@ -101,6 +101,7 @@ describe("private diagnostics", () => {
       const names = [
         "user_id",
         "name",
+        "username",
         "phone",
         "email",
         "session_id",
@@ -110,6 +111,7 @@ describe("private diagnostics", () => {
         "role",
         "status",
         "permission_version",
+        "work_role_id",
         "session_revoked_at",
         "device_revoked_at",
         "expires_at",
@@ -121,6 +123,7 @@ describe("private diagnostics", () => {
             [
               "owner",
               "Owner",
+              "owner",
               "+919987654321",
               null,
               "session",
@@ -130,6 +133,7 @@ describe("private diagnostics", () => {
               role,
               "active",
               "1",
+              null,
               null,
               null,
               new Date(now.getTime() + 30 * 86_400_000).toISOString(),

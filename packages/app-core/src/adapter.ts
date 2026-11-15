@@ -29,7 +29,11 @@ type DesktopTransport = (
     body?: string;
     timeoutMs: number;
   },
-) => Promise<{ status: number; body: unknown }>;
+) => Promise<{
+  status: number;
+  body: unknown;
+  headers: Record<string, string>;
+}>;
 
 export interface PlatformAdapter {
   host: Host;

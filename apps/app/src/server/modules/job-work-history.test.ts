@@ -110,7 +110,6 @@ describe("job send history before evidence", () => {
     const send = await sendFixture();
     const before: JobSend = structuredClone(send);
     before.remarks = "Earlier remark";
-    before.rows = before.rows.map((row) => ({ ...row, coveredKg: 0 }));
     const { db, done } = database([
       found(send),
       {

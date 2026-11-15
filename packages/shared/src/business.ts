@@ -27,15 +27,19 @@ export type RawEntry = {
   id: string;
   /** YYYY-MM-DD, as entered. */
   date: string;
-  supplierId: string;
-  supplierName: string;
+  supplierId: string | null;
+  supplierName: string | null;
   ownerId: string;
   ownerType: OwnerType;
   ownerName: string;
   lotNo: string | null;
-  /** Stored stock weight; always kg. */
-  netKg: number;
+  /** Stored stock weight in kg; null means the receipt is unweighed. */
+  netKg: number | null;
   grossKg: number | null;
+  tareKg: number | null;
+  bags: number | null;
+  cones: number | null;
+  notes: string | null;
   denier: string | null;
   challanNo: string | null;
   createdAt: string;
@@ -44,11 +48,15 @@ export type RawEntry = {
 /** The full snapshot every history version of a raw entry stores. */
 export type RawSnapshot = {
   date: string;
-  supplierId: string;
+  supplierId: string | null;
   ownerId: string;
   lotNo: string | null;
-  netKg: number;
+  netKg: number | null;
   grossKg: number | null;
+  tareKg: number | null;
+  bags: number | null;
+  cones: number | null;
+  notes: string | null;
   denier: string | null;
   challanNo: string | null;
 };
@@ -78,6 +86,6 @@ export type RecycleItem = {
   title: string;
   description: string;
   deletedAt: string;
-  /** When the record and its versions are purged for good. */
-  purgeAt: string;
+  /** Null when retained stock evidence protects the source from scheduled purge. */
+  purgeAt: string | null;
 };

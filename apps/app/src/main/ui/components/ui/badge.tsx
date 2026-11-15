@@ -2,9 +2,10 @@ import { mergeProps } from "@base-ui/react/merge-props";
 import { useRender } from "@base-ui/react/use-render";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/ui/lib/utils";
+import "./primitives.css";
 
 const badgeVariants = cva(
-  "group/badge inline-flex min-h-5 w-fit max-w-full shrink-0 items-center justify-center gap-1 rounded-(--radius-control) border border-transparent px-2 py-0.5 text-[length:calc(11px*var(--text-scale))] leading-4 font-medium whitespace-normal wrap-anywhere transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&>svg]:pointer-events-none [&>svg]:size-3! [&>svg]:shrink-0",
+  "group/badge inline-flex min-h-5 w-fit max-w-full shrink-0 items-center justify-center gap-1 rounded-(--radius-control) border border-transparent px-2 py-0.5 text-[length:calc(11px*var(--text-scale))] leading-4 font-medium whitespace-normal wrap-anywhere focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 [&>svg]:pointer-events-none [&>svg]:size-3! [&>svg]:shrink-0",
   {
     variants: {
       variant: {

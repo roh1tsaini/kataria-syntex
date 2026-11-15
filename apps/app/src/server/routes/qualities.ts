@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { qualities } from "../db/schema";
 import { requireAuth } from "../auth/session";
-import { requireBusinessAdmin } from "../auth/permissions";
+import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { readJson } from "../lib/validate";
@@ -18,6 +18,10 @@ const createSchema = z.object({
 
 export const qualitiesRoute = new Hono<AuthEnv>();
 qualitiesRoute.use("*", requireAuth);
+qualitiesRoute.use(
+  "*",
+  requireWorkPermission("masters.manage", { referenceRead: true }),
+);
 
 /** The denier/quality list, alphabetical — the raw form's denier picker. */
 qualitiesRoute.get("/", async (c) => {
@@ -31,7 +35,7 @@ qualitiesRoute.get("/", async (c) => {
 });
 
 /** Name-only creation from a shared entry picker. */
-qualitiesRoute.post("/", requireBusinessAdmin, async (c) => {
+qualitiesRoute.post("/", requireWorkPermission("masters.manage"), async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
   const defaults = newMaster("quality");

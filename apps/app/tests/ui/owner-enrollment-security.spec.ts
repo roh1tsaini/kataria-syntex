@@ -11,7 +11,7 @@ async function setupPage(page: Page, authenticated = false) {
     );
   await page.route("**/api/auth/config", (route) =>
     route.fulfill({
-      json: { registrationEnabled: false, turnstileSiteKey: "test-key" },
+      json: { turnstileSiteKey: "test-key" },
     }),
   );
   await page.addInitScript(() => {

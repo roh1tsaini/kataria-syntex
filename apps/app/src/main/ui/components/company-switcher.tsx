@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Building2, Plus } from "lucide-react";
+import { useRef, useState } from "react";
+import { Building2, ChevronDown, Plus } from "lucide-react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
@@ -8,13 +8,21 @@ import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
 import { Select, SelectContent, SelectItem } from "@/ui/components/ui/select";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
+import { blockWorkNavigation } from "@/ui/lib/save-guard";
+import { useChoiceBinding } from "@/ui/components/choice-page";
 
 /**
- * The active company, switched from the wide header or phone navigation menu.
+ * The active company, switched from the sidebar or phone navigation menu.
  * Entries and stock are kept per company, so this drives which
  * register the pages show.
  */
-export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
+export function CompanySwitcher({
+  variant,
+  compact = false,
+}: {
+  variant: "sidebar" | "drawer";
+  compact?: boolean;
+}) {
   const loaded = useMasters((s) => s.loaded);
   const companies = useMasters((s) => s.companies);
   const activeCompanyId = useMasters((s) => s.activeCompanyId);
@@ -22,23 +30,25 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
   const addCompany = useMasters((s) => s.addCompany);
   const [open, setOpen] = useState(false);
   const [thinOpen, setThinOpen] = useState(false);
+  const choice = useChoiceBinding(useRef({}).current);
 
   const active = companies.find((c) => c.id === activeCompanyId) ?? null;
   const label = active?.name ?? (loaded ? "No company" : COMPANY_DETAILS.name);
 
   const trigger =
-    variant === "header" ? (
+    variant === "sidebar" ? (
       <Button
         variant="ghost"
-        title="Switch company"
+        title={`Company: ${label}`}
         aria-label={`Company: ${label}`}
-        className="company-switcher"
+        className={`company-switcher company-switcher-sidebar${compact ? " company-switcher-compact" : ""}`}
       >
         <Building2
           className="size-4 shrink-0 text-muted-foreground"
           aria-hidden
         />
-        <span className="company-switcher-label">{label}</span>
+        {!compact && <span className="company-switcher-label">{label}</span>}
+        {!compact && <ChevronDown className="size-4 shrink-0" aria-hidden />}
       </Button>
     ) : (
       <Button
@@ -67,13 +77,16 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
         onOpenChange={setOpen}
         sheetTitle="Choose company"
         onValueChange={(next) => {
+          // Switching is fine with no unfinished work; a pending save or an
+          // open work page keeps the current company and its draft.
+          if (blockWorkNavigation()) return;
           setOpen(false);
           if (next) setActiveCompany(next);
         }}
       >
         <SelectPrimitive.Trigger render={trigger} />
         <SelectContent
-          align="end"
+          align={variant === "sidebar" ? "start" : "end"}
           alignItemWithTrigger={false}
           className="min-w-56"
           footer={
@@ -83,8 +96,13 @@ export function CompanySwitcher({ variant }: { variant: "header" | "drawer" }) {
                 variant="ghost"
                 className="w-full justify-start gap-2 px-3 font-medium"
                 onClick={() => {
-                  setOpen(false);
-                  setThinOpen(true);
+                  // A newly created company becomes the active one; keep
+                  // unfinished work from losing its context with this switch.
+                  choice.finishChoice(() => {
+                    if (blockWorkNavigation()) return;
+                    setOpen(false);
+                    setThinOpen(true);
+                  });
                 }}
               >
                 <Plus className="size-4" aria-hidden />

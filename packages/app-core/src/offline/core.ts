@@ -7,7 +7,7 @@
  */
 
 import { core } from "../adapter";
-import { parseUserRole, type AuthUser } from "@kataria-syntex/shared";
+import { parseAuthUser, type AuthUser } from "@kataria-syntex/shared";
 
 const K_SESSION = "offline.session.v1";
 
@@ -40,17 +40,7 @@ export function cacheSession(session: SessionCache): void {
 }
 
 const isSessionCache = (v: unknown): v is SessionCache =>
-  isObject(v) &&
-  isObject(v.user) &&
-  typeof v.user.id === "string" &&
-  v.user.id.length > 0 &&
-  typeof v.user.name === "string" &&
-  parseUserRole(v.user.role) !== null &&
-  Number.isSafeInteger(v.user.permissionVersion) &&
-  typeof v.user.permissionVersion === "number" &&
-  v.user.permissionVersion >= 0 &&
-  (v.user.email === null || typeof v.user.email === "string") &&
-  (v.user.phone === null || typeof v.user.phone === "string");
+  isObject(v) && parseAuthUser(v.user) !== null;
 
 export function readSession(): SessionCache | null {
   return readJson(K_SESSION, isSessionCache);

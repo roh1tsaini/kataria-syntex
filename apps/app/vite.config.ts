@@ -35,6 +35,7 @@ function appOrigin(): Plugin {
 // main/preload).
 export default defineConfig(async ({ command, mode, isPreview }) => {
   const demo = mode === "demo";
+  const uiTest = demo && process.env.KC_UI_TEST === "1";
   if (demo && (command !== "serve" || isPreview)) {
     throw new Error("The UI demo is local-only. Use bun run dev:demo.");
   }
@@ -63,6 +64,9 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
     },
     clearScreen: false,
     server: {
+      // A browser journey must not lose an open form to a development reload.
+      hmr: uiTest ? false : undefined,
+      watch: uiTest ? null : undefined,
       port: 1420,
       strictPort: true,
       host: !demo && process.env.KC_DEV_LAN === "1" ? "0.0.0.0" : "localhost",

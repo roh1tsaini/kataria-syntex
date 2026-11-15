@@ -1,0 +1,11 @@
+/* Indeterminate progress uses a moving segment when no measured completion
+   is available. Duration and easing come from the shared motion tokens. */
+@keyframes shimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  60%,
+  to {
+    transform: translateX(260%);
+  }
+}

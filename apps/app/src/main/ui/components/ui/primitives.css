@@ -1,10 +1,39 @@
 .ui-button {
   overflow-wrap: anywhere;
+}
+
+/* Shared feedback transition for every interactive control. Consumers share
+   the fast category; reduced motion is handled by globals.css. */
+.ui-button,
+.ui-input,
+.ui-input-group,
+.ui-select-trigger,
+.choice-option,
+[data-slot="textarea"],
+[data-slot="badge"] {
   transition:
-    background-color 140ms ease,
-    border-color 140ms ease,
-    color 140ms ease,
-    box-shadow 140ms ease;
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+[data-slot="progress-indicator"] {
+  transition: width var(--duration-morph-open) var(--ease-morph);
+}
+
+/* Keep a solid keyboard outline above utility-layer outline resets. The
+   input group owns the outline when its inner control receives focus. */
+.ui-button:focus-visible,
+.ui-input:focus-visible,
+.ui-select-trigger:focus-visible,
+[data-slot="textarea"]:focus-visible,
+[data-slot="badge"]:focus-visible,
+[data-slot="checkbox"]:focus-visible,
+[data-slot="radio-group-item"]:focus-visible,
+.ui-input-group:has([data-slot="input-group-control"]:focus-visible) {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
 }
 
 .ui-button[data-shape="capsule"],
@@ -533,7 +562,12 @@
   .ui-button,
   .ui-input,
   .ui-input-group,
-  .ui-select-trigger {
+  .ui-select-trigger,
+  [data-slot="textarea"],
+  [data-slot="badge"],
+  [data-slot="progress-indicator"],
+  [data-slot="spinner"] {
     transition: none;
+    animation: none;
   }
 }

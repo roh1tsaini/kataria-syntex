@@ -19,17 +19,13 @@
     var root = document.documentElement;
     var savedPercent = Number(textSize);
     var percent =
-      textSize === "large"
-        ? 115
-        : textSize === "extra-large"
-          ? 125
-          : textSize !== null &&
-              Number.isInteger(savedPercent) &&
-              savedPercent >= 90 &&
-              savedPercent <= 150 &&
-              (savedPercent - 90) % 5 === 0
-            ? savedPercent
-            : 100;
+      textSize !== null &&
+      Number.isInteger(savedPercent) &&
+      savedPercent >= 90 &&
+      savedPercent <= 150 &&
+      (savedPercent - 90) % 5 === 0
+        ? savedPercent
+        : 100;
     root.dataset.textSize = String(percent);
     root.toggleAttribute("data-text-large", percent > 100);
     root.style.setProperty("--text-scale", String(percent / 100));

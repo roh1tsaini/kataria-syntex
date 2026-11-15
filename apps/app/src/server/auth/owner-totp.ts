@@ -52,7 +52,7 @@ async function ownerRow(tx: Transaction, userId: string, activeOnly: boolean) {
     (activeOnly
       ? user.status !== "active" || user.role !== "super_admin"
       : !["active", "pending"].includes(user.status) ||
-        !["packer", "admin", "super_admin"].includes(user.role))
+        !["staff", "super_admin"].includes(user.role))
   )
     return null;
   const credential = (

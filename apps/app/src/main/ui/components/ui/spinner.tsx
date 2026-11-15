@@ -1,5 +1,6 @@
 import { cn } from "@/ui/lib/cn";
 import { Loader2Icon } from "lucide-react";
+import "./primitives.css";
 
 function Spinner({ className, ...props }: React.ComponentProps<"svg">) {
   return (

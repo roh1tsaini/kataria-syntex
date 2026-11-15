@@ -22,8 +22,26 @@ const SERVER_MESSAGES = {
   job_work_conflict:
     "This send-out changed. Reload it before receiving more yarn.",
   invalid_job_work: "Check the quantities, dates, colors and tare selections.",
+  return_correction_required:
+    "Give a reason to correct recorded return measurements, recovery status or an existing match.",
+  worker_send_closed:
+    "This send is closed. Mark the returned portion as recovered missing yarn if that is what arrived.",
+  missing_quantity_required:
+    "Enter a known missing quantity, or choose the whole remaining case.",
+  missing_quantity_exceeds_balance:
+    "That quantity exceeds the selected missing responsibility. Reload and check the amount.",
+  missing_case_conflict:
+    "This missing-yarn case changed or is already resolved. Reload it before continuing.",
+  missing_responsibility_open:
+    "Missing responsibility is still open. Record Nothing remains there, or resolve its missing cases before closing.",
   stock_already_moved:
-    "This stock has moved onward. Keep its owner and denier, and a weight at least as large as the quantity already sent.",
+    "This stock has been used or checked. Keep its recorded owner and denier.",
+  stock_revision_conflict:
+    "This stock changed. Reload it and check the remaining quantity again.",
+  stock_check_required:
+    "Check this source's remaining stock before moving more.",
+  weight_correction_required:
+    "Use Correct weight and give a reason to change measurements already in use.",
   history_preparing:
     "Change history is being prepared. Your form is kept; try again shortly.",
   history_version_exhausted:
@@ -33,7 +51,7 @@ const SERVER_MESSAGES = {
   operation_expired:
     "This save reference has expired. The original save must be checked before another save.",
   invalid_request: "Check the form fields and try again.",
-  invalid_identifier: "Enter a valid phone number or email address.",
+  invalid_identifier: "Enter a valid username, mobile number or email address.",
   unknown_identifier: "No account exists for that yet.",
   not_found: "This record was deleted already.",
   forbidden: "You don't have permission to do this.",

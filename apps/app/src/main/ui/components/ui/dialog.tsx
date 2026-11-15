@@ -48,12 +48,14 @@ function DialogContent({
   showCloseButton = true,
   presentation = "dialog",
   overlayClassName,
+  keepMounted = false,
   onKeyDownCapture,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean;
   presentation?: "dialog" | "form" | "fullscreen";
   overlayClassName?: string;
+  keepMounted?: boolean;
 }) {
   const phone = useFormFactor();
   const sheet = phone && presentation === "form";
@@ -62,7 +64,7 @@ function DialogContent({
   const choiceTitleId = React.useId();
 
   return (
-    <DialogPortal>
+    <DialogPortal keepMounted={keepMounted}>
       <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Popup
         ref={sheetRef}

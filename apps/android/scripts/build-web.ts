@@ -17,7 +17,8 @@
  * VAR=value syntax), which keeps a local Windows build identical to CI.
  */
 import { spawn } from "node:child_process";
-import { resolve } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, resolve } from "node:path";
 
 const raw = (process.env.VITE_API_URL ?? process.env.APP_URL ?? "").trim();
 
@@ -35,9 +36,16 @@ if (!raw) {
 const origin = `https://${raw.replace(/^https?:\/\//, "").replace(/\/+$/, "")}`;
 console.log(`building the Android bundle against ${origin}`);
 
-// process.execPath is this bun executable; "x" resolves vite from apps/app.
-const child = spawn(process.execPath, ["x", "vite", "build"], {
-  cwd: resolve(import.meta.dirname, "../../app"),
+const appDirectory = resolve(import.meta.dirname, "../../app");
+const appRequire = createRequire(resolve(appDirectory, "package.json"));
+const viteCli = resolve(
+  dirname(appRequire.resolve("vite/package.json")),
+  "bin/vite.js",
+);
+// Run Vite directly with Bun so TypeScript workspace imports resolve, and
+// the child never discovers private environment files through another launcher.
+const child = spawn(process.execPath, ["--no-env-file", viteCli, "build"], {
+  cwd: appDirectory,
   env: { ...process.env, VITE_API_URL: origin },
   stdio: "inherit",
 });

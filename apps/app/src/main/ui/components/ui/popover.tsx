@@ -1,9 +1,24 @@
 import * as React from "react";
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
 import { cn } from "@/ui/lib/cn";
+import { useCloseOnChoiceOpen } from "@/ui/components/choice-page";
 
-function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />;
+function Popover({ onOpenChange, ...props }: PopoverPrimitive.Root.Props) {
+  const close = React.useCallback(() => {
+    const legacy = onOpenChange as unknown as
+      ((open: boolean) => void) | undefined;
+    legacy?.(false);
+  }, [onOpenChange]);
+  // A dedicated choice page replaces shell content; a floating popover left
+  // above it would be stale, so any choice page closes this one.
+  useCloseOnChoiceOpen(close);
+  return (
+    <PopoverPrimitive.Root
+      data-slot="popover"
+      onOpenChange={onOpenChange}
+      {...props}
+    />
+  );
 }
 
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {

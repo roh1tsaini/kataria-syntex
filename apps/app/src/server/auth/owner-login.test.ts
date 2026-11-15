@@ -117,7 +117,7 @@ const staff: Row = {
   name: "Staff",
   phone: "+919876543210",
   email: null,
-  role: "packer",
+  role: "staff",
   status: "active",
   permission_version: 5,
   approved_by: auth.userId,
@@ -255,7 +255,7 @@ describe("owner login transaction integration", () => {
         changed: 1,
         inspect: (q) => {
           expect(q).toContain("'pending'");
-          expect(q).toContain("'packer'");
+          expect(q).toContain("'staff'");
           expect(q).not.toContain("password");
         },
       },
@@ -581,6 +581,10 @@ describe("owner login transaction integration", () => {
         steps.push(
           { query: /^update `users`/, changed: 1 },
           { query: /^update `sessions`/, changed: 1 },
+          {
+            query: /^select `role`, `status` from `users`/,
+            row: { role: "super_admin", status: "active" },
+          },
           { query: /^insert into `devices`/, changed: 1 },
           {
             query: /^insert into `sessions`/,

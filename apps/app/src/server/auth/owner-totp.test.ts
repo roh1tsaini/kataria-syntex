@@ -112,7 +112,7 @@ describe("owner TOTP TiDB transaction contracts", () => {
     let stored = "";
     const first = dbFor([
       begin,
-      user("packer", "pending"),
+      user("staff", "pending"),
       setting(),
       credential(),
       {
@@ -132,7 +132,7 @@ describe("owner TOTP TiDB transaction contracts", () => {
     const envelope = await encryptTotpSecret(enrollment.secret, "owner", key);
     const second = dbFor([
       begin,
-      user("packer", "pending"),
+      user("staff", "pending"),
       setting(),
       credential(row(null, envelope, "request", expiry)),
       commit,
@@ -148,7 +148,7 @@ describe("owner TOTP TiDB transaction contracts", () => {
     for (const steps of [
       [begin, user(), setting("other"), commit],
       [begin, user("super_admin", "disabled"), setting(), commit],
-      [begin, user("packer"), setting(), commit],
+      [begin, user("staff"), setting(), commit],
     ]) {
       const fixture = dbFor(steps);
       expect(

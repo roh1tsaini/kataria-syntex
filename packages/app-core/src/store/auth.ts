@@ -12,8 +12,11 @@ import {
   type QrApproveOutcome,
   type QrClaimResult,
   type SignInRequest,
-  type StaffEnrollmentRequest,
+  type CreateStaffInput,
+  type StaffListResponse,
   type StartSignIn,
+  type UpdateStaffInput,
+  type StaffLoginRequest,
 } from "@kataria-syntex/shared";
 import { core } from "../adapter";
 import { cacheSession, clearSessionCache, readSession } from "../offline/core";
@@ -45,7 +48,13 @@ type AuthState = {
   devices: Device[];
   bootstrap: () => Promise<void>;
   loadAuthConfig: () => Promise<AuthConfig>;
-  signup: (input: StaffEnrollmentRequest) => Promise<SignInRequest>;
+  startStaffLogin: (input: {
+    identifier: string;
+    requestId: string;
+    claimSecret: string;
+    turnstileToken?: string;
+  }) => Promise<StaffLoginRequest>;
+  claimStaffLogin: (request: StaffLoginRequest, otp: string) => Promise<void>;
   beginOwnerEnrollment: (
     input: OwnerEnrollmentProof & { turnstileToken?: string },
   ) => Promise<OwnerEnrollment>;
@@ -56,10 +65,6 @@ type AuthState = {
     method: "telegram" | "device",
   ) => Promise<OwnerLoginProofResult>;
   verifyOwnerProof: (code: string) => Promise<void>;
-  requestStaffSms: (request: SignInRequest) => Promise<{
-    sms: "accepted" | "unavailable" | "rejected" | "uncertain";
-    delivery: "delivered" | "uncertain" | "failed";
-  }>;
   logout: () => Promise<void>;
   refreshDevices: () => Promise<void>;
   deleteDevice: (id: string) => Promise<void>;
@@ -76,6 +81,9 @@ type AuthState = {
     claimMethod?: "qr" | "otp",
   ) => Promise<QrApproveOutcome>;
   pollQrLogin: (request: SignInRequest, otp?: string) => Promise<QrClaimResult>;
+  listStaff: (cursor?: string) => Promise<StaffListResponse>;
+  createStaff: (input: CreateStaffInput) => Promise<{ id: string }>;
+  updateStaff: (id: string, input: UpdateStaffInput) => Promise<{ ok: true }>;
 };
 
 async function applySession(
@@ -122,6 +130,26 @@ export const useAuth = create<AuthState>()((set, get) => ({
   user: null,
   devices: [],
 
+  startStaffLogin: async (input) => {
+    const result = await api<Omit<StaffLoginRequest, "claimSecret">>(
+      "/auth/staff-login/start",
+      { method: "POST", body: input },
+    );
+    return { ...result, claimSecret: input.claimSecret };
+  },
+  claimStaffLogin: async (request, otp) => {
+    const result = await api<AuthSessionPayload>("/auth/staff-login/claim", {
+      method: "POST",
+      body: {
+        requestId: request.requestId,
+        claimSecret: request.claimSecret,
+        ticket: request.ticket,
+        otp,
+      },
+    });
+    await applySession(set, result);
+  },
+
   bootstrap: async () => {
     const generation = ++bootstrapGeneration;
     const current = () => generation === bootstrapGeneration;
@@ -144,27 +172,16 @@ export const useAuth = create<AuthState>()((set, get) => ({
         previous &&
         (previous.id !== me.user.id ||
           previous.permissionVersion !== me.user.permissionVersion ||
-          previous.role !== me.user.role)
+          previous.role !== me.user.role ||
+          previous.workRole?.id !== user.workRole?.id ||
+          previous.workRole?.version !== user.workRole?.version)
       ) {
         invalidateDataCaches();
       }
       set({ status: "authed", user });
       cacheSession({ user });
     } catch (err) {
-      if (err instanceof ApiError && err.isNetworkError) {
-        // Server unreachable: a device that signed in before stays usable
-        // offline with its cached profile.
-        const cached = readSession();
-        if (cached && current()) {
-          set({
-            status: "authed",
-            user: cached.user,
-          });
-          return;
-        }
-        if (!current()) return;
-        set({ status: "guest" });
-      } else if (err instanceof ApiError && err.status === 401) {
+      if (err instanceof ApiError && err.status === 401) {
         if (!current()) return;
         ++sessionGeneration;
         clearSessionCache();
@@ -173,14 +190,20 @@ export const useAuth = create<AuthState>()((set, get) => ({
         await persistToken(null).catch(() => {});
       } else {
         if (!current()) return;
+        // Only a definite 401 proves that the server rejected this session.
+        // Keep the cached or in-memory profile during offline/temporary errors;
+        // requests still check current server permissions when connectivity returns.
+        const user = readSession()?.user ?? get().user;
+        if (user) {
+          set({ status: "authed", user });
+          return;
+        }
         set({ status: "guest" });
       }
     }
   },
 
   loadAuthConfig: () => api<AuthConfig>("/auth/config"),
-  signup: (input) =>
-    api<SignInRequest>("/auth/signup", { method: "POST", body: input }),
   beginOwnerEnrollment: (input) =>
     api<OwnerEnrollment>("/auth/owner/enrollment/start", {
       method: "POST",
@@ -209,15 +232,6 @@ export const useAuth = create<AuthState>()((set, get) => ({
   verifyOwnerProof: async (code) => {
     await api("/auth/owner/totp/verify", { method: "POST", body: { code } });
   },
-  requestStaffSms: (request) =>
-    api("/auth/qr/sms", {
-      method: "POST",
-      body: {
-        code: request.code,
-        claimSecret: request.claimSecret,
-        ticket: request.ticket,
-      },
-    }),
 
   logout: async () => {
     ++bootstrapGeneration;
@@ -268,7 +282,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
     await get().refreshDevices();
   },
 
-  startQrLogin: async (input = {}) => {
+  startQrLogin: async (input = { purpose: "owner" }) => {
     const res = await api<QrLoginCode>("/auth/qr/start", {
       method: "POST",
       body: input,
@@ -329,24 +343,52 @@ export const useAuth = create<AuthState>()((set, get) => ({
     }
     return res;
   },
+
+  listStaff: (cursor) =>
+    api<StaffListResponse>(
+      `/auth/staff${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
+    ),
+  createStaff: (input) =>
+    api<{ id: string }>("/auth/staff", { method: "POST", body: input }),
+  updateStaff: (id, input) =>
+    api<{ ok: true }>(`/auth/staff/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: input,
+    }),
 }));
 
 let refreshingPermission = false;
 setPermissionHandlers(
-  (role, version, context) => {
+  (role, version, context, workRoleVersion) => {
     const state = useAuth.getState();
     const user = state.user;
     if (
       !user ||
       context !== bootstrapGeneration ||
-      version <= user.permissionVersion
+      (version <= user.permissionVersion &&
+        role === user.role &&
+        workRoleVersion === (user.workRole?.version ?? 0))
     )
       return;
     ++bootstrapGeneration;
-    const updated = { ...user, role, permissionVersion: version };
+    const updated = {
+      ...user,
+      role,
+      permissionVersion: version,
+      workRole: null,
+    };
     invalidateDataCaches();
     cacheSession({ user: updated });
     useAuth.setState({ user: updated });
+    if (!refreshingPermission) {
+      refreshingPermission = true;
+      void useAuth
+        .getState()
+        .bootstrap()
+        .finally(() => {
+          refreshingPermission = false;
+        });
+    }
   },
   () => {
     if (refreshingPermission || useAuth.getState().status !== "authed") return;

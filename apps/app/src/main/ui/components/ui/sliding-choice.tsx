@@ -1,6 +1,7 @@
 import { useId, type ComponentProps } from "react";
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import { cn } from "@/ui/lib/cn";
+import { getMotionTransition } from "@/ui/lib/motion";
 
 /** One moving highlight per group, shared by radio, button and link choices. */
 export function SlidingChoiceGroup({
@@ -38,11 +39,7 @@ export function SlidingChoiceIndicator({
       aria-hidden="true"
       layoutId="selected-choice"
       initial={false}
-      transition={
-        reduceMotion
-          ? { duration: 0 }
-          : { type: "spring", stiffness: 520, damping: 36, mass: 0.85 }
-      }
+      transition={reduceMotion ? { duration: 0 } : getMotionTransition("enter")}
       className={cn(
         "pointer-events-none absolute inset-0 -z-10 rounded-[inherit] border border-border bg-card shadow-(--shadow-control)",
         className,

@@ -48,32 +48,45 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("settings sidebar updates immediately and keeps keyboard access", async ({
+test("settings index links keep keyboard access at every width", async ({
   page,
+  isMobile,
 }) => {
-  test.skip(
-    (page.viewportSize()?.width ?? 0) < 768,
-    "Wide Settings dialog only",
-  );
   await page.goto("/settings?section=appearance");
-  const choices = page.locator(".settings-navigation .settings-nav-list");
-  await expect(choices).toBeVisible();
+  // The section page links back to the index; browser history follows.
   await expect(
-    choices.locator('[data-slot="sliding-choice-indicator"]'),
+    page.getByRole("heading", { name: "Appearance", exact: true }),
+  ).toBeVisible();
+  if (isMobile) {
+    await page.getByRole("button", { name: "Back to Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+  }
+  const index = page.locator(
+    isMobile
+      ? ".settings-page-navigation .settings-nav-list"
+      : ".settings-dialog-navigation .settings-nav-list",
+  );
+  await expect(index).toBeVisible();
+  await expect(
+    index.locator('[data-slot="sliding-choice-indicator"]'),
   ).toHaveCount(0);
 
-  const security = choices.getByRole("button", { name: "Security" });
+  const security = index.getByRole("link", { name: /^Security/ });
   await security.click();
   await expect(page).toHaveURL(/section=security/);
-  await expect(security).toHaveAttribute("aria-current", "page");
-  await expect(security).toHaveCSS("transition-duration", "0s");
+  await expect(
+    page.getByRole("heading", { name: "Security", exact: true }),
+  ).toBeVisible();
 
-  const updates = choices.getByRole("button", { name: "Updates" });
+  await page.goBack();
+  await expect(page).toHaveURL(isMobile ? /\/settings$/ : /section=appearance/);
+  const updates = index.getByRole("link", { name: /^Updates/ });
   await updates.focus();
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/section=updates/);
-  await expect(updates).toHaveAttribute("aria-current", "page");
-  await expect(security).not.toHaveAttribute("aria-current", "page");
+  await expect(
+    page.getByRole("heading", { name: "Updates", exact: true }),
+  ).toBeVisible();
 });
 
 test("Masters choice indicator travels between category links, including wrapped rows", async ({

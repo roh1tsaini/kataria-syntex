@@ -26,10 +26,12 @@ function operationHeaders(headers: Record<string, string>) {
 }
 
 const DEMO_USER = {
-  id: "demo-user",
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   name: "Demo user",
   email: "demo@example.test",
   phone: "+919987654321",
+  username: null,
+  workRole: null,
   role: "super_admin",
   permissionVersion: 1,
 } as const;
@@ -95,27 +97,25 @@ function settle(page: Page) {
 
 async function openNewReceipt(page: Page, lot: string) {
   await page.getByRole("button", { name: "New entry", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "New receipt", exact: true });
+  const form = page.locator(`[data-work-page="receipt"]`);
   await form
-    .getByRole("combobox", { name: "Supplier", exact: true })
+    .getByRole("combobox", { name: "Sender (optional)", exact: true })
     .fill("Shreeji");
   await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
-  await form.getByLabel("Net weight", { exact: true }).fill("12.345");
+  await form.getByLabel("Net weight", { exact: false }).fill("12.345");
   await form.getByLabel("Lot no", { exact: false }).fill(lot);
   return form;
 }
 
 /**
- * SPA navigation through the real nav link while a modal is open. The modal
- * makes the shell inert and its backdrop blocks pointer access, so the
- * link's own click handler is invoked programmatically; react-router still
- * pushState-navigates within the same document.
+ * Simulate an external history change. Normal sidebar navigation is blocked
+ * while a modal is open; the save must also survive navigation outside it.
  */
 async function spaNavViaLink(page: Page, to: string) {
-  await page
-    .locator(`a[href="${to}"]`)
-    .first()
-    .evaluate((element) => (element as HTMLElement).click());
+  await page.evaluate((href) => {
+    window.history.pushState(null, "", href);
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  }, to);
 }
 
 /**
@@ -210,13 +210,10 @@ test("an in-flight create is discarded when the permission version changes befor
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(9);
   await page.getByRole("button", { name: "New entry", exact: true }).click();
-  const reopened = page.getByRole("dialog", {
-    name: "New receipt",
-    exact: true,
-  });
+  const reopened = page.locator('[data-work-page="receipt"]');
   await expect(reopened).toBeVisible();
   await expect(reopened.getByLabel("Lot no", { exact: false })).toHaveValue("");
-  await expect(reopened.getByLabel("Net weight", { exact: true })).toHaveValue(
+  await expect(reopened.getByLabel("Net weight", { exact: false })).toHaveValue(
     "",
   );
   await expect(page.getByText("Entry saved.", { exact: true })).toHaveCount(0);
@@ -337,7 +334,7 @@ test("SPA navigation mid-save unmounts the form without touching the new screen"
   expect(held.posts()).toBe(1);
 
   // Real SPA route navigation mid-save (history pushState, not a reload):
-  // the raw-material page and its dialog unmount within the same document.
+  // the raw-material page and its work page unmount within the same document.
   await spaNavViaLink(page, "/masters");
   await expect(page).toHaveURL(/\/masters$/);
   await expect(
@@ -388,7 +385,7 @@ test("switching company through the header retargets the next create to the new 
       .click();
   }
   const trigger = page.locator(
-    ".shell-nav-drawer .company-switcher:visible, .shell-topbar .company-switcher:visible",
+    ".shell-nav-drawer .company-switcher:visible, .shell-sidebar .company-switcher:visible",
   );
   await trigger.click();
   await page
@@ -398,9 +395,10 @@ test("switching company through the header retargets the next create to the new 
   // reachable again (same pattern as controls.spec.ts). The visible switcher
   // only exists in the drawer on narrow screens, so assert its label on wide.
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page
-      .getByRole("button", { name: "Close navigation", exact: true })
-      .click();
+    if (await page.locator(".shell-nav-drawer").isVisible())
+      await page
+        .getByRole("button", { name: "Close navigation", exact: true })
+        .click();
   } else {
     await expect(trigger).toContainText("Second demo company");
   }
@@ -538,16 +536,16 @@ test("dark: the unknown save state is readable, focused, locked and operable", a
   expect(await activeElementText(page)).toBe("Retry original save");
 
   // Locked fields and locked dismissal while unresolved.
-  await expect(form.getByLabel("Net weight", { exact: true })).toBeDisabled();
+  await expect(form.getByLabel("Net weight", { exact: false })).toBeDisabled();
   await expect(form.getByLabel("Lot no", { exact: false })).toBeDisabled();
   await expect(
-    form.getByRole("combobox", { name: "Supplier", exact: true }),
+    form.getByRole("combobox", { name: "Sender (optional)", exact: true }),
   ).toBeDisabled();
   await expect(
-    form.getByRole("button", { name: "Cancel", exact: true }),
+    form.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await expect(
-    form.getByRole("button", { name: "Close", exact: true }),
+    form.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
 
   const check = form.getByRole("button", {
@@ -626,9 +624,11 @@ test("dark: the pending save state locks the form and offers no retry", async ({
     await expect
       .poll(() => activeHasClass(page, "receipt-recovery-status"))
       .toBe(true);
-    await expect(form.getByLabel("Net weight", { exact: true })).toBeDisabled();
     await expect(
-      form.getByRole("button", { name: "Cancel", exact: true }),
+      form.getByLabel("Net weight", { exact: false }),
+    ).toBeDisabled();
+    await expect(
+      form.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
     // While saving, Check is unavailable and Retry is not offered.
     const check = form.getByRole("button", {

@@ -5,6 +5,7 @@ import {
   parseUserRole,
   type AuthUser,
   type UserRole,
+  type WorkPermission,
 } from "@kataria-syntex/shared";
 import { toDate, toIso } from "../lib/datetime";
 import { changedRows, getDb, type Db } from "../lib/db";
@@ -12,6 +13,7 @@ import type { Env } from "../env";
 import { devices, sessions, users } from "../db/schema";
 import { generateId, generateToken, sha256Hex } from "../lib/token";
 import { apiError } from "../lib/api-error";
+import { readWorkRoleAccess } from "./work-access";
 import {
   alertDeviceBurst,
   consumeDeviceBurst,
@@ -24,6 +26,9 @@ export type AuthContext = {
   deviceId: string;
   role: UserRole;
   permissionVersion: number;
+  workRoleId?: string | null;
+  workRoleVersion?: number;
+  workPermissions?: WorkPermission[];
 };
 export type AuthVariables = {
   auth: AuthContext;
@@ -32,7 +37,16 @@ export type AuthVariables = {
   currentDevice?: { id: string; label: string; platform: string };
 };
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+// Persistent browser cookies need a finite Max-Age; server validity is still
+// governed by the session row and owner/staff revocation checks.
+const PERSISTENT_COOKIE_MAX_AGE_SECONDS = 2_147_483_647;
 const PRESENCE_INTERVAL_MS = 5 * 60 * 1000;
+
+export function sessionCookieMaxAgeSeconds(role: UserRole): number {
+  return role === "super_admin"
+    ? Math.floor(SESSION_TTL_MS / 1000)
+    : PERSISTENT_COOKIE_MAX_AGE_SECONDS;
+}
 
 export type SessionState = {
   userId: string;
@@ -51,19 +65,23 @@ export function authenticatedIdentity(
   row: SessionState | undefined,
   now: Date,
 ): AuthContext | null {
+  const role = row ? parseUserRole(row.role) : null;
   if (
     !row ||
+    !role ||
     row.status !== "active" ||
     row.sessionRevokedAt ||
     row.deviceRevokedAt ||
-    !row.expiresAt ||
     !Number.isSafeInteger(row.permissionVersion) ||
     row.permissionVersion < 1
   )
     return null;
-  const expiry = toDate(row.expiresAt).getTime();
-  const role = parseUserRole(row.role);
-  if (!role || !Number.isFinite(expiry) || expiry <= now.getTime()) return null;
+  if (row.expiresAt === null) {
+    if (role === "super_admin") return null;
+  } else {
+    const expiry = toDate(row.expiresAt).getTime();
+    if (!Number.isFinite(expiry) || expiry <= now.getTime()) return null;
+  }
   return {
     userId: row.userId,
     sessionId: row.sessionId,
@@ -92,6 +110,7 @@ export const requireAuth = createMiddleware<{
     .select({
       userId: users.id,
       name: users.name,
+      username: users.username,
       phone: users.phone,
       email: users.email,
       sessionId: sessions.id,
@@ -101,6 +120,7 @@ export const requireAuth = createMiddleware<{
       role: users.role,
       status: users.status,
       permissionVersion: users.permissionVersion,
+      workRoleId: users.workRoleId,
       sessionRevokedAt: sessions.revokedAt,
       deviceRevokedAt: devices.revokedAt,
       expiresAt: sessions.expiresAt,
@@ -115,6 +135,13 @@ export const requireAuth = createMiddleware<{
   const now = new Date();
   const auth = authenticatedIdentity(row, now);
   if (!auth || !row) return apiError(c, "unauthorized", 401);
+  const workRole =
+    auth.role === "super_admin"
+      ? null
+      : await readWorkRoleAccess(db, row.workRoleId);
+  auth.workRoleId = workRole?.id ?? null;
+  auth.workRoleVersion = workRole?.version ?? 0;
+  c.header("X-Work-Role-Version", String(auth.workRoleVersion));
   // Throttle only this device and only before renewal/presence writes. Sign-out
   // stays reachable so a throttled device can always end its own session.
   if (!isBurstExempt(c.req.method, c.req.path)) {
@@ -132,44 +159,53 @@ export const requireAuth = createMiddleware<{
       return apiError(c, "rate_limited", 429);
     }
   }
-  // Renewal and presence are coalesced. Conditional writes cannot revive revoked sessions.
-  if (
-    now.getTime() - toDate(row.lastSeenAt).getTime() >= PRESENCE_INTERVAL_MS ||
-    toDate(row.expiresAt ?? "").getTime() - now.getTime() <
-      SESSION_TTL_MS - PRESENCE_INTERVAL_MS
-  ) {
-    await db
-      .update(sessions)
-      .set({ expiresAt: toIso(new Date(now.getTime() + SESSION_TTL_MS)) })
-      .where(
-        and(
-          eq(sessions.id, auth.sessionId),
-          isNull(sessions.revokedAt),
-          gt(sessions.expiresAt, toIso(now)),
-        ),
-      );
+  // Keep presence current without assigning an expiry to persistent staff sessions.
+  const updatePresence =
+    now.getTime() - toDate(row.lastSeenAt).getTime() >= PRESENCE_INTERVAL_MS;
+  const renewSession =
+    row.expiresAt !== null &&
+    (updatePresence ||
+      toDate(row.expiresAt).getTime() - now.getTime() <
+        SESSION_TTL_MS - PRESENCE_INTERVAL_MS);
+  if (renewSession || updatePresence) {
+    if (renewSession) {
+      await db
+        .update(sessions)
+        .set({ expiresAt: toIso(new Date(now.getTime() + SESSION_TTL_MS)) })
+        .where(
+          and(
+            eq(sessions.id, auth.sessionId),
+            isNull(sessions.revokedAt),
+            gt(sessions.expiresAt, toIso(now)),
+          ),
+        );
+    }
     if (getCookie(c, "kc_session") === token) {
       setCookie(c, "kc_session", token, {
         httpOnly: true,
         secure: new URL(c.req.url).protocol === "https:",
         sameSite: "Lax",
         path: "/",
-        maxAge: Math.floor(SESSION_TTL_MS / 1000),
+        maxAge: sessionCookieMaxAgeSeconds(auth.role),
       });
     }
-    await db
-      .update(devices)
-      .set({ lastSeenAt: toIso(now) })
-      .where(and(eq(devices.id, auth.deviceId), isNull(devices.revokedAt)));
+    if (updatePresence) {
+      await db
+        .update(devices)
+        .set({ lastSeenAt: toIso(now) })
+        .where(and(eq(devices.id, auth.deviceId), isNull(devices.revokedAt)));
+    }
   }
   c.set("auth", auth);
   c.set("profile", {
     id: auth.userId,
     name: row.name,
+    username: row.username,
     phone: row.phone,
     email: row.email,
     role: auth.role,
     permissionVersion: auth.permissionVersion,
+    workRole,
   });
   c.set("currentDevice", {
     id: auth.deviceId,
@@ -202,6 +238,17 @@ export async function createSessionForUser(
 ): Promise<{ token: string }> {
   const now = new Date();
   const nowIso = toIso(now);
+  // Base the lifetime on the account's current role, not caller-supplied login metadata.
+  const account = (
+    await d
+      .select({ role: users.role, status: users.status })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1)
+  )[0];
+  const role = parseUserRole(account?.role);
+  if (!role || account?.status !== "active")
+    throw new Error("invalid_session_user");
   const installationId = meta.installationId;
   if (
     installationId !== undefined &&
@@ -283,7 +330,10 @@ export async function createSessionForUser(
     deviceId: device.id,
     tokenHash: await sha256Hex(token),
     createdAt: nowIso,
-    expiresAt: toIso(new Date(now.getTime() + SESSION_TTL_MS)),
+    expiresAt:
+      role === "super_admin"
+        ? toIso(new Date(now.getTime() + SESSION_TTL_MS))
+        : null,
     totpVerifiedAt: security?.totpVerifiedAt ?? null,
   });
   return { token };

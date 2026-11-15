@@ -25,6 +25,7 @@
 /*
   Cache-Control: public, max-age=0, must-revalidate
   X-Frame-Options: DENY
+  X-Robots-Tag: noindex, nofollow, nosnippet
   Content-Security-Policy: frame-ancestors 'none'
 
 /assets/*

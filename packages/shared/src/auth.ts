@@ -1,15 +1,18 @@
-export type UserRole = "super_admin" | "admin" | "packer";
+import { workRoleAccessSchema, type WorkRoleAccess } from "./work-role";
+
+export type UserRole = "super_admin" | "staff";
 
 export type AuthUser = {
   id: string;
   phone: string | null;
   email: string | null;
+  username: string | null;
   name: string;
   role: UserRole;
+  workRole: WorkRoleAccess | null;
   permissionVersion: number;
 };
 export type AuthConfig = {
-  registrationEnabled: boolean;
   turnstileSiteKey: string | null;
 };
 export type SignInRequest = {
@@ -21,12 +24,7 @@ export type SignInRequest = {
 };
 export type StartSignIn = {
   identifier?: string;
-  purpose?: "staff" | "owner";
-  turnstileToken?: string;
-};
-export type StaffEnrollmentRequest = {
-  identifier: string;
-  name: string;
+  purpose: "owner";
   turnstileToken?: string;
 };
 export type OwnerEnrollmentProof = {
@@ -69,10 +67,28 @@ export type OwnerEnrollment = {
 export type StaffAccount = {
   id: string;
   name: string;
-  phone: string | null;
-  role: UserRole | null;
+  phone: string;
+  email: string | null;
+  username: string;
+  role: "staff";
+  workRoleId: string | null;
+  workRoleName: string | null;
   status: "active" | "pending" | "disabled";
   permissionVersion: number;
+};
+export type CreateStaffInput = {
+  name: string;
+  username: string;
+  phone: string;
+  email?: string | null;
+  workRoleId: string;
+};
+export type UpdateStaffInput = Partial<CreateStaffInput> & {
+  status?: "active" | "disabled";
+};
+export type StaffListResponse = {
+  staff: StaffAccount[];
+  nextCursor: string | null;
 };
 export type StaffDevice = {
   id: string;
@@ -83,9 +99,7 @@ export type StaffDevice = {
 };
 
 export function parseUserRole(value: unknown): UserRole | null {
-  return value === "super_admin" || value === "admin" || value === "packer"
-    ? value
-    : null;
+  return value === "super_admin" || value === "staff" ? value : null;
 }
 
 /** Cached and network profiles use the same role boundary. An old profile cannot default to business access. */
@@ -93,8 +107,16 @@ export function parseAuthUser(value: unknown): AuthUser | null {
   if (!value || typeof value !== "object") return null;
   const user = value as Record<string, unknown>;
   const role = parseUserRole(user.role);
+  // A profile without an explicit work-role field is stale and must not be
+  // treated as unassigned access; the owner carries an explicit null.
+  if (!("workRole" in user)) return null;
+  const workRole =
+    user.workRole === null
+      ? null
+      : workRoleAccessSchema.safeParse(user.workRole);
   if (
     !role ||
+    (workRole !== null && !workRole.success) ||
     typeof user.id !== "string" ||
     !user.id ||
     user.id.length > 36 ||
@@ -105,6 +127,9 @@ export function parseAuthUser(value: unknown): AuthUser | null {
     (typeof user.phone === "string" && user.phone.length > 20) ||
     (user.email !== null && typeof user.email !== "string") ||
     (typeof user.email === "string" && user.email.length > 200) ||
+    (user.username !== null && typeof user.username !== "string") ||
+    (typeof user.username === "string" &&
+      !/^[a-z][a-z0-9._-]{2,31}$/.test(user.username)) ||
     typeof user.permissionVersion !== "number" ||
     !Number.isSafeInteger(user.permissionVersion) ||
     user.permissionVersion < 1 ||
@@ -116,7 +141,9 @@ export function parseAuthUser(value: unknown): AuthUser | null {
     name: user.name,
     phone: user.phone,
     email: user.email,
+    username: user.username,
     role,
+    workRole: workRole === null ? null : workRole.data,
     permissionVersion: user.permissionVersion,
   };
 }

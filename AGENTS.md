@@ -15,6 +15,7 @@
 - Use the routing table when no target is named. Clarify only if choosing incorrectly risks a significant mistake.
 - When defaulting to `apps/app`, disclose the assumption if it affects the result.
 - Business-app parity: Section 2.3. Only the owner can narrow shell scope.
+- The owner has authorized implementing confirmed rebuild requirements while discussion continues. Build agreed authentication and clear stock/job-work/QC behavior; ask grouped MCQs only where an unresolved business rule blocks dependent work, and continue independent implementation. The rejected specification and unreviewed code remain inventory, not proof of intent or authority for unrelated features. Keep rules and Mermaid maps in `apps/app/spec.md`, and remaining decisions and implementation gaps in `apps/app/backlog.md`. No commit, deployment or live-data operation is authorized by this implementation request.
 
 **1. Communication**
 
@@ -27,10 +28,14 @@
 **1.1 Doc rules**
 
 - Keep documentation concise and easy to scan. Use bullets, paragraphs, tables or diagrams as appropriate.
+- Keep each rebuild topic ADHD-friendly and complete: short points/paragraphs, explicit decisions and limits, and a readable Mermaid map beside its rules. Include every agreed detail; clearly distinguish open/deferred questions and verified current-code behavior from approved intent. Several focused maps are preferable to one crowded diagram.
 - Use descriptive headings and the clearest format for each topic.
 - Tag shell differences only: `Android:`, `Web:`, `Desktop:`.
 - Phone and wide describe form factors, never shells.
 - One fact, one owning file. Other docs link to it instead of repeating it.
+- Text and Mermaid maps in the same owning file are paired views: update both together when a rule changes. Generated previews are views of that file, never a separate requirements source.
+- Deliver business-app docs in the repo: `apps/app/spec.md` owns rules and Mermaid source; `apps/app/spec.html` is its generated offline viewer. After changing the confirmed reference, regenerate and check it using `README.md` Business-app documentation. T3 previews or temporary files never replace the repo deliverable.
+- During requirements discovery, write the docs and Mermaid in the repo; do not publish T3 UI previews unless the owner explicitly requests one. Keep the existing repo viewer synchronized without turning discussion into app implementation.
 - Merge small topics into the owning file. List new docs in `README.md`.
 - Current state only. History belongs in git; plans and open items in `apps/app/backlog.md`.
 - Distinguish verified numbers, estimates and assumptions. Never present estimates as measured facts.
@@ -52,13 +57,16 @@
 
 - Rohit runs Kataria Syntex and is not a developer. Explain decisions plainly.
 - Business: yarn trading and dyeing through job work; internal stock software.
-- Business details, scale, platforms and login: `apps/app/spec.md` Part 1.
+- Business requirements belong in `apps/app/spec.md`; its existing contents require owner review under the rebuild checkpoint in Section 0.
 - Fewer taps: short forms, smart defaults, remembered picks, no repeated fields.
 - Separate phone and wide presentations: `apps/app/design.md` Section 2.0.
 - Prefer app-owned UI with minimal component dependencies; implementation: `apps/app/design.md` Section 3.
 - Phone navigation can follow iOS visual patterns; the iOS platform stays excluded.
 - UI, UX, code structure, naming and tooling choices are delegated.
-- Use existing specifications as the baseline. Investigate unclear requirements and document meaningful discoveries.
+- Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
+- Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
+- Delegate small, bounded tasks. For the current UI/UX work, use Terra agents at maximum thinking for coding. The general OpenCode choices are DeepSeek V4.1 Flash and Luna at maximum thinking. The owner reports a 200k OpenCode context window; keep briefs small. Antigravity Gemini 3.8 Flash is limited to UI design/review/testing and must never code; use its highest available thinking setting.
+- Substantial forms and option-heavy tasks use dedicated pages on phone and wide layouts, with the confirmed Settings and date-control exceptions. Presentation, small-popup limits and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
 - Machine: Windows 11, Node 24. Bun only; no pnpm, yarn or npm installs.
 - Provider baseline: Section 4.2. Open operations and capacity questions: `apps/app/backlog.md`.
@@ -188,7 +196,7 @@
 - Agents never bump `version` or `minAppVersion` during ordinary work.
 - A bump happens only in a commit or release the owner explicitly requests.
 - For that authorized action, increment once: `0.41` to `0.42`; no skips or third part.
-- Preserve API compatibility when needed for deployed clients. Plan breaking changes and remove obsolete support only when safe.
+- This pre-production business-app rebuild has no backward-compatibility requirement. Remove obsolete compatibility code as part of the agreed implementation, after the discussion checkpoint; do not retain it for old clients or test data. Future releases with real deployed clients must plan compatibility deliberately.
 - A breaking release also raises `minAppVersion` to its installable release version.
 - Breaking code without release authority: report the required floor change.
 - Update-floor behavior: `apps/app/spec.md` Section 12.

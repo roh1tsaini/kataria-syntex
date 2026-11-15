@@ -6,16 +6,9 @@ import { StyledQrCode } from "@/ui/components/styled-qr";
 import { Button } from "@/ui/components/ui/button";
 import { Input } from "@/ui/components/ui/input";
 
-export function QrLoginPanel({
-  request,
-  purpose,
-}: {
-  request: SignInRequest;
-  purpose: "staff" | "owner";
-}) {
+export function QrLoginPanel({ request }: { request: SignInRequest }) {
   const poll = useAuth((s) => s.pollQrLogin);
   const prove = useAuth((s) => s.proveOwnerLogin);
-  const sms = useAuth((s) => s.requestStaffSms);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [status, setStatus] = useState<
@@ -123,9 +116,7 @@ export function QrLoginPanel({
   return (
     <div ref={ref} className="flex flex-col gap-4">
       <p>
-        {purpose === "staff"
-          ? "Ask the Super Admin to select your account and approve this request."
-          : "Confirm your authenticator code, then complete the selected approval."}
+        Confirm your authenticator code, then complete the selected approval.
       </p>
       <div className="qr-code-frame bg-qr-canvas">
         <StyledQrCode data={request.payload} />
@@ -143,7 +134,7 @@ export function QrLoginPanel({
               : "Signed in."}
         </p>
       )}
-      {status === "pending" && purpose === "owner" && !proved && (
+      {status === "pending" && !proved && (
         <form
           className="flex flex-col gap-3"
           onSubmit={(e) => {
@@ -177,7 +168,7 @@ export function QrLoginPanel({
           <label htmlFor="owner-method">Approval method</label>
           <select
             id="owner-method"
-            className="border rounded-md p-2 bg-background"
+            className="border rounded-(--radius-control) p-2 bg-background"
             value={method}
             onChange={(e) =>
               setMethod(e.target.value === "device" ? "device" : "telegram")
@@ -195,7 +186,7 @@ export function QrLoginPanel({
         (reason === "otp_required" ||
           reason === "otp_expired" ||
           reason === "invalid_proof" ||
-          (purpose === "owner" && proved && method === "telegram")) && (
+          (proved && method === "telegram")) && (
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
@@ -215,29 +206,6 @@ export function QrLoginPanel({
             <Button disabled={busy} type="submit">
               Verify code
             </Button>
-            {purpose === "staff" && reason === "otp_required" && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  setBusy(true);
-                  setError(null);
-                  void sms(request)
-                    .then((result) =>
-                      setNotice(
-                        result.sms === "accepted"
-                          ? "SMS requested. The owner also receives the code in Telegram."
-                          : "SMS was not delivered. Ask the owner for the Telegram code.",
-                      ),
-                    )
-                    .catch((err: unknown) => setError(friendlyError(err)))
-                    .finally(() => setBusy(false));
-                }}
-              >
-                Request SMS
-              </Button>
-            )}
           </form>
         )}
       {notice && <p role="status">{notice}</p>}

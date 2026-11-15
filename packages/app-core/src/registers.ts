@@ -14,7 +14,8 @@ export type RecycleSortKey = keyof Pick<
   RecycleItem,
   "title" | "deletedAt" | "purgeAt"
 >;
-export type RawEntryFilters = Pick<RawEntry, "supplierId" | "ownerId"> & {
+export type RawEntryFilters = Pick<RawEntry, "ownerId"> & {
+  supplierId: string;
   denier: NonNullable<RawEntry["denier"]>;
   period: RegisterPeriod;
 };
@@ -89,6 +90,7 @@ export function selectRawEntries(
           entry.lotNo,
           entry.denier,
           entry.challanNo,
+          entry.notes,
         ]),
     )
     .sort(
@@ -110,14 +112,21 @@ export function selectRecycleItems(
   const words = searchWords(search);
   const deadline = new Date(now);
   deadline.setDate(deadline.getDate() + 7);
-  const value = (item: RecycleItem) =>
-    sort.key === "title" ? item.title : Date.parse(item[sort.key]);
+  const value = (item: RecycleItem) => {
+    const field = item[sort.key];
+    return sort.key === "title"
+      ? item.title
+      : field === null
+        ? null
+        : Date.parse(field);
+  };
   return items
     .filter(
       (item) =>
         inPeriod(localDay(new Date(item.deletedAt)), filters.period, now) &&
         (filters.deadline === "all" ||
-          (Date.parse(item.purgeAt) >= now.getTime() &&
+          (item.purgeAt !== null &&
+            Date.parse(item.purgeAt) >= now.getTime() &&
             Date.parse(item.purgeAt) <= deadline.getTime())) &&
         matchesSearch(words, [item.title, item.description]),
     )

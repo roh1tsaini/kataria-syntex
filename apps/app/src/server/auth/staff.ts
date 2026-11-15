@@ -1,22 +1,50 @@
-import { and, asc, eq, gt, inArray, isNull, ne } from "drizzle-orm";
+import {
+  and,
+  asc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  sql,
+} from "drizzle-orm";
 import { devices, sessions, users } from "../db/schema";
-import { type Database, isDuplicateKey } from "../lib/db";
+import {
+  type Database,
+  type Db,
+  isDuplicateKey,
+  type Transaction,
+} from "../lib/db";
 import { generateId } from "../lib/token";
 import { normalizePhone } from "../lib/phone";
-import { parseUserRole, type StaffAccount } from "@kataria-syntex/shared";
+import { workRoleFromRow, workRoles } from "../db/work-roles";
+import type { TelegramActionInput } from "../db/telegram-admin";
+import {
+  type CreateStaffInput,
+  type StaffAccount,
+  type UpdateStaffInput,
+} from "@kataria-syntex/shared";
 import type { AuthContext } from "./session";
 import {
   configuredOwnerId,
   lockDevices,
   lockSessionAuthority,
-  lockSuperAdmin,
   lockUsers,
 } from "./authority";
-import { requireRecentOwnerProof } from "./owner-login";
 import { AuthFlowError, AuthorizationError } from "./errors";
-import { saveRegistrationsEnabled } from "./registration";
+import {
+  isTelegramManagementActor,
+  managementMutation,
+  type ManagementActor,
+} from "./management";
+import { requireRecentOwnerProof } from "./owner-login";
+import {
+  requireStaffCreateInput,
+  requireStaffId,
+  requireStaffUpdateInput,
+} from "./staff-inputs";
 
-type StaffRole = "admin" | "packer";
 function nextVersion(current: number) {
   if (!Number.isInteger(current) || current < 1 || current >= 2_147_483_647)
     throw new AuthFlowError("auth_not_ready", 503);
@@ -26,112 +54,162 @@ const staffFields = {
   id: users.id,
   name: users.name,
   phone: users.phone,
-  role: users.role,
+  email: users.email,
+  username: users.username,
+  workRoleId: users.workRoleId,
+  workRoleName: sql<string | null>`${workRoles.name}`.as("work_role_name"),
   status: users.status,
   permissionVersion: users.permissionVersion,
 };
 
-export async function listStaff(db: Database, cursor?: string) {
+function readPageSize(limit: number): number {
+  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 50)
+    throw new AuthFlowError("invalid_request");
+  return limit;
+}
+
+export async function listStaff(db: Db, cursor?: string, limit = 50) {
+  const pageSize = readPageSize(limit);
   const ownerId = await configuredOwnerId(db);
   if (!ownerId) throw new AuthorizationError();
   const rows = await db
     .select(staffFields)
     .from(users)
+    .leftJoin(workRoles, eq(users.workRoleId, workRoles.id))
     .where(
-      and(ne(users.id, ownerId), cursor ? gt(users.id, cursor) : undefined),
+      and(
+        ne(users.id, ownerId),
+        eq(users.role, "staff"),
+        isNotNull(users.phone),
+        isNotNull(users.username),
+        cursor ? gt(users.id, cursor) : undefined,
+      ),
     )
     .orderBy(asc(users.id))
-    .limit(51);
+    .limit(pageSize + 1);
   return {
-    staff: rows.slice(0, 50).map((row): StaffAccount => ({
-      ...row,
-      role: parseUserRole(row.role),
-      status:
-        row.status === "active" || row.status === "pending"
-          ? row.status
-          : "disabled",
-    })),
-    nextCursor: rows.length > 50 ? (rows[49]?.id ?? null) : null,
+    staff: rows.slice(0, pageSize).flatMap((row): StaffAccount[] => {
+      // Incomplete pending public requests are not owner-created staff accounts.
+      if (!row.phone || !row.username) return [];
+      return [
+        {
+          ...row,
+          phone: row.phone,
+          username: row.username,
+          role: "staff",
+          workRoleId: row.workRoleId ?? null,
+          workRoleName: row.workRoleName ?? null,
+          status:
+            row.status === "active" || row.status === "pending"
+              ? row.status
+              : "disabled",
+        },
+      ];
+    }),
+    nextCursor:
+      rows.length > pageSize ? (rows[pageSize - 1]?.id ?? null) : null,
   };
+}
+
+function staffCreateActionFor(input: CreateStaffInput): TelegramActionInput {
+  const payload: Record<string, string | null> = {
+    name: input.name,
+    username: input.username,
+    phone: input.phone,
+    workRoleId: input.workRoleId,
+  };
+  if (input.email !== undefined) payload.email = input.email;
+  return { kind: "staff.create", payload: { input: payload } };
+}
+
+export function staffCreateAction(
+  input: CreateStaffInput,
+): TelegramActionInput {
+  return staffCreateActionFor(requireStaffCreateInput(input));
+}
+
+function staffUpdateActionFor(
+  staffId: string,
+  input: UpdateStaffInput,
+): TelegramActionInput {
+  const payload: Record<string, string | null> = {};
+  if (input.name !== undefined) payload.name = input.name;
+  if (input.username !== undefined) payload.username = input.username;
+  if (input.phone !== undefined) payload.phone = input.phone;
+  if (input.email !== undefined) payload.email = input.email;
+  if (input.workRoleId !== undefined) payload.workRoleId = input.workRoleId;
+  if (input.status !== undefined) payload.status = input.status;
+  return { kind: "staff.update", payload: { staffId, input: payload } };
+}
+
+export function staffUpdateAction(
+  staffId: string,
+  input: UpdateStaffInput,
+): TelegramActionInput {
+  return staffUpdateActionFor(
+    requireStaffId(staffId),
+    requireStaffUpdateInput(input),
+  );
+}
+
+export function staffResetAction(staffId: string): TelegramActionInput {
+  return {
+    kind: "staff.reset",
+    payload: { staffId: requireStaffId(staffId) },
+  };
+}
+
+function staffDeviceRevokeActionFor(
+  staffId: string,
+  deviceId: string,
+): TelegramActionInput {
+  return { kind: "device.revoke", payload: { staffId, deviceId } };
+}
+
+export function staffDeviceRevokeAction(
+  staffId: string,
+  deviceId: string,
+): TelegramActionInput {
+  return staffDeviceRevokeActionFor(
+    requireStaffId(staffId),
+    requireStaffId(deviceId),
+  );
 }
 
 export async function createStaff(
   db: Database,
-  auth: AuthContext,
-  input: { name: string; phone: string; role: StaffRole },
+  actor: ManagementActor,
+  rawInput: CreateStaffInput,
 ) {
-  if (normalizePhone(input.phone) !== input.phone)
-    throw new AuthFlowError("invalid_identifier");
-  const candidate = (
-    await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.phone, input.phone))
-      .limit(1)
-  )[0];
+  const input = requireStaffCreateInput(rawInput);
+  const action = staffCreateActionFor(input);
   try {
-    return await db.transaction(async (tx) => {
-      const authority = await lockSuperAdmin(tx, auth, candidate?.id);
-      requireRecentOwnerProof(authority.session.totpVerifiedAt);
-      const existing = candidate
-        ? authority.users.get(candidate.id)
-        : undefined;
-      if (
-        candidate &&
-        (!existing ||
-          existing.id === auth.userId ||
-          existing.phone !== input.phone ||
-          existing.status !== "pending")
-      )
-        throw new AuthFlowError("invalid_request", 409);
-      const at = new Date().toISOString();
-      const id = existing?.id ?? generateId();
-      if (existing) {
-        await tx
-          .update(users)
-          .set({
-            name: input.name,
-            role: input.role,
-            status: "active",
-            permissionVersion: nextVersion(existing.permissionVersion),
-            approvedBy: auth.userId,
-            approvedAt: at,
-            updatedAt: at,
-          })
-          .where(eq(users.id, id));
-        await tx
-          .update(devices)
-          .set({ revokedAt: at })
-          .where(and(eq(devices.userId, id), isNull(devices.revokedAt)));
-        await tx
-          .update(sessions)
-          .set({ revokedAt: at })
-          .where(
-            and(
-              inArray(
-                sessions.deviceId,
-                tx
-                  .select({ id: devices.id })
-                  .from(devices)
-                  .where(eq(devices.userId, id)),
-              ),
-              isNull(sessions.revokedAt),
-            ),
-          );
-      } else
+    return await managementMutation(
+      db,
+      actor,
+      action,
+      async (tx, authority) => {
+        // The chosen role is resolved only after the owner/user/device/session authority locks.
+        const workRole = await lockWorkRole(tx, input.workRoleId);
+        const at = new Date().toISOString();
+        const id = generateId();
         await tx.insert(users).values({
           id,
-          phone: input.phone,
           name: input.name,
-          role: input.role,
+          username: input.username,
+          phone: input.phone,
+          email: input.email ?? null,
+          role: "staff",
+          workRoleId: workRole.id,
           status: "active",
-          approvedBy: auth.userId,
+          approvedBy: authority.ownerUserId,
           approvedAt: at,
           createdAt: at,
           updatedAt: at,
         });
-      return { id };
-    });
+        return { result: { id }, subjectId: id };
+      },
+    );
   } catch (error) {
     if (isDuplicateKey(error)) throw new AuthFlowError("invalid_request", 409);
     throw error;
@@ -140,89 +218,192 @@ export async function createStaff(
 
 export async function updateStaff(
   db: Database,
-  auth: AuthContext,
+  actor: ManagementActor,
   targetId: string,
-  input: {
-    name?: string;
-    phone?: string;
-    role?: StaffRole;
-    status?: "active" | "disabled";
-  },
+  rawInput: UpdateStaffInput,
 ) {
-  if (targetId === auth.userId) throw new AuthorizationError();
-  return db.transaction(async (tx) => {
-    const authority = await lockSuperAdmin(tx, auth, targetId);
-    requireRecentOwnerProof(authority.session.totpVerifiedAt);
-    const target = authority.users.get(targetId);
-    if (!target || target.role === "super_admin")
-      throw new AuthFlowError("not_found", 404);
-    const phone = input.phone ?? target.phone;
-    if (
-      ((input.status ?? target.status) === "active" ||
-        input.phone !== undefined) &&
-      (!phone || normalizePhone(phone) !== phone)
-    )
-      throw new AuthFlowError("invalid_identifier");
-    const at = new Date().toISOString();
-    await tx
-      .update(users)
-      .set({
-        ...input,
-        permissionVersion: nextVersion(target.permissionVersion),
-        approvedBy: auth.userId,
-        approvedAt: at,
-        updatedAt: at,
-      })
-      .where(eq(users.id, targetId));
-    // Role changes keep sessions usable; every request reads the current user permissions.
-    // Disabling an account also retires its tokens so reactivation cannot resurrect them.
-    if (input.status === "disabled") {
-      await tx
-        .update(devices)
-        .set({ revokedAt: at })
-        .where(and(eq(devices.userId, targetId), isNull(devices.revokedAt)));
-      await tx
-        .update(sessions)
-        .set({ revokedAt: at })
-        .where(
-          and(
-            inArray(
-              sessions.deviceId,
-              tx
-                .select({ id: devices.id })
-                .from(devices)
-                .where(eq(devices.userId, targetId)),
-            ),
-            isNull(sessions.revokedAt),
-          ),
-        );
-    }
-    return { ok: true };
-  });
+  const staffId = requireStaffId(targetId);
+  const input = requireStaffUpdateInput(rawInput);
+  const action = staffUpdateActionFor(staffId, input);
+  try {
+    return await managementMutation(
+      db,
+      actor,
+      action,
+      async (tx, authority) => {
+        const target = authority.users.get(staffId);
+        if (
+          !target ||
+          target.role === "super_admin" ||
+          target.id === authority.ownerUserId
+        )
+          throw new AuthFlowError("not_found", 404);
+        if (target.status === "pending" && input.status === "active")
+          throw new AuthFlowError("invalid_request", 409);
+        const phone = input.phone ?? target.phone;
+        if (
+          ((input.status ?? target.status) === "active" ||
+            input.phone !== undefined) &&
+          (!phone || normalizePhone(phone) !== phone)
+        )
+          throw new AuthFlowError("invalid_identifier");
+        // The chosen role is resolved only after the owner/user/device/session authority locks.
+        const workRole =
+          input.workRoleId === undefined
+            ? null
+            : await lockWorkRole(tx, input.workRoleId);
+        const at = new Date().toISOString();
+        await tx
+          .update(users)
+          .set({
+            ...(input.name !== undefined ? { name: input.name } : {}),
+            ...(input.username !== undefined
+              ? { username: input.username }
+              : {}),
+            ...(input.phone !== undefined ? { phone: input.phone } : {}),
+            ...(input.email !== undefined ? { email: input.email } : {}),
+            ...(workRole ? { workRoleId: workRole.id } : {}),
+            ...(input.status !== undefined ? { status: input.status } : {}),
+            role: "staff",
+            permissionVersion: nextVersion(target.permissionVersion),
+            approvedBy: authority.ownerUserId,
+            approvedAt: at,
+            updatedAt: at,
+          })
+          .where(eq(users.id, staffId));
+        // Role changes keep sessions usable; every request reads the current user permissions.
+        // Disabling an account also retires its tokens so reactivation cannot resurrect them.
+        if (input.status === "disabled") {
+          await tx
+            .update(devices)
+            .set({ revokedAt: at })
+            .where(and(eq(devices.userId, staffId), isNull(devices.revokedAt)));
+          await tx
+            .update(sessions)
+            .set({ revokedAt: at })
+            .where(
+              and(
+                inArray(
+                  sessions.deviceId,
+                  tx
+                    .select({ id: devices.id })
+                    .from(devices)
+                    .where(eq(devices.userId, staffId)),
+                ),
+                isNull(sessions.revokedAt),
+              ),
+            );
+        }
+        return { result: { ok: true as const }, subjectId: staffId };
+      },
+      staffId,
+    );
+  } catch (error) {
+    if (isDuplicateKey(error)) throw new AuthFlowError("invalid_request", 409);
+    throw error;
+  }
 }
 
-/** Both self-service and Super Admin revocation take the target user lock before any device/session locks. */
+/** Resolve a chosen work role after session authority is locked and validate its stored access. */
+async function lockWorkRole(tx: Transaction, id: string) {
+  const row = (
+    await tx
+      .select()
+      .from(workRoles)
+      .where(eq(workRoles.id, id))
+      .limit(1)
+      .for("update")
+  )[0];
+  if (!row) throw new AuthFlowError("invalid_request");
+  try {
+    return workRoleFromRow(row);
+  } catch {
+    throw new AuthFlowError("auth_not_ready", 503);
+  }
+}
+
+/** Both self-service and authorized management revocation take the user locks first. */
 export async function revokeDevice(
   db: Database,
-  auth: AuthContext,
+  actor: ManagementActor,
   targetUserId: string,
   deviceId: string,
   ownerAction = false,
 ) {
+  if (!ownerAction && !isTelegramManagementActor(actor)) {
+    return revokeOwnDevice(db, actor, targetUserId, deviceId);
+  }
+  const staffId = requireStaffId(targetUserId);
+  const targetDeviceId = requireStaffId(deviceId);
+  const action = staffDeviceRevokeActionFor(staffId, targetDeviceId);
+  return managementMutation(
+    db,
+    actor,
+    action,
+    async (tx, authority) => {
+      const target = authority.users.get(staffId);
+      if (
+        !target ||
+        target.role === "super_admin" ||
+        target.id === authority.ownerUserId
+      )
+        throw new AuthFlowError("not_found", 404);
+      const prelocked = await lockDevices(tx, [
+        { userId: staffId, deviceId: targetDeviceId },
+      ]);
+      const device = prelocked.get(targetDeviceId);
+      if (!device || device.userId !== staffId)
+        throw new AuthFlowError("not_found", 404);
+      const at = new Date().toISOString();
+      await tx
+        .update(devices)
+        .set({ revokedAt: at })
+        .where(
+          and(eq(devices.id, targetDeviceId), eq(devices.userId, staffId)),
+        );
+      await tx
+        .update(sessions)
+        .set({ revokedAt: at })
+        .where(eq(sessions.deviceId, targetDeviceId));
+      // Invalidates approvals issued before revocation, even if this installation is later approved again.
+      await tx
+        .update(users)
+        .set({
+          permissionVersion: nextVersion(target.permissionVersion),
+          updatedAt: at,
+        })
+        .where(eq(users.id, staffId));
+      return {
+        result: {
+          ok: true as const,
+          revokedCurrent:
+            !isTelegramManagementActor(actor) &&
+            targetDeviceId === actor.deviceId,
+        },
+        subjectId: targetDeviceId,
+      };
+    },
+    staffId,
+  );
+}
+
+/** Staff self-service stays session-bound and does not write management audit. */
+async function revokeOwnDevice(
+  db: Database,
+  auth: AuthContext,
+  targetUserId: string,
+  deviceId: string,
+) {
+  if (targetUserId !== auth.userId) throw new AuthorizationError();
   return db.transaction(async (tx) => {
-    if (!ownerAction && targetUserId !== auth.userId)
-      throw new AuthorizationError();
     const locked = await lockUsers(tx, [auth.userId, targetUserId]);
     const prelocked = await lockDevices(tx, [
       { userId: auth.userId, deviceId: auth.deviceId },
       { userId: targetUserId, deviceId },
     ]);
     const authority = await lockSessionAuthority(tx, auth, locked, prelocked);
-    if (ownerAction || auth.role === "super_admin") {
-      if (
-        auth.role !== "super_admin" ||
-        (await configuredOwnerId(tx)) !== auth.userId
-      )
+    if (auth.role === "super_admin") {
+      if ((await configuredOwnerId(tx)) !== auth.userId)
         throw new AuthorizationError();
       requireRecentOwnerProof(authority.session.totpVerifiedAt);
     }
@@ -251,23 +432,15 @@ export async function revokeDevice(
   });
 }
 
-export async function setPublicRegistration(
-  db: Database,
-  auth: AuthContext,
-  enabled: boolean,
-) {
-  await db.transaction(async (tx) => {
-    const authority = await lockSuperAdmin(tx, auth);
-    requireRecentOwnerProof(authority.session.totpVerifiedAt);
-    await saveRegistrationsEnabled(tx, enabled);
-  });
-}
-
 export async function staffDevices(
-  db: Database,
+  db: Db,
   userId: string,
   cursor?: string,
+  limit = 50,
 ) {
+  const pageSize = readPageSize(limit);
+  const ownerId = await configuredOwnerId(db);
+  if (!ownerId || userId === ownerId) throw new AuthFlowError("not_found", 404);
   const rows = await db
     .select({
       id: devices.id,
@@ -284,9 +457,10 @@ export async function staffDevices(
       ),
     )
     .orderBy(asc(devices.id))
-    .limit(51);
+    .limit(pageSize + 1);
   return {
-    devices: rows.slice(0, 50),
-    nextCursor: rows.length > 50 ? (rows[49]?.id ?? null) : null,
+    devices: rows.slice(0, pageSize),
+    nextCursor:
+      rows.length > pageSize ? (rows[pageSize - 1]?.id ?? null) : null,
   };
 }

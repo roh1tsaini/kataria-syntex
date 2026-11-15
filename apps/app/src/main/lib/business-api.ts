@@ -4,6 +4,20 @@
  * stay in step with @kataria-syntex/shared on both sides.
  */
 import { api } from "@kataria-syntex/app-core";
+import {
+  rawStockEvidencePageSchema,
+  rawStockRegisterSchema,
+  workerArrivalEnvelopeSchema,
+  workerArrivalPageSchema,
+  type WorkerArrivalPage,
+  workerSendBalanceRecordSchema,
+  workerResponsibilityPageSchema,
+  workerResponsibilityHistorySchema,
+  jobWorkDataSchema,
+  type WorkerResponsibilityEvent,
+  type WorkerSendBalanceRecord,
+} from "@kataria-syntex/shared";
+import { z } from "zod";
 import type {
   Company,
   HistoryPayload,
@@ -15,28 +29,83 @@ import type {
   Quality,
   RawEntry,
   RecycleItem,
-  JobWorkData,
-  JobSend,
-  JobSendInput,
-  JobReceiptInput,
   JobVersion,
   RawEntryInput,
 } from "@kataria-syntex/shared";
 
-export function listJobWork(companyId: string) {
-  return api<JobWorkData>(`/job-work?company=${encodeURIComponent(companyId)}`);
+export async function listJobWork(companyId: string) {
+  return jobWorkDataSchema.parse(
+    await api<unknown>(`/job-work?company=${encodeURIComponent(companyId)}`),
+  );
 }
-export function createJobSend(input: JobSendInput) {
-  return api<{ send: JobSend }>("/job-work/send", {
-    method: "POST",
-    body: input,
-  });
+export async function listWorkerResponsibility(
+  companyId: string,
+  sendId: string,
+  afterId?: string,
+) {
+  const query = new URLSearchParams({ company: companyId, sendId });
+  if (afterId) query.set("afterId", afterId);
+  return workerResponsibilityPageSchema.parse(
+    await api<unknown>(`/job-work/responsibility?${query}`),
+  );
 }
-export function createJobReceipt(input: JobReceiptInput) {
-  return api<{ send: JobSend }>("/job-work/receive", {
-    method: "POST",
-    body: input,
-  });
+export async function listWorkerResponsibilityHistory(
+  companyId: string,
+  sendId: string,
+  before?: Pick<WorkerResponsibilityEvent, "id" | "at">,
+) {
+  const query = new URLSearchParams({ company: companyId, sendId });
+  if (before) {
+    query.set("beforeAt", before.at);
+    query.set("beforeId", before.id);
+  }
+  return workerResponsibilityHistorySchema.parse(
+    await api<unknown>(`/job-work/responsibility/history?${query}`),
+  );
+}
+export async function listWorkerSendBalances(companyId: string, ids: string[]) {
+  const balances: Record<string, WorkerSendBalanceRecord> = {};
+  const unique = [...new Set(ids)];
+  for (let offset = 0; offset < unique.length; offset += 200) {
+    const query = new URLSearchParams({ company: companyId });
+    const part = unique.slice(offset, offset + 200);
+    for (const id of part) query.append("sendId", id);
+    const result = z
+      .strictObject({
+        balances: z.record(z.string(), workerSendBalanceRecordSchema),
+      })
+      .parse(await api<unknown>(`/job-work/balances?${query}`));
+    if (
+      Object.entries(result.balances).some(
+        ([id, balance]) => !part.includes(id) || balance.sendId !== id,
+      )
+    )
+      throw new Error(
+        "The worker balances could not be verified. Refresh and try again.",
+      );
+    Object.assign(balances, result.balances);
+  }
+  return balances;
+}
+export async function listWorkerArrivals(
+  companyId: string,
+  cursor?: NonNullable<WorkerArrivalPage["nextCursor"]>,
+) {
+  const query = new URLSearchParams({ company: companyId });
+  if (cursor) {
+    query.set("beforeDate", cursor.date);
+    query.set("beforeId", cursor.id);
+  }
+  return workerArrivalPageSchema.parse(
+    await api<unknown>(`/job-work/arrivals?${query}`),
+  );
+}
+export async function fetchWorkerArrival(companyId: string, id: string) {
+  return workerArrivalEnvelopeSchema.parse(
+    await api<unknown>(
+      `/job-work/arrivals/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+    ),
+  );
 }
 export function fetchJobHistory(companyId: string, id: string) {
   return api<{ versions: JobVersion[] }>(
@@ -105,9 +174,22 @@ export function createQuality(name: string) {
   });
 }
 
-export function listRawEntries(companyId: string) {
-  return api<{ entries: RawEntry[] }>(
-    `/raw-material?company=${encodeURIComponent(companyId)}`,
+export async function listRawEntries(companyId: string) {
+  return rawStockRegisterSchema.parse(
+    await api<unknown>(
+      `/raw-material?company=${encodeURIComponent(companyId)}`,
+    ),
+  );
+}
+
+export async function fetchRawStockEvidence(
+  id: string,
+  beforeRevision?: number,
+) {
+  const query =
+    beforeRevision === undefined ? "" : `?beforeRevision=${beforeRevision}`;
+  return rawStockEvidencePageSchema.parse(
+    await api<unknown>(`/raw-material/${encodeURIComponent(id)}/stock${query}`),
   );
 }
 

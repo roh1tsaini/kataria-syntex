@@ -19,7 +19,9 @@ const user = {
   name: "Test user",
   email: "user@example.invalid",
   phone: null,
-  role: "admin" as const,
+  username: null,
+  workRole: null,
+  role: "staff" as const,
   permissionVersion: 1,
 };
 const device = {
@@ -124,18 +126,28 @@ describe("account isolation", () => {
   });
   test("device results survive their own permission-version update", async () => {
     useAuth.setState({ status: "authed", user });
-    const fetch = spyOn(globalThis, "fetch").mockResolvedValue(
-      Response.json(
-        { devices: [device] },
-        { headers: { "X-User-Role": "packer", "X-Permission-Version": "2" } },
-      ),
-    );
+    const fetch = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json(
+          { devices: [device] },
+          {
+            headers: {
+              "X-User-Role": "staff",
+              "X-Permission-Version": "2",
+              "X-Work-Role-Version": "0",
+            },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(
+        Response.json({ user: { ...user, permissionVersion: 2 } }),
+      );
     await useAuth.getState().refreshDevices();
     expect(useAuth.getState()).toMatchObject({
-      user: { role: "packer", permissionVersion: 2 },
+      user: { role: "staff", permissionVersion: 2 },
       devices: [device],
     });
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
   test("a same-account bootstrap does not discard pending device results", async () => {
     const pending = deferred<Response>();
@@ -150,6 +162,52 @@ describe("account isolation", () => {
     pending.resolve(Response.json({ devices: [device] }));
     await refresh;
     expect(useAuth.getState().devices).toEqual([device]);
+  });
+  test("a reusable-role edit refreshes work access without ending the staff session", async () => {
+    const role = {
+      id: "33333333-3333-4333-8333-333333333333",
+      name: "Stock viewer",
+      permissions: ["stock.view" as const],
+      allWorkPermissions: false,
+      version: 1,
+    };
+    const current = { ...user, workRole: role };
+    const updated = {
+      ...current,
+      workRole: { ...role, permissions: [], version: 2 },
+    };
+    useAuth.setState({ status: "authed", user: current });
+    const fetcher = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        Response.json(
+          { devices: [device] },
+          {
+            headers: {
+              "X-User-Role": "staff",
+              "X-Permission-Version": "1",
+              "X-Work-Role-Version": "2",
+            },
+          },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json({ user: updated }));
+    const refreshed = new Promise<void>((resolve) => {
+      const unsubscribe = useAuth.subscribe((state) => {
+        if (state.user?.workRole?.version === 2) {
+          unsubscribe();
+          resolve();
+        }
+      });
+    });
+    await useAuth.getState().refreshDevices();
+    await refreshed;
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(useAuth.getState()).toMatchObject({
+      status: "authed",
+      user: updated,
+    });
+    expect(clearCache).toHaveBeenCalled();
+    expect(readSession()).toEqual({ user: updated });
   });
   test("device results are discarded as soon as logout starts", async () => {
     const devices = deferred<Response>();
@@ -180,6 +238,61 @@ describe("account isolation", () => {
       logout.resolve(Response.json({ ok: true }));
       await signingOut;
     }
+  });
+  test("Electron carries changed work-role authority through the IPC response", async () => {
+    const role = {
+      id: "33333333-3333-4333-8333-333333333333",
+      name: "Stock viewer",
+      permissions: ["stock.view" as const],
+      allWorkPermissions: false,
+      version: 1,
+    };
+    const updated = {
+      ...user,
+      workRole: {
+        ...role,
+        name: "Receipts",
+        permissions: ["receipts.manage" as const],
+        version: 2,
+      },
+    };
+    const paths: string[] = [];
+    testAdapter({
+      host: "electron",
+      transport: async (path) => {
+        paths.push(path);
+        const headers: Record<string, string> =
+          path === "/auth/me"
+            ? {}
+            : {
+                "X-User-Role": "staff",
+                "X-Permission-Version": "1",
+                "X-Work-Role-Version": "2",
+              };
+        return {
+          status: 200,
+          body: path === "/auth/me" ? { user: updated } : { devices: [device] },
+          headers,
+        };
+      },
+    });
+    useAuth.setState({ status: "authed", user: { ...user, workRole: role } });
+    const refreshed = new Promise<void>((resolve) => {
+      const unsubscribe = useAuth.subscribe((state) => {
+        if (state.user?.workRole?.version === 2) {
+          unsubscribe();
+          resolve();
+        }
+      });
+    });
+    await useAuth.getState().refreshDevices();
+    await refreshed;
+    expect(paths).toEqual(["/auth/devices", "/auth/me"]);
+    expect(useAuth.getState()).toMatchObject({
+      status: "authed",
+      user: updated,
+    });
+    expect(clearCache).toHaveBeenCalled();
   });
   test("a new session for the same account rejects the previous session's device results", async () => {
     const pending = deferred<Response>();
@@ -212,15 +325,8 @@ describe("account isolation", () => {
     expect(readSession()).toEqual({ user: next });
     expect(clearCache).toHaveBeenCalledTimes(1);
   });
-  test("public enrollment creates a waiting request without a session", async () => {
-    spyOn(globalThis, "fetch").mockResolvedValue(Response.json(pairing));
-    expect(
-      await useAuth
-        .getState()
-        .signup({ identifier: "+919987654321", name: "Staff" }),
-    ).toEqual(pairing);
-    expect(useAuth.getState().user).toBeNull();
-    expect(readSession()).toBeNull();
+  test("the auth client exposes no public staff signup action", () => {
+    expect(Object.hasOwn(useAuth.getState(), "signup")).toBe(false);
   });
   test("cached identity survives a network failure for display", async () => {
     cacheSession({ user });

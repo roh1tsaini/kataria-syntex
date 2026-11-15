@@ -269,7 +269,8 @@ function parseApiRequest(raw: unknown): ApiRequest | null {
 
 async function handleApi(raw: unknown) {
   const req = parseApiRequest(raw);
-  if (!req) return { status: 0, body: { error: "invalid_request" } };
+  if (!req)
+    return { status: 0, body: { error: "invalid_request" }, headers: {} };
   const url = `${API_ORIGIN}/api${req.path}`;
   const headers: Record<string, string> = { ...req.headers };
   // Version gate (server/lib/version-gate.ts): the packaged build always
@@ -303,9 +304,18 @@ async function handleApi(raw: unknown) {
         body = null;
       }
     }
-    return { status: res.status, body };
+    const authorityHeaders: Record<string, string> = {};
+    for (const name of [
+      "X-User-Role",
+      "X-Permission-Version",
+      "X-Work-Role-Version",
+    ]) {
+      const value = res.headers.get(name);
+      if (value !== null) authorityHeaders[name] = value;
+    }
+    return { status: res.status, body, headers: authorityHeaders };
   } catch {
-    return { status: 0, body: { error: "network_error" } };
+    return { status: 0, body: { error: "network_error" }, headers: {} };
   } finally {
     clearTimeout(timer);
   }
@@ -374,7 +384,7 @@ function registerIpc(): void {
   ipcMain.handle("kc:api", (event, raw: unknown) =>
     isTrustedSender(event)
       ? handleApi(raw)
-      : { status: 0, body: { error: "invalid_request" } },
+      : { status: 0, body: { error: "invalid_request" }, headers: {} },
   );
   // The renderer reports its resolved background so the next launch paints in
   // the user's theme instead of flashing the built-in default.

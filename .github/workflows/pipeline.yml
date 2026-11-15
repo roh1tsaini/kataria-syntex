@@ -412,8 +412,10 @@ jobs:
         env:
           APP_URL: ${{ vars.APP_URL }}
           TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
+          TELEGRAM_GROUP_ID: ${{ vars.TELEGRAM_GROUP_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          TOTP_ENCRYPTION_KEY: ${{ secrets.TOTP_ENCRYPTION_KEY }}
           DATABASE_URL: ${{ secrets.TIDB_DATABASE_URL }}
         run: |
           set -euo pipefail
@@ -429,12 +431,16 @@ jobs:
             exit 1
           fi
           [ -n "${TELEGRAM_ADMIN_ID:-}" ] || { echo "::error::TELEGRAM_ADMIN_ID variable is not set (Settings > Secrets and variables > Actions > Variables)"; exit 1; }
-          [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,19}$ ]] || { echo "::error::TELEGRAM_ADMIN_ID must be a bare numeric Telegram user id"; exit 1; }
+          [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,15}$ ]] && [ "$TELEGRAM_ADMIN_ID" -le 9007199254740991 ] || { echo "::error::TELEGRAM_ADMIN_ID must be a safe positive numeric Telegram user ID"; exit 1; }
+          [[ "${TELEGRAM_GROUP_ID:-}" =~ ^-[1-9][0-9]{0,15}$ ]] && [ "${TELEGRAM_GROUP_ID#-}" -le 9007199254740991 ] || { echo "::error::TELEGRAM_GROUP_ID must be a safe negative numeric group ID"; exit 1; }
           [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || { echo "::error::TELEGRAM_BOT_TOKEN is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
           [ -n "${TELEGRAM_WEBHOOK_SECRET:-}" ] || { echo "::error::TELEGRAM_WEBHOOK_SECRET is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
-          SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
-          if ! printf '%s' "$SECRET" | grep -qE '^[A-Za-z0-9_-]{1,256}$'; then
-            echo "::error::TELEGRAM_WEBHOOK_SECRET must be 1-256 characters from A-Z a-z 0-9 _ - only (length was ${#SECRET})"
+          if [[ ! "$TELEGRAM_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]+$ ]] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -lt 32 ] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -gt 256 ]; then
+            echo "::error::TELEGRAM_WEBHOOK_SECRET must be 32-256 characters from A-Z a-z 0-9 _ - only, without whitespace"
+            exit 1
+          fi
+          if [[ ! "${TOTP_ENCRYPTION_KEY:-}" =~ ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$ ]]; then
+            echo "::error::TOTP_ENCRYPTION_KEY must be the canonical base64url encoding of 32 random bytes"
             exit 1
           fi
 
@@ -483,9 +489,11 @@ jobs:
         working-directory: apps/app
         env:
           TELEGRAM_ADMIN_ID: ${{ vars.TELEGRAM_ADMIN_ID }}
+          TELEGRAM_GROUP_ID: ${{ vars.TELEGRAM_GROUP_ID }}
         run: |
           set -euo pipefail
           sed -i "s/\"TELEGRAM_ADMIN_ID\": \"\"/\"TELEGRAM_ADMIN_ID\": \"$TELEGRAM_ADMIN_ID\"/" wrangler.jsonc
+          sed -i "s/\"TELEGRAM_GROUP_ID\": \"\"/\"TELEGRAM_GROUP_ID\": \"$TELEGRAM_GROUP_ID\"/" wrangler.jsonc
 
       - name: Set database and Telegram Worker secrets
         working-directory: apps/app
@@ -494,12 +502,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_WEBHOOK_SECRET: ${{ secrets.TELEGRAM_WEBHOOK_SECRET }}
+          TOTP_ENCRYPTION_KEY: ${{ secrets.TOTP_ENCRYPTION_KEY }}
           DATABASE_URL: ${{ secrets.TIDB_DATABASE_URL }}
         run: |
           set -euo pipefail
-          SECRET="$(printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | tr -d '[:space:]')"
           printf '%s' "$TELEGRAM_BOT_TOKEN" | bunx wrangler secret put TELEGRAM_BOT_TOKEN
-          printf '%s' "$SECRET" | bunx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+          printf '%s' "$TELEGRAM_WEBHOOK_SECRET" | bunx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+          printf '%s' "$TOTP_ENCRYPTION_KEY" | bunx wrangler secret put TOTP_ENCRYPTION_KEY
           printf '%s' "$DATABASE_URL" | bunx wrangler secret put DATABASE_URL
           echo "Worker secrets set"
 

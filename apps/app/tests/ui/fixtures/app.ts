@@ -60,16 +60,31 @@ export function receiptRows(page: Page) {
   );
 }
 
+/** The dedicated receipt work page (not a dialog). */
+export function receiptPage(page: Page) {
+  return page.locator('[data-work-page="receipt"]');
+}
+
+/** The dedicated receipt-stock work page. */
+export function stockPage(page: Page) {
+  return page.locator('[data-work-page="receipt-stock"]');
+}
+
+/** The dedicated entry-history work page. */
+export function historyPage(page: Page) {
+  return page.locator('[data-work-page="receipt-history"]');
+}
+
 export async function newReceipt(page: Page, lot = "E2E-LOT") {
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
   await page.getByRole("button", { name: "New entry", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "New receipt", exact: true });
+  const form = receiptPage(page);
   await form
-    .getByRole("combobox", { name: "Supplier", exact: true })
+    .getByRole("combobox", { name: "Sender (optional)", exact: true })
     .fill("Shreeji");
   await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
-  await form.getByLabel("Net weight", { exact: true }).fill("12.345");
+  await form.getByLabel("Net weight", { exact: false }).fill("12.345");
   await form.getByLabel("Lot no", { exact: false }).fill(lot);
   return form;
 }

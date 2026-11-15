@@ -1,6 +1,6 @@
 import type { Env } from "../env";
 import { consumeFastBudget } from "./fast-budget";
-import { sendOwnerMessage } from "./telegram";
+import { sendPrivateGroupMessage } from "./telegram";
 
 /**
  * Per-authenticated-device burst shield. This is an engineering default, not a
@@ -36,7 +36,7 @@ export function consumeDeviceBurst(
 }
 
 export type OwnerMessageSender = (
-  env: Pick<Env, "TELEGRAM_ADMIN_ID" | "TELEGRAM_BOT_TOKEN">,
+  env: Pick<Env, "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN">,
   text: string,
 ) => Promise<boolean>;
 
@@ -61,7 +61,7 @@ export async function alertDeviceBurst(
   env: Env,
   deviceId: string,
   now = Date.now(),
-  send: OwnerMessageSender = sendOwnerMessage,
+  send: OwnerMessageSender = sendPrivateGroupMessage,
 ): Promise<boolean> {
   if (
     !consumeFastBudget(

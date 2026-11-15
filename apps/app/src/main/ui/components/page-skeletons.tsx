@@ -3,10 +3,7 @@ import { type CSSProperties } from "react";
 import { Skeleton } from "@/ui/components/motion";
 import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
-import {
-  RegisterFooterSkeleton,
-  RegisterToolbarSkeleton,
-} from "@/ui/components/register-card";
+import { RegisterToolbarSkeleton } from "@/ui/components/register-card";
 import { Card } from "@/ui/components/ui/card";
 import { cn } from "@/ui/lib/cn";
 
@@ -39,8 +36,8 @@ function PageHeaderSkeleton({ action = true }: { action?: boolean }) {
 
 function HomeSkeleton() {
   return (
-    <PageLayout role="status">
-      <span className="sr-only">Loading workspace</span>
+    <PageLayout width="wide" role="status">
+      <span className="sr-only">Loading overview</span>
       <div className="page-stack" aria-hidden>
         <PageHeaderSkeleton />
         <MetricStrip
@@ -48,48 +45,44 @@ function HomeSkeleton() {
             {
               label: "Total received",
               value: undefined,
-              detail: "Net weight in this register",
             },
             {
               label: "Receipts",
               value: undefined,
-              detail: "Recorded for this company",
             },
             {
-              label: "Suppliers",
+              label: "Senders",
               value: undefined,
-              detail: "Across these receipts",
             },
           ]}
         />
-        <div className="overview-grid">
-          <Card style={NO_CARD_SPACING}>
-            <div className="flex min-h-14 items-center justify-between border-b px-5">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-4 w-16" />
-            </div>
-            <div className="divide-y divide-border">
-              {[0, 1, 2, 3].map((index) => (
-                <div key={index} className="flex items-center gap-3 px-5 py-4">
-                  <Skeleton className="hidden size-9 md:block" />
-                  <div className="min-w-0 flex-1 space-y-2">
-                    <Skeleton className="h-4 w-36 max-w-full" />
-                    <Skeleton className="h-3 w-28 max-w-full" />
-                  </div>
-                  <Skeleton className="h-4 w-16" />
-                </div>
-              ))}
-            </div>
-          </Card>
-          <div className="overview-tools">
-            <Skeleton className="h-3 w-24" />
-            <div className="overview-tools-list">
-              {[0, 1, 2].map((index) => (
-                <Skeleton key={index} className="h-16 w-full" />
-              ))}
-            </div>
+        <Card style={NO_CARD_SPACING}>
+          <div className="flex flex-wrap gap-(--space-inline) border-b p-(--surface-padding)">
+            <Skeleton className="h-(--control-h) min-w-32 flex-1" />
+            <Skeleton className="h-(--control-h) w-40 max-w-full rounded-full" />
           </div>
-        </div>
+          <div className="flex gap-(--space-grid) overflow-hidden p-(--surface-padding)">
+            {[0, 1, 2].map((column) => (
+              <div
+                key={column}
+                className="min-w-60 flex-1 space-y-3 rounded-(--radius-surface) bg-muted p-(--surface-padding)"
+              >
+                <Skeleton className="h-4 w-28 max-w-full" />
+                {[0, 1].map((row) => (
+                  <div
+                    key={row}
+                    className="space-y-3 rounded-(--radius-inner) border bg-card p-(--surface-padding)"
+                  >
+                    <Skeleton className="h-4 w-32 max-w-full" />
+                    <Skeleton className="h-3 w-full" />
+                    <Skeleton className="h-3 w-24 max-w-full" />
+                    <Skeleton className="h-(--control-h-sm) w-20" />
+                  </div>
+                ))}
+              </div>
+            ))}
+          </div>
+        </Card>
       </div>
     </PageLayout>
   );
@@ -176,13 +169,13 @@ export function RawEntryRowSkeleton() {
 export function RecycleItemRowSkeleton() {
   return (
     <div className="flex min-h-10 items-center gap-3 border-b border-border px-4 py-2.5 last:border-b-0">
-      <Skeleton className="size-10 shrink-0 rounded-xl" />
+      <Skeleton className="size-10 shrink-0 rounded-(--radius-control)" />
       <div className="min-w-0 flex-1 space-y-2">
         <Skeleton className="h-4 w-44" />
         <Skeleton className="h-3 max-w-full w-56" />
         <Skeleton className="h-3 w-40" />
       </div>
-      <Skeleton className="h-11 w-24 shrink-0 rounded-lg md:h-8 touch-44" />
+      <Skeleton className="h-11 w-24 shrink-0 rounded-(--radius-control) md:h-8 touch-44" />
     </div>
   );
 }
@@ -217,7 +210,6 @@ function RawMaterialSkeleton() {
         {Array.from({ length: 5 }).map((_, i) => (
           <RawEntryRowSkeleton key={i} />
         ))}
-        <RegisterFooterSkeleton />
       </Card>
     </PageLayout>
   );
@@ -233,7 +225,6 @@ function RecycleBinSkeleton() {
         {Array.from({ length: 3 }).map((_, i) => (
           <RecycleItemRowSkeleton key={i} />
         ))}
-        <RegisterFooterSkeleton />
       </Card>
     </PageLayout>
   );
@@ -245,7 +236,7 @@ export function AuthSkeleton() {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-background p-4 md:p-5 xl:p-6">
       <div className="flex items-center gap-2.5">
-        <Skeleton className="size-11 rounded-xl" />
+        <Skeleton className="size-11 rounded-(--radius-control)" />
         <Skeleton className="h-5 w-44" />
       </div>
       <Card
@@ -256,9 +247,9 @@ export function AuthSkeleton() {
           <Skeleton className="h-5 w-40" />
           <Skeleton className="mt-2 h-3 w-64" />
           <div className="mt-6 space-y-4">
-            <Skeleton className="h-11 w-full rounded-lg md:hidden touch-44" />
-            <Skeleton className="h-8 w-full rounded-lg touch-44" />
-            <Skeleton className="h-11 w-full rounded-lg md:h-8 touch-44" />
+            <Skeleton className="h-11 w-full rounded-(--radius-control) md:hidden touch-44" />
+            <Skeleton className="h-8 w-full rounded-(--radius-control) touch-44" />
+            <Skeleton className="h-11 w-full rounded-(--radius-control) md:h-8 touch-44" />
           </div>
         </div>
       </Card>
@@ -271,18 +262,18 @@ export function ScanApproveSkeleton() {
     <div className="flex min-h-dvh flex-col p-4 md:p-5 xl:p-6">
       <div className="mx-auto flex w-full max-w-sm flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
-          <Skeleton className="size-11 rounded-xl" />
+          <Skeleton className="size-11 rounded-(--radius-control)" />
           <Skeleton className="h-5 w-44" />
         </div>
-        <Skeleton className="h-11 w-24 rounded-lg md:h-8 touch-44" />
+        <Skeleton className="h-11 w-24 rounded-(--radius-control) md:h-8 touch-44" />
       </div>
       <div className="flex flex-1 items-center justify-center py-6">
         <Card style={NO_CARD_SPACING} className="w-full max-w-sm">
           <div className="space-y-4 p-4">
             <Skeleton className="h-5 w-44" />
             <Skeleton className="h-3 w-full" />
-            <Skeleton className="h-16 w-full rounded-2xl" />
-            <Skeleton className="h-11 w-full rounded-lg md:h-8 touch-44" />
+            <Skeleton className="h-16 w-full rounded-(--radius-surface)" />
+            <Skeleton className="h-11 w-full rounded-(--radius-control) md:h-8 touch-44" />
           </div>
         </Card>
       </div>
@@ -299,10 +290,10 @@ export function DownloadSkeleton() {
       <div className="mx-auto flex w-full max-w-[40rem] flex-col gap-6">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <Skeleton className="size-11 rounded-xl" />
+            <Skeleton className="size-11 rounded-(--radius-control)" />
             <Skeleton className="h-5 w-44" />
           </div>
-          <Skeleton className="size-8 rounded-lg touch-44" />
+          <Skeleton className="size-8 rounded-(--radius-control) touch-44" />
         </div>
 
         <div className="space-y-2">
@@ -315,12 +306,12 @@ export function DownloadSkeleton() {
             <Skeleton className="h-4 w-44" />
             <Card style={NO_CARD_SPACING}>
               <div className="flex flex-col gap-4 p-4 md:flex-row md:items-center">
-                <Skeleton className="size-10 shrink-0 rounded-xl" />
+                <Skeleton className="size-10 shrink-0 rounded-(--radius-control)" />
                 <div className="min-w-0 flex-1 space-y-2">
                   <Skeleton className="h-4 w-32" />
                   <Skeleton className="h-3 w-40" />
                 </div>
-                <Skeleton className="h-11 w-36 shrink-0 rounded-lg md:h-8 touch-44" />
+                <Skeleton className="h-11 w-36 shrink-0 rounded-(--radius-control) md:h-8 touch-44" />
               </div>
             </Card>
           </section>
@@ -334,12 +325,12 @@ export function DownloadSkeleton() {
                     key={i}
                     className="flex min-h-12 items-center gap-3 px-4 py-2"
                   >
-                    <Skeleton className="size-10 shrink-0 rounded-xl" />
+                    <Skeleton className="size-10 shrink-0 rounded-(--radius-control)" />
                     <div className="min-w-0 flex-1 space-y-2">
                       <Skeleton className="h-4 w-28" />
                       <Skeleton className="h-3 w-36" />
                     </div>
-                    <Skeleton className="h-11 w-24 shrink-0 rounded-lg md:h-8 touch-44" />
+                    <Skeleton className="h-11 w-24 shrink-0 rounded-(--radius-control) md:h-8 touch-44" />
                   </li>
                 ))}
               </ul>

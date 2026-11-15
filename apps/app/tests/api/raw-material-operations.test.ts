@@ -2,6 +2,10 @@ import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
+import {
+  fixtureWorkRoleId,
+  fixtureWorkRoleRow,
+} from "../../src/server/db/auth-fixture";
 
 type Row = Record<string, string | number | null>;
 type Field = { table: string | null; column: string; name: string };
@@ -26,6 +30,8 @@ const body = {
   lotNo: " LOT-1 ",
   netKg: 10.1234,
   grossKg: 11,
+  tareKg: 0.877,
+  notes: " Printed box reference C-1 ",
   denier: " 120D ",
   challanNo: " C-1 ",
 };
@@ -38,6 +44,10 @@ const normalized = {
   lotNo: "LOT-1",
   netKg: 10.123,
   grossKg: 11,
+  tareKg: 0.877,
+  bags: null,
+  cones: null,
+  notes: "Printed box reference C-1",
   denier: "120D",
   challanNo: "C-1",
 };
@@ -52,6 +62,10 @@ const committedEntry = {
   lotNo: "LOT-1",
   netKg: 10.123,
   grossKg: 11,
+  tareKg: 0.877,
+  bags: null,
+  cones: null,
+  notes: "Printed box reference C-1",
   denier: "120D",
   challanNo: "C-1",
   createdAt,
@@ -78,10 +92,12 @@ function selectedFields(query: string): Field[] {
 type TransportOptions = {
   user?: string;
   role?: string;
+  noWorkAccess?: boolean;
   receipt?: Row | null;
   /** Simulates another account's row: only returned when the query filters by it. */
   receiptForUser?: string;
   missingCompany?: boolean;
+  partyTags?: string;
   casChanged?: number;
   revokedSession?: boolean;
 };
@@ -96,12 +112,15 @@ function transport(options: TransportOptions = {}) {
     users: {
       id: user,
       name: "Staff member",
+      username: "staff.member",
       phone: "+919987654321",
       email: null,
-      role: options.role ?? "admin",
+      role: options.role ?? "staff",
       status: "active",
       permission_version: 1,
+      work_role_id: options.noWorkAccess ? null : fixtureWorkRoleId,
     },
+    work_roles: fixtureWorkRoleRow,
     devices: {
       id: "device",
       label: "Browser",
@@ -118,7 +137,7 @@ function transport(options: TransportOptions = {}) {
     parties: {
       id: "supplier-id",
       name: "Supplier",
-      tags: '["supplier"]',
+      tags: options.partyTags ?? '["supplier"]',
       deleted_at: null,
     },
     history: { version: 0 },
@@ -190,6 +209,7 @@ function transport(options: TransportOptions = {}) {
         return send(query, visible ? 1 : 0);
       }
       if (selected.has("history_version_counters")) return send(query, 1);
+      if (selected.has("work_roles")) return send(query, 1);
       if (selected.has("history")) return send(query, 1);
       if (selected.has("companies"))
         return send(query, options.missingCompany ? 0 : 1);
@@ -213,7 +233,10 @@ function transport(options: TransportOptions = {}) {
   return queries;
 }
 
-function post(operationHeaders: Record<string, string>, payload = body) {
+function post(
+  operationHeaders: Record<string, string>,
+  payload: Record<string, unknown> = body,
+) {
   return app.request(
     "/api/raw-material",
     {
@@ -344,6 +367,10 @@ describe("raw-material safe-save receipts", () => {
       lotNo: "LOT-1",
       netKg: 10.123,
       grossKg: 11,
+      tareKg: 0.877,
+      bags: null,
+      cones: null,
+      notes: "Printed box reference C-1",
       denier: "120D",
       challanNo: "C-1",
     });
@@ -353,6 +380,12 @@ describe("raw-material safe-save receipts", () => {
       /^insert into `(batches|raw_entries|history)`/i.test(query),
     );
     expect(stockWrites).toHaveLength(3);
+    expect(
+      queries.find((query) => /^insert into `raw_entries`/i.test(query)),
+    ).toContain("tare_kg");
+    expect(
+      queries.find((query) => /^insert into `raw_entries`/i.test(query)),
+    ).toContain("notes");
     expect(
       queries.filter((query) => /^insert into `stock_operations`/.test(query)),
     ).toHaveLength(1);
@@ -383,6 +416,123 @@ describe("raw-material safe-save receipts", () => {
     expect(queries.at(-1)).toBe("COMMIT");
   });
 
+  test("saves a receipt without a sender and keeps optional references", async () => {
+    const queries = transport();
+    const response = await post(
+      {},
+      {
+        ...body,
+        supplierId: null,
+        notes: "Printed box reference 06-26",
+      },
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      entry: {
+        supplierId: null,
+        supplierName: null,
+        notes: "Printed box reference 06-26",
+      },
+    });
+    const insert =
+      queries.find((query) => /^insert into `raw_entries`/i.test(query)) ?? "";
+    expect(insert).toContain("supplier_id");
+    expect(insert).toContain("notes");
+    expect(insert).toContain("Printed box reference 06-26");
+  });
+
+  test("saves and returns unknown kg with known bag and cone counts", async () => {
+    const queries = transport();
+    const response = await post(
+      {},
+      {
+        ...body,
+        supplierId: null,
+        netKg: null,
+        grossKg: null,
+        tareKg: null,
+        bags: 4,
+        cones: 19,
+      },
+    );
+    expect(response.status, queries.join("\n")).toBe(201);
+    const saved = (await response.json()) as {
+      entry: typeof committedEntry;
+    };
+    expect(saved.entry).toMatchObject({
+      netKg: null,
+      grossKg: null,
+      tareKg: null,
+      bags: 4,
+      cones: 19,
+    });
+    expect(
+      queries.find((query) => /^insert into `batches`/i.test(query)),
+    ).toContain(", null,");
+    const receiptInsert =
+      queries.find((query) => /^insert into `raw_entries`/i.test(query)) ?? "";
+    expect(receiptInsert).toContain("bags");
+    expect(receiptInsert).toContain("cones");
+    expect(receiptInsert).toContain("4");
+    expect(receiptInsert).toContain("19");
+  });
+
+  test("derives stored net kg from gross and tare", async () => {
+    const queries = transport();
+    const response = await post(
+      {},
+      { ...body, netKg: null, grossKg: 13, tareKg: 0.655 },
+    );
+    expect(response.status, queries.join("\n")).toBe(201);
+    expect(await response.json()).toMatchObject({
+      entry: { netKg: 12.345, grossKg: 13, tareKg: 0.655 },
+    });
+  });
+
+  test("accepts any existing party as sender regardless of its tags", async () => {
+    const queries = transport({ partyTags: '["customer"]' });
+    const response = await post({}, body);
+    expect(response.status, queries.join("\n")).toBe(201);
+    expect(await response.json()).toMatchObject({
+      entry: { supplierId: "supplier-id", supplierName: "Supplier" },
+    });
+    expect(queries.some((query) => /^update `parties`/.test(query))).toBe(
+      false,
+    );
+  });
+
+  test("rejects a net that disagrees with entered gross and tare", async () => {
+    const queries = transport();
+    const response = await post({}, { ...body, tareKg: 0.878 });
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+    expect(
+      queries.some((query) =>
+        /^insert into `(batches|raw_entries|history)`/i.test(query),
+      ),
+    ).toBe(false);
+  });
+
+  test("stores an explicitly entered zero tare", async () => {
+    const queries = transport();
+    const response = await post(
+      {},
+      {
+        ...body,
+        netKg: 10.123,
+        grossKg: 10.123,
+        tareKg: 0,
+      },
+    );
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      entry: { netKg: 10.123, grossKg: 10.123, tareKg: 0 },
+    });
+    expect(
+      queries.find((query) => /^insert into `raw_entries`/i.test(query)),
+    ).toContain("tare_kg");
+  });
+
   test("an exact repeat returns the first response without touching stock", async () => {
     const hash = await operationHash(normalized);
     const queries = transport({ receipt: committedReceipt(hash) });
@@ -391,6 +541,10 @@ describe("raw-material safe-save receipts", () => {
       challanNo: "C-1",
       denier: "120D",
       grossKg: 11,
+      tareKg: 0.877,
+      bags: null,
+      cones: null,
+      notes: "Printed box reference C-1",
       netKg: 10.123,
       lotNo: "LOT-1",
       ownerId: "company-id",
@@ -551,7 +705,7 @@ describe("raw-material safe-save receipts", () => {
     expect(unauthenticated.status).toBe(401);
     expect(await unauthenticated.json()).toEqual({ error: "unauthorized" });
 
-    queries = transport({ role: "packer" });
+    queries = transport({ noWorkAccess: true });
     const forbidden = await lookup(operationId);
     expect(forbidden.status).toBe(403);
     expect(await forbidden.json()).toEqual({ error: "forbidden" });

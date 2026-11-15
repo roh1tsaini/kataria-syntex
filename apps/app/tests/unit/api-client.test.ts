@@ -97,6 +97,7 @@ describe("shell API transport", () => {
     const transport = mock(async () => ({
       status: 201,
       body: { saved: true },
+      headers: {},
     }));
     testAdapter({ host: "electron", transport, readToken });
     expect(
@@ -124,7 +125,10 @@ describe("shell API transport", () => {
       async (status) => {
         const body = status >= 400 ? { error: "test_error" } : { saved: true };
         if (host === "electron")
-          testAdapter({ host, transport: async () => ({ status, body }) });
+          testAdapter({
+            host,
+            transport: async () => ({ status, body, headers: {} }),
+          });
         else
           spyOn(globalThis, "fetch").mockResolvedValue(
             status === 204
@@ -144,7 +148,11 @@ describe("shell API transport", () => {
       if (host === "electron")
         testAdapter({
           host,
-          transport: async () => ({ status: 200, body: undefined }),
+          transport: async () => ({
+            status: 200,
+            body: undefined,
+            headers: {},
+          }),
         });
       else
         spyOn(globalThis, "fetch").mockResolvedValue(
@@ -177,7 +185,10 @@ describe("shell API transport", () => {
       for (const minVersion of ["0.0", "broken", "0.32oops", "0.70"]) {
         const body = { error: "update_required", minVersion };
         if (host === "electron")
-          testAdapter({ host, transport: async () => ({ status: 426, body }) });
+          testAdapter({
+            host,
+            transport: async () => ({ status: 426, body, headers: {} }),
+          });
         else
           spyOn(globalThis, "fetch").mockResolvedValue(
             Response.json(body, { status: 426 }),
@@ -205,6 +216,7 @@ describe("stock operation reference transport", () => {
       async (_path: string, _init: { headers: Record<string, string> }) => ({
         status: 201,
         body: { ok: true },
+        headers: {},
       }),
     );
     testAdapter({
@@ -262,6 +274,7 @@ describe("stock operation reference transport", () => {
       async (_path: string, _init: { headers: Record<string, string> }) => ({
         status: 201,
         body: { saved: true },
+        headers: {},
       }),
     );
     const readToken = mock(async () => "private-token");
@@ -327,6 +340,7 @@ describe("stock operation reference transport", () => {
       async (_path: string, _init: { headers: Record<string, string> }) => ({
         status: 200,
         body: { ok: true },
+        headers: {},
       }),
     );
     testAdapter({ host: "electron", transport });

@@ -4,21 +4,21 @@ import { cn } from "@/ui/lib/utils";
 import "./primitives.css";
 
 const buttonVariants = cva(
-  "ui-button group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-(--radius-control) border border-transparent bg-clip-padding text-center text-sm font-medium whitespace-normal transition-colors outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "ui-button group/button inline-flex max-w-full shrink-0 items-center justify-center rounded-(--radius-control) border border-transparent bg-clip-padding text-center text-sm font-medium whitespace-normal outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground hover:bg-(--primary-hover)",
+          "bg-primary text-primary-foreground hover:bg-(--primary-hover) active:bg-(--primary-hover)",
         outline:
-          "border-input bg-card text-foreground hover:border-border hover:bg-(--surface-hover) aria-expanded:bg-muted",
+          "border-input bg-card text-foreground hover:border-border hover:bg-(--surface-hover) active:border-border active:bg-(--surface-hover) aria-expanded:bg-muted",
         secondary:
-          "bg-secondary text-secondary-foreground hover:bg-(--secondary-hover) aria-expanded:bg-(--secondary-hover)",
+          "bg-secondary text-secondary-foreground hover:bg-(--secondary-hover) active:bg-(--secondary-hover) aria-expanded:bg-(--secondary-hover)",
         ghost:
-          "text-muted-foreground hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
+          "text-muted-foreground hover:bg-muted hover:text-foreground active:bg-muted active:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         destructive:
-          "bg-(--destructive-soft) text-destructive hover:bg-(--destructive-hover) focus-visible:border-destructive focus-visible:ring-destructive/20",
-        link: "text-primary underline-offset-4 hover:underline",
+          "bg-(--destructive-soft) text-destructive hover:bg-(--destructive-hover) active:bg-(--destructive-hover) focus-visible:border-destructive focus-visible:ring-destructive/20",
+        link: "text-primary underline-offset-4 hover:underline active:underline",
       },
       size: {
         default: "min-h-(--control-h) gap-2 px-4 py-1",

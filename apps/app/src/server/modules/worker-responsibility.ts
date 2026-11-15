@@ -1,0 +1,436 @@
+import { and, asc, desc, eq, gt, lt, or, isNull } from "drizzle-orm";
+import {
+  WORKER_RESPONSIBILITY_SCOPE,
+  createMissingCaseState,
+  jobSendRecordSchema,
+  reopenMissingCase,
+  settleMissingCase,
+  workerMissingCaseSchema,
+  workerResponsibilityActionSchema,
+  workerResponsibilityPageSchema,
+  workerResponsibilityResultSchema,
+  workerResponsibilityEventSchema,
+  workerResponsibilityHistorySchema,
+  type JobSend,
+  type StockOperationReference,
+  type WorkerMissingCase,
+  type WorkPermission,
+} from "@kataria-syntex/shared";
+import { businessTransaction } from "../auth/permissions";
+import type { AuthContext } from "../auth/session";
+import { companies, jobSends } from "../db/schema";
+import {
+  workerMissingCases,
+  workerResponsibilityEvents,
+  hasOpenMissingCases,
+  hasMissingCases,
+} from "../db/worker-missing";
+import { workerSendBalances } from "../db/worker-returns";
+import { changedRows, isDuplicateKey, type Database, type Db } from "../lib/db";
+import { executeStockOperation, OperationError } from "../lib/stock-operation";
+import { generateId, sha256Hex } from "../lib/token";
+import { JobWorkError } from "./job-work-calculations";
+import {
+  resolveSendBalance,
+  readWorkerSendBalancesInTransaction,
+} from "./worker-send-balance";
+
+type Projection = typeof workerSendBalances.$inferSelect;
+type CaseRow = typeof workerMissingCases.$inferSelect;
+export function responsibilityCase(row: CaseRow): WorkerMissingCase {
+  const record = workerMissingCaseSchema.parse(JSON.parse(row.data));
+  if (
+    record.id !== row.id ||
+    record.companyId !== row.companyId ||
+    record.workerId !== row.workerId ||
+    record.sendId !== row.sendId ||
+    record.revision !== row.revision ||
+    row.isOpen !== Number(!record.state.open.empty)
+  )
+    throw new JobWorkError("job_work_conflict");
+  return record;
+}
+async function sourceSend(
+  db: Db,
+  companyId: string,
+  sendId: string,
+  lock = false,
+): Promise<JobSend> {
+  const query = db
+    .select()
+    .from(jobSends)
+    .where(and(eq(jobSends.id, sendId), eq(jobSends.companyId, companyId)))
+    .limit(1);
+  const [row] = await (lock ? query.for("update") : query);
+  if (!row) throw new JobWorkError("not_found");
+  const send = jobSendRecordSchema.parse(JSON.parse(row.data));
+  if (
+    send.id !== row.id ||
+    send.companyId !== companyId ||
+    send.workerId !== row.workerId ||
+    send.sourceBatchId !== row.sourceBatchId
+  )
+    throw new JobWorkError("job_work_conflict");
+  return send;
+}
+function freshProjection(send: JobSend, now: string): Projection {
+  return {
+    sendId: send.id,
+    companyId: send.companyId,
+    workerId: send.workerId,
+    sentNetKg: send.netKg,
+    sentCones: send.cones,
+    receivedKnownNetKg: 0,
+    unknownReturnCount: 0,
+    settledMissingKnownNetKg: 0,
+    unknownMissingSettlementCount: 0,
+    returnedSameConesKnown: 0,
+    unknownSameConeReturnCount: 0,
+    nonComparableReturnCount: 0,
+    settledMissingSameConesKnown: 0,
+    unknownMissingConeSettlementCount: 0,
+    revision: 0,
+    physicalCompleteAt: null,
+    closedAt: null,
+    closedBy: null,
+    updatedAt: now,
+  };
+}
+function settledStats(record: WorkerMissingCase | null) {
+  const portion = record?.state.settled;
+  const empty = !portion || portion.empty;
+  return {
+    grams: empty ? 0 : Math.round((portion.netKg ?? 0) * 1000),
+    unknownKg: Number(!empty && portion.netKg === null),
+    cones: empty || record?.coneRelation !== "same" ? 0 : (portion.cones ?? 0),
+    unknownCones: Number(
+      !empty && (record?.coneRelation !== "same" || portion.cones === null),
+    ),
+  };
+}
+function replaceTotal(total: number, before: number, after: number): number {
+  const next = total - before + after;
+  if (
+    ![total, before, after, next].every(
+      (value) => Number.isSafeInteger(value) && value >= 0,
+    ) ||
+    total < before
+  )
+    throw new JobWorkError("job_work_conflict");
+  return next;
+}
+
+export function changeWorkerResponsibility(
+  db: Database,
+  rawInput: unknown,
+  auth: AuthContext,
+  operation: StockOperationReference,
+) {
+  const input = workerResponsibilityActionSchema.parse(rawInput);
+  const required: WorkPermission =
+    input.kind === "settle" ||
+    input.kind === "reopen" ||
+    input.kind === "reopen_send"
+      ? "job_work.settle"
+      : "job_work.manage";
+  return businessTransaction(db, auth, required, async (tx) => {
+    const [company] = await tx
+      .select({ id: companies.id })
+      .from(companies)
+      .where(
+        and(eq(companies.id, input.companyId), isNull(companies.deletedAt)),
+      )
+      .for("update");
+    if (!company) throw new JobWorkError("not_found");
+    return executeStockOperation(
+      tx,
+      {
+        userId: auth.userId,
+        ...operation,
+        scope: WORKER_RESPONSIBILITY_SCOPE,
+        payload: input,
+      },
+      workerResponsibilityResultSchema,
+      async () => {
+        const send = await sourceSend(tx, input.companyId, input.sendId, true);
+        const [stored] = await tx
+          .select()
+          .from(workerSendBalances)
+          .where(eq(workerSendBalances.sendId, send.id))
+          .for("update");
+        const beforeBalance = resolveSendBalance(send, stored ?? null);
+        if (beforeBalance.revision !== input.expectedBalanceRevision)
+          throw new JobWorkError("job_work_conflict");
+        const now = new Date().toISOString();
+        const current = stored ?? freshProjection(send, now);
+        if (current.revision >= Number.MAX_SAFE_INTEGER)
+          throw new JobWorkError("job_work_conflict");
+        let before: WorkerMissingCase | null = null;
+        let after: WorkerMissingCase | null = null;
+        if (
+          input.kind === "declare" ||
+          input.kind === "settle" ||
+          input.kind === "reopen"
+        ) {
+          const [row] = await tx
+            .select()
+            .from(workerMissingCases)
+            .where(eq(workerMissingCases.id, input.caseId))
+            .for("update");
+          if (input.kind === "declare") {
+            if (row || current.closedAt !== null || input.date < send.date)
+              throw new JobWorkError("job_work_conflict");
+            after = workerMissingCaseSchema.parse({
+              id: input.caseId,
+              companyId: send.companyId,
+              sendId: send.id,
+              workerId: send.workerId,
+              ownerId: send.ownerId,
+              ownerType: send.ownerType,
+              date: input.date,
+              coneRelation: input.coneRelation,
+              notes: input.notes,
+              state: createMissingCaseState(input.quantity),
+              revision: 1,
+              createdBy: auth.userId,
+              updatedBy: auth.userId,
+              createdAt: now,
+              updatedAt: now,
+            });
+          } else {
+            if (
+              !row ||
+              row.companyId !== send.companyId ||
+              row.sendId !== send.id
+            )
+              throw new JobWorkError("not_found");
+            before = responsibilityCase(row);
+            if (
+              before.revision !== input.expectedCaseRevision ||
+              before.revision >= Number.MAX_SAFE_INTEGER ||
+              before.ownerId !== send.ownerId ||
+              before.ownerType !== send.ownerType
+            )
+              throw new JobWorkError("job_work_conflict");
+            after = workerMissingCaseSchema.parse({
+              ...before,
+              state:
+                input.kind === "settle"
+                  ? settleMissingCase(before.state, input.quantity)
+                  : reopenMissingCase(before.state, input.quantity),
+              revision: before.revision + 1,
+              updatedBy: auth.userId,
+              updatedAt: now,
+            });
+          }
+          const values = {
+            companyId: send.companyId,
+            workerId: send.workerId,
+            sendId: send.id,
+            isOpen: Number(!after.state.open.empty),
+            revision: after.revision,
+            data: JSON.stringify(after),
+          };
+          if (before) {
+            const changed = await tx
+              .update(workerMissingCases)
+              .set(values)
+              .where(
+                and(
+                  eq(workerMissingCases.id, after.id),
+                  eq(workerMissingCases.revision, before.revision),
+                ),
+              );
+            if (changedRows(changed) !== 1)
+              throw new JobWorkError("job_work_conflict");
+          } else
+            await tx
+              .insert(workerMissingCases)
+              .values({ id: after.id, ...values });
+        }
+        const oldStats = settledStats(before),
+          newStats = settledStats(after);
+        if (
+          input.kind === "physical_complete" &&
+          !(await hasMissingCases(tx, send.companyId, send.id, { lock: true }))
+        )
+          throw new JobWorkError("job_work_conflict");
+        const physicalCompleteAt =
+          input.kind === "physical_complete"
+            ? now
+            : input.kind === "reopen_send"
+              ? null
+              : current.physicalCompleteAt;
+        const open = await hasOpenMissingCases(
+          tx,
+          send.companyId,
+          send.id,
+          true,
+        );
+        const closed = physicalCompleteAt !== null && !open;
+        const next: Projection = {
+          ...current,
+          settledMissingKnownNetKg:
+            replaceTotal(
+              Math.round(current.settledMissingKnownNetKg * 1000),
+              oldStats.grams,
+              newStats.grams,
+            ) / 1000,
+          unknownMissingSettlementCount: replaceTotal(
+            current.unknownMissingSettlementCount,
+            oldStats.unknownKg,
+            newStats.unknownKg,
+          ),
+          settledMissingSameConesKnown: replaceTotal(
+            current.settledMissingSameConesKnown,
+            oldStats.cones,
+            newStats.cones,
+          ),
+          unknownMissingConeSettlementCount: replaceTotal(
+            current.unknownMissingConeSettlementCount,
+            oldStats.unknownCones,
+            newStats.unknownCones,
+          ),
+          revision: current.revision + 1,
+          physicalCompleteAt,
+          closedAt: closed ? (current.closedAt ?? now) : null,
+          closedBy: closed ? (current.closedBy ?? auth.userId) : null,
+          updatedAt: now,
+        };
+        if (stored) {
+          const changed = await tx
+            .update(workerSendBalances)
+            .set(next)
+            .where(
+              and(
+                eq(workerSendBalances.sendId, send.id),
+                eq(workerSendBalances.revision, current.revision),
+              ),
+            );
+          if (changedRows(changed) !== 1)
+            throw new JobWorkError("job_work_conflict");
+        } else await tx.insert(workerSendBalances).values(next);
+        const balance = resolveSendBalance(send, next);
+        const eventId = generateId();
+        try {
+          await tx.insert(workerResponsibilityEvents).values({
+            id: eventId,
+            companyId: send.companyId,
+            sendId: send.id,
+            caseId: after?.id ?? null,
+            userId: auth.userId,
+            operationId: operation.id,
+            at: now,
+            data: JSON.stringify({
+              kind: input.kind,
+              action: input,
+              payloadHash: await sha256Hex(JSON.stringify(input)),
+              reference: operation,
+              notes: input.notes,
+              before,
+              after,
+              beforeBalance,
+              balance,
+            }),
+          });
+        } catch (error) {
+          if (isDuplicateKey(error))
+            throw new OperationError("operation_conflict");
+          throw error;
+        }
+        return {
+          operationId: operation.id,
+          eventId,
+          action: input,
+          case: after,
+          balance,
+        };
+      },
+    );
+  });
+}
+
+export function listWorkerResponsibilityHistory(
+  db: Database,
+  companyId: string,
+  sendId: string,
+  before?: { at: string; id: string },
+) {
+  return db.transaction(async (tx) => {
+    await sourceSend(tx, companyId, sendId);
+    const rows = await tx
+      .select()
+      .from(workerResponsibilityEvents)
+      .where(
+        and(
+          eq(workerResponsibilityEvents.companyId, companyId),
+          eq(workerResponsibilityEvents.sendId, sendId),
+          before
+            ? or(
+                lt(workerResponsibilityEvents.at, before.at),
+                and(
+                  eq(workerResponsibilityEvents.at, before.at),
+                  lt(workerResponsibilityEvents.id, before.id),
+                ),
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(
+        desc(workerResponsibilityEvents.at),
+        desc(workerResponsibilityEvents.id),
+      )
+      .limit(51);
+    const events = rows.slice(0, 50).map(({ data, operationId, ...row }) => {
+      const event = workerResponsibilityEventSchema.parse({
+        ...row,
+        data: JSON.parse(data),
+      });
+      if (
+        event.data.reference.id !== operationId ||
+        event.data.action.companyId !== companyId ||
+        event.data.action.sendId !== sendId
+      )
+        throw new JobWorkError("job_work_conflict");
+      return event;
+    });
+    const last = events.at(-1);
+    return workerResponsibilityHistorySchema.parse({
+      events,
+      next: rows.length > 50 && last ? { at: last.at, id: last.id } : null,
+    });
+  });
+}
+
+export function listWorkerResponsibility(
+  db: Database,
+  companyId: string,
+  sendId: string,
+  beforeId?: string,
+) {
+  return db.transaction(async (tx) => {
+    const balance = (
+      await readWorkerSendBalancesInTransaction(tx, companyId, [sendId])
+    )[sendId];
+    if (!balance) throw new JobWorkError("not_found");
+    const rows = await tx
+      .select()
+      .from(workerMissingCases)
+      .where(
+        and(
+          eq(workerMissingCases.companyId, companyId),
+          eq(workerMissingCases.sendId, sendId),
+          beforeId ? gt(workerMissingCases.id, beforeId) : undefined,
+        ),
+      )
+      .orderBy(asc(workerMissingCases.id))
+      .limit(51);
+    const cases = rows.slice(0, 50).map(responsibilityCase);
+    return workerResponsibilityPageSchema.parse({
+      cases,
+      nextId: rows.length > 50 ? (cases.at(-1)?.id ?? null) : null,
+      hasOpenCases: await hasOpenMissingCases(tx, companyId, sendId),
+      balance,
+    });
+  });
+}

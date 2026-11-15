@@ -11,8 +11,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { api, friendlyError, useAuth } from "@kataria-syntex/app-core";
-import type { QrLoginInfo, StaffAccount } from "@kataria-syntex/shared";
-import { StaffTargetField } from "@/ui/components/staff-target-field";
+import type { QrLoginInfo } from "@kataria-syntex/shared";
 import { QrScannerDialog } from "@/ui/components/qr-scanner-dialog";
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
@@ -51,8 +50,6 @@ export function CodeEntryForm({
 }) {
   const user = useAuth((s) => s.user);
   const owner = user?.role === "super_admin";
-  const [selected, setSelected] = useState<StaffAccount | null>(null);
-  const [claimMethod, setClaimMethod] = useState<"qr" | "otp">("qr");
   const approveCode = useAuth((s) => s.approveQrLoginByCode);
   const approveScanned = useAuth((s) => s.approveQrLoginBySuffix);
   const [method, setMethod] = useState<"choose" | "code" | "scanned">("choose");
@@ -105,8 +102,6 @@ export function CodeEntryForm({
     setScannerOpen(false);
     setMethod("code");
     setScannedId(null);
-    setSelected(null);
-    setClaimMethod("qr");
     setSuffix("");
     setError(null);
   }
@@ -115,7 +110,7 @@ export function CodeEntryForm({
     setScannerOpen(true);
   }
   async function submit() {
-    const target = info?.purpose === "owner" ? user?.id : selected?.id;
+    const target = user?.id;
     if (
       busyRef.current ||
       !owner ||
@@ -131,17 +126,8 @@ export function CodeEntryForm({
     try {
       const result =
         method === "scanned" && scannedId
-          ? await approveScanned(
-              scannedId,
-              suffix,
-              target,
-              info.purpose === "staff" ? claimMethod : "qr",
-            )
-          : await approveCode(
-              canonicalCode(code),
-              target,
-              info.purpose === "staff" ? claimMethod : "qr",
-            );
+          ? await approveScanned(scannedId, suffix, target, "qr")
+          : await approveCode(canonicalCode(code), target, "qr");
       setApproved(result);
     } catch (err) {
       setError(friendlyError(err));
@@ -186,13 +172,7 @@ export function CodeEntryForm({
   const scanned = method === "scanned";
   const requestReady = info?.status === "pending";
   const targetReady =
-    info?.purpose === "owner"
-      ? !!info.ownerProofReady && !!user?.id
-      : info?.purpose === "staff" &&
-        !!selected &&
-        selected.status === "active" &&
-        (selected.role === "admin" || selected.role === "packer") &&
-        (!info.identifier || selected.phone === info.identifier);
+    info?.purpose === "owner" && !!info.ownerProofReady && !!user?.id;
   const canSubmit =
     owner &&
     requestReady &&
@@ -312,7 +292,7 @@ export function CodeEntryForm({
                       <dd>
                         {info.purpose === "owner"
                           ? user?.name
-                          : (selected?.name ?? "Choose an account below")}
+                          : (user?.name ?? "Choose an account below")}
                       </dd>
                     </div>
                   </dl>
@@ -325,14 +305,7 @@ export function CodeEntryForm({
                       Check verification again
                     </Button>
                   )}
-                  <StaffTargetField
-                    info={info}
-                    selected={selected}
-                    onSelect={setSelected}
-                    method={claimMethod}
-                    onMethodChange={setClaimMethod}
-                    disabled={busy}
-                  />
+
                   <Field>
                     <FieldLabel htmlFor={`${id}-suffix`}>
                       Last 4 characters
@@ -367,7 +340,6 @@ export function CodeEntryForm({
                 onChange={(event) => {
                   const next = canonicalCode(event.target.value);
                   if (next !== code) {
-                    setSelected(null);
                     setInfo(null);
                   }
                   setCode(next);
@@ -379,7 +351,6 @@ export function CodeEntryForm({
                     event.clipboardData.getData("text"),
                   );
                   if (next !== code) {
-                    setSelected(null);
                     setInfo(null);
                   }
                   setCode(next);
@@ -436,14 +407,6 @@ export function CodeEntryForm({
                     Check verification again
                   </Button>
                 )}
-                <StaffTargetField
-                  info={info}
-                  selected={selected}
-                  onSelect={setSelected}
-                  method={claimMethod}
-                  onMethodChange={setClaimMethod}
-                  disabled={busy}
-                />
               </>
             ))}
           {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
@@ -483,8 +446,6 @@ export function CodeEntryForm({
         onOpenChange={setScannerOpen}
         onUseCode={chooseCode}
         onScan={(requestId) => {
-          setSelected(null);
-          setClaimMethod("qr");
           setScannedId(requestId);
           setSuffix("");
           setInfo(null);

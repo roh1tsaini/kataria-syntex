@@ -33,7 +33,7 @@ test("a create sends one operation reference and a repeated submit cannot post a
   try {
     await form.getByRole("button", { name: "Add entry", exact: true }).click();
     await expect(
-      form.getByRole("button", { name: "Cancel", exact: true }),
+      form.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
     await page.keyboard.press("Enter");
     await form.locator("form").evaluate((element) => {
@@ -115,9 +115,9 @@ test("an unknown save stays locked, checks without posting, then retries the sam
     { exact: true },
   );
   await expect(uncertain).toBeVisible();
-  await expect(form.getByLabel("Net weight", { exact: true })).toBeDisabled();
+  await expect(form.getByLabel("Net weight", { exact: false })).toBeDisabled();
   await expect(
-    form.getByRole("button", { name: "Cancel", exact: true }),
+    form.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await expect(
     form.getByRole("button", { name: "Check save status", exact: true }),
@@ -201,7 +201,7 @@ test("a definitive rejection keeps the draft and a later save uses a fresh refer
   await expect(
     page.getByText("Could not save entry", { exact: true }),
   ).toBeVisible();
-  await expect(form.getByLabel("Net weight", { exact: true })).toBeEnabled();
+  await expect(form.getByLabel("Net weight", { exact: false })).toBeEnabled();
   await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(lot);
 
   const second = page.waitForRequest(
@@ -249,9 +249,11 @@ for (const [code, label] of [
     await expect(
       form.getByRole("button", { name: "Check save status", exact: true }),
     ).toBeEnabled();
-    await expect(form.getByLabel("Net weight", { exact: true })).toBeDisabled();
     await expect(
-      form.getByRole("button", { name: "Cancel", exact: true }),
+      form.getByLabel("Net weight", { exact: false }),
+    ).toBeDisabled();
+    await expect(
+      form.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
 
     const checked = page.waitForRequest(

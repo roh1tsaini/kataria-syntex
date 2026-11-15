@@ -23,6 +23,7 @@ type DesktopApiInit = {
 type DesktopApiResponse = {
   status: number;
   body: unknown;
+  headers: Record<string, string>;
 };
 
 const desktop = {

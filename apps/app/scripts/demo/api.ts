@@ -6,7 +6,19 @@ import {
   RAW_CREATE_OPERATION_SCOPE,
   rawEntryCreateSchema,
   rawEntryInputSchema,
+  rawEntrySchema,
 } from "@kataria-syntex/shared/raw-material";
+import {
+  RAW_STOCK_CHECK_OPERATION_SCOPE,
+  RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
+  rawStockActionResultSchema,
+  rawStockEvidencePageSchema,
+  rawStockPhysicalCheckInputSchema,
+  rawStockWeightCorrectionInputSchema,
+  telegramAdministratorSchema,
+  type ManagementEvent,
+  type TelegramAdministrator,
+} from "@kataria-syntex/shared";
 import type {
   HistoryKind,
   HistoryPayload,
@@ -20,6 +32,11 @@ import {
   DEMO_LOGIN,
   type DemoEntry,
 } from "./content/records.ts";
+import { normalizePhone } from "../../src/server/lib/phone.ts";
+import {
+  workRoleInputSchema,
+  workRoleUpdateInputSchema,
+} from "@kataria-syntex/shared";
 
 const snapshotSchema = rawEntryInputSchema satisfies z.ZodType<RawSnapshot>;
 const createSchema = rawEntryCreateSchema;
@@ -40,6 +57,14 @@ type DemoReceipt = {
   scope: string;
   payload: string;
   entry: RawEntry;
+};
+
+type DemoStockOperation = {
+  createdAt: string;
+  expiresAt: number;
+  scope: string;
+  payload: string;
+  result: unknown;
 };
 
 class DemoOperationError extends Error {
@@ -95,7 +120,7 @@ function publicEntry(entry: DemoEntry): RawEntry {
   void companyId;
   void deletedAt;
   void versions;
-  return row;
+  return rawEntrySchema.parse(row);
 }
 
 function addVersion(entry: DemoEntry, kind: HistoryKind, byName: string) {
@@ -115,17 +140,26 @@ export function createDemoApi() {
   const jobWork = demoJobWorkApi(data);
   app.route("/api/job-work", jobWork.app);
   const receipts = new Map<string, DemoReceipt>();
+  const stockOperations = new Map<string, DemoStockOperation>();
+  const operationKey = (id: string) => `${data.user.id}:${id}`;
+  const pruneStockOperations = () => {
+    const now = Date.now();
+    for (const [key, operation] of stockOperations)
+      if (operation.expiresAt <= now) stockOperations.delete(key);
+  };
+  const stockOperationPayload = (scope: string, payload: unknown) =>
+    canonicalJson({ scope, payload });
 
   const resolveNames = (snapshot: RawSnapshot) => {
-    const supplier = data.parties.find(
-      (party) => party.id === snapshot.supplierId,
-    );
+    const sender = snapshot.supplierId
+      ? data.parties.find((party) => party.id === snapshot.supplierId)
+      : null;
     const company = data.companies.find((row) => row.id === snapshot.ownerId);
     const owner =
       company ?? data.parties.find((party) => party.id === snapshot.ownerId);
-    if (!supplier || !owner) return null;
+    if ((snapshot.supplierId !== null && !sender) || !owner) return null;
     return {
-      supplierName: supplier.name,
+      supplierName: sender?.name ?? null,
       ownerName: owner.name,
       ownerType: company ? ("company" as const) : ("party" as const),
     };
@@ -133,11 +167,22 @@ export function createDemoApi() {
 
   app.get("/api/health", (c) => c.json({ ok: true }));
   app.get("/api/auth/me", (c) => c.json({ user: data.user }));
-  let registrationEnabled = false;
   let ownerProofUntil = 0;
-  app.get("/api/auth/config", (c) =>
-    c.json({ registrationEnabled, turnstileSiteKey: null }),
-  );
+  const recordManagementEvent = (
+    action: ManagementEvent["action"],
+    subjectId: string,
+  ) => {
+    data.managementEvents.unshift({
+      id: crypto.randomUUID(),
+      actorSource: "session",
+      actorId: data.user.id,
+      ownerUserId: data.user.id,
+      action,
+      subjectId,
+      at: new Date().toISOString(),
+    });
+  };
+  app.get("/api/auth/config", (c) => c.json({ turnstileSiteKey: null }));
   app.post("/api/auth/owner/totp/verify", async (c) => {
     const parsed = z
       .object({ code: z.literal("123456") })
@@ -147,19 +192,158 @@ export function createDemoApi() {
     ownerProofUntil = Date.now() + 300000;
     return c.json({ ok: true, validForSeconds: 300 });
   });
-  app.get("/api/auth/registrations", (c) =>
-    c.json({ enabled: registrationEnabled }),
+  app.get("/api/auth/staff-login/codes", (c) =>
+    c.json({ codes: [], nextCursor: null }),
   );
-  app.put("/api/auth/registrations", async (c) => {
+  app.get("/api/auth/telegram-admins", (c) => {
+    const parsed = z
+      .object({
+        cursor: telegramAdministratorSchema.shape.telegramId.optional(),
+      })
+      .strict()
+      .safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const primaryOwnerId = data.primaryTelegramOwnerId;
+    const rows = data.telegramAdmins
+      .filter(
+        (row) =>
+          row.telegramId !== primaryOwnerId &&
+          (parsed.data.cursor === undefined ||
+            row.telegramId > parsed.data.cursor),
+      )
+      .sort((a, b) => a.telegramId.localeCompare(b.telegramId));
+    const page = rows.slice(0, 50);
+    return c.json({
+      admins: page,
+      primaryOwnerId,
+      nextCursor: rows.length > 50 ? (page.at(-1)?.telegramId ?? null) : null,
+    });
+  });
+  app.get("/api/auth/management-events", (c) => {
+    const parsed = z
+      .object({ cursor: z.string().max(128).optional() })
+      .strict()
+      .safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const rows = [...data.managementEvents].sort(
+      (a, b) => b.at.localeCompare(a.at) || b.id.localeCompare(a.id),
+    );
+    const cursorIndex = parsed.data.cursor
+      ? rows.findIndex((row) => row.id === parsed.data.cursor)
+      : -1;
+    if (parsed.data.cursor && cursorIndex < 0)
+      return c.json({ error: "invalid_request" }, 400);
+    const remaining = rows.slice(cursorIndex + 1);
+    const items = remaining.slice(0, 50);
+    return c.json({
+      items,
+      nextCursor: remaining.length > 50 ? (items.at(-1)?.id ?? null) : null,
+    });
+  });
+  app.post("/api/auth/telegram-admins", async (c) => {
     if (ownerProofUntil <= Date.now())
       return c.json({ error: "recent_totp_required" }, 403);
     const parsed = z
-      .object({ enabled: z.boolean() })
+      .object({
+        telegramId: telegramAdministratorSchema.shape.telegramId,
+      })
       .strict()
       .safeParse(await c.req.json().catch(() => null));
+    if (
+      !parsed.success ||
+      parsed.data.telegramId === data.primaryTelegramOwnerId
+    )
+      return c.json({ error: "invalid_request" }, 400);
+    const at = new Date().toISOString();
+    const existing = data.telegramAdmins.find(
+      (row) => row.telegramId === parsed.data.telegramId,
+    );
+    if (existing) {
+      Object.assign(existing, { enabled: true, updatedAt: at });
+    } else {
+      const admin: TelegramAdministrator = {
+        telegramId: parsed.data.telegramId,
+        enabled: true,
+        createdAt: at,
+        updatedAt: at,
+      };
+      data.telegramAdmins.push(admin);
+    }
+    recordManagementEvent("admin.add", parsed.data.telegramId);
+    return c.json({ ok: true });
+  });
+  app.delete("/api/auth/telegram-admins/:id", (c) => {
+    if (ownerProofUntil <= Date.now())
+      return c.json({ error: "recent_totp_required" }, 403);
+    const parsedId = telegramAdministratorSchema.shape.telegramId.safeParse(
+      c.req.param("id"),
+    );
+    if (!parsedId.success || parsedId.data === data.primaryTelegramOwnerId)
+      return c.json({ error: "invalid_request" }, 400);
+    const admin = data.telegramAdmins.find(
+      (row) => row.telegramId === parsedId.data,
+    );
+    if (admin)
+      Object.assign(admin, {
+        enabled: false,
+        updatedAt: new Date().toISOString(),
+      });
+    recordManagementEvent("admin.remove", parsedId.data);
+    return c.json({ ok: true });
+  });
+  app.get("/api/auth/work-roles", (c) => c.json({ roles: data.workRoles }));
+  app.post("/api/auth/work-roles", async (c) => {
+    if (ownerProofUntil <= Date.now())
+      return c.json({ error: "recent_totp_required" }, 403);
+    const parsed = workRoleInputSchema.safeParse(
+      await c.req.json().catch(() => null),
+    );
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    registrationEnabled = parsed.data.enabled;
-    return c.json({ enabled: registrationEnabled });
+    if (
+      data.workRoles.some(
+        (role) => role.name.toLowerCase() === parsed.data.name.toLowerCase(),
+      )
+    )
+      return c.json({ error: "operation_conflict" }, 409);
+    const at = new Date().toISOString();
+    const role = {
+      ...parsed.data,
+      id: crypto.randomUUID(),
+      version: 1,
+      createdAt: at,
+      updatedAt: at,
+      createdBy: data.user.id,
+      updatedBy: data.user.id,
+    };
+    data.workRoles.push(role);
+    return c.json({ role }, 201);
+  });
+  app.patch("/api/auth/work-roles/:id", async (c) => {
+    if (ownerProofUntil <= Date.now())
+      return c.json({ error: "recent_totp_required" }, 403);
+    const parsed = workRoleUpdateInputSchema.safeParse(
+      await c.req.json().catch(() => null),
+    );
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const role = data.workRoles.find((row) => row.id === c.req.param("id"));
+    if (!role) return c.json({ error: "not_found" }, 404);
+    if (
+      role.version !== parsed.data.version ||
+      data.workRoles.some(
+        (other) =>
+          other.id !== role.id &&
+          other.name.toLowerCase() === parsed.data.name.toLowerCase(),
+      )
+    )
+      return c.json({ error: "operation_conflict" }, 409);
+    Object.assign(role, parsed.data, {
+      version: role.version + 1,
+      updatedAt: new Date().toISOString(),
+      updatedBy: data.user.id,
+    });
+    for (const person of data.staff)
+      if (person.workRoleId === role.id) person.workRoleName = role.name;
+    return c.json({ role });
   });
   app.get("/api/auth/staff", (c) => {
     const cursor = c.req.query("cursor");
@@ -177,17 +361,48 @@ export function createDemoApi() {
     const parsed = z
       .object({
         name: z.string().trim().min(1).max(60),
-        phone: z.string().min(10).max(24),
-        role: z.enum(["admin", "packer"]),
+        username: z
+          .string()
+          .trim()
+          .min(3)
+          .max(32)
+          .regex(/^[A-Za-z][A-Za-z0-9._-]*$/),
+        phone: z
+          .string()
+          .min(10)
+          .max(24)
+          .regex(/^[+()\d\s.-]+$/),
+        email: z.string().trim().max(200).email().nullable().optional(),
+        workRoleId: z.string().uuid(),
       })
       .strict()
       .safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
-    if (data.staff.some((row) => row.phone === parsed.data.phone))
-      return c.json({ error: "user_exists" }, 409);
+    const phone = normalizePhone(parsed.data.phone);
+    if (!phone) return c.json({ error: "invalid_identifier" }, 400);
+    const username = parsed.data.username.toLowerCase();
+    const email = parsed.data.email?.toLowerCase() ?? null;
+    const workRole = data.workRoles.find(
+      (role) => role.id === parsed.data.workRoleId,
+    );
+    if (!workRole) return c.json({ error: "invalid_request" }, 400);
+    if (
+      data.staff.some(
+        (row) =>
+          row.phone === phone ||
+          row.username === username ||
+          (email !== null && row.email === email),
+      )
+    )
+      return c.json({ error: "invalid_request" }, 409);
     const row = {
       id: crypto.randomUUID(),
       ...parsed.data,
+      phone,
+      email,
+      username,
+      role: "staff" as const,
+      workRoleName: workRole.name,
       status: "active" as const,
       permissionVersion: 1,
     };
@@ -200,8 +415,21 @@ export function createDemoApi() {
     const parsed = z
       .object({
         name: z.string().trim().min(1).max(60).optional(),
-        phone: z.string().min(10).max(24).optional(),
-        role: z.enum(["admin", "packer"]).optional(),
+        username: z
+          .string()
+          .trim()
+          .min(3)
+          .max(32)
+          .regex(/^[A-Za-z][A-Za-z0-9._-]*$/)
+          .optional(),
+        phone: z
+          .string()
+          .min(10)
+          .max(24)
+          .regex(/^[+()\d\s.-]+$/)
+          .optional(),
+        email: z.string().trim().max(200).email().nullable().optional(),
+        workRoleId: z.string().uuid().optional(),
         status: z.enum(["active", "disabled"]).optional(),
       })
       .strict()
@@ -209,7 +437,35 @@ export function createDemoApi() {
     const row = data.staff.find((value) => value.id === c.req.param("id"));
     if (!row) return c.json({ error: "not_found" }, 404);
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const workRole =
+      parsed.data.workRoleId === undefined
+        ? null
+        : data.workRoles.find((role) => role.id === parsed.data.workRoleId);
+    if (parsed.data.workRoleId !== undefined && !workRole)
+      return c.json({ error: "invalid_request" }, 400);
+    const phone =
+      parsed.data.phone === undefined
+        ? undefined
+        : normalizePhone(parsed.data.phone);
+    if (parsed.data.phone !== undefined && !phone)
+      return c.json({ error: "invalid_identifier" }, 400);
+    const username = parsed.data.username?.toLowerCase();
+    const email = parsed.data.email?.toLowerCase();
+    if (
+      data.staff.some(
+        (other) =>
+          other.id !== row.id &&
+          ((phone !== undefined && other.phone === phone) ||
+            (username !== undefined && other.username === username) ||
+            (email != null && other.email === email)),
+      )
+    )
+      return c.json({ error: "invalid_request" }, 409);
     Object.assign(row, parsed.data, {
+      ...(workRole ? { workRoleName: workRole.name } : {}),
+      ...(phone !== undefined ? { phone } : {}),
+      ...(username !== undefined ? { username } : {}),
+      ...(email !== undefined ? { email } : {}),
       permissionVersion: row.permissionVersion + 1,
     });
     return c.json({ ok: true });
@@ -228,10 +484,11 @@ export function createDemoApi() {
       requestedCode === DEMO_LOGIN.code.replace(/-/g, "")
         ? {
             status: "pending",
-            targetName: data.staff[0]?.name ?? null,
+            targetName: data.user.name,
             deviceLabel: DEMO_LOGIN.deviceLabel,
-            purpose: "staff",
-            identifier: data.staff[0]?.phone ?? null,
+            purpose: "owner",
+            ownerProofReady: true,
+            identifier: data.user.phone,
             requestedName: null,
           }
         : { status: "not_found", targetName: null, deviceLabel: null };
@@ -258,10 +515,11 @@ export function createDemoApi() {
       ])
       .safeParse(await c.req.json<unknown>().catch(() => null));
     if (!parsed.success) return c.json({ error: "forbidden" }, 403);
-    const selected = data.staff.find(
-      (row) => row.id === parsed.data.targetUserId && row.status === "active",
-    );
-    if (!selected) return c.json({ error: "forbidden" }, 403);
+    if (
+      parsed.data.targetUserId !== data.user.id ||
+      parsed.data.claimMethod === "otp"
+    )
+      return c.json({ error: "forbidden" }, 403);
     if (
       "suffix" in parsed.data &&
       parsed.data.suffix !== DEMO_LOGIN.code.slice(-4)
@@ -269,11 +527,10 @@ export function createDemoApi() {
       return c.json({ error: "qr_code_mismatch" }, 400);
     return c.json({
       status: "ok",
-      grantedTo: selected.id,
-      grantedName: selected.name,
-      grantedSelf: false,
-      ...(parsed.data.claimMethod === "otp" ? { otp: "123456" } : {}),
-      delivery: parsed.data.claimMethod === "otp" ? "delivered" : null,
+      grantedTo: data.user.id,
+      grantedName: data.user.name,
+      grantedSelf: true,
+      delivery: null,
     });
   });
   app.delete("/api/auth/devices/:id", (c) => {
@@ -316,23 +573,28 @@ export function createDemoApi() {
           b.createdAt.localeCompare(a.createdAt),
       )
       .map(publicEntry);
-    return c.json({ entries });
+    return c.json({
+      entries,
+      stock: jobWork.stockForCompany(parsed.data.company),
+    });
   });
   app.post("/api/raw-material", async (c) => {
     const operation = readOperation((name) => c.req.header(name));
     const parsed = createSchema.safeParse(await c.req.json<unknown>());
     if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
     const input = parsed.data;
-    if (input.grossKg !== null && input.grossKg < input.netKg)
+    if (
+      input.grossKg !== null &&
+      input.netKg !== null &&
+      input.grossKg < input.netKg
+    )
       return c.json({ error: "invalid_request" }, 400);
 
     if (operation) {
       const key = `${data.user.id}:${operation.id}`;
+      pruneStockOperations();
       const existing = receipts.get(key);
-      const payload = canonicalJson({
-        scope: RAW_CREATE_OPERATION_SCOPE,
-        payload: input,
-      });
+      const payload = stockOperationPayload(RAW_CREATE_OPERATION_SCOPE, input);
       if (existing) {
         if (
           existing.createdAt !== operation.createdAt ||
@@ -342,6 +604,8 @@ export function createDemoApi() {
           throw new DemoOperationError("operation_conflict", 409);
         return c.json({ entry: existing.entry }, 201);
       }
+      if (stockOperations.has(key))
+        throw new DemoOperationError("operation_conflict", 409);
       const names = resolveNames(input);
       if (
         !names ||
@@ -358,6 +622,7 @@ export function createDemoApi() {
       };
       addVersion(entry, "create", data.user.name);
       data.entries.push(entry);
+      jobWork.registerEntry(entry.id);
       receipts.set(key, {
         userId: data.user.id,
         id: operation.id,
@@ -391,20 +656,152 @@ export function createDemoApi() {
     };
     addVersion(entry, "create", data.user.name);
     data.entries.push(entry);
+    jobWork.registerEntry(entry.id);
     return c.json({ entry: publicEntry(entry) }, 201);
   });
   app.get("/api/raw-material/operations/:id", (c) => {
     const id = c.req.param("id");
     if (!operationIdSchema.safeParse(id).success || id !== id.toLowerCase())
       return c.json({ error: "invalid_request" }, 400);
-    const receipt = receipts.get(`${data.user.id}:${id}`);
-    if (!receipt) return c.json({ status: "unknown" });
+    pruneStockOperations();
+    const key = operationKey(id);
+    const receipt = receipts.get(key);
+    if (receipt)
+      return c.json({
+        status: "committed",
+        scope: receipt.scope,
+        createdAt: receipt.createdAt,
+        result: { entry: receipt.entry },
+      });
+    const operation = stockOperations.get(key);
+    if (!operation) return c.json({ status: "unknown" });
     return c.json({
       status: "committed",
-      scope: receipt.scope,
-      createdAt: receipt.createdAt,
-      result: { entry: receipt.entry },
+      scope: operation.scope,
+      createdAt: operation.createdAt,
+      result: rawStockActionResultSchema.parse(operation.result),
     });
+  });
+  app.get("/api/raw-material/:id/stock", (c) => {
+    const entryId = c.req.param("id");
+    if (!data.entries.some((entry) => entry.id === entryId))
+      return c.json({ error: "not_found" }, 404);
+    const parsed = z
+      .object({
+        beforeRevision: z.coerce
+          .number()
+          .int()
+          .positive()
+          .max(Number.MAX_SAFE_INTEGER)
+          .optional(),
+      })
+      .strict()
+      .safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    c.header("Cache-Control", "no-store");
+    return c.json(
+      rawStockEvidencePageSchema.parse(
+        jobWork.evidencePage(entryId, parsed.data.beforeRevision),
+      ),
+    );
+  });
+  app.post("/api/raw-material/:id/physical-check", async (c) => {
+    const operation = readOperation((name) => c.req.header(name));
+    if (!operation) return c.json({ error: "invalid_request" }, 400);
+    const entryId = c.req.param("id");
+    const parsed = rawStockPhysicalCheckInputSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    c.header("Cache-Control", "no-store");
+    pruneStockOperations();
+    const key = operationKey(operation.id);
+    if (receipts.has(key))
+      throw new DemoOperationError("operation_conflict", 409);
+    const payload = stockOperationPayload(RAW_STOCK_CHECK_OPERATION_SCOPE, {
+      entryId,
+      ...parsed.data,
+    });
+    const existing = stockOperations.get(key);
+    if (existing) {
+      if (
+        existing.createdAt !== operation.createdAt ||
+        existing.scope !== RAW_STOCK_CHECK_OPERATION_SCOPE ||
+        existing.payload !== payload
+      )
+        throw new DemoOperationError("operation_conflict", 409);
+      return c.json(rawStockActionResultSchema.parse(existing.result));
+    }
+    if (!data.entries.some((entry) => entry.id === entryId && !entry.deletedAt))
+      return c.json({ error: "not_found" }, 404);
+    const result = jobWork.applyPhysicalCheck(entryId, parsed.data);
+    if (!result) return c.json({ error: "stock_revision_conflict" }, 409);
+    const saved = rawStockActionResultSchema.parse(result);
+    const now = Date.now();
+    stockOperations.set(key, {
+      createdAt: operation.createdAt,
+      expiresAt: Math.max(now, Date.parse(operation.createdAt)) + 30 * DAY,
+      scope: RAW_STOCK_CHECK_OPERATION_SCOPE,
+      payload,
+      result: saved,
+    });
+    return c.json(saved);
+  });
+  app.post("/api/raw-material/:id/weight-correction", async (c) => {
+    const operation = readOperation((name) => c.req.header(name));
+    if (!operation) return c.json({ error: "invalid_request" }, 400);
+    const entryId = c.req.param("id");
+    const parsed = rawStockWeightCorrectionInputSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    c.header("Cache-Control", "no-store");
+    pruneStockOperations();
+    const key = operationKey(operation.id);
+    if (receipts.has(key))
+      throw new DemoOperationError("operation_conflict", 409);
+    const payload = stockOperationPayload(
+      RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
+      { entryId, ...parsed.data },
+    );
+    const existing = stockOperations.get(key);
+    if (existing) {
+      if (
+        existing.createdAt !== operation.createdAt ||
+        existing.scope !== RAW_WEIGHT_CORRECTION_OPERATION_SCOPE ||
+        existing.payload !== payload
+      )
+        throw new DemoOperationError("operation_conflict", 409);
+      return c.json(rawStockActionResultSchema.parse(existing.result));
+    }
+    const entry = data.entries.find(
+      (row) => row.id === entryId && !row.deletedAt,
+    );
+    if (!entry) return c.json({ error: "not_found" }, 404);
+    if (
+      jobWork.stockSummary(entryId).stockRevision !==
+      parsed.data.expectedRevision
+    )
+      return c.json({ error: "stock_revision_conflict" }, 409);
+    if (
+      entry.netKg === parsed.data.netKg &&
+      entry.grossKg === parsed.data.grossKg &&
+      entry.tareKg === parsed.data.tareKg
+    )
+      return c.json({ error: "invalid_request" }, 400);
+    const result = jobWork.applyWeightCorrection(entryId, parsed.data);
+    if (!result) return c.json({ error: "stock_revision_conflict" }, 409);
+    addVersion(entry, "edit", data.user.name);
+    const saved = rawStockActionResultSchema.parse(result);
+    const now = Date.now();
+    stockOperations.set(key, {
+      createdAt: operation.createdAt,
+      expiresAt: Math.max(now, Date.parse(operation.createdAt)) + 30 * DAY,
+      scope: RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
+      payload,
+      result: saved,
+    });
+    return c.json(saved);
   });
   app.put("/api/raw-material/:id", async (c) => {
     const entry = data.entries.find(
@@ -416,13 +813,16 @@ export function createDemoApi() {
     const names = resolveNames(parsed.data);
     if (
       !names ||
-      (parsed.data.grossKg !== null && parsed.data.grossKg < parsed.data.netKg)
+      (parsed.data.grossKg !== null &&
+        parsed.data.netKg !== null &&
+        parsed.data.grossKg < parsed.data.netKg)
     ) {
       return c.json({ error: "invalid_request" }, 400);
     }
-    if (!jobWork.canAmend(entry.id, parsed.data))
-      return c.json({ error: "stock_already_moved" }, 409);
+    const editError = jobWork.ordinaryEditError(entry.id, parsed.data);
+    if (editError) return c.json({ error: editError }, 409);
     Object.assign(entry, parsed.data, names);
+    jobWork.advanceStockRevision(entry.id);
     addVersion(entry, "edit", data.user.name);
     return c.json({ entry: publicEntry(entry) });
   });
@@ -432,6 +832,7 @@ export function createDemoApi() {
     );
     if (!entry) return c.json({ error: "not_found" }, 404);
     entry.deletedAt = new Date().toISOString();
+    jobWork.advanceStockRevision(entry.id);
     addVersion(entry, "delete", data.user.name);
     return c.body(null, 204);
   });
@@ -458,9 +859,10 @@ export function createDemoApi() {
     if (!entry || !version) return c.json({ error: "not_found" }, 404);
     const names = resolveNames(version.data);
     if (!names) return c.json({ error: "invalid_request" }, 400);
-    if (!jobWork.canAmend(entry.id, version.data))
-      return c.json({ error: "stock_already_moved" }, 409);
+    const editError = jobWork.ordinaryEditError(entry.id, version.data);
+    if (editError) return c.json({ error: editError }, 409);
     Object.assign(entry, version.data, names);
+    jobWork.advanceStockRevision(entry.id);
     addVersion(entry, "restore", data.user.name);
     return c.json({ entry: publicEntry(entry) });
   });
@@ -471,12 +873,15 @@ export function createDemoApi() {
             {
               entity: "raw_entry" as const,
               id: entry.id,
-              title: `${entry.supplierName} · ${entry.netKg} kg`,
+              title: `${entry.supplierName ?? "No sender recorded"} · ${entry.netKg === null ? "Unweighed" : `${entry.netKg} kg`}`,
               description: `${data.companies.find((company) => company.id === entry.companyId)?.name ?? ""} · Lot ${entry.lotNo ?? "—"}`,
               deletedAt: entry.deletedAt,
-              purgeAt: new Date(
-                Date.parse(entry.deletedAt) + 30 * DAY,
-              ).toISOString(),
+              purgeAt:
+                jobWork.hasEvidence(entry.id) || jobWork.hasIssuedSend(entry.id)
+                  ? null
+                  : new Date(
+                      Date.parse(entry.deletedAt) + 30 * DAY,
+                    ).toISOString(),
             },
           ]
         : [],
@@ -490,6 +895,7 @@ export function createDemoApi() {
     );
     if (!entry) return c.json({ error: "not_found" }, 404);
     entry.deletedAt = null;
+    jobWork.advanceStockRevision(entry.id);
     addVersion(entry, "restore", data.user.name);
     return c.json({ status: "ok" });
   });

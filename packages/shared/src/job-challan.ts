@@ -11,42 +11,18 @@ const escape = (value: string | number | null) =>
   );
 
 function challanTable(send: JobSend, perBatch: boolean) {
-  const sourceRows = perBatch
-    ? send.rows
-    : [
-        {
-          cones: send.cones,
-          kg: send.netKg,
-          colorName: [
-            ...new Set(send.rows.map((row) => row.colorName ?? "Not planned")),
-          ].join(", "),
-        },
-      ];
-  let netGrams = 0;
-  let lessGrams = 0;
-  let automaticLess = 0;
-  const rows = sourceRows
-    .map((row, index) => {
-      netGrams += Math.round(row.kg * 1000);
-      if (perBatch && "bags" in row && typeof row.bags === "number")
-        automaticLess +=
-          (row.cones ?? 0) * (send.tubeTare?.grams ?? 0) +
-          row.bags * (send.bagTare?.grams ?? 0);
-      const lessEnd =
-        index === sourceRows.length - 1
-          ? Math.round(send.lessKg * 1000)
-          : !send.manualLess
-            ? Math.round(automaticLess)
-            : Math.round(
-                (send.lessKg * 1000 * netGrams) / Math.round(send.netKg * 1000),
-              );
-      const less = (lessEnd - lessGrams) / 1000;
-      lessGrams = lessEnd;
-      const gross = Math.round((row.kg + less) * 1000) / 1000;
-      return `<tr><td>${index + 1}</td><td>${escape(row.cones)}</td><td>${fmtKg(gross)}</td><td>${fmtKg(less)}</td><td>${fmtKg(row.kg)}</td><td>${escape(send.denier)}</td><td>${escape(row.colorName)}</td><td>${escape(send.lotNo)}</td></tr>`;
-    })
+  const colors = [
+    ...new Set(send.rows.map((row) => row.colorName ?? "Not planned")),
+  ].join(", ");
+  const measured = `<table><caption>Whole send</caption><thead><tr><th>Bags</th><th>Cheese</th><th>Gross kg</th><th>Less kg</th><th>Nett kg</th><th>Denier</th><th>Color</th><th>Source lot</th></tr></thead><tbody><tr><td>${send.bags}</td><td>${escape(send.cones)}</td><td>${fmtKg(send.grossKg)}</td><td>${fmtKg(send.lessKg)}</td><td>${fmtKg(send.netKg)}</td><td>${escape(send.denier)}</td><td>${escape(colors)}</td><td>${escape(send.lotNo)}</td></tr></tbody></table>`;
+  if (!perBatch) return measured;
+  const planned = send.rows
+    .map(
+      (row, index) =>
+        `<tr><td>${index + 1}</td><td>${escape(row.cones)}</td><td>${escape(row.colorName ?? "Not planned")}</td></tr>`,
+    )
     .join("");
-  return `<table><thead><tr><th>Batch</th><th>Cheese</th><th>Gross kg</th><th>Less kg</th><th>Nett kg</th><th>Denier</th><th>Color</th><th>Source lot</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th>Total</th><td>${escape(send.cones)}</td><td>${fmtKg(send.grossKg)}</td><td>${fmtKg(send.lessKg)}</td><td>${fmtKg(send.netKg)}</td><td colspan="3">${send.bags} bags</td></tr></tfoot></table>`;
+  return `${measured}<table><caption>Planned cone groups</caption><thead><tr><th>Group</th><th>Cheese</th><th>Color</th></tr></thead><tbody>${planned}</tbody></table><p class="terms">Weights and bags are recorded for the whole send; individual groups have not been weighed separately.</p>`;
 }
 
 function challanCopy(send: JobSend, table: string, copy: string) {
@@ -68,11 +44,7 @@ function challanCopy(send: JobSend, table: string, copy: string) {
 
 /** Self-contained and script-free, with no remote fonts, assets or account credentials. */
 export function jobChallanHtml(send: JobSend, perBatch: boolean): string {
-  const table =
-    challanTable(send, perBatch) +
-    (perBatch
-      ? '<p class="terms">Dye-batch weights are allocated from the send totals.</p>'
-      : "");
+  const table = challanTable(send, perBatch);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <title>${escape(send.number)}</title><style>
@@ -83,6 +55,7 @@ export function jobChallanHtml(send: JobSend, perBatch: boolean): string {
       p{margin:2mm 0;white-space:pre-wrap;overflow-wrap:anywhere}header p{margin:0}
       .details,footer{display:flex;justify-content:space-between;gap:3mm}.details>p{max-width:65%}
       table{border-collapse:collapse;width:100%;margin-top:3mm;table-layout:fixed;font-size:8pt}
+      caption{text-align:left;font-weight:bold;padding-bottom:1mm}
       th,td{border:0.5pt solid CanvasText;padding:1mm;text-align:right;overflow-wrap:anywhere}
       th:nth-child(6),td:nth-child(6),th:nth-child(7),td:nth-child(7),th:nth-child(8),td:nth-child(8){text-align:left}
       th:nth-child(7){width:20%}th:first-child{width:8%}

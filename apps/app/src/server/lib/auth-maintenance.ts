@@ -1,11 +1,56 @@
 import { and, asc, eq, inArray, lte } from "drizzle-orm";
-import { qrLogins, rateLimits } from "../db/schema";
+import {
+  qrLogins,
+  rateLimits,
+  staffLogins,
+  telegramPendingActions,
+} from "../db/schema";
 import { changedRows, type Db } from "./db";
 
 /** Scheduled indexed batches only; public login/poll requests never perform cleanup scans. */
 export async function cleanupAuthState(db: Db, now = new Date()) {
   const at = now.toISOString();
   const oldWindow = new Date(now.getTime() - 86_400_000).toISOString();
+  // Keep expired request rows through the account request-budget window.
+  const staffCutoff = new Date(now.getTime() - 15 * 60_000).toISOString();
+  const staffRequests = await db
+    .select({ id: staffLogins.id })
+    .from(staffLogins)
+    .where(lte(staffLogins.expiresAt, staffCutoff))
+    .orderBy(asc(staffLogins.expiresAt), asc(staffLogins.id))
+    .limit(100);
+  if (staffRequests.length)
+    await db.delete(staffLogins).where(
+      and(
+        lte(staffLogins.expiresAt, staffCutoff),
+        inArray(
+          staffLogins.id,
+          staffRequests.map((row) => row.id),
+        ),
+      ),
+    );
+  const proposals = await db
+    .select({ nonce: telegramPendingActions.nonce })
+    .from(telegramPendingActions)
+    .where(lte(telegramPendingActions.expiresAt, staffCutoff))
+    .orderBy(
+      asc(telegramPendingActions.expiresAt),
+      asc(telegramPendingActions.nonce),
+    )
+    .limit(100);
+  let deletedTelegramActions = 0;
+  if (proposals.length)
+    deletedTelegramActions = changedRows(
+      await db.delete(telegramPendingActions).where(
+        and(
+          lte(telegramPendingActions.expiresAt, staffCutoff),
+          inArray(
+            telegramPendingActions.nonce,
+            proposals.map((row) => row.nonce),
+          ),
+        ),
+      ),
+    );
   const requests = await db
     .select({ id: qrLogins.id })
     .from(qrLogins)
@@ -44,5 +89,5 @@ export async function cleanupAuthState(db: Db, now = new Date()) {
         ),
       ),
     );
-  return { deletedRequests, deletedWindows };
+  return { deletedRequests, deletedWindows, deletedTelegramActions };
 }

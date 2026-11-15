@@ -9,6 +9,11 @@ import {
   ArrowDownToLine,
   type LucideIcon,
 } from "lucide-react";
+import {
+  canWork,
+  type AuthUser,
+  type WorkPermission,
+} from "@kataria-syntex/shared";
 
 export type NavItem = {
   to: string;
@@ -16,6 +21,7 @@ export type NavItem = {
   icon: LucideIcon;
   description: string;
   end?: boolean;
+  permissions?: WorkPermission[];
 };
 export type NavSection = { title: string; items: NavItem[] };
 
@@ -27,26 +33,35 @@ export const SECTIONS: NavSection[] = [
         to: "/",
         label: "Home",
         icon: Home,
-        description: "Company overview and recent material",
+        description: "Company process overview and pending work",
         end: true,
+        permissions: [
+          "stock.view",
+          "receipts.manage",
+          "job_work.manage",
+          "job_work.settle",
+        ],
       },
       {
         to: "/raw-material",
         label: "Raw material",
         icon: PackageOpen,
         description: "Received yarn, suppliers and entry history",
+        permissions: ["stock.view", "receipts.manage"],
       },
       {
         to: "/send-to-job-worker",
         label: "Send to job worker",
         icon: ArrowUpFromLine,
         description: "Issue send-out challans and track yarn at workers",
+        permissions: ["stock.view", "job_work.manage", "job_work.settle"],
       },
       {
         to: "/receive-from-job-worker",
         label: "Receive from job worker",
         icon: ArrowDownToLine,
         description: "Full and partial returns, and pending yarn",
+        permissions: ["stock.view", "job_work.manage", "job_work.settle"],
       },
     ],
   },
@@ -58,18 +73,20 @@ export const SECTIONS: NavSection[] = [
         label: "Masters",
         icon: BookOpen,
         description: "Companies, parties, colors, denier and tare details",
+        permissions: ["stock.view", "masters.manage"],
       },
       {
         to: "/devices",
         label: "Connected devices",
         icon: MonitorSmartphone,
-        description: "Review sign-ins and approve a device",
+        description: "Review your signed-in devices",
       },
       {
         to: "/recycle-bin",
         label: "Recycle bin",
         icon: Trash2,
         description: "Restore deleted records within 30 days",
+        permissions: ["history.restore"],
       },
       {
         to: "/settings",
@@ -80,6 +97,21 @@ export const SECTIONS: NavSection[] = [
     ],
   },
 ];
+
+export function canOpenNavItem(user: AuthUser | null, item: NavItem): boolean {
+  return (
+    !item.permissions ||
+    item.permissions.some((permission) => canWork(user, permission))
+  );
+}
+
+export function firstWorkPath(user: AuthUser | null): string {
+  return (
+    SECTIONS.flatMap((section) => section.items).find(
+      (item) => item.permissions && canOpenNavItem(user, item),
+    )?.to ?? "/settings"
+  );
+}
 
 export function isItemActive(item: NavItem, pathname: string): boolean {
   return item.end

@@ -1,5 +1,6 @@
 import {
   useContext,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -20,7 +21,9 @@ import {
 } from "@/ui/components/ui/dialog";
 import { IconButton } from "@/ui/components/icon-button";
 import { cn } from "@/ui/lib/cn";
+import { getMotionTiming } from "@/ui/lib/motion";
 import { SheetHostContext, useSheetChoiceHost } from "./sheet-morph";
+import { useCloseOnChoiceOpen } from "@/ui/components/choice-page";
 
 export function useSmallScreen() {
   return useFormFactor();
@@ -49,6 +52,10 @@ export function FieldActionSheet({
   const id = useId();
   const { choice, slot, context } = useSheetChoiceHost(open);
   const popup = useRef<HTMLDivElement>(null);
+  // A dedicated selection page replaces shell content; this sheet would sit
+  // stale above it with a focus trap, so any choice page closes it.
+  const closeOnChoice = useCallback(() => onOpenChange(false), [onOpenChange]);
+  useCloseOnChoiceOpen(closeOnChoice);
   const previousHeight = useRef<number | null>(null);
 
   useEffect(() => {
@@ -70,8 +77,8 @@ export function FieldActionSheet({
     return () => parent.hide(id);
   }, [parent, id]);
 
-  // The same popup remains mounted while its contents change. Animate its
-  // actual height, so a short choice list grows back into the full filter form.
+  // Keep the same surface while short choice content changes, and animate
+  // its measured height rather than replacing the popup.
   useLayoutEffect(() => {
     if (!open || parent) {
       previousHeight.current = null;
@@ -98,10 +105,10 @@ export function FieldActionSheet({
       window.matchMedia("(prefers-reduced-motion: reduce)").matches
     )
       return;
-    element.animate([{ height: `${from}px` }, { height: `${to}px` }], {
-      duration: 300,
-      easing: "cubic-bezier(0.16, 1, 0.3, 1)",
-    });
+    element.animate(
+      [{ height: `${from}px` }, { height: `${to}px` }],
+      getMotionTiming("enter"),
+    );
   }, [open, parent, choice]);
 
   const body = (
@@ -133,7 +140,14 @@ export function FieldActionSheet({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next, details) => {
+        if (!next && details.reason === "escape-key")
+          details.event.preventDefault();
+        onOpenChange(next);
+      }}
+    >
       <DialogPortal keepMounted>
         <DialogOverlay
           data-slot="field-action-sheet-overlay"

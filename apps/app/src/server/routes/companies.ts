@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { companies } from "../db/schema";
 import { requireAuth } from "../auth/session";
-import { requireBusinessAdmin } from "../auth/permissions";
+import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { readJson } from "../lib/validate";
@@ -18,6 +18,10 @@ const createSchema = z.object({
 
 export const companiesRoute = new Hono<AuthEnv>();
 companiesRoute.use("*", requireAuth);
+companiesRoute.use(
+  "*",
+  requireWorkPermission("masters.manage", { referenceRead: true }),
+);
 
 /** Active companies, alphabetical — the switcher and every owner picker. */
 companiesRoute.get("/", async (c) => {
@@ -31,7 +35,7 @@ companiesRoute.get("/", async (c) => {
 });
 
 /** Name-only creation from a shared entry picker. */
-companiesRoute.post("/", requireBusinessAdmin, async (c) => {
+companiesRoute.post("/", requireWorkPermission("masters.manage"), async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
   const defaults = newMaster("company");

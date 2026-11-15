@@ -19,7 +19,13 @@ export {
 export { ApiError, api, apiOrigin, setUpdateRequiredHandler } from "./api";
 
 export { friendlyError } from "./errors";
+export {
+  formatReceiptWeight,
+  formatReceiptCounts,
+  summarizeReceiptWeights,
+} from "./receipt-weights";
 export * from "./job-work";
+export * from "./job-send-create-save";
 export {
   RawCreateSaveController,
   type RawCreateSaveContext,
@@ -28,10 +34,29 @@ export {
   type RawCreateSaveRejection,
   type RawCreateSaveState,
 } from "./raw-create-save";
+export {
+  RawStockSaveController,
+  type RawStockSaveContext,
+  type RawStockSaveError,
+  type RawStockSaveInput,
+  type RawStockSaveKind,
+  type RawStockSaveOptions,
+  type RawStockSaveRejection,
+  type RawStockSaveState,
+} from "./raw-stock-save";
+export * from "./worker-arrival-save";
+export * from "./worker-send-complete-save";
+export * from "./worker-responsibility-save";
 export { configureToasts, toastSuccess, toastError } from "./toast";
 
 // Stores
 export { useAuth, type Device, type QrLoginCode } from "./store/auth";
+export type {
+  CreateStaffInput,
+  StaffAccount,
+  StaffListResponse,
+  UpdateStaffInput,
+} from "@kataria-syntex/shared";
 
 // Offline read cache + network reachability
 export { useSync, probeServer } from "./offline/sync-state";

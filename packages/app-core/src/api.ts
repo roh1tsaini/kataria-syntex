@@ -44,11 +44,22 @@ export class ApiError extends Error {
  */
 let onUpdateRequired: ((minVersion: string) => void) | null = null;
 let onPermission:
-  ((role: UserRole, version: number, context: number) => void) | null = null;
+  | ((
+      role: UserRole,
+      version: number,
+      context: number,
+      workRoleVersion: number,
+    ) => void)
+  | null = null;
 let onForbidden: (() => void) | null = null;
 let permissionContext: () => number = () => 0;
 export function setPermissionHandlers(
-  permission: (role: UserRole, version: number, context: number) => void,
+  permission: (
+    role: UserRole,
+    version: number,
+    context: number,
+    workRoleVersion: number,
+  ) => void,
   forbidden: () => void,
   context: () => number,
 ): void {
@@ -60,6 +71,23 @@ export function setUpdateRequiredHandler(
   fn: (minVersion: string) => void,
 ): void {
   onUpdateRequired = fn;
+}
+
+function reconcileAuthority(headers: Headers, context: number) {
+  const role = parseUserRole(headers.get("X-User-Role"));
+  const rawVersion = headers.get("X-Permission-Version");
+  const rawWorkVersion = headers.get("X-Work-Role-Version");
+  if (rawVersion === null || rawWorkVersion === null) return;
+  const version = Number(rawVersion);
+  const workVersion = Number(rawWorkVersion);
+  if (
+    role &&
+    Number.isSafeInteger(version) &&
+    version >= 1 &&
+    Number.isSafeInteger(workVersion) &&
+    workVersion >= 0
+  )
+    onPermission?.(role, version, context, workVersion);
 }
 
 /** Extracts the force-update floor from a 426 body and raises the dialog.
@@ -196,7 +224,7 @@ export async function api<T>(
   // no renderer CORS, no cookie flags, no Node in the renderer. The main
   // process attaches the keychain token itself, so skip the read here.
   if (a.transport) {
-    let res: { status: number; body: unknown };
+    let res: { status: number; body: unknown; headers: Record<string, string> };
     try {
       res = await a.transport(path, {
         method,
@@ -207,6 +235,8 @@ export async function api<T>(
     } catch {
       throw networkError();
     }
+    if (path !== "/auth/me")
+      reconcileAuthority(new Headers(res.headers), context);
     if (res.status === 403 && path !== "/auth/me") onForbidden?.();
     return classify<T>(res.status, res.body);
   }
@@ -238,11 +268,7 @@ export async function api<T>(
     clearTimeout(timer);
   }
 
-  const role = parseUserRole(res.headers.get("X-User-Role"));
-  const rawVersion = res.headers.get("X-Permission-Version");
-  const version = rawVersion === null ? NaN : Number(rawVersion);
-  if (role && Number.isSafeInteger(version) && version >= 0)
-    onPermission?.(role, version, context);
+  if (path !== "/auth/me") reconcileAuthority(res.headers, context);
   if (res.status === 403 && path !== "/auth/me") onForbidden?.();
   if (res.status === 204) return undefined as T;
   let resBody: unknown;

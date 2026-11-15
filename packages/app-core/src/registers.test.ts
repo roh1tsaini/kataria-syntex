@@ -31,6 +31,10 @@ function receipt(id: string, changes: Partial<RawEntry> = {}): RawEntry {
     lotNo: null,
     netKg: 100,
     grossKg: null,
+    tareKg: null,
+    bags: null,
+    cones: null,
+    notes: null,
     denier: null,
     challanNo: null,
     createdAt: "2026-10-28T06:30:00.000Z",
@@ -38,6 +42,30 @@ function receipt(id: string, changes: Partial<RawEntry> = {}): RawEntry {
   };
 }
 const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
+
+test("unknown weights stay separate from numeric weight sorting in both directions", () => {
+  const entries = [
+    receipt("unknown", { netKg: null }),
+    receipt("small", { netKg: 1 }),
+    receipt("large", { netKg: 10 }),
+  ];
+  expect(
+    ids(
+      selectRawEntries(entries, "", filters, {
+        key: "netKg",
+        direction: "asc",
+      }),
+    ),
+  ).toEqual(["small", "large", "unknown"]);
+  expect(
+    ids(
+      selectRawEntries(entries, "", filters, {
+        key: "netKg",
+        direction: "desc",
+      }),
+    ),
+  ).toEqual(["large", "small", "unknown"]);
+});
 
 test("search combines case-insensitive words across record fields with all filters", () => {
   const entries = [
@@ -77,6 +105,31 @@ test("search combines case-insensitive words across record fields with all filte
   expect(selectRawEntries(entries, "   ", filters, newest, now)).toHaveLength(
     entries.length,
   );
+});
+
+test("senderless receipts remain searchable by notes and sort after named senders", () => {
+  const entries = [
+    receipt("named"),
+    receipt("senderless", {
+      supplierId: null,
+      supplierName: null,
+      notes: "Printed box reference 06-26",
+    }),
+  ];
+  expect(ids(selectRawEntries(entries, "06-26", filters, newest, now))).toEqual(
+    ["senderless"],
+  );
+  expect(
+    ids(
+      selectRawEntries(
+        entries,
+        "",
+        filters,
+        { key: "supplierName", direction: "asc" },
+        now,
+      ),
+    ),
+  ).toEqual(["named", "senderless"]);
 });
 
 test("natural sorting keeps missing lots last in both directions without mutating data", () => {
@@ -257,4 +310,30 @@ test("bin deletion periods use local calendar days rather than UTC date slices",
       ),
     ),
   ).toEqual(["midnight"]);
+});
+
+test("retained stock evidence has no deadline and sorts after dated records", () => {
+  const retained: RecycleItem = { ...binned("retained", 1), purgeAt: null };
+  const items = [retained, binned("soon", 1), binned("later", 5)];
+  for (const direction of ["asc", "desc"] as const) {
+    const selected = selectRecycleItems(
+      items,
+      "",
+      { period: "all", deadline: "all" },
+      { key: "purgeAt", direction },
+      now,
+    );
+    expect(selected.at(-1)?.id).toBe("retained");
+  }
+  expect(
+    ids(
+      selectRecycleItems(
+        items,
+        "",
+        { period: "all", deadline: "week" },
+        { key: "purgeAt", direction: "asc" },
+        now,
+      ),
+    ),
+  ).toEqual(["soon", "later"]);
 });

@@ -7,6 +7,7 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { getMotionTiming } from "@/ui/lib/motion";
 
 export type SheetChoice = {
   id: string;
@@ -94,7 +95,7 @@ export function useSheetResizeMotion(enabled: boolean) {
         if (!element.isConnected || !element.hasAttribute("data-open")) return;
         animation = element.animate(
           [{ height: `${before}px` }, { height: `${height}px` }],
-          { duration: 300, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+          getMotionTiming("enter"),
         );
         animation.onfinish = () => {
           animation = null;

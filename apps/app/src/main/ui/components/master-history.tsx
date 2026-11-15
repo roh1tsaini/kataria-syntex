@@ -1,35 +1,34 @@
 import { useEffect, useRef, useState } from "react";
-import { friendlyError, toastSuccess } from "@kataria-syntex/app-core";
-import type { MasterRecord, MasterVersion } from "@kataria-syntex/shared";
+import { friendlyError, toastSuccess, useAuth } from "@kataria-syntex/app-core";
+import {
+  canWork,
+  type MasterRecord,
+  type MasterVersion,
+} from "@kataria-syntex/shared";
 import { fetchMasterHistory, restoreMasterVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { DialogIconButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { WorkPage } from "@/ui/components/work-page";
 import { HistoryComparison } from "./history-comparison";
 import { masterFields } from "./history-diff";
 import { useMasters } from "@/store/masters";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 
-export function MasterHistoryDialog({
+export function MasterHistoryPage({
   record,
-  open,
-  onOpenChange,
+  onBack,
   onRestored,
 }: {
   record: MasterRecord;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
+  onBack: () => void;
   onRestored: (record: MasterRecord) => void;
 }) {
+  const user = useAuth((state) => state.user);
+  const canRestore =
+    canWork(user, "masters.manage") && canWork(user, "history.restore");
   const parties = useMasters((state) => state.parties);
   const [versions, setVersions] = useState<MasterVersion[] | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
@@ -37,9 +36,10 @@ export function MasterHistoryDialog({
   const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  // Restoring a version holds the browser-history trap until it lands.
+  usePendingSaveGuard(saving);
   const { confirm, dialog } = useConfirm();
   useEffect(() => {
-    if (!open) return;
     let alive = true;
     void fetchMasterHistory(record)
       .then((result) => {
@@ -54,10 +54,10 @@ export function MasterHistoryDialog({
     return () => {
       alive = false;
     };
-  }, [record, open, reload]);
+  }, [record, reload]);
 
   async function restore(version: number) {
-    if (pending.current) return;
+    if (!canRestore || pending.current) return;
     pending.current = true;
     const approved = await confirm({
       title: `Restore version ${version}?`,
@@ -92,122 +92,107 @@ export function MasterHistoryDialog({
       setSaving(false);
     }
   }
+  const requestBack = () => {
+    if (pending.current) return;
+    onBack();
+  };
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!pending.current) onOpenChange(next);
-      }}
+    <WorkPage
+      id="master-history"
+      width="standard"
+      title="History"
+      description={versions?.[0]?.data.name ?? record.name}
+      onBack={requestBack}
+      backDisabled={saving}
     >
-      <DialogContent
-        presentation="form"
-        showCloseButton={false}
-        className="master-dialog gap-0 overflow-hidden p-0"
-      >
-        <DialogHeader className="receipt-form-header">
-          <div className="receipt-form-heading">
-            <DialogTitle>History</DialogTitle>
-            <DialogDescription className="break-words">
-              {versions?.[0]?.data.name ?? record.name}
-            </DialogDescription>
+      <div className="min-h-0 min-w-0">
+        <p className="mb-3 text-xs text-muted-foreground">
+          Changes are retained for 30 days.
+        </p>
+        {error && (
+          <ScreenNotice
+            tone="error"
+            action={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={saving}
+                onClick={() => setReload((value) => value + 1)}
+              >
+                Try again
+              </Button>
+            }
+          >
+            {error}
+          </ScreenNotice>
+        )}
+        {versions === null && !error ? (
+          <div role="status" aria-label="Loading history" className="space-y-3">
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
           </div>
-          <DialogIconButton className="receipt-form-close" disabled={saving} />
-        </DialogHeader>
-        <div className="master-form-content min-h-0 overflow-y-auto">
-          <p className="mb-3 text-xs text-muted-foreground">
-            Changes are retained for 30 days.
-          </p>
-          {error && (
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={saving}
-                  onClick={() => setReload((value) => value + 1)}
-                >
-                  Try again
-                </Button>
-              }
-            >
-              {error}
-            </ScreenNotice>
-          )}
-          {versions === null && !error ? (
-            <div
-              role="status"
-              aria-label="Loading history"
-              className="space-y-3"
-            >
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </div>
-          ) : versions?.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No saved changes yet.
-            </p>
-          ) : (
-            versions?.map((version, index) => (
-              <section key={version.version} className="master-subsection">
-                <div className="master-section-heading">
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-medium">
-                      Version {version.version} ·{" "}
-                      {version.kind === "create"
-                        ? "Created"
-                        : version.kind === "restore"
-                          ? "Restored"
-                          : "Edited"}
-                      {index === 0 ? " · Current" : ""}
-                    </h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {version.byName} ·{" "}
-                      {new Date(version.at).toLocaleString("en-IN")}
-                    </p>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    aria-expanded={selected === version.version}
-                    onClick={() =>
-                      setSelected(
-                        selected === version.version ? null : version.version,
-                      )
-                    }
-                  >
-                    View details
-                  </Button>
+        ) : versions?.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No saved changes yet.</p>
+        ) : (
+          versions?.map((version, index) => (
+            <section key={version.version} className="master-subsection">
+              <div className="master-section-heading">
+                <div className="min-w-0">
+                  <h3 className="text-sm font-medium">
+                    Version {version.version} ·{" "}
+                    {version.kind === "create"
+                      ? "Created"
+                      : version.kind === "restore"
+                        ? "Restored"
+                        : "Edited"}
+                    {index === 0 ? " · Current" : ""}
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {version.byName} ·{" "}
+                    {new Date(version.at).toLocaleString("en-IN")}
+                  </p>
                 </div>
-                {selected === version.version && (
-                  <>
-                    <HistoryComparison
-                      before={
-                        version.before == null
-                          ? version.before
-                          : masterFields(version.before, parties)
-                      }
-                      after={masterFields(version.data, parties)}
-                      created={version.kind === "create"}
-                    />
-                    {index > 0 && (
-                      <LoadingButton
-                        variant="outline"
-                        loading={saving}
-                        onClick={() => void restore(version.version)}
-                      >
-                        Restore this version
-                      </LoadingButton>
-                    )}
-                  </>
-                )}
-              </section>
-            ))
-          )}
-        </div>
-        {dialog}
-      </DialogContent>
-    </Dialog>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-expanded={selected === version.version}
+                  onClick={() =>
+                    setSelected(
+                      selected === version.version ? null : version.version,
+                    )
+                  }
+                >
+                  View details
+                </Button>
+              </div>
+              {selected === version.version && (
+                <>
+                  <HistoryComparison
+                    before={
+                      version.before == null
+                        ? version.before
+                        : masterFields(version.before, parties)
+                    }
+                    after={masterFields(version.data, parties)}
+                    created={version.kind === "create"}
+                  />
+                  {index > 0 && canRestore && (
+                    <LoadingButton
+                      variant="outline"
+                      loading={saving}
+                      onClick={() => void restore(version.version)}
+                    >
+                      Restore this version
+                    </LoadingButton>
+                  )}
+                </>
+              )}
+            </section>
+          ))
+        )}
+      </div>
+      {dialog}
+    </WorkPage>
   );
 }

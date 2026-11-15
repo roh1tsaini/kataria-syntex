@@ -91,6 +91,11 @@ export function isAndroid(): boolean {
   return detectHost() === "android";
 }
 
+/** Work tabs are available on wide web and desktop layouts. */
+export function supportsWorkTabs(): boolean {
+  return detectHost() !== "android";
+}
+
 /** macOS Electron reports as desktop but has no self-install path (unsigned
  *  builds cannot be replaced by electron-updater), so it is the one socket
  *  that updates by downloading the published dmg through the release

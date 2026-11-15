@@ -1,17 +1,25 @@
 import { describe, expect, test } from "bun:test";
 import { z } from "zod";
-import type { RawSnapshot } from "@kataria-syntex/shared";
+import {
+  managementEventsPageSchema,
+  telegramAdminsPageSchema,
+  type RawSnapshot,
+} from "@kataria-syntex/shared";
 import viteConfig from "../../vite.config.ts";
 import { createDemoApi } from "./api.ts";
 import { DEMO_LOGIN } from "./content/records.ts";
 
 const input = {
   date: "2026-10-28",
-  supplierId: "demo-supplier-1",
+  supplierId: null,
   ownerId: "demo-company",
   lotNo: "DEMO-TEST",
   netKg: 100,
   grossKg: null,
+  tareKg: null,
+  bags: null,
+  cones: null,
+  notes: "Printed box reference 06-26",
   denier: null,
   challanNo: null,
 } satisfies RawSnapshot;
@@ -34,7 +42,7 @@ describe("local UI demo", () => {
       api.request("/api/auth/qr/approve", {
         method: "POST",
         body: JSON.stringify({
-          targetUserId: "11111111-1111-4111-8111-111111111111",
+          targetUserId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
           ...body,
         }),
         headers: { "Content-Type": "application/json" },
@@ -57,20 +65,104 @@ describe("local UI demo", () => {
     ).toBe(403);
     expect((await approve({ code: "OTHER-ACCOUNT-CODE" })).status).toBe(403);
     expect(
-      (await approve({ code: DEMO_LOGIN.code, targetUserId: "demo-user" }))
-        .status,
+      (
+        await approve({
+          code: DEMO_LOGIN.code,
+          targetUserId: "11111111-1111-4111-8111-111111111111",
+        })
+      ).status,
     ).toBe(403);
   });
   test("opens with a sample account and rejects account security actions", async () => {
     const api = createDemoApi();
     const me = await api.request("/api/auth/me");
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({ user: { id: "demo-user" } });
+    expect(await me.json()).toMatchObject({
+      user: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" },
+    });
     for (const path of ["password/change", "otp/request", "qr/approve"]) {
       const result = await api.request(`/api/auth/${path}`, { method: "POST" });
       expect(result.status).toBe(403);
     }
     expect((await api.request("/api/unimplemented")).status).toBe(404);
+  });
+
+  test("demo Telegram administrators require owner proof and record valid audit events", async () => {
+    const api = createDemoApi();
+    const list = async () =>
+      telegramAdminsPageSchema.parse(
+        await (await api.request("/api/auth/telegram-admins")).json(),
+      );
+    const events = async () =>
+      managementEventsPageSchema.parse(
+        await (await api.request("/api/auth/management-events")).json(),
+      );
+    const telegramId = "745671239";
+
+    const initialAdmins = await list();
+    expect(initialAdmins.primaryOwnerId).toBe("900000001");
+    expect(
+      initialAdmins.admins.some((row) => row.telegramId === "900000001"),
+    ).toBe(false);
+    expect((await events()).items).toHaveLength(3);
+    expect(
+      (
+        await api.request("/api/auth/telegram-admins", {
+          method: "POST",
+          body: JSON.stringify({ telegramId }),
+          headers: { "Content-Type": "application/json" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await api.request(`/api/auth/telegram-admins/${telegramId}`, {
+          method: "DELETE",
+        })
+      ).status,
+    ).toBe(403);
+
+    const proof = await api.request("/api/auth/owner/totp/verify", {
+      method: "POST",
+      body: JSON.stringify({ code: "123456" }),
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(proof.status).toBe(200);
+
+    const added = await api.request("/api/auth/telegram-admins", {
+      method: "POST",
+      body: JSON.stringify({ telegramId }),
+      headers: { "Content-Type": "application/json" },
+    });
+    expect(added.status).toBe(200);
+    expect((await list()).admins).toContainEqual(
+      expect.objectContaining({ telegramId, enabled: true }),
+    );
+
+    const removed = await api.request(
+      `/api/auth/telegram-admins/${telegramId}`,
+      { method: "DELETE" },
+    );
+    expect(removed.status).toBe(200);
+    expect((await list()).admins).toContainEqual(
+      expect.objectContaining({ telegramId, enabled: false }),
+    );
+    expect((await events()).items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          actorSource: "session",
+          actorId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          action: "admin.add",
+          subjectId: telegramId,
+        }),
+        expect.objectContaining({
+          actorSource: "session",
+          actorId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          action: "admin.remove",
+          subjectId: telegramId,
+        }),
+      ]),
+    );
   });
 
   test("keeps receipt edits, history and recycle-bin changes in sample data", async () => {
@@ -81,28 +173,66 @@ describe("local UI demo", () => {
       headers: { "Content-Type": "application/json" },
     });
     expect(created.status).toBe(201);
+    const createdBody = await created.json();
+    expect(createdBody).toMatchObject({
+      entry: {
+        supplierId: null,
+        supplierName: null,
+        notes: "Printed box reference 06-26",
+      },
+    });
     const { entry } = z
       .object({ entry: z.object({ id: z.string() }) })
-      .parse(await created.json());
+      .parse(createdBody);
     const path = `/api/raw-material/${entry.id}`;
     const updated = await api.request(path, {
       method: "PUT",
-      body: JSON.stringify({ ...input, netKg: 120 }),
+      body: JSON.stringify({
+        ...input,
+        netKg: 120,
+        notes: "Manual reference recorded later",
+      }),
       headers: { "Content-Type": "application/json" },
     });
     expect(updated.status).toBe(200);
-    expect(await updated.json()).toMatchObject({ entry: { netKg: 120 } });
+    expect(await updated.json()).toMatchObject({
+      entry: {
+        supplierId: null,
+        supplierName: null,
+        netKg: 120,
+        notes: "Manual reference recorded later",
+      },
+    });
     const history = await api.request(`${path}/history`);
     expect(await history.json()).toMatchObject({
       versions: [
-        { version: 2, kind: "edit", data: { netKg: 120 } },
-        { version: 1, kind: "create", data: { netKg: 100 } },
+        {
+          version: 2,
+          kind: "edit",
+          data: { netKg: 120, notes: "Manual reference recorded later" },
+        },
+        {
+          version: 1,
+          kind: "create",
+          data: {
+            netKg: 100,
+            supplierId: null,
+            notes: "Printed box reference 06-26",
+          },
+        },
       ],
     });
     const restored = await api.request(`${path}/versions/1/restore`, {
       method: "POST",
     });
-    expect(await restored.json()).toMatchObject({ entry: { netKg: 100 } });
+    expect(await restored.json()).toMatchObject({
+      entry: {
+        netKg: 100,
+        supplierId: null,
+        supplierName: null,
+        notes: "Printed box reference 06-26",
+      },
+    });
     const otherCompany = await api.request(
       "/api/raw-material?company=demo-company-2",
     );
@@ -128,7 +258,12 @@ describe("local UI demo", () => {
     );
     expect(await register.json()).toMatchObject({
       entries: expect.arrayContaining([
-        expect.objectContaining({ id: entry.id, netKg: 100 }),
+        expect.objectContaining({
+          id: entry.id,
+          netKg: 100,
+          supplierId: null,
+          notes: "Printed box reference 06-26",
+        }),
       ]),
     });
     const freshDemo = createDemoApi();

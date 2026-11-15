@@ -1,40 +1,33 @@
 import { useId, useRef, useState } from "react";
-import { friendlyError, toastSuccess } from "@kataria-syntex/app-core";
+import { friendlyError, toastSuccess, useAuth } from "@kataria-syntex/app-core";
 import {
   MASTER_LISTS,
+  canWork,
   masterInputSchema,
   newMaster,
   type MasterKind,
   type MasterRecord,
 } from "@kataria-syntex/shared";
 import { saveMasterRecord } from "@/lib/business-api";
-import { DialogIconButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { MasterFields } from "@/ui/components/master-fields";
-import { Button } from "@/ui/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
+import { WorkPage } from "@/ui/components/work-page";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 
-export function MasterFormDialog({
-  open,
-  onOpenChange,
+export function MasterFormPage({
   kind,
   editing,
+  onBack,
   onSaved,
 }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
   kind: MasterKind;
   editing: MasterRecord | null;
+  onBack: () => void;
   onSaved: (record: MasterRecord) => void;
 }) {
+  const user = useAuth((state) => state.user);
+  const canManage = canWork(user, "masters.manage");
   const [draft, setDraft] = useState(
     () => editing ?? { ...newMaster(kind), name: "" },
   );
@@ -42,14 +35,22 @@ export function MasterFormDialog({
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
-  const titleRef = useRef<HTMLHeadingElement>(null);
+  // A pending save holds the browser-history trap and blocks in-app navigation.
+  usePendingSaveGuard(saving);
+  // The Back action leaves only when no save is in flight.
+  const requestBack = () => {
+    if (pending.current) return;
+    onBack();
+  };
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
+  const wide = kind === "company" || kind === "party" || kind === "color";
 
   async function submit() {
-    if (pending.current) return;
+    if (!canWork(useAuth.getState().user, "masters.manage") || pending.current)
+      return;
     const parsed = masterInputSchema.safeParse(draft);
     if (!parsed.success) {
       const issues = Object.fromEntries(
@@ -77,7 +78,6 @@ export function MasterFormDialog({
       const { record } = await saveMasterRecord(parsed.data, editing?.id);
       onSaved(record);
       toastSuccess(editing ? "Details saved" : "Record added");
-      onOpenChange(false);
     } catch (cause) {
       setError(friendlyError(cause));
     } finally {
@@ -87,66 +87,48 @@ export function MasterFormDialog({
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!pending.current) onOpenChange(next);
-      }}
+    <WorkPage
+      id="master-form"
+      width={wide ? "standard" : "compact"}
+      title={`${canManage ? (editing ? "Edit" : "Add") : "View"} ${label}`}
+      description={
+        !canManage
+          ? "Record details."
+          : editing
+            ? "Changes are kept in this record's history."
+            : "Start with a name. Other details can be filled in later."
+      }
+      onBack={requestBack}
+      backDisabled={saving}
     >
-      <DialogContent
-        presentation="form"
-        showCloseButton={false}
-        initialFocus={titleRef}
-        className={`master-dialog gap-0 overflow-hidden p-0 ${kind === "quality" || kind === "tare_item" ? "master-form-compact" : ""}`}
+      <form
+        ref={formRef}
+        id={formId}
+        noValidate
+        className="work-page-form"
+        onSubmit={(event) => {
+          if (event.target !== event.currentTarget) return;
+          event.preventDefault();
+          void submit();
+        }}
       >
-        <DialogHeader className="receipt-form-header">
-          <div className="receipt-form-heading">
-            <DialogTitle ref={titleRef} tabIndex={-1} className="outline-none">
-              {editing ? "Edit" : "Add"} {label}
-            </DialogTitle>
-            <DialogDescription>
-              {editing
-                ? "Changes are kept in this record's history."
-                : "Start with a name. Other details can be filled in later."}
-            </DialogDescription>
-          </div>
-          <DialogIconButton className="receipt-form-close" disabled={saving} />
-        </DialogHeader>
-        <form
-          ref={formRef}
-          id={formId}
-          noValidate
-          className="min-h-0 flex-1 overflow-y-auto"
-          onSubmit={(event) => {
-            if (event.target !== event.currentTarget) return;
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          <fieldset disabled={saving} className="master-form-content">
-            {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
-            <MasterFields
-              value={draft}
-              onChange={setDraft}
-              errors={errors}
-              recordId={editing?.id}
-            />
-          </fieldset>
-        </form>
-        <DialogFooter presentation="form" className="m-0 rounded-none">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={saving}
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
+        <fieldset disabled={saving || !canManage} className="work-page-form">
+          {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+          <MasterFields
+            value={draft}
+            onChange={setDraft}
+            errors={errors}
+            recordId={editing?.id}
+          />
+        </fieldset>
+      </form>
+      {canManage && (
+        <div className="work-page-actions">
           <LoadingButton type="submit" form={formId} loading={saving}>
             {editing ? "Save changes" : "Add record"}
           </LoadingButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+      )}
+    </WorkPage>
   );
 }

@@ -114,7 +114,7 @@ export function OwnerEnrollmentForm({
             required
           />
           <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || (isPlainBrowser() && !token)}>
             Start setup
           </Button>
         </form>

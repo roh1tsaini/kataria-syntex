@@ -20,16 +20,6 @@
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: 2px;
 }
-.auth-mobile-option,
-.auth-qr-option {
-  min-width: 0;
-}
-.auth-qr-option {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .qr-instruction {
   max-width: 256px;
   color: var(--muted-foreground);
@@ -125,14 +115,6 @@
 }
 
 @media (width < 768px) {
-  .auth-options[data-phone-method="mobile"] .auth-qr-option,
-  .auth-options[data-phone-method="qr"] .auth-mobile-option {
-    display: none;
-  }
-  .auth-methods label {
-    min-height: 44px;
-  }
-
   .download-target > :first-child {
     min-width: min(164px, 100%);
   }
@@ -143,10 +125,6 @@
 }
 
 @media (width < 380px) {
-  .auth-methods label > svg {
-    display: none;
-  }
-
   .approval-page .public-page-header .brand-lockup-name {
     max-width: 132px;
     overflow: hidden;

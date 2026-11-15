@@ -1,0 +1,158 @@
+import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import type { Page } from "@playwright/test";
+import type { JobWorkData } from "@kataria-syntex/shared";
+
+async function choose(page: Page, field: string, option: string | RegExp) {
+  await page.getByRole("combobox", { name: field, exact: true }).click();
+  await page
+    .getByRole("option", { name: option, exact: typeof option === "string" })
+    .click();
+}
+
+for (const theme of ["light", "dark"] as const) {
+  test(`${theme}: unweighed receipt keeps counts, unknown totals and editable measurements`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const form = await newReceipt(page, "UNWEIGHED-COUNTS");
+    await form.getByLabel("Net weight", { exact: false }).fill("");
+    await form.getByLabel(/^Bags/).fill("0");
+    await form.getByLabel(/^Cones/).fill("12");
+    const saved = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        request.url().endsWith("/api/raw-material"),
+    );
+    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    expect((await saved).postDataJSON()).toMatchObject({
+      netKg: null,
+      grossKg: null,
+      tareKg: null,
+      bags: 0,
+      cones: 12,
+    });
+    await expect(form).toBeHidden();
+    await expect(
+      page.getByText("Known received", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("1 receipt has unknown weight.", { exact: true }),
+    ).toBeVisible();
+    await page.getByRole("searchbox").fill("UNWEIGHED-COUNTS");
+    const row = receiptRows(page);
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Unknown");
+    await expect(row).toContainText("0 bags · 12 cones");
+    await page.goto("/");
+    await expect(
+      page.getByText("Known received", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("1 receipt has unknown weight.", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /Weight unknown/ }),
+    ).toContainText("Unknown");
+    await page.goto("/raw-material");
+    await page.getByRole("searchbox").fill("UNWEIGHED-COUNTS");
+    await row.getByRole("button", { name: /^Edit / }).click();
+    const edit = page.locator(`[data-work-page="receipt"]`);
+    await expect(edit.getByLabel("Net weight", { exact: false })).toHaveValue(
+      "",
+    );
+    await expect(edit.getByLabel(/^Bags/)).toHaveValue("0");
+    await expect(edit.getByLabel(/^Cones/)).toHaveValue("12");
+    await edit.getByLabel("Gross weight", { exact: false }).fill("10");
+    await edit.getByLabel("Tare weight", { exact: false }).fill("0");
+    await expect(edit.getByLabel("Net weight", { exact: false })).toHaveValue(
+      "10",
+    );
+    await edit
+      .getByRole("button", { name: "Save changes", exact: true })
+      .click();
+    await expect(edit).toBeHidden();
+    await expect(row).not.toContainText("Unknown");
+    await row.getByRole("button", { name: /^History for / }).click();
+    const history = page.locator(`[data-work-page="receipt-history"]`);
+    await expect(
+      history.getByText("Weight unknown", { exact: true }),
+    ).toBeVisible();
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  });
+}
+
+test("an actual partial send keeps unknown availability until explicit final closure", async ({
+  page,
+  demoApi,
+}) => {
+  const form = await newReceipt(page, "UNWEIGHED-SEND");
+  await form.getByLabel("Net weight", { exact: false }).fill("");
+  await form.getByLabel(/^Bags/).fill("5");
+  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await expect(form).toBeHidden();
+  await page.goto("/send-to-job-worker");
+
+  for (const final of [false, true]) {
+    await page.getByRole("button", { name: "Send yarn", exact: true }).click();
+    const send = page.locator('[data-work-page="job-send"]');
+    await choose(page, "Job worker", "Surat Dye Works");
+    await choose(page, "Source yarn", /UNWEIGHED-SEND/);
+    const close = send.getByRole("checkbox", {
+      name: "All material moved",
+      exact: true,
+    });
+    await expect(close).not.toBeChecked();
+    await expect(close).toHaveAccessibleDescription(
+      "Check only for the final send when all remaining material moves.",
+    );
+    if (!final) {
+      await close.check();
+      await choose(page, "Source yarn", /KS-1048/);
+      await expect(close).toHaveCount(0);
+      await choose(page, "Source yarn", /UNWEIGHED-SEND/);
+      await expect(close).not.toBeChecked();
+    } else await close.check();
+    await send
+      .getByLabel("Gross (kg)", { exact: true })
+      .fill(final ? "60" : "40");
+    await send.getByLabel("Enter less manually").check();
+    await send.getByLabel("Less (kg)", { exact: true }).fill("0");
+    await send
+      .getByRole("button", { name: "Review send-out", exact: true })
+      .click();
+    const review = page.locator('[data-work-page="job-send"]');
+    await expect(
+      review
+        .getByText("Factory balance after send", { exact: true })
+        .locator(".."),
+    ).toContainText(final ? "No material remaining" : "Unknown");
+    await review
+      .getByRole("button", { name: "Issue challan and send", exact: true })
+      .click();
+    await expect(review).toBeHidden();
+    const details = page.locator('[data-work-page="job-send-details"]');
+    await expect(details).toBeVisible();
+    await details
+      .getByRole("button", { name: "Back", exact: true })
+      .last()
+      .click();
+
+    const response = await demoApi.request(
+      "http://demo/api/job-work?company=demo-company",
+    );
+    const data = (await response.json()) as JobWorkData;
+    const source = data.stock.find((item) => item.lotNo === "UNWEIGHED-SEND");
+    if (final) expect(source).toBeUndefined();
+    else expect(source).toMatchObject({ availableKg: null, bags: 5 });
+    expect(
+      data.sends.find(
+        (item) =>
+          item.lotNo === "UNWEIGHED-SEND" && item.allMaterialMoved === final,
+      ),
+    ).toBeDefined();
+  }
+});

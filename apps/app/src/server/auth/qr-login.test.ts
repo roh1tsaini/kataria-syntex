@@ -4,8 +4,10 @@ import { drizzle } from "drizzle-orm/tidb-serverless";
 import {
   approveQrLogin,
   claimQrLogin,
+  createQrLogin,
   loginOtpHash,
   normalizeQrCode,
+  qrLoginInfo,
 } from "./qr-login";
 import type { AuthContext, DeviceMeta } from "./session";
 
@@ -89,9 +91,9 @@ const auth: AuthContext = {
   permissionVersion: 3,
 };
 const meta: DeviceMeta = {
-  label: "Staff phone",
+  label: "Owner phone",
   platform: "android",
-  installationId: "staff-installation-id",
+  installationId: "owner-waiting-installation",
 };
 const code = "ABCD-EFGH-JKMN-PQRS";
 const hash = "c".repeat(64);
@@ -106,34 +108,23 @@ const owner: Row = {
   approved_by: auth.userId,
   approved_at: iso(-10000),
 };
-const staff: Row = {
-  id: "staff-user",
-  name: "Staff",
-  phone: "+919876543210",
-  email: null,
-  role: "packer",
-  status: "active",
-  permission_version: 5,
-  approved_by: auth.userId,
-  approved_at: iso(-10000),
-};
-const ownerDevice: Row = {
-  id: auth.deviceId,
+const waitingDevice: Row = {
+  id: "a-owner-device",
   user_id: auth.userId,
-  installation_id: "owner-installation-id",
-  label: "Owner phone",
-  platform: "android",
+  installation_id: meta.installationId ?? null,
+  label: meta.label,
+  platform: meta.platform,
   user_agent: null,
   created_at: iso(-10000),
   last_seen_at: iso(),
   revoked_at: null,
 };
-const staffDevice: Row = {
-  id: "a-staff-device",
-  user_id: "staff-user",
-  installation_id: meta.installationId ?? null,
-  label: meta.label,
-  platform: meta.platform,
+const approvingDevice: Row = {
+  id: auth.deviceId,
+  user_id: auth.userId,
+  installation_id: "owner-approving-installation",
+  label: "Owner laptop",
+  platform: "web",
   user_agent: null,
   created_at: iso(-10000),
   last_seen_at: iso(),
@@ -150,23 +141,24 @@ const grant: Row = {
   code,
   claim_secret_hash: hash,
   device_label: meta.label,
+  requested_name: null,
   device_platform: meta.platform,
   installation_id: meta.installationId ?? null,
   device_user_agent: null,
-  purpose: "staff",
+  purpose: "owner",
   claim_method: "qr",
-  target_user_id: "staff-user",
-  target_permission_version: 5,
+  target_user_id: auth.userId,
+  target_permission_version: 3,
   status: "approved",
-  identifier: staff.phone,
-  granted_to: "staff-user",
+  identifier: owner.phone,
+  granted_to: auth.userId,
   approved_by: auth.userId,
   approved_at: iso(-1000),
   approved_device_id: auth.deviceId,
   approved_session_id: auth.sessionId,
   approver_permission_version: 3,
   approval_method: "session",
-  totp_verified_at: null,
+  totp_verified_at: iso(-10000),
   otp_hash: null,
   otp_attempts: 0,
   otp_expires_at: null,
@@ -174,6 +166,15 @@ const grant: Row = {
   claimed_at: null,
   expires_at: iso(600_000),
   created_at: iso(-2000),
+};
+const pendingGrant: Row = {
+  ...grant,
+  status: "pending",
+  approved_at: null,
+  approved_device_id: null,
+  approved_session_id: null,
+  granted_to: null,
+  approved_by: null,
 };
 const begin: Step = { query: /^BEGIN$/ };
 const commit: Step = { query: /^COMMIT$/ };
@@ -186,44 +187,57 @@ const ownerSetting: Step = {
   query: /^select .* from `app_settings`/,
   row: { value: auth.userId },
 };
-function actors(actor = owner, target = staff): Step[] {
-  return [
-    { query: /^select .* from `users`.*'owner-user'.*for update$/, row: actor },
-    {
-      query: /^select .* from `users`.*'staff-user'.*for update$/,
-      row: target,
-    },
-  ];
-}
+const ownerUser = (row = owner): Step => ({
+  query: /^select .* from `users`.*'owner-user'.*for update$/,
+  row,
+});
+const staffUser: Step = {
+  query: /^select .* from `users`.*'staff-user'.*for update$/,
+  row: {
+    id: "staff-user",
+    name: "Staff",
+    phone: "+919876543210",
+    email: null,
+    role: "staff",
+    status: "active",
+    permission_version: 5,
+    approved_by: auth.userId,
+    approved_at: iso(-10000),
+  },
+};
+const approvingDeviceLock: Step = {
+  query: /^select .* from `devices`.*'z-owner-device'.*for update$/,
+  row: approvingDevice,
+};
 function claimReads(
   options: {
     locked?: Row;
+    initialRow?: Row;
     device?: Row;
     session?: Row;
     existing?: boolean;
+    actor?: Row;
   } = {},
 ): Step[] {
+  const waiting = options.device ?? waitingDevice;
   return [
-    initial(),
+    initial(options.initialRow),
     begin,
-    ...actors(),
+    ownerUser(options.actor),
     ownerSetting,
     {
       query: /^select `id` from `devices`.*`installation_id`.*limit/,
-      row: options.existing === false ? undefined : { id: staffDevice.id },
+      row: options.existing === false ? undefined : { id: waiting.id },
     },
     ...(options.existing === false
       ? []
       : [
           {
-            query: /^select .* from `devices`.*'a-staff-device'.*for update$/,
-            row: options.device ?? staffDevice,
+            query: /^select .* from `devices`.*'a-owner-device'.*for update$/,
+            row: waiting,
           },
         ]),
-    {
-      query: /^select .* from `devices`.*'z-owner-device'.*for update$/,
-      row: ownerDevice,
-    },
+    approvingDeviceLock,
     {
       query: /^select .* from `sessions`.*for update$/,
       row: options.session ?? ownerSession,
@@ -234,20 +248,43 @@ function claimReads(
     },
   ];
 }
-function approveReads(
-  row: Row = { ...grant, status: "pending", approved_at: null },
-): Step[] {
+function telegramClaimReads(locked: Row): Step[] {
+  return [
+    initial(locked),
+    begin,
+    ownerUser(),
+    ownerSetting,
+    {
+      query: /^select `id` from `devices`.*`installation_id`.*limit/,
+      row: { id: waitingDevice.id },
+    },
+    {
+      query: /^select .* from `devices`.*'a-owner-device'.*for update$/,
+      row: waitingDevice,
+    },
+    { query: /^select .* from `qr_logins`.*for update$/, row: locked },
+  ];
+}
+function approveReads(row: Row = pendingGrant): Step[] {
   return [
     begin,
-    ...actors(),
-    { query: /^select .* from `devices`.*for update$/, row: ownerDevice },
+    ownerUser(),
+    approvingDeviceLock,
     { query: /^select .* from `sessions`.*for update$/, row: ownerSession },
     ownerSetting,
     { query: /^select .* from `qr_logins`.*for update$/, row },
   ];
 }
+const claimUpdate: Step = {
+  query: /^update `qr_logins` set `claimed_at`/,
+  changed: 1,
+};
+const sessionUser: Step = {
+  query: /^select `role`, `status` from `users`/,
+  row: { role: "super_admin", status: "active" },
+};
 
-describe("QR approval and transactional device claims", () => {
+describe("owner-only QR approval and transactional device claims", () => {
   test("normalized codes accept separators and reject injected punctuation without SQL", async () => {
     expect(normalizeQrCode("abcd efgh jkmn pqrs")).toBe(code);
     expect(normalizeQrCode("ABCD<script>EFGH-JKMN-PQRS")).toBe("");
@@ -255,6 +292,27 @@ describe("QR approval and transactional device claims", () => {
     expect(await claimQrLogin(f.db, "bad", hash, meta)).toEqual({
       status: "not_found",
     });
+    f.done();
+  });
+  test("a new QR request is always an owner proof request", async () => {
+    const f = database([
+      {
+        query: /^insert into `qr_logins`/,
+        changed: 1,
+        inspect: (query) => {
+          expect(query).toContain("'owner'");
+          expect(query).not.toContain("'staff'");
+        },
+      },
+    ]);
+    const result = await createQrLogin(
+      f.db,
+      { type: "phone", value: String(owner.phone) },
+      hash,
+      meta,
+    );
+    expect(normalizeQrCode(result.code)).toBe(result.code);
+    expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
     f.done();
   });
   test("wrong waiting-device proof cannot burn a grant or create a transaction", async () => {
@@ -275,29 +333,25 @@ describe("QR approval and transactional device claims", () => {
     ).toEqual({ status: "pending", reason: "invalid_proof" });
     f.done();
   });
-  test("the selected staff identity owns the new session; both devices lock before session/challenge", async () => {
+  test("the owner identity owns the new session; both devices lock before session authority", async () => {
     const f = database([
       ...claimReads(),
-      { query: /^update `qr_logins` set `claimed_at`/, changed: 1 },
+      claimUpdate,
+      sessionUser,
       {
         query: /^insert into `sessions`/,
         changed: 1,
         inspect: (query) => {
-          expect(query).toContain("'a-staff-device'");
+          expect(query).toContain("'a-owner-device'");
           expect(query).not.toContain("'z-owner-device'");
         },
       },
       commit,
     ]);
-    const result = await claimQrLogin(
-      f.db,
-      "abcdefghijkl".replace("ijkl", "jkmnpqrs"),
-      hash,
-      meta,
-    );
+    const result = await claimQrLogin(f.db, code, hash, meta);
     expect(result.status).toBe("ok");
     if (result.status !== "ok") throw new Error("missing_session");
-    expect(result.userId).toBe("staff-user");
+    expect(result.userId).toBe(auth.userId);
     expect(result.session.token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(f.queries.join("\n")).not.toContain(result.session.token);
     expect(
@@ -307,16 +361,17 @@ describe("QR approval and transactional device claims", () => {
     ).toBe(3);
     f.done();
   });
-  test("a missing target device is created from immutable request metadata after successful claim", async () => {
+  test("a missing waiting device is created from immutable request metadata after successful claim", async () => {
     const f = database([
       ...claimReads({ existing: false }),
-      { query: /^update `qr_logins` set `claimed_at`/, changed: 1 },
+      claimUpdate,
+      sessionUser,
       {
         query: /^insert into `devices`/,
         changed: 1,
         inspect: (query) => {
-          expect(query).toContain("'staff-user'");
-          expect(query).toContain("'Staff phone'");
+          expect(query).toContain("'owner-user'");
+          expect(query).toContain("'Owner phone'");
           expect(query).not.toContain("Spoofed");
         },
       },
@@ -348,7 +403,8 @@ describe("QR approval and transactional device claims", () => {
   test("session write failure rolls back the consumed claim", async () => {
     const f = database([
       ...claimReads(),
-      { query: /^update `qr_logins` set `claimed_at`/, changed: 1 },
+      claimUpdate,
+      sessionUser,
       { query: /^insert into `sessions`/, fail: true },
       rollback,
     ]);
@@ -357,30 +413,46 @@ describe("QR approval and transactional device claims", () => {
   });
   test.each([
     {
-      name: "staff changed between eligible roles",
-      target: { ...staff, role: "admin", permission_version: 6 },
-      actor: owner,
-    },
-    {
-      name: "staff disabled",
-      target: { ...staff, status: "disabled" },
-      actor: owner,
-    },
-    {
-      name: "approver permission changed",
-      target: staff,
+      name: "owner permission changed",
       actor: { ...owner, permission_version: 4 },
+      setting: ownerSetting,
     },
     {
-      name: "approver role reduced",
-      target: staff,
-      actor: { ...owner, role: "admin" },
+      name: "owner disabled",
+      actor: { ...owner, status: "disabled" },
+      setting: ownerSetting,
     },
-  ])("unused approval fails after $name", async ({ actor, target }) => {
+    {
+      name: "owner role reduced",
+      actor: { ...owner, role: "staff" },
+      setting: ownerSetting,
+    },
+    {
+      name: "configured owner changed",
+      actor: owner,
+      setting: {
+        query: /^select .* from `app_settings`/,
+        row: { value: "another-owner" },
+      } satisfies Step,
+    },
+  ])("unused owner approval fails after $name", async ({ actor, setting }) => {
+    const f = database([initial(), begin, ownerUser(actor), setting, commit]);
+    expect(await claimQrLogin(f.db, code, hash, meta)).toEqual({
+      status: "pending",
+    });
+    f.done();
+  });
+  test("a retired staff target cannot claim an owner-purpose row", async () => {
     const f = database([
-      initial(),
+      initial({
+        ...grant,
+        target_user_id: "staff-user",
+        granted_to: "staff-user",
+        identifier: "+919876543210",
+      }),
       begin,
-      ...actors(actor, target),
+      ownerUser(),
+      staffUser,
       ownerSetting,
       commit,
     ]);
@@ -389,7 +461,17 @@ describe("QR approval and transactional device claims", () => {
     });
     f.done();
   });
-  test("revoked approving session fails before challenge mutation", async () => {
+  test.each(["staff", "owner_setup", "owner_recovery"])(
+    "a %s row is never claimable as owner QR login",
+    async (purpose) => {
+      const f = database([initial({ ...grant, purpose })]);
+      expect(await claimQrLogin(f.db, code, hash, meta)).toEqual({
+        status: "not_found",
+      });
+      f.done();
+    },
+  );
+  test("revoked approving session fails before claim mutation", async () => {
     const steps = claimReads({
       session: { ...ownerSession, revoked_at: iso() },
     });
@@ -400,9 +482,9 @@ describe("QR approval and transactional device claims", () => {
     });
     f.done();
   });
-  test("revoking the target device after approval prevents its reuse", async () => {
+  test("revoking the waiting device after approval prevents its reuse", async () => {
     const f = database([
-      ...claimReads({ device: { ...staffDevice, revoked_at: iso() } }),
+      ...claimReads({ device: { ...waitingDevice, revoked_at: iso() } }),
       commit,
     ]);
     expect(await claimQrLogin(f.db, code, hash, meta)).toEqual({
@@ -410,13 +492,25 @@ describe("QR approval and transactional device claims", () => {
     });
     f.done();
   });
-  test("expiry is rechecked under the challenge lock", async () => {
+  test("expiry is rechecked under the request lock", async () => {
     const f = database([
       ...claimReads({ locked: { ...grant, expires_at: iso(-1) } }),
       commit,
     ]);
     expect(await claimQrLogin(f.db, code, hash, meta)).toEqual({
       status: "expired",
+    });
+    f.done();
+  });
+  test("stale owner proof cannot claim a session", async () => {
+    const f = database([
+      ...claimReads({
+        locked: { ...grant, totp_verified_at: iso(-5 * 60_000 - 1) },
+      }),
+      commit,
+    ]);
+    expect(await claimQrLogin(f.db, code, hash, meta)).toEqual({
+      status: "pending",
     });
     f.done();
   });
@@ -432,15 +526,17 @@ describe("QR approval and transactional device claims", () => {
     });
     f.done();
   });
-  test("explicit target approval never copies the owner's identity and stores its permission version", async () => {
+  test("owner session approval stores the owner identity without a staff target", async () => {
     const f = database([
       ...approveReads(),
       {
         query: /^update `qr_logins`/,
         changed: 1,
         inspect: (query) => {
-          expect(query).toContain("`target_permission_version` = 5");
-          expect(query).toContain("`granted_to` = 'staff-user'");
+          expect(query).toContain("`target_permission_version` = 3");
+          expect(query).toContain("`granted_to` = 'owner-user'");
+          expect(query).toContain("`target_user_id` = 'owner-user'");
+          expect(query).not.toContain("staff-user");
         },
       },
       commit,
@@ -450,16 +546,55 @@ describe("QR approval and transactional device claims", () => {
         f.db,
         { id: "qr-request", suffix: "pqrs" },
         auth,
-        "staff-user",
+        auth.userId,
       ),
-    ).toMatchObject({ kind: "ok", grantedTo: "staff-user" });
+    ).toMatchObject({ kind: "ok", grantedTo: auth.userId });
     f.done();
   });
-  test("a later-added Admin cannot authorize a new device", async () => {
+  test.each(["staff", "owner_setup", "owner_recovery"])(
+    "owner approval denies a %s row",
+    async (purpose) => {
+      const f = database([
+        ...approveReads({ ...pendingGrant, purpose }),
+        commit,
+      ]);
+      expect(
+        await approveQrLogin(
+          f.db,
+          { id: "qr-request", suffix: "pqrs" },
+          auth,
+          auth.userId,
+        ),
+      ).toEqual({ kind: "not_found" });
+      f.done();
+    },
+  );
+  test("a staff target cannot be approved even by the owner", async () => {
     const f = database([
       begin,
-      ...actors({ ...owner, role: "admin" }),
-      { query: /^select .* from `devices`.*for update$/, row: ownerDevice },
+      ownerUser(),
+      staffUser,
+      approvingDeviceLock,
+      { query: /^select .* from `sessions`.*for update$/, row: ownerSession },
+      ownerSetting,
+      { query: /^select .* from `qr_logins`.*for update$/, row: pendingGrant },
+      commit,
+    ]);
+    expect(
+      await approveQrLogin(
+        f.db,
+        { id: "qr-request", suffix: "PQRS" },
+        auth,
+        "staff-user",
+      ),
+    ).toEqual({ kind: "unknown_target" });
+    f.done();
+  });
+  test("a non-owner session cannot approve a QR request", async () => {
+    const f = database([
+      begin,
+      ownerUser({ ...owner, role: "staff" }),
+      approvingDeviceLock,
       { query: /^select .* from `sessions`.*for update$/, row: ownerSession },
       rollback,
     ]);
@@ -467,20 +602,21 @@ describe("QR approval and transactional device claims", () => {
       await approveQrLogin(
         f.db,
         { id: "qr-request", suffix: "PQRS" },
-        { ...auth, role: "admin" },
-        "staff-user",
+        { ...auth, role: "staff" },
+        auth.userId,
       ),
     ).toEqual({ kind: "unknown_target" });
     f.done();
   });
-  test("a named request cannot be redirected to another phone or upgraded to owner", async () => {
+  test("approval needs a recent owner proof and the named owner phone", async () => {
     const changes: Row[] = [
+      { totp_verified_at: iso(-5 * 60_000 - 1) },
+      { totp_verified_at: null },
       { identifier: "+919999999999" },
-      { purpose: "owner", totp_verified_at: iso() },
     ];
     for (const changed of changes) {
       const f = database([
-        ...approveReads({ ...grant, status: "pending", ...changed }),
+        ...approveReads({ ...pendingGrant, ...changed }),
         commit,
       ]);
       expect(
@@ -488,7 +624,7 @@ describe("QR approval and transactional device claims", () => {
           f.db,
           { id: "qr-request", suffix: "PQRS" },
           auth,
-          "staff-user",
+          auth.userId,
         ),
       ).toEqual({ kind: "unknown_target" });
       f.done();
@@ -509,7 +645,7 @@ describe("QR approval and transactional device claims", () => {
     const locked = {
       ...grant,
       claim_method: "otp",
-      otp_hash: await loginOtpHash("qr-request", "staff-user", "123456"),
+      otp_hash: await loginOtpHash("qr-request", auth.userId, "123456"),
       otp_expires_at: iso(60_000),
     };
     const f = database([
@@ -544,16 +680,17 @@ describe("QR approval and transactional device claims", () => {
     });
     f.done();
   });
-  test("a valid OTP still needs a live approved device claim and one atomic session insert", async () => {
+  test("a valid owner OTP still needs a live waiting device and one atomic session insert", async () => {
     const locked = {
       ...grant,
       claim_method: "otp",
-      otp_hash: await loginOtpHash("qr-request", "staff-user", "123456"),
+      otp_hash: await loginOtpHash("qr-request", auth.userId, "123456"),
       otp_expires_at: iso(60_000),
     };
     const f = database([
       ...claimReads({ locked }),
-      { query: /^update `qr_logins` set `claimed_at`/, changed: 1 },
+      claimUpdate,
+      sessionUser,
       { query: /^insert into `sessions`/, changed: 1 },
       commit,
     ]);
@@ -562,4 +699,74 @@ describe("QR approval and transactional device claims", () => {
     );
     f.done();
   });
+  test("Telegram-approved owner OTP claims without an approving device or session", async () => {
+    const locked = {
+      ...grant,
+      approval_method: "owner_telegram",
+      approved_device_id: null,
+      approved_session_id: null,
+      claim_method: "otp",
+      otp_hash: await loginOtpHash("qr-request", auth.userId, "123456"),
+      otp_expires_at: iso(60_000),
+    };
+    const f = database([
+      ...telegramClaimReads(locked),
+      claimUpdate,
+      sessionUser,
+      {
+        query: /^insert into `sessions`/,
+        changed: 1,
+        inspect: (query) => {
+          expect(query).toContain("totp_verified_at");
+          expect(query).toContain("'a-owner-device'");
+        },
+      },
+      commit,
+    ]);
+    expect((await claimQrLogin(f.db, code, hash, meta, "123456")).status).toBe(
+      "ok",
+    );
+    expect(
+      f.queries.some(
+        (query) => query.startsWith("select") && query.includes("`sessions`"),
+      ),
+    ).toBe(false);
+    f.done();
+  });
+  test("owner info names the owner target and whether proof is ready", async () => {
+    const f = database([
+      { query: /^select .* from `qr_logins`.*limit/, row: grant },
+      {
+        query: /^select `name` from `users`.*`phone`/,
+        row: { name: "Owner" },
+      },
+    ]);
+    expect(await qrLoginInfo(f.db, { code })).toEqual({
+      status: "approved",
+      targetName: "Owner",
+      deviceLabel: meta.label,
+      purpose: "owner",
+      requestedName: null,
+      identifier: String(owner.phone),
+      ownerProofReady: true,
+    });
+    f.done();
+  });
+  test.each(["staff", "owner_setup", "owner_recovery"])(
+    "owner info never exposes a %s row",
+    async (purpose) => {
+      const f = database([
+        {
+          query: /^select .* from `qr_logins`.*limit/,
+          row: { ...grant, purpose },
+        },
+      ]);
+      expect(await qrLoginInfo(f.db, { code })).toEqual({
+        status: "not_found",
+        targetName: null,
+        deviceLabel: null,
+      });
+      f.done();
+    },
+  );
 });

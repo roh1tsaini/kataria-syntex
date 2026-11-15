@@ -123,6 +123,8 @@ describe("pending login admission", () => {
     "/api/auth/otp/request",
     "/api/auth/otp/verify",
     "/api/auth/lookup",
+    "/api/auth/qr/sms",
+    "/api/auth/signup",
   ])(
     "retired independent authentication route %s cannot reach a database",
     async (path) => {
@@ -139,7 +141,6 @@ describe("pending login admission", () => {
   );
   test.each([
     "/api/auth/qr/status",
-    "/api/auth/qr/sms",
     "/api/auth/owner/prove",
     "/api/auth/owner/enrollment/confirm",
   ])("invalid admission proof on %s is rejected before SQL", async (path) => {

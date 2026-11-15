@@ -59,7 +59,7 @@ export function DialogIconButton({ className, ...props }: IconButtonProps) {
           size="icon-xs"
           shape="circle"
           className={cn(
-            "absolute top-(--overlay-padding) right-(--overlay-padding) text-muted-foreground hover:bg-accent hover:text-foreground",
+            "absolute top-(--overlay-padding) right-(--overlay-padding) text-muted-foreground hover:bg-muted hover:text-foreground",
             className,
           )}
           {...props}

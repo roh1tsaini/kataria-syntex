@@ -3,13 +3,12 @@ import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import {
   jobSendSchema,
-  jobReceiptSchema,
   jobSendRecordSchema,
+  jobSendRequestHash,
 } from "@kataria-syntex/shared";
 import {
+  findJobSendCreate,
   issueJobSend,
-  receiveJobSend,
-  guardRawAllocation,
   listJobStock,
 } from "../modules/job-work";
 import { createDemoApi } from "../../../scripts/demo/api";
@@ -18,6 +17,7 @@ import { fixtureAuth, writeAuthority } from "./auth-fixture";
 type Step = {
   query: RegExp;
   row?: Record<string, string | number | null>;
+  rows?: Record<string, string | number | null>[];
   fail?: boolean;
   inspect?: (query: string) => void;
 };
@@ -43,31 +43,32 @@ function database(steps: Step[]) {
       if (steps[0]?.query.test("BEGIN") && cursor > 1)
         expect(init?.headers["TiDB-Session"]).toBe("job-test-session");
       step.inspect?.(body.query);
+      const resultRows = step.rows ?? (step.row ? [step.row] : []);
       const fields =
         /select (.+?) from /i
           .exec(body.query)?.[1]
           ?.split(", ")
-          .map(
-            (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
-          ) ?? [];
+          .map((field) => {
+            if (field === "`raw_entries`.`id`") return "receipt_id";
+            return [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field;
+          }) ?? [];
       return Response.json(
         step.fail
           ? { code: "1105", message: "Simulated write failure" }
           : {
-              rows: step.row
-                ? [
-                    fields.map((field) =>
-                      step.row?.[field] === undefined ||
-                      step.row[field] === null
-                        ? null
-                        : String(step.row[field]),
-                    ),
-                  ]
-                : [],
+              rows: resultRows.map((row) =>
+                fields.map((field) =>
+                  row[field] === undefined || row[field] === null
+                    ? null
+                    : String(row[field]),
+                ),
+              ),
               types: fields.map((name) => ({
                 name,
                 type:
-                  typeof step.row?.[name] === "number" ? "DOUBLE" : "VARCHAR",
+                  typeof resultRows[0]?.[name] === "number"
+                    ? "DOUBLE"
+                    : "VARCHAR",
               })),
               rowsAffected: 1,
             },
@@ -100,7 +101,7 @@ const begin: Step = { query: /^BEGIN$/ };
 const businessAuth = fixtureAuth("user");
 const commit: Step = { query: /^COMMIT$/ };
 const rollback: Step = { query: /^ROLLBACK$/ };
-const source = {
+const source: Record<string, string | number | null> = {
   id: "source",
   company_id: "company",
   owner_id: "company",
@@ -110,9 +111,12 @@ const source = {
   stage: "raw",
   kg: 100,
   allocated_kg: 20,
+  stock_revision: 1,
+  all_material_moved: 0,
+  quantity_review_required: 0,
   deleted_at: null,
 };
-const input = () =>
+const input = (allMaterialMoved = false, grossKg = 50) =>
   jobSendSchema.parse({
     id: crypto.randomUUID(),
     companyId: "company",
@@ -120,16 +124,54 @@ const input = () =>
     sourceBatchId: "source",
     date: "2026-10-28",
     material: "raw",
-    grossKg: 50,
+    grossKg,
     manualLessKg: 0,
     cones: null,
     bags: 0,
+    allMaterialMoved,
     tubeTareId: null,
     bagTareId: null,
     colorIds: [null],
     remarks: null,
   });
-const sendReads = (batch = source): Step[] => [
+const latestChecks = (
+  rows: Record<string, string | number | null>[] = [],
+): Step => ({
+  query: /^select .* from `raw_stock_evidence`.*inner join.*group by/i,
+  rows,
+  inspect: (query) => expect(query).not.toMatch(/for update/i),
+});
+const lockedCheck = (row?: Record<string, string | number | null>): Step => ({
+  query: /^select .* from `raw_stock_evidence`.*for update$/i,
+  row,
+  inspect: (query) => expect(query.toLowerCase()).toContain("for update"),
+});
+const physicalCheckRow = (values: {
+  batchId?: string;
+  revision: number;
+  remainingKg: number;
+  allocatedKgAtCheck: number;
+}): Record<string, string | number | null> => ({
+  id: `check-${values.batchId ?? "source"}-${values.revision}`,
+  batch_id: values.batchId ?? "source",
+  kind: "physical_check",
+  stock_revision: values.revision,
+  user_id: "user",
+  at: "2026-11-07T09:00:00.000Z",
+  evidence: JSON.stringify({
+    kind: "physical_check",
+    remainingKg: values.remainingKg,
+    allocatedKgAtCheck: values.allocatedKgAtCheck,
+  }),
+});
+const sendReads = (
+  batch = source,
+  check = lockedCheck(),
+  settings: Record<string, string | number | null> = {
+    capacity_cones: null,
+    alert_days: 3,
+  },
+): Step[] => [
   begin,
   ...writeAuthority(businessAuth.userId),
   {
@@ -143,10 +185,11 @@ const sendReads = (batch = source): Step[] => [
   },
   {
     query: /^select .* from `job_workers`/,
-    row: { capacity_cones: null, alert_days: 3, kg_basis: "unknown" },
+    row: settings,
   },
   { query: /^select .* from `batches`.*for update$/, row: batch },
   { query: /^select .* from `raw_entries`/, row: { date: "2026-10-25" } },
+  check,
 ];
 const sendWrites = (historyFails = false): Step[] => [
   {
@@ -156,9 +199,13 @@ const sendWrites = (historyFails = false): Step[] => [
   { query: /^update `job_sequences`/ },
   { query: /^select .* from `users`/, row: { name: "User" } },
   { query: /^select .* from `companies`/, row: { name: "Company" } },
-  { query: /^insert into `batches`/ },
-  { query: /^insert into `movements`/ },
-  { query: /^update `batches`.*`allocated_kg`/ },
+  {
+    query: /^update `batches`.*`allocated_kg`/,
+    inspect: (query) => {
+      expect(query).toContain("all_material_moved");
+      expect(query).toContain("stock_revision");
+    },
+  },
   { query: /^insert into `job_sends`/ },
   {
     query: /^select .* from `parties`.*for update$/,
@@ -173,9 +220,21 @@ describe("TiDB job-work transactions", () => {
     const { db, done } = database([
       {
         query: /^select .* from `batches`.*inner join `raw_entries`/,
-        row: { ...source, date: "2026-10-25" },
-        inspect: (query) => expect(query).toContain("'factory'"),
+        row: {
+          ...source,
+          receipt_id: "receipt-distinct-from-batch",
+          bags: 4,
+          cones: 80,
+          date: "2026-10-25",
+        },
+        inspect: (query) => {
+          expect(query).toContain("'factory'");
+          expect(query).not.toContain(
+            "`batches`.`kg` > `batches`.`allocated_kg`",
+          );
+        },
       },
+      latestChecks(),
       {
         query: /^select .* from `companies`.* in /,
         row: { id: "company", name: "Company" },
@@ -183,93 +242,143 @@ describe("TiDB job-work transactions", () => {
       { query: /^select .* from `parties`.* in / },
     ]);
     expect(await listJobStock(db, "company")).toMatchObject([
-      { id: "source", ownerType: "company", availableKg: 80 },
+      {
+        id: "source",
+        receiptId: "receipt-distinct-from-batch",
+        ownerType: "company",
+        availableKg: 80,
+        bags: 4,
+        cones: 80,
+      },
     ]);
     done();
   });
-  for (const failHistory of [false, true]) {
-    test(
-      failHistory
-        ? "a receipt history failure rolls back both stocks and the send status"
-        : "received stock, covered sent weight, receipt and histories commit together",
-      async () => {
-        const response = await createDemoApi().request(
-          "http://demo/api/job-work?company=demo-company",
-        );
-        const raw: unknown = await response.json();
-        if (
-          !raw ||
-          typeof raw !== "object" ||
-          !("sends" in raw) ||
-          !Array.isArray(raw.sends)
-        )
-          throw new Error("Missing fixture");
-        const send = jobSendRecordSchema.parse(raw.sends[0]);
-        const row = send.rows[0];
-        if (!row) throw new Error("Missing row");
-        const body = jobReceiptSchema.parse({
-          id: crypto.randomUUID(),
-          companyId: send.companyId,
-          sendId: send.id,
-          date: "2026-10-28",
-          challanNo: "W-45",
-          rows: [
-            {
-              sendRowId: row.id,
-              full: true,
-              cones: null,
-              coveredKg: null,
-              returnedKg: 85,
-              colorId: null,
-              lotNo: "DYE-1",
-            },
-          ],
-        });
-        const { db, done } = database([
-          begin,
-          ...writeAuthority(businessAuth.userId),
-          {
-            query: /^select .* from `job_sends`.*for update$/,
-            row: { data: JSON.stringify(send) },
-          },
-          { query: /^select .* from `job_receipts`.*for update$/ },
-          { query: /^select .* from `users`/, row: { name: "User" } },
-          {
-            query: /^select .* from `batches`.*for update$/,
-            row: { id: row.batchId, kg: row.kg, allocated_kg: 0 },
-          },
-          { query: /^insert into `batches`/ },
-          { query: /^update `batches`.*`allocated_kg`/ },
-          { query: /^insert into `movements`/ },
-          { query: /^insert into `job_receipts`/ },
-          { query: /^update `job_sends`/ },
-          ...historyAllocation(),
-          { query: /^insert into `history`/ },
-          ...historyAllocation(),
-          { query: /^insert into `history`/, fail: failHistory },
-          failHistory ? rollback : commit,
-        ]);
-        if (failHistory)
-          await expect(
-            receiveJobSend(db, body, businessAuth),
-          ).rejects.toThrow();
-        else {
-          const result = await receiveJobSend(db, body, businessAuth);
-          expect(result.rows[0]?.coveredKg).toBe(80);
-          expect(result.rows[0]?.receivedCones).toBe(80);
-          expect(result.receipts[0]?.rows[0]).toMatchObject({
-            returnedKg: 85,
-            stockKg: 85,
-            coveredKg: 80,
-            colorChanged: true,
-          });
-          expect(result.rows[1]?.coveredKg).toBe(0);
-        }
-        done();
+  test("unweighed stock stays unknown after earlier measured allocations", async () => {
+    const { db, done } = database([
+      {
+        query: /^select .* from `batches`.*inner join `raw_entries`/,
+        row: {
+          ...source,
+          kg: null,
+          allocated_kg: 7,
+          bags: 4,
+          cones: 30,
+          date: "2026-10-25",
+        },
+        inspect: (query) =>
+          expect(query).not.toMatch(
+            /`batches`\.`kg` > `batches`\.`allocated_kg`/,
+          ),
       },
-    );
-  }
-  test("send number, source allocation, child stock, movement and history commit together", async () => {
+      latestChecks(),
+      {
+        query: /^select .* from `companies`.* in /,
+        row: { id: "company", name: "Company" },
+      },
+      { query: /^select .* from `parties`.* in / },
+    ]);
+    expect(await listJobStock(db, "company")).toMatchObject([
+      { id: "source", availableKg: null, bags: 4, cones: 30 },
+    ]);
+    done();
+  });
+  test("closed unweighed stock is omitted from the source list", async () => {
+    const { db, done } = database([
+      {
+        query: /^select .* from `batches`.*inner join `raw_entries`/,
+        row: {
+          ...source,
+          kg: null,
+          all_material_moved: 1,
+          date: "2026-10-25",
+        },
+      },
+      latestChecks(),
+    ]);
+    expect(await listJobStock(db, "company")).toEqual([]);
+    done();
+  });
+  test("the source list keeps checked stock past the receipt paper balance", async () => {
+    const checkedSource = {
+      ...source,
+      kg: 80,
+      allocated_kg: 90,
+      stock_revision: 2,
+      bags: 2,
+      cones: 24,
+      date: "2026-10-25",
+    };
+    const { db, done } = database([
+      {
+        query: /^select .* from `batches`.*inner join `raw_entries`/,
+        row: checkedSource,
+      },
+      latestChecks([
+        physicalCheckRow({
+          revision: 2,
+          remainingKg: 20,
+          allocatedKgAtCheck: 90,
+        }),
+      ]),
+      {
+        query: /^select .* from `companies`.* in /,
+        row: { id: "company", name: "Company" },
+      },
+      { query: /^select .* from `parties`.* in / },
+    ]);
+    expect(await listJobStock(db, "company")).toMatchObject([
+      { id: "source", availableKg: 20, bags: 2, cones: 24 },
+    ]);
+    done();
+  });
+  test("zero and check-required stock are omitted while unknown usable stock remains", async () => {
+    const zero = {
+      ...source,
+      id: "zero",
+      kg: 100,
+      allocated_kg: 100,
+      stock_revision: 2,
+      date: "2026-10-26",
+    };
+    const held = {
+      ...source,
+      id: "held",
+      stock_revision: 3,
+      quantity_review_required: 1,
+      date: "2026-10-25",
+    };
+    const unknown = {
+      ...source,
+      id: "unknown",
+      kg: null,
+      allocated_kg: 10,
+      date: "2026-10-24",
+    };
+    const { db, done } = database([
+      {
+        query: /^select .* from `batches`.*inner join `raw_entries`/,
+        rows: [zero, held, unknown],
+      },
+      latestChecks([
+        physicalCheckRow({
+          batchId: "zero",
+          revision: 2,
+          remainingKg: 0,
+          allocatedKgAtCheck: 100,
+        }),
+      ]),
+      {
+        query: /^select .* from `companies`.* in /,
+        row: { id: "company", name: "Company" },
+      },
+      { query: /^select .* from `parties`.* in / },
+    ]);
+    expect(await listJobStock(db, "company")).toMatchObject([
+      { id: "unknown", availableKg: null },
+    ]);
+    done();
+  });
+  test("send number, whole-send source allocation and history commit together", async () => {
     const { db, done } = database([...sendReads(), ...sendWrites(), commit]);
     const send = await issueJobSend(db, input(), businessAuth);
     expect(send).toMatchObject({
@@ -278,7 +387,133 @@ describe("TiDB job-work transactions", () => {
       ownerId: "company",
     });
     expect(send.rows).toHaveLength(1);
-    expect(send.rows[0]?.kg).toBe(50);
+    expect(Object.keys(send.rows[0] ?? {}).sort()).toEqual([
+      "colorId",
+      "colorName",
+      "cones",
+      "id",
+    ]);
+    done();
+  });
+  test("several planned cone groups allocate the measured send once without creating group stock", async () => {
+    const writes = sendWrites();
+    writes.splice(
+      4,
+      0,
+      ...[0].map(() => ({
+        query: /^select .* from `colors`/,
+        row: { id: "color", name: "Blue", code: null },
+      })),
+    );
+    const { db, done } = database([
+      ...sendReads(source, lockedCheck(), {
+        capacity_cones: 80,
+        alert_days: 3,
+      }),
+      ...writes,
+      commit,
+    ]);
+    const body = jobSendSchema.parse({
+      ...input(),
+      material: "soft",
+      cones: 250,
+      colorIds: ["color"],
+    });
+    const result = await issueJobSend(db, body, businessAuth);
+    expect(result.netKg).toBe(50);
+    expect(result.rows.map((row) => row.cones)).toEqual([80, 80, 80, 10]);
+    for (const row of result.rows)
+      expect(Object.keys(row).sort()).toEqual([
+        "colorId",
+        "colorName",
+        "cones",
+        "id",
+      ]);
+    expect(new Set(result.rows.map((row) => row.id)).size).toBe(4);
+    done();
+  });
+  test("200 separately coloured cone groups use one colour lookup without guessing their weights", async () => {
+    const planned = Array.from({ length: 200 }, (_, index) => ({
+      id: `color-${index}`,
+      name: `Color ${index}`,
+      code: null,
+    }));
+    const writes = sendWrites();
+    writes.splice(4, 0, {
+      query: /^select .* from `colors`/,
+      rows: [...planned].reverse(),
+    });
+    const data = database([
+      ...sendReads(source, lockedCheck(), { capacity_cones: 1, alert_days: 3 }),
+      ...writes,
+      commit,
+    ]);
+    const body = jobSendSchema.parse({
+      ...input(),
+      material: "soft",
+      cones: 200,
+      colorIds: planned.map((row) => row.id),
+    });
+    const result = await issueJobSend(data.db, body, businessAuth);
+    expect(
+      result.rows.map((row) => ({
+        cones: row.cones,
+        colorId: row.colorId,
+        colorName: row.colorName,
+      })),
+    ).toEqual(
+      planned.map((row) => ({
+        cones: 1,
+        colorId: row.id,
+        colorName: row.name,
+      })),
+    );
+    expect(result.netKg).toBe(50);
+    expect(result.rows.some((row) => "kg" in row || "bags" in row)).toBe(false);
+    data.done();
+  });
+  test("a measured partial send leaves an unweighed source total unknown", async () => {
+    const writes = sendWrites();
+    const allocationWrite = writes[4];
+    if (!allocationWrite) throw new Error("Missing source allocation write");
+    writes[4] = {
+      query: allocationWrite.query,
+      inspect: (query) => {
+        expect(query).toContain("all_material_moved");
+        expect(query).not.toMatch(/`kg`\s*=/);
+      },
+    };
+    const unknown = { ...source, kg: null, allocated_kg: 0 };
+    const { db, done } = database([...sendReads(unknown), ...writes, commit]);
+    const send = await issueJobSend(db, input(), businessAuth);
+    expect(send).toMatchObject({ netKg: 50, allMaterialMoved: false });
+    done();
+  });
+  test("the final measured movement closes an unweighed source in its transaction", async () => {
+    const writes = sendWrites();
+    const allocationWrite = writes[4];
+    if (!allocationWrite) throw new Error("Missing source allocation write");
+    writes[4] = {
+      query: allocationWrite.query,
+      inspect: (query) => expect(query).toMatch(/`all_material_moved`\s*=\s*1/),
+    };
+    const { db, done } = database([
+      ...sendReads({ ...source, kg: null, allocated_kg: 0 }),
+      ...writes,
+      commit,
+    ]);
+    const send = await issueJobSend(db, input(true), businessAuth);
+    expect(send.allMaterialMoved).toBe(true);
+    done();
+  });
+  test("a closed unweighed source rejects a new send", async () => {
+    const { db, done } = database([
+      ...sendReads({ ...source, kg: null, all_material_moved: 1 }),
+      rollback,
+    ]);
+    await expect(issueJobSend(db, input(), businessAuth)).rejects.toMatchObject(
+      { code: "stock_unavailable" },
+    );
     done();
   });
   test("a history failure rolls back the number and all stock writes", async () => {
@@ -302,8 +537,181 @@ describe("TiDB job-work transactions", () => {
     );
     done();
   });
+  test("an 80 kg receipt, 90 kg moved and 20 kg check allows a 5 kg send", async () => {
+    const checkedSource = {
+      ...source,
+      kg: 80,
+      allocated_kg: 90,
+      stock_revision: 2,
+    };
+    const writes = sendWrites();
+    const allocationWrite = writes[4];
+    if (!allocationWrite) throw new Error("Missing source allocation write");
+    writes[4] = {
+      query: allocationWrite.query,
+      inspect: (query) => {
+        expect(query).toContain("stock_revision");
+        expect(query).toMatch(/`allocated_kg`\s*=\s*95/);
+        expect(query).toMatch(/`stock_revision`\s*=\s*3/);
+      },
+    };
+    const { db, done } = database([
+      ...sendReads(
+        checkedSource,
+        lockedCheck(
+          physicalCheckRow({
+            revision: 2,
+            remainingKg: 20,
+            allocatedKgAtCheck: 90,
+          }),
+        ),
+      ),
+      ...writes,
+      commit,
+    ]);
+    const send = await issueJobSend(db, input(false, 5), businessAuth);
+    expect(send.netKg).toBe(5);
+    done();
+  });
+  test("checked availability caps an originally unweighed receipt", async () => {
+    const checkedUnknown = {
+      ...source,
+      kg: null,
+      allocated_kg: 10,
+      stock_revision: 2,
+    };
+    const { db, done } = database([
+      ...sendReads(
+        checkedUnknown,
+        lockedCheck(
+          physicalCheckRow({
+            revision: 2,
+            remainingKg: 20,
+            allocatedKgAtCheck: 10,
+          }),
+        ),
+      ),
+      rollback,
+    ]);
+    await expect(
+      issueJobSend(db, input(false, 25), businessAuth),
+    ).rejects.toMatchObject({ code: "stock_unavailable" });
+    done();
+
+    const { db: closedDb, done: closedDone } = database([
+      ...sendReads(
+        checkedUnknown,
+        lockedCheck(
+          physicalCheckRow({
+            revision: 2,
+            remainingKg: 20,
+            allocatedKgAtCheck: 10,
+          }),
+        ),
+      ),
+      rollback,
+    ]);
+    await expect(
+      issueJobSend(closedDb, input(true, 5), businessAuth),
+    ).rejects.toMatchObject({ code: "invalid_job_work" });
+    closedDone();
+  });
+  test("a source on hold fails with the physical-check-required error", async () => {
+    const held = { ...source, quantity_review_required: 1 };
+    const { db, done } = database([...sendReads(held), rollback]);
+    await expect(issueJobSend(db, input(), businessAuth)).rejects.toMatchObject(
+      { code: "stock_check_required" },
+    );
+    done();
+  });
+  test("a zero physical check cannot authorize another send", async () => {
+    const zeroChecked = {
+      ...source,
+      kg: 80,
+      allocated_kg: 90,
+      stock_revision: 2,
+    };
+    const { db, done } = database([
+      ...sendReads(
+        zeroChecked,
+        lockedCheck(
+          physicalCheckRow({
+            revision: 2,
+            remainingKg: 0,
+            allocatedKgAtCheck: 90,
+          }),
+        ),
+      ),
+      rollback,
+    ]);
+    await expect(
+      issueJobSend(db, input(false, 1), businessAuth),
+    ).rejects.toMatchObject({ code: "stock_unavailable" });
+    done();
+  });
+  test("a stale source list cannot authorize more than a fresh locked check", async () => {
+    const staleListedSource = {
+      ...source,
+      kg: 80,
+      allocated_kg: 90,
+      stock_revision: 2,
+      date: "2026-10-25",
+    };
+    const { db: listDb, done: listDone } = database([
+      {
+        query: /^select .* from `batches`.*inner join `raw_entries`/,
+        row: staleListedSource,
+      },
+      latestChecks([
+        physicalCheckRow({
+          revision: 2,
+          remainingKg: 20,
+          allocatedKgAtCheck: 90,
+        }),
+      ]),
+      {
+        query: /^select .* from `companies`.* in /,
+        row: { id: "company", name: "Company" },
+      },
+      { query: /^select .* from `parties`.* in / },
+    ]);
+    expect(await listJobStock(listDb, "company")).toMatchObject([
+      { id: "source", availableKg: 20 },
+    ]);
+    listDone();
+
+    const freshSource = { ...staleListedSource, stock_revision: 3 };
+    const { db: sendDb, done: sendDone } = database([
+      ...sendReads(
+        freshSource,
+        lockedCheck(
+          physicalCheckRow({
+            revision: 3,
+            remainingKg: 4,
+            allocatedKgAtCheck: 90,
+          }),
+        ),
+      ),
+      rollback,
+    ]);
+    await expect(
+      issueJobSend(sendDb, input(false, 5), businessAuth),
+    ).rejects.toMatchObject({ code: "stock_unavailable" });
+    sendDone();
+  });
+  test("source revision exhaustion fails before allocating a send", async () => {
+    const exhausted = {
+      ...source,
+      stock_revision: Number.MAX_SAFE_INTEGER,
+    };
+    const { db, done } = database([...sendReads(exhausted), rollback]);
+    await expect(issueJobSend(db, input(), businessAuth)).rejects.toMatchObject(
+      { code: "stock_revision_conflict" },
+    );
+    done();
+  });
   test("an exact retry returns the saved send without allocating stock or a number again", async () => {
-    const body = input();
+    const body = input(true);
     const response = await createDemoApi().request(
       "http://demo/api/job-work?company=demo-company",
     );
@@ -318,6 +726,7 @@ describe("TiDB job-work transactions", () => {
     const saved = jobSendRecordSchema.parse(raw.sends[0]);
     saved.id = body.id;
     saved.companyId = body.companyId;
+    saved.allMaterialMoved = true;
     const digest = await crypto.subtle.digest(
       "SHA-256",
       new TextEncoder().encode(JSON.stringify(body)),
@@ -343,76 +752,63 @@ describe("TiDB job-work transactions", () => {
       },
       commit,
     ]);
-    expect((await issueJobSend(db, body, businessAuth)).id).toBe(body.id);
+    expect(await issueJobSend(db, body, businessAuth)).toMatchObject({
+      id: body.id,
+      allMaterialMoved: true,
+    });
     done();
   });
-  test("a stale full receipt cannot close a batch that is already fully allocated", async () => {
+  test("create lookup is scoped by user, company and id, and distinguishes conflict from unknown", async () => {
+    const body = input();
     const response = await createDemoApi().request(
-      "http://demo/api/job-work?company=demo-company",
+      "/api/job-work?company=demo-company",
     );
-    const raw: unknown = await response.json();
-    if (
-      !raw ||
-      typeof raw !== "object" ||
-      !("sends" in raw) ||
-      !Array.isArray(raw.sends)
-    )
-      throw new Error("Missing fixture");
-    const send = jobSendRecordSchema.parse(raw.sends[0]);
-    const row = send.rows[0];
-    if (!row) throw new Error("Missing row");
-    const body = jobReceiptSchema.parse({
-      id: crypto.randomUUID(),
-      companyId: send.companyId,
-      sendId: send.id,
-      date: "2026-10-28",
-      challanNo: null,
-      rows: [
+    const data = (await response.json()) as { sends: unknown[] };
+    const saved = {
+      ...jobSendRecordSchema.parse(data.sends[0]),
+      id: body.id,
+      companyId: body.companyId,
+    };
+    const hash = await jobSendRequestHash(body);
+    const row = {
+      id: body.id,
+      company_id: body.companyId,
+      user_id: "user",
+      request_hash: hash,
+      data: JSON.stringify(saved),
+    };
+    const lookup = (value?: typeof row) =>
+      database([
         {
-          sendRowId: row.id,
-          full: true,
-          cones: null,
-          coveredKg: null,
-          returnedKg: null,
-          colorId: null,
-          lotNo: null,
+          query: /^select .* from `job_sends`/,
+          row: value,
+          inspect: (query) => {
+            expect(query).toContain("`company_id` = 'company'");
+            expect(query).toContain("`user_id` = 'user'");
+            expect(query).toContain(body.id);
+          },
         },
-      ],
-    });
-    const { db, done } = database([
-      begin,
-      ...writeAuthority(businessAuth.userId),
-      {
-        query: /^select .* from `job_sends`.*for update$/,
-        row: { data: JSON.stringify(send) },
-      },
-      { query: /^select .* from `job_receipts`.*for update$/ },
-      { query: /^select .* from `users`/, row: { name: "User" } },
-      {
-        query: /^select .* from `batches`.*for update$/,
-        row: { kg: row.kg, allocated_kg: row.kg },
-      },
-      rollback,
-    ]);
-    await expect(receiveJobSend(db, body, businessAuth)).rejects.toMatchObject({
-      code: "job_work_conflict",
-    });
-    done();
-  });
-  test("raw history cannot restore a weight below sent kg or change its owner", async () => {
-    for (const values of [
-      { netKg: 10, ownerId: "company", denier: null },
-      { netKg: 100, ownerId: "other", denier: null },
-    ]) {
-      const { db, done } = database([
-        begin,
-        { query: /^select .* from `batches`.*for update$/, row: source },
-        rollback,
       ]);
-      await expect(
-        db.transaction((tx) => guardRawAllocation(tx, "source", values)),
-      ).rejects.toMatchObject({ code: "stock_already_moved" });
-      done();
-    }
+    const committed = lookup(row);
+    expect(
+      await findJobSendCreate(committed.db, "company", "user", body.id, hash),
+    ).toMatchObject({ status: "committed", send: { id: body.id } });
+    committed.done();
+    const conflict = lookup(row);
+    expect(
+      await findJobSendCreate(
+        conflict.db,
+        "company",
+        "user",
+        body.id,
+        "f".repeat(64),
+      ),
+    ).toEqual({ status: "conflict" });
+    conflict.done();
+    const absent = lookup();
+    expect(
+      await findJobSendCreate(absent.db, "company", "user", body.id, hash),
+    ).toEqual({ status: "unknown" });
+    absent.done();
   });
 });

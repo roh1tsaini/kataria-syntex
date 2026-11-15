@@ -19,8 +19,8 @@
   line-height: 1.4;
   text-align: center;
   transition:
-    background var(--duration-fast),
-    color var(--duration-fast);
+    background var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .master-list-nav a:hover {
@@ -32,18 +32,6 @@
   border-color: transparent;
   background: transparent;
   color: var(--primary-foreground);
-}
-
-.master-form-content {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  padding: var(--overlay-padding);
-  min-width: 0;
-}
-
-.master-form-compact {
-  --form-dialog-w: var(--approval-dialog-w);
 }
 
 .master-fields {
@@ -159,15 +147,6 @@
 }
 
 @media (max-width: 767px) {
-  .master-form-content {
-    padding-inline: var(--overlay-padding);
-    padding-bottom: var(--overlay-padding);
-  }
-
-  .master-dialog > .ui-dialog-footer {
-    padding-bottom: var(--overlay-padding);
-  }
-
   .master-field-grid {
     grid-template-columns: minmax(0, 1fr);
   }

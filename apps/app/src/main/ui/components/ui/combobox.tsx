@@ -13,6 +13,7 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { ChevronDownIcon, XIcon, CheckIcon } from "lucide-react";
+import "./primitives.css";
 
 const Combobox = ComboboxPrimitive.Root;
 

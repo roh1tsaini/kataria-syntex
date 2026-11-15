@@ -2,12 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { getColumns } from "drizzle-orm";
-import { requestEnrollment } from "../auth/enrollment";
 import { claimQrLogin } from "../auth/qr-login";
-import { saveRegistrationsEnabled } from "../auth/registration";
 import { consumeBudgetsStrict, reserveBudgetsStrict } from "../lib/rate-limit";
 import { appendVersion } from "../lib/history";
-import { isDuplicateKey, type Database } from "../lib/db";
+import { type Database } from "../lib/db";
 import { companies, qrLogins } from "./schema";
 import { masterInputSchema } from "@kataria-syntex/shared";
 import { saveMaster } from "../modules/masters";
@@ -203,101 +201,8 @@ describe("TiDB master writes", () => {
     done();
   });
 });
-const registrationOpen: Step = {
-  query: /^select .*app_settings.*for update$/,
-  rows: [["on"]],
-  types: [{ name: "value", type: "VARCHAR" }],
-};
 
 describe("TiDB auth and transaction contracts", () => {
-  test("public enrollment inserts a waiting request without creating an account or session", async () => {
-    const { db, done } = scriptedDatabase([
-      begin,
-      registrationOpen,
-      { query: /^insert into `qr_logins`/, changed: 1 },
-      { query: /^COMMIT$/ },
-    ]);
-    const result = await requestEnrollment(
-      db,
-      "+919987654321",
-      "Staff",
-      "c".repeat(64),
-      {
-        platform: "web",
-        label: "Browser",
-        installationId: "browser-installation",
-      },
-    );
-    expect(result.id).toMatch(/^[a-f0-9-]{36}$/);
-    expect(result.code).toMatch(/^[A-Z2-9]{4}(?:-[A-Z2-9]{4}){3}$/);
-    done();
-  });
-
-  test("a failed waiting-request insert rolls back enrollment and keeps driver errors recognizable", async () => {
-    const { db, done } = scriptedDatabase([
-      begin,
-      registrationOpen,
-      {
-        query: /^insert into `qr_logins`/,
-        error: { code: "1062", message: "Duplicate entry" },
-      },
-      { query: /^ROLLBACK$/ },
-    ]);
-    let duplicate = false;
-    try {
-      await requestEnrollment(db, "+919987654321", "Staff", "c".repeat(64), {
-        platform: "web",
-        label: "Browser",
-        installationId: "browser-installation",
-      });
-    } catch (error) {
-      duplicate = isDuplicateKey(error);
-    }
-    expect(duplicate).toBe(true);
-    done();
-  });
-
-  test("closed public registration rejects enrollment before creating a waiting request", async () => {
-    const { db, done } = scriptedDatabase([
-      begin,
-      { ...registrationOpen, rows: [["off"]] },
-      { query: /^ROLLBACK$/ },
-    ]);
-    await expect(
-      requestEnrollment(db, "+919987654321", "Staff", "c".repeat(64), {
-        platform: "web",
-        label: "Browser",
-      }),
-    ).rejects.toMatchObject({ code: "registration_closed" });
-    done();
-  });
-
-  test("a fresh database with no registration setting blocks enrollment", async () => {
-    const { db, done } = scriptedDatabase([
-      begin,
-      { ...registrationOpen, rows: [] },
-      { query: /^ROLLBACK$/ },
-    ]);
-    await expect(
-      requestEnrollment(db, "+919987654321", "Staff", "c".repeat(64), {
-        platform: "web",
-        label: "Browser",
-      }),
-    ).rejects.toMatchObject({ code: "registration_closed" });
-    done();
-  });
-
-  test("saving an unchanged registration switch accepts MySQL's zero changed rows", async () => {
-    const { db, done } = scriptedDatabase([
-      {
-        query: /^insert into `app_settings`.*on duplicate key update/,
-        changed: 0,
-      },
-    ]);
-    await saveRegistrationsEnabled(db, false);
-    done();
-  });
-
   test("a wrong QR claim secret cannot mutate the request", async () => {
     const future = new Date(Date.now() + 60_000).toISOString();
     const columns = Object.values(getColumns(qrLogins));

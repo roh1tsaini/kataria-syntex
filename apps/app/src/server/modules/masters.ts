@@ -238,152 +238,164 @@ export async function saveMaster(
   const userId = auth.userId;
   const recordId = id ?? generateId();
   const table = tableFor(input.kind);
-  return businessTransaction(db, auth, async (tx) => {
-    // Serialize detail writes before reading the old state or changing children.
-    if (id) {
-      const locked = await tx
-        .select({ id: table.id })
-        .from(table)
-        .where(and(eq(table.id, id), isNull(table.deletedAt)))
-        .for("update");
-      if (!locked[0]) throw new MasterError("not_found");
-    }
-    const current = id ? (await listMasters(tx, input.kind, id))[0] : undefined;
-    if (restoreVersion !== undefined) {
-      const version = await retainedVersion(
-        tx,
-        input.kind,
+  return businessTransaction(
+    db,
+    auth,
+    restoreVersion === undefined
+      ? "masters.manage"
+      : ["masters.manage", "history.restore"],
+    async (tx) => {
+      // Serialize detail writes before reading the old state or changing children.
+      if (id) {
+        const locked = await tx
+          .select({ id: table.id })
+          .from(table)
+          .where(and(eq(table.id, id), isNull(table.deletedAt)))
+          .for("update");
+        if (!locked[0]) throw new MasterError("not_found");
+      }
+      const current = id
+        ? (await listMasters(tx, input.kind, id))[0]
+        : undefined;
+      if (restoreVersion !== undefined) {
+        const version = await retainedVersion(
+          tx,
+          input.kind,
+          recordId,
+          restoreVersion,
+        );
+        if (!version) throw new MasterError("not_found");
+        input = historyMasterInput(input.kind, version.data);
+      }
+      input = await versionColorRecipes(tx, input, current, recordId);
+      if (input.kind === "color" && input.partyId) {
+        const party = await tx
+          .select({ id: parties.id })
+          .from(parties)
+          .where(and(eq(parties.id, input.partyId), isNull(parties.deletedAt)));
+        if (!party[0]) throw new MasterError("invalid_request");
+      }
+      if (
+        input.kind === "party" &&
+        recordId === IN_HOUSE_PARTY_ID &&
+        (input.name !== "in-house" ||
+          !input.tags.includes("job worker") ||
+          !input.jobWorker)
+      )
+        throw new MasterError("invalid_request");
+      const now = toIso(new Date());
+      const common = { name: input.name, updatedAt: now };
+      switch (input.kind) {
+        case "company": {
+          const { kind, ...values } = input;
+          void kind;
+          if (id)
+            await tx
+              .update(companies)
+              .set({ ...values, updatedAt: now })
+              .where(eq(companies.id, recordId));
+          else
+            await tx.insert(companies).values({
+              ...values,
+              id: recordId,
+              createdAt: now,
+              updatedAt: now,
+            });
+          break;
+        }
+        case "party": {
+          const values = {
+            ...common,
+            address: input.address,
+            gstin: input.gstin,
+            mobile: input.mobile,
+            tags: JSON.stringify(
+              input.jobWorker
+                ? [...new Set([...input.tags, "job worker"])]
+                : input.tags,
+            ),
+          };
+          input = { ...input, tags: parseTags(values.tags) };
+          if (id)
+            await tx
+              .update(parties)
+              .set(values)
+              .where(eq(parties.id, recordId));
+          else
+            await tx
+              .insert(parties)
+              .values({ ...values, id: recordId, createdAt: now });
+          await tx.delete(locations).where(eq(locations.partyId, recordId));
+          for (const location of input.locations)
+            await tx.insert(locations).values({
+              ...location,
+              partyId: recordId,
+              isDefault: Number(location.isDefault),
+            });
+          await tx.delete(jobWorkers).where(eq(jobWorkers.partyId, recordId));
+          if (input.jobWorker)
+            await tx
+              .insert(jobWorkers)
+              .values({ ...input.jobWorker, partyId: recordId });
+          break;
+        }
+        case "quality": {
+          if (id)
+            await tx
+              .update(qualities)
+              .set(common)
+              .where(eq(qualities.id, recordId));
+          else
+            await tx
+              .insert(qualities)
+              .values({ ...common, id: recordId, createdAt: now });
+          break;
+        }
+        case "color": {
+          const values = {
+            ...common,
+            code: input.code,
+            partyId: input.partyId,
+            notes: input.notes,
+            isDark: Number(input.isDark),
+            recipes: JSON.stringify(input.recipes),
+          };
+          if (id)
+            await tx.update(colors).set(values).where(eq(colors.id, recordId));
+          else
+            await tx
+              .insert(colors)
+              .values({ ...values, id: recordId, createdAt: now });
+          break;
+        }
+        case "tare_item": {
+          const values = {
+            ...common,
+            type: input.type,
+            grams: input.grams,
+            active: Number(input.active),
+          };
+          if (id)
+            await tx
+              .update(tareItems)
+              .set(values)
+              .where(eq(tareItems.id, recordId));
+          else
+            await tx
+              .insert(tareItems)
+              .values({ ...values, id: recordId, createdAt: now });
+          break;
+        }
+      }
+      await appendVersion(tx, {
+        entity: input.kind,
         recordId,
-        restoreVersion,
-      );
-      if (!version) throw new MasterError("not_found");
-      input = historyMasterInput(input.kind, version.data);
-    }
-    input = await versionColorRecipes(tx, input, current, recordId);
-    if (input.kind === "color" && input.partyId) {
-      const party = await tx
-        .select({ id: parties.id })
-        .from(parties)
-        .where(and(eq(parties.id, input.partyId), isNull(parties.deletedAt)));
-      if (!party[0]) throw new MasterError("invalid_request");
-    }
-    if (
-      input.kind === "party" &&
-      recordId === IN_HOUSE_PARTY_ID &&
-      (input.name !== "in-house" ||
-        !input.tags.includes("job worker") ||
-        !input.jobWorker)
-    )
-      throw new MasterError("invalid_request");
-    const now = toIso(new Date());
-    const common = { name: input.name, updatedAt: now };
-    switch (input.kind) {
-      case "company": {
-        const { kind, ...values } = input;
-        void kind;
-        if (id)
-          await tx
-            .update(companies)
-            .set({ ...values, updatedAt: now })
-            .where(eq(companies.id, recordId));
-        else
-          await tx.insert(companies).values({
-            ...values,
-            id: recordId,
-            createdAt: now,
-            updatedAt: now,
-          });
-        break;
-      }
-      case "party": {
-        const values = {
-          ...common,
-          address: input.address,
-          gstin: input.gstin,
-          mobile: input.mobile,
-          tags: JSON.stringify(
-            input.jobWorker
-              ? [...new Set([...input.tags, "job worker"])]
-              : input.tags,
-          ),
-        };
-        input = { ...input, tags: parseTags(values.tags) };
-        if (id)
-          await tx.update(parties).set(values).where(eq(parties.id, recordId));
-        else
-          await tx
-            .insert(parties)
-            .values({ ...values, id: recordId, createdAt: now });
-        await tx.delete(locations).where(eq(locations.partyId, recordId));
-        for (const location of input.locations)
-          await tx.insert(locations).values({
-            ...location,
-            partyId: recordId,
-            isDefault: Number(location.isDefault),
-          });
-        await tx.delete(jobWorkers).where(eq(jobWorkers.partyId, recordId));
-        if (input.jobWorker)
-          await tx
-            .insert(jobWorkers)
-            .values({ ...input.jobWorker, partyId: recordId });
-        break;
-      }
-      case "quality": {
-        if (id)
-          await tx
-            .update(qualities)
-            .set(common)
-            .where(eq(qualities.id, recordId));
-        else
-          await tx
-            .insert(qualities)
-            .values({ ...common, id: recordId, createdAt: now });
-        break;
-      }
-      case "color": {
-        const values = {
-          ...common,
-          code: input.code,
-          partyId: input.partyId,
-          notes: input.notes,
-          isDark: Number(input.isDark),
-          recipes: JSON.stringify(input.recipes),
-        };
-        if (id)
-          await tx.update(colors).set(values).where(eq(colors.id, recordId));
-        else
-          await tx
-            .insert(colors)
-            .values({ ...values, id: recordId, createdAt: now });
-        break;
-      }
-      case "tare_item": {
-        const values = {
-          ...common,
-          type: input.type,
-          grams: input.grams,
-          active: Number(input.active),
-        };
-        if (id)
-          await tx
-            .update(tareItems)
-            .set(values)
-            .where(eq(tareItems.id, recordId));
-        else
-          await tx
-            .insert(tareItems)
-            .values({ ...values, id: recordId, createdAt: now });
-        break;
-      }
-    }
-    await appendVersion(tx, {
-      entity: input.kind,
-      recordId,
-      kind: restoreVersion !== undefined ? "restore" : id ? "edit" : "create",
-      data: input,
-      before: current ? masterInputSchema.parse(current) : null,
-      userId,
-    });
-    return { ...input, id: recordId };
-  });
+        kind: restoreVersion !== undefined ? "restore" : id ? "edit" : "create",
+        data: input,
+        before: current ? masterInputSchema.parse(current) : null,
+        userId,
+      });
+      return { ...input, id: recordId };
+    },
+  );
 }

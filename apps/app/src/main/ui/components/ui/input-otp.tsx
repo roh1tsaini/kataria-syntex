@@ -29,7 +29,7 @@ function InputOTP({
     <Context.Provider value={{ value, active }}>
       <div
         className={cn(
-          "relative flex w-full min-w-0 items-center has-disabled:opacity-50",
+          "relative flex w-full min-w-0 items-center has-disabled:opacity-45",
           containerClassName,
         )}
       >

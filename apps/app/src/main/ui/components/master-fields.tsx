@@ -525,7 +525,6 @@ export function MasterFields({
                       ? {
                           capacityCones: null,
                           alertDays: null,
-                          kgBasis: "unknown",
                         }
                       : null,
                   })
@@ -548,7 +547,6 @@ export function MasterFields({
                           ...value.jobWorker,
                           capacityCones,
                           alertDays: value.jobWorker?.alertDays ?? null,
-                          kgBasis: value.jobWorker?.kgBasis ?? "unknown",
                         },
                       })
                     }
@@ -565,7 +563,6 @@ export function MasterFields({
                           ...value.jobWorker,
                           alertDays,
                           capacityCones: value.jobWorker?.capacityCones ?? null,
-                          kgBasis: value.jobWorker?.kgBasis ?? "unknown",
                         },
                       })
                     }
@@ -573,25 +570,6 @@ export function MasterFields({
                     error={errors["jobWorker.alertDays"]}
                   />
                 </div>
-                <RegisterFilterField
-                  label="Worker's kg includes tubes"
-                  value={value.jobWorker.kgBasis}
-                  options={[
-                    { value: "unknown", label: "Not sure" },
-                    { value: "includes_tubes", label: "Yes, includes tubes" },
-                    { value: "excludes_tubes", label: "No, yarn only" },
-                  ]}
-                  onChange={(kgBasis) =>
-                    onChange({
-                      ...value,
-                      jobWorker: {
-                        capacityCones: value.jobWorker?.capacityCones ?? null,
-                        alertDays: value.jobWorker?.alertDays ?? null,
-                        kgBasis,
-                      },
-                    })
-                  }
-                />
               </div>
             )}
           </section>

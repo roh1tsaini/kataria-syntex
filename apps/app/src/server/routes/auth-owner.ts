@@ -136,7 +136,7 @@ authOwnerRoute.post("/owner/enrollment/confirm", async (c) => {
   if (!result) return badRequest(c, "invalid_code");
   const payload = await authPayload(db, result.userId);
   if (!payload) return apiError(c, "unauthorized", 401);
-  setSessionCookie(c, result.session.token);
+  setSessionCookie(c, result.session.token, payload.user.role);
   await sendOwnerMessage(
     c.env,
     "Kataria Syntex: Super Admin authenticator confirmed. Previous Super Admin sessions and pending approvals have been invalidated. If you did not make this change, use /recover in this private chat.",

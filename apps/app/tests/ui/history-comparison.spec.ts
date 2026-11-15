@@ -9,11 +9,11 @@ for (const theme of ["light", "dark"] as const) {
       .fill("<b>escaped</b>");
     const row = receiptRows(page);
     await row.getByRole("button", { name: /^Edit / }).click();
-    const edit = page.getByRole("dialog", { name: "Edit receipt" });
-    await edit.getByLabel("Net weight", { exact: true }).fill("15");
+    const edit = page.locator(`[data-work-page="receipt"]`);
+    await edit.getByLabel("Net weight", { exact: false }).fill("15");
     await edit.getByRole("button", { name: "Save changes" }).click();
     await row.getByRole("button", { name: /^History for / }).click();
-    const history = page.getByRole("dialog", { name: "Entry history" });
+    const history = page.locator(`[data-work-page="receipt-history"]`);
     await expect(
       history.getByText("<b>escaped</b>", { exact: true }),
     ).toBeVisible();
@@ -57,8 +57,8 @@ test("legacy changes disclose missing evidence while creation remains visible", 
     .fill("E2E-LOT");
   const row = receiptRows(page);
   await row.getByRole("button", { name: /^Edit / }).click();
-  const edit = page.getByRole("dialog", { name: "Edit receipt" });
-  await edit.getByLabel("Net weight", { exact: true }).fill("15");
+  const edit = page.locator(`[data-work-page="receipt"]`);
+  await edit.getByLabel("Net weight", { exact: false }).fill("15");
   await edit.getByRole("button", { name: "Save changes" }).click();
   await page.route("**/api/raw-material/*/history", async (route) => {
     const response = await demoApi.request(route.request().url());
@@ -67,7 +67,7 @@ test("legacy changes disclose missing evidence while creation remains visible", 
     await route.fulfill({ json: payload });
   });
   await row.getByRole("button", { name: /^History for / }).click();
-  const history = page.getByRole("dialog", { name: "Entry history" });
+  const history = page.locator(`[data-work-page="receipt-history"]`);
   await expect(history.getByText(/Comparison is unavailable/)).toBeVisible();
   await expect(history.getByText("E2E-LOT", { exact: true })).toBeVisible();
   await expect(

@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useId } from "react";
 import {
   Field,
   FieldDescription,
@@ -6,17 +6,6 @@ import {
   FieldLabel,
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
-import { Button } from "@/ui/components/ui/button";
-import { DialogIconButton } from "@/ui/components/icon-button";
-import { LoadingButton } from "@/ui/components/loading-button";
 
 export function JobField({
   label,
@@ -26,6 +15,7 @@ export function JobField({
   error,
   description,
   maxLength,
+  readOnly = false,
 }: {
   label: string;
   value: string;
@@ -34,6 +24,7 @@ export function JobField({
   error?: string;
   description?: string;
   maxLength?: number;
+  readOnly?: boolean;
 }) {
   const id = useId();
   return (
@@ -45,6 +36,7 @@ export function JobField({
         onChange={(event) => onChange(event.target.value)}
         inputMode={numeric ? "decimal" : undefined}
         maxLength={maxLength}
+        readOnly={readOnly}
         aria-invalid={Boolean(error)}
         aria-describedby={
           error ? `${id}-error` : description ? `${id}-description` : undefined
@@ -57,76 +49,6 @@ export function JobField({
       )}
       {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </Field>
-  );
-}
-
-export function JobFormDialog({
-  title,
-  description,
-  saving,
-  onClose,
-  onSubmit,
-  submitLabel,
-  children,
-  footer,
-}: {
-  title: string;
-  description: string;
-  saving: boolean;
-  onClose: () => void;
-  onSubmit: () => void;
-  submitLabel: string;
-  children: ReactNode;
-  footer?: ReactNode;
-}) {
-  const formId = useId();
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !saving) onClose();
-      }}
-    >
-      <DialogContent
-        presentation="form"
-        showCloseButton={false}
-        className="job-dialog gap-0 overflow-hidden p-0"
-      >
-        <DialogHeader className="receipt-form-header">
-          <div className="receipt-form-heading">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </div>
-          <DialogIconButton className="receipt-form-close" disabled={saving} />
-        </DialogHeader>
-        <form
-          id={formId}
-          className="min-h-0 flex-1 overflow-y-auto"
-          noValidate
-          onSubmit={(event) => {
-            if (event.target !== event.currentTarget) return;
-            event.preventDefault();
-            onSubmit();
-          }}
-        >
-          <fieldset disabled={saving} className="job-form-content">
-            {children}
-          </fieldset>
-        </form>
-        <DialogFooter
-          presentation="form"
-          className="m-0 flex-wrap rounded-none"
-        >
-          {footer}
-          <Button variant="outline" disabled={saving} onClick={onClose}>
-            Cancel
-          </Button>
-          <LoadingButton type="submit" form={formId} loading={saving}>
-            {submitLabel}
-          </LoadingButton>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }
 

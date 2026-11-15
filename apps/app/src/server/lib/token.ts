@@ -34,14 +34,23 @@ export function timingSafeEqual(a: string, b: string): boolean {
 }
 
 export function generateOtpCode(): string {
-  // Rejection sampling over Uint32 to eliminate modulo bias across 1,000,000 codes.
-  // 4_294_000_000 is the largest multiple of 1_000_000 below 2^32.
-  const max = Math.floor(0x100000000 / 1_000_000) * 1_000_000;
+  return randomNumericCode(6);
+}
+
+/** Staff codes permit owner relay without a pre-approved device, so use a larger guess space. */
+export function generateStaffOtpCode(): string {
+  return randomNumericCode(8);
+}
+
+function randomNumericCode(digits: 6 | 8): string {
+  // Reject the incomplete range above the largest multiple to avoid modulo bias.
+  const possibilities = 10 ** digits;
+  const max = Math.floor(0x100000000 / possibilities) * possibilities;
   const buf = new Uint32Array(1);
   while (true) {
     crypto.getRandomValues(buf);
     if (buf[0] < max) {
-      return String(buf[0] % 1_000_000).padStart(6, "0");
+      return String(buf[0] % possibilities).padStart(digits, "0");
     }
   }
 }

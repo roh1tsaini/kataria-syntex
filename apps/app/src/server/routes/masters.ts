@@ -6,7 +6,7 @@ import {
   newMaster,
 } from "@kataria-syntex/shared";
 import { requireAuth } from "../auth/session";
-import { requireBusinessAdmin } from "../auth/permissions";
+import { requireWorkPermission } from "../auth/permissions";
 import { HistoryError } from "../lib/history";
 import { getDb } from "../lib/db";
 import { apiError } from "../lib/api-error";
@@ -25,7 +25,10 @@ const paramsSchema = z.object({
 });
 export const mastersRoute = new Hono<AuthEnv>();
 mastersRoute.use("*", requireAuth);
-mastersRoute.use("*", requireBusinessAdmin);
+mastersRoute.use(
+  "*",
+  requireWorkPermission("masters.manage", { referenceRead: true }),
+);
 mastersRoute.onError((error, c) => {
   if (error instanceof HistoryError)
     return c.json({ error: error.code }, error.status);

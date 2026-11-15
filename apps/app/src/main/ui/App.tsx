@@ -1,6 +1,16 @@
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { Routes, Route, useLocation, Navigate, Link } from "react-router-dom";
-import { useAuth } from "@kataria-syntex/app-core";
+import { friendlyError, toastError, useAuth } from "@kataria-syntex/app-core";
+import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { PageHeader } from "@/ui/components/page-header";
+import { PageLayout } from "@/ui/components/page-layout";
+import { WORK_ROLE_PERMISSION_CATALOG, canWork } from "@kataria-syntex/shared";
+import {
+  SECTIONS,
+  canOpenNavItem,
+  firstWorkPath,
+} from "@/ui/components/nav-config";
 import { initUpdateChecks } from "@/store/updates";
 import { lazyRoute } from "@/lib/lazy-route";
 import { isNative } from "@/lib/platform";
@@ -10,7 +20,6 @@ import { Toaster } from "@/ui/components/toast";
 import { UpdateDialog } from "@/ui/components/update-dialog";
 import { ErrorBoundary } from "@/ui/components/error-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
-import { settingsBackground } from "@/ui/hooks/use-settings-navigation";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   AuthSkeleton,
@@ -40,7 +49,7 @@ const DevicesPage = lazyRoute(() =>
   import("@/ui/pages/devices").then((m) => ({ default: m.DevicesPage })),
 );
 const SettingsRoute = lazyRoute(() =>
-  import("@/ui/components/settings-window").then((m) => ({
+  import("@/ui/components/settings-page").then((m) => ({
     default: m.SettingsRoute,
   })),
 );
@@ -51,6 +60,11 @@ const RawMaterialPage = lazyRoute(() =>
 );
 const JobWorkPage = lazyRoute(() =>
   import("@/ui/pages/job-work").then((m) => ({ default: m.JobWorkPage })),
+);
+const WorkerArrivalsPage = lazyRoute(() =>
+  import("@/ui/pages/worker-arrivals").then((m) => ({
+    default: m.WorkerArrivalsPage,
+  })),
 );
 const MastersPage = lazyRoute(() =>
   import("@/ui/pages/masters").then((m) => ({ default: m.MastersPage })),
@@ -63,50 +77,139 @@ const RecycleBinPage = lazyRoute(() =>
 
 /** The shell's screens, keyed by the same union as the skeleton map
  * (page-skeletons.tsx): a route that isn't a `ShellRoute` cannot be declared
- * here, and every `ShellRoute` needs a skeleton there.
- * `/settings` is a shell page on phone and overlays the current route on wide layouts. */
+ * here, and every `ShellRoute` needs a skeleton there. */
 const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/": <HomePage />,
   "/devices": <DevicesPage />,
   "/raw-material": <RawMaterialPage />,
-  "/send-to-job-worker": <JobWorkPage key="send" mode="send" />,
-  "/receive-from-job-worker": <JobWorkPage key="receive" mode="receive" />,
+  "/send-to-job-worker": <JobWorkPage />,
+  "/receive-from-job-worker": <WorkerArrivalsPage />,
   "/recycle-bin": <RecycleBinPage />,
   "/settings": <SettingsRoute />,
   "/masters": <MastersPage />,
 };
 
-/** Signed-out browsers open the canonical download page. Native shells go
- * straight to sign-in; signed-in users get the full app shell. */
+function WorkScreen({ path, children }: { path: string; children: ReactNode }) {
+  const user = useAuth((state) => state.user);
+  const item = SECTIONS.flatMap((section) => section.items).find(
+    (entry) => entry.to === path,
+  );
+  if (item && !canOpenNavItem(user, item))
+    return <Navigate to={firstWorkPath(user)} replace />;
+  return children;
+}
+
+function WorkRoutes({ href }: { href: string }) {
+  return (
+    <Routes location={href}>
+      {Object.entries(SHELL_SCREENS).map(([path, element]) => (
+        <Route
+          key={path}
+          path={path}
+          element={
+            <WorkScreen path={path}>
+              <ErrorBoundary key={path}>{element}</ErrorBoundary>
+            </WorkScreen>
+          }
+        />
+      ))}
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  );
+}
+
+/** Keep account actions usable while the owner has not assigned work access. */
+function AccountAccess() {
+  const logout = useAuth((state) => state.logout);
+  const [leaving, setLeaving] = useState(false);
+  async function signOut() {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await logout();
+    } catch (error) {
+      toastError("Could not sign out", friendlyError(error));
+    } finally {
+      setLeaving(false);
+    }
+  }
+  return (
+    <main className="min-h-dvh px-(--gutter) py-(--space-section)">
+      <PageLayout width="compact">
+        <PageHeader
+          title="Account access"
+          description="No work access is assigned. Ask the owner to choose a work role for your account."
+        />
+        <div className="flex flex-wrap gap-3">
+          <Button
+            variant="outline"
+            render={<Link to="/devices" />}
+            nativeButton={false}
+          >
+            Devices
+          </Button>
+          <Button
+            variant="outline"
+            render={<Link to="/settings" />}
+            nativeButton={false}
+          >
+            Settings
+          </Button>
+          <LoadingButton
+            variant="outline"
+            loading={leaving}
+            onClick={() => void signOut()}
+          >
+            Sign out
+          </LoadingButton>
+        </div>
+      </PageLayout>
+    </main>
+  );
+}
+
 function ShellAccess() {
   const status = useAuth((s) => s.status);
-  const role = useAuth((s) => s.user?.role);
-  const logout = useAuth((s) => s.logout);
+  const user = useAuth((s) => s.user);
   const location = useLocation();
+  const phone = useFormFactor();
   if (status === "guest" && location.pathname === "/") {
     return <Navigate to={isNative() ? "/auth" : "/downloads"} replace />;
   }
-  if (status === "authed" && role === "packer") {
-    return location.pathname === "/devices" ? (
+  if (
+    status === "authed" &&
+    !WORK_ROLE_PERMISSION_CATALOG.some((permission) =>
+      canWork(user, permission),
+    )
+  ) {
+    if (!phone && location.pathname !== "/devices") {
+      return (
+        <>
+          <AccountAccess />
+          {location.pathname === "/settings" && (
+            <Suspense fallback={null}>
+              <SettingsRoute />
+            </Suspense>
+          )}
+        </>
+      );
+    }
+    return location.pathname === "/devices" ||
+      location.pathname === "/settings" ? (
       <Suspense fallback={null}>
-        <DevicesPage />
+        {location.pathname === "/devices" ? <DevicesPage /> : <SettingsRoute />}
       </Suspense>
     ) : (
-      <main className="p-6">
-        <h1 className="text-xl font-semibold">Account access</h1>
-        <p className="mt-3">Packing is not available in this app yet.</p>
-        <div className="mt-4 flex gap-4">
-          <Link to="/devices">Devices</Link>
-          <button type="button" onClick={() => void logout()}>
-            Sign out
-          </button>
-        </div>
-      </main>
+      <AccountAccess />
     );
   }
   return (
     <ProtectedRoute>
-      <AppShell />
+      <AppShell renderPage={(href) => <WorkRoutes href={href} />}>
+        <WorkRoutes
+          href={`${location.pathname}${location.search}${location.hash}`}
+        />
+      </AppShell>
     </ProtectedRoute>
   );
 }
@@ -120,18 +223,8 @@ function DownloadOrAuth() {
 
 export function App() {
   const bootstrap = useAuth((s) => s.bootstrap);
-  const role = useAuth((s) => s.user?.role);
   const scrollRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
-  const phone = useFormFactor();
-  const settingsOverlay = location.pathname === "/settings" && !phone;
-  const background = settingsOverlay
-    ? settingsBackground(location.state)
-    : null;
-  const renderedLocation = settingsOverlay ? (background ?? "/") : location;
-  const renderedPath = settingsOverlay
-    ? (background?.split(/[?#]/)[0] ?? "/")
-    : location.pathname;
 
   useEffect(() => {
     void bootstrap();
@@ -149,15 +242,15 @@ export function App() {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
-  }, [renderedPath]);
+  }, [location.pathname]);
 
   return (
-    <ErrorBoundary resetOn={renderedPath}>
+    <ErrorBoundary resetOn={location.pathname}>
       <ChromeDragStrip />
       <UpdateDialog />
       <div ref={scrollRef} className="app-scroll">
         <Suspense fallback={null}>
-          <Routes location={renderedLocation}>
+          <Routes location={location}>
             <Route
               path="/downloads"
               element={
@@ -184,26 +277,10 @@ export function App() {
                 </Suspense>
               }
             />
-            <Route element={<ShellAccess />}>
-              {Object.entries(SHELL_SCREENS).map(([path, element]) => (
-                <Route
-                  key={path}
-                  path={path}
-                  element={<ErrorBoundary key={path}>{element}</ErrorBoundary>}
-                />
-              ))}
-            </Route>
-            <Route path="*" element={<NotFoundPage />} />
+            <Route path="/*" element={<ShellAccess />} />
           </Routes>
         </Suspense>
       </div>
-      {settingsOverlay && role !== "packer" && (
-        <ProtectedRoute>
-          <Suspense fallback={null}>
-            <SettingsRoute />
-          </Suspense>
-        </ProtectedRoute>
-      )}
       <Toaster />
       <WindowControls />
     </ErrorBoundary>

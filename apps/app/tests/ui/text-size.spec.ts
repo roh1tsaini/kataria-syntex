@@ -111,7 +111,7 @@ test("minus, plus and the range adjust text live and persist the chosen size", a
   ).toBeNull();
 });
 
-test("text-size changes sync to other tabs and restore previous presets", async ({
+test("text-size changes sync to other tabs and retired stored values fall back to 100", async ({
   page,
   context,
 }) => {
@@ -127,16 +127,31 @@ test("text-size changes sync to other tabs and restore previous presets", async 
   await expectSize(page, 90);
   await otherTab.close();
 
+  // theme-init.js applies the boot value before first paint; useTheme reads
+  // the same key after mount. Retired aliases and out-of-range values must
+  // give the same 100% answer in both places.
+  for (const stored of ["large", "extra-large", "500", "88", "105.5", "abc"]) {
+    await page.evaluate((value) => {
+      localStorage.setItem("kataria-text-size.v1", value);
+    }, stored);
+    await page.reload();
+    await expectSize(page, 100);
+    const boot = await page.evaluate(() => ({
+      textSize: document.documentElement.dataset.textSize ?? null,
+      scale: document.documentElement.style.getPropertyValue("--text-scale"),
+      large: document.documentElement.hasAttribute("data-text-large"),
+    }));
+    expect(boot.textSize, `boot value after storing ${stored}`).toBe("100");
+    expect(boot.scale, `boot scale after storing ${stored}`).toBe("1");
+    expect(boot.large, `boot scale flag after storing ${stored}`).toBe(false);
+  }
+
+  // A well-formed stored percentage is honoured on the next boot.
   await page.evaluate(() => {
-    localStorage.setItem("kataria-text-size.v1", "extra-large");
+    localStorage.setItem("kataria-text-size.v1", "125");
   });
   await page.reload();
   await expectSize(page, 125);
-  await page.evaluate(() => {
-    localStorage.setItem("kataria-text-size.v1", "500");
-  });
-  await page.reload();
-  await expectSize(page, 100);
 });
 
 test("the slider remains usable without horizontal overflow at 150%", async ({

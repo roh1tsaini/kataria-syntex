@@ -30,7 +30,7 @@
 }
 .history-diff-row {
   min-width: 0;
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-dense);
 }
 .history-diff-row dt {
   font-weight: 600;
@@ -67,6 +67,6 @@
 }
 .history-diff-note {
   margin-top: 0.75rem;
-  font-size: calc(0.8125rem * var(--text-scale));
+  font-size: var(--text-dense);
   color: var(--muted-foreground);
 }

@@ -1,0 +1,201 @@
+.work-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 0;
+  height: var(--app-bar-h);
+  align-items: stretch;
+}
+.work-tab-list {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  height: 100%;
+  align-items: stretch;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.work-tab-list::-webkit-scrollbar {
+  display: none;
+}
+.work-tab {
+  position: relative;
+  display: flex;
+  width: 220px;
+  height: 100%;
+  min-width: 0;
+  flex: 0 0 220px;
+  align-items: center;
+  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  color: var(--muted-foreground);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+.work-tab + .work-tab::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: var(--border-w);
+  height: 16px;
+  background: var(--border);
+  content: "";
+  pointer-events: none;
+  translate: 0 -50%;
+}
+.work-tab[data-active="true"]::before,
+.work-tab[data-active="true"] + .work-tab::before {
+  display: none;
+}
+.work-tab:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+/* The selected tab is part of the page below: rounded top corners, a fill
+   matching the page surface and no divider along its open bottom edge. */
+.work-tab[data-active="true"] {
+  z-index: 2;
+  background: var(--background);
+  color: var(--foreground);
+  box-shadow:
+    inset 0 var(--border-w) 0 var(--border),
+    inset var(--border-w) 0 0 var(--border),
+    inset calc(-1 * var(--border-w)) 0 0 var(--border);
+}
+.work-tab-select {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-grid);
+  padding: var(--space-unit) var(--space-grid);
+  font-size: var(--text-body);
+  text-align: left;
+}
+.work-tab-select span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-tab svg,
+.work-tab-add svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.work-tab-close,
+.work-tab-add {
+  display: grid;
+  width: var(--control-h);
+  height: var(--control-h);
+  flex-shrink: 0;
+  align-self: center;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--muted-foreground);
+}
+.work-tab-add {
+  height: 100%;
+}
+.work-tab-close {
+  width: 28px;
+  height: 28px;
+  margin-inline-end: var(--space-unit);
+}
+.work-tab-close:hover,
+.work-tab-add:hover {
+  background: var(--muted);
+  color: var(--foreground);
+}
+.work-tab-select:focus-visible,
+.work-tab-close:focus-visible,
+.work-tab-add:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: -2px;
+}
+
+.shell-workspace {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+.shell-main.shell-main-tabbed {
+  min-height: 0;
+  flex: 1;
+  padding: 0;
+}
+.shell-main-tabbed .shell-page-stage {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+}
+.shell-tab-pane {
+  grid-area: 1 / 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.shell-tab-pane.shell-scroll {
+  animation: work-tab-enter var(--duration-morph-open) var(--ease-morph);
+}
+.shell-tab-page {
+  padding: 30px var(--gutter) max(32px, var(--safe-area-inset-bottom));
+  container-type: inline-size;
+}
+@container (max-width: 650px) {
+  .shell-tab-page .metric-strip {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  }
+}
+@keyframes work-tab-enter {
+  from {
+    opacity: 0.7;
+    transform: translateY(var(--space-unit));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (pointer: coarse) {
+  .work-tab-select,
+  .work-tab-close,
+  .work-tab-add {
+    min-height: 44px;
+  }
+  .work-tab-close,
+  .work-tab-add {
+    width: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-tab-pane.shell-scroll {
+    animation: none;
+  }
+}
+@media print {
+  .work-tabs {
+    display: none;
+  }
+  .shell-workspace,
+  .shell-tab-pane {
+    overflow: visible;
+    height: auto;
+  }
+}
+
+.work-tab-pages {
+  grid-area: 1 / 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.shell-tab-pane[hidden] {
+  display: none;
+}

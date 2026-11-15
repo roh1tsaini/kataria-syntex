@@ -179,7 +179,7 @@ test("page navigation crossfades without a blank frame", async ({
           overlapped = true;
         }
       });
-      observer.observe(stage, { childList: true });
+      observer.observe(stage, { childList: true, subtree: true });
       const sample = () => {
         const frames = Array.from(
           stage.querySelectorAll<HTMLElement>(".shell-page-frame"),
@@ -217,7 +217,8 @@ test("page navigation crossfades without a blank frame", async ({
     });
 
   expect(transition.reachedDestination).toBe(true);
-  expect(transition.overlapped).toBe(true);
+  // Phone navigation crossfades; wide work tabs retain the inactive page instead.
+  expect(transition.overlapped).toBe(isMobile);
   expect(transition.samples.every((frame) => frame.visible)).toBe(true);
   await expect(
     page.getByRole("heading", { name: "Masters", exact: true }),
@@ -295,7 +296,9 @@ for (const mode of ["light", "dark"] as const) {
       await title.evaluate((element) => element.getBoundingClientRect().width),
     ).toBeGreaterThan(1);
     await expect(
-      page.getByText("Yarn received from suppliers.", { exact: true }),
+      page.getByText("Yarn receipts and available references.", {
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "New entry", exact: true }),
@@ -367,11 +370,15 @@ for (const mode of ["light", "dark"] as const) {
 
     for (let index = 0; index < 12; index++) {
       await page.keyboard.press(index % 2 ? "Tab" : "Shift+Tab");
-      expect(
-        await drawer.evaluate((element) =>
-          element.contains(document.activeElement),
-        ),
-      ).toBe(true);
+      // Base UI briefly focuses an inert boundary guard before redirecting
+      // into the drawer. Each keypress must settle on a drawer control.
+      await expect
+        .poll(() =>
+          drawer.evaluate((element) =>
+            element.contains(document.activeElement),
+          ),
+        )
+        .toBe(true);
     }
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
@@ -396,8 +403,19 @@ for (const mode of ["light", "dark"] as const) {
     await menu.click();
     await page.keyboard.press("Control+k");
     await expect(drawer).toBeHidden();
-    await expect(page.locator(".shell-search-dialog")).toBeVisible();
+    const searchPage = page.locator('[data-work-page="choice"]');
+    await expect(searchPage).toBeVisible();
+    await expect(
+      searchPage.getByRole("combobox", { name: "Search pages", exact: true }),
+    ).toBeFocused();
+    await expect(
+      searchPage.getByRole("heading", {
+        name: "Go to a page",
+        exact: true,
+      }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
+    await expect(searchPage).toHaveCount(0);
 
     await menu.click();
     const settingsLink = drawer
@@ -683,13 +701,17 @@ test("wide navigation retains its expanded sidebar and compact rail", async ({
     "expanded",
   );
   await expect(page.locator(".app-shell-col")).toHaveCSS("transform", "none");
-  const settingsButton = sidebar
+  const settingsLink = sidebar
     .locator(".shell-sidebar-footer")
-    .getByRole("button", { name: "Settings", exact: true });
-  await expect(settingsButton).toBeVisible();
+    .getByRole("link", { name: "Settings", exact: true });
+  await expect(settingsLink).toBeVisible();
   await expect(sidebar.locator("[data-account-menu-trigger]")).toHaveCount(0);
-  await settingsButton.click();
-  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
-  await page.getByRole("button", { name: "Security", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await settingsLink.click();
+  const settings = page.getByRole("dialog", { name: "Settings", exact: true });
+  await expect(settings).toBeVisible();
+  await settings.getByRole("link", { name: "Security", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Security", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
 });

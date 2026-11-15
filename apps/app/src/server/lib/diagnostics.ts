@@ -56,7 +56,7 @@ export type DiagnosticSummary = Pick<
 export type DiagnosticResult = { recorded: boolean; alert?: DiagnosticSummary };
 
 const framePattern =
-  /^(?:auth|authority|owner-login|owner-totp|staff|staff-code|qr-login|session|auth-session|auth-qr|auth-owner|masters|raw-material|job-work|history|history-counters|history-maintenance|db|index|worker)\.(?:ts|tsx|js|mjs):[0-9]{1,7}:[0-9]{1,7}$/;
+  /^(?:auth|authority|owner-login|owner-totp|staff|staff-login|qr-login|session|auth-session|auth-qr|auth-owner|auth-staff-login|masters|raw-material|job-work|history|history-counters|history-maintenance|db|index|worker)\.(?:ts|tsx|js|mjs):[0-9]{1,7}:[0-9]{1,7}$/;
 const framesSchema = z.array(z.string().regex(framePattern)).max(5);
 
 /** Only known module names and line/column numbers survive; exception text and paths never do. */

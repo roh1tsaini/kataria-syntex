@@ -1,6 +1,6 @@
 {
   "name": "@kataria-syntex/biz-app",
-  "version": "0.70",
+  "version": "0.71",
   "minAppVersion": "0.32",
   "private": true,
   "type": "module",
@@ -9,7 +9,7 @@
     "dev": "vite",
     "dev:demo": "vite --mode demo --port 1421 --open /raw-material",
     "dev:server": "wrangler dev --port 3000",
-    "build": "bunx vite build",
+    "build": "bun --no-env-file x --bun vite build",
     "typecheck": "bunx tsc --noEmit && bunx tsc -p tsconfig.server.json --noEmit && bunx tsc -p tsconfig.electron.json --noEmit",
     "lint": "eslint .",
     "db:generate": "drizzle-kit generate",

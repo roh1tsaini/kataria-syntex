@@ -1,5 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { reportThemeBackground } from "@/lib/platform";
+import { getMotionTiming } from "@/ui/lib/motion";
 
 export type Theme = "light" | "dark";
 export type ThemePreference = Theme | "system";
@@ -25,10 +26,9 @@ const THEME_KEY = "kataria-theme";
 const SKIN_KEY = "kataria-skin.v1";
 const TEXT_SIZE_KEY = "kataria-text-size.v1";
 const DEFAULT_SKIN: Skin = "tokyo";
-const MODE_TRANSITION_MS = 300;
-// The palette's cubic-bezier(0.4, 0, 0.2, 1) reaches its visual midpoint
-// at 35% of the elapsed time. Switch foreground contrast at that point.
-const MODE_TEXT_SWITCH_MS = MODE_TRANSITION_MS * 0.35;
+// Foreground tokens switch at the visual midpoint of the shared --ease-theme
+// curve, not at half of the elapsed time (the curve is front-loaded).
+const MODE_TEXT_SWITCH_FRACTION = 0.35;
 const MODE_SURFACE_COLORS = [
   "--background",
   "--card",
@@ -52,6 +52,10 @@ const MODE_TEXT_COLORS = [
 ] as const;
 const listeners = new Set<() => void>();
 const systemMode = window.matchMedia("(prefers-color-scheme: dark)");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const noAnimatePreferences = window.matchMedia(
+  "(forced-colors: active), (prefers-contrast: more)",
+);
 
 function read(key: string): string | null {
   try {
@@ -70,9 +74,6 @@ function parseSkin(value: string | null): Skin {
 }
 
 function parseTextSize(value: string | null): number {
-  // Keep the earlier three-option preferences working after the UI change.
-  if (value === "large") return 115;
-  if (value === "extra-large") return 125;
   const parsed = Number(value);
   return value !== null &&
     Number.isInteger(parsed) &&
@@ -158,11 +159,12 @@ function applyThemeWithMotion() {
     return;
   }
 
+  const themeTiming = getMotionTiming("theme");
   const canAnimate =
     document.visibilityState === "visible" &&
-    !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-    !window.matchMedia("(forced-colors: active), (prefers-contrast: more)")
-      .matches &&
+    !reducedMotion.matches &&
+    !noAnimatePreferences.matches &&
+    themeTiming.duration > 0 &&
     typeof CSS !== "undefined" &&
     typeof CSS.registerProperty === "function" &&
     typeof root.animate === "function";
@@ -191,6 +193,9 @@ function applyThemeWithMotion() {
   if (!canAnimate) return;
 
   try {
+    const textSwitchDelay = Math.round(
+      themeTiming.duration * MODE_TEXT_SWITCH_FRACTION,
+    );
     const animations: Animation[] = [];
     activeModeAnimations = animations;
     elements.forEach((element, index) => {
@@ -201,8 +206,8 @@ function applyThemeWithMotion() {
             paletteColors(element, MODE_SURFACE_COLORS),
           ],
           {
-            duration: MODE_TRANSITION_MS,
-            easing: "cubic-bezier(0.4, 0, 0.2, 1)",
+            duration: themeTiming.duration,
+            easing: themeTiming.easing,
             fill: "both",
           },
         ),
@@ -213,8 +218,8 @@ function applyThemeWithMotion() {
         element.animate(
           [current[index].text, paletteColors(element, MODE_TEXT_COLORS)],
           {
-            delay: MODE_TEXT_SWITCH_MS,
-            duration: 1,
+            delay: textSwitchDelay,
+            duration: 0,
             easing: "steps(1, end)",
             fill: "both",
           },
@@ -226,7 +231,7 @@ function applyThemeWithMotion() {
       stopModeAnimations();
       root.removeAttribute("data-mode-transition");
       syncThemeBackground();
-    }, MODE_TRANSITION_MS + 40);
+    }, themeTiming.duration + 40);
   } catch {
     stopModeAnimations();
     root.removeAttribute("data-mode-transition");
@@ -257,6 +262,24 @@ systemMode.addEventListener("change", () => {
   if (preference !== "system") return;
   applyThemeWithMotion();
   emit();
+});
+
+function cancelModeTransition() {
+  const hadMotion =
+    activeModeAnimations.length > 0 || modeTransitionTimeout !== undefined;
+  stopModeAnimations();
+  document.documentElement.removeAttribute("data-mode-transition");
+  // Land on the destination palette immediately instead of easing there.
+  apply();
+  if (hadMotion) syncThemeBackground();
+}
+
+// Follow reduced-motion and contrast preferences while a switch is in flight.
+reducedMotion.addEventListener("change", (event) => {
+  if (event.matches) cancelModeTransition();
+});
+noAnimatePreferences.addEventListener("change", (event) => {
+  if (event.matches) cancelModeTransition();
 });
 
 window.addEventListener("storage", (event) => {

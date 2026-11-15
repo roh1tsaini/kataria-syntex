@@ -1,0 +1,216 @@
+import { useState, type FormEvent } from "react";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { ApiError, api, friendlyError } from "@kataria-syntex/app-core";
+import {
+  telegramAdminsPageSchema,
+  telegramAdministratorSchema,
+} from "@kataria-syntex/shared";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Field, FieldError, FieldLabel } from "./ui/field";
+import { useConfirm } from "./confirm-dialog";
+import { QueryMore } from "./query-more";
+import type { ExecuteOwnerSecurityAction } from "./owner-security-action";
+
+export function TelegramAdminsPanel({
+  ownerId,
+  permissionVersion,
+  busy,
+  execute,
+}: {
+  ownerId: string;
+  permissionVersion: number;
+  busy: boolean;
+  execute: ExecuteOwnerSecurityAction;
+}) {
+  const [telegramId, setTelegramId] = useState("");
+  const [error, setError] = useState("");
+  const { confirm, dialog } = useConfirm();
+  const admins = useInfiniteQuery({
+    queryKey: ["owner-security", ownerId, permissionVersion, "telegram-admins"],
+    initialPageParam: "",
+    queryFn: async ({ pageParam }) => {
+      const query = pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : "";
+      const result = await api<unknown>(`/auth/telegram-admins${query}`);
+      return telegramAdminsPageSchema.parse(result);
+    },
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    retry: false,
+  });
+  const pages = admins.data?.pages ?? [];
+  const rows = pages.flatMap((page) => page.admins);
+  const primaryOwnerId = pages[0]?.primaryOwnerId;
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setError("");
+    const parsedId = telegramAdministratorSchema.shape.telegramId.safeParse(
+      telegramId.trim(),
+    );
+    if (!parsedId.success) {
+      setError("Enter a valid numeric Telegram user ID.");
+      return;
+    }
+    if (parsedId.data === primaryOwnerId) {
+      setError("The primary owner ID is fixed and cannot be changed here.");
+      return;
+    }
+    void execute({
+      path: "/auth/telegram-admins",
+      method: "POST",
+      body: { telegramId: parsedId.data },
+      done: () => {
+        setTelegramId("");
+        setError("");
+      },
+      failed: (failure) => setError(writeError(failure)),
+    });
+  };
+
+  const remove = async (id: string) => {
+    if (
+      !(await confirm({
+        title: `Remove Telegram administrator ${id}?`,
+        description:
+          "This removes their bot administration access and cancels their pending confirmations.",
+        confirmLabel: "Remove administrator",
+        destructive: true,
+      }))
+    )
+      return;
+    setError("");
+    void execute({
+      path: `/auth/telegram-admins/${encodeURIComponent(id)}`,
+      method: "DELETE",
+      failed: (failure) => setError(writeError(failure)),
+    });
+  };
+
+  return (
+    <section
+      className="flex flex-col gap-3 border-t border-border pt-4"
+      aria-labelledby="telegram-admins-heading"
+    >
+      <h3 id="telegram-admins-heading" className="font-semibold">
+        Telegram administrators
+      </h3>
+      <p className="text-sm text-muted-foreground">
+        These numeric IDs can manage staff accounts, work roles, sign-in codes
+        and management logs through the bot. Group membership alone does not
+        grant access.
+      </p>
+      {primaryOwnerId && (
+        <div className="border-t border-border py-3">
+          <p className="font-medium">Primary owner · fixed</p>
+          <p className="break-all font-mono text-sm tabular-nums">
+            {primaryOwnerId}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            This ID always has owner access and cannot be changed here.
+          </p>
+        </div>
+      )}
+      <form onSubmit={submit} className="flex flex-col gap-3">
+        <Field>
+          <FieldLabel htmlFor="telegram-admin-id">
+            Telegram numeric user ID
+          </FieldLabel>
+          <Input
+            id="telegram-admin-id"
+            inputMode="numeric"
+            autoComplete="off"
+            maxLength={16}
+            required
+            value={telegramId}
+            onChange={(event) => setTelegramId(event.target.value)}
+            disabled={busy || !primaryOwnerId}
+            aria-describedby={error ? "telegram-admin-error" : undefined}
+          />
+        </Field>
+        <div>
+          <Button type="submit" disabled={busy || !primaryOwnerId}>
+            Allow Telegram ID
+          </Button>
+        </div>
+      </form>
+      {error && (
+        <FieldError id="telegram-admin-error" role="alert">
+          {error}
+        </FieldError>
+      )}
+      {admins.isPending && (
+        <p role="status">Loading Telegram administrators…</p>
+      )}
+      {admins.isError && !admins.isFetchNextPageError && (
+        <div className="flex flex-col items-start gap-2">
+          <FieldError>{friendlyError(admins.error)}</FieldError>
+          <Button
+            variant="outline"
+            disabled={admins.isFetching}
+            onClick={() => void admins.refetch()}
+          >
+            Retry loading Telegram administrators
+          </Button>
+        </div>
+      )}
+      {rows.map((row) => (
+        <div
+          key={row.telegramId}
+          className="flex flex-col gap-2 border-t border-border py-3 md:flex-row md:items-center md:justify-between"
+        >
+          <div className="min-w-0">
+            <p className="break-all font-mono font-medium tabular-nums">
+              {row.telegramId}
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {row.enabled ? "Allowed" : "Disabled"} · Updated{" "}
+              {new Date(row.updatedAt).toLocaleString()}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            aria-label={`Remove Telegram administrator ${row.telegramId}`}
+            onClick={() => void remove(row.telegramId)}
+          >
+            Remove
+          </Button>
+        </div>
+      ))}
+      {admins.data && rows.length === 0 && !admins.hasNextPage && (
+        <p className="text-sm text-muted-foreground">
+          No additional Telegram administrators are allowed.
+        </p>
+      )}
+      {admins.isFetchNextPageError && (
+        <div className="flex flex-col items-start gap-2">
+          <FieldError>{friendlyError(admins.error)}</FieldError>
+          <Button
+            variant="outline"
+            disabled={admins.isFetchingNextPage}
+            onClick={() => void admins.fetchNextPage()}
+          >
+            Retry loading Telegram administrators
+          </Button>
+        </div>
+      )}
+      {admins.hasNextPage && (
+        <QueryMore
+          active={!admins.isFetchingNextPage && !admins.isFetchNextPageError}
+          loading={admins.isFetchingNextPage}
+          load={admins.fetchNextPage}
+          loadingLabel="Telegram administrators"
+        />
+      )}
+      {dialog}
+    </section>
+  );
+}
+
+function writeError(error: unknown): string {
+  const message = friendlyError(error);
+  if (error instanceof ApiError && error.isNetworkError)
+    return `${message} Check the list before trying again.`;
+  return message;
+}

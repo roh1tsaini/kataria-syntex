@@ -1,0 +1,194 @@
+/**
+ * Layer stacks for business registers whose substantial tasks open as
+ * dedicated work pages instead of dialogs (job work, worker arrivals,
+ * masters). Each stack lives in the `task` search parameter of its route,
+ * oldest layer first; the top layer is the page the user sees.
+ *
+ * The URL is the single source of truth, same model as
+ * `work-task-stack.ts`, which stays raw-material specific. Browser/Android
+ * Back and Forward walk the open layers naturally; opening a layer pushes a
+ * history entry and closing replaces the top one, so a closed layer never
+ * traps Back.
+ */
+
+import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
+import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
+import { nearestScrollContainer } from "@/ui/components/work-page";
+import { reestablishSaveTrap } from "@/ui/lib/save-guard";
+
+export const WORK_LAYER_PARAM = "task";
+
+/** A layer stack beyond this is malformed; the extras are dropped. */
+const MAX_LAYERS = 3;
+
+const ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
+
+/** Record ids are opaque; only the shared safe pattern crosses the URL. */
+export function isWorkLayerId(value: string): boolean {
+  return ID_PATTERN.test(value);
+}
+
+export function createWorkLayers<Layer>(
+  decode: (part: string) => Layer | null,
+  encode: (layer: Layer) => string,
+) {
+  function parse(param: string | null): Layer[] {
+    if (!param) return [];
+    const layers: Layer[] = [];
+    for (const raw of param.split(",")) {
+      if (layers.length >= MAX_LAYERS) break;
+      const layer = decode(raw.trim());
+      if (layer) layers.push(layer);
+    }
+    return layers;
+  }
+
+  /** Applies a stack change to an existing params object. */
+  function withLayers(
+    params: URLSearchParams,
+    layers: readonly Layer[],
+  ): URLSearchParams {
+    const next = new URLSearchParams(params);
+    if (layers.length === 0) next.delete(WORK_LAYER_PARAM);
+    else next.set(WORK_LAYER_PARAM, layers.map(encode).join(","));
+    return next;
+  }
+
+  return { parse, withLayers };
+}
+
+/**
+ * The shell keeps one scroll container per presentation, so the register's
+ * position is saved on the way in and restored on the way out, and the
+ * page that becomes visible reclaims focus. Layers render in a fixed order,
+ * so depth is the only coordinate needed.
+ */
+export function useLayerScrollMemory(
+  rootRef: RefObject<HTMLDivElement | null>,
+  depth: number,
+) {
+  const scrollMemory = useRef<number[]>([]);
+  const previousDepth = useRef(0);
+  useLayoutEffect(() => {
+    const previous = previousDepth.current;
+    previousDepth.current = depth;
+    if (depth === previous) return;
+    const container = nearestScrollContainer(rootRef.current);
+    if (depth > previous) {
+      for (let slot = previous; slot < depth; slot += 1) {
+        scrollMemory.current[slot] ??= container?.scrollTop ?? 0;
+      }
+      if (container) container.scrollTop = 0;
+      return;
+    }
+    const restore = scrollMemory.current[depth] ?? 0;
+    if (container) container.scrollTop = restore;
+    scrollMemory.current.length = depth + 1;
+  }, [rootRef, depth]);
+
+  useLayoutEffect(() => {
+    const container = nearestScrollContainer(rootRef.current);
+    if (!container) return;
+    const remember = () => {
+      if (
+        !container.getClientRects().length ||
+        rootRef.current?.closest(".choice-parent-hidden[hidden]")
+      )
+        return;
+      scrollMemory.current[depth] = container.scrollTop;
+    };
+    // Capture before a task hides the register: a shorter page can clamp
+    // native scrollTop to zero before the next layout effect runs.
+    remember();
+    container.addEventListener("scroll", remember, { passive: true });
+    container.addEventListener("pointerdown", remember, true);
+    container.addEventListener("keydown", remember, true);
+    window.addEventListener("popstate", remember);
+    return () => {
+      container.removeEventListener("scroll", remember);
+      container.removeEventListener("pointerdown", remember, true);
+      container.removeEventListener("keydown", remember, true);
+      window.removeEventListener("popstate", remember);
+    };
+  }, [rootRef, depth]);
+}
+
+export function useWorkLayerMemory(
+  rootRef: RefObject<HTMLDivElement | null>,
+  depth: number,
+) {
+  useLayerScrollMemory(rootRef, depth);
+
+  // Focus the page that is now on top — a register or the parent task page —
+  // unless a confirmation dialog owns focus.
+  const focusDepth = useRef(0);
+  useLayoutEffect(() => {
+    const previous = focusDepth.current;
+    focusDepth.current = depth;
+    if (depth >= previous) return;
+    if (hasOpenWorkDialog()) return;
+    const container = nearestScrollContainer(rootRef.current);
+    const target =
+      Array.from(
+        container?.querySelectorAll<HTMLElement>(
+          "[data-work-page] .page-title",
+        ) ?? [],
+      ).find((element) => element.getClientRects().length > 0) ??
+      container?.querySelector<HTMLElement>(".page-title");
+    target?.focus({ preventScroll: true });
+  }, [rootRef, depth]);
+}
+
+/**
+ * Pushes a layer, or replaces the whole stack (used after a save lands, so
+ * Back never re-enters the submitted form). Closing a nested layer returns
+ * to its immediate parent; the parent's draft and scroll position are
+ * retained because it stays mounted, hidden.
+ */
+export function useWorkLayers<Layer>(
+  stack: ReturnType<typeof createWorkLayers<Layer>>,
+  setParams: (
+    next: URLSearchParams | ((current: URLSearchParams) => URLSearchParams),
+    options?: { replace?: boolean },
+  ) => void,
+) {
+  const appendLayer = useCallback(
+    (layer: Layer) => {
+      setParams(
+        (current) =>
+          stack.withLayers(current, [
+            ...stack.parse(current.get(WORK_LAYER_PARAM)),
+            layer,
+          ]),
+        { replace: false },
+      );
+      reestablishSaveTrap();
+    },
+    [setParams, stack],
+  );
+  const closeLayers = useCallback(
+    (index: number) => {
+      setParams(
+        (current) =>
+          stack.withLayers(
+            current,
+            stack.parse(current.get(WORK_LAYER_PARAM)).slice(0, index),
+          ),
+        { replace: true },
+      );
+      reestablishSaveTrap();
+    },
+    [setParams, stack],
+  );
+  /** Replaces the stack with `next`; Back never returns to the closed pages. */
+  const replaceLayers = useCallback(
+    (next: readonly Layer[]) => {
+      setParams((current) => stack.withLayers(current, next), {
+        replace: true,
+      });
+      reestablishSaveTrap();
+    },
+    [setParams, stack],
+  );
+  return { appendLayer, closeLayers, replaceLayers };
+}

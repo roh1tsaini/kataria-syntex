@@ -3,12 +3,7 @@ import { useParams, Navigate, Link } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
-import type {
-  QrLoginInfo,
-  StaffAccount,
-  QrApproveOutcome,
-} from "@kataria-syntex/shared";
-import { StaffTargetField } from "@/ui/components/staff-target-field";
+import type { QrLoginInfo, QrApproveOutcome } from "@kataria-syntex/shared";
 import { BrandLockup } from "@/ui/components/brand";
 import { IconButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
@@ -31,7 +26,7 @@ import {
 import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
-import { EASE_OUT } from "@/ui/lib/motion";
+import { getMotionTransition } from "@/ui/lib/motion";
 import "@/ui/styles/signed-out.css";
 
 /**
@@ -45,8 +40,6 @@ export function ScanApprovePage() {
   const { id = "" } = useParams();
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
-  const [selected, setSelected] = useState<StaffAccount | null>(null);
-  const [claimMethod, setClaimMethod] = useState<"qr" | "otp">("qr");
   const [outcome, setOutcome] = useState<QrApproveOutcome | null>(null);
   const isOwner = useAuth((s) => s.user?.role === "super_admin");
   const approveQrLoginBySuffix = useAuth((s) => s.approveQrLoginBySuffix);
@@ -62,7 +55,6 @@ export function ScanApprovePage() {
     if (status !== "authed" || !isOwner || !id) return;
     let cancelled = false;
     setInfo(null);
-    setSelected(null);
     setInfoError(null);
     api<QrLoginInfo>(`/auth/qr/info?id=${encodeURIComponent(id)}`)
       .then((res) => {
@@ -88,15 +80,9 @@ export function ScanApprovePage() {
   if (!isOwner) return <Navigate to="/" replace />;
 
   const infoLoaded = info !== null && !infoError;
-  const target = info?.purpose === "owner" ? user?.id : selected?.id;
+  const target = user?.id;
   const targetReady =
-    info?.purpose === "owner"
-      ? !!info.ownerProofReady && !!user?.id
-      : info?.purpose === "staff" &&
-        !!selected &&
-        selected.status === "active" &&
-        (selected.role === "admin" || selected.role === "packer") &&
-        (!info.identifier || selected.phone === info.identifier);
+    info?.purpose === "owner" && !!info.ownerProofReady && !!user?.id;
   const ready =
     infoLoaded &&
     info.status === "pending" &&
@@ -116,12 +102,7 @@ export function ScanApprovePage() {
     setSubmitError(null);
     setBusy(true);
     try {
-      const res = await approveQrLoginBySuffix(
-        id,
-        suffix,
-        target,
-        info?.purpose === "staff" ? claimMethod : "qr",
-      );
+      const res = await approveQrLoginBySuffix(id, suffix, target, "qr");
       setOutcome(res);
       setApprovedAs(
         res.grantedSelf ? "you" : (res.grantedName ?? "the account"),
@@ -156,7 +137,9 @@ export function ScanApprovePage() {
         <motion.div
           initial={reduceMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: reduceMotion ? 0 : 0.2, ease: EASE_OUT }}
+          transition={
+            reduceMotion ? { duration: 0 } : getMotionTransition("enter")
+          }
           className="approval-frame"
         >
           <Card className="auth-card">
@@ -253,7 +236,7 @@ export function ScanApprovePage() {
                           ) : info.purpose === "owner" ? (
                             user?.name
                           ) : (
-                            (selected?.name ?? "Choose an account below")
+                            (user?.name ?? "Choose an account below")
                           )}
                         </dd>
                       </div>
@@ -275,14 +258,7 @@ export function ScanApprovePage() {
                             Check verification again
                           </Button>
                         )}
-                        <StaffTargetField
-                          info={info}
-                          selected={selected}
-                          onSelect={setSelected}
-                          method={claimMethod}
-                          onMethodChange={setClaimMethod}
-                          disabled={busy}
-                        />
+
                         <Field>
                           <FieldLabel htmlFor="code-suffix">
                             Code ends in

@@ -110,15 +110,3 @@ export function RegisterToolbarSkeleton() {
     </div>
   );
 }
-
-export function RegisterFooterSkeleton() {
-  return (
-    <div className="register-pagination" aria-hidden>
-      <Skeleton className="h-4 w-24 rounded-md" />
-      <div className="register-page-controls">
-        <Skeleton className="h-(--control-h-sm) w-28" />
-        <Skeleton className="h-(--control-h-sm) w-28" />
-      </div>
-    </div>
-  );
-}

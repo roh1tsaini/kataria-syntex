@@ -13,7 +13,7 @@ function rows(page: Page) {
 async function expectFits(page: Page) {
   const overflow = await page
     .locator(
-      ".devices-register, .device-open, .device-session, .device-table td, .device-revoke, .device-info-header, .device-info-body, .device-agent",
+      ".devices-register, .device-open, .device-session, .device-table td, .device-revoke, .device-info-meta, .device-info-body, .device-agent",
     )
     .evaluateAll((elements) =>
       elements.flatMap((element) => {
@@ -69,20 +69,26 @@ test("sessions stay simple and open device information from the identity row", a
     exact: true,
   });
   await device.press("Enter");
-  const information = page.getByRole("dialog", {
-    name: "Factory computer",
-    exact: true,
-  });
+  const information = page.locator('[data-work-page="device-info"]');
   await expect(information).toBeVisible();
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("task") === "device-info:demo-desktop",
+  );
   await expect(information).toContainText("Windows 11");
   await expect(information).toContainText("Last active");
+  await expect(information.locator(".page-title")).toBeFocused();
   await expectFits(page);
-  await page.keyboard.press("Escape");
-  await expect(information).toBeHidden();
+  // Browser Back walks the task before leaving Devices.
+  await page.goBack();
+  await expect(information).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=/);
   await expect(device).toBeFocused();
   await device.click();
-  await information.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(information).toBeHidden();
+  const reopened = page.locator('[data-work-page="device-info"]');
+  await expect(reopened).toBeVisible();
+  await reopened.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(reopened).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=/);
   await expect(device).toBeFocused();
 });
 
@@ -96,7 +102,6 @@ test("revoke keeps confirmation, cancel and session removal working", async ({
   });
   await expect(revoke).toHaveText("Revoke");
   await revoke.click();
-  await expect(page.locator(".device-info-dialog")).toBeHidden();
   const confirmation = page.getByRole("alertdialog", {
     name: "Revoke Factory computer?",
     exact: true,
@@ -112,6 +117,55 @@ test("revoke keeps confirmation, cancel and session removal working", async ({
   await expect(rows(page)).toHaveCount(2);
   await expect(revoke).toHaveCount(0);
   await expect(rows(page).first()).toContainText("This device");
+});
+
+test("a short device page starts at the top and restores the long list on return", async ({
+  page,
+}) => {
+  const sample = createDemoRecords().devices[0];
+  if (!sample) throw new Error("Missing demo device");
+  const devices = Array.from({ length: 24 }, (_, index) => ({
+    ...sample,
+    id: `scroll-device-${index}`,
+    label: `Work device ${index + 1}`,
+    isCurrent: false,
+    userAgent: "Factory browser",
+  }));
+  await page.route("**/api/auth/devices", (route) =>
+    route.fulfill({ json: { devices } }),
+  );
+  await page.setViewportSize({
+    width: page.viewportSize()?.width ?? 1440,
+    height: 600,
+  });
+  await page.goto("/devices");
+  await expect(rows(page)).toHaveCount(24);
+  const device = page.getByRole("button", {
+    name: "View Work device 24",
+    exact: true,
+  });
+  await device.scrollIntoViewIfNeeded();
+  const scroll = page.locator(".shell-scroll:visible").first();
+  const position = await scroll.evaluate((element) => element.scrollTop);
+  expect(position).toBeGreaterThan(100);
+  await device.click();
+  const information = page.locator('[data-work-page="device-info"]');
+  await expect(information).toBeVisible();
+  await expect(scroll).toHaveJSProperty("scrollTop", 0);
+  await page.goBack();
+  await expect(information).toHaveCount(0);
+  await expect(device).toBeFocused();
+  await expect
+    .poll(() => scroll.evaluate((element) => element.scrollTop))
+    .toBeCloseTo(position, 0);
+  await page.goForward();
+  await expect(information).toBeVisible();
+  await expect(scroll).toHaveJSProperty("scrollTop", 0);
+  await information.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(information).toHaveCount(0);
+  await expect
+    .poll(() => scroll.evaluate((element) => element.scrollTop))
+    .toBeCloseTo(position, 0);
 });
 
 test("long device names, details and actions fit every skin and enlarged text", async ({

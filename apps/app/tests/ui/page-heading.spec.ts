@@ -7,12 +7,16 @@ for (const mode of ["light", "dark"] as const) {
     page,
     isMobile,
   }) => {
+    test.skip(!isMobile, "Phone scrolling title");
     await page.setViewportSize({
       width: page.viewportSize()?.width ?? 1440,
       height: 600,
     });
     await page.emulateMedia({ colorScheme: mode });
     await page.goto("/raw-material");
+    await expect(
+      page.getByRole("searchbox", { name: "Search raw material entries" }),
+    ).toBeVisible();
     const title = page.getByRole("heading", {
       name: "Raw material",
       exact: true,
@@ -109,6 +113,9 @@ test("scrolling titles respect reduced motion and follow layout changes", async 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 600 });
   await page.goto("/raw-material");
+  await expect(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+  ).toBeVisible();
   const scroll = page.locator(".shell-scroll");
   const phoneTopic = page.locator(".mobile-shell-header .shell-page-topic");
   const wideTopic = page.locator(".shell-topbar .shell-page-topic");
@@ -122,15 +129,47 @@ test("scrolling titles respect reduced motion and follow layout changes", async 
   ).toBe(0);
 
   await page.setViewportSize({ width: 1024, height: 600 });
-  await expect(wideTopic).toBeVisible();
+  // Entering another presentation starts a fresh workspace at the current URL.
+  await expect(wideTopic).toHaveCount(0);
   await expect(phoneTopic).toBeHidden();
   await page.setViewportSize({ width: 320, height: 600 });
-  await expect(phoneTopic).toBeVisible();
-  await expect(wideTopic).toBeHidden();
+  await expect(phoneTopic).toBeHidden();
+  await expect(wideTopic).toHaveCount(0);
   await scroll.evaluate((element) => {
     element.scrollTop = 0;
   });
   await expect(phoneTopic).toBeHidden();
+});
+
+test("wide company and page controls remain visible while scrolling", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide header");
+  await page.setViewportSize({ width: 1440, height: 600 });
+  await page.goto("/raw-material");
+  const header = page.locator(".shell-topbar");
+  const company = page
+    .locator(".shell-sidebar")
+    .getByRole("combobox", { name: /^Company:/ });
+  const pagePicker = header.getByRole("button", { name: "New work tab" });
+  await expect(company).toBeVisible();
+  await expect(pagePicker).toBeVisible();
+  await page
+    .locator(".shell-tab-pane.shell-scroll:visible")
+    .evaluate((element) => {
+      element.scrollTop = 400;
+    });
+  await expect(company).toBeVisible();
+  await expect(pagePicker).toBeVisible();
+  await pagePicker.click();
+  await page.getByRole("combobox", { name: "Search pages" }).fill("Connected");
+  await page.getByRole("option", { name: /Connected devices/ }).click();
+  await expect(pagePicker).toBeVisible();
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(company).toBeVisible();
+  await expect(company).toHaveAttribute("title", /^Company: .+/);
+  await expect(company.locator(".company-switcher-label")).toHaveCount(0);
 });
 
 test("phone settings use the open section title and clear it on Back", async ({

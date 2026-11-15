@@ -58,7 +58,7 @@ function ControlButton({
         // Caption geometry: 36px tall at the window edge; the
         // coarse-pointer 44px floor grows the touch target from below.
         "grid h-(--wc-btn-h) w-(--wc-btn-w) touch-44 shrink-0 place-items-center",
-        "text-[var(--wc-icon)] transition-colors",
+        "text-[var(--wc-icon)] transition-colors duration-(--duration-fast) ease-(--ease-out)",
         "hover:bg-[var(--wc-hover)] active:bg-[var(--wc-active)]",
         "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
         // Windows close-button red, full bleed to the corner

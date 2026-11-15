@@ -26,17 +26,17 @@ import {
 } from "./authority";
 import { AuthorizationError } from "./permissions";
 import { AuthFlowError } from "./errors";
-import { normalizePhone } from "../lib/phone";
+import { detectIdentifier } from "../lib/identifier";
 
 const QR_TTL_SECONDS = 10 * 60;
+/** QR requests exist only for owner device proof; staff sign in with OTP. */
+const OWNER_QR_PURPOSE = "owner";
 
 export async function createQrLogin(
   d: Db,
   ident: Identifier | null,
   claimSecretHash: string,
   meta: DeviceMeta,
-  purpose: "staff" | "owner" = "staff",
-  requestedName?: string,
 ): Promise<{ id: string; code: string; expiresAt: Date }> {
   if (
     !/^[a-f0-9]{64}$/.test(claimSecretHash) ||
@@ -56,11 +56,11 @@ export async function createQrLogin(
     code,
     claimSecretHash,
     deviceLabel: meta.label.slice(0, 100),
-    requestedName: requestedName?.slice(0, 60) ?? null,
+    requestedName: null,
     devicePlatform: meta.platform.slice(0, 10),
     installationId: meta.installationId ?? null,
     deviceUserAgent: meta.userAgent?.slice(0, 500) ?? null,
-    purpose,
+    purpose: OWNER_QR_PURPOSE,
     status: "pending",
     identifier: ident?.value ?? null,
     grantedTo: null,
@@ -89,7 +89,12 @@ export async function qrLoginInfo(
     )
     .limit(1);
   const row = rows[0];
-  if (!row || row.claimedAt || !["pending", "approved"].includes(row.status))
+  if (
+    !row ||
+    row.claimedAt ||
+    row.purpose !== OWNER_QR_PURPOSE ||
+    !["pending", "approved"].includes(row.status)
+  )
     return { status: "not_found", targetName: null, deviceLabel: null };
   if (
     !Number.isFinite(Date.parse(row.expiresAt)) ||
@@ -103,10 +108,10 @@ export async function qrLoginInfo(
   const deviceLabel = row.deviceLabel || null;
 
   const details = {
-    purpose: row.purpose === "owner" ? ("owner" as const) : ("staff" as const),
+    purpose: "owner" as const,
     requestedName: row.requestedName,
     identifier: row.identifier,
-    ownerProofReady: row.purpose === "owner" && recentTotp(row.totpVerifiedAt),
+    ownerProofReady: recentTotp(row.totpVerifiedAt),
   };
   if (!row.identifier)
     return {
@@ -117,11 +122,24 @@ export async function qrLoginInfo(
     };
 
   // Named login — resolve the display name of the account to be granted.
-  const column = row.identifier.includes("@") ? users.email : users.phone;
+  const identifier = detectIdentifier(row.identifier);
+  if (!identifier)
+    return {
+      ...details,
+      status: row.status as "pending" | "approved",
+      targetName: null,
+      deviceLabel,
+    };
+  const column =
+    identifier.type === "email"
+      ? users.email
+      : identifier.type === "username"
+        ? users.username
+        : users.phone;
   const userRows = await d
     .select({ name: users.name })
     .from(users)
-    .where(eq(column, row.identifier));
+    .where(eq(column, identifier.value));
   const user = userRows[0];
   if (!user)
     return {
@@ -194,24 +212,19 @@ export async function approveQrLogin(
           .limit(1)
           .for("update")
       )[0];
-      if (!row || row.claimedAt) return { kind: "not_found" };
+      if (!row || row.claimedAt || row.purpose !== OWNER_QR_PURPOSE)
+        return { kind: "not_found" };
       if (toDate(row.expiresAt).getTime() <= Date.now())
         return { kind: "expired" };
       const target = authority.users.get(targetUserId);
-      const owner = row.purpose === "owner";
       if (
         !target ||
+        target.id !== auth.userId ||
+        target.role !== "super_admin" ||
         target.status !== "active" ||
         !Number.isSafeInteger(target.permissionVersion) ||
         target.permissionVersion < 1 ||
-        (owner
-          ? target.id !== auth.userId ||
-            target.role !== "super_admin" ||
-            !recentTotp(row.totpVerifiedAt)
-          : row.purpose !== "staff" ||
-            !["admin", "packer"].includes(target.role) ||
-            !target.phone ||
-            normalizePhone(target.phone) !== target.phone) ||
+        !recentTotp(row.totpVerifiedAt) ||
         (row.identifier && row.identifier !== target.phone)
       )
         return { kind: "unknown_target" };
@@ -301,6 +314,7 @@ export async function claimQrLogin(
     return { status: "pending", reason: "invalid_proof" };
   if (initial.installationId && initial.installationId !== meta.installationId)
     return { status: "pending", reason: "invalid_proof" };
+  if (initial.purpose !== OWNER_QR_PURPOSE) return { status: "not_found" };
   if (
     initial.status !== "approved" ||
     !initial.targetUserId ||
@@ -321,7 +335,11 @@ export async function claimQrLogin(
         actor.role !== "super_admin" ||
         actor.status !== "active" ||
         !target ||
+        target.id !== actor.id ||
+        target.role !== "super_admin" ||
         target.status !== "active" ||
+        initial.approvedBy !== actor.id ||
+        initial.targetUserId !== target.id ||
         initial.targetPermissionVersion !== target.permissionVersion ||
         initial.approverPermissionVersion !== actor.permissionVersion
       )
@@ -343,10 +361,7 @@ export async function claimQrLogin(
       const deviceRefs = targetDevice
         ? [{ userId: target.id, deviceId: targetDevice.id }]
         : [];
-      if (
-        initial.approvalMethod !== "owner_telegram" &&
-        initial.approvedDeviceId
-      )
+      if (initial.approvalMethod === "session" && initial.approvedDeviceId)
         deviceRefs.push({
           userId: actor.id,
           deviceId: initial.approvedDeviceId,
@@ -354,7 +369,7 @@ export async function claimQrLogin(
       const prelockedDevices = await lockDevices(tx, deviceRefs);
       if (targetDevice && !prelockedDevices.has(targetDevice.id))
         return { status: "pending" };
-      if (initial.approvalMethod !== "owner_telegram") {
+      if (initial.approvalMethod === "session") {
         if (
           !initial.approvedDeviceId ||
           !initial.approvedSessionId ||
@@ -373,7 +388,8 @@ export async function claimQrLogin(
           locked,
           prelockedDevices,
         );
-      }
+      } else if (initial.approvalMethod !== "owner_telegram")
+        return { status: "pending" };
       const row = (
         await tx
           .select()
@@ -389,6 +405,7 @@ export async function claimQrLogin(
       if (
         !timingSafeEqual(row.claimSecretHash, claimSecretHash) ||
         row.status !== "approved" ||
+        row.purpose !== OWNER_QR_PURPOSE ||
         row.targetUserId !== target.id ||
         row.grantedTo !== target.id ||
         row.approvedBy !== actor.id ||
@@ -415,20 +432,11 @@ export async function claimQrLogin(
           Date.parse(reservedDevice.revokedAt) >= Date.parse(row.approvedAt))
       )
         return { status: "pending" };
-      if (row.purpose === "owner") {
-        if (
-          target.id !== ownerId ||
-          target.role !== "super_admin" ||
-          !recentTotp(row.totpVerifiedAt) ||
-          !["session", "owner_telegram"].includes(row.approvalMethod ?? "")
-        )
-          return { status: "pending" };
-      } else if (
-        row.purpose !== "staff" ||
-        row.approvalMethod !== "session" ||
-        !["admin", "packer"].includes(target.role) ||
-        !target.phone ||
-        normalizePhone(target.phone) !== target.phone ||
+      if (
+        target.id !== ownerId ||
+        target.role !== "super_admin" ||
+        !recentTotp(row.totpVerifiedAt) ||
+        !["session", "owner_telegram"].includes(row.approvalMethod ?? "") ||
         (row.identifier && row.identifier !== target.phone)
       )
         return { status: "pending" };

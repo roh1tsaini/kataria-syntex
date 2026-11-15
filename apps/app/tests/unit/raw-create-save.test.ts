@@ -25,6 +25,10 @@ const entry: RawEntry = {
   lotNo: "LOT-1",
   netKg: 10.123,
   grossKg: 11,
+  tareKg: null,
+  bags: null,
+  cones: null,
+  notes: "Box reference",
   denier: "120D",
   challanNo: "C-1",
   createdAt: "2026-10-31T10:00:00.000Z",
@@ -37,6 +41,10 @@ const input: RawEntryInput = {
   lotNo: " LOT-1 ",
   netKg: 10.1234,
   grossKg: 11,
+  tareKg: null,
+  bags: null,
+  cones: null,
+  notes: " Box reference ",
   denier: " 120D ",
   challanNo: " C-1 ",
 };
@@ -49,15 +57,20 @@ const normalized = {
   lotNo: "LOT-1",
   netKg: 10.123,
   grossKg: 11,
+  tareKg: null,
+  bags: null,
+  cones: null,
+  notes: "Box reference",
   denier: "120D",
   challanNo: "C-1",
 };
 
 const context: RawCreateSaveContext = {
+  workRoleVersion: 1,
   userId: "staff",
   companyId: "company-id",
   permissionVersion: 1,
-  role: "admin",
+  role: "staff",
 };
 
 function setup(initial: RawCreateSaveContext | null = context) {
@@ -123,6 +136,88 @@ afterEach(() => {
 });
 
 describe("raw-material create save intent", () => {
+  test("the client does not invent a saved net from response gross and tare", async () => {
+    const { controller } = setup();
+    spyOn(globalThis, "fetch").mockImplementation(
+      fetchMock(async () =>
+        Response.json(
+          { entry: { ...entry, netKg: null, grossKg: 11, tareKg: 0 } },
+          { status: 201 },
+        ),
+      ),
+    );
+    expect(
+      (
+        await controller.submit({
+          ...input,
+          netKg: null,
+          grossKg: 11,
+          tareKg: 0,
+        })
+      ).status,
+    ).not.toBe("committed");
+  });
+
+  test.each(["netKg", "grossKg", "tareKg", "bags", "cones"])(
+    "an incomplete saved reply missing %s is not accepted as confirmation",
+    async (field) => {
+      const { controller } = setup();
+      const incomplete: Record<string, unknown> = { ...entry };
+      delete incomplete[field];
+      spyOn(globalThis, "fetch").mockImplementation(
+        fetchMock(async () =>
+          Response.json({ entry: incomplete }, { status: 201 }),
+        ),
+      );
+      expect((await controller.submit(input)).status).not.toBe("committed");
+    },
+  );
+
+  test("an unweighed receipt preserves actual counts including zero", async () => {
+    const { controller } = setup();
+    const unweighed = {
+      ...entry,
+      netKg: null,
+      grossKg: null,
+      bags: 3,
+      cones: 0,
+    };
+    const fetcher = spyOn(globalThis, "fetch").mockImplementation(
+      fetchMock(async () =>
+        Response.json({ entry: unweighed }, { status: 201 }),
+      ),
+    );
+    expect(
+      await controller.submit({
+        ...input,
+        netKg: null,
+        grossKg: null,
+        bags: 3,
+        cones: 0,
+      }),
+    ).toEqual({ status: "committed", entry: unweighed });
+    expect(JSON.parse(bodyOf(fetcher.mock.calls[0]) ?? "null")).toMatchObject({
+      netKg: null,
+      bags: 3,
+      cones: 0,
+    });
+  });
+
+  test.each(["bags", "cones"] as const)(
+    "a reply with different %s is not proof of the saved intent",
+    async (count) => {
+      const { controller } = setup();
+      const fetcher = spyOn(globalThis, "fetch").mockImplementation(
+        fetchMock(async () =>
+          Response.json({ entry: { ...entry, [count]: 4 } }, { status: 201 }),
+        ),
+      );
+      const state = await controller.submit(input);
+      expect(state.status).not.toBe("committed");
+      expect(postCalls(fetcher)).toHaveLength(1);
+    },
+  );
+
   test("constructing the controller does not read context or touch the network", () => {
     const readCurrentContext = mock(() => context);
     const fetcher = spyOn(globalThis, "fetch");
@@ -174,7 +269,10 @@ describe("raw-material create save intent", () => {
 
   test.each([
     ["a signed-out context", null],
-    ["a packer context", { ...context, role: "packer" as const }],
+    [
+      "a staff context without an assigned role",
+      { ...context, role: "staff" as const, workRoleVersion: 0 },
+    ],
     [
       "a context without a valid permission version",
       { ...context, permissionVersion: 0 },
@@ -331,7 +429,7 @@ describe("raw-material create reconciliation", () => {
           postedAt =
             new Headers(init?.headers).get("X-Operation-Created-At") ?? "";
           return Response.json(
-            { entry: { ...entry, netKg: entry.netKg + 1 } },
+            { entry: { ...entry, netKg: 11.123 } },
             { status: 201 },
           );
         }),
@@ -551,6 +649,20 @@ describe("raw-material create reconciliation", () => {
       (createdAt) => ({
         ...committedLookup(createdAt),
         result: { entry: { ...entry, supplierId: "another-supplier" } },
+      }),
+    ],
+    [
+      "different saved tare",
+      (createdAt) => ({
+        ...committedLookup(createdAt),
+        result: { entry: { ...entry, tareKg: 0.877 } },
+      }),
+    ],
+    [
+      "different saved notes",
+      (createdAt) => ({
+        ...committedLookup(createdAt),
+        result: { entry: { ...entry, notes: "Different box reference" } },
       }),
     ],
     [
@@ -791,6 +903,7 @@ describe("raw-material create through the Electron IPC transport", () => {
         return {
           status: 200,
           body: committedLookup(postedAt),
+          headers: {},
         };
       },
     );

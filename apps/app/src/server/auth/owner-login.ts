@@ -171,7 +171,7 @@ export async function issueOwnerEnrollment(
           phone,
           name: "Super Admin",
           status: "pending",
-          role: "packer",
+          role: "staff",
           createdAt: at,
           updatedAt: at,
         });

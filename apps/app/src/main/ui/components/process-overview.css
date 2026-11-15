@@ -1,0 +1,56 @@
+.process-overview {
+  min-width: 0;
+}
+
+.process-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-inline);
+  padding: var(--surface-padding);
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+.process-toolbar > input {
+  flex: 1 1 16rem;
+}
+
+.process-toolbar .register-view-control {
+  padding: 0;
+  margin-left: auto;
+}
+
+.process-coverage {
+  padding: var(--surface-padding) var(--surface-padding) 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.process-record {
+  display: grid;
+  gap: var(--space-inline);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.process-record-secondary,
+.process-record-status {
+  color: var(--muted-foreground);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.process-record-quantity {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.process-overview .data-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.process-overview .receipt-card .process-record {
+  padding-right: 0;
+}

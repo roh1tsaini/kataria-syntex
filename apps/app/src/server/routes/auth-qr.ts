@@ -18,8 +18,6 @@ import {
   verifyBrowserChallenge,
   verifyLoginTicket,
 } from "../auth/admission";
-import { issueStaffCode } from "../auth/staff-code";
-import { deliverOtp } from "../auth/otp-delivery";
 import { sendOwnerMessage } from "../lib/telegram";
 import { requireAuth } from "../auth/session";
 import { requireSuperAdmin } from "../auth/permissions";
@@ -44,7 +42,7 @@ const startBody = z
       .max(24)
       .regex(/^[+()\d\s.-]+$/)
       .optional(),
-    purpose: z.enum(["staff", "owner"]).optional(),
+    purpose: z.literal("owner"),
     turnstileToken: z.string().max(2048).optional(),
   })
   .strict();
@@ -78,7 +76,6 @@ const statusBody = requestProof
       .optional(),
   })
   .strict();
-const smsBody = requestProof.strict();
 
 authQrRoute.post("/qr/start", async (c) => {
   const parsed = startBody.safeParse(await c.req.json().catch(() => null));
@@ -108,7 +105,6 @@ authQrRoute.post("/qr/start", async (c) => {
     phone ? { type: "phone", value: phone } : null,
     await sha256Hex(claimSecret),
     meta,
-    parsed.data.purpose ?? "staff",
   );
   const ticket = await issueLoginTicket(
     result.code,
@@ -163,6 +159,7 @@ authQrRoute.post("/qr/approve", requireAuth, requireSuperAdmin, async (c) => {
   )
     return apiError(c, "qr_rate_limited", 429);
   const { targetUserId, claimMethod, ...ref } = parsed.data;
+  if (targetUserId !== auth.userId) return apiError(c, "forbidden", 403);
   const result = await approveQrLogin(db, ref, auth, targetUserId, {
     claimMethod,
   });
@@ -172,28 +169,19 @@ authQrRoute.post("/qr/approve", requireAuth, requireSuperAdmin, async (c) => {
   if (result.kind === "code_mismatch") return badRequest(c, "qr_code_mismatch");
   if (result.kind === "already_approved")
     return apiError(c, "qr_already_approved", 409);
-  // Every issued manual code reaches Telegram independently; SMS is requested separately by the waiting device.
-  const delivery =
-    result.otp && result.phone
-      ? await deliverOtp(
-          c.env,
-          { type: "phone", value: result.phone },
-          result.otp,
-          { sms: false },
-        )
-      : null;
-  if (!result.otp)
-    await sendOwnerMessage(
-      c.env,
-      "Kataria Syntex: Super Admin approved a device sign-in. The device will receive the selected account's permissions.",
-    );
+  const delivery = await sendOwnerMessage(
+    c.env,
+    result.otp
+      ? `Owner sign-in code: ${result.otp}. Valid for 5 minutes. Never give this code to staff.`
+      : "Owner device sign-in approved.",
+  );
   return c.json({
     status: "ok",
     grantedTo: result.grantedTo,
     grantedName: result.grantedName,
     grantedSelf: result.grantedTo === auth.userId,
     ...(result.otp ? { otp: result.otp } : {}),
-    delivery: delivery?.outcome ?? null,
+    delivery: delivery ? "delivered" : "failed",
   });
 });
 
@@ -229,44 +217,6 @@ authQrRoute.post("/qr/status", async (c) => {
   if (result.status !== "ok") return c.json(result);
   const payload = await authPayload(db, result.userId);
   if (!payload) return apiError(c, "unauthorized", 401);
-  setSessionCookie(c, result.session.token);
+  setSessionCookie(c, result.session.token, payload.user.role);
   return c.json({ status: "ok", token: result.session.token, ...payload });
-});
-
-authQrRoute.post("/qr/sms", async (c) => {
-  const parsed = smsBody.safeParse(await c.req.json().catch(() => null));
-  if (!parsed.success) return badRequest(c, "invalid_request");
-  const { claimSecret, ticket } = parsed.data;
-  const code = normalizeQrCode(parsed.data.code);
-  const meta = buildDeviceMeta(c);
-  if (
-    !code ||
-    !(await verifyLoginTicket(
-      ticket,
-      code,
-      claimSecret,
-      meta.installationId,
-      c.env.TOTP_ENCRYPTION_KEY,
-    ))
-  )
-    return badRequest(c, "invalid_code");
-  const db = getDb(c.env);
-  if (
-    !(await consumeBudgetsStrict(db, [
-      { key: `qr:sms:${await sha256Hex(code)}`, max: 5, windowMs: 60 * 60_000 },
-    ]))
-  )
-    return apiError(c, "rate_limited", 429);
-  const result = await issueStaffCode(db, code, claimSecret, meta);
-  if (!result) return apiError(c, "approval_required", 403);
-  const delivery = await deliverOtp(
-    c.env,
-    { type: "phone", value: result.phone },
-    result.otp,
-  );
-  return c.json({
-    status: "ok",
-    sms: delivery.sms,
-    delivery: delivery.outcome,
-  });
 });

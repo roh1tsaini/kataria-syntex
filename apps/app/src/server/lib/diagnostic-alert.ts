@@ -4,7 +4,7 @@ import {
   recordDiagnostic,
   type DiagnosticInput,
 } from "./diagnostics";
-import { sendOwnerMessage } from "./telegram";
+import { sendPrivateGroupMessage } from "./telegram";
 import { consumeFastBudget } from "./fast-budget";
 
 /** Optional reporting. Call through waitUntil; a report must never become part of a stock transaction. */
@@ -43,7 +43,7 @@ export async function sendDiagnosticAlert(
     frames: string[];
   },
 ): Promise<void> {
-  await sendOwnerMessage(
+  await sendPrivateGroupMessage(
     env,
     `Kataria Syntex error\nCode: ${alert.code}\nArea: ${alert.route}\nPlatform: ${alert.platform}\nBuild: ${alert.version}\nReference: ${alert.correlationId}${alert.frames.length ? `\nSource: ${alert.frames.join(", ")}` : ""}\nRepeated reports are grouped for one hour. Private reports remain available for up to 30 days.`,
   );

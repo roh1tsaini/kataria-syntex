@@ -1,6 +1,6 @@
 /**
  * Bindings available on every request (Worker `env`).
- * Secrets (DATABASE_URL, PINGRAM_API_KEY) arrive via .dev.vars locally and
+ * Secrets (such as DATABASE_URL) arrive via .dev.vars locally and
  * `wrangler secret put` in production — never through wrangler.jsonc.
  */
 export type Env = {
@@ -10,10 +10,9 @@ export type Env = {
   ASSETS: Fetcher;
   /** Release bucket — installers, APK and update manifests (see /releases). */
   RELEASES: R2Bucket;
-  PINGRAM_API_KEY?: string;
-  /** Configure only after confirming the Pingram account cannot bill paid usage. */
-  PINGRAM_FREE_ONLY?: string;
   TELEGRAM_ADMIN_ID?: string;
+  /** Private group for staff delivery codes; command authority remains a separate user ID. */
+  TELEGRAM_GROUP_ID?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_WEBHOOK_SECRET?: string;
   /** Canonical base64url 32-byte key; kept outside TiDB and never sent to clients. */

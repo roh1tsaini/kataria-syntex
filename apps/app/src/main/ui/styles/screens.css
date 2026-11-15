@@ -79,75 +79,6 @@
   color: var(--destructive);
 }
 
-.overview-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 288px;
-  align-items: start;
-  gap: var(--space-section);
-}
-
-.overview-tools {
-  --tool-padding: 12px;
-  padding: var(--tool-padding);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-}
-
-.overview-tools-title {
-  padding: 8px 10px 12px;
-  font-family: var(--font-heading);
-  font-size: var(--text-dense);
-  font-weight: 600;
-}
-
-.workspace-link {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 10px;
-  border-radius: max(0px, calc(var(--radius-surface) - var(--tool-padding)));
-  text-align: left;
-  transition: background-color 140ms ease;
-}
-
-.workspace-link:hover {
-  background: var(--muted);
-}
-
-.workspace-link > svg:first-child {
-  color: var(--muted-foreground);
-}
-
-.workspace-link-title {
-  display: block;
-  font-size: var(--text-dense);
-  font-weight: 500;
-}
-
-.workspace-link-detail {
-  display: block;
-  margin-top: 3px;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  line-height: 1.5;
-}
-
-.recent-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 14px;
-  padding: 18px 20px;
-  text-align: left;
-  transition: background-color 140ms ease;
-}
-
-.recent-row:hover {
-  background: var(--muted);
-}
-
 .record-initial {
   display: grid;
   width: 38px;
@@ -161,26 +92,6 @@
   font-family: var(--font-heading);
   font-size: var(--text-xs);
   font-weight: 600;
-}
-
-.recent-meta {
-  margin-top: 5px;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-}
-
-.recent-weight {
-  flex-shrink: 0;
-  font-size: var(--text-body);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.recent-weight small {
-  margin-left: 4px;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  font-weight: 400;
 }
 
 .register-tools {
@@ -234,14 +145,6 @@
   max-width: 100%;
 }
 
-.register-filter-popover {
-  width: var(--register-filter-w);
-  max-height: var(--available-height);
-  overflow-y: auto;
-  padding: var(--space-grid);
-  gap: var(--space-grid);
-}
-
 .register-filter-panel {
   display: flex;
   flex-direction: column;
@@ -274,38 +177,41 @@
   overflow-wrap: anywhere;
 }
 
-.register-pagination {
+.register-reveal-end {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-grid);
-  padding: 12px 20px;
+  justify-content: center;
+  padding: 10px 20px;
   border-top: var(--border-w) solid var(--border);
   color: var(--muted-foreground);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
-}
-
-.register-page-controls,
-.register-page-navigation {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-inline);
-}
-
-.register-page-controls {
-  gap: var(--space-grid);
-}
-
-.register-page-controls .register-page-size[data-layout="field"] {
-  inline-size: auto;
-}
-
-.register-page-number {
-  min-width: 40px;
   text-align: center;
+}
+
+.register-virtual-list {
+  position: relative;
+}
+
+.register-virtual-list > li,
+.register-virtual-list > article {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+/* Virtualized phone cards lose :last-child as the window moves; every mounted
+ * card keeps its divider instead. */
+.register-virtual-list > li.receipt-card {
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+/* Spacer cells must beat the shared table cell padding and minimum height. */
+.data-table .register-virtual-spacer td {
+  height: 0;
+  padding: 0;
+  border: 0;
 }
 
 .data-table {
@@ -377,8 +283,8 @@
   text-align: inherit;
   white-space: normal;
   transition:
-    background-color 140ms ease,
-    color 140ms ease;
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .table-sort-button svg {
@@ -406,7 +312,7 @@
 }
 
 .data-table tbody tr {
-  transition: background-color 140ms ease;
+  transition: background-color var(--duration-fast) var(--ease-out);
 }
 
 .data-table tbody tr:hover,
@@ -526,50 +432,6 @@ button.receipt-title {
   line-height: 1.5;
 }
 
-.receipt-form-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-group);
-  padding: var(--space-group);
-}
-
-.receipt-form-header {
-  display: flex;
-  flex-shrink: 0;
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-grid);
-  padding: var(--space-group);
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.receipt-form-heading {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-unit);
-}
-
-.receipt-form-heading [data-slot="dialog-title"] {
-  font-size: var(--text-title);
-}
-
-.receipt-form-close {
-  position: static;
-}
-
-.receipt-form-footer {
-  align-items: center;
-  padding: var(--space-grid) var(--space-group);
-  border-color: var(--border);
-  background: var(--popover);
-}
-
-.receipt-form-footer[data-recovering="true"] {
-  flex-wrap: wrap;
-}
-
 .receipt-recovery {
   display: flex;
   width: 100%;
@@ -584,7 +446,7 @@ button.receipt-title {
 }
 
 .receipt-recovery-status:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: 2px;
 }
 
@@ -616,7 +478,7 @@ button.receipt-title {
 }
 
 .receipt-weight-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: var(--space-grid);
 }
 
@@ -704,46 +566,20 @@ button.receipt-title {
   color: var(--muted-foreground);
 }
 
-.device-info-dialog {
-  --form-dialog-w: var(--confirm-max);
-  gap: 0;
-  padding: 0;
-}
-
-.device-info-header {
-  flex-direction: row;
-  align-items: flex-start;
-  gap: var(--space-inline);
-  padding: var(--overlay-padding);
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.device-info-header [data-slot="dialog-title"] {
-  overflow-wrap: anywhere;
-  outline: none;
-}
-
-.device-info-header [data-slot="dialog-description"] {
-  margin-top: var(--space-unit);
-}
-
-.device-info-header [data-slot="badge"] {
-  margin-top: var(--space-inline);
-}
-
-.device-info-close {
-  position: static;
-  flex-shrink: 0;
+.device-info-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-unit) var(--space-inline);
+  color: var(--muted-foreground);
+  font-size: var(--text-xs);
 }
 
 .device-info-body {
   display: flex;
-  min-height: 0;
   flex-direction: column;
   gap: var(--space-grid);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: var(--overlay-padding);
+  margin: 0;
 }
 
 .device-info-body dt {
@@ -754,6 +590,7 @@ button.receipt-title {
 
 .device-info-body dd {
   overflow-wrap: anywhere;
+  margin: 0;
   font-size: var(--text-body);
   line-height: var(--leading-body);
 }
@@ -917,29 +754,6 @@ button.receipt-title {
   letter-spacing: -0.04em;
 }
 
-.auth-methods {
-  display: none;
-}
-
-.auth-options {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 1px minmax(0, 1fr);
-  align-items: start;
-  gap: 32px;
-}
-
-.auth-divider {
-  align-self: stretch;
-  background: var(--border);
-}
-
-.auth-method-label {
-  margin-bottom: 20px;
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
 .public-page-footer {
   display: flex;
   align-items: center;
@@ -1023,7 +837,7 @@ button.receipt-title {
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: var(--shadow-float);
-  animation: notice-enter 180ms var(--ease-out) both;
+  animation: notice-enter var(--duration-morph-open) var(--ease-out) both;
 }
 
 @keyframes notice-enter {
@@ -1043,29 +857,7 @@ button.receipt-title {
   }
 }
 
-@media (width < 1200px) {
-  .overview-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .overview-tools-list {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
-  }
-}
-
 @media (width < 768px) {
-  .device-info-header {
-    padding-inline: max(var(--overlay-padding), var(--safe-area-inset-left))
-      max(var(--overlay-padding), var(--safe-area-inset-right));
-  }
-  .device-info-body {
-    padding-inline: max(var(--overlay-padding), var(--safe-area-inset-left))
-      max(var(--overlay-padding), var(--safe-area-inset-right));
-    padding-bottom: calc(
-      var(--overlay-padding) + var(--safe-area-inset-bottom)
-    );
-  }
   .metric-strip {
     gap: 10px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1091,28 +883,10 @@ button.receipt-title {
     margin-top: 6px;
     font-size: calc(11px * var(--text-scale));
   }
-  .overview-tools-list {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-  }
-  .overview-tools-title {
-    padding-bottom: 4px;
-  }
-  .workspace-link {
-    min-height: 64px;
-  }
-  .recent-row {
-    gap: 12px;
-    padding: 16px;
-  }
   .record-initial {
     width: 36px;
     height: 36px;
     border-radius: var(--radius-full);
-  }
-  .recent-weight {
-    font-size: calc(14px * var(--text-scale));
   }
   .register-tools {
     padding: var(--space-grid);
@@ -1125,8 +899,7 @@ button.receipt-title {
     width: 100%;
   }
   .register-filter-button,
-  .register-sort-picker,
-  .register-page-controls [data-slot="select-trigger"] {
+  .register-sort-picker {
     border-radius: var(--radius-full);
   }
   .register-sort-picker {
@@ -1142,13 +915,8 @@ button.receipt-title {
   .register-filter-footer {
     flex-wrap: wrap;
   }
-  .register-pagination {
-    gap: 12px;
+  .register-reveal-end {
     padding: var(--space-grid);
-  }
-  .register-page-controls {
-    width: 100%;
-    justify-content: space-between;
   }
   .data-table,
   .register-table-scroll {
@@ -1188,28 +956,6 @@ button.receipt-title {
     width: 21px;
     height: 21px;
   }
-  .receipt-form-content {
-    padding: var(--space-group) var(--gutter);
-  }
-  .receipt-form-header {
-    padding: var(--space-group) var(--gutter);
-  }
-  .receipt-form-footer {
-    padding: var(--space-grid) var(--gutter);
-  }
-  .history-dialog-close {
-    right: var(--space-grid);
-  }
-  .history-dialog-header {
-    padding-right: calc(
-      var(--space-grid) + var(--control-h) + var(--space-inline)
-    );
-    padding-left: var(--space-grid);
-  }
-  .history-dialog-body {
-    padding-inline: var(--space-grid);
-    padding-bottom: var(--space-grid);
-  }
   .receipt-details-grid,
   .receipt-reference-grid,
   .receipt-weight-grid {
@@ -1217,11 +963,6 @@ button.receipt-title {
   }
   .receipt-weights {
     --weight-padding: 14px;
-  }
-  .ui-dialog-footer > [data-slot="button"].receipt-delete {
-    width: var(--control-h);
-    flex: none;
-    padding-inline: 0;
   }
   .device-session-skeleton {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1252,46 +993,6 @@ button.receipt-title {
   .auth-title {
     font-size: calc(26px * var(--text-scale));
   }
-  .auth-methods {
-    --segment-padding: 4px;
-    display: flex;
-    gap: 4px;
-    margin-bottom: 24px;
-    padding: var(--segment-padding);
-    border: var(--border-w) solid var(--border);
-    border-radius: var(--radius-full);
-    background: var(--muted);
-  }
-  .auth-methods label {
-    position: relative;
-    display: flex;
-    min-height: var(--control-h);
-    flex: 1;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 8px;
-    border-radius: var(--radius-full);
-    color: var(--muted-foreground);
-    font-size: calc(12px * var(--text-scale));
-    font-weight: 500;
-    cursor: pointer;
-  }
-  .auth-methods label:has(input:checked) {
-    background: transparent;
-    color: var(--foreground);
-  }
-  .auth-methods label:has(input:focus-visible) {
-    outline: var(--focus-outline-w) solid var(--ring);
-    outline-offset: 2px;
-  }
-  .auth-options {
-    display: block;
-  }
-  .auth-divider,
-  .auth-method-label {
-    display: none;
-  }
   .download-content {
     margin-top: 44px;
   }
@@ -1319,9 +1020,6 @@ button.receipt-title {
 @media (width < 380px) {
   .auth-card {
     --card-spacing: 20px;
-  }
-  .recent-row > .record-initial {
-    display: none;
   }
   .metric {
     padding: 14px;

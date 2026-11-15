@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import { parties } from "../db/schema";
 import { requireAuth } from "../auth/session";
-import { requireBusinessAdmin } from "../auth/permissions";
+import { requireWorkPermission } from "../auth/permissions";
 import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { parseTags } from "../lib/tags";
@@ -22,6 +22,10 @@ const createSchema = z.object({
 
 export const partiesRoute = new Hono<AuthEnv>();
 partiesRoute.use("*", requireAuth);
+partiesRoute.use(
+  "*",
+  requireWorkPermission("masters.manage", { referenceRead: true }),
+);
 
 /** Active parties, alphabetical, tags parsed — every party picker's source. */
 partiesRoute.get("/", async (c) => {
@@ -41,7 +45,7 @@ partiesRoute.get("/", async (c) => {
 });
 
 /** Name-only creation from a shared entry picker. */
-partiesRoute.post("/", requireBusinessAdmin, async (c) => {
+partiesRoute.post("/", requireWorkPermission("masters.manage"), async (c) => {
   const body = await readJson(c.req, createSchema);
   if (!body) return apiError(c, "invalid_request", 400);
   const defaults = newMaster("party");

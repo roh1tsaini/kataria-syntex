@@ -1,0 +1,30 @@
+import { eq } from "drizzle-orm";
+import {
+  workRoleAccessSchema,
+  type WorkRoleAccess,
+} from "@kataria-syntex/shared";
+import { workRoleFromRow, workRoles } from "../db/work-roles";
+import type { Db } from "../lib/db";
+
+export async function readWorkRoleAccess(
+  db: Db,
+  id: string | null | undefined,
+  lock = false,
+): Promise<WorkRoleAccess | null> {
+  if (!id) return null;
+  const query = db
+    .select()
+    .from(workRoles)
+    .where(eq(workRoles.id, id))
+    .limit(1);
+  const [row] = await (lock ? query.for("update") : query);
+  if (!row) return null;
+  const role = workRoleFromRow(row);
+  return workRoleAccessSchema.parse({
+    id: role.id,
+    name: role.name,
+    permissions: role.permissions,
+    allWorkPermissions: role.allWorkPermissions,
+    version: role.version,
+  });
+}

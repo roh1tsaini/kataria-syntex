@@ -39,13 +39,20 @@ for (const theme of ["light", "dark"] as const) {
       .toBe(0);
 
     const growing = await sheet.evaluate(async (element) => {
+      const durationRaw = getComputedStyle(document.documentElement)
+        .getPropertyValue("--duration-morph-open")
+        .trim();
+      const durationMs = durationRaw.endsWith("ms")
+        ? parseFloat(durationRaw)
+        : parseFloat(durationRaw) * 1000;
       const button = document.querySelector<HTMLButtonElement>(
         '[data-testid="resize"]',
       );
       if (!button) throw new Error("Missing resize control");
       const values = [element.getBoundingClientRect().height];
       button.click();
-      const end = performance.now() + 450;
+      // Sample for the shared enter timing plus two frame-times of headroom.
+      const end = performance.now() + durationMs + 100;
       while (performance.now() < end) {
         await new Promise(requestAnimationFrame);
         values.push(element.getBoundingClientRect().height);
@@ -89,6 +96,10 @@ for (const theme of ["light", "dark"] as const) {
     ).toContainText("Grams");
 
     await sheet.getByRole("combobox", { name: "Weight unit" }).click();
+    await expect(sheet).toHaveAttribute("data-choosing", "true");
+    await expect(
+      page.getByRole("dialog", { name: "Weight unit" }),
+    ).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(
       page.getByRole("dialog", { name: "Sheet motion" }),

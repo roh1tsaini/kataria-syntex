@@ -4,6 +4,7 @@ import type {
   RawSnapshot,
 } from "@kataria-syntex/shared";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared";
+import { formatReceiptWeight } from "@kataria-syntex/app-core";
 
 export type DiffField = {
   key: string;
@@ -55,10 +56,12 @@ export function rawFields(
   return [
     { key: "date", label: "Date", value: fmtDay(data.date) },
     {
-      key: "supplier",
-      label: "Supplier",
-      value: payload.partyNames[data.supplierId] ?? "Name unavailable",
-      identity: data.supplierId,
+      key: "sender",
+      label: "Sender",
+      value: data.supplierId
+        ? (payload.partyNames[data.supplierId] ?? "Name unavailable")
+        : "Empty",
+      identity: data.supplierId ?? "",
     },
     {
       key: "owner",
@@ -73,7 +76,7 @@ export function rawFields(
     {
       key: "net",
       label: "Net",
-      value: `${fmtKg(data.netKg)} kg`,
+      value: formatReceiptWeight(data.netKg),
       identity: String(data.netKg),
     },
     {
@@ -82,8 +85,21 @@ export function rawFields(
       value: data.grossKg === null ? "Empty" : `${fmtKg(data.grossKg)} kg`,
       identity: String(data.grossKg),
     },
+    {
+      key: "tare",
+      label: "Tare",
+      value: data.tareKg === null ? "Empty" : `${fmtKg(data.tareKg)} kg`,
+      identity: String(data.tareKg),
+    },
     { key: "denier", label: "Denier", value: display(data.denier) },
+    { key: "bags", label: "Bags", value: display(data.bags) },
+    { key: "cones", label: "Cones", value: display(data.cones) },
     { key: "challan", label: "Challan", value: display(data.challanNo) },
+    {
+      key: "notes",
+      label: "Notes / other references",
+      value: display(data.notes),
+    },
   ];
 }
 
@@ -124,15 +140,6 @@ export function masterFields(
         data.jobWorker.capacityCones,
       );
       add("alert", "Job worker · Alert days", data.jobWorker.alertDays);
-      add(
-        "basis",
-        "Job worker · Weight basis",
-        {
-          includes_tubes: "Includes tubes",
-          excludes_tubes: "Excludes tubes",
-          unknown: "Unknown",
-        }[data.jobWorker.kgBasis],
-      );
     }
   }
   if (data.kind === "color") {

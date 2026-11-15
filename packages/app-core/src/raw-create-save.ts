@@ -30,6 +30,7 @@ export type RawCreateSaveContext = {
   companyId: string;
   permissionVersion: number;
   role: UserRole;
+  workRoleVersion: number;
 };
 
 export type RawCreateSaveError = {
@@ -137,7 +138,10 @@ function normalizeContext(
   const role = parseUserRole(value.role);
   if (
     !role ||
-    (role !== "admin" && role !== "super_admin") ||
+    (role !== "staff" && role !== "super_admin") ||
+    !Number.isSafeInteger(value.workRoleVersion) ||
+    value.workRoleVersion < 0 ||
+    (role === "staff" && value.workRoleVersion < 1) ||
     typeof value.userId !== "string" ||
     value.userId.length === 0 ||
     value.userId.length > 64 ||
@@ -157,6 +161,7 @@ function normalizeContext(
     companyId: value.companyId,
     permissionVersion: value.permissionVersion,
     role,
+    workRoleVersion: value.workRoleVersion,
   };
 }
 
@@ -168,7 +173,8 @@ function sameContext(
     left.userId === right.userId &&
     left.companyId === right.companyId &&
     left.permissionVersion === right.permissionVersion &&
-    left.role === right.role
+    left.role === right.role &&
+    left.workRoleVersion === right.workRoleVersion
   );
 }
 
@@ -190,6 +196,10 @@ function samePayload(left: RawCreatePayload, right: RawCreatePayload): boolean {
     left.lotNo === right.lotNo &&
     left.netKg === right.netKg &&
     left.grossKg === right.grossKg &&
+    left.tareKg === right.tareKg &&
+    left.bags === right.bags &&
+    left.cones === right.cones &&
+    left.notes === right.notes &&
     left.denier === right.denier &&
     left.challanNo === right.challanNo
   );

@@ -3,14 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronRight, Globe, Monitor, Smartphone } from "lucide-react";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { LeadTile } from "@/ui/components/lead-tile";
-import { DialogIconButton } from "@/ui/components/icon-button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
 import { Badge } from "@/ui/components/ui/badge";
 import {
   RegisterBar,
@@ -25,6 +17,7 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
+import { WorkPage } from "@/ui/components/work-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { devicePlatformLabel, fmtRelative } from "@kataria-syntex/shared";
@@ -68,7 +61,7 @@ function DeviceRow({
       className="device-open"
       onClick={onInspect}
       aria-label={`View ${device.label}`}
-      aria-haspopup="dialog"
+      data-device-open={device.id}
     >
       <LeadTile ariaHidden>{platformIcon(device.platform)}</LeadTile>
       <span className="device-identity-copy">
@@ -125,69 +118,56 @@ function DeviceRow({
   );
 }
 
-function DeviceInfoDialog({
+/**
+ * The dedicated work page for one signed-in device: exact last-active time
+ * and the available diagnostic information. This is the full information
+ * surface — the list stays a short register.
+ */
+export function DeviceInfoPage({
   device,
-  open,
-  onClose,
+  onBack,
 }: {
   device: Device | null;
-  open: boolean;
-  onClose: () => void;
+  onBack: () => void;
 }) {
-  const titleRef = useRef<HTMLHeadingElement>(null);
   return (
-    <Dialog
-      open={open && device !== null}
-      onOpenChange={(open) => {
-        if (!open) onClose();
-      }}
+    <WorkPage
+      id="device-info"
+      title={device?.label ?? "Device"}
+      description={device ? devicePlatformLabel(device.platform) : undefined}
+      onBack={onBack}
     >
-      <DialogContent
-        presentation="form"
-        showCloseButton={false}
-        className="device-info-dialog"
-        initialFocus={titleRef}
-      >
-        {device && (
-          <>
-            <DialogHeader className="device-info-header">
-              <LeadTile ariaHidden>{platformIcon(device.platform)}</LeadTile>
-              <div className="device-identity-copy">
-                <DialogTitle ref={titleRef} tabIndex={-1}>
-                  {device.label}
-                </DialogTitle>
-                <DialogDescription>
-                  {devicePlatformLabel(device.platform)}
-                </DialogDescription>
-                {device.isCurrent && (
-                  <Badge variant="secondary">This device</Badge>
-                )}
-              </div>
-              <DialogIconButton className="device-info-close" />
-            </DialogHeader>
-            <dl className="device-info-body">
+      {device ? (
+        <>
+          {device.isCurrent && (
+            <div className="device-info-meta">
+              <Badge variant="secondary">This device</Badge>
+            </div>
+          )}
+          <dl className="device-info-body">
+            <div>
+              <dt>Last active</dt>
+              <dd>
+                <time dateTime={device.lastSeenAt}>
+                  {new Date(device.lastSeenAt).toLocaleString("en-IN", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </time>
+              </dd>
+            </div>
+            {device.userAgent && (
               <div>
-                <dt>Last active</dt>
-                <dd>
-                  <time dateTime={device.lastSeenAt}>
-                    {new Date(device.lastSeenAt).toLocaleString("en-IN", {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                  </time>
-                </dd>
+                <dt>Device information</dt>
+                <dd className="device-agent">{device.userAgent}</dd>
               </div>
-              {device.userAgent && (
-                <div>
-                  <dt>Device information</dt>
-                  <dd className="device-agent">{device.userAgent}</dd>
-                </div>
-              )}
-            </dl>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+            )}
+          </dl>
+        </>
+      ) : (
+        <p role="status">Loading device…</p>
+      )}
+    </WorkPage>
   );
 }
 
@@ -234,7 +214,14 @@ function LoadErrorNotice({
 }
 
 /** Signed-in sessions list for the Devices page — the surface's one home. */
-export function DevicesPanel() {
+export function DevicesPanel({
+  onInspectDevice,
+  onLoaded,
+}: {
+  onInspectDevice: (device: Device) => void;
+  /** Runs once the first refresh settles, so a direct link to the info page can resolve. */
+  onLoaded?: () => void;
+}) {
   const phone = useFormFactor();
   const devices = useAuth((s) => s.devices);
   const refreshDevices = useAuth((s) => s.refreshDevices);
@@ -242,16 +229,15 @@ export function DevicesPanel() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [inspection, setInspection] = useState<{
-    id: Device["id"];
-    open: boolean;
-  } | null>(null);
   // The row whose confirmation is open. Gates every revoke while it is set.
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   // Synchronous guard: a second click in the same tick must not queue a second
   // confirmation (state only gates after a re-render).
   const revokeInFlight = useRef(false);
   const { confirm, dialog } = useConfirm();
+  // Keep the callback stable so the first-refresh effect runs once.
+  const onLoadedRef = useRef(onLoaded);
+  onLoadedRef.current = onLoaded;
 
   const load = useCallback(async () => {
     setLoadError(null);
@@ -261,6 +247,7 @@ export function DevicesPanel() {
       setLoadError(friendlyError(err, "Could not load your devices."));
     } finally {
       setLoading(false);
+      onLoadedRef.current?.();
     }
   }, [refreshDevices]);
 
@@ -301,8 +288,6 @@ export function DevicesPanel() {
   );
   const showSkeleton = loading && devices.length === 0;
   const mutationPending = deletingId !== null || confirmingId !== null;
-  const inspecting =
-    devices.find((device) => device.id === inspection?.id) ?? null;
   const rows = ordered.map((device) => (
     <DeviceRow
       key={device.id}
@@ -311,7 +296,7 @@ export function DevicesPanel() {
       revoking={deletingId === device.id}
       mutationPending={mutationPending}
       onDelete={() => void onDelete(device.id)}
-      onInspect={() => setInspection({ id: device.id, open: true })}
+      onInspect={() => onInspectDevice(device)}
     />
   ));
 
@@ -376,15 +361,6 @@ export function DevicesPanel() {
           </RegisterTable>
         )}
       </RegisterCard>
-      <DeviceInfoDialog
-        device={inspecting}
-        open={inspection?.open ?? false}
-        onClose={() =>
-          setInspection((current) =>
-            current ? { ...current, open: false } : null,
-          )
-        }
-      />
       {dialog}
     </>
   );

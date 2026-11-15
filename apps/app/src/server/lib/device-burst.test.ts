@@ -16,6 +16,7 @@ import {
 const COLUMNS = [
   "user_id",
   "name",
+  "username",
   "phone",
   "email",
   "session_id",
@@ -25,6 +26,7 @@ const COLUMNS = [
   "role",
   "status",
   "permission_version",
+  "work_role_id",
   "session_revoked_at",
   "device_revoked_at",
   "expires_at",
@@ -36,6 +38,10 @@ type AuthRowOptions = {
   lastSeenAt?: string;
   role?: string;
   permissionVersion?: number;
+  status?: string;
+  sessionRevokedAt?: string | null;
+  deviceRevokedAt?: string | null;
+  expiresAt?: string | null;
 };
 
 function authResponse(options: AuthRowOptions): Response {
@@ -45,16 +51,20 @@ function authResponse(options: AuthRowOptions): Response {
     "Owner",
     null,
     null,
+    null,
     "session-1",
     options.deviceId,
     "Browser",
     "web",
     options.role ?? "super_admin",
-    "active",
+    options.status ?? "active",
     String(options.permissionVersion ?? 1),
     null,
-    null,
-    new Date(now + 30 * 86_400_000).toISOString(),
+    options.sessionRevokedAt ?? null,
+    options.deviceRevokedAt ?? null,
+    options.expiresAt === undefined
+      ? new Date(now + 30 * 86_400_000).toISOString()
+      : options.expiresAt,
     options.lastSeenAt ?? new Date(now).toISOString(),
   ];
   return Response.json(
@@ -318,5 +328,65 @@ describe("requireAuth burst integration", () => {
     expect(queries).toHaveLength(3);
     expect(queries[1]).toMatch(/^update `sessions`/i);
     expect(queries[2]).toMatch(/^update `devices`/i);
+  });
+
+  test("staff with no expiry stays authenticated without renewing a session", async () => {
+    const id = deviceId("persistent-staff");
+    const { app } = authenticatedApp();
+    const { queries } = transport([
+      authResponse({
+        deviceId: id,
+        role: "staff",
+        expiresAt: null,
+        lastSeenAt: new Date(Date.now() - 10 * 60_000).toISOString(),
+      }),
+      okUpdate(),
+    ]);
+    const { ctx } = executionContext();
+    const response = await app.request("/api/probe", { headers }, env, ctx);
+
+    expect(response.status).toBe(200);
+    expect(queries).toHaveLength(2);
+    expect(queries[1]).toMatch(/^update `devices`/i);
+  });
+
+  test.each([
+    { status: "disabled" },
+    { sessionRevokedAt: new Date().toISOString() },
+    { deviceRevokedAt: new Date().toISOString() },
+  ])(
+    "persistent staff token remains rejected for revoked/disabled state %j",
+    async (state) => {
+      const { app } = authenticatedApp();
+      const { queries } = transport([
+        authResponse({
+          deviceId: deviceId("persistent-rejected"),
+          role: "staff",
+          expiresAt: null,
+          ...state,
+        }),
+      ]);
+      const { ctx } = executionContext();
+      const response = await app.request("/api/probe", { headers }, env, ctx);
+
+      expect(response.status).toBe(401);
+      expect(queries).toHaveLength(1);
+    },
+  );
+
+  test("owner session still requires a finite expiry", async () => {
+    const { app } = authenticatedApp();
+    const { queries } = transport([
+      authResponse({
+        deviceId: deviceId("owner-no-expiry"),
+        role: "super_admin",
+        expiresAt: null,
+      }),
+    ]);
+    const { ctx } = executionContext();
+    const response = await app.request("/api/probe", { headers }, env, ctx);
+
+    expect(response.status).toBe(401);
+    expect(queries).toHaveLength(1);
   });
 });

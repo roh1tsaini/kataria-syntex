@@ -1,13 +1,13 @@
-import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
   IN_HOUSE_PARTY_ID,
   jobSendRecordSchema,
+  jobSendRequestHash,
   roundJobKg,
   type JobSend,
   type JobSendInput,
-  type JobReceiptInput,
   type JobStock,
   type JobVersion,
 } from "@kataria-syntex/shared";
@@ -17,10 +17,8 @@ import {
   parties,
   rawEntries,
   jobSends,
-  jobReceipts,
   jobSequences,
   jobWorkers,
-  movements,
   tareItems,
   colors,
   users,
@@ -29,31 +27,28 @@ import { type Database, type Db, type Transaction } from "../lib/db";
 import { appendVersion, listVersions } from "../lib/history";
 import { generateId } from "../lib/token";
 import { tagPartyByUse } from "./masters";
+import { RawStockError } from "./raw-stock-error";
 import {
-  JobWorkError,
-  jobConeBatches,
-  receiptAllocation,
-  splitJobWeight,
-} from "./job-work-calculations";
+  loadLatestRawStockChecks,
+  loadLockedRawStockCheck,
+  resolveBatchRawStockSummary,
+} from "./raw-stock";
+import { JobWorkError, jobConeBatches } from "./job-work-calculations";
 
 export { JobWorkError } from "./job-work-calculations";
-
-async function requestHash(input: JobSendInput | JobReceiptInput) {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(JSON.stringify(input)),
-  );
-  return Array.from(new Uint8Array(digest), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-}
 
 export async function listJobStock(
   db: Db,
   companyId: string,
 ): Promise<JobStock[]> {
   const rows = await db
-    .select({ batch: batches, date: rawEntries.date })
+    .select({
+      batch: batches,
+      receiptId: rawEntries.id,
+      date: rawEntries.date,
+      bags: rawEntries.bags,
+      cones: rawEntries.cones,
+    })
     .from(batches)
     .innerJoin(rawEntries, eq(rawEntries.batchId, batches.id))
     .where(
@@ -64,12 +59,31 @@ export async function listJobStock(
         eq(batches.stage, "raw"),
         isNull(batches.deletedAt),
         isNull(rawEntries.deletedAt),
-        gt(batches.kg, batches.allocatedKg),
       ),
     )
     .orderBy(desc(rawEntries.date));
   if (!rows.length) return [];
-  const ownerIds = [...new Set(rows.map(({ batch }) => batch.ownerId))];
+  const latestChecks = await loadLatestRawStockChecks(
+    db,
+    rows.map(({ batch }) => batch.id),
+  );
+  const availableRows = rows.flatMap((row) => {
+    const summary = resolveBatchRawStockSummary(
+      row.batch,
+      latestChecks.get(row.batch.id) ?? null,
+    );
+    if (
+      summary.allMaterialMoved ||
+      summary.requiresCheck ||
+      summary.availableKg === 0
+    )
+      return [];
+    return [{ ...row, availableKg: summary.availableKg }];
+  });
+  if (!availableRows.length) return [];
+  const ownerIds = [
+    ...new Set(availableRows.map(({ batch }) => batch.ownerId)),
+  ];
   const companyNames = new Map(
     (
       await db
@@ -86,19 +100,53 @@ export async function listJobStock(
         .where(inArray(parties.id, ownerIds))
     ).map((r) => [r.id, r.name]),
   );
-  return rows.map(({ batch, date }) => ({
-    id: batch.id,
-    lotNo: batch.lotNo,
-    denier: batch.denier,
-    ownerId: batch.ownerId,
-    ownerType: batch.ownerType === "party" ? "party" : "company",
-    ownerName:
-      (batch.ownerType === "party" ? partyNames : companyNames).get(
-        batch.ownerId,
-      ) ?? "Unknown owner",
-    availableKg: roundJobKg(batch.kg - batch.allocatedKg),
-    date,
-  }));
+  return availableRows.map(
+    ({ batch, receiptId, date, bags, cones, availableKg }) => ({
+      id: batch.id,
+      receiptId,
+      lotNo: batch.lotNo,
+      denier: batch.denier,
+      ownerId: batch.ownerId,
+      ownerType: batch.ownerType === "party" ? "party" : "company",
+      ownerName:
+        (batch.ownerType === "party" ? partyNames : companyNames).get(
+          batch.ownerId,
+        ) ?? "Unknown owner",
+      availableKg,
+      bags,
+      cones,
+      date,
+    }),
+  );
+}
+
+/** A missing scoped record is unknown; it never proves a write did not commit. */
+export async function findJobSendCreate(
+  db: Db,
+  companyId: string,
+  userId: string,
+  id: string,
+  hash: string,
+): Promise<
+  | { status: "unknown" | "conflict" }
+  | { status: "committed"; requestHash: string; send: JobSend }
+> {
+  const [row] = await db
+    .select()
+    .from(jobSends)
+    .where(
+      and(
+        eq(jobSends.id, id),
+        eq(jobSends.companyId, companyId),
+        eq(jobSends.userId, userId),
+      ),
+    );
+  if (!row) return { status: "unknown" };
+  if (row.requestHash !== hash) return { status: "conflict" };
+  const send = jobSendRecordSchema.parse(JSON.parse(row.data));
+  if (send.id !== id || send.companyId !== companyId)
+    throw new Error("Invalid saved send");
+  return { status: "committed", requestHash: row.requestHash, send };
 }
 
 export async function listJobSends(
@@ -160,14 +208,20 @@ async function tareSnapshot(
   return { name: row.name, grams: row.grams };
 }
 
-async function colorName(tx: Transaction, id: string | null) {
-  if (id === null) return null;
-  const [row] = await tx
+async function colorNames(tx: Transaction, ids: (string | null)[]) {
+  const unique = [...new Set(ids.filter((id) => id !== null))];
+  if (unique.length === 0) return new Map<string, string>();
+  const rows = await tx
     .select()
     .from(colors)
-    .where(and(eq(colors.id, id), isNull(colors.deletedAt)));
-  if (!row) throw new JobWorkError("invalid_job_work");
-  return row.code ? `${row.name}-${row.code}` : row.name;
+    .where(and(inArray(colors.id, unique), isNull(colors.deletedAt)));
+  if (rows.length !== unique.length) throw new JobWorkError("invalid_job_work");
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      row.code ? `${row.name}-${row.code}` : row.name,
+    ]),
+  );
 }
 
 export async function issueJobSend(
@@ -175,9 +229,9 @@ export async function issueJobSend(
   input: JobSendInput,
   auth: AuthContext,
 ): Promise<JobSend> {
-  const hash = await requestHash(input);
+  const hash = await jobSendRequestHash(input);
   const userId = auth.userId;
-  return businessTransaction(db, auth, async (tx) => {
+  return businessTransaction(db, auth, "job_work.manage", async (tx) => {
     // Serialize number allocation and retries, including the first number for a company.
     const [company] = await tx
       .select()
@@ -237,6 +291,12 @@ export async function issueJobSend(
       );
     if (!worker || !source || !raw || input.date < raw.date)
       throw new JobWorkError("invalid_job_work");
+    const stock = resolveBatchRawStockSummary(
+      source,
+      await loadLockedRawStockCheck(tx, source.id),
+    );
+    if (stock.requiresCheck) throw new RawStockError("stock_check_required");
+    if (stock.allMaterialMoved) throw new JobWorkError("stock_unavailable");
     const tubeTare = await tareSnapshot(tx, input.tubeTareId, "tube");
     const bagTare = await tareSnapshot(tx, input.bagTareId, "bag");
     const lessKg = roundJobKg(
@@ -253,11 +313,19 @@ export async function issueJobSend(
         ((input.cones !== null && !tubeTare) || (input.bags > 0 && !bagTare)))
     )
       throw new JobWorkError("invalid_job_work");
+    if (stock.availableKg !== null && input.allMaterialMoved)
+      throw new JobWorkError("invalid_job_work");
     if (
-      Math.round(netKg * 1000) >
-      Math.round((source.kg - source.allocatedKg) * 1000)
+      stock.availableKg !== null &&
+      Math.round(netKg * 1000) > Math.round(stock.availableKg * 1000)
     )
       throw new JobWorkError("stock_unavailable");
+    if (
+      !Number.isSafeInteger(source.stockRevision) ||
+      source.stockRevision < 1 ||
+      source.stockRevision >= Number.MAX_SAFE_INTEGER
+    )
+      throw new RawStockError("stock_revision_conflict");
     const capacityCones = settings?.capacityCones ?? null;
     const coneBatches = jobConeBatches(input.cones, capacityCones);
     if (
@@ -267,10 +335,6 @@ export async function issueJobSend(
       throw new JobWorkError("invalid_job_work");
     if (input.material === "soft" && input.colorIds.some((id) => id === null))
       throw new JobWorkError("invalid_job_work");
-    const weights = splitJobWeight(
-      netKg,
-      coneBatches.map((cones) => cones ?? 1),
-    );
     const [sequence] = await tx
       .select()
       .from(jobSequences)
@@ -329,16 +393,11 @@ export async function issueJobSend(
       grossKg,
       lessKg,
       netKg,
+      allMaterialMoved: input.allMaterialMoved,
       bags: input.bags,
       cones: input.cones,
       capacityCones,
       alertDays: settings?.alertDays ?? null,
-      kgBasis:
-        settings?.kgBasis === "includes_tubes"
-          ? "includes_tubes"
-          : settings?.kgBasis === "excludes_tubes"
-            ? "excludes_tubes"
-            : "unknown",
       tubeTare,
       bagTare,
       manualLess: input.manualLessKg !== null,
@@ -346,67 +405,28 @@ export async function issueJobSend(
       byName: author?.name ?? "Unknown",
       createdAt: now,
       rows: [],
-      receipts: [],
     };
-    let bagsAssigned = 0;
+    const plannedColors = await colorNames(tx, input.colorIds);
     for (const [index, cones] of coneBatches.entries()) {
-      const kg = weights[index];
-      if (kg === undefined) throw new JobWorkError("invalid_job_work");
       const colorId =
         input.colorIds.length === 1
           ? (input.colorIds[0] ?? null)
           : (input.colorIds[index] ?? null);
-      const color = await colorName(tx, colorId);
-      const batchId = generateId();
-      const bagEnd = Math.round(
-        (input.bags * (index + 1)) / coneBatches.length,
-      );
-      const bags = bagEnd - bagsAssigned;
-      bagsAssigned = bagEnd;
-      await tx.insert(batches).values({
-        id: batchId,
-        companyId: company.id,
-        lotNo: null,
-        ownerId: source.ownerId,
-        ownerType: source.ownerType,
-        holderId: worker.id,
-        holderType: "party",
-        stage: "job_worker",
-        denier: source.denier,
-        colorId,
-        cones,
-        kg,
-        createdAt: now,
-        updatedAt: now,
-      });
-      await tx.insert(movements).values({
-        id: generateId(),
-        fromBatchId: source.id,
-        toBatchId: batchId,
-        entryId: send.id,
-        type: "send",
-        kg,
-        stockKg: kg,
-        cones,
-        userId,
-        at: now,
-      });
+      const color = colorId === null ? null : plannedColors.get(colorId);
+      if (color === undefined) throw new JobWorkError("invalid_job_work");
       send.rows.push({
-        id: batchId,
-        batchId,
+        id: generateId(),
         colorId,
         colorName: color,
         cones,
-        kg,
-        bags,
-        receivedCones: 0,
-        coveredKg: 0,
       });
     }
     await tx
       .update(batches)
       .set({
         allocatedKg: roundJobKg(source.allocatedKg + netKg),
+        allMaterialMoved: input.allMaterialMoved ? 1 : source.allMaterialMoved,
+        stockRevision: source.stockRevision + 1,
         updatedAt: now,
       })
       .where(eq(batches.id, source.id));
@@ -433,173 +453,4 @@ export async function issueJobSend(
     });
     return send;
   });
-}
-
-export async function receiveJobSend(
-  db: Database,
-  input: JobReceiptInput,
-  auth: AuthContext,
-): Promise<JobSend> {
-  const hash = await requestHash(input);
-  const userId = auth.userId;
-  return businessTransaction(db, auth, async (tx) => {
-    const [locked] = await tx
-      .select()
-      .from(jobSends)
-      .where(
-        and(
-          eq(jobSends.id, input.sendId),
-          eq(jobSends.companyId, input.companyId),
-        ),
-      )
-      .for("update");
-    if (!locked) throw new JobWorkError("not_found");
-    const send = jobSendRecordSchema.parse(JSON.parse(locked.data));
-    const beforeSend = structuredClone(send);
-    const [existing] = await tx
-      .select()
-      .from(jobReceipts)
-      .where(eq(jobReceipts.id, input.id))
-      .for("update");
-    if (existing) {
-      if (
-        existing.sendId !== send.id ||
-        existing.requestHash !== hash ||
-        existing.userId !== userId
-      )
-        throw new JobWorkError("job_work_conflict");
-      return send;
-    }
-    if (input.date < send.date) throw new JobWorkError("invalid_job_work");
-    const [author] = await tx
-      .select({ name: users.name })
-      .from(users)
-      .where(eq(users.id, userId));
-    const now = new Date().toISOString();
-    const receipt: JobSend["receipts"][number] = {
-      id: input.id,
-      date: input.date,
-      challanNo: input.challanNo,
-      byName: author?.name ?? "Unknown",
-      rows: [],
-      createdAt: now,
-    };
-    for (const inputRow of input.rows) {
-      const row = send.rows.find((row) => row.id === inputRow.sendRowId);
-      if (!row) throw new JobWorkError("invalid_job_work");
-      const allocation = receiptAllocation(send, row, inputRow);
-      const [source] = await tx
-        .select()
-        .from(batches)
-        .where(and(eq(batches.id, row.batchId), isNull(batches.deletedAt)))
-        .for("update");
-      if (
-        !source ||
-        Math.round((source.kg - source.allocatedKg) * 1000) <
-          Math.round(allocation.coveredKg * 1000)
-      )
-        throw new JobWorkError("job_work_conflict");
-      const color = await colorName(tx, inputRow.colorId);
-      const batchId = generateId();
-      await tx.insert(batches).values({
-        id: batchId,
-        companyId: send.companyId,
-        ownerId: send.ownerId,
-        ownerType: send.ownerType,
-        holderId: send.companyId,
-        holderType: "factory",
-        stage: "dyed",
-        lotNo: inputRow.lotNo,
-        denier: send.denier,
-        colorId: inputRow.colorId,
-        cones: allocation.cones,
-        kg: allocation.stockKg,
-        weightSupplied: Number(allocation.returnedKg !== null),
-        createdAt: now,
-        updatedAt: now,
-      });
-      await tx
-        .update(batches)
-        .set({
-          allocatedKg: roundJobKg(source.allocatedKg + allocation.coveredKg),
-          updatedAt: now,
-        })
-        .where(eq(batches.id, source.id));
-      await tx.insert(movements).values({
-        id: generateId(),
-        fromBatchId: source.id,
-        toBatchId: batchId,
-        entryId: receipt.id,
-        type: "receive",
-        kg: allocation.coveredKg,
-        stockKg: allocation.stockKg,
-        cones: allocation.cones,
-        userId,
-        at: now,
-      });
-      row.coveredKg = roundJobKg(row.coveredKg + allocation.coveredKg);
-      row.receivedCones += allocation.cones ?? 0;
-      receipt.rows.push({
-        ...allocation,
-        sendRowId: row.id,
-        batchId,
-        colorId: inputRow.colorId,
-        colorName: color,
-        lotNo: inputRow.lotNo,
-        colorChanged: inputRow.colorId !== row.colorId,
-      });
-    }
-    send.receipts.push(receipt);
-    await tx.insert(jobReceipts).values({
-      id: receipt.id,
-      sendId: send.id,
-      requestHash: hash,
-      date: receipt.date,
-      data: JSON.stringify(receipt),
-      userId,
-      createdAt: now,
-    });
-    await tx
-      .update(jobSends)
-      .set({ data: JSON.stringify(send) })
-      .where(eq(jobSends.id, send.id));
-    await appendVersion(tx, {
-      entity: "job_receipt",
-      recordId: receipt.id,
-      kind: "create",
-      before: null,
-      data: receipt,
-      userId,
-    });
-    await appendVersion(tx, {
-      entity: "job_send",
-      recordId: send.id,
-      kind: "edit",
-      before: beforeSend,
-      data: send,
-      userId,
-    });
-    return send;
-  });
-}
-
-/** Receipt amendments may change the remaining balance, never stock already moved onward. */
-export async function guardRawAllocation(
-  tx: Transaction,
-  batchId: string,
-  input: { netKg: number; ownerId: string; denier: string | null },
-) {
-  const [batch] = await tx
-    .select()
-    .from(batches)
-    .where(eq(batches.id, batchId))
-    .for("update");
-  if (
-    !batch ||
-    (batch.allocatedKg > 0 &&
-      (Math.round(input.netKg * 1000) < Math.round(batch.allocatedKg * 1000) ||
-        input.ownerId !== batch.ownerId ||
-        input.denier !== batch.denier))
-  )
-    throw new JobWorkError("stock_already_moved");
 }

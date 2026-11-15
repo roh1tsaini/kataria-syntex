@@ -157,9 +157,6 @@ const partySchema = z.object({
     .object({
       capacityCones: positiveCount,
       alertDays: positiveCount,
-      kgBasis: z
-        .enum(["includes_tubes", "excludes_tubes", "unknown"])
-        .default("unknown"),
     })
     .nullable()
     .default(null),

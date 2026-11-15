@@ -16,24 +16,18 @@ for (const theme of ["light", "dark"] as const) {
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("12.345");
     await row.getByRole("button", { name: /^Edit / }).click();
-    const edit = page.getByRole("dialog", {
-      name: "Edit receipt",
-      exact: true,
-    });
-    await expect(edit.getByLabel("Net weight", { exact: true })).toHaveValue(
+    const edit = page.locator(`[data-work-page="receipt"]`);
+    await expect(edit.getByLabel("Net weight", { exact: false })).toHaveValue(
       "12.345",
     );
-    await edit.getByLabel("Net weight", { exact: true }).fill("15.125");
+    await edit.getByLabel("Net weight", { exact: false }).fill("15.125");
     await edit
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(edit).toBeHidden();
     await expect(row).toContainText("15.125");
     await row.getByRole("button", { name: /^History for / }).click();
-    const history = page.getByRole("dialog", {
-      name: "Entry history",
-      exact: true,
-    });
+    const history = page.locator(`[data-work-page="receipt-history"]`);
     await history
       .getByRole("button", { name: "Restore version 1", exact: true })
       .click();
@@ -51,7 +45,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       history.getByRole("button", { name: "Restore version 2", exact: true }),
     ).toBeVisible();
-    await history.getByRole("button", { name: "Close", exact: true }).click();
+    await history.getByRole("button", { name: "Back", exact: true }).click();
     await expect(row).toContainText("12.345");
     await row.getByRole("button", { name: /^Edit / }).click();
     await edit
@@ -82,7 +76,7 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("validation blocks empty, sub-gram and gross-below-net submissions; units preserve kg", async ({
+test("validation blocks invalid entered weights and gross-below-net submissions; units preserve kg", async ({
   page,
 }) => {
   const form = await newReceipt(page);
@@ -95,14 +89,14 @@ test("validation blocks empty, sub-gram and gross-below-net submissions; units p
       writes++;
   });
   const save = form.getByRole("button", { name: "Add entry", exact: true });
-  for (const weight of ["", "0", "-1", "0.0009", "not a number"]) {
-    await form.getByLabel("Net weight", { exact: true }).fill(weight);
+  for (const weight of ["0", "-1", "0.0009", "not a number"]) {
+    await form.getByLabel("Net weight", { exact: false }).fill(weight);
     await save.click();
     await expect(
-      form.getByText("Enter the net weight.", { exact: true }),
-    ).toBeVisible();
+      form.getByLabel("Net weight", { exact: false }),
+    ).toHaveAttribute("aria-invalid", "true");
   }
-  await form.getByLabel("Net weight", { exact: true }).fill("12.345");
+  await form.getByLabel("Net weight", { exact: false }).fill("12.345");
   await form.getByLabel("Gross weight", { exact: false }).fill("12");
   await save.click();
   await expect(
@@ -114,7 +108,7 @@ test("validation blocks empty, sub-gram and gross-below-net submissions; units p
     .getByRole("combobox", { name: "Weight unit: kg", exact: true })
     .click();
   await page.getByRole("option", { name: "g", exact: true }).click();
-  await expect(form.getByLabel("Net weight", { exact: true })).toHaveValue(
+  await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "12345",
   );
   const saved = page.waitForRequest(
@@ -130,6 +124,106 @@ test("validation blocks empty, sub-gram and gross-below-net submissions; units p
   });
   await expect(form).toBeHidden();
   expect(writes).toBe(1);
+});
+
+for (const theme of ["light", "dark"] as const) {
+  test(`${theme}: incoming net is calculated only when both gross and tare are entered`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const form = await newReceipt(page);
+    const net = form.getByLabel("Net weight", { exact: false });
+    await net.fill("");
+    await form.getByLabel("Gross weight", { exact: false }).fill("13");
+    await expect(net).toHaveValue("");
+
+    await form.getByLabel("Tare weight", { exact: false }).fill("0");
+    await expect(net).toHaveValue("13");
+    await expect(net).toHaveAttribute("readonly", "");
+
+    const saved = page.waitForRequest(
+      (request) =>
+        request.method() === "POST" &&
+        request.url().endsWith("/api/raw-material"),
+    );
+    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    expect((await saved).postDataJSON()).toMatchObject({
+      netKg: 13,
+      grossKg: 13,
+      tareKg: 0,
+    });
+    await expect(form).toBeHidden();
+  });
+}
+
+test("senderless receipts keep notes through create, reload, edit and history restore", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  await expect(receiptRows(page)).toHaveCount(8);
+  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  const form = page.locator(`[data-work-page="receipt"]`);
+  await expect(
+    form.getByRole("combobox", { name: "Sender (optional)", exact: true }),
+  ).toBeVisible();
+  await form.getByLabel("Net weight", { exact: false }).fill("8.5");
+  await form
+    .getByLabel("Notes / other references (optional)", { exact: true })
+    .fill("SENDERLESS-REF-7Q9");
+
+  const savedRequest = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/api/raw-material"),
+  );
+  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  expect((await savedRequest).postDataJSON()).toMatchObject({
+    supplierId: null,
+    netKg: 8.5,
+    notes: "SENDERLESS-REF-7Q9",
+  });
+  await expect(form).toBeHidden();
+
+  await page.reload();
+  await page
+    .getByRole("searchbox", { name: "Search raw material entries" })
+    .fill("SENDERLESS-REF-7Q9");
+  let row = receiptRows(page);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("No sender recorded");
+  await expect(row).toContainText("SENDERLESS-REF-7Q9");
+  await row.getByRole("button", { name: "Edit receipt", exact: true }).click();
+
+  const edit = page.locator(`[data-work-page="receipt"]`);
+  await expect(
+    edit.getByLabel("Notes / other references (optional)", { exact: true }),
+  ).toHaveValue("SENDERLESS-REF-7Q9");
+  await edit
+    .getByLabel("Notes / other references (optional)", { exact: true })
+    .fill("Manual reference SENDERLESS-REF-7Q9");
+  await edit.getByRole("button", { name: "Save changes", exact: true }).click();
+  await expect(edit).toBeHidden();
+  await expect(row).toContainText("Manual reference SENDERLESS-REF-7Q9");
+  await row
+    .getByRole("button", { name: "History for receipt", exact: true })
+    .click();
+
+  const history = page.locator('[data-work-page="receipt-history"]');
+  await history
+    .getByRole("button", { name: "Restore version 1", exact: true })
+    .click();
+  const confirmation = page.getByRole("alertdialog", {
+    name: "Restore version 1?",
+  });
+  await confirmation
+    .getByRole("button", { name: "Restore version", exact: true })
+    .click();
+  await expect(
+    history.getByRole("button", { name: "Restore version 2", exact: true }),
+  ).toBeVisible();
+  await history.getByRole("button", { name: "Back", exact: true }).click();
+  row = receiptRows(page);
+  await expect(row).toContainText("SENDERLESS-REF-7Q9");
 });
 
 test("an uncertain save preserves the draft and explicitly retries the original reference", async ({
@@ -170,7 +264,7 @@ test("an uncertain save preserves the draft and explicitly retries the original 
       },
     ),
   ).toBeVisible();
-  await expect(form.getByLabel("Net weight", { exact: true })).toHaveValue(
+  await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "12.345",
   );
   await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
@@ -206,9 +300,11 @@ test("a pending save disables repeat submission and dismissal", async ({
   try {
     await form.getByRole("button", { name: "Add entry", exact: true }).click();
     await expect(
-      form.getByRole("button", { name: "Cancel", exact: true }),
+      form.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
-    await expect(form.getByLabel("Net weight", { exact: true })).toBeDisabled();
+    await expect(
+      form.getByLabel("Net weight", { exact: false }),
+    ).toBeDisabled();
     await page.keyboard.press("Escape");
     await expect(form).toBeVisible();
     expect(writes).toBe(1);

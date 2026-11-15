@@ -3,10 +3,11 @@ import type { Button as ButtonPrimitive } from "@base-ui/react/button";
 
 import { Button, buttonVariants } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
+import { cn } from "@/ui/lib/cn";
 
 type LoadingButtonProps = ButtonPrimitive.Props &
   VariantProps<typeof buttonVariants> & {
-    /** Disables the control, marks it aria-busy, and puts a spinner before the label. */
+    /** Keeps the control's size and accessible name while showing pending work. */
     loading?: boolean;
   };
 
@@ -15,6 +16,7 @@ export function LoadingButton({
   disabled,
   size = "default",
   variant = "default",
+  className,
   children,
   ...props
 }: LoadingButtonProps) {
@@ -24,14 +26,29 @@ export function LoadingButton({
       disabled={disabled || loading}
       size={size}
       variant={variant}
+      className={cn("relative", className)}
       {...props}
     >
+      <span
+        className={cn(
+          "inline-flex min-w-0 items-center justify-center gap-[inherit]",
+          loading && "opacity-0",
+        )}
+      >
+        {children}
+      </span>
       {loading && (
-        <Spinner
-          className={size === "xs" || size === "icon-xs" ? "size-3" : undefined}
-        />
+        <span
+          className="absolute inset-0 flex items-center justify-center"
+          aria-hidden="true"
+        >
+          <Spinner
+            className={
+              size === "xs" || size === "icon-xs" ? "size-3" : undefined
+            }
+          />
+        </span>
       )}
-      {children}
     </Button>
   );
 }

@@ -12,7 +12,7 @@ const test = base.extend<{ demoApi: ReturnType<typeof createDemoApi> }>({
 });
 
 const companyTrigger =
-  ".shell-nav-drawer .company-switcher:visible, .shell-topbar .company-switcher:visible";
+  ".shell-nav-drawer .company-switcher:visible, .shell-sidebar .company-switcher:visible";
 
 async function companyControl(page: Page) {
   if (
@@ -24,6 +24,17 @@ async function companyControl(page: Page) {
       .click();
   }
   return page.locator(companyTrigger);
+}
+
+async function expectCompanyName(page: Page, name: string) {
+  // A firm change remounts the workspace and closes the phone drawer.
+  await expect(page.locator(".company-switcher").first()).toHaveAttribute(
+    "aria-label",
+    `Company: ${name}`,
+  );
+  const trigger = await companyControl(page);
+  await expect(trigger).toHaveAccessibleName(`Company: ${name}`);
+  return trigger;
 }
 
 async function expectTextFits(locator: Locator) {
@@ -117,7 +128,7 @@ test("receipt unit choices and weight suffixes fit every skin and larger text", 
 }) => {
   await page.goto("/raw-material");
   await page.getByRole("button", { name: "New entry", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "New receipt", exact: true });
+  const form = page.locator(`[data-work-page="receipt"]`);
   for (const unit of ["g", "kg"]) {
     await form.getByRole("combobox", { name: /^Weight unit:/ }).click();
     await page.getByRole("option", { name: unit, exact: true }).click();
@@ -172,7 +183,7 @@ test("company dropdown keeps every option after switching, keyboard selection an
       await page.keyboard.press("Enter");
     } else
       await page.getByRole("option", { name: chosen, exact: true }).click();
-    await expect(trigger).toContainText(chosen);
+    await expectCompanyName(page, chosen);
   }
   await trigger.click();
   await page.getByRole("button", { name: "Add company", exact: true }).click();
@@ -180,6 +191,7 @@ test("company dropdown keeps every option after switching, keyboard selection an
   await dialog.getByRole("textbox").fill("Third company for regression");
   await dialog.getByRole("button", { name: "Add", exact: true }).click();
   await expect(dialog).toBeHidden();
+  await expectCompanyName(page, "Third company for regression");
   await trigger.click();
   await expect(page.getByRole("option")).toHaveCount(3);
   await expect(
@@ -197,7 +209,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   const names = Array.from(
     { length: 24 },
     (_, index) =>
-      `Company ${String(index + 1).padStart(2, "0")} for yarn packaging and dyeing ${"x".repeat(64)}`,
+      `ZZ Company ${String(index + 1).padStart(2, "0")} for yarn packaging and dyeing ${"x".repeat(64)}`,
   );
   for (const name of names) {
     const result = await demoApi.request("http://demo.test/api/companies", {
@@ -209,6 +221,26 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   }
   await page.goto("/raw-material");
   const initialWidth = page.viewportSize()?.width ?? 1440;
+  await expect(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+  ).toBeVisible();
+  const parentScroll = page.locator(".shell-scroll:visible").first();
+  await parentScroll.evaluate((element) => {
+    element.scrollTop = 180;
+  });
+  const savedPosition = await parentScroll.evaluate(
+    (element) => element.scrollTop,
+  );
+  expect(savedPosition).toBeGreaterThan(100);
+  await (await companyControl(page)).click();
+  await expect(page.locator('[data-work-page="choice"]')).toBeVisible();
+  if (initialWidth < 768)
+    await expect(parentScroll).toHaveJSProperty("scrollTop", 0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  await expect
+    .poll(() => parentScroll.evaluate((element) => element.scrollTop))
+    .toBeCloseTo(savedPosition, 0);
   for (const width of [
     initialWidth,
     initialWidth < 768 ? 1024 : 390,
@@ -217,6 +249,11 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     await page.setViewportSize({ width, height: 900 });
     const trigger = await companyControl(page);
     await trigger.click();
+    // A long company list opens as a dedicated page, replacing the content.
+    await expect(page.locator('[data-work-page="choice"]')).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Choose company", exact: true }),
+    ).toBeVisible();
     const options = page.getByRole("option");
     await expect(options).toHaveCount(26);
     const last = page.getByRole("option", {
@@ -227,11 +264,22 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     await expect(last).toBeInViewport();
     await expectTextFits(last);
     await last.click();
-    await expect(trigger).toContainText(names[23] ?? "Company 24");
+    await expectCompanyName(page, names[23] ?? "Company 24");
     await trigger.click();
     await expect(options).toHaveCount(26);
     await expect(last).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Escape");
+    await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+    if ((page.viewportSize()?.width ?? 1440) >= 768) {
+      await expect(trigger).toBeFocused();
+    } else {
+      await expect(
+        page.getByRole("button", {
+          name: "Open navigation",
+          exact: true,
+        }),
+      ).toBeFocused();
+    }
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await (await companyControl(page)).click();
@@ -239,19 +287,29 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   await page
     .getByRole("option", { name: "Second demo company", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Close navigation", exact: true })
-    .click();
+  await expectCompanyName(page, "Second demo company");
+  if (await page.locator(".shell-nav-drawer").isVisible())
+    await page
+      .getByRole("button", { name: "Close navigation", exact: true })
+      .click();
   await expect(
     page.locator(".mobile-shell-header .shell-page-topic"),
   ).toHaveText("Raw material");
   const trigger = await companyControl(page);
-  await expect(trigger).toContainText("Second demo company");
+  await expect(trigger).toHaveAccessibleName("Company: Second demo company");
   await trigger.click();
   await expect(page.getByRole("option")).toHaveCount(26);
   await expect(
     page.getByRole("option", { name: "Second demo company", exact: true }),
   ).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("button", { name: "Add company", exact: true }).click();
+  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  const create = page.getByRole("dialog", { name: "Add company", exact: true });
+  await expect(create).toBeVisible();
+  await create.getByRole("textbox").fill("Company from a long list");
+  await create.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(create).toBeHidden();
+  await expectCompanyName(page, "Company from a long list");
 });
 
 test("master fields reset visible searches, retain all options and wrap long names when adding", async ({
@@ -271,9 +329,9 @@ test("master fields reset visible searches, retain all options and wrap long nam
   const partyCount = createDemoRecords().parties.length + 1;
   await page.goto("/raw-material");
   await page.getByRole("button", { name: "New entry", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "New receipt", exact: true });
+  const form = page.locator(`[data-work-page="receipt"]`);
   const supplier = form.getByRole("combobox", {
-    name: "Supplier",
+    name: "Sender (optional)",
     exact: true,
   });
   await supplier.fill("Shree");
@@ -282,9 +340,15 @@ test("master fields reset visible searches, retain all options and wrap long nam
   ).toHaveCount(1);
   await page.getByRole("option").filter({ hasText: "Shreeji Yarns" }).click();
   await form
-    .getByRole("button", { name: "Show supplier options", exact: true })
+    .getByRole("button", {
+      name: "Show sender (optional) options",
+      exact: true,
+    })
     .click();
-  await expect(page.getByRole("option")).toHaveCount(partyCount);
+  await expect(page.getByRole("option")).toHaveCount(partyCount + 1);
+  await expect(
+    page.getByRole("option", { name: "No sender", exact: true }),
+  ).toBeVisible();
   const longOption = page.getByRole("option").filter({ hasText: longName });
   for (const size of [16, 32]) {
     await page.evaluate(
@@ -304,9 +368,12 @@ test("master fields reset visible searches, retain all options and wrap long nam
     "A new supplier for yarn packaging and dyeing",
   );
   await form
-    .getByRole("button", { name: "Show supplier options", exact: true })
+    .getByRole("button", {
+      name: "Show sender (optional) options",
+      exact: true,
+    })
     .click();
-  await expect(page.getByRole("option")).toHaveCount(partyCount + 1);
+  await expect(page.getByRole("option")).toHaveCount(partyCount + 2);
   await page.keyboard.press("Escape");
 
   for (const { label, query, count } of [
@@ -330,4 +397,37 @@ test("master fields reset visible searches, retain all options and wrap long nam
     await expect(page.getByRole("option")).toHaveCount(count);
     await page.keyboard.press("Escape");
   }
+});
+
+test("long pickers open a page that keeps the parent and its draft; Back returns focus", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+  });
+  await search.fill("sort-draft-query");
+  const sortTrigger = page.getByRole("combobox", {
+    name: "Sort records",
+    exact: true,
+  });
+  await expect(sortTrigger).toBeVisible();
+  await sortTrigger.click();
+  // A long stand-alone choice is a dedicated page, not a popup or sheet.
+  const choicePage = page.locator('[data-work-page="choice"]');
+  await expect(choicePage).toBeVisible();
+  await expect(
+    choicePage.getByRole("heading", { name: "Sort records", exact: true }),
+  ).toBeVisible();
+  // The register is replaced, not overlapped; the draft stays in it.
+  await expect(search).toBeHidden();
+  // No dialog semantics, no scrim.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Keyboard: arrow into the list and choose with Enter.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(choicePage).toHaveCount(0);
+  await expect(search).toBeVisible();
+  await expect(search).toHaveValue("sort-draft-query");
+  await expect(sortTrigger).toBeFocused();
 });

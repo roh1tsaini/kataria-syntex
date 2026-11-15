@@ -1,0 +1,615 @@
+import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import type { Page } from "@playwright/test";
+
+const SCROLL_CONTAINER =
+  ".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible";
+
+test("empty registers keep one create action in the page header", async ({
+  page,
+}) => {
+  await page.route("**/api/raw-material?**", (route) =>
+    route.fulfill({ json: { entries: [], stock: {} } }),
+  );
+  for (const path of ["/", "/raw-material"]) {
+    await page.goto(path);
+    await expect(
+      page.getByText(
+        path === "/" ? "No receipts yet" : "No yarn received yet",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    const create = page.getByRole("button", { name: "New entry", exact: true });
+    await expect(create).toHaveCount(1);
+    await expect(create).toBeEnabled();
+    await expect(
+      page.getByRole("button", { name: "Add first entry", exact: true }),
+    ).toHaveCount(0);
+    await create.click();
+    await expect(page.locator('[data-work-page="receipt"]')).toBeVisible();
+  }
+});
+
+async function openTab(page: Page, name: string) {
+  await page.getByRole("button", { name: "New work tab", exact: true }).click();
+  await page
+    .locator('[data-work-page="choice"]')
+    .getByRole("option", { name: new RegExp(`^${name} `) })
+    .click();
+}
+
+test("work pages are normal pages: heading, Back, no dialog and no scrim", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  await expect(receiptRows(page)).toHaveCount(8);
+  await expect(
+    receiptRows(page)
+      .first()
+      .getByRole("button", { name: /^Edit / }),
+  ).toHaveCount(1);
+  await expect(
+    receiptRows(page)
+      .first()
+      .locator(".receipt-footer, td:last-child")
+      .getByRole("button", { name: /^Edit / }),
+  ).toHaveCount(0);
+  await page.getByRole("button", { name: "New entry", exact: true }).click();
+
+  const form = page.locator('[data-work-page="receipt"]');
+  await expect(form).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "New receipt" }),
+  ).toBeVisible();
+  // Exactly one heading, and it owns focus.
+  await expect(form.locator("h1")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document.activeElement?.classList.contains("page-title"),
+      ),
+    )
+    .toBe(true);
+  // The register is replaced visibly, not overlapped.
+  await expect(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+  ).toBeHidden();
+  await expect(
+    form.getByRole("button", { name: "Back", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(form).toBeHidden();
+  await expect(page).toHaveURL(/\/raw-material$/);
+  await expect(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+  ).toBeVisible();
+});
+
+test("nested stock page returns to the receipt draft", async ({ page }) => {
+  const form = await newReceipt(page, "NESTED-DRAFT-1");
+  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+  });
+  await search.fill("NESTED-DRAFT-1");
+  await receiptRows(page)
+    .getByRole("button", { name: /^Edit / })
+    .click();
+  const edit = page.locator('[data-work-page="receipt"]');
+  await expect(edit).toBeVisible();
+  await edit.getByLabel("Lot no", { exact: false }).fill("NESTED-DRAFT-99");
+
+  await edit
+    .getByRole("button", {
+      name: "Stock checks and weight corrections",
+      exact: true,
+    })
+    .click();
+  const stock = page.locator('[data-work-page="receipt-stock"]');
+  await expect(stock).toBeVisible();
+  await expect(edit).toBeHidden();
+  await expect(
+    stock.getByRole("heading", { name: "Receipt stock" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  // Back returns to the receipt draft with the typed value intact.
+  await stock.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(stock).toBeHidden();
+  await expect(edit).toBeVisible();
+  await expect(edit.getByLabel("Lot no", { exact: false })).toHaveValue(
+    "NESTED-DRAFT-99",
+  );
+});
+
+test("browser Back returns through the task and Forward reopens it", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  await expect(receiptRows(page)).toHaveCount(8);
+  const scroll = page.locator(SCROLL_CONTAINER).first();
+  await scroll.evaluate((element) => {
+    element.scrollTop = 180;
+  });
+  const savedScroll = await scroll.evaluate((element) => element.scrollTop);
+  expect(savedScroll).toBeGreaterThan(100);
+
+  // A visible row action keeps the scrolled context. Clicking the offscreen
+  // header action would first scroll it into view, legitimately saving zero.
+  await receiptRows(page)
+    .first()
+    .getByRole("button", { name: /^Edit / })
+    .click();
+  const form = page.locator('[data-work-page="receipt"]');
+  await expect(form).toBeVisible();
+  const taskHref = page.url();
+  await expect(scroll).toHaveJSProperty("scrollTop", 0);
+
+  await page.goBack();
+  await expect(form).toBeHidden();
+  await expect(receiptRows(page).first()).toBeVisible();
+  expect(
+    await scroll.evaluate((element) => element.scrollTop),
+  ).toBeGreaterThanOrEqual(100);
+
+  await page.goForward();
+  await expect(form).toBeVisible();
+  await expect(page).toHaveURL(taskHref);
+
+  await page.goBack();
+  await expect(form).toBeHidden();
+});
+
+test("an uncertain save blocks browser Back, sidebar, tabs, company and settings", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/raw-material");
+  if (!isMobile) {
+    await openTab(page, "Masters");
+    await page.getByRole("tab", { name: "Raw material", exact: true }).click();
+  }
+  await expect(receiptRows(page)).toHaveCount(8);
+
+  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  const form = page.locator('[data-work-page="receipt"]');
+  await form.getByLabel("Net weight", { exact: false }).fill("10");
+  await form.getByLabel("Lot no", { exact: false }).fill("UNSAFE-BACK-1");
+
+  let posts = 0;
+  await page.route("**/api/raw-material", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    if (posts === 1) return route.abort("failed");
+    return route.fallback();
+  });
+  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await expect(
+    form.getByText(
+      "Save not confirmed. Check its status before trying again.",
+      {
+        exact: true,
+      },
+    ),
+  ).toBeVisible();
+
+  // Repeated Back must keep the actual mounted controller, rather than
+  // briefly discard it and reopen a new form at the same URL.
+  await form.evaluate((element) =>
+    element.setAttribute("data-save-identity", "original"),
+  );
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.goBack();
+    await expect(form).toBeVisible();
+    await expect(page).toHaveURL(/task=receipt.new/);
+    await expect(form).toHaveAttribute("data-save-identity", "original");
+    await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+      "UNSAFE-BACK-1",
+    );
+  }
+
+  // Navigation cannot discard the unresolved save either.
+  const originalViewport = page.viewportSize();
+  if (!originalViewport) throw new Error("Missing viewport");
+  await page.setViewportSize({
+    ...originalViewport,
+    width: isMobile ? 1024 : 390,
+  });
+  await expect(form).toBeVisible();
+  await expect(form).toHaveAttribute("data-save-identity", "original");
+  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+    "UNSAFE-BACK-1",
+  );
+  await page.setViewportSize(originalViewport);
+  expect(posts).toBe(1);
+  if (isMobile) {
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+    const drawer = page.locator(".shell-nav-drawer");
+    await drawer.getByRole("link", { name: "Masters", exact: true }).click();
+    // Company switching inside the drawer is blocked the same way.
+    if (!(await drawer.isVisible()))
+      await page
+        .getByRole("button", { name: "Open navigation", exact: true })
+        .click();
+    const company = drawer
+      .locator(".company-switcher")
+      .filter({ visible: true });
+    await company.click();
+    await page
+      .getByRole("option", { name: "Second demo company", exact: true })
+      .click();
+    await expect(company).toContainText("Kataria Syntex");
+    await page.keyboard.press("Escape");
+    if (await page.locator(".shell-nav-drawer").isVisible())
+      await page
+        .getByRole("button", { name: "Close navigation", exact: true })
+        .click();
+  } else {
+    await page
+      .getByRole("link", { name: "Masters", exact: true })
+      .filter({ visible: true })
+      .first()
+      .click();
+  }
+  await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+  await expect(
+    page.getByText("Finish or check the pending save before leaving.").first(),
+  ).toBeVisible();
+
+  if (!isMobile) {
+    // Work-tab selection cannot either.
+    const strip = page.getByRole("tablist", {
+      name: "Open work pages",
+      includeHidden: true,
+    });
+    await strip
+      .getByRole("tab", { name: "Masters", exact: true, includeHidden: true })
+      .evaluate((element) => (element as HTMLButtonElement).click());
+    await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+
+    // Company switching cannot either.
+    const company = page.getByRole("combobox", { name: /^Company:/ }).first();
+    await company.click();
+    await page
+      .getByRole("option", { name: "Second demo company", exact: true })
+      .click();
+    await expect(company).toContainText("Kataria Syntex");
+    await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+  }
+
+  // Settings navigation cannot either.
+  await page.keyboard.press("Control+,");
+  await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+
+  // The original save can be retried after reconciliation.
+  await form
+    .getByRole("button", { name: "Retry original save", exact: true })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Raw material", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("searchbox", {
+      name: "Search raw material entries",
+    })
+    .fill("UNSAFE-BACK-1");
+  await expect(receiptRows(page)).toHaveCount(1);
+});
+
+test("a long company picker cannot cover or discard an unresolved save", async ({
+  page,
+  demoApi,
+  isMobile,
+}) => {
+  for (let index = 0; index < 4; index += 1) {
+    const response = await demoApi.request("http://demo.test/api/companies", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: `ZZ Extra company ${index + 1}` }),
+    });
+    expect(response.status).toBe(201);
+  }
+  await page.goto("/raw-material");
+  await expect(receiptRows(page)).toHaveCount(8);
+  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  const form = page.locator('[data-work-page="receipt"]');
+  await form.getByLabel("Net weight", { exact: false }).fill("10");
+  await form
+    .getByLabel("Lot no", { exact: false })
+    .fill("PROTECTED-COMPANY-PICK");
+  await page.route("**/api/raw-material", async (route) => {
+    if (route.request().method() === "POST") return route.abort("failed");
+    return route.fallback();
+  });
+  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await expect(
+    form.getByRole("button", { name: "Retry original save", exact: true }),
+  ).toBeVisible();
+  await form.evaluate((element) =>
+    element.setAttribute("data-save-identity", "original"),
+  );
+  if (isMobile)
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+  await page
+    .locator(
+      ".shell-nav-drawer .company-switcher:visible, .shell-sidebar .company-switcher:visible",
+    )
+    .click();
+  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  await expect(
+    page.getByText("Finish or check the pending save before leaving.").first(),
+  ).toBeVisible();
+  if (isMobile)
+    await page
+      .getByRole("button", { name: "Close navigation", exact: true })
+      .click();
+  await page.goBack();
+  await expect(form).toBeVisible();
+  await expect(form).toHaveAttribute("data-save-identity", "original");
+  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+    "PROTECTED-COMPANY-PICK",
+  );
+});
+
+test("Settings follows section history and keyboard access at each width", async ({
+  page,
+  isMobile,
+}) => {
+  if (!isMobile) {
+    await page.goto("/raw-material");
+    const search = page.getByRole("searchbox", {
+      name: "Search raw material entries",
+    });
+    await search.fill("SETTINGS-WORKSPACE");
+    const opener = page
+      .locator(".shell-sidebar-footer")
+      .getByRole("link", { name: "Settings", exact: true });
+    await opener.click();
+    const dialog = page.getByRole("dialog", { name: "Settings", exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(
+      dialog.getByRole("heading", {
+        name: "Appearance",
+        exact: true,
+        level: 1,
+      }),
+    ).toBeFocused();
+    const bounds = await dialog.boundingBox();
+    const viewport = page.viewportSize();
+    expect(bounds).not.toBeNull();
+    expect(viewport).not.toBeNull();
+    if (bounds && viewport) {
+      expect(bounds.width).toBeLessThanOrEqual(960);
+      expect(bounds.height).toBeLessThanOrEqual(720);
+      expect(bounds.x).toBeGreaterThanOrEqual(24);
+      expect(bounds.y).toBeGreaterThanOrEqual(24);
+      expect(viewport.width - bounds.x - bounds.width).toBeGreaterThanOrEqual(
+        24,
+      );
+      expect(viewport.height - bounds.y - bounds.height).toBeGreaterThanOrEqual(
+        24,
+      );
+    }
+    await expect(
+      dialog
+        .getByRole("navigation", { name: "Settings sections" })
+        .getByRole("link"),
+    ).toHaveCount(3);
+    await expect(dialog.getByRole("searchbox")).toHaveCount(0);
+    await dialog.getByRole("link", { name: "Updates", exact: true }).click();
+    await dialog.getByRole("link", { name: "Security", exact: true }).click();
+    await page.goBack();
+    await expect(
+      dialog.getByRole("heading", { name: "Updates", exact: true }),
+    ).toBeVisible();
+    await page.goForward();
+    await expect(
+      dialog.getByRole("heading", { name: "Security", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/raw-material$/);
+    await expect(search).toHaveValue("SETTINGS-WORKSPACE");
+    await expect(opener).toBeFocused();
+    return;
+  }
+
+  await page.goto("/settings");
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // Three fixed links; no redundant search field.
+  await expect(page.getByRole("link", { name: /^Appearance/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Updates/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Security/ })).toBeVisible();
+  await expect(
+    page.getByRole("searchbox", { name: "Search settings" }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  // A link opens its section with a real navigation.
+  await page.getByRole("link", { name: /^Appearance/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Appearance", exact: true }),
+  ).toBeVisible();
+
+  // Back returns to the index.
+  await page.getByRole("button", { name: "Back to Settings" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/settings$/);
+
+  // Browser Back follows the section history.
+  await page.goto("/settings?section=updates");
+  await expect(
+    page.getByRole("heading", { name: "Updates", exact: true }),
+  ).toBeVisible();
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+
+  // The section title owns focus on arrival; Shift+Tab reaches Back behind it.
+  await page.goto("/settings?section=security");
+  await expect(
+    page.getByRole("heading", { name: "Security", exact: true }),
+  ).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(
+    page.getByRole("button", { name: "Back to Settings" }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/settings$/);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("Settings management opens a work page and returns to Security", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/settings?section=security");
+  const addStaff = page.getByRole("button", { name: "Add staff", exact: true });
+  await addStaff.scrollIntoViewIfNeeded();
+  const pane = page.locator(".settings-dialog-pane");
+  const before = isMobile
+    ? 0
+    : await pane.evaluate((element) => element.scrollTop);
+  await addStaff.click();
+  const form = page.locator('[data-work-page="staff-form"]');
+  await expect(form).toBeVisible();
+  await expect(page.locator("[data-settings-dialog]:visible")).toHaveCount(0);
+  await expect(page.locator("h1:visible")).toHaveCount(1);
+  expect(
+    await form.evaluate((element) =>
+      element.closest('[data-slot="dialog-content"]'),
+    ),
+  ).toBeNull();
+  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page).not.toHaveURL(/task=/);
+  await expect(
+    page.getByRole("heading", { name: "Staff", exact: true }),
+  ).toBeVisible();
+  if (!isMobile) {
+    await expect(
+      page.getByRole("dialog", { name: "Settings", exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => pane.evaluate((element) => element.scrollTop))
+      .toBe(before);
+  }
+});
+
+test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  await expect(receiptRows(page)).toHaveCount(8);
+  await page.keyboard.press("Control+,");
+  await expect(
+    page.getByRole("heading", { name: "Settings", exact: true }),
+  ).toBeVisible();
+
+  await page.goto("/raw-material");
+  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  const form = page.locator('[data-work-page="receipt"]');
+  await form.getByLabel("Net weight", { exact: false }).fill("10");
+  await form.getByLabel("Lot no", { exact: false }).fill("UNSAFE-COMMA-1");
+  let posts = 0;
+  await page.route("**/api/raw-material", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    posts += 1;
+    return route.abort("failed");
+  });
+  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await expect(
+    form.getByText(
+      "Save not confirmed. Check its status before trying again.",
+      {
+        exact: true,
+      },
+    ),
+  ).toBeVisible();
+  await page.keyboard.press("Control+,");
+  await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
+  expect(posts).toBe(1);
+});
+
+test("deep-link ?entry=<id> opens the edit page and consumes the parameter", async ({
+  page,
+  demoApi,
+}) => {
+  const response = await demoApi.request(
+    "/api/raw-material?company=demo-company",
+  );
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as {
+    entries: Array<{ id: string; lotNo: string | null }>;
+  };
+  const entry = body.entries.find((item) => item.lotNo);
+  expect(entry).toBeTruthy();
+
+  await page.goto(`/raw-material?entry=${entry?.id}`);
+  await expect(
+    page.getByRole("heading", { name: "Edit receipt", exact: true }),
+  ).toBeVisible();
+  await expect(page).not.toHaveURL(/entry=/);
+  await expect(page).toHaveURL(/task=receipt./);
+});
+
+test("history opens as a normal page with restore behind a confirmation", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  await expect(receiptRows(page)).toHaveCount(8);
+  await receiptRows(page)
+    .getByRole("button", { name: /^History for / })
+    .first()
+    .click();
+  const history = page.locator('[data-work-page="receipt-history"]');
+  await expect(history).toBeVisible();
+  await expect(
+    history.getByRole("heading", { name: "Entry history" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "Entry history", exact: true }),
+  ).toHaveCount(0);
+
+  await history
+    .getByRole("button", { name: "Restore version 1" })
+    .first()
+    .click();
+  const confirm = page.getByRole("alertdialog", { name: "Restore version 1?" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(history).toBeVisible();
+
+  await history.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(history).toBeHidden();
+  await expect(receiptRows(page).first()).toBeVisible();
+});

@@ -8,7 +8,7 @@ const count = z.number().int().positive().max(10_000_000);
 
 export const jobSendSchema = z
   .object({
-    id: z.uuid(),
+    id: z.uuid().toLowerCase(),
     companyId: id,
     date: z.iso.date(),
     workerId: id,
@@ -18,6 +18,7 @@ export const jobSendSchema = z
     manualLessKg: z.number().finite().min(0).max(100_000_000).nullable(),
     cones: count.nullable(),
     bags: z.number().int().min(0).max(1_000_000),
+    allMaterialMoved: z.boolean().default(false),
     tubeTareId: id.nullable(),
     bagTareId: id.nullable(),
     colorIds: z.array(id.nullable()).min(1).max(200),
@@ -38,85 +39,44 @@ export const jobSendSchema = z
       });
   });
 
-export const jobReceiptSchema = z
-  .object({
-    id: z.uuid(),
-    companyId: id,
-    sendId: id,
-    date: z.iso.date(),
-    challanNo: text(60),
-    rows: z
-      .array(
-        z.object({
-          sendRowId: id,
-          full: z.boolean(),
-          cones: count.nullable(),
-          coveredKg: kg.nullable(),
-          returnedKg: kg.nullable(),
-          colorId: id.nullable(),
-          lotNo: text(40),
-        }),
-      )
-      .min(1)
-      .max(200),
-  })
-  .superRefine((value, ctx) => {
-    if (
-      new Set(value.rows.map((row) => row.sendRowId)).size !== value.rows.length
-    )
-      ctx.addIssue({
-        code: "custom",
-        path: ["rows"],
-        message: "Each dye batch can appear only once.",
-      });
-  });
-
 export type JobSendInput = z.infer<typeof jobSendSchema>;
-export type JobReceiptInput = z.infer<typeof jobReceiptSchema>;
 
-export type JobStock = {
+export type JobSource = {
   id: string;
+  /** The receipt and stock batch have separate identifiers. */
+  receiptId: string;
   lotNo: string | null;
   denier: string | null;
   ownerId: string;
   ownerType: OwnerType;
   ownerName: string;
-  availableKg: number;
+  /** Null means the source total is unknown, not zero available. */
+  availableKg: number | null;
+  /** Receipt counts only; remaining counts are not inferred from kg sends. */
+  bags: number | null;
+  cones: number | null;
   date: string;
 };
+export type JobStock = JobSource;
+export const jobSourceSchema = z.object({
+  id,
+  receiptId: id,
+  lotNo: z.string().nullable(),
+  denier: z.string().nullable(),
+  ownerId: id,
+  ownerType: z.enum(["company", "party"]),
+  ownerName: z.string(),
+  availableKg: z.number().finite().nonnegative().nullable(),
+  bags: z.number().int().nonnegative().nullable(),
+  cones: z.number().int().nonnegative().nullable(),
+  date: z.iso.date(),
+}) satisfies z.ZodType<JobSource>;
 
 export type JobSendRow = {
   id: string;
-  batchId: string;
   colorId: string | null;
   colorName: string | null;
   cones: number | null;
-  kg: number;
-  bags: number;
-  receivedCones: number;
-  coveredKg: number;
-};
-
-export type JobReturnRow = {
-  sendRowId: string;
-  batchId: string;
-  cones: number | null;
-  coveredKg: number;
-  returnedKg: number | null;
-  stockKg: number;
-  colorId: string | null;
-  colorName: string | null;
-  lotNo: string | null;
-  colorChanged: boolean;
-};
-
-export type JobReceipt = {
-  id: string;
-  date: string;
-  challanNo: string | null;
-  byName: string;
-  rows: JobReturnRow[];
-  createdAt: string;
 };
 
 export type JobSend = {
@@ -144,11 +104,11 @@ export type JobSend = {
   grossKg: number;
   lessKg: number;
   netKg: number;
+  allMaterialMoved: boolean;
   bags: number;
   cones: number | null;
   capacityCones: number | null;
   alertDays: number | null;
-  kgBasis: "includes_tubes" | "excludes_tubes" | "unknown";
   tubeTare: { name: string; grams: number } | null;
   bagTare: { name: string; grams: number } | null;
   manualLess: boolean;
@@ -156,7 +116,6 @@ export type JobSend = {
   byName: string;
   createdAt: string;
   rows: JobSendRow[];
-  receipts: JobReceipt[];
 };
 
 export type JobVersion = {
@@ -169,20 +128,20 @@ export type JobVersion = {
   before?: JobSend | null;
 };
 
-export type JobWorkData = { stock: JobStock[]; sends: JobSend[] };
+export type JobWorkData = { stock: JobSource[]; sends: JobSend[] };
 
-const returnRowSchema = z.object({
-  sendRowId: id,
-  batchId: id,
-  cones: count.nullable(),
-  coveredKg: kg,
-  returnedKg: kg.nullable(),
-  stockKg: kg,
-  colorId: id.nullable(),
-  colorName: z.string().nullable(),
-  lotNo: text(40),
-  colorChanged: z.boolean(),
-});
+/** Matches the immutable request hash stored with an issued send. */
+export async function jobSendRequestHash(input: JobSendInput): Promise<string> {
+  const normalized = jobSendSchema.parse(input);
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(normalized)),
+  );
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
 export const jobSendRecordSchema = z.object({
   id,
   companyId: id,
@@ -208,11 +167,11 @@ export const jobSendRecordSchema = z.object({
   grossKg: kg,
   lessKg: z.number().nonnegative(),
   netKg: kg,
+  allMaterialMoved: z.boolean(),
   bags: z.number().int().nonnegative(),
   cones: count.nullable(),
   capacityCones: count.nullable(),
   alertDays: count.nullable(),
-  kgBasis: z.enum(["includes_tubes", "excludes_tubes", "unknown"]),
   tubeTare: z
     .object({ name: z.string(), grams: z.number().positive() })
     .nullable(),
@@ -226,37 +185,36 @@ export const jobSendRecordSchema = z.object({
   rows: z.array(
     z.object({
       id,
-      batchId: id,
       colorId: id.nullable(),
       colorName: z.string().nullable(),
       cones: count.nullable(),
-      kg,
-      bags: z.number().int().nonnegative(),
-      receivedCones: z.number().int().nonnegative(),
-      coveredKg: z.number().nonnegative(),
-    }),
-  ),
-  receipts: z.array(
-    z.object({
-      id,
-      date: z.iso.date(),
-      challanNo: text(60),
-      byName: z.string(),
-      rows: z.array(returnRowSchema),
-      createdAt: z.string(),
     }),
   ),
 }) satisfies z.ZodType<JobSend>;
+export const jobWorkDataSchema = z.object({
+  stock: z.array(jobSourceSchema),
+  sends: z.array(jobSendRecordSchema),
+}) satisfies z.ZodType<JobWorkData>;
 
-export function pendingJobKg(send: JobSend): number {
-  return roundJobKg(
-    send.rows.reduce((sum, row) => sum + row.kg - row.coveredKg, 0),
-  );
-}
-
-export function pendingJobCones(row: JobSendRow): number | null {
-  return row.cones === null ? null : row.cones - row.receivedCones;
-}
+export const JOB_SEND_CREATE_SCOPE = "job-work.send.create";
+export const jobSendRequestHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const jobSendCreateQuerySchema = z.strictObject({
+  company: id,
+  hash: jobSendRequestHashSchema,
+});
+export const jobSendCreateProofSchema = z.strictObject({
+  status: z.literal("committed"),
+  scope: z.literal(JOB_SEND_CREATE_SCOPE),
+  companyId: id,
+  userId: z.string().min(1).max(64),
+  requestHash: jobSendRequestHashSchema,
+  send: jobSendRecordSchema,
+});
+export const jobSendCreateLookupSchema = z.discriminatedUnion("status", [
+  z.strictObject({ status: z.literal("unknown") }),
+  z.strictObject({ status: z.literal("conflict") }),
+  jobSendCreateProofSchema,
+]);
 
 export function roundJobKg(value: number): number {
   return Math.round(value * 1000) / 1000;

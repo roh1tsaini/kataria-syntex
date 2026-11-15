@@ -59,8 +59,11 @@ test("failed initial loading can retry into an actionable empty list and list li
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(page.getByText("No colors yet", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Add color", exact: true }).first(),
+    page.getByRole("button", { name: "Add color", exact: true }),
   ).toBeEnabled();
+  await expect(
+    page.getByRole("button", { name: "Add color", exact: true }),
+  ).toHaveCount(1);
   const tare = page
     .getByRole("navigation", { name: "Master lists" })
     .getByRole("link", { name: "Tare items", exact: true });
@@ -85,7 +88,7 @@ async function choose(page: Page, field: string, option: string) {
 async function fits(page: Page) {
   const overflow = await page
     .locator(
-      ".master-list-nav, .master-field-grid, .master-subsection, .master-ingredient, .master-section-heading, .master-table td, .receipt-card, .master-form-content",
+      ".master-list-nav, .master-field-grid, .master-subsection, .master-ingredient, .master-section-heading, .master-table td, .receipt-card, .work-page-form",
     )
     .evaluateAll((elements) =>
       elements
@@ -138,7 +141,7 @@ test("company details validate, survive a failed save, update the switcher and r
   await page
     .getByRole("button", { name: "Edit Kataria Syntex", exact: true })
     .click();
-  const form = page.getByRole("dialog", { name: "Edit company", exact: true });
+  const form = page.locator('[data-work-page="master-form"]');
   await form.getByLabel("Name", { exact: true }).fill("Kataria Syntex Trading");
   await form.getByLabel("Address", { exact: true }).fill("Factory road, Surat");
   await form.getByLabel("GSTIN", { exact: true }).fill("BAD");
@@ -178,20 +181,27 @@ test("company details validate, survive a failed save, update the switcher and r
       exact: true,
     })
     .click();
-  const history = page.getByRole("dialog", { name: "History", exact: true });
+  const history = page.locator('[data-work-page="master-history"]');
   await history.getByRole("button", { name: "View details" }).nth(1).click();
-  await expect(history.getByLabel("Name", { exact: true })).toHaveValue(
-    "Kataria Syntex",
-  );
+  await expect(
+    history
+      .getByRole("term")
+      .filter({ hasText: /^Name$/ })
+      .locator(".."),
+  ).toContainText(/After\s*Kataria Syntex\s*$/);
   await history.getByRole("button", { name: "Restore this version" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Restore version", exact: true })
     .click();
   await expect(
-    history.getByText("Version 3 · Restored · Current", { exact: true }),
+    history.getByRole("heading", {
+      name: "Version 3 · Restored · Current",
+      exact: true,
+    }),
   ).toBeVisible();
-  await history.getByRole("button", { name: "Close", exact: true }).click();
+  await history.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(history).toBeHidden();
   await expectCompanySwitcher(page, "Kataria Syntex");
 });
 
@@ -200,7 +210,7 @@ test("party locations keep one default and job-worker details persist", async ({
 }) => {
   await page.goto("/masters?list=party");
   await page.getByRole("button", { name: "Add party", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Add party", exact: true });
+  const form = page.locator('[data-work-page="master-form"]');
   await form.getByLabel("Name", { exact: true }).fill("Surat Dyeing Works");
   await form.getByRole("button", { name: "supplier", exact: true }).click();
   await form
@@ -212,7 +222,9 @@ test("party locations keep one default and job-worker details persist", async ({
   await form
     .getByRole("spinbutton", { name: "Pending alert after (days)" })
     .fill("7");
-  await choose(page, "Worker's kg includes tubes", "Not sure");
+  await expect(
+    form.getByRole("combobox", { name: "Worker's kg includes tubes" }),
+  ).toHaveCount(0);
   for (const [name, address] of [
     ["Factory", "Factory road"],
     ["Warehouse", "Ring road"],
@@ -239,7 +251,7 @@ test("party locations keep one default and job-worker details persist", async ({
   await page
     .getByRole("button", { name: "Edit Surat Dyeing Works", exact: true })
     .click();
-  const edit = page.getByRole("dialog", { name: "Edit party", exact: true });
+  const edit = page.locator('[data-work-page="master-form"]');
   await expect(
     edit.getByRole("spinbutton", { name: "Dye batch capacity (cones)" }),
   ).toHaveValue("80");
@@ -257,7 +269,7 @@ test("color recipes retain revisions and party shades can share a name", async (
 }) => {
   await page.goto("/masters?list=color");
   await page.getByRole("button", { name: "Add color", exact: true }).click();
-  const form = page.getByRole("dialog", { name: "Add color", exact: true });
+  const form = page.locator('[data-work-page="master-form"]');
   await form.getByLabel("Name", { exact: true }).fill("Maroon");
   await form.getByLabel("Color code", { exact: true }).fill("NEW-8016");
   await form.getByLabel("Dark color", { exact: true }).check();
@@ -277,7 +289,7 @@ test("color recipes retain revisions and party shades can share a name", async (
   await expect(form).not.toBeVisible();
   await page.getByRole("searchbox").fill("NEW-8016");
   await page.getByRole("button", { name: "Edit Maroon", exact: true }).click();
-  const edit = page.getByRole("dialog", { name: "Edit color", exact: true });
+  const edit = page.locator('[data-work-page="master-form"]');
   await edit
     .getByRole("spinbutton", { name: "Quantity (g per kg)" })
     .fill("20");
@@ -286,17 +298,22 @@ test("color recipes retain revisions and party shades can share a name", async (
   await page
     .getByRole("button", { name: "History for Maroon", exact: true })
     .click();
-  const history = page.getByRole("dialog", { name: "History", exact: true });
+  const history = page.locator('[data-work-page="master-history"]');
   await history.getByRole("button", { name: "View details" }).first().click();
-  await expect(history.getByText("· Version 2", { exact: true })).toBeVisible();
   await expect(
-    history.getByRole("spinbutton", { name: "Quantity (g per kg)" }),
-  ).toHaveValue("20");
+    history.getByRole("button", { name: "View details" }).first(),
+  ).toHaveAttribute("aria-expanded", "true");
+  const quantity = history
+    .getByRole("term")
+    .filter({ hasText: "Ingredient 1 (g/kg)" })
+    .locator("..");
+  await expect(quantity).toContainText(/Before\s*15\b/);
+  await expect(quantity).toContainText(/After\s*20\s*$/);
   await history.getByRole("button", { name: "View details" }).nth(1).click();
-  await expect(history.getByText("· Version 1", { exact: true })).toBeVisible();
   await expect(
-    history.getByRole("spinbutton", { name: "Quantity (g per kg)" }),
-  ).toHaveValue("15");
+    history.getByRole("button", { name: "View details" }).nth(1),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(quantity).toContainText(/After\s*15\s*$/);
 });
 
 test("tare average converts kg and grams without changing saved weight", async ({
@@ -306,7 +323,7 @@ test("tare average converts kg and grams without changing saved weight", async (
   await page
     .getByRole("button", { name: "Add tare item", exact: true })
     .click();
-  const form = page.getByRole("dialog", { name: "Add tare item", exact: true });
+  const form = page.locator('[data-work-page="master-form"]');
   await form.getByLabel("Name", { exact: true }).fill("Measured tube");
   await form
     .getByText("Calculate from several pieces", { exact: true })
@@ -330,10 +347,7 @@ test("tare average converts kg and grams without changing saved weight", async (
   await page
     .getByRole("button", { name: "Edit Measured tube", exact: true })
     .click();
-  const edit = page.getByRole("dialog", {
-    name: "Edit tare item",
-    exact: true,
-  });
+  const edit = page.locator('[data-work-page="master-form"]');
   await expect(
     edit.getByRole("spinbutton", { name: "Weight per piece (kg)" }),
   ).toHaveValue("0.025");
@@ -349,10 +363,7 @@ test("denier creation updates entry pickers and master searches show an empty re
   await page
     .getByRole("button", { name: "Add denier / quality", exact: true })
     .click();
-  const form = page.getByRole("dialog", {
-    name: "Add denier / quality",
-    exact: true,
-  });
+  const form = page.locator('[data-work-page="master-form"]');
   await form.getByLabel("Name", { exact: true }).fill("600/192");
   await form.getByRole("button", { name: "Add record" }).click();
   await expect(form).not.toBeVisible();
@@ -382,7 +393,7 @@ test("masters remain within the viewport across skins, modes and doubled text", 
       exact: true,
     })
     .click();
-  const form = page.getByRole("dialog", { name: "Edit party", exact: true });
+  const form = page.locator('[data-work-page="master-form"]');
   await form
     .getByLabel("Address", { exact: true })
     .fill("Long address, Industrial estate, Ring road, Surat, Gujarat");

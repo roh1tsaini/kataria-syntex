@@ -5,10 +5,28 @@ import {
   longtext,
   int,
   double,
+  bigint,
   index,
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
+import { workRoles } from "./work-roles";
 export { stockOperations } from "./stock-operations";
+export { staffLogins } from "./staff-logins";
+export { workRoles } from "./work-roles";
+export { telegramAdmins, telegramPendingActions } from "./telegram-admin";
+export { managementEvents } from "./management-events";
+export { rawStockEvidence } from "./raw-stock-evidence";
+export {
+  workerMissingCases,
+  workerResponsibilityEvents,
+} from "./worker-missing";
+export {
+  workerArrivals,
+  workerReturnOutputs,
+  workerReturnSources,
+  workerSendBalances,
+  workerReturnEvidence,
+} from "./worker-returns";
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
@@ -16,11 +34,15 @@ export const users = mysqlTable(
   "users",
   {
     id: varchar("id", { length: 36 }).primaryKey(),
-    // Mobile identifies staff accounts; email remains optional legacy contact data.
+    // Owner-created staff use all three unique identifiers; the owner may omit username.
     phone: varchar("phone", { length: 20 }),
     email: varchar("email", { length: 200 }),
+    username: varchar("username", { length: 32 }),
     name: varchar("name", { length: 100 }).notNull(),
-    role: varchar("role", { length: 20 }).notNull().default("packer"),
+    role: varchar("role", { length: 20 }).notNull().default("staff"),
+    workRoleId: varchar("work_role_id", { length: 36 }).references(
+      () => workRoles.id,
+    ),
     status: varchar("status", { length: 20 }).notNull().default("pending"),
     permissionVersion: int("permission_version").notNull().default(1),
     approvedBy: varchar("approved_by", { length: 36 }),
@@ -31,6 +53,7 @@ export const users = mysqlTable(
   (t) => [
     uniqueIndex("idx_users_phone").on(t.phone),
     uniqueIndex("idx_users_email").on(t.email),
+    uniqueIndex("idx_users_username").on(t.username),
   ],
 );
 
@@ -217,7 +240,6 @@ export const jobWorkers = mysqlTable("job_workers", {
     .references(() => parties.id),
   capacityCones: int("capacity_cones"),
   alertDays: int("alert_days"),
-  kgBasis: varchar("kg_basis", { length: 20 }).notNull().default("unknown"),
 });
 
 export const colors = mysqlTable(
@@ -272,10 +294,18 @@ export const batches = mysqlTable(
     stage: varchar("stage", { length: 12 }).notNull(),
     denier: varchar("denier", { length: 60 }),
     colorId: varchar("color_id", { length: 36 }),
-    cones: int("cones"),
+    cones: bigint("cones", { mode: "number" }),
     // Stored stock weight; always kg.
-    kg: double("kg").notNull(),
+    kg: double("kg"),
     allocatedKg: double("allocated_kg").notNull().default(0),
+    stockRevision: bigint("stock_revision", { mode: "number" })
+      .notNull()
+      .default(1),
+    quantityReviewRequired: int("quantity_review_required")
+      .notNull()
+      .default(0),
+    // Explicitly closes an unknown-weight raw source after its final measured send.
+    allMaterialMoved: int("all_material_moved").notNull().default(0),
     weightSupplied: int("weight_supplied").notNull().default(1),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
@@ -324,47 +354,6 @@ export const jobSequences = mysqlTable("job_sequences", {
   nextNumber: int("next_number").notNull(),
 });
 
-export const jobReceipts = mysqlTable(
-  "job_receipts",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    sendId: varchar("send_id", { length: 36 })
-      .notNull()
-      .references(() => jobSends.id),
-    requestHash: varchar("request_hash", { length: 64 }).notNull(),
-    date: varchar("date", { length: 10 }).notNull(),
-    data: longtext("data").notNull(),
-    userId: varchar("user_id", { length: 36 }).notNull(),
-    createdAt: varchar("created_at", { length: 24 }).notNull(),
-  },
-  (t) => [index("idx_job_receipt_send").on(t.sendId)],
-);
-
-export const movements = mysqlTable(
-  "movements",
-  {
-    id: varchar("id", { length: 36 }).primaryKey(),
-    fromBatchId: varchar("from_batch_id", { length: 36 })
-      .notNull()
-      .references(() => batches.id),
-    toBatchId: varchar("to_batch_id", { length: 36 })
-      .notNull()
-      .references(() => batches.id),
-    entryId: varchar("entry_id", { length: 36 }).notNull(),
-    type: varchar("type", { length: 12 }).notNull(),
-    kg: double("kg").notNull(),
-    stockKg: double("stock_kg").notNull(),
-    cones: int("cones"),
-    userId: varchar("user_id", { length: 36 }).notNull(),
-    at: varchar("at", { length: 24 }).notNull(),
-  },
-  (t) => [
-    index("idx_movement_source").on(t.fromBatchId),
-    index("idx_movement_target").on(t.toBatchId),
-    index("idx_movement_entry").on(t.entryId),
-  ],
-);
-
 export const rawEntries = mysqlTable(
   "raw_entries",
   {
@@ -374,10 +363,14 @@ export const rawEntries = mysqlTable(
       .references(() => batches.id),
     // YYYY-MM-DD, as entered; never a timestamp.
     date: varchar("date", { length: 10 }).notNull(),
-    supplierId: varchar("supplier_id", { length: 36 })
-      .notNull()
-      .references(() => parties.id),
+    supplierId: varchar("supplier_id", { length: 36 }).references(
+      () => parties.id,
+    ),
     grossKg: double("gross_kg"),
+    tareKg: double("tare_kg"),
+    bags: bigint("bags", { mode: "number" }),
+    cones: bigint("cones", { mode: "number" }),
+    notes: varchar("notes", { length: 1000 }),
     supplierChallanNo: varchar("supplier_challan_no", { length: 60 }),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),

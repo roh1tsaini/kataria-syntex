@@ -38,9 +38,9 @@
     },
   ],
   "vars": {
-    // Non-secret config. Secrets (PINGRAM_API_KEY etc.) live in .dev.vars
-    // locally and `wrangler secret put` in production.
+    // Non-secret IDs. Private credentials are configured through Worker secrets.
     "TELEGRAM_ADMIN_ID": "",
+    "TELEGRAM_GROUP_ID": "",
     "HISTORY_PURGE_ENABLED": "false",
   },
 }

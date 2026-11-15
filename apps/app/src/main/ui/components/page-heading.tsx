@@ -16,11 +16,15 @@ const RegisterHeadingContext = createContext<
 >(null);
 
 export function PageHeadingProvider({ children }: { children: ReactNode }) {
-  const [heading, setHeading] = useState<PageHeading | null>(null);
+  // Work pages nest inside one shell page; the top of the stack owns the
+  // floating phone title. Closing a nested page restores its parent's.
+  const [stack, setStack] = useState<PageHeading[]>([]);
   const register = useCallback((next: PageHeading) => {
-    setHeading(next);
-    return () => setHeading((current) => (current === next ? null : current));
+    setStack((current) => [...current.filter((h) => h !== next), next]);
+    return () =>
+      setStack((current) => current.filter((heading) => heading !== next));
   }, []);
+  const heading = stack.at(-1) ?? null;
 
   return (
     <RegisterHeadingContext.Provider value={register}>
