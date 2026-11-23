@@ -3,9 +3,9 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { appQueryClient } from "@/lib/query";
-import { configureToasts } from "@kataria-syntex/app-core";
+import { configureToasts, useAuth } from "@kataria-syntex/app-core";
 import { toast } from "@/ui/components/toast";
-import { App } from "@/ui/App";
+import { App, prefetchRoute } from "@/ui/App";
 import { initTheme } from "@/ui/hooks/use-theme";
 import {
   configureWebCore,
@@ -33,10 +33,9 @@ if (isAndroid()) {
   void initAndroidDeepLinks();
 }
 configureToasts({
-  success: (title, description) =>
-    toast.success(title, { description, duration: 4000 }),
-  error: (title, description) =>
-    toast.error(title, { description, duration: 8000 }),
+  success: (title, description) => toast.success(title, { description }),
+  error: (title, description) => toast.error(title, { description }),
+  update: (title, description) => toast.update(title, { description }),
 });
 
 // The entry document is always the "/" route: any shell that hands it a
@@ -49,7 +48,28 @@ if (location.pathname.endsWith("/index.html")) {
   );
 }
 
+void useAuth.getState().bootstrap();
+prefetchRoute(location.pathname);
+
 initializeDesktopChrome();
+
+// Native Select All can still create a range in a read-only field despite CSS.
+document.addEventListener("select", (event) => {
+  const field = event.target;
+  if (
+    !(
+      field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
+    ) ||
+    field.matches(":read-write")
+  ) {
+    return;
+  }
+
+  const end = field.selectionEnd;
+  if (end !== null && field.selectionStart !== end) {
+    field.setSelectionRange(end, end);
+  }
+});
 
 // No service worker anywhere: web freshness rides the HTTP cache headers
 // (public/_headers) — index.html revalidates on every navigation.

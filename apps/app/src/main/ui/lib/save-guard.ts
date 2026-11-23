@@ -90,7 +90,7 @@ export function hasPendingSave() {
 }
 
 /** True while a work page is visible anywhere (it must not be swapped away). */
-export function hasVisibleWorkPage() {
+function hasVisibleWorkPage() {
   return Array.from(document.querySelectorAll("[data-work-page]")).some(
     (element) => (element as HTMLElement).getClientRects().length > 0,
   );

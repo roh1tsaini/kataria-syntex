@@ -1,29 +1,13 @@
 import { z } from "zod";
 
-export const MANAGEMENT_ACTIONS = [
-  "staff.create",
-  "staff.update",
-  "staff.reset",
-  "device.revoke",
-  "role.create",
-  "role.update",
-  "admin.add",
-  "admin.remove",
-] as const;
+import { MANAGEMENT_ACTIONS } from "./security-admin-core";
+export {
+  MANAGEMENT_ACTIONS,
+  MANAGEMENT_ACTION_LABELS,
+} from "./security-admin-core";
+export type { ManagementAction } from "./security-admin-core";
 
 export const managementActionSchema = z.enum(MANAGEMENT_ACTIONS);
-export type ManagementAction = z.infer<typeof managementActionSchema>;
-
-export const MANAGEMENT_ACTION_LABELS = {
-  "staff.create": "Staff account created",
-  "staff.update": "Staff account updated",
-  "staff.reset": "Staff sign-in reset",
-  "device.revoke": "Device access revoked",
-  "role.create": "Work role created",
-  "role.update": "Work role updated",
-  "admin.add": "Telegram administrator added",
-  "admin.remove": "Telegram administrator removed",
-} as const satisfies Record<ManagementAction, string>;
 
 const uuidSchema = z.string().uuid();
 const canonicalTelegramIdSchema = z
@@ -96,11 +80,9 @@ export const telegramAdminsPageSchema = z
   })
   .strict();
 export type TelegramAdministrator = z.infer<typeof telegramAdministratorSchema>;
-export type TelegramAdminsPage = z.infer<typeof telegramAdminsPageSchema>;
 export const managementEventsPageSchema = z
   .object({
     items: z.array(managementEventSchema).max(50),
     nextCursor: z.string().max(128).nullable(),
   })
   .strict();
-export type ManagementEventsPage = z.infer<typeof managementEventsPageSchema>;

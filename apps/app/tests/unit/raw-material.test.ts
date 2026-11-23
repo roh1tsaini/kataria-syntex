@@ -14,14 +14,22 @@ const receipt = {
 };
 
 describe("receipt input contract", () => {
-  test.each([0, -1, 0.0001, 0.0009, 100_000_001, Infinity, NaN, "12.345"])(
-    "rejects invalid stock weight %j",
-    (netKg) => {
-      expect(rawEntryInputSchema.safeParse({ ...receipt, netKg }).success).toBe(
-        false,
-      );
-    },
-  );
+  test.each([
+    0,
+    -1,
+    0.0001,
+    0.0009,
+    1.0001,
+    12.3456,
+    100_000_001,
+    Infinity,
+    NaN,
+    "12.345",
+  ])("rejects invalid stock weight %j", (netKg) => {
+    expect(rawEntryInputSchema.safeParse({ ...receipt, netKg }).success).toBe(
+      false,
+    );
+  });
   test.each([
     "2026-02-29",
     "2026-02-30",
@@ -36,13 +44,13 @@ describe("receipt input contract", () => {
       false,
     );
   });
-  test("normalizes identifiers and optional blanks and rounds once to grams", () => {
+  test("normalizes identifiers and optional blanks and preserves gram precision", () => {
     expect(
       rawEntryCreateSchema.parse({
         ...receipt,
         companyId: " company ",
         supplierId: " supplier ",
-        netKg: 12.3456,
+        netKg: 12.346,
         lotNo: "  ",
       }),
     ).toEqual({
@@ -88,15 +96,23 @@ describe("receipt input contract", () => {
       rawEntryInputSchema.safeParse({ ...receipt, ...weights }).success,
     ).toBe(false);
   });
-  test("retains zero tare and checks net after weight rounding", () => {
+  test("retains zero tare and rejects excess gross and tare precision", () => {
     expect(
       rawEntryInputSchema.parse({
         ...receipt,
-        grossKg: 12.3454,
+        grossKg: 12.345,
         tareKg: 0,
-        netKg: 12.3454,
+        netKg: 12.345,
       }),
     ).toMatchObject({ grossKg: 12.345, tareKg: 0, netKg: 12.345 });
+    for (const measurements of [{ grossKg: 12.3454 }, { tareKg: 0.0004 }]) {
+      const input = { ...receipt, ...measurements };
+      expect(rawEntryInputSchema.safeParse(input).success).toBe(false);
+      expect(
+        rawEntryCreateSchema.safeParse({ ...input, companyId: "company" })
+          .success,
+      ).toBe(false);
+    }
   });
   test("derives net from gross and tare without requiring a separate net value", () => {
     expect(

@@ -12,7 +12,7 @@ export type DiffField = {
   value: string;
   identity?: string;
 };
-export type DiffRow = {
+type DiffRow = {
   key: string;
   label: string;
   before: string | null;

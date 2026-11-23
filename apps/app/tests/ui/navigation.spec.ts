@@ -296,9 +296,7 @@ for (const mode of ["light", "dark"] as const) {
       await title.evaluate((element) => element.getBoundingClientRect().width),
     ).toBeGreaterThan(1);
     await expect(
-      page.getByText("Yarn receipts and available references.", {
-        exact: true,
-      }),
+      page.getByRole("heading", { name: "Raw material", exact: true }),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "New entry", exact: true }),
@@ -403,19 +401,20 @@ for (const mode of ["light", "dark"] as const) {
     await menu.click();
     await page.keyboard.press("Control+k");
     await expect(drawer).toBeHidden();
-    const searchPage = page.locator('[data-work-page="choice"]');
-    await expect(searchPage).toBeVisible();
+    await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+    const searchDialog = page.locator('[data-phone-search-pill="true"]');
+    await expect(searchDialog).toBeVisible();
     await expect(
-      searchPage.getByRole("combobox", { name: "Search pages", exact: true }),
+      searchDialog.getByRole("combobox", { name: "Search", exact: true }),
     ).toBeFocused();
     await expect(
-      searchPage.getByRole("heading", {
-        name: "Go to a page",
-        exact: true,
+      page.getByRole("searchbox", {
+        name: "Search raw material entries",
+        includeHidden: true,
       }),
     ).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(searchPage).toHaveCount(0);
+    await expect(searchDialog).toBeHidden();
 
     await menu.click();
     const settingsLink = drawer
@@ -675,12 +674,39 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
   await expect(drawer).toBeHidden();
 });
 
-test("wide navigation retains its expanded sidebar and compact rail", async ({
+test("the wide sidebar starts closed below 1024px until a choice is saved", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Wide navigation");
+  const root = page.locator(".app-shell-root");
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expect(page.locator(".shell-sidebar")).toBeHidden();
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await expect(root).toHaveAttribute("data-sidebar", "open");
+  await page
+    .getByRole("button", { name: "Close sidebar", exact: true })
+    .click();
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await page.getByRole("button", { name: "Open sidebar", exact: true }).click();
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect(root).toHaveAttribute("data-sidebar", "open");
+});
+
+test("wide navigation opens and closes the whole sidebar from its top controls", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide navigation");
+  const root = page.locator(".app-shell-root");
   const sidebar = page.locator(".shell-sidebar");
+  const close = page.getByRole("button", {
+    name: "Close sidebar",
+    exact: true,
+  });
+  const open = page.getByRole("button", { name: "Open sidebar", exact: true });
   await expect(sidebar).toBeVisible();
   expect(
     await page
@@ -688,18 +714,47 @@ test("wide navigation retains its expanded sidebar and compact rail", async ({
       .evaluate((element) => element.getBoundingClientRect().width),
   ).toBeGreaterThan(1);
   await expect(page.getByRole("button", menuName)).toBeHidden();
-  await page
-    .getByRole("button", { name: "Collapse sidebar", exact: true })
-    .click();
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-sidebar",
-    "rail",
+  await expect(open).toHaveCount(0);
+  const brandBox = await page.locator(".shell-brand-row").boundingBox();
+  const closeBox = await close.boundingBox();
+  if (!brandBox || !closeBox) throw new Error("Missing sidebar geometry");
+  // The open/close control lives in the sidebar's top row, not at its foot.
+  expect(closeBox.y + closeBox.height).toBeLessThanOrEqual(
+    brandBox.y + brandBox.height,
   );
+  await close.click();
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expect(sidebar).toBeHidden();
+  await expect(sidebar).toHaveAttribute("inert", "");
+  await expect(open).toBeFocused();
+  await expect(open).toHaveAttribute("title", /Ctrl or Cmd \+ B/);
+  await expect(
+    page.getByRole("link", { name: "Raw material", exact: true }),
+  ).toHaveCount(0);
+  const openBox = await open.boundingBox();
+  if (!openBox) throw new Error("Missing open control geometry");
+  expect(openBox.x).toBeLessThan(40);
+  expect(
+    Math.abs(
+      openBox.y + openBox.height / 2 - (closeBox.y + closeBox.height / 2),
+    ),
+  ).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => localStorage.getItem("ks-sidebar.v1"))).toBe(
+    "closed",
+  );
+  await page.reload();
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expect(sidebar).toBeHidden();
+  await open.click();
+  await expect(root).toHaveAttribute("data-sidebar", "open");
+  await expect(close).toBeFocused();
   await page.keyboard.press("Control+b");
-  await expect(page.locator(".app-shell-root")).toHaveAttribute(
-    "data-sidebar",
-    "expanded",
-  );
+  await expect(root).toHaveAttribute("data-sidebar", "closed");
+  await expect(open).toBeFocused();
+  await page.keyboard.press("Control+b");
+  await expect(root).toHaveAttribute("data-sidebar", "open");
+  await expect(close).toBeFocused();
+  await expect(sidebar).toBeVisible();
   await expect(page.locator(".app-shell-col")).toHaveCSS("transform", "none");
   const settingsLink = sidebar
     .locator(".shell-sidebar-footer")

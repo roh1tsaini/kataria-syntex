@@ -10,6 +10,7 @@ import {
   type JobSendInput,
 } from "@kataria-syntex/shared";
 import { api, ApiError } from "./api";
+import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
 import type { RawCreateSaveContext } from "./raw-create-save";
 
@@ -267,13 +268,7 @@ export class JobSendCreateSaveController {
         error instanceof ApiError
           ? { code: error.code, message: friendlyError(error) }
           : uncertainReply;
-      if (
-        this.wasUncertain ||
-        !(error instanceof ApiError) ||
-        error.isNetworkError ||
-        error.status >= 500 ||
-        error.status < 400
-      )
+      if (this.wasUncertain || isUncertainSaveError(error))
         return this.uncertain(failure);
       this.intent = null;
       return (this.state = { status: "rejected", error: failure });

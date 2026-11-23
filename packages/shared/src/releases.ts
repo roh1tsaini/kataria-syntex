@@ -1,6 +1,6 @@
 /** CPU-target artifact paths for a platform that ships more than one build
  *  (Windows, Linux; macOS is a single Apple Silicon build). */
-export type DesktopArchPaths = {
+type DesktopArchPaths = {
   x64?: string;
   arm64?: string;
 };

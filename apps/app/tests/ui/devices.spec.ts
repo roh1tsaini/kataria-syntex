@@ -86,7 +86,7 @@ test("sessions stay simple and open device information from the identity row", a
   await device.click();
   const reopened = page.locator('[data-work-page="device-info"]');
   await expect(reopened).toBeVisible();
-  await reopened.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(reopened).toHaveCount(0);
   await expect(page).not.toHaveURL(/task=/);
   await expect(device).toBeFocused();
@@ -145,13 +145,17 @@ test("a short device page starts at the top and restores the long list on return
     exact: true,
   });
   await device.scrollIntoViewIfNeeded();
-  const scroll = page.locator(".shell-scroll:visible").first();
+  const shellScroll = page.locator(".shell-scroll:visible").first();
+  const scroll =
+    (page.viewportSize()?.width ?? 0) >= 768
+      ? page.getByRole("region", { name: "Signed-in sessions" })
+      : shellScroll;
   const position = await scroll.evaluate((element) => element.scrollTop);
   expect(position).toBeGreaterThan(100);
   await device.click();
   const information = page.locator('[data-work-page="device-info"]');
   await expect(information).toBeVisible();
-  await expect(scroll).toHaveJSProperty("scrollTop", 0);
+  await expect(shellScroll).toHaveJSProperty("scrollTop", 0);
   await page.goBack();
   await expect(information).toHaveCount(0);
   await expect(device).toBeFocused();
@@ -160,8 +164,8 @@ test("a short device page starts at the top and restores the long list on return
     .toBeCloseTo(position, 0);
   await page.goForward();
   await expect(information).toBeVisible();
-  await expect(scroll).toHaveJSProperty("scrollTop", 0);
-  await information.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(shellScroll).toHaveJSProperty("scrollTop", 0);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(information).toHaveCount(0);
   await expect
     .poll(() => scroll.evaluate((element) => element.scrollTop))

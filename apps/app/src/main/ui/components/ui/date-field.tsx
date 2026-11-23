@@ -7,7 +7,7 @@ import {
   type Ref,
 } from "react";
 
-import { CalendarIcon } from "lucide-react";
+import { CalendarIcon, X } from "lucide-react";
 
 import { fmtDay } from "@kataria-syntex/shared";
 
@@ -29,6 +29,7 @@ import {
 } from "@/ui/components/ui/field";
 import {
   InputGroup,
+  InputGroupAddon,
   InputGroupButton,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
@@ -79,7 +80,7 @@ function makeLocalDate(
   return date;
 }
 
-export function toIsoDate(date: Date): string {
+function toIsoDate(date: Date): string {
   const year = String(date.getFullYear()).padStart(4, "0");
   const month = String(date.getMonth() + 1).padStart(2, "0");
   const day = String(date.getDate()).padStart(2, "0");
@@ -97,7 +98,7 @@ function parseIso(iso: string): Date | undefined {
   return makeLocalDate(Number(match[1]), Number(match[2]), Number(match[3]));
 }
 
-export function addDaysIso(iso: string, days: number): string {
+function addDaysIso(iso: string, days: number): string {
   const date = parseIso(iso) ?? new Date();
   date.setDate(date.getDate() + days);
   return toIsoDate(date);
@@ -159,12 +160,16 @@ export function DateField({
   onChange,
   onInvalidChange,
   inputRef,
+  optional = false,
+  error,
 }: {
   label: string;
   value: string;
   onChange: (iso: string) => void;
   onInvalidChange?: (invalid: boolean) => void;
   inputRef?: Ref<HTMLInputElement>;
+  optional?: boolean;
+  error?: string;
 }) {
   const labelId = useId();
   const inputId = `${labelId}-input`;
@@ -176,6 +181,7 @@ export function DateField({
   const [view, setView] = useState(() => selected ?? new Date());
   const [draft, setDraft] = useState(() => (selected ? fmtDay(value) : ""));
   const [invalid, setInvalid] = useState(false);
+  const effectiveInvalid = invalid || Boolean(error);
   const pickerRef = useRef<HTMLDivElement>(null);
   const today = todayIso();
   const focusSelectedDate = () =>
@@ -198,6 +204,12 @@ export function DateField({
   };
 
   const commit = (text = draft): boolean => {
+    if (optional && !text.trim()) {
+      onChange("");
+      setDraft("");
+      markInvalid(false);
+      return true;
+    }
     const iso = parseTypedDate(text);
     if (!iso) {
       markInvalid(true);
@@ -278,11 +290,26 @@ export function DateField({
           );
         })}
       </SlidingChoiceGroup>
+      {optional && value && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            onChange("");
+            setDraft("");
+            markInvalid(false);
+            setOpen(false);
+          }}
+        >
+          Clear date
+        </Button>
+      )}
     </div>
   );
 
   return (
-    <Field data-invalid={invalid || undefined}>
+    <Field data-invalid={effectiveInvalid || undefined}>
       <FieldLabel id={labelId} htmlFor={inputId}>
         {label}
       </FieldLabel>
@@ -313,35 +340,51 @@ export function DateField({
               }
               handleKeyDown(event);
             }}
-            aria-invalid={invalid || undefined}
+            aria-invalid={effectiveInvalid || undefined}
             aria-haspopup={smallScreen ? "dialog" : undefined}
             aria-expanded={smallScreen ? open : undefined}
             aria-describedby={
-              invalid ? `${descriptionId} ${errorId}` : descriptionId
+              effectiveInvalid ? `${descriptionId} ${errorId}` : descriptionId
             }
             autoComplete="off"
             inputMode="text"
             placeholder="DD/MM/YYYY"
             spellCheck={false}
           />
-          <PopoverTrigger
-            aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
-            aria-haspopup={smallScreen ? "dialog" : undefined}
-            aria-expanded={smallScreen ? open : undefined}
-            render={
-              <InputGroupButton size="icon-sm" className="touch-44 shrink-0" />
-            }
-          >
-            <CalendarIcon aria-hidden="true" />
-          </PopoverTrigger>
+          <InputGroupAddon align="inline-end" className="pr-1">
+            {optional && (value.length > 0 || draft.trim().length > 0) && (
+              <InputGroupButton
+                type="button"
+                size="icon-sm"
+                aria-label={`Clear ${label.toLowerCase()}`}
+                onClick={() => {
+                  onChange("");
+                  setDraft("");
+                  markInvalid(false);
+                }}
+              >
+                <X aria-hidden="true" />
+              </InputGroupButton>
+            )}
+            <PopoverTrigger
+              aria-label={`Choose ${label.toLowerCase()}, ${selected ? fmtDay(value) : "no date selected"}`}
+              aria-haspopup={smallScreen ? "dialog" : undefined}
+              aria-expanded={smallScreen ? open : undefined}
+              render={<InputGroupButton size="icon-sm" className="shrink-0" />}
+            >
+              <CalendarIcon aria-hidden="true" />
+            </PopoverTrigger>
+          </InputGroupAddon>
         </InputGroup>
         <FieldDescription id={descriptionId}>
           {smallScreen
             ? "Choose a date from the calendar."
             : "Enter a date or choose one from the calendar."}
         </FieldDescription>
-        {invalid && (
-          <FieldError id={errorId}>Enter a valid date (DD/MM/YYYY).</FieldError>
+        {effectiveInvalid && (
+          <FieldError id={errorId}>
+            {invalid ? "Enter a valid date (DD/MM/YYYY)." : error}
+          </FieldError>
         )}
         <PopoverContent
           align="end"
@@ -360,7 +403,6 @@ export function DateField({
           open={open}
           onOpenChange={handleOpenChange}
           title={`Choose ${label.toLowerCase()}`}
-          selectedLabel={selected ? fmtDay(value) : "No date selected"}
           initialFocus={focusSelectedDate}
         >
           {pickerContent}

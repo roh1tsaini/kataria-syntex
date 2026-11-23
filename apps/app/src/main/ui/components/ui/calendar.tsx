@@ -99,6 +99,10 @@ function Calendar({
     month: "long",
     year: "numeric",
   });
+  const shortLabel = month.toLocaleDateString("en-IN", {
+    month: "short",
+    year: "numeric",
+  });
   return (
     <div className={cn("ui-calendar", className)}>
       <div className="calendar-header">
@@ -106,6 +110,7 @@ function Calendar({
           type="button"
           variant="ghost"
           size="icon"
+          shape="circle"
           className="calendar-navigation"
           aria-label="Previous month"
           onClick={() => onMonthChange(localDate(year, monthIndex - 1, 1))}
@@ -113,12 +118,19 @@ function Calendar({
           <ChevronLeft />
         </Button>
         <div id={headingId} aria-live="polite" className="calendar-heading">
-          {label}
+          <span className="sr-only">{label}</span>
+          <span className="calendar-heading-full" aria-hidden>
+            {label}
+          </span>
+          <span className="calendar-heading-short" aria-hidden>
+            {shortLabel}
+          </span>
         </div>
         <Button
           type="button"
           variant="ghost"
           size="icon"
+          shape="circle"
           className="calendar-navigation"
           aria-label="Next month"
           onClick={() => onMonthChange(localDate(year, monthIndex + 1, 1))}

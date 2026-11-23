@@ -1,0 +1,898 @@
+import { describe, expect, test } from "bun:test";
+import { connect } from "@tidbcloud/serverless";
+import { drizzle } from "drizzle-orm/tidb-serverless";
+import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
+import {
+  changeOrderStatus,
+  createOrder,
+  deleteOrder,
+  updateOrder,
+} from "./orders-actions";
+import { checkDuplicateOrders, listOrders } from "./orders";
+
+type Row = Record<string, string | number | null>;
+type Step = { query: RegExp; rows?: Row[]; inspect?: (query: string) => void };
+function database(steps: Step[]) {
+  let cursor = 0;
+  const client = connect({
+    host: "database.example.invalid",
+    username: "test",
+    password: "test",
+    database: "test",
+    fetch: async (_url, init) => {
+      const body: unknown = JSON.parse(init?.body ?? "{}");
+      if (
+        !body ||
+        typeof body !== "object" ||
+        !("query" in body) ||
+        typeof body.query !== "string"
+      )
+        throw new Error("invalid_test_request");
+      const query = body.query;
+      const step = steps[cursor++];
+      if (!step) throw new Error(`Unexpected query: ${query}`);
+      expect(query).toMatch(step.query);
+      step.inspect?.(query);
+      const rows = step.rows ?? [];
+      const fields =
+        /^select (.+?) from /i
+          .exec(query)?.[1]
+          ?.split(", ")
+          .map(
+            (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
+          ) ?? [];
+      return Response.json(
+        {
+          rows: rows.map((row) =>
+            fields.map((field) =>
+              row[field] == null ? null : String(row[field]),
+            ),
+          ),
+          types: fields.map((name) => ({
+            name,
+            type: typeof rows[0]?.[name] === "number" ? "DOUBLE" : "VARCHAR",
+          })),
+          rowsAffected: 1,
+        },
+        { headers: { "TiDB-Session": "orders-test-session" } },
+      );
+    },
+  });
+  return {
+    db: drizzle({ client }),
+    done: () => expect(cursor).toBe(steps.length),
+  };
+}
+const auth = fixtureAuth("user");
+const start: Step[] = [
+  { query: /^BEGIN$/ },
+  ...writeAuthority(auth.userId).map(({ query, row }) => ({
+    query,
+    rows: [row],
+  })),
+];
+const rollback: Step = { query: /^ROLLBACK$/ };
+const input = {
+  companyId: "company",
+  date: "2026-11-01",
+  dueDate: null,
+  partyId: "party",
+  orderType: null,
+  deliveryLocationId: null,
+  partyReference: null,
+  notes: null,
+  lines: [
+    {
+      denier: "75D",
+      colorId: null,
+      targetKg: null,
+      targetCones: null,
+      notes: null,
+    },
+  ],
+};
+const operation = {
+  id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
+  createdAt: new Date().toISOString(),
+};
+const operationStart: Step[] = [
+  { query: /^select .* from `stock_operations`.*for update$/ },
+  { query: /^insert into `stock_operations`/ },
+];
+const orderLock: Step = {
+  query: /^select .* from `orders`.*for update$/,
+  rows: [{ id: "order", revision: 2 }],
+};
+
+describe("order transactions", () => {
+  test("unknown denier rolls back before allocating an order number", async () => {
+    const fixture = database([
+      ...start,
+      ...operationStart,
+      {
+        query: /^select .* from `companies`.*for update$/,
+        rows: [{ id: "company" }],
+      },
+      { query: /^select .* from `qualities`/, rows: [{ name: "100D" }] },
+      rollback,
+    ]);
+    await expect(
+      createOrder(fixture.db, auth, input, operation),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      status: 400,
+      field: "lines",
+    });
+    fixture.done();
+  });
+  test("foreign delivery location rolls back before allocating an order number", async () => {
+    const fixture = database([
+      ...start,
+      ...operationStart,
+      {
+        query: /^select .* from `companies`.*for update$/,
+        rows: [{ id: "company" }],
+      },
+      { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
+      {
+        query: /^select .* from `parties`.*for update$/,
+        rows: [{ id: "party", tags: '["customer"]' }],
+      },
+      {
+        query: /^select .* from `locations`/,
+        inspect: (query) => {
+          expect(query).toContain("party_id");
+          expect(query).toContain("foreign");
+        },
+      },
+      rollback,
+    ]);
+    await expect(
+      createOrder(
+        fixture.db,
+        auth,
+        { ...input, deliveryLocationId: "foreign" },
+        operation,
+      ),
+    ).rejects.toMatchObject({
+      code: "invalid_request",
+      status: 400,
+      field: "deliveryLocationId",
+    });
+    fixture.done();
+  });
+  test("stale update, status change and delete reject before writing", async () => {
+    const update = database([...start, orderLock, rollback]);
+    await expect(
+      updateOrder(update.db, auth, "order", { ...input, revision: 1 }),
+    ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
+    update.done();
+    const status = database([...start, orderLock, rollback]);
+    await expect(
+      changeOrderStatus(status.db, auth, "order", {
+        target: "order",
+        status: "completed",
+        reason: null,
+        revision: 1,
+      }),
+    ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
+    status.done();
+    const deletion = database([...start, orderLock, rollback]);
+    await expect(
+      deleteOrder(deletion.db, auth, "order", 1),
+    ).rejects.toMatchObject({ code: "order_revision_conflict", status: 409 });
+    deletion.done();
+  });
+  test("list counts all statuses while applying status to rows", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [
+          { status: "open", "count(*)": 2 },
+          { status: "completed", "count(*)": 1 },
+        ],
+        inspect: (query) =>
+          expect(query).not.toContain("`orders`.`status` = 'open'"),
+      },
+      {
+        query: /^select .* from `orders`/,
+        inspect: (query) =>
+          expect(query).toContain("`orders`.`status` = 'open'"),
+      },
+    ]);
+    const result = await listOrders(fixture.db, {
+      companyId: "company",
+      status: "open",
+    });
+    expect(result.summary).toEqual({
+      openCount: 2,
+      inProgressCount: 0,
+      completedCount: 1,
+      cancelledCount: 0,
+      totalMatching: 3,
+    });
+    expect(result.orders).toEqual([]);
+    fixture.done();
+  });
+});
+
+const timestamp = "2026-11-01T00:00:00.000Z";
+function orderRow(id: string, number: number, status = "open"): Row {
+  return {
+    id,
+    number,
+    status,
+    company_id: "company",
+    party_id: "party",
+    date: "2026-11-01",
+    revision: 1,
+    created_by: "user",
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+}
+function lineRow(
+  id: string,
+  orderId: string,
+  position: number,
+  status: string,
+): Row {
+  return {
+    id,
+    order_id: orderId,
+    position,
+    status,
+    denier: "75D",
+    created_at: timestamp,
+    updated_at: timestamp,
+  };
+}
+const partyRead: Step = {
+  query: /^select .* from `parties`/,
+  rows: [{ id: "party", name: "Customer" }],
+};
+
+describe("order reads and transitions", () => {
+  test.each([50, 51])(
+    "paginates %i rows at the fiftieth order",
+    async (count) => {
+      const rows = Array.from({ length: count }, (_, index) =>
+        orderRow(`order-${String(index).padStart(2, "0")}`, index + 1),
+      );
+      const fixture = database([
+        {
+          query: /^select .* from `orders`/,
+          rows: [{ status: "open", "count(*)": count }],
+        },
+        {
+          query: /^select .* from `orders`/,
+          rows,
+          inspect: (query) => expect(query).toMatch(/limit 51$/),
+        },
+        { query: /^select .* from `order_lines`/ },
+      ]);
+      const result = await listOrders(fixture.db, { companyId: "company" });
+      expect(result.orders).toHaveLength(50);
+      expect(result.nextCursor).toEqual(
+        count === 51 ? { date: "2026-11-01", id: "order-49" } : null,
+      );
+      fixture.done();
+    },
+  );
+
+  test("joined colors and missing lookups preserve order details", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [{ status: "open", "count(*)": 2 }],
+      },
+      {
+        query: /^select .* from `orders`/,
+        rows: [
+          { ...orderRow("found", 1), name: "Customer" },
+          orderRow("missing", 2),
+        ],
+        inspect: (q) => expect(q).toContain("left join `parties`"),
+      },
+      {
+        query: /^select .* from `order_lines`/,
+        rows: [
+          {
+            ...lineRow("colored", "found", 0, "open"),
+            color_id: "color",
+            joined_color_id: "color",
+            joined_color_name: "Blue",
+            joined_color_code: "B",
+            joined_color_party_id: "owner",
+            joined_color_party_name: "Owner",
+          },
+          {
+            ...lineRow("missing-color", "missing", 0, "open"),
+            color_id: "gone",
+          },
+        ],
+        inspect: (q) => {
+          expect(q).toContain("left join `colors`");
+          expect(q).toContain("left join `parties` `color_party`");
+          expect(q).not.toContain("`recipe`");
+        },
+      },
+    ]);
+    const result = await listOrders(fixture.db, { companyId: "company" });
+    expect(result.orders[0]).toMatchObject({
+      partyName: "Customer",
+      lines: [
+        {
+          colorName: "Blue",
+          colorCode: "B",
+          colorPartyId: "owner",
+          colorPartyName: "Owner",
+        },
+      ],
+    });
+    expect(result.orders[1]).toMatchObject({
+      partyName: "Unknown party",
+      lines: [
+        {
+          colorId: "gone",
+          colorName: null,
+          colorCode: null,
+          colorPartyId: null,
+          colorPartyName: null,
+        },
+      ],
+    });
+    fixture.done();
+  });
+
+  test("duplicate check includes active lines only and excludes the requested order", async () => {
+    const fixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [
+          orderRow("mixed", 1, "in_progress"),
+          orderRow("undyed", 2),
+          orderRow("excluded", 3),
+        ],
+      },
+      {
+        query: /^select .* from `order_lines`/,
+        rows: [
+          lineRow("active", "mixed", 0, "in_progress"),
+          lineRow("done", "mixed", 1, "completed"),
+          lineRow("blank", "undyed", 0, "open"),
+        ],
+        inspect: (query) => expect(query).not.toContain("'excluded'"),
+      },
+      partyRead,
+    ]);
+    const result = await checkDuplicateOrders(fixture.db, {
+      companyId: "company",
+      partyId: "party",
+      date: "2026-11-01",
+      exclude: "excluded",
+    });
+    expect(result).toEqual([
+      {
+        orderId: "mixed",
+        orderNumber: 1,
+        date: "2026-11-01",
+        denier: "75D",
+        colorId: null,
+        colorName: null,
+        status: "in_progress",
+      },
+      {
+        orderId: "undyed",
+        orderNumber: 2,
+        date: "2026-11-01",
+        denier: "75D",
+        colorId: null,
+        colorName: null,
+        status: "open",
+      },
+    ]);
+    fixture.done();
+  });
+
+  test("cancelling a partially completed order requires a scope", async () => {
+    const lines = [
+      lineRow("done", "order", 0, "completed"),
+      lineRow("open", "order", 1, "open"),
+    ];
+    const fixture = database([
+      ...start,
+      {
+        query: /^select .* from `orders`.*for update$/,
+        rows: [orderRow("order", 1, "in_progress")],
+      },
+      { query: /^select .* from `order_lines`/, rows: lines },
+      partyRead,
+      { query: /^select .* from `order_lines`/, rows: lines },
+      rollback,
+    ]);
+    await expect(
+      changeOrderStatus(fixture.db, auth, "order", {
+        target: "order",
+        status: "cancelled",
+        reason: null,
+        revision: 1,
+      }),
+    ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
+    fixture.done();
+  });
+});
+
+test("a line status no-op is rejected without writes", async () => {
+  const lines = [lineRow("line", "order", 0, "open")];
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1)],
+    },
+    { query: /^select .* from `order_lines`/, rows: lines },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: lines },
+    rollback,
+  ]);
+  await expect(
+    changeOrderStatus(fixture.db, auth, "order", {
+      target: "line",
+      lineId: "line",
+      status: "open",
+      reason: null,
+      revision: 1,
+    }),
+  ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
+  fixture.done();
+});
+
+test("deleting an order increments its revision and records deletion history", async () => {
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1)],
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [lineRow("line", "order", 0, "open")],
+    },
+    partyRead,
+    {
+      query: /^update `orders`/,
+      inspect: (query) => {
+        expect(query).toMatch(/`deleted_at` = '[^']+'/);
+        expect(query).toContain("`revision` = 2");
+      },
+    },
+    { query: /^select .* from `history`/ },
+    { query: /^insert into `history_version_counters`/ },
+    {
+      query: /^select .* from `history_version_counters`/,
+      rows: [{ last_version: 1 }],
+    },
+    { query: /^insert into `history_version_counters`/ },
+    {
+      query: /^insert into `history`/,
+      inspect: (query) => expect(query).toContain("'delete'"),
+    },
+    { query: /^COMMIT$/ },
+  ]);
+  await deleteOrder(fixture.db, auth, "order", 1);
+  fixture.done();
+});
+import { getOrderHistory, restoreOrderVersion } from "./orders-actions";
+import { orderSnapshotSchema } from "@kataria-syntex/shared";
+
+const historyWrite = (kind: string): Step[] => [
+  { query: /^select .* from `history`/ },
+  { query: /^insert into `history_version_counters`/ },
+  {
+    query: /^select .* from `history_version_counters`/,
+    rows: [{ last_version: 1 }],
+  },
+  { query: /^insert into `history_version_counters`/ },
+  {
+    query: /^insert into `history`/,
+    inspect: (query) => expect(query).toContain(`'${kind}'`),
+  },
+];
+const snapshot = {
+  id: "order",
+  companyId: "company",
+  number: 1,
+  date: "2026-11-01",
+  dueDate: null,
+  partyId: "party",
+  partyName: "Customer",
+  orderType: null,
+  deliveryLocationId: "location",
+  deliveryLocationName: "Old location",
+  deliveryLocationAddress: "Old address",
+  partyReference: null,
+  notes: null,
+  status: "open",
+  statusReason: null,
+  statusChangedAt: null,
+  revision: 1,
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  lines: [
+    {
+      id: "line",
+      position: 0,
+      denier: "75D",
+      colorId: "color",
+      colorName: "Old color",
+      colorCode: null,
+      colorPartyId: null,
+      colorPartyName: null,
+      targetKg: null,
+      targetCones: null,
+      notes: null,
+      status: "open",
+      statusReason: null,
+      statusChangedAt: null,
+    },
+  ],
+};
+
+test("create allocates a number and replays or conflicts on the operation", async () => {
+  let requestHash = "";
+  const createdLines = [
+    lineRow("first", "", 0, "open"),
+    lineRow("second", "", 1, "open"),
+  ];
+  const createInput = {
+    ...input,
+    lines: [input.lines[0], { ...input.lines[0], notes: "second" }],
+  };
+  const fixture = database([
+    ...start,
+    { query: /^select .* from `stock_operations`.*for update$/ },
+    {
+      query: /^insert into `stock_operations`/,
+      inspect: (q) => {
+        requestHash = q.match(/[a-f0-9]{64}/)?.[0] ?? "";
+      },
+    },
+    {
+      query: /^select .* from `companies`.*for update$/,
+      rows: [{ id: "company" }],
+    },
+    { query: /^select .* from `qualities`/, rows: [{ name: "75D" }] },
+    {
+      query: /^select .* from `parties`.*for update$/,
+      rows: [{ id: "party", tags: '["supplier"]' }],
+    },
+    {
+      query: /^update `parties`/,
+      inspect: (q) => expect(q).toContain("customer"),
+    },
+    { query: /^select .* from `order_sequences`.*for update$/ },
+    {
+      query: /^insert into `order_sequences`/,
+      inspect: (q) => expect(q).toMatch(/'company', 2/),
+    },
+    {
+      query: /^insert into `orders`/,
+      inspect: (q) => {
+        expect(q).toMatch(/'company', 1/);
+        const id = q.match(/[0-9a-f]{8}-[0-9a-f-]{27,}/)?.[0] ?? "";
+        expect(id).not.toBe("");
+        for (const line of createdLines) line.order_id = id;
+      },
+    },
+    {
+      query: /^insert into `order_lines`/,
+      inspect: (q) => {
+        expect(q).toMatch(/, 0, '75D'/);
+        expect(q).toMatch(/, 1, '75D'/);
+        expect(q).toContain("'second'");
+      },
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: createdLines,
+    },
+    partyRead,
+    ...historyWrite("create"),
+    { query: /^update `stock_operations`/ },
+    { query: /^COMMIT$/ },
+  ]);
+  const saved = await createOrder(fixture.db, auth, createInput, operation);
+  expect(saved.order.number).toBe(1);
+  expect(saved.order.lines.map((line) => line.position)).toEqual([0, 1]);
+  fixture.done();
+  expect(requestHash).toHaveLength(64);
+  const receipt = {
+    created_at: operation.createdAt,
+    scope: "order_create",
+    request_hash: requestHash,
+    state: "committed",
+    result_version: 1,
+    result: JSON.stringify(saved),
+  };
+  const replay = database([
+    ...start,
+    {
+      query: /^select .* from `stock_operations`.*for update$/,
+      rows: [receipt],
+    },
+    { query: /^COMMIT$/ },
+  ]);
+  expect(await createOrder(replay.db, auth, createInput, operation)).toEqual(
+    saved,
+  );
+  replay.done();
+  const conflict = database([
+    ...start,
+    {
+      query: /^select .* from `stock_operations`.*for update$/,
+      rows: [receipt],
+    },
+    rollback,
+  ]);
+  await expect(
+    createOrder(
+      conflict.db,
+      auth,
+      { ...createInput, notes: "changed" },
+      operation,
+    ),
+  ).rejects.toMatchObject({ code: "operation_conflict", status: 409 });
+  conflict.done();
+});
+
+test("update retains closed line status and accepts a renamed denier", async () => {
+  const old = {
+    ...lineRow("line", "order", 0, "completed"),
+    status_reason: "done",
+    status_changed_at: timestamp,
+  };
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1, "completed")],
+    },
+    { query: /^select .* from `order_lines`/, rows: [old] },
+    partyRead,
+    { query: /^select .* from `order_lines`/, rows: [old] },
+    { query: /^select .* from `qualities`/, rows: [{ name: "100D" }] },
+    {
+      query: /^select .* from `parties`.*for update$/,
+      rows: [{ id: "party", tags: '["customer"]' }],
+    },
+    {
+      query: /^update `orders`/,
+      inspect: (q) => expect(q).toContain("'in_progress'"),
+    },
+    { query: /^delete from `order_lines`/ },
+    {
+      query: /^insert into `order_lines`/,
+      inspect: (q) => {
+        expect(q).toContain("'completed'");
+        expect(q).toContain("'done'");
+        expect(q).toContain(timestamp);
+        expect(q).toContain("'open'");
+      },
+    },
+    {
+      query: /^select .* from `orders`/,
+      rows: [{ ...orderRow("order", 1, "in_progress"), revision: 2 }],
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [old, { ...lineRow("new", "order", 1, "open"), denier: "100D" }],
+    },
+    partyRead,
+    ...historyWrite("edit"),
+    { query: /^COMMIT$/ },
+  ]);
+  const result = await updateOrder(fixture.db, auth, "order", {
+    ...input,
+    revision: 1,
+    lines: [
+      { ...input.lines[0], id: "line" },
+      { ...input.lines[0], denier: "100D" },
+    ],
+  });
+  expect(result.order.status).toBe("in_progress");
+  expect(result.order.lines.map((line) => line.status)).toEqual([
+    "completed",
+    "open",
+  ]);
+  fixture.done();
+});
+
+test("order status transitions handle remaining, all and reopening", async () => {
+  for (const scenario of [
+    {
+      status: "cancelled" as const,
+      scope: "remaining" as const,
+      expected: "completed" as const,
+      changed: ["open"],
+      homogeneous: false,
+    },
+    {
+      status: "cancelled" as const,
+      scope: "all" as const,
+      expected: "cancelled" as const,
+      changed: ["done", "open"],
+      homogeneous: false,
+    },
+    {
+      status: "open" as const,
+      scope: undefined,
+      expected: "open" as const,
+      changed: ["done"],
+      homogeneous: false,
+    },
+    {
+      status: "completed" as const,
+      scope: undefined,
+      expected: "completed" as const,
+      changed: ["done", "open"],
+      homogeneous: true,
+    },
+  ]) {
+    const lines = [
+      lineRow("done", "order", 0, scenario.homogeneous ? "open" : "completed"),
+      lineRow("open", "order", 1, "open"),
+    ];
+    const fixture = database([
+      ...start,
+      {
+        query: /^select .* from `orders`.*for update$/,
+        rows: [orderRow("order", 1, "in_progress")],
+      },
+      { query: /^select .* from `order_lines`/, rows: lines },
+      partyRead,
+      { query: /^select .* from `order_lines`/, rows: lines },
+      {
+        query: /^update `orders`/,
+        inspect: (q) => expect(q).toContain(`'${scenario.expected}'`),
+      },
+      {
+        query: /^update `order_lines`/,
+        inspect: (q) => {
+          for (const id of scenario.changed) expect(q).toContain(`'${id}'`);
+          expect(q).toContain("`order_id`");
+          expect(q).toContain(
+            scenario.status === "open" ? "`status_reason` = null" : "'reason'",
+          );
+        },
+      },
+      {
+        query: /^select .* from `orders`/,
+        rows: [orderRow("order", 1, scenario.expected)],
+      },
+      {
+        query: /^select .* from `order_lines`/,
+        rows: lines.map((line) =>
+          scenario.changed.includes(String(line.id))
+            ? { ...line, status: scenario.status }
+            : line,
+        ),
+      },
+      partyRead,
+      ...historyWrite("edit"),
+      { query: /^COMMIT$/ },
+    ]);
+    const result = await changeOrderStatus(fixture.db, auth, "order", {
+      target: "order",
+      status: scenario.status,
+      reason: scenario.status === "open" ? null : "reason",
+      revision: 1,
+      ...(scenario.scope ? { cancelScope: scenario.scope } : {}),
+    });
+    expect(result.order.status).toBe(scenario.expected);
+    fixture.done();
+  }
+});
+
+test("history parses snapshots and resolves lookup names", async () => {
+  const fixture = database([
+    { query: /^select .* from `orders`/, rows: [orderRow("order", 1)] },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [lineRow("line", "order", 0, "open")],
+    },
+    partyRead,
+    {
+      query: /^select .* from `history`/,
+      rows: [
+        {
+          version: 1,
+          kind: "create",
+          name: "User",
+          at: timestamp,
+          data: JSON.stringify(snapshot),
+          before_data: null,
+        },
+      ],
+    },
+    {
+      query: /^select .* from `parties`/,
+      rows: [{ id: "party", name: "Current customer" }],
+    },
+    {
+      query: /^select .* from `colors`/,
+      rows: [{ id: "color", name: "Current color" }],
+    },
+    {
+      query: /^select .* from `locations`/,
+      rows: [{ id: "location", name: "Current location" }],
+    },
+  ]);
+  const result = await getOrderHistory(fixture.db, "order");
+  expect(result.versions[0].data).toEqual(orderSnapshotSchema.parse(snapshot));
+  expect(result.partyNames).toEqual({ party: "Current customer" });
+  expect(result.colorNames).toEqual({ color: "Current color" });
+  expect(result.locationNames).toEqual({ location: "Current location" });
+  fixture.done();
+});
+
+test("restore clears a missing location while retaining its historical details", async () => {
+  const fixture = database([
+    ...start,
+    {
+      query: /^select .* from `orders`.*for update$/,
+      rows: [orderRow("order", 1)],
+    },
+    {
+      query: /^select .* from `history`.*for update$/,
+      rows: [{ data: JSON.stringify(snapshot), at: timestamp }],
+    },
+    { query: /^select .* from `parties`/, rows: [{ id: "party" }] },
+    { query: /^select .* from `colors`/, rows: [{ id: "color" }] },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [lineRow("line", "order", 0, "open")],
+    },
+    partyRead,
+    { query: /^select .* from `locations`/ },
+    {
+      query: /^update `orders`/,
+      inspect: (q) => {
+        expect(q).toContain("`delivery_location_id` = null");
+        expect(q).toContain("Old location");
+        expect(q).toContain("Old address");
+        expect(q).toContain("`revision` = 2");
+        expect(q).not.toContain("`number` =");
+      },
+    },
+    { query: /^delete from `order_lines`/ },
+    { query: /^insert into `order_lines`/ },
+    {
+      query: /^select .* from `orders`/,
+      rows: [
+        {
+          ...orderRow("order", 1),
+          revision: 2,
+          delivery_location_name: "Old location",
+          delivery_location_address: "Old address",
+        },
+      ],
+    },
+    {
+      query: /^select .* from `order_lines`/,
+      rows: [lineRow("line", "order", 0, "open")],
+    },
+    partyRead,
+    ...historyWrite("restore"),
+    { query: /^COMMIT$/ },
+  ]);
+  const { order } = await restoreOrderVersion(fixture.db, auth, "order", 1);
+  expect(order).toMatchObject({
+    number: 1,
+    revision: 2,
+    deliveryLocationId: null,
+    deliveryLocationName: "Old location",
+    deliveryLocationAddress: "Old address",
+  });
+  fixture.done();
+});

@@ -9,15 +9,16 @@ import {
   type WorkerSendCompleteResult,
 } from "@kataria-syntex/shared";
 import { api, ApiError } from "./api";
+import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
 import { randomId } from "./id";
 import type { RawCreateSaveContext } from "./raw-create-save";
 
 export type WorkerSendCompleteContext = RawCreateSaveContext;
 
-export type WorkerSendCompleteError = { code: string; message: string };
+type WorkerSendCompleteError = { code: string; message: string };
 
-export type WorkerSendCompleteRejection =
+type WorkerSendCompleteRejection =
   | "invalid_input"
   | "invalid_context"
   | "payload_mismatch"
@@ -30,7 +31,7 @@ export type WorkerSendCompleteRejection =
   | "expired"
   | "rejected";
 
-export type WorkerSendCompleteSaveState =
+type WorkerSendCompleteSaveState =
   | { status: "idle" | "invalidated" }
   | { status: "saving" | "checking" }
   | {
@@ -50,7 +51,7 @@ export type WorkerSendCompleteSaveState =
       freshInputRequired?: true;
     };
 
-export type WorkerSendCompleteSaveOptions = {
+type WorkerSendCompleteSaveOptions = {
   /** Return a context only while job_work.manage is currently permitted. */
   readCurrentContext: () => WorkerSendCompleteContext | null;
 };
@@ -179,15 +180,6 @@ function createReference(): StockOperationReference | null {
   } catch {
     return null;
   }
-}
-
-function isUncertain(error: unknown): boolean {
-  return (
-    !(error instanceof ApiError) ||
-    error.isNetworkError ||
-    error.status >= 500 ||
-    error.status < 400
-  );
 }
 
 function uncertainError(error: unknown): WorkerSendCompleteError {
@@ -496,7 +488,8 @@ export class WorkerSendCompleteSaveController {
       });
     } catch (error) {
       if (!this.isCurrent(intent, generation)) return this.stale(generation);
-      if (isUncertain(error)) return this.uncertain(uncertainError(error));
+      if (isUncertainSaveError(error))
+        return this.uncertain(uncertainError(error));
 
       const rejection = rejectionFromError(error);
       if (rejection.error.code === "operation_conflict") {

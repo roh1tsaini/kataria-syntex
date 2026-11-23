@@ -5,14 +5,15 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
-      "outputs": ["dist/**", "dist-electron/**"],
+      "outputs": ["dist/**", "dist-electron/**", "out/**"],
       "env": ["VITE_API_URL", "APP_URL", "NEXT_PUBLIC_SITE_URL"]
     },
     "typecheck": {
       "dependsOn": ["^typecheck"]
     },
     "lint": {
-      "dependsOn": ["^lint"]
+      "dependsOn": ["^lint"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/eslint.config.mjs"]
     },
     "dev": {
       "cache": false,

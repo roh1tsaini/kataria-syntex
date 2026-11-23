@@ -101,7 +101,7 @@ export function UpdateDialog() {
           </p>
         )}
         <LoadingButton
-          className="w-full touch-44"
+          className="w-full"
           onClick={() => void installUpdate()}
           loading={busy}
         >

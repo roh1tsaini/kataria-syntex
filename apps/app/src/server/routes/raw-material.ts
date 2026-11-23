@@ -1,6 +1,7 @@
 import { Hono } from "hono";
-import { and, desc, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
+import { alias } from "drizzle-orm/mysql-core";
 import {
   RAW_CREATE_OPERATION_SCOPE,
   RAW_STOCK_CHECK_OPERATION_SCOPE,
@@ -16,7 +17,6 @@ import {
 import type {
   HistoryKind,
   HistoryPayload,
-  OwnerType,
   RawEntry,
   RawSnapshot,
 } from "@kataria-syntex/shared";
@@ -221,11 +221,21 @@ rawMaterialRoute.get("/", async (c) => {
   if (!parsed.success) return apiError(c, "invalid_request", 400);
   const db = getDb(c.env);
 
+  const ownerCompany = alias(companies, "owner_company");
+  const ownerParty = alias(parties, "owner_party");
   const rows = await db
-    .select(joined)
+    .select({
+      ...joined,
+      ownerCompanyId: ownerCompany.id,
+      ownerCompanyName: ownerCompany.name,
+      ownerPartyId: ownerParty.id,
+      ownerPartyName: ownerParty.name,
+    })
     .from(rawEntries)
     .innerJoin(batches, eq(batches.id, rawEntries.batchId))
     .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+    .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+    .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
     .where(
       and(
         isNull(rawEntries.deletedAt),
@@ -234,36 +244,24 @@ rawMaterialRoute.get("/", async (c) => {
     )
     .orderBy(desc(rawEntries.date), desc(rawEntries.createdAt));
 
-  const ownerIds = [...new Set(rows.map((row) => row.ownerId))];
-  const owners = new Map<string, { type: OwnerType; name: string }>();
-  if (ownerIds.length > 0) {
-    const companyRows = await db
-      .select({ id: companies.id, name: companies.name })
-      .from(companies)
-      .where(inArray(companies.id, ownerIds));
-    for (const row of companyRows) {
-      owners.set(row.id, { type: "company", name: row.name });
-    }
-    const rest = ownerIds.filter((id) => !owners.has(id));
-    if (rest.length > 0) {
-      const partyRows = await db
-        .select({ id: parties.id, name: parties.name })
-        .from(parties)
-        .where(inArray(parties.id, rest));
-      for (const row of partyRows) {
-        owners.set(row.id, { type: "party", name: row.name });
-      }
-    }
-  }
-
   const entries = rows.flatMap((row) => {
-    const owner = owners.get(row.ownerId);
+    const owner =
+      row.ownerCompanyId !== null && row.ownerCompanyName !== null
+        ? { type: "company" as const, name: row.ownerCompanyName }
+        : row.ownerPartyId !== null && row.ownerPartyName !== null
+          ? { type: "party" as const, name: row.ownerPartyName }
+          : null;
     return owner ? [toEntry(row, owner)] : [];
   });
-  return c.json({
-    entries,
-    stock: await summarizeRawEntries(db, rows),
-  });
+  // Each summary call stays within one evidence-query chunk; this route uses
+  // the top-level database, so the independent reads can run concurrently.
+  const chunks = [];
+  for (let start = 0; start < rows.length; start += 200)
+    chunks.push(rows.slice(start, start + 200));
+  const summaries = await Promise.all(
+    chunks.map((chunk) => summarizeRawEntries(db, chunk)),
+  );
+  return c.json({ entries, stock: Object.assign({}, ...summaries) });
 });
 
 // ── Duplicate challan check — checked live while the form is open ──────────

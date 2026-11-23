@@ -28,14 +28,14 @@ const body = {
   ownerId: "company-id",
   date: "2026-10-31",
   lotNo: " LOT-1 ",
-  netKg: 10.1234,
+  netKg: 10.123,
   grossKg: 11,
   tareKg: 0.877,
   notes: " Printed box reference C-1 ",
   denier: " 120D ",
   challanNo: " C-1 ",
 };
-// What rawEntryCreateSchema plus the route's rounding produce.
+// Expected normalized receipt and stock evidence.
 const normalized = {
   companyId: "company-id",
   supplierId: "supplier-id",
@@ -153,6 +153,8 @@ function transport(options: TransportOptions = {}) {
       options.revokedSession
     )
       return locked ? nowIso : null;
+    if (field.table === "work_roles" && options.noWorkAccess && !locked)
+      return null;
     return field.table ? (tables[field.table]?.[field.column] ?? null) : null;
   };
   const send = (query: string, count: number, changed = 0): Response => {

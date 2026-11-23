@@ -5,8 +5,8 @@ import { z } from "zod";
 import { APP_VERSION } from "./app-version";
 
 // Each row groups one fixed error context for its retention period. Limits are enforced by migration triggers.
-export const DIAGNOSTIC_RETENTION_MS = 30 * 86400000;
-export const DIAGNOSTIC_CLEANUP_BATCH = 100;
+const DIAGNOSTIC_RETENTION_MS = 30 * 86400000;
+const DIAGNOSTIC_CLEANUP_BATCH = 100;
 const reports = sqliteTable("diagnostics", {
   id: text("id").primaryKey(),
   code: text("code").notNull(),
@@ -22,7 +22,7 @@ const reports = sqliteTable("diagnostics", {
   alertToken: text("alert_token").notNull(),
   frames: text("frames").notNull(),
 });
-export const diagnosticInputSchema = z.strictObject({
+const diagnosticInputSchema = z.strictObject({
   code: z.enum([
     "client_error",
     "request_failed",
@@ -49,11 +49,11 @@ export const clientDiagnosticSchema = diagnosticInputSchema.extend({
   platform: z.enum(["web", "desktop", "android"]),
 });
 export type DiagnosticInput = z.infer<typeof diagnosticInputSchema>;
-export type DiagnosticSummary = Pick<
+type DiagnosticSummary = Pick<
   DiagnosticInput,
   "code" | "category" | "platform" | "route"
 > & { correlationId: string; version: string; frames: string[] };
-export type DiagnosticResult = { recorded: boolean; alert?: DiagnosticSummary };
+type DiagnosticResult = { recorded: boolean; alert?: DiagnosticSummary };
 
 const framePattern =
   /^(?:auth|authority|owner-login|owner-totp|staff|staff-login|qr-login|session|auth-session|auth-qr|auth-owner|auth-staff-login|masters|raw-material|job-work|history|history-counters|history-maintenance|db|index|worker)\.(?:ts|tsx|js|mjs):[0-9]{1,7}:[0-9]{1,7}$/;

@@ -3,6 +3,8 @@ import { app } from "../../src/server/index";
 import { APP_VERSION, MIN_APP_VERSION } from "../../src/server/lib/app-version";
 
 const headers = { "X-App-Version": APP_VERSION };
+const permissionsPolicy =
+  "camera=(self), microphone=(), geolocation=(), display-capture=(), payment=(), accelerometer=(), gyroscope=(), magnetometer=(), midi=(), usb=(), serial=(), hid=()";
 
 describe("real Hono API boundary without database credentials", () => {
   test("health is public and does not reveal database or secret details", async () => {
@@ -12,7 +14,20 @@ describe("real Hono API boundary without database credentials", () => {
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("x-frame-options")).toBe("DENY");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
+    expect(response.headers.get("permissions-policy")).toBe(permissionsPolicy);
     expect(await response.json()).toMatchObject({ ok: true });
+  });
+  test("static assets carry the same permissions policy on every path", async () => {
+    const rules = await Bun.file(
+      new URL("../../public/_headers", import.meta.url),
+    ).text();
+    const globalRule = rules
+      .split(/\r?\n\r?\n/)
+      .find((rule) => rule.startsWith("/*\n") || rule.startsWith("/*\r\n"));
+    expect(globalRule?.split(/\r?\n/)).toContain(
+      `  Permissions-Policy: ${permissionsPolicy}`,
+    );
+    expect(rules.match(/^\s+Permissions-Policy:/gim)).toHaveLength(1);
   });
   test.each([
     ["GET", "/api/companies"],
@@ -97,6 +112,9 @@ describe("real Hono API boundary without database credentials", () => {
         },
       });
       expect(response.status).toBe(204);
+      expect(response.headers.get("permissions-policy")).toBe(
+        permissionsPolicy,
+      );
       expect(response.headers.get("access-control-allow-origin")).toBe(
         origin === "https://localhost" ? origin : null,
       );

@@ -2,7 +2,7 @@ import { and, eq, gt, lt, lte, or, sql } from "drizzle-orm";
 import { rateLimits } from "../db/schema";
 import { changedRows, type Db } from "./db";
 
-export type StrictBudget = {
+type StrictBudget = {
   key: string;
   max: number;
   windowMs: number;
@@ -11,7 +11,6 @@ export type StrictBudget = {
 type StrictBudgetReservation = {
   allowed: boolean;
   reserved: StrictBudget[];
-  denied?: StrictBudget;
 };
 
 /** Atomic conditional updates enforce each budget across Worker isolates. */
@@ -23,7 +22,7 @@ export async function reserveBudgetsStrict(
   if (budgets.length === 0) return { allowed: true, reserved: [] };
   const now = at.getTime();
   const nowIso = at.toISOString();
-  const invalidBudget = budgets.find(
+  const invalidBudget = budgets.some(
     (budget) =>
       !Number.isSafeInteger(budget.max) ||
       budget.max < 1 ||
@@ -31,8 +30,7 @@ export async function reserveBudgetsStrict(
       budget.windowMs < 1 ||
       budget.key.length > 120,
   );
-  if (invalidBudget)
-    return { allowed: false, reserved: [], denied: invalidBudget };
+  if (invalidBudget) return { allowed: false, reserved: [] };
   const results = await Promise.allSettled(
     budgets.map(async (budget) => {
       const cutoff = new Date(now - budget.windowMs).toISOString();
@@ -75,19 +73,14 @@ export async function reserveBudgetsStrict(
     await releaseBudgetsStrict(d, reserved, at).catch(() => undefined);
     throw failed.reason;
   }
-  const deniedIndex = results.findIndex(
-    (result) => result.status === "fulfilled" && !result.value,
-  );
   return {
     allowed: reserved.length === budgets.length,
     reserved,
-    denied:
-      reserved.length === budgets.length ? undefined : budgets[deniedIndex],
   };
 }
 
 /** Release a reservation after work failed before it took effect. */
-export async function releaseBudgetsStrict(
+async function releaseBudgetsStrict(
   d: Db,
   budgets: readonly StrictBudget[],
   reservedAt: Date,

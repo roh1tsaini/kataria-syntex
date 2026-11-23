@@ -16,7 +16,6 @@ import {
   botReply,
   botStaff,
   type BotContext,
-  BOT_MAIN_KEYBOARD,
 } from "./telegram-bot-common";
 import {
   telegramButtonLabel,
@@ -37,6 +36,8 @@ const expiryTime = new Intl.DateTimeFormat("en-IN", {
 });
 const permissionNames = {
   "stock.view": "View stock",
+  "orders.view": "View orders",
+  "orders.manage": "Orders",
   "receipts.manage": "Receipts",
   "job_work.manage": "Job work",
   "job_work.settle": "Settle or reopen worker responsibility",
@@ -371,6 +372,5 @@ export async function botDiagnosticList(
 
 export const BOT_PERMISSION_HELP = WORK_ROLE_PERMISSION_CATALOG.map(
   (permission) =>
-    `${permission.split(".")[0] === "stock" ? "view" : permission.split(".")[0] === "job_work" ? "jobwork" : permission.split(".")[0] === "history" ? "restore" : permission.split(".")[0]} = ${permissionNames[permission]}`,
+    `${permission === "orders.view" ? "orders_view" : permission === "orders.manage" ? "orders" : permission === "job_work.settle" ? "settle" : permission.split(".")[0] === "stock" ? "view" : permission.split(".")[0] === "job_work" ? "jobwork" : permission.split(".")[0] === "history" ? "restore" : permission.split(".")[0]} = ${permissionNames[permission]}`,
 ).join("; ");
-export { BOT_MAIN_KEYBOARD };

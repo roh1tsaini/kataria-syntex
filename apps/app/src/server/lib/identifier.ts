@@ -5,7 +5,7 @@ import { normalizePhone } from "./phone";
  * at most one identifier type. Phones normalize to E.164; text identifiers
  * are trimmed and lowercased before lookup.
  */
-export type IdentifierType = "username" | "phone" | "email";
+type IdentifierType = "username" | "phone" | "email";
 
 export type Identifier = {
   type: IdentifierType;

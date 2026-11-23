@@ -38,11 +38,7 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/ui/components/ui/input-group";
+import { WeightInput } from "@/ui/components/weight-input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
   Select,
@@ -52,6 +48,7 @@ import {
   SelectValue,
 } from "@/ui/components/ui/select";
 import { cn } from "@/ui/lib/cn";
+import type { WeightUnit } from "@/ui/lib/weight-scan";
 
 /**
  * The dedicated receipt work page (spec.md "Raw material"). Date defaults to
@@ -63,8 +60,6 @@ import { cn } from "@/ui/lib/cn";
  * a nested stock page can replace it visibly and return with the draft
  * intact.
  */
-
-type WeightUnit = "kg" | "g";
 
 const UNITS: WeightUnit[] = ["kg", "g"];
 
@@ -184,25 +179,17 @@ function WeightField({
       ) : (
         <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
       )}
-      <InputGroup>
-        <InputGroupInput
-          id={fieldId}
-          value={value}
-          readOnly={readOnly}
-          onChange={(e) => onChange(e.target.value)}
-          inputMode="decimal"
-          enterKeyHint="next"
-          autoComplete="off"
-          aria-invalid={error ? true : undefined}
-          className={cn(
-            "h-full tabular-nums",
-            emphasis && "text-base font-semibold",
-          )}
-        />
-        <InputGroupAddon align="inline-end" className="text-xs">
-          {unit}
-        </InputGroupAddon>
-      </InputGroup>
+      <WeightInput
+        id={fieldId}
+        label={label}
+        unit={unit}
+        showUnit
+        value={value}
+        readOnly={readOnly}
+        onChange={onChange}
+        aria-invalid={error ? true : undefined}
+        className={cn(emphasis && "text-base font-semibold")}
+      />
       {hint && <FieldDescription>{hint}</FieldDescription>}
       {error && <FieldError>{error}</FieldError>}
     </Field>
@@ -731,7 +718,7 @@ export function RawMaterialFormPage({
       description={
         editing
           ? "Changes are saved as a new version in this entry's history."
-          : "Record received yarn and any available references."
+          : undefined
       }
       onBack={requestBack}
       backDisabled={formLocked}
@@ -813,7 +800,7 @@ export function RawMaterialFormPage({
                     type="button"
                     variant="link"
                     size="sm"
-                    className="h-auto max-w-full whitespace-normal text-left"
+                    className="mt-1.5 h-auto max-w-full justify-start whitespace-normal text-left"
                     disabled={formLocked}
                     onClick={() => onOpenStock(editing)}
                   >
@@ -963,12 +950,12 @@ export function RawMaterialFormPage({
             </Field>
             <div className="mt-4 space-y-3">
               <div>
-                <h3 className="text-sm font-medium">Receipt counts</h3>
-                <p className="text-sm text-muted-foreground">
-                  Record bags and cones as received, if known.
+                <h3 className="form-section-title">Receipt counts</h3>
+                <p className="form-section-description">
+                  Leave unknown counts blank.
                 </p>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-4 md:grid-cols-2">
                 <CountField
                   label="Bags"
                   value={bagsText}
@@ -1013,16 +1000,14 @@ export function RawMaterialFormPage({
                 onClick={() => void checkSave()}
                 loading={createState.status === "checking"}
                 disabled={!checkAvailable}
-                className="touch-44"
               >
                 Check save status
               </LoadingButton>
               {retryAllowed && (
                 <Button
-                  variant="secondary"
+                  variant="outline"
                   type="button"
                   onClick={() => void retrySave()}
-                  className="touch-44"
                 >
                   Retry original save
                 </Button>
@@ -1037,12 +1022,12 @@ export function RawMaterialFormPage({
             onClick={() => onDelete(editing)}
             loading={deleting}
             disabled={formLocked}
-            className="mr-auto touch-44"
+            className="mr-auto"
             aria-label="Delete entry"
             title="Delete entry"
           >
-            {!deleting && <Trash2 className="size-4" aria-hidden />}
-            <span className="max-md:sr-only">Delete</span>
+            <Trash2 className="size-4" aria-hidden />
+            <span>Delete</span>
           </LoadingButton>
         )}
         {editing && onOpenStock && !canManage && (
@@ -1061,7 +1046,6 @@ export function RawMaterialFormPage({
             form="raw-material-form"
             loading={saving}
             disabled={deleting}
-            className="flex-1 md:flex-none"
           >
             {editing ? "Save changes" : "Add entry"}
           </LoadingButton>

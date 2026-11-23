@@ -1,5 +1,6 @@
+import type { ComponentProps } from "react";
 import {
-  ArrowLeft,
+  ChevronLeft,
   CameraOff,
   Keyboard,
   RefreshCw,
@@ -14,6 +15,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
+import "@/ui/styles/camera-scanner.css";
 
 export function QrScannerDialog({
   open,
@@ -37,40 +39,47 @@ export function QrScannerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         presentation="fullscreen"
-        className="qr-scanner"
+        className="camera-scanner"
         showCloseButton={false}
         finalFocus={finalFocus}
       >
-        <header className="qr-scanner-header">
+        <header className="camera-scanner-header">
           <Button
-            variant="ghost"
-            size="icon-lg"
+            variant="outline"
+            size="icon"
             shape="circle"
             aria-label="Back from scanner"
             onClick={() => onOpenChange(false)}
           >
-            <ArrowLeft aria-hidden />
+            <ChevronLeft className="size-5.5 -translate-x-px" aria-hidden />
           </Button>
           <DialogTitle>Scan QR code</DialogTitle>
         </header>
-        <div className="qr-scanner-stage" data-camera-state={state.status}>
+        <div className="camera-scanner-stage" data-camera-state={state.status}>
           <video
             ref={videoRef}
             playsInline
             muted
             autoPlay
-            className="qr-scanner-video"
+            className="camera-scanner-video"
             aria-label="Live camera preview"
           />
-          <div ref={guideRef} className="qr-scanner-guide" aria-hidden="true">
-            <span className="qr-scanner-corner" data-corner="top-left" />
-            <span className="qr-scanner-corner" data-corner="top-right" />
-            <span className="qr-scanner-corner" data-corner="bottom-left" />
-            <span className="qr-scanner-corner" data-corner="bottom-right" />
+          <div
+            ref={guideRef}
+            className="camera-scanner-guide"
+            aria-hidden="true"
+          >
+            <span className="camera-scanner-corner" data-corner="top-left" />
+            <span className="camera-scanner-corner" data-corner="top-right" />
+            <span className="camera-scanner-corner" data-corner="bottom-left" />
+            <span
+              className="camera-scanner-corner"
+              data-corner="bottom-right"
+            />
           </div>
           {state.status !== "ready" && (
             <div
-              className="qr-scanner-state"
+              className="camera-scanner-state"
               role={state.status === "error" ? "alert" : "status"}
             >
               {state.status === "starting" ? (
@@ -95,7 +104,7 @@ export function QrScannerDialog({
             </div>
           )}
           {state.status === "ready" && (
-            <p className="qr-scanner-feedback" role="status">
+            <p className="camera-scanner-feedback" role="status">
               <ScanLine aria-hidden />
               {unrecognized
                 ? "This QR isn’t a device login. Scan the code on the other device."
@@ -103,7 +112,7 @@ export function QrScannerDialog({
             </p>
           )}
         </div>
-        <footer className="qr-scanner-footer">
+        <footer className="camera-scanner-footer">
           <DialogDescription>
             Open the login screen on the other device and point this camera at
             its QR code.
@@ -117,4 +126,3 @@ export function QrScannerDialog({
     </Dialog>
   );
 }
-import type { ComponentProps } from "react";

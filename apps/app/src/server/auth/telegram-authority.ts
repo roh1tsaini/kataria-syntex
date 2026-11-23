@@ -147,7 +147,7 @@ export function telegramAdminTargetId(
   return targetId;
 }
 
-export type TelegramAdminAuthority = Readonly<{
+type TelegramAdminAuthority = Readonly<{
   actorId: string;
   groupId: string;
   primaryOwner: boolean;

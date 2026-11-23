@@ -75,12 +75,23 @@ describe("work-role contract", () => {
   test("deduplicates selected permissions and stores all work permissions explicitly", () => {
     const selected = workRoleInputSchema.parse({
       name: " Stock ",
-      permissions: ["masters.manage", "masters.manage", "stock.view"],
+      permissions: [
+        "masters.manage",
+        "orders.manage",
+        "orders.view",
+        "masters.manage",
+        "stock.view",
+      ],
       allWorkPermissions: false,
     });
     expect(selected).toEqual({
       name: "Stock",
-      permissions: ["stock.view", "masters.manage"],
+      permissions: [
+        "stock.view",
+        "orders.view",
+        "orders.manage",
+        "masters.manage",
+      ],
       allWorkPermissions: false,
     });
 
@@ -89,6 +100,16 @@ describe("work-role contract", () => {
       permissions: [],
       allWorkPermissions: true,
     });
+    expect(WORK_ROLE_PERMISSION_CATALOG).toEqual([
+      "stock.view",
+      "orders.view",
+      "orders.manage",
+      "receipts.manage",
+      "job_work.manage",
+      "job_work.settle",
+      "masters.manage",
+      "history.restore",
+    ]);
     expect(all.permissions).toEqual([...WORK_ROLE_PERMISSION_CATALOG]);
     expect(all.allWorkPermissions).toBe(true);
   });

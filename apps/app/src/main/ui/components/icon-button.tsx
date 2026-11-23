@@ -1,28 +1,23 @@
+import type { VariantProps } from "class-variance-authority";
 import type { Button as ButtonPrimitive } from "@base-ui/react/button";
 
-import { Button } from "@/ui/components/ui/button";
+import { Button, buttonVariants } from "@/ui/components/ui/button";
 import { DialogClose } from "@/ui/components/ui/dialog";
 import { Spinner } from "@/ui/components/ui/spinner";
 import { X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
 
-type IconButtonProps = ButtonPrimitive.Props & {
-  loading?: boolean;
-  variant?:
-    "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
-  size?:
-    "default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg";
-  shape?: "default" | "capsule" | "circle";
-};
-
-const iconButtonClass = "p-0 [&_svg:not([class*='size-'])]:size-4";
+type IconButtonProps = ButtonPrimitive.Props &
+  VariantProps<typeof buttonVariants> & {
+    loading?: boolean;
+  };
 
 export function IconButton({
   loading = false,
   disabled,
   variant = "outline",
   size = "icon",
-  shape = "default",
+  shape = "circle",
   className,
   children,
   ...props
@@ -34,7 +29,7 @@ export function IconButton({
       variant={variant}
       size={size}
       shape={shape}
-      className={cn(iconButtonClass, className)}
+      className={cn("p-0", className)}
       {...props}
     >
       {loading ? (
@@ -55,18 +50,18 @@ export function DialogIconButton({ className, ...props }: IconButtonProps) {
     <DialogClose
       render={
         <IconButton
-          variant="ghost"
-          size="icon-xs"
+          variant="outline"
+          size="icon-sm"
           shape="circle"
           className={cn(
-            "absolute top-(--overlay-padding) right-(--overlay-padding) text-muted-foreground hover:bg-muted hover:text-foreground",
+            "absolute top-(--overlay-padding) right-(--overlay-padding) text-foreground hover:bg-(--surface-hover)",
             className,
           )}
           {...props}
         />
       }
     >
-      <X className="size-4" aria-hidden />
+      <X aria-hidden="true" />
       <span className="sr-only">Close</span>
     </DialogClose>
   );

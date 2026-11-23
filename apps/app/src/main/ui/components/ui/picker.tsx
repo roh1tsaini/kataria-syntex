@@ -4,7 +4,6 @@ import { Plus } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core";
 
 import { LoadingButton } from "@/ui/components/loading-button";
-import { DialogIconButton } from "@/ui/components/icon-button";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -22,7 +21,6 @@ import {
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -67,15 +65,13 @@ export function ThinCreateDialog({
   open,
   onOpenChange,
   title,
-  placeholder = "Name",
-  submitLabel = "Add",
+  placeholder,
   onSubmit,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   placeholder?: string;
-  submitLabel?: string;
   /** Creates the record; rejects with the API error when saving fails. */
   onSubmit: (name: string) => Promise<void>;
 }) {
@@ -120,9 +116,8 @@ export function ThinCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent showCloseButton={false} initialFocus={nameInputRef}>
-        <DialogIconButton />
-        <DialogHeader className="pr-16">
+      <DialogContent initialFocus={nameInputRef}>
+        <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <form
@@ -162,7 +157,7 @@ export function ThinCreateDialog({
               Cancel
             </Button>
             <LoadingButton type="submit" loading={saving}>
-              {submitLabel}
+              Add
             </LoadingButton>
           </DialogFooter>
         </form>
@@ -229,7 +224,7 @@ export function PickerField({
   options: PickerOption[];
   onChange: (id: string | null) => void;
   /** Shown inside the input when nothing is picked. */
-  placeholder: string;
+  placeholder?: string;
   /** One-line hint under the input. */
   description?: string;
   /** Renders the `+ Add` row; the resolver creates the record and returns its
@@ -414,14 +409,7 @@ export function PickerField({
           onFocus={(event) => event.currentTarget.select()}
           className="w-full"
         />
-        <ComboboxContent
-          anchor={anchorRef}
-          presentation="dropdown"
-          className="picker-dropdown"
-          sheetOpen={open}
-          onSheetOpenChange={handleOpenChange}
-          sheetTitle={`Choose ${label.toLowerCase()}`}
-        >
+        <ComboboxContent anchor={anchorRef} className="picker-dropdown">
           <ComboboxEmpty>No matches.</ComboboxEmpty>
           {groups ? (
             <ComboboxList>

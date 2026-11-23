@@ -1,72 +1,69 @@
 .history-diff {
-  margin-top: 0.75rem;
+  margin-top: var(--surface-padding);
   min-width: 0;
 }
-.history-diff-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-unit);
-  width: fit-content;
-  max-width: 100%;
-  padding: var(--space-unit);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-control);
-  background: var(--muted);
-}
-.history-diff-controls [data-choice-item] {
-  min-width: 0;
-  background: transparent;
-}
-.history-diff-controls [data-choice-item][aria-pressed="true"] {
-  color: var(--foreground);
-}
-.history-diff-controls [data-choice-item]:hover {
-  background: transparent;
-}
+
 .history-diff-list {
   display: grid;
-  gap: 0.75rem;
-  margin-top: 0.75rem;
+  gap: var(--surface-padding);
+  margin-top: var(--surface-padding);
 }
+
 .history-diff-row {
   min-width: 0;
-  font-size: var(--text-dense);
+  font-size: var(--text-body);
 }
+
 .history-diff-row dt {
+  margin-bottom: var(--space-unit);
   font-weight: 600;
   overflow-wrap: anywhere;
-  margin-bottom: 0.25rem;
 }
+
 .history-diff-values {
   display: grid;
-  gap: 0.25rem;
+  gap: var(--space-unit);
   margin: 0;
 }
+
 .history-diff-values.side-by-side {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
+
 .history-diff-values > div {
   min-width: 0;
-  padding: 0.5rem;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-overlay-inner);
+  padding: var(--space-inline);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-inner);
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
+
 .history-diff-values strong,
 .history-diff-values span {
   display: block;
 }
+
 .history-diff-before {
+  border-color: color-mix(in srgb, var(--destructive) 30%, var(--border));
   color: var(--destructive);
   background: var(--destructive-soft);
 }
+
 .history-diff-after {
+  border-color: color-mix(in srgb, var(--success) 30%, var(--border));
   color: var(--success);
   background: var(--success-soft);
 }
+
 .history-diff-note {
-  margin-top: 0.75rem;
-  font-size: var(--text-dense);
+  margin-top: var(--surface-padding);
+  font-size: var(--text-meta);
   color: var(--muted-foreground);
+}
+
+/* Creation lists recorded values in a compact grid; nothing was removed. */
+.history-diff-created {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  margin-top: 0;
 }

@@ -13,19 +13,20 @@ import {
   type StockOperationReference,
 } from "@kataria-syntex/shared";
 import { api, ApiError } from "./api";
+import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
 import { randomId } from "./id";
 import type { RawCreateSaveContext } from "./raw-create-save";
 
 export type RawStockSaveContext = RawCreateSaveContext;
 
-export type RawStockSaveKind = "physical-check" | "weight-correction";
-export type RawStockSaveInput =
+type RawStockSaveKind = "physical-check" | "weight-correction";
+type RawStockSaveInput =
   RawStockPhysicalCheckInput | RawStockWeightCorrectionInput;
 
-export type RawStockSaveError = { code: string; message: string };
+type RawStockSaveError = { code: string; message: string };
 
-export type RawStockSaveRejection =
+type RawStockSaveRejection =
   | "invalid_input"
   | "invalid_context"
   | "payload_mismatch"
@@ -61,7 +62,7 @@ export type RawStockSaveState =
       freshInputRequired?: true;
     };
 
-export type RawStockSaveOptions = {
+type RawStockSaveOptions = {
   entryId: string;
   readCurrentContext: () => RawStockSaveContext | null;
 };
@@ -199,22 +200,10 @@ function createReference(): StockOperationReference | null {
   }
 }
 
-function scopeFor(kind: RawStockSaveKind): string {
-  return kind === "physical-check"
-    ? RAW_STOCK_CHECK_OPERATION_SCOPE
-    : RAW_WEIGHT_CORRECTION_OPERATION_SCOPE;
-}
-
 function pathFor(intent: Intent): string {
   const action =
     intent.kind === "physical-check" ? "physical-check" : "weight-correction";
   return `/raw-material/${encodeURIComponent(intent.entryId)}/${action}`;
-}
-
-function isUncertain(error: unknown): boolean {
-  return (
-    !(error instanceof ApiError) || error.isNetworkError || error.status >= 500
-  );
 }
 
 function uncertainError(error: unknown): RawStockSaveError {
@@ -537,6 +526,10 @@ export class RawStockSaveController {
       });
     } catch (error) {
       if (!this.isCurrent(intent, generation)) return this.stale(generation);
+      if (isUncertainSaveError(error)) {
+        this.unresolvedPost = true;
+        return this.uncertain(uncertainError(error));
+      }
       const rejection = rejectionFromError(error);
       if (rejection.reason === "stale") {
         this.unresolvedPost = false;
@@ -546,10 +539,6 @@ export class RawStockSaveController {
           rejection.error,
           rejection.freshInputRequired,
         );
-      }
-      if (isUncertain(error)) {
-        this.unresolvedPost = true;
-        return this.uncertain(uncertainError(error));
       }
       if (rejection.reason === "conflict" || rejection.reason === "expired") {
         this.retryBlocked = rejection.reason;

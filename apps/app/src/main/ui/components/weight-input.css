@@ -1,0 +1,4 @@
+/* A scanned value the forms would reject keeps its reason under the field. */
+.weight-scan-note {
+  color: var(--warning);
+}

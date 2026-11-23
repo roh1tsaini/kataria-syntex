@@ -8,13 +8,8 @@ const config: CapacitorConfig = {
     androidScheme: "https",
   },
   plugins: {
-    SplashScreen: {
-      backgroundColor: "#0a0a0a",
-    },
-    StatusBar: {
-      style: "DARK",
-      backgroundColor: "#0a0a0a",
-      overlaysWebView: false,
+    SystemBars: {
+      initialViewportFitValueHint: "cover",
     },
   },
 };

@@ -1,0 +1,436 @@
+import { useSyncExternalStore } from "react";
+import { registerDataCache } from "@kataria-syntex/app-core";
+
+/**
+ * Notification store. It owns what is on screen, when each notice expires and
+ * what screen readers are told; `toast.tsx` only draws it. Nothing is persisted.
+ */
+
+export type ToastKind =
+  "success" | "error" | "warning" | "info" | "update" | "loading";
+export type ToastId = string | number;
+
+export type ToastAction = {
+  label: string;
+  onClick: () => void;
+  /** Actions close their notice after the click unless this is true. */
+  keepOpen?: boolean;
+};
+
+export type ToastOptions = {
+  /** Reusing an id updates that notice in place instead of adding another. */
+  id?: ToastId;
+  description?: string;
+  /** Milliseconds on screen. Zero or Infinity keeps it until it is dismissed. */
+  duration?: number;
+  action?: ToastAction;
+  secondaryAction?: ToastAction;
+};
+
+export type ToastNotice = {
+  id: ToastId;
+  kind: ToastKind;
+  title: string;
+  description?: string;
+  action?: ToastAction;
+  secondaryAction?: ToastAction;
+  /** Full on-screen time in milliseconds; Infinity means until dismissed. */
+  duration: number;
+  /** How many identical notices this one stands for. */
+  count: number;
+  /** Changes whenever the timer restarts, so the countdown can restart too. */
+  stamp: number;
+  /** Leaving: the exit animation is playing and the notice no longer counts. */
+  closing: boolean;
+};
+
+export type ToastPauseReason = "pointer" | "focus" | "pinned" | "drag";
+type PauseReason = ToastPauseReason | "hidden";
+
+type Announcement = { seq: number; text: string };
+type ToastState = {
+  items: readonly ToastNotice[];
+  paused: boolean;
+  polite: Announcement;
+  assertive: Announcement;
+};
+
+/** Notices fully shown at once; older ones collapse into the deck. */
+export const MAX_VISIBLE_TOASTS = 3;
+/** Notices kept at all; the least important oldest one leaves first. */
+const MAX_STORED = 8;
+/** Safety net: a closing notice is removed even if no exit animation reports in. */
+const CLOSE_FALLBACK_MS = 600;
+
+const DEFAULT_DURATION: Record<ToastKind, number> = {
+  success: 4000,
+  info: 4000,
+  update: 4000,
+  warning: 6000,
+  error: 8000,
+  loading: Infinity,
+};
+/** Lower groups leave first when the store is full. Errors are kept longest. */
+const KEEP_PRIORITY: Record<ToastKind, number> = {
+  success: 0,
+  info: 0,
+  update: 0,
+  warning: 1,
+  loading: 1,
+  error: 2,
+};
+
+let state: ToastState = {
+  items: [],
+  paused: false,
+  polite: { seq: 0, text: "" },
+  assertive: { seq: 0, text: "" },
+};
+let nextId = 0;
+let nextStamp = 0;
+const listeners = new Set<() => void>();
+const pauseReasons = new Set<PauseReason>();
+// Each running countdown remembers when it ends; paused ones keep what is left.
+const running = new Map<
+  ToastId,
+  { handle: ReturnType<typeof setTimeout>; endsAt: number }
+>();
+const remaining = new Map<ToastId, number>();
+const closeTimers = new Map<ToastId, ReturnType<typeof setTimeout>>();
+
+const emit = () => listeners.forEach((listener) => listener());
+function commit(patch: Partial<ToastState>) {
+  state = { ...state, ...patch };
+  emit();
+}
+
+function isLive(notice: ToastNotice) {
+  return !notice.closing;
+}
+
+/** Only the newest few notices count down, so none expires before it is seen. */
+function shouldRun(notice: ToastNotice, rank: number) {
+  return (
+    isLive(notice) &&
+    rank < MAX_VISIBLE_TOASTS &&
+    Number.isFinite(notice.duration) &&
+    pauseReasons.size === 0
+  );
+}
+
+function stopTimer(id: ToastId) {
+  const timer = running.get(id);
+  if (!timer) return;
+  clearTimeout(timer.handle);
+  remaining.set(id, Math.max(0, timer.endsAt - Date.now()));
+  running.delete(id);
+}
+
+function forgetTimer(id: ToastId) {
+  const timer = running.get(id);
+  if (timer) clearTimeout(timer.handle);
+  running.delete(id);
+  remaining.delete(id);
+}
+
+/** Start or stop each countdown to match the current order and pause state. */
+function syncTimers() {
+  let rank = 0;
+  for (let index = state.items.length - 1; index >= 0; index -= 1) {
+    const notice = state.items[index];
+    if (!isLive(notice)) continue;
+    const run = shouldRun(notice, rank);
+    rank += 1;
+    if (!run) {
+      stopTimer(notice.id);
+      continue;
+    }
+    if (running.has(notice.id)) continue;
+    const left = remaining.get(notice.id) ?? notice.duration;
+    const id = notice.id;
+    running.set(id, {
+      endsAt: Date.now() + left,
+      handle: setTimeout(() => {
+        running.delete(id);
+        remaining.delete(id);
+        dismiss(id);
+      }, left),
+    });
+  }
+}
+
+/** Time a notice still has; a paused or waiting one has not lost any. */
+export function toastTimeLeft(id: ToastId, duration: number) {
+  const timer = running.get(id);
+  if (timer) return Math.max(0, timer.endsAt - Date.now());
+  return remaining.get(id) ?? duration;
+}
+
+function setPaused(reason: PauseReason, on: boolean) {
+  const had = pauseReasons.size > 0;
+  if (on) pauseReasons.add(reason);
+  else pauseReasons.delete(reason);
+  const paused = pauseReasons.size > 0;
+  if (paused === had) return;
+  syncTimers();
+  commit({ paused });
+}
+
+/** Hovering, focusing or touching the stack holds every countdown. */
+export function setToastPaused(reason: ToastPauseReason, on: boolean) {
+  setPaused(reason, on);
+}
+
+if (typeof document !== "undefined") {
+  // A hidden window would otherwise run its notices out unseen.
+  if (document.hidden) pauseReasons.add("hidden");
+  state = { ...state, paused: pauseReasons.size > 0 };
+  document.addEventListener("visibilitychange", () =>
+    setPaused("hidden", document.hidden),
+  );
+}
+
+function remove(id: ToastId) {
+  forgetTimer(id);
+  clearTimeout(closeTimers.get(id));
+  closeTimers.delete(id);
+  if (!state.items.some((notice) => notice.id === id)) return;
+  commit({ items: state.items.filter((notice) => notice.id !== id) });
+  syncTimers();
+}
+
+/** Called by the stack when a leaving notice finishes its exit animation. */
+export function finishToastExit(id: ToastId) {
+  const notice = state.items.find((item) => item.id === id);
+  if (notice?.closing) remove(id);
+}
+
+function close(ids: readonly ToastId[]) {
+  const live = state.items.filter(
+    (notice) => ids.includes(notice.id) && isLive(notice),
+  );
+  if (live.length === 0) return;
+  live.forEach((notice) => {
+    forgetTimer(notice.id);
+    closeTimers.set(
+      notice.id,
+      setTimeout(() => remove(notice.id), CLOSE_FALLBACK_MS),
+    );
+  });
+  const leaving = new Set(live.map((notice) => notice.id));
+  commit({
+    items: state.items.map((notice) =>
+      leaving.has(notice.id) ? { ...notice, closing: true } : notice,
+    ),
+  });
+  syncTimers();
+}
+
+function dismiss(id?: ToastId) {
+  close(id === undefined ? state.items.map((notice) => notice.id) : [id]);
+}
+
+/** Dismisses the newest notice and returns whether anything was left to close. */
+export function dismissNewestToast(): boolean {
+  const newest = [...state.items].reverse().find(isLive);
+  if (!newest) return false;
+  close([newest.id]);
+  return true;
+}
+
+function clearAll() {
+  running.forEach((timer) => clearTimeout(timer.handle));
+  closeTimers.forEach((handle) => clearTimeout(handle));
+  running.clear();
+  remaining.clear();
+  closeTimers.clear();
+  commit({ items: [] });
+}
+
+function announce(notice: ToastNotice) {
+  const urgent = notice.kind === "error" || notice.kind === "warning";
+  const key = urgent ? "assertive" : "polite";
+  const label =
+    notice.kind === "update"
+      ? "Updated"
+      : notice.kind[0].toUpperCase() + notice.kind.slice(1);
+  const text = [label + ":", notice.title, notice.description]
+    .filter(Boolean)
+    .join(" ");
+  return { [key]: { seq: state[key].seq + 1, text } } as Pick<
+    ToastState,
+    typeof key
+  >;
+}
+
+/** Keep room: drop the least important, oldest notice once the store is full. */
+function evictOverflow(items: ToastNotice[]) {
+  const live = items.filter(isLive);
+  if (live.length <= MAX_STORED) return items;
+  const victim = [...live].sort(
+    (a, b) =>
+      KEEP_PRIORITY[a.kind] - KEEP_PRIORITY[b.kind] ||
+      items.indexOf(a) - items.indexOf(b),
+  )[0];
+  forgetTimer(victim.id);
+  closeTimers.set(
+    victim.id,
+    setTimeout(() => remove(victim.id), CLOSE_FALLBACK_MS),
+  );
+  return items.map((notice) =>
+    notice === victim ? { ...notice, closing: true } : notice,
+  );
+}
+
+function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
+  const { id: requestedId, duration, ...content } = options;
+  const total = duration ?? DEFAULT_DURATION[kind];
+  const fullDuration = total > 0 ? total : Infinity;
+  const stamp = ++nextStamp;
+  const base = { ...content, kind, title, duration: fullDuration, stamp };
+
+  // Same id: change that notice where it is, and keep it at the same place.
+  const existing =
+    requestedId === undefined
+      ? undefined
+      : state.items.find(
+          (notice) => notice.id === requestedId && isLive(notice),
+        );
+  if (existing && requestedId !== undefined) {
+    forgetTimer(requestedId);
+    const next: ToastNotice = {
+      ...base,
+      id: requestedId,
+      count: 1,
+      closing: false,
+    };
+    commit({
+      items: state.items.map((notice) => (notice === existing ? next : notice)),
+      // A new look at the same words stays silent; a new message is announced.
+      ...(existing.kind !== kind || existing.title !== title
+        ? announce(next)
+        : {}),
+    });
+    syncTimers();
+    return requestedId;
+  }
+
+  // Identical message already showing: count it, restart its timer, bring it
+  // to the front, and say nothing new to screen readers.
+  const twin =
+    requestedId === undefined && kind !== "loading"
+      ? state.items.find(
+          (notice) =>
+            isLive(notice) &&
+            notice.kind === kind &&
+            notice.title === title &&
+            notice.description === content.description,
+        )
+      : undefined;
+  if (twin) {
+    forgetTimer(twin.id);
+    const next: ToastNotice = {
+      ...twin,
+      ...base,
+      id: twin.id,
+      count: twin.count + 1,
+      closing: false,
+    };
+    // One that was folded into the deck comes forward so the repeat is seen;
+    // one already showing stays put, so nothing else has to move.
+    const rank = state.items.filter(isLive).reverse().indexOf(twin);
+    commit({
+      items:
+        rank < MAX_VISIBLE_TOASTS
+          ? state.items.map((notice) => (notice === twin ? next : notice))
+          : [...state.items.filter((notice) => notice !== twin), next],
+    });
+    syncTimers();
+    return twin.id;
+  }
+
+  const id = requestedId ?? ++nextId;
+  // A closing notice with the same id is replaced, not revived.
+  if (state.items.some((notice) => notice.id === id)) remove(id);
+  const notice: ToastNotice = { ...base, id, count: 1, closing: false };
+  commit({
+    items: evictOverflow([...state.items, notice]),
+    ...announce(notice),
+  });
+  syncTimers();
+  return id;
+}
+
+type ToastMessage = string | { title: string; description?: string };
+type PromiseMessages<T> = {
+  loading: ToastMessage;
+  success: ToastMessage | ((value: T) => ToastMessage);
+  error: ToastMessage | ((reason: unknown) => ToastMessage);
+};
+
+function resolveMessage(message: ToastMessage): [string, ToastOptions] {
+  return typeof message === "string"
+    ? [message, {}]
+    : [message.title, { description: message.description }];
+}
+
+function promise<T>(
+  work: Promise<T>,
+  messages: PromiseMessages<T>,
+  options: Omit<ToastOptions, "id" | "description"> = {},
+): Promise<T> {
+  const id = ++nextId;
+  const [title, extra] = resolveMessage(messages.loading);
+  add("loading", title, { ...options, ...extra, id });
+  work.then(
+    (value) => {
+      const message =
+        typeof messages.success === "function"
+          ? messages.success(value)
+          : messages.success;
+      const [text, content] = resolveMessage(message);
+      add("success", text, { ...options, ...content, id });
+    },
+    (reason: unknown) => {
+      const message =
+        typeof messages.error === "function"
+          ? messages.error(reason)
+          : messages.error;
+      const [text, content] = resolveMessage(message);
+      add("error", text, { ...options, ...content, id });
+    },
+  );
+  return work;
+}
+
+export const toast = {
+  success: (title: string, options?: ToastOptions) =>
+    add("success", title, options),
+  error: (title: string, options?: ToastOptions) =>
+    add("error", title, options),
+  warning: (title: string, options?: ToastOptions) =>
+    add("warning", title, options),
+  info: (title: string, options?: ToastOptions) => add("info", title, options),
+  /** A saved record changed: edited details, a restored version. */
+  update: (title: string, options?: ToastOptions) =>
+    add("update", title, options),
+  /** A spinner that stays until the same id is updated to its result. */
+  loading: (title: string, options?: ToastOptions) =>
+    add("loading", title, options),
+  promise,
+  dismiss,
+};
+
+// A new account must never see the last account's notices.
+registerDataCache(clearAll);
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
+const snapshot = () => state;
+export function useToastState() {
+  return useSyncExternalStore(subscribe, snapshot, snapshot);
+}

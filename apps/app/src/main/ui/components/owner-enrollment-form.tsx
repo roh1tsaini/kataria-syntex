@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import { type OwnerEnrollment } from "@kataria-syntex/shared";
 import { StyledQrCode } from "@/ui/components/styled-qr";
-import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { isPlainBrowser } from "@/lib/platform";
@@ -93,30 +94,39 @@ export function OwnerEnrollmentForm({
               });
           }}
         >
-          <label htmlFor="setup-phone">Mobile number</label>
-          <Input
-            id="setup-phone"
-            type="tel"
-            autoComplete="tel"
-            value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
-            required
-          />
-          <label htmlFor="setup-code">Telegram code</label>
-          <Input
-            id="setup-code"
-            value={code}
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9]{6}"
-            maxLength={6}
-            onChange={(e) => setCode(e.target.value)}
-            required
-          />
+          <Field>
+            <FieldLabel htmlFor="setup-phone">Mobile number</FieldLabel>
+            <Input
+              id="setup-phone"
+              type="tel"
+              autoComplete="tel"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="setup-code">Telegram code</FieldLabel>
+            <Input
+              id="setup-code"
+              value={code}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              onChange={(e) => setCode(e.target.value)}
+              required
+            />
+          </Field>
           <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
-          <Button type="submit" disabled={busy || (isPlainBrowser() && !token)}>
+          <LoadingButton
+            type="submit"
+            size="lg"
+            loading={busy}
+            disabled={isPlainBrowser() && !token}
+          >
             Start setup
-          </Button>
+          </LoadingButton>
         </form>
       ) : (
         <form
@@ -167,29 +177,27 @@ export function OwnerEnrollmentForm({
             </div>
           )}
           {!confirmationSent && (
-            <code className="break-all">{enrollment.secret}</code>
+            <code className="qr-login-code">{enrollment.secret}</code>
           )}
-          <label htmlFor="setup-totp">Authenticator code</label>
-          <Input
-            id="setup-totp"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            value={totp}
-            pattern="[0-9]{6}"
-            maxLength={6}
-            onChange={(e) => setTotp(e.target.value)}
-            required
-          />
-          <Button type="submit" disabled={busy}>
+          <Field>
+            <FieldLabel htmlFor="setup-totp">Authenticator code</FieldLabel>
+            <Input
+              id="setup-totp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={totp}
+              pattern="[0-9]{6}"
+              maxLength={6}
+              onChange={(e) => setTotp(e.target.value)}
+              required
+            />
+          </Field>
+          <LoadingButton type="submit" size="lg" loading={busy}>
             Confirm setup
-          </Button>
+          </LoadingButton>
         </form>
       )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <FieldError>{error}</FieldError>
     </div>
   );
 }

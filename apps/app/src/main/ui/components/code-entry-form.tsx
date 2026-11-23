@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
   Check,
   CheckCircle2,
@@ -43,9 +42,11 @@ function canonicalCode(value: string): string {
 
 export function CodeEntryForm({
   onBusyChange,
+  onSubStepChange,
   onDone,
 }: {
   onBusyChange: (busy: boolean) => void;
+  onSubStepChange: (subStep: boolean) => void;
   onDone: () => void;
 }) {
   const user = useAuth((s) => s.user);
@@ -101,6 +102,7 @@ export function CodeEntryForm({
   function chooseCode() {
     setScannerOpen(false);
     setMethod("code");
+    onSubStepChange(true);
     setScannedId(null);
     setSuffix("");
     setError(null);
@@ -129,6 +131,7 @@ export function CodeEntryForm({
           ? await approveScanned(scannedId, suffix, target, "qr")
           : await approveCode(canonicalCode(code), target, "qr");
       setApproved(result);
+      onSubStepChange(false);
     } catch (err) {
       setError(friendlyError(err));
     } finally {
@@ -184,7 +187,6 @@ export function CodeEntryForm({
     <>
       {method === "choose" ? (
         <div className="device-approval-choices">
-          <p className="device-approval-label">Choose how to connect</p>
           <Button
             ref={scanButtonRef}
             variant="outline"
@@ -196,7 +198,6 @@ export function CodeEntryForm({
             </span>
             <span>
               <strong>Scan QR code</strong>
-              <span>Use your camera to scan the other device.</span>
             </span>
             <ArrowRight aria-hidden />
           </Button>
@@ -210,7 +211,6 @@ export function CodeEntryForm({
             </span>
             <span>
               <strong>Enter login code</strong>
-              <span>Type or paste the code from its screen.</span>
             </span>
             <ArrowRight aria-hidden />
           </Button>
@@ -227,19 +227,6 @@ export function CodeEntryForm({
             if (canSubmit && !busyRef.current) void submit();
           }}
         >
-          <Button
-            type="button"
-            variant="ghost"
-            className="device-approval-back"
-            disabled={busy}
-            onClick={() => {
-              setMethod("choose");
-              setError(null);
-            }}
-          >
-            <ArrowLeft aria-hidden />
-            Choose another method
-          </Button>
           {scanned ? (
             <>
               <div className="device-approval-scanned">
@@ -287,15 +274,19 @@ export function CodeEntryForm({
                       </dt>
                       <dd>{info.deviceLabel || "Unknown device"}</dd>
                     </div>
-                    <div>
-                      <dt>Signs in as</dt>
-                      <dd>
-                        {info.purpose === "owner"
-                          ? user?.name
-                          : (user?.name ?? "Choose an account below")}
-                      </dd>
-                    </div>
+                    {info.purpose === "owner" && (
+                      <div>
+                        <dt>Signs in as</dt>
+                        <dd>{user?.name}</dd>
+                      </div>
+                    )}
                   </dl>
+                  {info.purpose !== "owner" && (
+                    <p>
+                      This sign-in request cannot be approved here. Staff sign
+                      in with an 8-digit code.
+                    </p>
+                  )}
                   {info.purpose === "owner" && !info.ownerProofReady && (
                     <Button
                       type="button"
@@ -374,7 +365,7 @@ export function CodeEntryForm({
           {!scanned &&
             code.replace(/-/g, "").length === CODE_LENGTH &&
             (infoError ? (
-              <div role="alert">
+              <div className="device-approval-request-error" role="alert">
                 <p>{infoError}</p>
                 <Button
                   type="button"
@@ -398,6 +389,12 @@ export function CodeEntryForm({
                     <dd>{info.deviceLabel || "Unknown device"}</dd>
                   </div>
                 </dl>
+                {info.purpose !== "owner" && (
+                  <p role="status">
+                    This sign-in request cannot be approved here. Staff sign in
+                    with an 8-digit code.
+                  </p>
+                )}
                 {info.purpose === "owner" && !info.ownerProofReady && (
                   <Button
                     type="button"
@@ -453,6 +450,7 @@ export function CodeEntryForm({
           setInfoAttempt((value) => value + 1);
           setError(null);
           setMethod("scanned");
+          onSubStepChange(true);
           setScannerOpen(false);
         }}
       />

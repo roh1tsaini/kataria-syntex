@@ -11,7 +11,7 @@ export {
   loadLockedRawStockCheck,
 } from "../db/raw-stock-evidence";
 
-export type RawStockBatch = Pick<
+type RawStockBatch = Pick<
   typeof batches.$inferSelect,
   | "stockRevision"
   | "kg"

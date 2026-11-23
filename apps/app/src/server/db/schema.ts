@@ -10,6 +10,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
 import { workRoles } from "./work-roles";
+export { orderSequences, orders, orderLines } from "./orders";
 export { stockOperations } from "./stock-operations";
 export { staffLogins } from "./staff-logins";
 export { workRoles } from "./work-roles";

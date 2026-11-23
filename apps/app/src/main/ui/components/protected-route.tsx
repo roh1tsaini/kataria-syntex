@@ -2,6 +2,7 @@ import { type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core";
 import { Skeleton } from "@/ui/components/motion";
+import { ShellBootSkeleton } from "@/ui/components/page-skeletons";
 import { safeNextPath } from "@kataria-syntex/shared";
 
 function Splash() {
@@ -21,7 +22,7 @@ function Splash() {
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
   if (status === "loading") {
-    return <Splash />;
+    return <ShellBootSkeleton />;
   }
   if (status === "guest") return <Navigate to="/auth" replace />;
   return <>{children}</>;

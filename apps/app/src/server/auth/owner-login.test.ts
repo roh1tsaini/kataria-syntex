@@ -134,17 +134,6 @@ const ownerDevice: Row = {
   last_seen_at: iso(),
   revoked_at: null,
 };
-const staffDevice: Row = {
-  id: "a-staff-device",
-  user_id: "staff-user",
-  installation_id: meta.installationId ?? null,
-  label: meta.label,
-  platform: meta.platform,
-  user_agent: null,
-  created_at: iso(-10000),
-  last_seen_at: iso(),
-  revoked_at: null,
-};
 const ownerSession: Row = {
   id: auth.sessionId,
   expires_at: iso(86_400_000),
@@ -184,23 +173,6 @@ const grant: Row = {
 const begin: Step = { query: /^BEGIN$/ };
 const commit: Step = { query: /^COMMIT$/ };
 const rollback: Step = { query: /^ROLLBACK$/ };
-const initial = (row = grant): Step => ({
-  query: /^select .* from `qr_logins`.*limit/,
-  row,
-});
-const ownerSetting: Step = {
-  query: /^select .* from `app_settings`/,
-  row: { value: auth.userId },
-};
-function actors(actor = owner, target = staff): Step[] {
-  return [
-    { query: /^select .* from `users`.*'owner-user'.*for update$/, row: actor },
-    {
-      query: /^select .* from `users`.*'staff-user'.*for update$/,
-      row: target,
-    },
-  ];
-}
 
 const key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const secret = "JBSWY3DPEHPK3PXP";

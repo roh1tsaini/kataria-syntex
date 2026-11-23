@@ -1,3 +1,5 @@
+import { JOB_SEND_CREATE_SCOPE } from "./job-work-core";
+export * from "./job-work-core";
 import { z } from "zod";
 import type { HistoryKind, OwnerType } from "./business";
 
@@ -58,7 +60,7 @@ export type JobSource = {
   date: string;
 };
 export type JobStock = JobSource;
-export const jobSourceSchema = z.object({
+const jobSourceSchema = z.object({
   id,
   receiptId: id,
   lotNo: z.string().nullable(),
@@ -72,7 +74,7 @@ export const jobSourceSchema = z.object({
   date: z.iso.date(),
 }) satisfies z.ZodType<JobSource>;
 
-export type JobSendRow = {
+type JobSendRow = {
   id: string;
   colorId: string | null;
   colorName: string | null;
@@ -196,8 +198,7 @@ export const jobWorkDataSchema = z.object({
   sends: z.array(jobSendRecordSchema),
 }) satisfies z.ZodType<JobWorkData>;
 
-export const JOB_SEND_CREATE_SCOPE = "job-work.send.create";
-export const jobSendRequestHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
+const jobSendRequestHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const jobSendCreateQuerySchema = z.strictObject({
   company: id,
   hash: jobSendRequestHashSchema,
@@ -215,18 +216,3 @@ export const jobSendCreateLookupSchema = z.discriminatedUnion("status", [
   z.strictObject({ status: z.literal("conflict") }),
   jobSendCreateProofSchema,
 ]);
-
-export function roundJobKg(value: number): number {
-  return Math.round(value * 1000) / 1000;
-}
-
-export function jobPendingDays(date: string, today = new Date()): number {
-  return Math.max(
-    0,
-    Math.floor(
-      (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) -
-        Date.parse(`${date}T00:00:00Z`)) /
-        86_400_000,
-    ),
-  );
-}

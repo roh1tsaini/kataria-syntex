@@ -61,12 +61,21 @@ export function reloadOnStaleChunk(error?: unknown): boolean {
 
 export function lazyRoute<T extends ComponentType<object>>(
   load: () => Promise<{ default: T }>,
-): LazyExoticComponent<T> {
-  return lazy(() =>
-    load().catch((error: unknown) => {
-      if (!reloadOnStaleChunk(error)) throw error;
-      // Never resolves: the reload owns the document from here.
-      return new Promise<{ default: T }>(() => {});
-    }),
+): LazyExoticComponent<T> & { preload: () => Promise<{ default: T }> } {
+  let pending: Promise<{ default: T }> | undefined;
+  const preload = () =>
+    (pending ??= load().catch((error: unknown) => {
+      pending = undefined;
+      throw error;
+    }));
+  return Object.assign(
+    lazy(() =>
+      preload().catch((error: unknown) => {
+        if (!reloadOnStaleChunk(error)) throw error;
+        // Never resolves: the reload owns the document from here.
+        return new Promise<{ default: T }>(() => {});
+      }),
+    ),
+    { preload },
   );
 }

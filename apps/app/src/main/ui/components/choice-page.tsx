@@ -1,18 +1,3 @@
-/**
- * Shared host for dedicated selection pages (phone and wide).
- *
- * A selection page is a normal shell page, not a dialog: no portal, no
- * scrim, no focus trap. Opening one hides the parent's visible content with
- * the parent kept mounted (drafts, scroll position and React state survive)
- * and renders a `WorkPage` in the same shell slot. Browser/Android Back
- * returns to the parent. Committed selections consume their marker;
- * browser Forward can reopen an uncommitted page in the same workspace.
- * History contains opaque markers, never option or record data.
- *
- * `ChoiceScope` (context only, wraps the shell's provider layer) exposes
- * the open/close calls to shell chrome; `ChoiceSlot` wraps the content
- * area, hides it while a page is open, and renders the page beside it.
- */
 import {
   createContext,
   useCallback,
@@ -23,95 +8,63 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { ArrowUpRight, CheckIcon, Search } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import {
+  ArrowRight,
+  Search,
+  X,
+  ShoppingBag,
+  Package,
+  Send,
+  Inbox,
+  Boxes,
+  Settings,
+  Plus,
+} from "lucide-react";
+import {
+  canWork,
+  SERVER_SEARCH_CATEGORIES,
+  type SearchCategory,
+  type SearchHit,
+  type SearchResponse,
+  type ServerSearchCategory,
+} from "@kataria-syntex/shared";
+import { useAuth } from "@kataria-syntex/app-core";
+import { useMasters } from "@/store/masters";
+import { appQueryClient } from "@/lib/query";
+import { searchWorkspace } from "@/lib/business-api";
+import { workspaceSearchCatalog } from "./workspace-search-catalog";
 import { toastError } from "@kataria-syntex/app-core";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
-import { WorkPage } from "@/ui/components/work-page";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/ui/components/ui/input-group";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { Dialog, DialogContent, DialogTitle } from "@/ui/components/ui/dialog";
+import { InputGroup, InputGroupAddon } from "@/ui/components/ui/input-group";
+import { Button } from "@/ui/components/ui/button";
+import { getMotionTiming } from "@/ui/lib/motion";
 import "./choice-page.css";
 
-/** Floating layers (filter popover, phone field sheets) close when a page opens. */
-export const CHOICE_OPEN_EVENT = "kataria:choice-open";
+/** Close field layers when the navigation launcher opens. */
+const CHOICE_OPEN_EVENT = "kataria:choice-open";
 
-/** The location-state marker that keeps a choice page in history entries. */
+/** The location-state marker that keeps the launcher in history entries. */
 const CHOICE_MARK = "katariaChoice";
 
-export type ChoiceOption = {
-  value: string;
-  /** Rendered in the row; also the row's accessible name. */
-  label: ReactNode;
-  /** Plain text used for filtering. */
-  text: string;
-  disabled?: boolean;
-};
-
-type BaseChoice = {
-  /** Identity token for the binding that opened this page. */
-  owner: object;
-  /** Element to refocus when the page closes without navigation. */
+type RouteSearchChoice = {
   trigger?: HTMLElement | null;
-};
-
-export type SelectChoice = BaseChoice & {
-  kind: "select";
   title: string;
-  description?: string;
-  options: ChoiceOption[];
-  selectedValue: string | null;
-  /** Extra action below the list (e.g. Add company). Not a selectable option. */
-  footer?: ReactNode;
-  /** Shows a filter field. Defaults to options.length > 8. */
-  searchable?: boolean;
-  /** Called after the page closes, so callers observe a settled tree. */
-  onSelect: (value: string, event?: SelectActivateEvent) => void;
-  /** Called whenever the page closes, e.g. to reset expansion state. */
-  onClosed?: () => void;
+  onChoose: (row: SearchHit, close: CloseChoice) => void;
 };
 
-export type SelectActivateEvent = MouseEvent | KeyboardEvent | PointerEvent;
-
-export type RouteSearchRow = {
-  id: string;
-  label: string;
-  description?: string;
-  icon?: LucideIcon;
-};
-
-export type RouteSearchChoice = BaseChoice & {
-  kind: "route-search";
-  title: string;
-  rows: RouteSearchRow[];
-  onChoose: (row: RouteSearchRow, close: CloseChoice) => void;
-  onClosed?: () => void;
-};
-
-type ContentChoice = BaseChoice & {
-  kind: "content";
-  id: string;
-  title: string;
-  body: ReactNode;
-  onClosed?: () => void;
-};
-
-export type ChoiceRequest = SelectChoice | RouteSearchChoice | ContentChoice;
-export type CloseChoice = (destination?: string) => void;
+type CloseChoice = (destination?: string) => void;
 
 type HostValue = {
-  openChoice: (request: ChoiceRequest) => void;
+  openChoice: (request: RouteSearchChoice) => void;
   closeChoice: CloseChoice;
-  /** Commit a selection on the open page; applies after it unmounts. */
-  selectValue: (value: string, event?: SelectActivateEvent) => void;
-  finishChoice: (action: () => void) => void;
-  current: ChoiceRequest | null;
+  current: RouteSearchChoice | null;
+  currentId: string | null;
 };
 
 const HostContext = createContext<HostValue | null>(null);
@@ -122,70 +75,11 @@ function useHost(): HostValue {
   return host;
 }
 
-/** True while `owner`'s page is the visible choice page. */
-export function useChoiceBinding(owner: object) {
-  const host = useContext(HostContext);
-  if (!host)
-    return {
-      hasScope: false,
-      isOpen: false,
-      openChoice: noopOpen,
-      closeChoice: noopClose,
-      finishChoice: (action: () => void) => action(),
-    };
-  return {
-    hasScope: true,
-    isOpen: host.current?.owner === owner,
-    openChoice: host.openChoice,
-    closeChoice: host.closeChoice,
-    finishChoice: host.finishChoice,
-  };
-}
-
-function noopOpen() {}
-function noopClose() {}
-
-type LiveBody = {
-  getSnapshot: () => ReactNode;
-  subscribe: (listener: () => void) => () => void;
-};
-
-/** Keep controlled fields current while their retained parent is hidden. */
-export function useChoiceBody(body: ReactNode): ReactNode {
-  const value = useRef(body);
-  const listeners = useRef(new Set<() => void>());
-  const source = useMemo<LiveBody>(
-    () => ({
-      getSnapshot: () => value.current,
-      subscribe: (listener) => {
-        listeners.current.add(listener);
-        return () => {
-          listeners.current.delete(listener);
-        };
-      },
-    }),
-    [],
-  );
-  useLayoutEffect(() => {
-    value.current = body;
-    for (const listener of listeners.current) listener();
-  }, [body]);
-  return useMemo(() => <LiveChoiceBody source={source} />, [source]);
-}
-
-function LiveChoiceBody({ source }: { source: LiveBody }) {
-  return useSyncExternalStore(
-    source.subscribe,
-    source.getSnapshot,
-    source.getSnapshot,
-  );
-}
-
 export function useChoiceHost(): HostValue {
   return useHost();
 }
 
-/** Lets floating layers close themselves when any choice page opens. */
+/** Lets field popups close when the page launcher opens. */
 export function useCloseOnChoiceOpen(close: () => void) {
   const ref = useRef(close);
   ref.current = close;
@@ -227,56 +121,18 @@ function currentRouterState(fallback: unknown): unknown {
   return fallback;
 }
 
-function hasFloatingField() {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(
-      '[role="dialog"], [role="alertdialog"], [data-slot="select-content"], [data-slot="select-trigger"][aria-expanded="true"], [data-slot="combobox-content"], [data-slot="popover-content"], [data-slot="field-action-sheet-content"]',
-    ),
-  ).some((element) => element.getClientRects().length);
-}
-
-/** The scroll container for the current presentation, wherever it lives. */
-function activeScrollContainer(): HTMLElement | null {
-  const candidates = Array.from(
-    document.querySelectorAll<HTMLElement>(
-      ".choice-page-host, .shell-tab-pane, .shell-scroll",
-    ),
-  ).reverse();
-  for (const element of candidates)
-    if (
-      element.getClientRects().length &&
-      /auto|scroll/.test(getComputedStyle(element).overflowY)
-    )
-      return element;
-  return null;
-}
-
 let nextChoiceNumber = 0;
-let nextFocusId = 0;
 
 export function ChoiceScope({ children }: { children: ReactNode }) {
   const scope = useId();
   const location = useLocation();
   const navigate = useNavigate();
-  const [request, setRequest] = useState<ChoiceRequest | null>(null);
+  const prevActiveMarkerRef = useRef<string | null>(null);
   const [historyVersion, setHistoryVersion] = useState(0);
-  const requestId = useRef<string | null>(null);
-  const requests = useRef(new Map<string, ChoiceRequest>());
+  const requests = useRef(new Map<string, RouteSearchChoice>());
   const consumedIds = useRef(new Set<string>());
-  const queuedRequest = useRef<ChoiceRequest | null>(null);
-  const deferredSelect = useRef<{
-    request: SelectChoice;
-    value: string;
-    event?: SelectActivateEvent;
-  } | null>(null);
-  const deferredAction = useRef<(() => void) | null>(null);
-  const scrollSave = useRef<number | null>(null);
+  const queuedRequest = useRef<RouteSearchChoice | null>(null);
   const triggerToFocus = useRef<HTMLElement | null>(null);
-  const pendingRestore = useRef<{
-    scroll: number | null;
-    trigger: HTMLElement | null;
-    destination?: string;
-  } | null>(null);
   const closingDestination = useRef<string | undefined>(undefined);
   const href = `${location.pathname}${location.search}${location.hash}`;
 
@@ -298,13 +154,8 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
     },
     [href, navigate, location.state, scope],
   );
-  const liveRequest = useRef(request);
-  const liveClose = useRef(closeChoice);
-  liveRequest.current = request;
-  liveClose.current = closeChoice;
-
   const openChoice = useCallback(
-    (next: ChoiceRequest) => {
+    (next: RouteSearchChoice) => {
       if (hasPendingSave()) {
         toastError(PENDING_SAVE_BLOCK_COPY);
         return;
@@ -317,9 +168,6 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
       if (existing && requests.current.has(existing)) return;
       nextChoiceNumber += 1;
       const id = `choice-${nextChoiceNumber}-${crypto.randomUUID()}`;
-      // Capture the parent's scroll before the slot hides it; reading it
-      // after would yield 0. Focus returns to the trigger as well.
-      scrollSave.current = activeScrollContainer()?.scrollTop ?? null;
       triggerToFocus.current = next.trigger ?? null;
       requests.current.set(id, next);
       // Retain a bounded number for browser Forward; consumed choices are
@@ -344,7 +192,32 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
     [href, navigate, location.state, scope],
   );
 
+  const blockedMarkerRef = useRef<string | null>(null);
   const marker = markerId(location.state, scope);
+  const rawCurrent =
+    marker !== undefined && !consumedIds.current.has(marker)
+      ? (requests.current.get(marker) ?? null)
+      : null;
+  const blockedBySave = rawCurrent !== null && hasPendingSave();
+  const current = blockedBySave ? null : rawCurrent;
+
+  useEffect(() => {
+    if (current) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const pending = markerId(currentRouterState(location.state), scope);
+      if (
+        pending &&
+        !consumedIds.current.has(pending) &&
+        requests.current.has(pending)
+      ) {
+        event.preventDefault();
+        closeChoice();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [current, location.state, scope, closeChoice]);
 
   useEffect(() => {
     // Escape can cancel before the router commits the opening transition.
@@ -355,536 +228,647 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", changed);
   }, []);
 
-  useEffect(() => {
-    const escape = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.key !== "Escape" ||
-        hasFloatingField()
-      )
-        return;
-      const state = currentRouterState(location.state);
-      const markers = markerState(markerState(state)[CHOICE_MARK]);
-      const id = markerId(state, scope);
-      if (
-        !id ||
-        !requests.current.has(id) ||
-        Object.keys(markers).at(-1) !== scope
-      )
-        return;
-      event.preventDefault();
-      closeChoice();
-    };
-    document.addEventListener("keydown", escape);
-    return () => document.removeEventListener("keydown", escape);
-  }, [closeChoice, location.state, scope]);
-
   useLayoutEffect(() => {
-    if (marker !== undefined) {
-      if (consumedIds.current.has(marker)) return;
-      if (request && requestId.current === marker) return;
-      const stored = requests.current.get(marker);
-      if (!stored) {
-        // A marker we cannot resolve (e.g. after reload) is erased, not kept.
-        navigate(href, {
-          replace: true,
-          state: stripMarker(location.state, scope),
-          preventScrollReset: true,
-        });
-        return;
+    if (blockedBySave && marker !== undefined) {
+      if (blockedMarkerRef.current !== marker) {
+        blockedMarkerRef.current = marker;
+        toastError(PENDING_SAVE_BLOCK_COPY);
+        navigate(-1);
       }
-      // Forward reopens a retained request without calling openChoice.
-      // Recapture the visible parent and restore the same caller on return.
-      scrollSave.current =
-        activeScrollContainer()?.scrollTop ?? scrollSave.current;
-      triggerToFocus.current = stored.trigger ?? null;
-      requestId.current = marker;
-      setRequest(stored);
-      document.dispatchEvent(new CustomEvent(CHOICE_OPEN_EVENT));
       return;
     }
-    for (const id of consumedIds.current) {
-      const stored = requests.current.get(id);
-      if (stored !== request) stored?.onClosed?.();
-      requests.current.delete(id);
+    blockedMarkerRef.current = null;
+    if (marker !== undefined && !consumedIds.current.has(marker) && !current) {
+      navigate(href, {
+        replace: true,
+        state: stripMarker(location.state, scope),
+        preventScrollReset: true,
+      });
+      return;
     }
-    consumedIds.current.clear();
-    if (!request) return;
-    requestId.current = null;
-    const destination = closingDestination.current;
-    closingDestination.current = undefined;
-    const target = triggerToFocus.current;
-    triggerToFocus.current = null;
-    pendingRestore.current = {
-      scroll: scrollSave.current,
-      trigger: target,
-      destination,
-    };
-    scrollSave.current = null;
-    request.onClosed?.();
-    setRequest(null);
-  }, [marker, href, navigate, request, location.state, scope, historyVersion]);
+    const previous = prevActiveMarkerRef.current;
+    const active = current ? (marker ?? null) : null;
+    prevActiveMarkerRef.current = active;
+    if (active && active !== previous && current) {
+      triggerToFocus.current = current.trigger ?? null;
+      document.dispatchEvent(new CustomEvent(CHOICE_OPEN_EVENT));
+    }
+    if (!active) {
+      for (const id of consumedIds.current) requests.current.delete(id);
+      consumedIds.current.clear();
+      if (previous) {
+        const destination = closingDestination.current;
+        closingDestination.current = undefined;
+        const trigger = triggerToFocus.current;
+        triggerToFocus.current = null;
+        if (destination === undefined) {
+          const visible = (
+            element: HTMLElement | null,
+          ): element is HTMLElement =>
+            element instanceof HTMLElement &&
+            element.isConnected &&
+            element.offsetParent !== null;
+          const fallback = [
+            document.querySelector<HTMLElement>(".shell-search-trigger"),
+            document.querySelector<HTMLElement>(
+              '.mobile-shell-circle[aria-label="Open navigation"]',
+            ),
+          ].find(visible);
+          (visible(trigger) ? trigger : fallback)?.focus({
+            preventScroll: true,
+          });
+        }
+      }
+    }
+  }, [
+    marker,
+    current,
+    href,
+    navigate,
+    location.state,
+    scope,
+    historyVersion,
+    blockedBySave,
+  ]);
 
   useEffect(() => {
-    if (marker !== undefined || request || consumedIds.current.size) return;
+    if (marker !== undefined || current || consumedIds.current.size) return;
     const next = queuedRequest.current;
     queuedRequest.current = null;
     if (next) openChoice(next);
-  }, [marker, request, openChoice, historyVersion]);
-
-  // Restoring focus and scroll must wait for the parent to become visible
-  // again; restoring earlier no-ops while the slot is hidden and inert.
-  // If the trigger's owner is hidden (e.g. the phone drawer that closed to
-  // open the page), fall back to the shell's visible controls.
-  useLayoutEffect(() => {
-    if (request) return;
-    const restore = pendingRestore.current;
-    if (!restore) return;
-    pendingRestore.current = null;
-    if (restore.destination) return;
-    const container = activeScrollContainer();
-    const position = restore.scroll;
-    const applyScroll = () => {
-      if (container && position !== null) container.scrollTop = position;
-    };
-    applyScroll();
-    const visible = (element: HTMLElement | null): element is HTMLElement =>
-      element instanceof HTMLElement && element.offsetParent !== null;
-    const fallback = [
-      document.querySelector<HTMLElement>(".shell-search-trigger"),
-      document.querySelector<HTMLElement>(
-        '.mobile-shell-circle[aria-label="Open navigation"]',
-      ),
-    ].find(visible);
-    const target = visible(restore.trigger) ? restore.trigger : fallback;
-    target?.focus({ preventScroll: true });
-    if (!container || position === null) return;
-    // Virtual rows can be briefly empty while their viewport is measured
-    // again. Restore against the settled height, without fighting new input.
-    const body = Array.from(
-      container.querySelectorAll<HTMLElement>(
-        ".shell-tab-page, .shell-page-stage, .work-page",
-      ),
-    ).find((element) => element.getClientRects().length);
-    let observer: ResizeObserver | null = null;
-    let restoring = true;
-    const stop = () => {
-      restoring = false;
-      observer?.disconnect();
-      observer = null;
-      container.removeEventListener("pointerdown", stop, true);
-      container.removeEventListener("wheel", stop, true);
-      container.removeEventListener("keydown", stop, true);
-    };
-    const settle = () => {
-      if (!restoring) return;
-      applyScroll();
-      if (Math.abs(container.scrollTop - position) < 0.5) stop();
-    };
-    if (body) {
-      observer = new ResizeObserver(settle);
-      observer.observe(body);
-    }
-    const frame = requestAnimationFrame(settle);
-    const timeout = setTimeout(stop, 500);
-    container.addEventListener("pointerdown", stop, true);
-    container.addEventListener("wheel", stop, { capture: true, passive: true });
-    container.addEventListener("keydown", stop, true);
-    return () => {
-      stop();
-      cancelAnimationFrame(frame);
-      clearTimeout(timeout);
-    };
-  }, [request]);
-
-  // A selection applies after the page unmounts, so callers see a settled
-  // tree (a visible work page or a pending save is what blocks, never the
-  // closing page itself).
-  useEffect(() => {
-    if (request) return;
-    const action = deferredAction.current;
-    deferredAction.current = null;
-    action?.();
-    const deferred = deferredSelect.current;
-    if (!deferred) return;
-    deferredSelect.current = null;
-    deferred.request.onSelect(deferred.value, deferred.event);
-  }, [request]);
-
-  const selectValue = useCallback(
-    (value: string, event?: SelectActivateEvent) => {
-      if (request?.kind !== "select") return;
-      deferredSelect.current = { request, value, event };
-      closeChoice();
-    },
-    [closeChoice, request],
-  );
-
-  const finishChoice = useCallback((action: () => void) => {
-    if (!liveRequest.current) {
-      action();
-      return;
-    }
-    deferredAction.current = action;
-    liveClose.current();
-  }, []);
+  }, [marker, current, openChoice, historyVersion]);
 
   const host = useMemo<HostValue>(
     () => ({
       openChoice,
       closeChoice,
-      selectValue,
-      finishChoice,
-      current: request,
+      current,
+      currentId: current ? (marker ?? null) : null,
     }),
-    [openChoice, closeChoice, selectValue, finishChoice, request],
+    [openChoice, closeChoice, current, marker],
   );
 
   return <HostContext.Provider value={host}>{children}</HostContext.Provider>;
 }
 
-/**
- * The visibility wrapper for the shell's content area: the parent stays
- * mounted (drafts and scroll survive) but hidden and inert while a choice
- * page replaces it. The page renders beside the wrapper, in the same slot.
- */
-export function ChoiceSlot({ children }: { children: ReactNode }) {
-  const host = useHost();
-  const hidden = host.current !== null;
-  return (
-    <>
-      <div hidden={hidden} inert={hidden} className="choice-parent-hidden">
-        {children}
-      </div>
-      {host.current && (
-        <ChoicePage
-          request={host.current}
-          close={host.closeChoice}
-          onPick={host.selectValue}
-        />
-      )}
-    </>
-  );
-}
+const groups: {
+  category: SearchCategory;
+  label: string;
+  icon: typeof Search;
+}[] = [
+  { category: "orders", label: "Orders", icon: ShoppingBag },
+  { category: "receipts", label: "Raw receipts", icon: Package },
+  { category: "challans", label: "Send challans", icon: Send },
+  { category: "arrivals", label: "Worker arrivals", icon: Inbox },
+  { category: "masters", label: "Masters", icon: Boxes },
+  { category: "settings", label: "Settings", icon: Settings },
+  { category: "actions", label: "Quick actions", icon: Plus },
+];
+const actionIds: Partial<Record<SearchCategory, string>> = {
+  orders: "new-order",
+  receipts: "new-receipt",
+  challans: "new-send",
+  arrivals: "new-arrival",
+};
 
-function ChoicePage({
-  request,
-  close,
-  onPick,
-}: {
-  request: ChoiceRequest;
-  close: CloseChoice;
-  onPick: (value: string, event?: SelectActivateEvent) => void;
-}) {
-  // Escape closes the page like Back does; focus returns to the trigger.
-  const onKeyDown = (event: React.KeyboardEvent) => {
-    if (event.defaultPrevented || event.key !== "Escape") return;
-    // Portal events bubble through their React parent before some primitives'
-    // document dismissal handlers. Let the active field popup consume Escape.
-    if (hasFloatingField()) return;
-    event.preventDefault();
-    event.stopPropagation();
-    close();
-  };
-  return (
-    <div onKeyDown={onKeyDown} className="choice-page-host">
-      {request.kind === "content" ? (
-        <ChoiceScope>
-          <ChoiceSlot>
-            <WorkPage
-              id={request.id}
-              title={request.title}
-              onBack={() => close()}
-            >
-              {request.body}
-            </WorkPage>
-          </ChoiceSlot>
-        </ChoiceScope>
-      ) : request.kind === "select" ? (
-        <WorkPage
-          id="choice"
-          title={request.title}
-          description={request.description}
-          width="compact"
-          onBack={() => close()}
-          backLabel="Back"
-          className="choice-page"
-        >
-          <SelectOptionList request={request} onPick={onPick} />
-          {request.footer && (
-            <div className="choice-page-footer">{request.footer}</div>
-          )}
-        </WorkPage>
-      ) : (
-        <WorkPage
-          id="choice"
-          title={request.title}
-          width="compact"
-          onBack={() => close()}
-          backLabel="Back"
-          className="choice-page"
-        >
-          <RouteSearchList request={request} close={close} />
-        </WorkPage>
-      )}
-    </div>
-  );
-}
-
-function selectedIndex(options: ChoiceOption[], value: string | null): number {
-  if (value === null) return firstEnabled(options);
-  const found = options.findIndex((option) => option.value === value);
-  return found === -1 ? firstEnabled(options) : found;
-}
-
-function firstEnabled(options: ChoiceOption[]): number {
-  const found = options.findIndex((option) => !option.disabled);
-  return found === -1 ? 0 : found;
-}
-
-function SelectOptionList({
-  request,
-  onPick,
-}: {
-  request: SelectChoice;
-  onPick: (value: string, event?: SelectActivateEvent) => void;
-}) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const inputId = useMemo(() => {
-    nextFocusId += 1;
-    return `choice-search-${nextFocusId}`;
-  }, []);
-  const searchable = request.searchable ?? request.options.length > 8;
-  const [query, setQuery] = useState("");
-  const [highlighted, setHighlighted] = useState(() =>
-    selectedIndex(request.options, request.selectedValue),
-  );
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return request.options;
-    return request.options.filter((option) =>
-      option.text.toLowerCase().includes(needle),
-    );
-  }, [query, request.options]);
-  const index = Math.min(highlighted, Math.max(filtered.length - 1, 0));
-
-  // The heading takes focus from WorkPage on mount; settle on the selected
-  // option one frame later so keyboard focus lands where the check mark is.
+export function PageLauncher() {
+  const { current, currentId, closeChoice } = useHost();
+  const phone = useFormFactor();
+  const [retained, setRetained] = useState<{
+    id: string;
+    request: RouteSearchChoice;
+  } | null>(null);
+  const wideInputRef = useRef<HTMLInputElement>(null);
+  if (current && currentId && retained?.id !== currentId) {
+    setRetained({ id: currentId, request: current });
+  }
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      if (searchable) {
-        inputRef.current?.focus({ preventScroll: true });
-        return;
-      }
-      const target =
-        listRef.current?.querySelector<HTMLElement>(
-          '[role="option"][aria-selected="true"]',
-        ) ??
-        listRef.current?.querySelector<HTMLElement>(
-          '[role="option"]:not([aria-disabled="true"])',
-        );
-      target?.focus({ preventScroll: true });
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [searchable]);
-
-  const enabledPositions = filtered
-    .map((option, position) => ({ option, position }))
-    .filter(({ option }) => !option.disabled)
-    .map(({ position }) => position);
-
-  const focusOption = (position: number) => {
-    listRef.current
-      ?.querySelector<HTMLElement>(`#${inputId}-option-${position}`)
-      ?.focus();
-  };
-
-  const moveTo = (position: number) => {
-    setHighlighted(position);
-    focusOption(position);
-  };
-
-  const move = (delta: number) => {
-    if (enabledPositions.length === 0) return;
-    const inside = enabledPositions.indexOf(highlighted);
-    const start = inside === -1 ? 0 : inside;
-    const next =
-      enabledPositions[
-        (start + delta + enabledPositions.length) % enabledPositions.length
-      ];
-    if (next !== undefined) moveTo(next);
-  };
-
-  const activate = (
-    row: ChoiceOption | undefined,
-    event?: SelectActivateEvent,
-  ) => {
-    if (!row || row.disabled) return;
-    onPick(row.value, event);
-  };
-
-  const onListKeyDown = (event: React.KeyboardEvent) => {
-    switch (event.key) {
-      case "ArrowDown":
-        event.preventDefault();
-        move(1);
-        break;
-      case "ArrowUp":
-        event.preventDefault();
-        move(-1);
-        break;
-      case "Home":
-        event.preventDefault();
-        if (enabledPositions[0] !== undefined) moveTo(enabledPositions[0]);
-        break;
-      case "End":
-        event.preventDefault();
-        if (enabledPositions.length)
-          moveTo(enabledPositions[enabledPositions.length - 1] ?? 0);
-        break;
-      case "Enter":
-      case " ":
-        event.preventDefault();
-        activate(filtered[index], event.nativeEvent);
-        break;
-      default:
-        break;
-    }
-  };
-
+    if (!current) setRetained(null);
+    // Only clear on a viewport change, not on a normal close.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone]);
+  const displayed =
+    current && currentId ? { id: currentId, request: current } : retained;
+  if (!displayed) return null;
+  if (phone)
+    return (
+      <RouteSearchList
+        key={displayed.id}
+        request={displayed.request}
+        close={closeChoice}
+        phone
+        closing={!current}
+        onCloseComplete={() => setRetained(null)}
+      />
+    );
   return (
-    <>
-      {searchable && (
-        <div className="choice-search">
-          <InputGroup role="search">
-            <InputGroupAddon align="inline-start">
-              <Search className="size-4" aria-hidden />
-            </InputGroupAddon>
-            <InputGroupInput
-              ref={inputRef}
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setHighlighted(0);
-              }}
-              placeholder="Search options"
-              aria-label="Search options"
-              aria-controls={`${inputId}-list`}
-              aria-activedescendant={
-                filtered[index] ? `${inputId}-option-${index}` : undefined
-              }
-              role="combobox"
-              aria-expanded="true"
-              aria-autocomplete="list"
-              autoComplete="off"
-              spellCheck={false}
-              onKeyDown={(event) => {
-                if (event.key === "ArrowDown") {
-                  event.preventDefault();
-                  if (filtered[index]) {
-                    listRef.current
-                      ?.querySelector<HTMLElement>(
-                        `#${inputId}-option-${index}`,
-                      )
-                      ?.focus();
-                  }
-                } else if (event.key === "ArrowUp") {
-                  event.preventDefault();
-                } else if (event.key === "Enter") {
-                  event.preventDefault();
-                  activate(filtered[index], event.nativeEvent);
-                }
-              }}
-            />
-          </InputGroup>
-        </div>
-      )}
-      <div
-        ref={listRef}
-        id={`${inputId}-list`}
-        role="listbox"
-        aria-label={request.title}
-        className="choice-options"
-        onKeyDown={onListKeyDown}
+    <Dialog
+      open={Boolean(current)}
+      onOpenChange={(open) => {
+        if (!open) closeChoice();
+      }}
+      onOpenChangeComplete={(open) => {
+        if (!open) setRetained(null);
+      }}
+    >
+      <DialogContent
+        className="page-launcher"
+        overlayClassName="page-launcher-overlay"
+        initialFocus={wideInputRef}
+        finalFocus={false}
       >
-        {filtered.map((option, position) => {
-          const id = `${inputId}-option-${position}`;
-          const isSelected =
-            request.selectedValue !== null &&
-            option.value === request.selectedValue;
-          const isHighlighted = position === index;
-          return (
-            <button
-              key={`${option.value}-${position}`}
-              id={id}
-              type="button"
-              role="option"
-              aria-selected={isSelected}
-              aria-disabled={option.disabled || undefined}
-              data-highlighted={isHighlighted || undefined}
-              tabIndex={!option.disabled && isHighlighted ? 0 : -1}
-              className="choice-option"
-              onClick={(event) => activate(option, event.nativeEvent)}
-              onFocus={() => setHighlighted(position)}
-            >
-              <span className="choice-option-text">{option.label}</span>
-              {isSelected && (
-                <CheckIcon className="choice-option-check size-5" aria-hidden />
-              )}
-            </button>
-          );
-        })}
-        {filtered.length === 0 && (
-          <p role="status" className="choice-empty">
-            No options match “{query.trim()}”.
-          </p>
-        )}
-      </div>
-    </>
+        <DialogTitle>Search</DialogTitle>
+        <RouteSearchList
+          key={displayed.id}
+          request={displayed.request}
+          close={closeChoice}
+          phone={false}
+          closing={!current}
+          inputRef={wideInputRef}
+        />
+      </DialogContent>
+    </Dialog>
   );
 }
 
 function RouteSearchList({
   request,
   close,
+  phone,
+  closing,
+  inputRef: suppliedInputRef,
+  onCloseComplete,
 }: {
   request: RouteSearchChoice;
   close: CloseChoice;
+  phone: boolean;
+  closing: boolean;
+  inputRef?: RefObject<HTMLInputElement | null>;
+  onCloseComplete?: () => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const inputId = useMemo(() => {
-    nextFocusId += 1;
-    return `route-search-${nextFocusId}`;
-  }, []);
+  const user = useAuth((state) => state.user);
+  const companyId = useMasters((state) => state.activeCompanyId);
+  const localInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = suppliedInputRef ?? localInputRef;
+  const [phase, setPhase] = useState<"closed" | "open">(() =>
+    !closing && window.matchMedia("(prefers-reduced-motion: reduce)").matches
+      ? "open"
+      : "closed",
+  );
+  const inputId = useId().replaceAll(":", "");
   const [query, setQuery] = useState("");
-  const committed = useRef(false);
+  const [category, setCategory] = useState<SearchCategory | "all">("all");
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [highlighted, setHighlighted] = useState(0);
-  const filtered = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return request.rows;
-    return request.rows.filter((row) =>
-      `${row.label} ${row.description ?? ""}`.toLowerCase().includes(needle),
-    );
-  }, [query, request.rows]);
-  const index = Math.min(highlighted, Math.max(filtered.length - 1, 0));
-
+  const committed = useRef(false);
+  const trimmed = query.trim();
+  useLayoutEffect(() => {
+    if (!phone) return;
+    const header = document.querySelector<HTMLElement>(".mobile-shell-header");
+    if (!header) return;
+    header.dataset.searchHandoff = "true";
+    return () => {
+      delete header.dataset.searchHandoff;
+    };
+  }, [phone]);
+  const closeCompleteRef = useRef(onCloseComplete);
+  closeCompleteRef.current = onCloseComplete;
   useEffect(() => {
+    if (!phone) return;
+    const reduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
+    if (closing) {
+      if (reduced) {
+        closeCompleteRef.current?.();
+        return;
+      }
+      setPhase("closed");
+      const timer = window.setTimeout(
+        () => closeCompleteRef.current?.(),
+        getMotionTiming("exit").duration + 50,
+      );
+      return () => window.clearTimeout(timer);
+    }
+    if (reduced) {
+      setPhase("open");
+      return;
+    }
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => setPhase("open"));
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
+  }, [phone, closing]);
+  const serverCategory = SERVER_SEARCH_CATEGORIES.find(
+    (item) => item === category,
+  ) as ServerSearchCategory | undefined;
+  const queryKey = useMemo(
+    () => [
+      "workspace-search",
+      user?.id ?? "",
+      companyId ?? "",
+      serverCategory ?? "all",
+      trimmed,
+    ],
+    [user?.id, companyId, serverCategory, trimmed],
+  );
+  const cached = appQueryClient.getQueryData<SearchResponse>(queryKey);
+  const fresh =
+    cached &&
+    Date.now() - (appQueryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0) <
+      30_000
+      ? cached
+      : undefined;
+  useEffect(() => {
+    if (!phone || closing) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        close();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const controls = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          ".phone-search-bar input, .phone-search-bar button, .phone-search-results button:not([disabled])",
+        ),
+      );
+      if (!controls.length) return;
+      const index = controls.indexOf(document.activeElement as HTMLElement);
+      if (event.shiftKey && index <= 0) {
+        event.preventDefault();
+        controls.at(-1)?.focus();
+      } else if (
+        !event.shiftKey &&
+        (index < 0 || index === controls.length - 1)
+      ) {
+        event.preventDefault();
+        controls[0]?.focus();
+      }
+    };
+    window.addEventListener("keydown", handleKey, true);
+    return () => window.removeEventListener("keydown", handleKey, true);
+  }, [phone, closing, close]);
+  const allowed = useMemo(
+    () => [
+      ...(canWork(user, "orders.view") || canWork(user, "orders.manage")
+        ? ["orders" as const]
+        : []),
+      ...(canWork(user, "stock.view") || canWork(user, "receipts.manage")
+        ? ["receipts" as const]
+        : []),
+      ...(canWork(user, "stock.view") ||
+      canWork(user, "job_work.manage") ||
+      canWork(user, "job_work.settle")
+        ? ["challans" as const, "arrivals" as const]
+        : []),
+      ...(canWork(user, "stock.view") || canWork(user, "masters.manage")
+        ? ["masters" as const]
+        : []),
+      "settings" as const,
+    ],
+    [user],
+  );
+  useEffect(() => {
+    if (!phone || closing) return;
     const frame = requestAnimationFrame(() =>
       inputRef.current?.focus({ preventScroll: true }),
     );
     return () => cancelAnimationFrame(frame);
-  }, []);
-
-  const choose = (row: RouteSearchRow | undefined) => {
-    if (!row || committed.current) return;
-    request.onChoose(row, (destination) => {
+  }, [phone, closing, inputRef]);
+  const searchKey = `${trimmed}|${category}|${companyId ?? ""}|${retry}`;
+  const [settledKey, setSettledKey] = useState("");
+  const pending = Boolean(
+    trimmed && category !== "settings" && !fresh && settledKey !== searchKey,
+  );
+  useEffect(() => {
+    if (!trimmed || category === "settings") return;
+    if (fresh) {
+      setHits(Object.values(fresh).flat());
+      setLoading(false);
+      setError(false);
+      return;
+    }
+    setError(false);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      setLoading(true);
+      setError(false);
+      void appQueryClient
+        .fetchQuery({
+          queryKey,
+          staleTime: 30_000,
+          queryFn: () =>
+            searchWorkspace({
+              companyId: companyId ?? undefined,
+              q: trimmed,
+              category: serverCategory,
+              signal: controller.signal,
+            }),
+        })
+        .then((response) => {
+          if (!controller.signal.aborted)
+            setHits(Object.values(response).flat());
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) {
+            setHits([]);
+            setError(true);
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setLoading(false);
+            setSettledKey(searchKey);
+          }
+        });
+    }, 150);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [
+    trimmed,
+    category,
+    companyId,
+    retry,
+    searchKey,
+    queryKey,
+    serverCategory,
+    fresh,
+  ]);
+  const catalog = useMemo(
+    () => workspaceSearchCatalog(user, companyId, trimmed),
+    [user, companyId, trimmed],
+  );
+  const local = useMemo(
+    () =>
+      catalog.filter((hit) => {
+        if (category === "all")
+          return trimmed ? true : hit.category === "actions";
+        if (hit.category === category) return true;
+        return hit.category === "actions" && hit.id === actionIds[category];
+      }),
+    [catalog, category, trimmed],
+  );
+  const groupedHits = useMemo(() => {
+    const candidates = [
+      ...local,
+      ...(trimmed && category !== "settings"
+        ? (fresh ? Object.values(fresh).flat() : hits).filter(
+            (hit) =>
+              allowed.includes(hit.category as (typeof allowed)[number]) &&
+              (category === "all" || hit.category === category),
+          )
+        : []),
+    ];
+    return groups.map((group) => ({
+      ...group,
+      hits: candidates.filter((hit) => hit.category === group.category),
+    }));
+  }, [local, trimmed, category, hits, allowed, fresh]);
+  const rows = useMemo(
+    () => groupedHits.flatMap((group) => group.hits),
+    [groupedHits],
+  );
+  const index = Math.min(highlighted, Math.max(0, rows.length - 1));
+  const choose = (hit: SearchHit | undefined) => {
+    if (!hit || committed.current) return;
+    request.onChoose(hit, (destination) => {
       committed.current = true;
       close(destination);
     });
   };
-
+  const input = (
+    <input
+      ref={inputRef}
+      value={query}
+      maxLength={100}
+      onChange={(event) => {
+        setQuery(event.target.value);
+        if (event.target.value.trim() !== trimmed) {
+          setHits([]);
+          setSettledKey("");
+          setError(false);
+          setHighlighted(0);
+        }
+      }}
+      placeholder="Search"
+      aria-label="Search"
+      role="combobox"
+      aria-expanded="true"
+      aria-controls={`${inputId}-list`}
+      aria-activedescendant={rows[index] ? `${inputId}-${index}` : undefined}
+      aria-autocomplete="list"
+      autoComplete="off"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        } else if (
+          ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
+        ) {
+          event.preventDefault();
+          const next =
+            event.key === "Home"
+              ? 0
+              : event.key === "End"
+                ? Math.max(0, rows.length - 1)
+                : Math.max(
+                    0,
+                    Math.min(
+                      rows.length - 1,
+                      index + (event.key === "ArrowDown" ? 1 : -1),
+                    ),
+                  );
+          setHighlighted(next);
+          document
+            .getElementById(`${inputId}-${next}`)
+            ?.scrollIntoView({ block: "nearest" });
+        } else if (event.key === "Enter") {
+          event.preventDefault();
+          choose(rows[index]);
+        }
+      }}
+    />
+  );
+  const chipsAndResults = (
+    <>
+      <div className="search-chips" aria-label="Search categories">
+        {(["all", ...allowed] as const).map((item) => (
+          <button
+            type="button"
+            key={item}
+            aria-pressed={category === item}
+            onClick={() => {
+              if (item === category) return;
+              setCategory(item);
+              setHits([]);
+              setLoading(false);
+              setError(false);
+              setHighlighted(0);
+            }}
+          >
+            {item === "all"
+              ? "All"
+              : item === "receipts"
+                ? "Receipts"
+                : item === "challans"
+                  ? "Challans"
+                  : item === "arrivals"
+                    ? "Arrivals"
+                    : groups.find((group) => group.category === item)?.label}
+          </button>
+        ))}
+      </div>
+      <div
+        id={`${inputId}-list`}
+        role="listbox"
+        aria-label="Search results"
+        className="choice-options"
+      >
+        {groupedHits.map((group) => {
+          const groupRows = group.hits;
+          if (!groupRows.length) return null;
+          const Icon = group.icon;
+          return (
+            <div key={group.category}>
+              <p className="search-group-heading">{group.label}</p>
+              {groupRows.map((hit) => {
+                const position = rows.indexOf(hit);
+                return (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={position === index}
+                    id={`${inputId}-${position}`}
+                    key={`${hit.category}-${hit.id}`}
+                    className="choice-option"
+                    data-highlighted={position === index || undefined}
+                    onMouseMove={() => setHighlighted(position)}
+                    onClick={() => choose(hit)}
+                  >
+                    <span className="choice-row-icon">
+                      <Icon className="size-4" aria-hidden />
+                    </span>
+                    <span className="choice-option-text">
+                      <span className="block font-medium">{hit.title}</span>
+                      {hit.subtitle && (
+                        <span className="block text-xs text-muted-foreground">
+                          {hit.subtitle}
+                        </span>
+                      )}
+                    </span>
+                    {hit.badge && (
+                      <span className="search-badge">{hit.badge}</span>
+                    )}
+                    <ArrowRight
+                      className="size-4 shrink-0 text-muted-foreground"
+                      aria-hidden
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+        {!trimmed && category !== "settings" && (
+          <p className="search-status">
+            {category === "all"
+              ? "Search by order, challan, lot, party, color, or setting."
+              : "Type to search this category."}
+          </p>
+        )}
+        {trimmed && (loading || pending) && (
+          <p className="search-status" role="status">
+            Searching...
+          </p>
+        )}
+        {trimmed && error && (
+          <p className="search-status" role="alert">
+            Search failed.{" "}
+            <button
+              type="button"
+              onClick={() => setRetry((value) => value + 1)}
+            >
+              Try again
+            </button>
+          </p>
+        )}
+        {trimmed && !loading && !pending && !error && rows.length === 0 && (
+          <p className="search-status">No results found.</p>
+        )}
+      </div>
+    </>
+  );
+  if (phone) {
+    return (
+      <>
+        <div
+          className="phone-search-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Search"
+          data-state={closing ? "closing" : "open"}
+          data-phase={phase}
+          inert={closing}
+          aria-hidden={closing || undefined}
+        >
+          <button
+            className="phone-search-backdrop"
+            type="button"
+            aria-label="Close search"
+            tabIndex={-1}
+            onClick={() => close()}
+          />
+          <div
+            className="phone-search-bar"
+            data-phase={phase}
+            data-state={closing ? "closing" : "open"}
+            inert={closing}
+            aria-hidden={closing || undefined}
+          >
+            <div className="phone-search-pill" data-phone-search-pill="true">
+              <Search className="size-5" aria-hidden />
+              {input}
+            </div>
+            <Button
+              variant="outline"
+              size="icon"
+              shape="circle"
+              className="mobile-shell-circle phone-search-exit"
+              aria-label="Exit search"
+              onClick={() => close()}
+            >
+              <X className="size-5" aria-hidden />
+            </Button>
+          </div>
+          <div
+            className="phone-search-results"
+            onTransitionEnd={(event) => {
+              if (
+                closing &&
+                event.target === event.currentTarget &&
+                event.propertyName === "opacity"
+              )
+                onCloseComplete?.();
+            }}
+          >
+            {chipsAndResults}
+          </div>
+        </div>
+      </>
+    );
+  }
   return (
     <>
       <div className="choice-search">
@@ -892,138 +876,12 @@ function RouteSearchList({
           <InputGroupAddon align="inline-start">
             <Search className="size-4" aria-hidden />
           </InputGroupAddon>
-          <InputGroupInput
-            ref={inputRef}
-            value={query}
-            onChange={(event) => {
-              setQuery(event.target.value);
-              setHighlighted(0);
-            }}
-            placeholder="Go to a page…"
-            aria-label="Search pages"
-            aria-controls={`${inputId}-list`}
-            aria-activedescendant={
-              filtered[index] ? `${inputId}-option-${index}` : undefined
-            }
-            role="combobox"
-            aria-expanded="true"
-            aria-autocomplete="list"
-            autoComplete="off"
-            spellCheck={false}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown") {
-                event.preventDefault();
-                if (filtered[index]) {
-                  listRef.current
-                    ?.querySelector<HTMLElement>(`#${inputId}-option-${index}`)
-                    ?.focus();
-                }
-              } else if (event.key === "ArrowUp") {
-                event.preventDefault();
-              } else if (event.key === "Enter") {
-                event.preventDefault();
-                choose(filtered[index]);
-              }
-            }}
-          />
+          {input}
         </InputGroup>
       </div>
-      <div
-        ref={listRef}
-        id={`${inputId}-list`}
-        role="listbox"
-        aria-label="Pages"
-        className="choice-options"
-        onKeyDown={(event) => {
-          const focusRow = (position: number) => {
-            listRef.current
-              ?.querySelector<HTMLElement>(`#${inputId}-option-${position}`)
-              ?.focus();
-          };
-          const move = (delta: number) => {
-            const next = Math.max(
-              0,
-              Math.min(index + delta, filtered.length - 1),
-            );
-            setHighlighted(next);
-            focusRow(next);
-          };
-          switch (event.key) {
-            case "ArrowDown":
-              event.preventDefault();
-              move(1);
-              break;
-            case "ArrowUp":
-              event.preventDefault();
-              if (index === 0) inputRef.current?.focus();
-              else move(-1);
-              break;
-            case "Home":
-              event.preventDefault();
-              setHighlighted(0);
-              focusRow(0);
-              break;
-            case "End":
-              event.preventDefault();
-              setHighlighted(Math.max(filtered.length - 1, 0));
-              focusRow(Math.max(filtered.length - 1, 0));
-              break;
-            case "Enter":
-            case " ":
-              event.preventDefault();
-              choose(filtered[index]);
-              break;
-            default:
-              break;
-          }
-        }}
-      >
-        {filtered.map((row, position) => {
-          const id = `${inputId}-option-${position}`;
-          const isHighlighted = position === index;
-          const Icon = row.icon;
-          return (
-            <button
-              key={row.id}
-              id={id}
-              type="button"
-              role="option"
-              aria-selected={false}
-              data-highlighted={isHighlighted || undefined}
-              tabIndex={isHighlighted ? 0 : -1}
-              className="choice-option"
-              onClick={() => choose(row)}
-              onFocus={() => setHighlighted(position)}
-            >
-              {Icon && (
-                <span className="choice-row-icon" aria-hidden>
-                  <Icon className="size-4" aria-hidden />
-                </span>
-              )}
-              <span className="choice-option-text">
-                <span className="block font-medium">{row.label}</span>
-                {row.description && (
-                  <span className="mt-0.5 block text-xs text-muted-foreground">
-                    {row.description}
-                  </span>
-                )}
-              </span>
-              <ArrowUpRight
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-            </button>
-          );
-        })}
-        {filtered.length === 0 && (
-          <p role="status" className="choice-empty">
-            No pages match “{query.trim()}”.
-          </p>
-        )}
-      </div>
-      <p className="choice-page-hint text-muted-foreground" aria-hidden>
-        <kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to open ·{" "}
-        <kbd>Esc</kbd> to go back
+      {chipsAndResults}
+      <p className="choice-page-hint" aria-hidden>
+        &uarr; &darr; to move &middot; Enter to open &middot; Esc to close
       </p>
     </>
   );

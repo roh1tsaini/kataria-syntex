@@ -12,17 +12,12 @@ import {
   type QrApproveOutcome,
   type QrClaimResult,
   type SignInRequest,
-  type CreateStaffInput,
-  type StaffListResponse,
   type StartSignIn,
-  type UpdateStaffInput,
   type StaffLoginRequest,
 } from "@kataria-syntex/shared";
 import { core } from "../adapter";
 import { cacheSession, clearSessionCache, readSession } from "../offline/core";
 import { invalidateDataCaches } from "../data-caches";
-
-export type User = AuthUser;
 
 export type Device = {
   id: string;
@@ -34,17 +29,14 @@ export type Device = {
 };
 
 type MePayload = {
-  user: User;
+  user: AuthUser;
 };
 
-/** QR payloads are URLs (`<origin>/login/scan/<id>`) so any camera works;
- *  the link carries the request id only, never the code. */
-export type QrLoginCode = SignInRequest;
 type SessionPayload = AuthSessionPayload;
 
 type AuthState = {
   status: "loading" | "guest" | "authed";
-  user: User | null;
+  user: AuthUser | null;
   devices: Device[];
   bootstrap: () => Promise<void>;
   loadAuthConfig: () => Promise<AuthConfig>;
@@ -68,7 +60,7 @@ type AuthState = {
   logout: () => Promise<void>;
   refreshDevices: () => Promise<void>;
   deleteDevice: (id: string) => Promise<void>;
-  startQrLogin: (input?: StartSignIn) => Promise<QrLoginCode>;
+  startQrLogin: (input?: StartSignIn) => Promise<SignInRequest>;
   approveQrLoginByCode: (
     code: string,
     targetUserId: string,
@@ -81,9 +73,6 @@ type AuthState = {
     claimMethod?: "qr" | "otp",
   ) => Promise<QrApproveOutcome>;
   pollQrLogin: (request: SignInRequest, otp?: string) => Promise<QrClaimResult>;
-  listStaff: (cursor?: string) => Promise<StaffListResponse>;
-  createStaff: (input: CreateStaffInput) => Promise<{ id: string }>;
-  updateStaff: (id: string, input: UpdateStaffInput) => Promise<{ ok: true }>;
 };
 
 async function applySession(
@@ -283,7 +272,7 @@ export const useAuth = create<AuthState>()((set, get) => ({
   },
 
   startQrLogin: async (input = { purpose: "owner" }) => {
-    const res = await api<QrLoginCode>("/auth/qr/start", {
+    const res = await api<SignInRequest>("/auth/qr/start", {
       method: "POST",
       body: input,
     });
@@ -343,18 +332,6 @@ export const useAuth = create<AuthState>()((set, get) => ({
     }
     return res;
   },
-
-  listStaff: (cursor) =>
-    api<StaffListResponse>(
-      `/auth/staff${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`,
-    ),
-  createStaff: (input) =>
-    api<{ id: string }>("/auth/staff", { method: "POST", body: input }),
-  updateStaff: (id, input) =>
-    api<{ ok: true }>(`/auth/staff/${encodeURIComponent(id)}`, {
-      method: "PATCH",
-      body: input,
-    }),
 }));
 
 let refreshingPermission = false;

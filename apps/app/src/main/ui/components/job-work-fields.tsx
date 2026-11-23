@@ -6,12 +6,15 @@ import {
   FieldLabel,
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { WeightInput } from "@/ui/components/weight-input";
+import type { WeightUnit } from "@/ui/lib/weight-scan";
 
 export function JobField({
   label,
   value,
   onChange,
   numeric = false,
+  weight,
   error,
   description,
   maxLength,
@@ -21,27 +24,47 @@ export function JobField({
   value: string;
   onChange: (value: string) => void;
   numeric?: boolean;
+  /** A weight staff can read off a scale: typed, or scanned with the camera. */
+  weight?: WeightUnit;
   error?: string;
   description?: string;
   maxLength?: number;
   readOnly?: boolean;
 }) {
   const id = useId();
+  const describedBy = error
+    ? `${id}-error`
+    : description
+      ? `${id}-description`
+      : undefined;
   return (
     <Field data-invalid={Boolean(error)}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input
-        id={id}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        inputMode={numeric ? "decimal" : undefined}
-        maxLength={maxLength}
-        readOnly={readOnly}
-        aria-invalid={Boolean(error)}
-        aria-describedby={
-          error ? `${id}-error` : description ? `${id}-description` : undefined
-        }
-      />
+      {weight ? (
+        <WeightInput
+          id={id}
+          label={label}
+          unit={weight}
+          value={value}
+          onChange={onChange}
+          maxLength={maxLength}
+          readOnly={readOnly}
+          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
+        />
+      ) : (
+        <Input
+          id={id}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          inputMode={numeric ? "decimal" : undefined}
+          maxLength={maxLength}
+          readOnly={readOnly}
+          className={numeric ? "tabular-nums" : undefined}
+          aria-invalid={Boolean(error)}
+          aria-describedby={describedBy}
+        />
+      )}
       {description && (
         <FieldDescription id={`${id}-description`}>
           {description}

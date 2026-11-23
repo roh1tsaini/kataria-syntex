@@ -14,10 +14,12 @@ import { QrLoginPanel } from "@/ui/components/qr-login-panel";
 import { StaffSignIn } from "@/ui/components/staff-sign-in";
 import { BrandLockup } from "@/ui/components/brand";
 import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { FieldError } from "@/ui/components/ui/field";
+import { Spinner } from "@/ui/components/ui/spinner";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/ui/components/ui/card";
@@ -101,18 +103,35 @@ export function AuthPage() {
           <Card className="auth-card">
             <CardHeader>
               <CardTitle className="auth-title" role="heading" aria-level={1}>
-                {page === "setup" ? "Owner setup or recovery" : "Sign in"}
+                {page === "setup"
+                  ? "Owner setup or recovery"
+                  : page === "owner"
+                    ? "Owner sign in"
+                    : "Sign in"}
               </CardTitle>
-              <CardDescription>
-                {page === "staff"
-                  ? "Enter your details, then use the code from the owner."
-                  : "Owner access and account management."}
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-4">
                 {!config ? (
-                  <p role="status">Loading sign-in settings…</p>
+                  error ? (
+                    <div className="flex flex-col gap-3">
+                      <FieldError>{error}</FieldError>
+                      <Button
+                        variant="outline"
+                        onClick={() => setAttempt((value) => value + 1)}
+                      >
+                        Retry sign-in settings
+                      </Button>
+                    </div>
+                  ) : (
+                    <div
+                      className="flex flex-col items-center justify-center gap-3 py-6 text-center text-muted-foreground"
+                      role="status"
+                    >
+                      <Spinner className="size-5" />
+                      <p className="text-sm">Loading sign-in settings…</p>
+                    </div>
+                  )
                 ) : page === "staff" ? (
                   <StaffSignIn siteKey={config.turnstileSiteKey} />
                 ) : page === "setup" ? (
@@ -134,28 +153,35 @@ export function AuthPage() {
                       onToken={setToken}
                       reset={reset}
                     />
-                    <Button
+                    <LoadingButton
+                      size="lg"
+                      loading={busy}
                       disabled={busy || (isPlainBrowser() && !token)}
                       onClick={() => void beginOwner()}
                     >
                       Continue as owner
-                    </Button>
+                    </LoadingButton>
                   </>
                 )}
-                {page === "staff" ? (
-                  <Button variant="ghost" onClick={() => changePage("owner")}>
-                    Owner sign in
-                  </Button>
-                ) : (
-                  <>
+                {config && <FieldError>{error}</FieldError>}
+                <div className="flex flex-col gap-2 border-t border-border pt-4">
+                  {page === "staff" ? (
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       disabled={busy}
-                      onClick={() => changePage("staff")}
+                      onClick={() => changePage("owner")}
                     >
-                      Back to staff sign in
+                      Owner sign in
                     </Button>
-                    {page === "owner" && (
+                  ) : page === "owner" ? (
+                    <>
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => changePage("staff")}
+                      >
+                        Back to staff sign in
+                      </Button>
                       <Button
                         variant="ghost"
                         disabled={busy}
@@ -163,22 +189,26 @@ export function AuthPage() {
                       >
                         Owner setup or recovery
                       </Button>
-                    )}
-                  </>
-                )}
-                {error && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {error}
-                  </p>
-                )}
-                {!config && error && (
-                  <Button
-                    variant="outline"
-                    onClick={() => setAttempt((value) => value + 1)}
-                  >
-                    Retry sign-in settings
-                  </Button>
-                )}
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => changePage("owner")}
+                      >
+                        Back to owner sign in
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => changePage("staff")}
+                      >
+                        Staff sign in
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>

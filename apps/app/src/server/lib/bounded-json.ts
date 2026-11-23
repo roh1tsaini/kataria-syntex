@@ -2,6 +2,7 @@ import { createMiddleware } from "hono/factory";
 
 const AUTH_BYTES = 16 * 1024;
 const BUSINESS_BYTES = 128 * 1024;
+const DIAGNOSTICS_BYTES = 1024;
 
 function reasonableDepth(text: string): boolean {
   let depth = 0;
@@ -24,7 +25,14 @@ function reasonableDepth(text: string): boolean {
 
 /** Enforce the actual stream length even when a client supplies a smaller length header. */
 export const boundedJson = createMiddleware(async (c, next) => {
-  const max = c.req.path.startsWith("/api/auth/") ? AUTH_BYTES : BUSINESS_BYTES;
+  const diagnostics =
+    c.req.method === "POST" && /^\/api\/diagnostics\/?$/.test(c.req.path);
+  const max = diagnostics
+    ? DIAGNOSTICS_BYTES
+    : c.req.path.startsWith("/api/auth/")
+      ? AUTH_BYTES
+      : BUSINESS_BYTES;
+  const oversizeStatus = diagnostics ? 400 : 413;
   const length = c.req.header("content-length");
   if (
     length &&
@@ -33,7 +41,7 @@ export const boundedJson = createMiddleware(async (c, next) => {
     return c.json({ error: "invalid_request" }, 400);
   if (length && Number(length) > max) {
     void c.req.raw.body?.cancel().catch(() => undefined);
-    return c.json({ error: "invalid_request" }, 413);
+    return c.json({ error: "invalid_request" }, oversizeStatus);
   }
   if (!c.req.raw.body) return next();
   const reader = c.req.raw.body.getReader();
@@ -52,7 +60,7 @@ export const boundedJson = createMiddleware(async (c, next) => {
       size += item.value.byteLength;
       if (size > max) {
         void reader.cancel().catch(() => undefined);
-        return c.json({ error: "invalid_request" }, 413);
+        return c.json({ error: "invalid_request" }, oversizeStatus);
       }
       chunks.push(item.value);
     }

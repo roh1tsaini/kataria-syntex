@@ -92,18 +92,18 @@ export const workerReturnMeasurementsSchema = z
         : null),
   }));
 
-export const workerReturnSourceSchema = z.strictObject({
+const workerReturnSourceSchema = z.strictObject({
   sendId: id,
   ownerId: id,
   ownerType: z.enum(["company", "party"]),
 });
 
-export const workerReturnSourceLinkSchema = z.strictObject({
+const workerReturnSourceLinkSchema = z.strictObject({
   sendId: id,
   netKg: positiveKg.nullable(),
 });
 
-export const workerReturnOutputSchema = z.strictObject({
+const workerReturnOutputSchema = z.strictObject({
   id,
   matchingStatus: z.enum(["needs_matching", "matched"]),
   measurements: workerReturnMeasurementsSchema,
@@ -318,7 +318,7 @@ export const workerReturnInputSchema = workerReturnBaseSchema.superRefine(
 );
 
 export type WorkerReturnInput = z.input<typeof workerReturnInputSchema>;
-export type WorkerReturn = z.output<typeof workerReturnInputSchema>;
+type WorkerReturn = z.output<typeof workerReturnInputSchema>;
 
 export const workerReturnContributionSchema = z.strictObject({
   sendId: id,
@@ -329,7 +329,7 @@ export type WorkerReturnContribution = z.output<
   typeof workerReturnContributionSchema
 >;
 
-export type WorkerReturnResolution = WorkerReturn & {
+type WorkerReturnResolution = WorkerReturn & {
   matchingStatus: "matched" | "partially_matched" | "needs_matching";
   contributions: WorkerReturnContribution[];
 };

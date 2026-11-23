@@ -1,25 +1,17 @@
 import { z } from "zod";
 
-export const WORK_ROLE_PERMISSION_CATALOG = [
-  "stock.view",
-  "receipts.manage",
-  "job_work.manage",
-  "job_work.settle",
-  "masters.manage",
-  "history.restore",
-] as const;
+import {
+  WORK_ROLE_PERMISSION_CATALOG,
+  normalizeWorkRoleName,
+} from "./work-role-core";
+export {
+  WORK_ROLE_PERMISSION_CATALOG,
+  workRoleNameKey,
+  canWork,
+} from "./work-role-core";
+export type { WorkPermission } from "./work-role-core";
 
-export const workPermissionSchema = z.enum(WORK_ROLE_PERMISSION_CATALOG);
-export type WorkPermission = z.infer<typeof workPermissionSchema>;
-
-export function normalizeWorkRoleName(name: string): string {
-  return name.normalize("NFKC").trim();
-}
-
-/** Store one locale-independent comparison key for the unique DB index. */
-export function workRoleNameKey(name: string): string {
-  return normalizeWorkRoleName(name).toLowerCase();
-}
+const workPermissionSchema = z.enum(WORK_ROLE_PERMISSION_CATALOG);
 
 const workRoleNameInputSchema = z
   .string()
@@ -150,15 +142,3 @@ export const workRoleAccessSchema = z
       });
   });
 export type WorkRoleAccess = z.infer<typeof workRoleAccessSchema>;
-
-export function canWork(
-  person: { role: string; workRole: WorkRoleAccess | null } | null | undefined,
-  permission: WorkPermission,
-): boolean {
-  return (
-    person?.role === "super_admin" ||
-    (person?.role === "staff" &&
-      !!person.workRole &&
-      person.workRole.permissions.includes(permission))
-  );
-}

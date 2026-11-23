@@ -14,7 +14,27 @@ test("manual device proof approves only the owner without fetching staff targets
       privateReads.push(request.url());
   });
   await page.goto("/devices");
-  await page.getByRole("button", { name: "Approve a device" }).click();
+  await page.getByRole("button", { name: "Sign in device" }).click();
+  const back = page.getByRole("button", { name: "Choose another method" });
+  await expect(back).toHaveCount(0);
+  await page.getByRole("button", { name: /Enter login code/ }).click();
+  const header = page.locator(".device-approval-header");
+  await expect(
+    header.getByRole("button", { name: "Choose another method" }),
+  ).toBeVisible();
+  const backBox = await back.boundingBox();
+  const closeBox = await header
+    .getByRole("button", { name: "Close" })
+    .boundingBox();
+  expect(backBox).not.toBeNull();
+  expect(closeBox).not.toBeNull();
+  expect(backBox?.y).toBe(closeBox?.y);
+  expect(backBox?.x).toBeLessThan(closeBox?.x ?? 0);
+  await back.click();
+  await expect(back).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "Sign in another owner device" }),
+  ).toBeFocused();
   await page.getByRole("button", { name: /Enter login code/ }).click();
   const code = page.getByLabel("Login code");
   await expect(code).toBeFocused();
@@ -115,6 +135,25 @@ test("a staff-purpose response cannot enable retired device approval", async ({
     page.getByRole("button", { name: "Approve login" }),
   ).toBeDisabled();
   await expect(page.getByRole("radio")).toHaveCount(0);
+  await expect(
+    page.getByText(
+      "This sign-in request cannot be approved here. Staff sign in with an 8-digit code.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByText("Signs in as")).toHaveCount(0);
+  await expect(page.getByText("Choose an account below")).toHaveCount(0);
+  await page.goto("/devices");
+  await page.getByRole("button", { name: "Sign in device" }).click();
+  await page.getByRole("button", { name: /Enter login code/ }).click();
+  await page.getByLabel("Login code").fill("KSYNDEMK2226ABCD");
+  await expect(
+    page.getByText(
+      "This sign-in request cannot be approved here. Staff sign in with an 8-digit code.",
+    ),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Approve device", exact: true }),
+  ).toBeDisabled();
   expect(approvals).toBe(0);
 });
 

@@ -7,6 +7,7 @@ import {
   type RawStockRegister,
 } from "@kataria-syntex/shared";
 import { test, expect, newReceipt } from "./fixtures/app";
+import { cardDragOrigin, dragCard } from "./fixtures/pointer-drag";
 
 test("board and list keep criteria and show recorded stock states", async ({
   page,
@@ -132,7 +133,7 @@ test("a held receipt opens the physical check without writing", async ({
     check.getByRole("heading", { name: "Check remaining stock" }),
   ).toBeVisible();
   await expect(check.getByLabel("Remaining net weight (kg)")).toBeVisible();
-  await check.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(writes).toBe(0);
 });
 
@@ -165,10 +166,7 @@ test("a stale source stays unavailable through task reload and Back", async ({
   await expect(
     page.getByText(/This receipt is no longer available to send/),
   ).toBeVisible();
-  await page
-    .locator('[data-work-page="raw-send-loading"]')
-    .getByRole("button", { name: "Back", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Raw material board" }),
   ).toBeVisible();
@@ -242,7 +240,7 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
     /BOARD-SEND/,
   );
   await expect(page).toHaveURL(new RegExp(`task=send\\.${entry.id}`));
-  await send.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Raw material board" }),
   ).toBeVisible();
@@ -279,26 +277,148 @@ test("drag requests the normal send form and unsupported drops do nothing", asyn
 }) => {
   test.skip(
     (page.viewportSize()?.width ?? 0) < 768,
-    "Touch uses the Move action",
+    "This test uses a mouse with both destinations in view.",
   );
   await page.goto("/raw-material?view=board");
   const available = page.getByRole("region", {
     name: "Available",
     exact: true,
   });
-  const handle = available.getByRole("button", { name: /^Drag / }).first();
-  await expect(handle).toBeVisible();
-  await handle.dragTo(
+  const card = available.locator("[data-pointer-draggable]").first();
+  await dragCard(
+    page,
+    card,
     page
       .getByRole("region", { name: "Stock check needed" })
       .getByRole("heading"),
   );
   await expect(page.locator('[data-work-page="job-send"]')).toHaveCount(0);
-  await handle.dragTo(
+  await dragCard(
+    page,
+    card,
     page
       .getByRole("region", { name: "No remaining stock" })
       .getByRole("heading"),
   );
+  await expect(page.locator('[data-work-page="job-send"]')).toBeVisible();
+});
+
+test("the lifted card follows the mouse and Escape leaves the record at source", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Uses a mouse and wide columns.");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/raw-material?view=board");
+  const available = page.getByRole("region", {
+    name: "Available",
+    exact: true,
+  });
+  const card = available.locator("[data-pointer-draggable]").first();
+  const start = await cardDragOrigin(card);
+  const preview = page.locator(".register-board-drag-preview");
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + 4, start.y);
+  await expect(preview).toHaveCount(0);
+  await page.mouse.move(start.x + 20, start.y + 20);
+  await expect(preview).toBeVisible();
+  await expect(preview.locator(".register-board-record")).toHaveText(
+    (await card.locator(".register-board-record").textContent()) ?? "",
+  );
+  await expect(preview).toHaveCSS(
+    "width",
+    await card.evaluate((node) => getComputedStyle(node).width),
+  );
+  await expect(card).toHaveAttribute("data-drag-source", "");
+  const initial = await preview.boundingBox();
+  if (!initial) throw new Error("Missing drag preview bounds.");
+  await page.mouse.move(start.x + 120, start.y + 50);
+  await expect
+    .poll(async () => Math.round((await preview.boundingBox())?.x ?? 0))
+    .toBe(Math.round(initial.x + 100));
+  await expect
+    .poll(async () => Math.round((await preview.boundingBox())?.y ?? 0))
+    .toBe(Math.round(initial.y + 30));
+
+  const destination = page.getByRole("region", { name: "No remaining stock" });
+  const heading = await destination.getByRole("heading").boundingBox();
+  if (!heading) throw new Error("Missing destination bounds.");
+  await page.mouse.move(
+    heading.x + heading.width / 2,
+    heading.y + heading.height / 2,
+  );
+  await expect(destination).toHaveAttribute("data-drop-over", "");
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await page.mouse.up();
+  await expect(card).not.toHaveAttribute("data-drag-source");
+  await expect(card).toBeVisible();
+  await expect(
+    page.getByRole("status").filter({ hasText: "Drag cancelled for" }),
+  ).toBeAttached();
+  await expect(page.locator('[data-work-page="job-send"]')).toHaveCount(0);
+});
+
+test("touch scrolling stays native and holding a card can drag across columns", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Uses a touch screen and overflowing columns.");
+  await page.goto("/raw-material?view=board");
+  const board = page.getByRole("region", { name: "Raw material board" });
+  const available = board.getByRole("region", {
+    name: "Available",
+    exact: true,
+  });
+  const card = available.locator("[data-pointer-draggable]").first();
+  const preview = page.locator(".register-board-drag-preview");
+  const destination = board.getByRole("region", { name: "No remaining stock" });
+  const touch = await page.context().newCDPSession(page);
+  const touchAt = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    x: number,
+    y: number,
+  ) =>
+    touch.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+    });
+  async function gripCenter() {
+    await card.scrollIntoViewIfNeeded();
+    await available.evaluate((column) =>
+      column.scrollIntoView({ block: "nearest", inline: "start" }),
+    );
+    const bounds = await card.locator(".register-board-grip").boundingBox();
+    if (!bounds) throw new Error("Missing grip bounds.");
+    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
+  }
+  const start = await gripCenter();
+  const scrollBefore = await board.evaluate((node) => node.scrollLeft);
+  await touchAt("touchStart", start.x, start.y);
+  await touchAt("touchMove", start.x - 60, start.y);
+  await touchAt("touchMove", start.x - 100, start.y);
+  await touchAt("touchEnd", start.x - 100, start.y);
+  await expect
+    .poll(() => board.evaluate((node) => node.scrollLeft))
+    .toBeGreaterThan(scrollBefore);
+  await expect(preview).toHaveCount(0);
+
+  const held = await gripCenter();
+  const boardBounds = await board.boundingBox();
+  if (!boardBounds) throw new Error("Missing board bounds.");
+  const edge = boardBounds.x + boardBounds.width - 12;
+  await touchAt("touchStart", held.x, held.y);
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveCSS("--board-drag-rotation", "0deg");
+  const scrollAtHold = await board.evaluate((node) => node.scrollLeft);
+  await touchAt("touchMove", edge, held.y);
+  await expect
+    .poll(() => board.evaluate((node) => node.scrollLeft))
+    .toBeGreaterThan(scrollAtHold);
+  await expect(destination).toHaveAttribute("data-drop-over", "");
+  await touchAt("touchEnd", edge, held.y);
+  await expect(preview).toHaveCount(0);
   await expect(page.locator('[data-work-page="job-send"]')).toBeVisible();
 });
 
@@ -335,7 +455,7 @@ test("an uncertain send stays on the guarded form without a second write", async
     send.getByRole("button", { name: "Check save status" }),
   ).toBeVisible();
   await expect(
-    send.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await send.getByRole("button", { name: "Check save status" }).click();
   await expect(

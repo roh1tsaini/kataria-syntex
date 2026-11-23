@@ -1,151 +1,427 @@
 .register-view-control {
   display: flex;
-  align-items: center;
+  max-width: 100%;
   justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--space-inline);
-  padding: var(--surface-padding) 20px;
-  color: var(--muted-foreground);
-  font-size: var(--text-sm);
 }
 
-.register-view-choices {
-  display: flex;
-  isolation: isolate;
-  padding: 2px;
-  border-radius: var(--radius-full);
-  background: var(--muted);
+/* Boards sit directly on the page background so columns avoid card-in-card chrome. */
+.ui-register:has(.register-board, .register-loading-board) {
+  overflow: clip;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
-.register-view-choices button {
-  position: relative;
-  z-index: 0;
-  border-radius: var(--radius-full);
+.ui-register:has(.register-board, .register-loading-board)
+  .register-reveal-end {
+  border-top: 0;
 }
 
-.register-view-choices button[aria-pressed="true"] {
-  color: var(--foreground);
+/* Board values derive from the active skin's tokens so every skin and both
+ * themes stay in step. The drag preview lives outside the board, so it carries
+ * the same set. */
+.register-board-scroll,
+.register-loading-board,
+.register-board-drag-preview {
+  --board-column-padding: var(--space-inline);
+  --board-column-surface: color-mix(in srgb, var(--muted) 55%, transparent);
+  --board-card-radius: calc(
+    var(--radius-surface) - var(--board-column-padding)
+  );
+  --board-action-h: var(--space-6);
+  --board-drop-line: color-mix(in srgb, var(--primary) 45%, transparent);
+  --board-drop-tint: color-mix(in srgb, var(--primary) 7%, transparent);
+  --board-drop-tint-strong: color-mix(in srgb, var(--primary) 13%, transparent);
+  --board-lift-shadow:
+    0 6px 14px -8px color-mix(in srgb, var(--foreground) 30%, transparent),
+    var(--shadow-control);
 }
+
 .register-board-scroll {
   max-width: 100%;
   overflow-x: auto;
   overscroll-behavior-inline: contain;
+  border-radius: var(--radius-surface);
 }
-.register-board-scroll:focus-visible,
-.register-board-drag:focus-visible {
+
+.register-board-scroll:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: -2px;
 }
+
 .register-board {
   display: flex;
   align-items: stretch;
-  gap: var(--space-grid);
+  gap: var(--space-inline);
   min-width: 100%;
-  padding: var(--surface-padding);
+  padding: 0;
 }
+
+/* Columns are a faint surface on the page. A drop cue is an outline, so the
+ * layout never shifts while dragging. */
 .register-board-column {
   flex: 1 0 15rem;
   min-width: 0;
-  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
-  background: var(--muted);
+  background: var(--board-column-surface);
+  outline: calc(var(--border-w) * 1.5) dashed transparent;
+  outline-offset: calc(var(--border-w) * -1);
   transition:
-    border-color var(--duration-fast) var(--ease-out),
+    outline-color var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out);
 }
-.register-board-column[data-drop-target="available"] {
-  border-color: var(--primary);
+
+.register-board-column[data-drop-available] {
+  outline-color: var(--board-drop-line);
+  background: color-mix(
+    in srgb,
+    var(--board-drop-tint),
+    var(--board-column-surface)
+  );
 }
-.register-board-column[data-drop-over="true"] {
-  background: var(--accent);
+
+.register-board-column[data-drop-over] {
+  outline-style: solid;
+  outline-width: var(--focus-outline-w);
+  outline-color: var(--primary);
+  background: color-mix(
+    in srgb,
+    var(--board-drop-tint-strong),
+    var(--board-column-surface)
+  );
 }
+
 .register-board-heading {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-inline);
-  padding: var(--surface-padding);
-  font-size: var(--text-sm);
+  min-height: var(--space-8);
+  padding: var(--space-inline) var(--space-3) var(--space-unit);
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
   font-weight: 600;
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
+
+.register-board-title {
+  min-width: 0;
+  color: var(--foreground);
+}
+
 .register-board-count {
+  display: inline-flex;
+  min-width: calc(1.25rem * var(--text-scale));
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 1px var(--space-inline);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
   color: var(--muted-foreground);
-  font-weight: 400;
+  font-size: var(--text-meta);
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  line-height: var(--leading-body);
 }
+
+.register-board-empty {
+  margin: 0 var(--board-column-padding) var(--board-column-padding);
+  padding: var(--space-5) var(--space-3);
+  border: var(--border-w) dashed
+    color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: var(--board-card-radius);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  text-align: center;
+}
+
 .register-board-item {
-  padding: 0 var(--surface-padding) var(--surface-padding);
+  padding: 0 var(--board-column-padding) var(--board-column-padding);
 }
+
+/* A card reads top to bottom: name, one muted line, the recorded quantity and
+ * a foot row. The card stays one tight block; the foot row carries status,
+ * quieter facts and actions together instead of a separate footer. */
 .register-board-card {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-inline);
   min-width: 0;
-  padding: var(--surface-padding);
+  padding: var(--space-2-5) var(--space-3);
   border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-inner);
+  border-radius: var(--board-card-radius);
   background: var(--card);
+  box-shadow: var(--shadow-control);
   overflow-wrap: anywhere;
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    translate var(--duration-fast) var(--ease-out);
 }
-.register-board-card > * {
-  max-width: 100%;
+
+@media (hover: hover) {
+  .register-board-card:hover {
+    border-color: var(--input-hover);
+    box-shadow: var(--board-lift-shadow);
+    translate: 0 -1px;
+  }
 }
+
 .register-board-card:focus-within {
   border-color: var(--ring);
 }
-.register-board-drag {
+
+.register-board-card[data-pointer-draggable] {
+  cursor: grab;
+}
+
+.register-board-card[data-drag-source] {
+  border-color: var(--board-drop-line);
+  border-style: dashed;
+  box-shadow: none;
+  opacity: 0.5;
+  cursor: grabbing;
+  translate: none;
+}
+
+.register-board-drag-preview {
+  --board-drag-rotation: 1.5deg;
+  position: fixed;
+  z-index: 110;
+  top: 0;
+  left: 0;
+  border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
+  box-shadow: var(--shadow-drag);
+  pointer-events: none;
+  translate: none;
+  transition: none;
+}
+
+.register-board-grip {
   position: absolute;
-  z-index: 1;
-  top: var(--surface-padding);
-  right: var(--surface-padding);
+  top: var(--space-2);
+  right: var(--space-1-5);
   display: grid;
   place-items: center;
-  min-width: var(--touch-min);
-  min-height: var(--touch-min);
-  border-radius: var(--radius-inner);
+  width: var(--space-5);
+  height: var(--space-5);
   color: var(--muted-foreground);
-  cursor: grab;
-  touch-action: pan-x pan-y;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
-.register-board-drag:hover {
-  background: var(--surface-hover);
-  color: var(--foreground);
+
+.register-board-grip svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
 }
-.register-board-drag:active {
-  cursor: grabbing;
+
+/* The grip appears when a card is hovered or focused, and stays on the drag
+ * preview. Touch screens cannot hover, so it stays faintly visible there. */
+.register-board-card:is(:hover, :focus-within) .register-board-grip,
+.register-board-drag-preview .register-board-grip {
+  opacity: 0.8;
 }
-.register-board-drag svg {
-  width: 1rem;
-  height: 1rem;
+
+@media (hover: none) {
+  .register-board-grip {
+    opacity: 0.5;
+  }
 }
-.register-board-card-content {
-  width: 100%;
-  padding-right: var(--touch-min);
-}
-.register-board-card-content p {
-  overflow-wrap: anywhere;
-}
-.register-board-card-actions {
+
+.register-board-record {
   display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  font-size: var(--text-body);
+  line-height: 1.35;
+}
+
+/* The name stays on one line; the full text is in its title. Links keep their
+ * full touch height through padding inside the link itself. */
+.register-board-name {
+  min-width: 0;
+  padding-inline-end: var(--space-5);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.register-board-name .record-link,
+.register-board-name-text {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.register-board-name-text {
+  display: block;
+}
+
+.register-board-meta,
+.register-board-detail {
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The quantity and a short owner or detail line share a row when they fit; a
+ * long detail line wraps beneath the quantity. */
+.register-board-figures {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-inline);
+  margin-block-start: var(--space-unit);
+}
+
+.register-board-quantity {
+  display: -webkit-box;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--foreground);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.register-board-detail {
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.register-board-foot {
+  display: flex;
+  min-width: 0;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-inline);
+  justify-content: space-between;
+  gap: var(--space-unit) var(--space-inline);
+  margin-block-start: var(--space-unit);
 }
+
+.register-board-status {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: var(--space-unit);
+}
+
+/* Status groups from other registers keep their own wrapper; the chips flow
+ * in one row here. */
+.register-board-status > div {
+  display: contents;
+}
+
+.register-board-status [data-slot="badge"] {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Actions are quiet until the card is hovered or focused, then match the
+ * foreground. Each keeps a full touch target through an invisible hit area. */
+.register-board-actions {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-0-5);
+  margin-inline: auto calc(-1 * var(--space-1-5));
+}
+
+.register-board-card .register-board-actions > .ui-button {
+  position: relative;
+  min-height: var(--board-action-h);
+  height: var(--board-action-h);
+  gap: var(--space-unit);
+  padding-inline: var(--space-2);
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.register-board-card .register-board-actions > .ui-button::after {
+  position: absolute;
+  inset-block: calc((var(--board-action-h) - var(--touch-min)) / 2);
+  inset-inline: calc(-1 * var(--space-0-5));
+  content: "";
+}
+
+/* Only Move keeps an icon, so the row stays short enough for a narrow column. */
+.register-board-card
+  .register-board-actions
+  > .ui-button:not(:first-child)
+  > svg {
+  display: none;
+}
+
+.register-board-card:is(:hover, :focus-within)
+  .register-board-actions
+  > .ui-button {
+  color: var(--foreground);
+}
+
+.register-board-card
+  .register-board-actions
+  > .ui-button:is(:hover, :focus-visible) {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
 .register-move-options {
   display: flex;
   flex-direction: column;
   gap: var(--space-inline);
 }
-@media (max-width: 767px) {
+
+@media (width < 768px) {
   .register-board-column {
     flex-basis: min(82vw, 20rem);
   }
+
+  .register-board-record {
+    font-size: calc(15px * var(--text-scale));
+  }
 }
+
 @media (prefers-reduced-motion: reduce) {
-  .register-board-column {
+  .register-board-column,
+  .register-board-card,
+  .register-board-grip,
+  .register-board-card .register-board-actions > .ui-button {
     transition: none;
+  }
+
+  .register-board-card:hover {
+    translate: none;
+  }
+
+  .register-board-drag-preview {
+    --board-drag-rotation: 0deg;
   }
 }

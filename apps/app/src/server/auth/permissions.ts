@@ -39,6 +39,7 @@ export function requireWorkPermission(
     referenceRead?: boolean;
     readOnly?: boolean;
     readPermissions?: readonly WorkPermission[];
+    includeStockView?: boolean;
   } = {},
 ) {
   return createMiddleware<{ Bindings: Env; Variables: AuthVariables }>(
@@ -49,7 +50,13 @@ export function requireWorkPermission(
         read && options.referenceRead
           ? [...WORK_ROLE_PERMISSION_CATALOG]
           : read && !options.readOnly
-            ? ["stock.view", permission, ...(options.readPermissions ?? [])]
+            ? [
+                ...(options.includeStockView === false
+                  ? []
+                  : ["stock.view" as const]),
+                permission,
+                ...(options.readPermissions ?? []),
+              ]
             : [permission];
       if (!choices.some((choice) => canWork(person, choice)))
         return apiError(c, "forbidden", 403);

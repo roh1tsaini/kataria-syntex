@@ -1,5 +1,10 @@
 import { useId, useRef, useState } from "react";
-import { friendlyError, toastSuccess, useAuth } from "@kataria-syntex/app-core";
+import {
+  friendlyError,
+  toastSuccess,
+  toastUpdate,
+  useAuth,
+} from "@kataria-syntex/app-core";
 import {
   MASTER_LISTS,
   canWork,
@@ -77,7 +82,8 @@ export function MasterFormPage({
     try {
       const { record } = await saveMasterRecord(parsed.data, editing?.id);
       onSaved(record);
-      toastSuccess(editing ? "Details saved" : "Record added");
+      if (editing) toastUpdate("Details saved");
+      else toastSuccess("Record added");
     } catch (cause) {
       setError(friendlyError(cause));
     } finally {
@@ -93,7 +99,7 @@ export function MasterFormPage({
       title={`${canManage ? (editing ? "Edit" : "Add") : "View"} ${label}`}
       description={
         !canManage
-          ? "Record details."
+          ? undefined
           : editing
             ? "Changes are kept in this record's history."
             : "Start with a name. Other details can be filled in later."

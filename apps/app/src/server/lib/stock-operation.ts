@@ -30,7 +30,7 @@ export class OperationError extends Error {
     super(code);
   }
 }
-export type StockOperationIntent = {
+type StockOperationIntent = {
   userId: string;
   id: string;
   createdAt: string;

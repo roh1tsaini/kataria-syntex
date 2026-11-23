@@ -265,7 +265,7 @@ for (const theme of ["light", "dark"] as const) {
       measurements: { netKg: 5 },
     });
     await fits(page);
-    await detail.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(
       page
         .getByText("1 recovered portion awaiting allocation", { exact: true })
@@ -472,7 +472,7 @@ test("a measured partial return and an unweighed final arrival keep unknown tota
   await expect(
     arrival.getByText("Net received", { exact: true }).locator(".."),
   ).toContainText("Unknown");
-  await arrival.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.goto("/send-to-job-worker");
   await page
     .getByRole("button", { name: "Details " + issued.number, exact: true })
@@ -551,7 +551,7 @@ test("a weight gain stays open until explicit completion, including recovery aft
     }),
   ).toBeVisible();
   await expect(
-    details.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   allowLookup = true;
   await details

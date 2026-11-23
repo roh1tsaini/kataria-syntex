@@ -49,6 +49,8 @@ import { botRoleDescription, BOT_PERMISSION_HELP } from "./telegram-bot-views";
 
 const permissionAliases: Record<string, WorkPermission> = {
   view: "stock.view",
+  orders_view: "orders.view",
+  orders: "orders.manage",
   receipts: "receipts.manage",
   jobwork: "job_work.manage",
   settle: "job_work.settle",

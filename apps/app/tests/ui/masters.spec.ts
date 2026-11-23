@@ -200,7 +200,7 @@ test("company details validate, survive a failed save, update the switcher and r
       exact: true,
     }),
   ).toBeVisible();
-  await history.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(history).toBeHidden();
   await expectCompanySwitcher(page, "Kataria Syntex");
 });
@@ -330,15 +330,15 @@ test("tare average converts kg and grams without changing saved weight", async (
     .click();
   await form.getByRole("spinbutton", { name: "Number of pieces" }).fill("20");
   await form
-    .getByRole("spinbutton", { name: "Total measured weight (kg)" })
+    .getByRole("textbox", { name: "Total measured weight (kg)" })
     .fill("0.5");
   await form.getByRole("button", { name: "Use average weight" }).click();
   await expect(
-    form.getByRole("spinbutton", { name: "Weight per piece (kg)" }),
+    form.getByRole("textbox", { name: "Weight per piece (kg)" }),
   ).toHaveValue("0.025");
   await choose(page, "Weight unit", "g");
   await expect(
-    form.getByRole("spinbutton", { name: "Weight per piece (g)" }),
+    form.getByRole("textbox", { name: "Weight per piece (g)" }),
   ).toHaveValue("25");
   await form.getByLabel("Active for use in forms", { exact: true }).uncheck();
   await fits(page);
@@ -349,7 +349,7 @@ test("tare average converts kg and grams without changing saved weight", async (
     .click();
   const edit = page.locator('[data-work-page="master-form"]');
   await expect(
-    edit.getByRole("spinbutton", { name: "Weight per piece (kg)" }),
+    edit.getByRole("textbox", { name: "Weight per piece (kg)" }),
   ).toHaveValue("0.025");
   await expect(
     edit.getByLabel("Active for use in forms", { exact: true }),

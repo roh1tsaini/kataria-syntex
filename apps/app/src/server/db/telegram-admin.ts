@@ -55,11 +55,11 @@ export const telegramPendingActions = mysqlTable(
   ],
 );
 
-export const TELEGRAM_ACTION_KINDS = MANAGEMENT_ACTIONS;
+const TELEGRAM_ACTION_KINDS = MANAGEMENT_ACTIONS;
 
-export type TelegramActionKind = ManagementAction;
+type TelegramActionKind = ManagementAction;
 
-export type TelegramSafeJson =
+type TelegramSafeJson =
   | null
   | boolean
   | number
@@ -75,7 +75,7 @@ export type TelegramActionInput = Readonly<{
 export type TelegramPendingActionExpectation = TelegramActionInput &
   Readonly<{ nonce: string }>;
 
-export type TelegramPendingAction = Readonly<{
+type TelegramPendingAction = Readonly<{
   nonce: string;
   kind: TelegramActionKind;
   payload: TelegramSafeJson;
@@ -218,7 +218,7 @@ function isoTime(now: number): string {
   return new Date(now).toISOString();
 }
 
-export type TelegramAdminDatabase = Db | Transaction;
+type TelegramAdminDatabase = Db | Transaction;
 
 async function findExpectedPendingAction(
   db: TelegramAdminDatabase,

@@ -13,7 +13,7 @@ import type { Database } from "../lib/db";
 const TELEGRAM_ADMIN_PAGE_SIZE = 50;
 const telegramIdPattern = /^\d{1,16}$/;
 
-export type TelegramAdminAction = Readonly<{
+type TelegramAdminAction = Readonly<{
   kind: "admin.add" | "admin.remove";
   payload: Readonly<{ telegramId: string }>;
 }>;

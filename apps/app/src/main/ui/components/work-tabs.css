@@ -1,16 +1,20 @@
 .work-tabs {
   display: flex;
   min-width: 0;
+  min-height: var(--control-h);
+  height: auto;
   flex: 1 1 0;
-  height: var(--app-bar-h);
-  align-items: stretch;
+  align-items: center;
+  gap: var(--space-inline);
 }
 .work-tab-list {
   display: flex;
   min-width: 0;
   flex: 0 1 auto;
-  height: 100%;
-  align-items: stretch;
+  align-items: center;
+  gap: var(--space-inline);
+  padding: 6px 4px;
+  margin: -6px -4px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -18,49 +22,72 @@
 .work-tab-list::-webkit-scrollbar {
   display: none;
 }
+.work-tab-slot {
+  position: relative;
+  min-width: 136px;
+  height: var(--control-h);
+  flex: 0 1 220px;
+}
+.work-tab-slot[data-drag-origin="true"]::before {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-full);
+  background: var(--surface-hover);
+  content: "";
+  pointer-events: none;
+}
 .work-tab {
   position: relative;
   display: flex;
-  width: 220px;
   height: 100%;
-  min-width: 0;
-  flex: 0 0 220px;
   align-items: center;
-  border-radius: var(--radius-control) var(--radius-control) 0 0;
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--muted) 72%, transparent);
   color: var(--muted-foreground);
   transition:
+    transform var(--tab-slide-duration, var(--duration-tab-reorder))
+      var(--ease-out),
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
-.work-tab + .work-tab::before {
-  position: absolute;
-  top: 50%;
-  left: 0;
-  width: var(--border-w);
-  height: 16px;
-  background: var(--border);
-  content: "";
-  pointer-events: none;
-  translate: 0 -50%;
+.work-tab-list[data-drop-committed="true"] {
+  --tab-slide-duration: 0s;
 }
-.work-tab[data-active="true"]::before,
-.work-tab[data-active="true"] + .work-tab::before {
-  display: none;
+.work-tab[data-shift="left"] {
+  z-index: 1;
+  transform: translateX(calc(-1 * var(--tab-drag-space)));
+}
+.work-tab[data-shift="right"] {
+  z-index: 1;
+  transform: translateX(var(--tab-drag-space));
 }
 .work-tab:hover {
   background: var(--muted);
+  border-color: var(--border);
   color: var(--foreground);
 }
-/* The selected tab is part of the page below: rounded top corners, a fill
-   matching the page surface and no divider along its open bottom edge. */
 .work-tab[data-active="true"] {
-  z-index: 2;
-  background: var(--background);
+  background: var(--card);
+  border-color: var(--border);
   color: var(--foreground);
-  box-shadow:
-    inset 0 var(--border-w) 0 var(--border),
-    inset var(--border-w) 0 0 var(--border),
-    inset calc(-1 * var(--border-w)) 0 0 var(--border);
+  font-weight: 550;
+  box-shadow: var(--shadow-control);
+}
+.work-tab[data-dragging="true"] {
+  --tab-slide-duration: 0s;
+  z-index: 2;
+  border-color: var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-drag);
+  transform: translateX(var(--tab-drag-offset, 0px))
+    scale(var(--tab-drag-scale));
+  cursor: grabbing;
+}
+.work-tab[data-active="true"] .work-tab-select > svg {
+  color: var(--primary);
 }
 .work-tab-select {
   display: flex;
@@ -68,8 +95,9 @@
   height: 100%;
   flex: 1;
   align-items: center;
-  gap: var(--space-grid);
-  padding: var(--space-unit) var(--space-grid);
+  gap: var(--space-inline);
+  padding: 0 var(--space-inline) 0 14px;
+  border-radius: var(--radius-full);
   font-size: var(--text-body);
   text-align: left;
 }
@@ -80,8 +108,8 @@
 }
 .work-tab svg,
 .work-tab-add svg {
-  width: 16px;
-  height: 16px;
+  width: var(--icon-size);
+  height: var(--icon-size);
   flex-shrink: 0;
 }
 .work-tab-close,
@@ -92,20 +120,42 @@
   flex-shrink: 0;
   align-self: center;
   place-items: center;
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-full);
   color: var(--muted-foreground);
-}
-.work-tab-add {
-  height: 100%;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 .work-tab-close {
-  width: 28px;
-  height: 28px;
-  margin-inline-end: var(--space-unit);
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 6px;
 }
-.work-tab-close:hover,
+.work-tab-close svg {
+  width: 14px;
+  height: 14px;
+}
+.work-tab-add {
+  border: var(--border-w) solid var(--border);
+  background: var(--card);
+  box-shadow: var(--shadow-control);
+}
 .work-tab-add:hover {
+  border-color: var(--input);
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.work-tab-add[aria-expanded="true"] {
+  border-color: var(--ring);
+  color: var(--primary);
+}
+.work-tab-close:hover {
   background: var(--muted);
+  color: var(--foreground);
+}
+.work-tab-close:active,
+.work-tab-add:active {
+  background: var(--surface-active);
   color: var(--foreground);
 }
 .work-tab-select:focus-visible,
@@ -138,11 +188,9 @@
   min-height: 0;
   overflow: auto;
 }
-.shell-tab-pane.shell-scroll {
-  animation: work-tab-enter var(--duration-morph-open) var(--ease-morph);
-}
 .shell-tab-page {
-  padding: 30px var(--gutter) max(32px, var(--safe-area-inset-bottom));
+  padding: var(--space-grid) var(--gutter)
+    max(32px, var(--safe-area-inset-bottom));
   container-type: inline-size;
 }
 @container (max-width: 650px) {
@@ -150,17 +198,11 @@
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   }
 }
-@keyframes work-tab-enter {
-  from {
-    opacity: 0.7;
-    transform: translateY(var(--space-unit));
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @media (pointer: coarse) {
+  .work-tab-slot {
+    min-width: 160px;
+    height: 44px;
+  }
   .work-tab-select,
   .work-tab-close,
   .work-tab-add {
@@ -169,11 +211,14 @@
   .work-tab-close,
   .work-tab-add {
     width: 44px;
+    height: 44px;
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .shell-tab-pane.shell-scroll {
-    animation: none;
+  .work-tab-close {
+    margin-inline-end: 0;
+  }
+  .work-tab-close svg {
+    width: var(--icon-size);
+    height: var(--icon-size);
   }
 }
 @media print {

@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { FileQuestion } from "lucide-react";
-import { BrandLockup } from "@/ui/components/brand";
 import {
   Empty,
   EmptyContent,
@@ -10,41 +9,35 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { Button } from "@/ui/components/ui/button";
-import { ThemeSelect } from "@/ui/components/ui/theme-select";
-import "@/ui/styles/signed-out.css";
+import { PageLayout } from "@/ui/components/page-layout";
 
+/**
+ * Unknown addresses inside the signed-in shell. The shell already shows the
+ * product identity and appearance controls, so this is a calm centered empty
+ * state rather than a second signed-out page.
+ */
 export function NotFoundPage() {
   return (
-    <main className="approval-page">
-      <header className="public-page-header">
-        <BrandLockup />
-        <ThemeSelect variant="icon" />
-      </header>
-      <div className="auth-body">
-        <Empty className="public-empty-state">
-          <EmptyMedia variant="icon">
-            <FileQuestion aria-hidden />
-          </EmptyMedia>
-          <EmptyHeader>
-            <EmptyTitle role="heading" aria-level={1} className="text-2xl">
-              Page not found
-            </EmptyTitle>
-            <EmptyDescription>
-              The page you are looking for does not exist.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Button
-              render={<Link to="/" />}
-              nativeButton={false}
-              size="lg"
-              className="touch-44"
-            >
-              Go home
-            </Button>
-          </EmptyContent>
-        </Empty>
-      </div>
-    </main>
+    <PageLayout
+      width="compact"
+      className="min-h-[min(40rem,72dvh)] justify-center"
+    >
+      <Empty>
+        <EmptyMedia variant="icon">
+          <FileQuestion aria-hidden />
+        </EmptyMedia>
+        <EmptyHeader>
+          <EmptyTitle role="heading" aria-level={1} className="text-2xl">
+            Page not found
+          </EmptyTitle>
+          <EmptyDescription>Check the link and try again.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button render={<Link to="/" />} nativeButton={false}>
+            Go home
+          </Button>
+        </EmptyContent>
+      </Empty>
+    </PageLayout>
   );
 }

@@ -55,7 +55,7 @@ export const missingCaseStateSchema = z
       }
     }
   });
-export type MissingCaseState = z.output<typeof missingCaseStateSchema>;
+type MissingCaseState = z.output<typeof missingCaseStateSchema>;
 const zero = (): Bucket => ({ netKg: 0, cones: 0, empty: true });
 
 export class MissingCaseError extends Error {
@@ -208,14 +208,12 @@ export function reopenMissingCase(
   });
 }
 
-export const missingRecoveryOptionsSchema = z.strictObject({
+const missingRecoveryOptionsSchema = z.strictObject({
   priority: z.enum(["open_first", "settled_first"]).optional(),
   fromOpen: missingQuantitySchema.optional(),
   allRemaining: z.boolean().optional(),
 });
-export type MissingRecoveryOptions = z.output<
-  typeof missingRecoveryOptionsSchema
->;
+type MissingRecoveryOptions = z.output<typeof missingRecoveryOptionsSchema>;
 function wholePart(part: MissingQuantity, total: MissingQuantity): boolean {
   if (total.netKg !== null && part.netKg !== null)
     return total.netKg > 0 && total.netKg === part.netKg;

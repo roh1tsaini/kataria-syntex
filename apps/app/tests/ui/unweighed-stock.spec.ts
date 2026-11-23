@@ -50,9 +50,15 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.getByText("1 receipt has unknown weight.", { exact: true }),
     ).toBeVisible();
+    const stockCard = page.getByRole("article").filter({
+      has: page.getByRole("link", {
+        name: "Lot UNWEIGHED-COUNTS",
+        exact: true,
+      }),
+    });
     await expect(
-      page.getByRole("link", { name: /Weight unknown/ }),
-    ).toContainText("Unknown");
+      stockCard.getByText("Available: Unknown", { exact: true }),
+    ).toBeVisible();
     await page.goto("/raw-material");
     await page.getByRole("searchbox").fill("UNWEIGHED-COUNTS");
     await row.getByRole("button", { name: /^Edit / }).click();
@@ -74,8 +80,27 @@ for (const theme of ["light", "dark"] as const) {
     await expect(row).not.toContainText("Unknown");
     await row.getByRole("button", { name: /^History for / }).click();
     const history = page.locator(`[data-work-page="receipt-history"]`);
+    const creation = history.getByRole("listitem").filter({
+      has: page.getByText("Version 1", { exact: true }),
+    });
+    const editVersion = history.getByRole("listitem").filter({
+      has: page.getByText("Version 2", { exact: true }),
+    });
+    const netChange = editVersion.locator(".history-diff-row").filter({
+      has: page.getByText("Net", { exact: true }),
+    });
     await expect(
-      history.getByText("Weight unknown", { exact: true }),
+      creation.getByText("Weight unknown", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      netChange.locator(".history-diff-before").getByText("Weight unknown", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      netChange.locator(".history-diff-after").getByText("10 kg", {
+        exact: true,
+      }),
     ).toBeVisible();
     expect(
       await page.evaluate(
@@ -136,10 +161,7 @@ test("an actual partial send keeps unknown availability until explicit final clo
     await expect(review).toBeHidden();
     const details = page.locator('[data-work-page="job-send-details"]');
     await expect(details).toBeVisible();
-    await details
-      .getByRole("button", { name: "Back", exact: true })
-      .last()
-      .click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
 
     const response = await demoApi.request(
       "http://demo/api/job-work?company=demo-company",

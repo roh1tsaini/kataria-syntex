@@ -33,7 +33,9 @@ export function OfflineBanner() {
     >
       <DialogContent showCloseButton={false}>
         <DialogHeader>
-          <CloudOff className="size-6 text-muted-foreground" aria-hidden />
+          <div className="inline-flex size-12 items-center justify-center rounded-(--radius-full) bg-muted text-muted-foreground">
+            <CloudOff className="size-6" aria-hidden />
+          </div>
           <DialogTitle>Connection lost</DialogTitle>
           <DialogDescription>
             Go online to use the app. Your unsaved form stays here.

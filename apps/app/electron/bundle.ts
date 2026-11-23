@@ -14,11 +14,17 @@ export async function bundleElectron(options: ElectronBundleOptions = {}) {
   }
 
   const config: BuildConfig = {
-    entrypoints: ["./electron/main.ts", "./electron/preload.ts"],
+    entrypoints: [
+      "./electron/main.ts",
+      "./electron/preload.ts",
+      // WhatsApp window surfaces (dist-electron/whatsapp/*.cjs).
+      "./electron/whatsapp/chrome-preload.ts",
+      "./electron/whatsapp/overlay-preload.ts",
+    ],
     outdir: "dist-electron",
     target: "node",
     format: "cjs",
-    external: ["electron"],
+    external: ["electron", "electron-updater"],
     naming: "[dir]/[name].cjs",
     minify: options.minify ?? false,
     sourcemap: options.sourcemap ?? "none",

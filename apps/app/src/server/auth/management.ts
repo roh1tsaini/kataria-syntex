@@ -27,7 +27,7 @@ export type TelegramManagementActor = Readonly<{
   confirmationNonce?: string;
 }>;
 export type ManagementActor = AuthContext | TelegramManagementActor;
-export type ManagementAuthority = Readonly<{
+type ManagementAuthority = Readonly<{
   ownerUserId: string;
   actorSource: "session" | "telegram";
   actorId: string;

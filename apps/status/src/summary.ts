@@ -31,6 +31,18 @@ export type Summary = {
   }[];
 };
 
+export function utcDayWindow(snapshotTime: number): string[] {
+  const today = Math.floor(snapshotTime / DAY) * DAY;
+  return Array.from({ length: 90 }, (_, index) =>
+    new Date(today - (89 - index) * DAY).toISOString().slice(0, 10),
+  );
+}
+
+export function expectedDailyChecks(day: string, snapshotTime: number): number {
+  const slot = Math.floor(snapshotTime / SLOT) * SLOT;
+  return Math.min(DAY / SLOT, (slot - Date.parse(day)) / SLOT + 1);
+}
+
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -73,12 +85,8 @@ export function parseSummary(value: unknown, now = Date.now()): Summary | null {
     incidents: [],
   };
   const seen = new Set<Component>();
-  const lastDay = value.generatedAt.slice(0, 10);
-  const firstDay = new Date(
-    Math.floor(Date.parse(value.generatedAt) / DAY) * DAY - 89 * DAY,
-  )
-    .toISOString()
-    .slice(0, 10);
+  const snapshotTime = Date.parse(value.generatedAt);
+  const window = new Set(utcDayWindow(snapshotTime));
   for (const row of value.components) {
     if (
       !object(row) ||
@@ -100,25 +108,12 @@ export function parseSummary(value: unknown, now = Date.now()): Summary | null {
       if (
         !object(day) ||
         typeof day.day !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(day.day) ||
-        !Number.isFinite(Date.parse(`${day.day}T00:00:00.000Z`)) ||
-        new Date(`${day.day}T00:00:00.000Z`).toISOString().slice(0, 10) !==
-          day.day ||
-        day.day < firstDay ||
-        day.day > lastDay ||
+        !window.has(day.day) ||
         seenDays.has(day.day) ||
         !count(day.healthy) ||
         !count(day.observed) ||
         !count(day.expected) ||
-        day.expected !==
-          Math.min(
-            288,
-            Math.floor(
-              (Math.floor(Date.parse(value.generatedAt) / SLOT) * SLOT -
-                Date.parse(`${day.day}T00:00:00.000Z`)) /
-                SLOT,
-            ) + 1,
-          ) ||
+        day.expected !== expectedDailyChecks(day.day, snapshotTime) ||
         day.healthy > day.observed ||
         day.observed > day.expected
       )

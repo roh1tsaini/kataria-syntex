@@ -364,6 +364,36 @@ describe("Telegram webhook administration", () => {
       fixture.done();
     },
   );
+  test.each([
+    ["/add_role Orders team | orders,orders_view", false],
+    ["/edit_role Stock viewer | permissions=orders,orders_view", true],
+  ])("role command %s resolves order aliases", async (command, editing) => {
+    const fixture = providerAndDatabase([
+      ...(editing
+        ? [
+            begin,
+            setting,
+            lockedOwner,
+            { query: /from `work_roles`/, row: role },
+            commit,
+          ]
+        : []),
+      begin,
+      {
+        query: /^insert into `telegram_pending_actions`/,
+        changed: 1,
+        inspect: (sql) => {
+          expect(sql).toContain("orders.manage");
+          expect(sql).toContain("orders.view");
+        },
+      },
+      commit,
+    ]);
+    expect((await post(message(command))).status).toBe(200);
+    expect(fixture.calls.at(-1)?.body.text).toContain("orders.manage");
+    expect(fixture.calls.at(-1)?.body.text).toContain("orders.view");
+    fixture.done();
+  });
   test("a different allowed administrator cannot consume someone else's confirmation", async () => {
     const fixture = providerAndDatabase([
       {

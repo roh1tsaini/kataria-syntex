@@ -4,9 +4,7 @@ import type { Page } from "@playwright/test";
 const SCROLL_CONTAINER =
   ".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible";
 
-test("empty registers keep one create action in the page header", async ({
-  page,
-}) => {
+test("empty registers keep one create action", async ({ page }) => {
   await page.route("**/api/raw-material?**", (route) =>
     route.fulfill({ json: { entries: [], stock: {} } }),
   );
@@ -18,7 +16,10 @@ test("empty registers keep one create action in the page header", async ({
         { exact: true },
       ),
     ).toBeVisible();
-    const create = page.getByRole("button", { name: "New entry", exact: true });
+    const create = page.getByRole("button", {
+      name: path === "/" ? "Receive raw yarn" : "New entry",
+      exact: true,
+    });
     await expect(create).toHaveCount(1);
     await expect(create).toBeEnabled();
     await expect(
@@ -31,14 +32,15 @@ test("empty registers keep one create action in the page header", async ({
 
 async function openTab(page: Page, name: string) {
   await page.getByRole("button", { name: "New work tab", exact: true }).click();
-  await page
-    .locator('[data-work-page="choice"]')
-    .getByRole("option", { name: new RegExp(`^${name} `) })
-    .click();
+  const launcher = page.getByRole("menu", { name: "New work tab pages" });
+  await expect(launcher).toBeVisible();
+  await launcher.getByRole("menuitem", { name, exact: true }).click();
+  await expect(launcher).toBeHidden();
 }
 
 test("work pages are normal pages: heading, Back, no dialog and no scrim", async ({
   page,
+  isMobile,
 }) => {
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
@@ -75,16 +77,35 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
     page.getByRole("searchbox", { name: "Search raw material entries" }),
   ).toBeHidden();
   await expect(
-    form.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeVisible();
+  if (isMobile) {
+    const back = page
+      .locator(".mobile-shell-header")
+      .getByRole("button", { name: "Back", exact: true });
+    await expect(back).toBeVisible();
+    await expect(back).toHaveText("");
+    await expect(back.locator(".lucide-chevron-left")).toHaveCount(1);
+    await expect(back).toHaveCSS("backdrop-filter", /^blur\(/);
+    await expect(
+      form.getByRole("button", { name: "Back", exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Open navigation" }),
+    ).toHaveCount(0);
+  }
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
 
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(form).toBeHidden();
+  if (isMobile)
+    await expect(
+      page.getByRole("button", { name: "Open navigation" }),
+    ).toBeVisible();
   await expect(page).toHaveURL(/\/raw-material$/);
   await expect(
     page.getByRole("searchbox", { name: "Search raw material entries" }),
@@ -126,7 +147,7 @@ test("nested stock page returns to the receipt draft", async ({ page }) => {
   ).toBe(true);
 
   // Back returns to the receipt draft with the typed value intact.
-  await stock.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(stock).toBeHidden();
   await expect(edit).toBeVisible();
   await expect(edit.getByLabel("Lot no", { exact: false })).toHaveValue(
@@ -137,19 +158,27 @@ test("nested stock page returns to the receipt draft", async ({ page }) => {
 test("browser Back returns through the task and Forward reopens it", async ({
   page,
 }) => {
+  const wide = (page.viewportSize()?.width ?? 0) >= 768;
+  // The eight compact demo rows need a shorter table to exercise deep scroll.
+  if (wide) await page.setViewportSize({ width: 1440, height: 720 });
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
   const scroll = page.locator(SCROLL_CONTAINER).first();
-  await scroll.evaluate((element) => {
+  const registerScroll = wide
+    ? page.getByRole("region", { name: "Raw material records" })
+    : scroll;
+  await registerScroll.evaluate((element) => {
     element.scrollTop = 180;
   });
-  const savedScroll = await scroll.evaluate((element) => element.scrollTop);
+  const savedScroll = await registerScroll.evaluate(
+    (element) => element.scrollTop,
+  );
   expect(savedScroll).toBeGreaterThan(100);
 
   // A visible row action keeps the scrolled context. Clicking the offscreen
   // header action would first scroll it into view, legitimately saving zero.
   await receiptRows(page)
-    .first()
+    .nth(wide ? 3 : 0)
     .getByRole("button", { name: /^Edit / })
     .click();
   const form = page.locator('[data-work-page="receipt"]');
@@ -160,9 +189,9 @@ test("browser Back returns through the task and Forward reopens it", async ({
   await page.goBack();
   await expect(form).toBeHidden();
   await expect(receiptRows(page).first()).toBeVisible();
-  expect(
-    await scroll.evaluate((element) => element.scrollTop),
-  ).toBeGreaterThanOrEqual(100);
+  await expect
+    .poll(() => registerScroll.evaluate((element) => element.scrollTop))
+    .toBeGreaterThanOrEqual(100);
 
   await page.goForward();
   await expect(form).toBeVisible();
@@ -235,29 +264,12 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
   await page.setViewportSize(originalViewport);
   expect(posts).toBe(1);
   if (isMobile) {
-    await page
-      .getByRole("button", { name: "Open navigation", exact: true })
-      .click();
-    const drawer = page.locator(".shell-nav-drawer");
-    await drawer.getByRole("link", { name: "Masters", exact: true }).click();
-    // Company switching inside the drawer is blocked the same way.
-    if (!(await drawer.isVisible()))
-      await page
-        .getByRole("button", { name: "Open navigation", exact: true })
-        .click();
-    const company = drawer
-      .locator(".company-switcher")
-      .filter({ visible: true });
-    await company.click();
-    await page
-      .getByRole("option", { name: "Second demo company", exact: true })
-      .click();
-    await expect(company).toContainText("Kataria Syntex");
-    await page.keyboard.press("Escape");
-    if (await page.locator(".shell-nav-drawer").isVisible())
-      await page
-        .getByRole("button", { name: "Close navigation", exact: true })
-        .click();
+    await expect(
+      page.getByRole("button", { name: "Back", exact: true }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Open navigation", exact: true }),
+    ).toHaveCount(0);
   } else {
     await page
       .getByRole("link", { name: "Masters", exact: true })
@@ -266,11 +278,20 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
       .click();
   }
   await expect(page).toHaveURL(/\/raw-material\?task=receipt.new/);
-  await expect(
-    page.getByText("Finish or check the pending save before leaving.").first(),
-  ).toBeVisible();
+  if (!isMobile)
+    await expect(
+      page
+        .getByText("Finish or check the pending save before leaving.")
+        .first(),
+    ).toBeVisible();
 
   if (!isMobile) {
+    await page
+      .getByRole("button", { name: "New work tab" })
+      .evaluate((element) => (element as HTMLButtonElement).click());
+    await expect(
+      page.getByRole("menu", { name: "New work tab pages" }),
+    ).toHaveCount(0);
     // Work-tab selection cannot either.
     const strip = page.getByRole("tablist", {
       name: "Open work pages",
@@ -342,23 +363,29 @@ test("a long company picker cannot cover or discard an unresolved save", async (
   await form.evaluate((element) =>
     element.setAttribute("data-save-identity", "original"),
   );
-  if (isMobile)
+  if (isMobile) {
+    await expect(
+      page.getByRole("button", { name: "Back", exact: true }),
+    ).toBeDisabled();
+    await expect(
+      page.getByRole("button", { name: "Open navigation", exact: true }),
+    ).toHaveCount(0);
+  } else {
+    const companyTrigger = page.locator(
+      ".shell-sidebar .company-switcher:visible",
+    );
+    await companyTrigger.click();
+    await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
     await page
-      .getByRole("button", { name: "Open navigation", exact: true })
+      .getByRole("option", { name: "Second demo company", exact: true })
       .click();
-  await page
-    .locator(
-      ".shell-nav-drawer .company-switcher:visible, .shell-sidebar .company-switcher:visible",
-    )
-    .click();
-  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
-  await expect(
-    page.getByText("Finish or check the pending save before leaving.").first(),
-  ).toBeVisible();
-  if (isMobile)
-    await page
-      .getByRole("button", { name: "Close navigation", exact: true })
-      .click();
+    await expect(companyTrigger).toContainText("Kataria Syntex");
+    await expect(
+      page
+        .getByText("Finish or check the pending save before leaving.")
+        .first(),
+    ).toBeVisible();
+  }
   await page.goBack();
   await expect(form).toBeVisible();
   await expect(form).toHaveAttribute("data-save-identity", "original");
@@ -471,12 +498,16 @@ test("Settings follows section history and keyboard access at each width", async
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeVisible();
 
-  // The section title owns focus on arrival; Shift+Tab reaches Back behind it.
+  // The section title owns focus; on phone Search precedes it in the header.
   await page.goto("/settings?section=security");
   await expect(
     page.getByRole("heading", { name: "Security", exact: true }),
   ).toBeFocused();
   await page.keyboard.press("Shift+Tab");
+  if (isMobile) {
+    await expect(page.getByRole("button", { name: "Search" })).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+  }
   await expect(
     page.getByRole("button", { name: "Back to Settings" }),
   ).toBeFocused();
@@ -510,7 +541,7 @@ test("Settings management opens a work page and returns to Security", async ({
       element.closest('[data-slot="dialog-content"]'),
     ),
   ).toBeNull();
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).not.toHaveURL(/task=/);
   await expect(
     page.getByRole("heading", { name: "Staff", exact: true }),
@@ -609,7 +640,21 @@ test("history opens as a normal page with restore behind a confirmation", async 
   await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(history).toBeVisible();
 
-  await history.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(history).toBeHidden();
   await expect(receiptRows(page).first()).toBeVisible();
+});
+
+test("a stale receipt link explains the missing receipt and returns to the register", async ({
+  page,
+}) => {
+  await page.goto(
+    "/raw-material?task=stock.00000000-0000-4000-8000-000000000000",
+  );
+  const missing = page.locator('[data-work-page="missing-receipt"]');
+  await expect(
+    missing.getByRole("heading", { name: "Receipt not found" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page).not.toHaveURL(/task=/);
 });

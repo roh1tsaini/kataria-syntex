@@ -1,28 +1,10 @@
-/* Dedicated selection pages for long standalone choices (phone and wide).
-   These pages replace the shell's visible content while the parent task
-   stays mounted and hidden. No portal, scrim or dialog semantics. */
-
-.choice-parent-hidden {
-  min-height: 0;
-  height: 100%;
-}
-
-.shell-main-tabbed > .choice-page-host {
-  height: 100%;
-  overflow: auto;
-  padding: var(--space-section) var(--gutter)
-    max(var(--space-section), var(--safe-area-inset-bottom));
-}
-
-.choice-page {
-  display: flex;
-  flex-direction: column;
-}
-
 .choice-options {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-unit);
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .choice-option {
@@ -30,9 +12,9 @@
   width: 100%;
   min-height: var(--row-h-menu);
   align-items: center;
-  gap: 12px;
-  padding: 8px 12px;
-  border-radius: var(--radius-control);
+  gap: var(--surface-padding);
+  padding: var(--space-inline) var(--surface-padding);
+  border-radius: var(--radius-menu-item, var(--radius-control));
   color: var(--foreground);
   font-size: var(--text-body);
   text-align: left;
@@ -58,37 +40,26 @@
   flex: 1;
   overflow-wrap: anywhere;
 }
-.choice-option-check {
-  flex-shrink: 0;
-  color: var(--muted-foreground);
-}
-.choice-option[aria-selected="true"] {
-  font-weight: 500;
-}
-.choice-option[aria-selected="true"] .choice-option-check {
-  color: var(--primary);
-}
-.choice-option[aria-disabled="true"] {
-  opacity: 0.45;
+.page-launcher.ui-dialog {
+  --radius-menu-item: var(--radius-overlay-inner);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-grid);
 }
 
-.choice-search {
-  margin-bottom: var(--space-section);
+[data-slot="field-action-sheet-content"] .choice-search {
+  margin-bottom: var(--space-grid);
 }
 
 .choice-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 30px 12px;
+  gap: var(--space-inline);
+  padding: var(--space-section) var(--surface-padding);
   color: var(--muted-foreground);
   font-size: calc(13px * var(--text-scale));
   text-align: center;
-}
-
-.choice-page-host {
-  min-width: 0;
 }
 
 .choice-row-icon {
@@ -98,7 +69,7 @@
   flex-shrink: 0;
   place-items: center;
   border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-inner);
+  border-radius: var(--radius-full);
   background: var(--card);
   color: var(--muted-foreground);
 }
@@ -110,8 +81,8 @@
 .choice-page-hint {
   display: flex;
   justify-content: flex-end;
-  gap: 15px;
-  margin-top: 12px;
+  gap: var(--space-grid);
+  margin-top: var(--surface-padding);
   color: var(--muted-foreground);
   font-size: calc(10px * var(--text-scale));
 }
@@ -121,17 +92,57 @@
   font-size: inherit;
 }
 
-.choice-page-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: var(--space-section);
-  padding-top: var(--space-section);
-  border-top: var(--border-w) solid var(--border);
-}
-
 @media (pointer: coarse) {
   .choice-option {
     min-height: var(--touch-min);
   }
+}
+.search-chips {
+  display: flex;
+  gap: var(--space-inline);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  padding: var(--space-unit);
+  flex-shrink: 0;
+}
+.search-chips button {
+  flex: none;
+  padding: var(--space-inline) var(--surface-padding);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-full);
+}
+.search-chips button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.search-group-heading {
+  padding: var(--space-inline) var(--surface-padding);
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+.search-status {
+  padding: var(--surface-padding);
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+}
+.search-status button {
+  text-decoration: underline;
+}
+.search-badge {
+  color: var(--muted-foreground);
+  font-size: var(--text-small);
+}
+.choice-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  background: transparent;
+  outline: 0;
+  color: var(--foreground);
+}
+
+.page-launcher-overlay {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
 }

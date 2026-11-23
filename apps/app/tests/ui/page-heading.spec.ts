@@ -29,6 +29,11 @@ for (const mode of ["light", "dark"] as const) {
     await expect(title).toBeInViewport();
     await expect(topic).toHaveText("Raw material");
     await expect(topic).toBeHidden();
+    await expect(topic).toHaveCSS("backdrop-filter", "none");
+    await expect(bar.locator(".mobile-shell-circle")).toHaveCount(2);
+    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+      await expect(control).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+    }
 
     // Enlarged headings can wrap; collapse only after their last line leaves.
     await title.evaluate((element) => {
@@ -53,6 +58,13 @@ for (const mode of ["light", "dark"] as const) {
       element.scrollTop = top;
     }, cutoff + 2);
     await expect(topic).toHaveAttribute("data-visible", "true");
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+    await page.emulateMedia({ forcedColors: "active" });
+    await expect(topic).toHaveCSS("backdrop-filter", "none");
+    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+      await expect(control).toHaveCSS("backdrop-filter", "none");
+    }
+    await page.emulateMedia({ forcedColors: "none" });
     await expect(topic).toHaveCSS("opacity", "1");
     await expect(topic).toHaveCSS("transform", "none");
     await expect(topic).toHaveText("Raw material");
@@ -67,7 +79,7 @@ for (const mode of ["light", "dark"] as const) {
         .getByRole("button", { name: "Open navigation" })
         .boundingBox();
       const search = await bar
-        .getByRole("button", { name: "Search pages" })
+        .getByRole("button", { name: "Search" })
         .boundingBox();
       if (!menu || !search) throw new Error("Missing phone controls");
       expect(bounds.x).toBe(menu.x + menu.width + 10);
@@ -94,10 +106,15 @@ for (const mode of ["light", "dark"] as const) {
     });
     await expect(topic).toHaveAttribute("data-visible", "true");
     await page.keyboard.press("Control+k");
-    await page
-      .getByRole("combobox", { name: "Search pages" })
-      .fill("Connected");
-    await page.getByRole("option", { name: /Connected devices/ }).click();
+    const launcher = page.getByRole("dialog", {
+      name: "Search",
+      exact: true,
+    });
+    await expect(launcher).toBeVisible();
+    await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+    await page.getByRole("combobox", { name: "Search" }).fill("Connected");
+    await launcher.getByRole("option", { name: /Connected devices/ }).click();
+    await expect(launcher).toBeHidden();
     await expect(
       page.getByRole("heading", { name: "Devices", exact: true }),
     ).toBeInViewport();
@@ -163,13 +180,22 @@ test("wide company and page controls remain visible while scrolling", async ({
   await expect(company).toBeVisible();
   await expect(pagePicker).toBeVisible();
   await pagePicker.click();
-  await page.getByRole("combobox", { name: "Search pages" }).fill("Connected");
-  await page.getByRole("option", { name: /Connected devices/ }).click();
+  const launcher = page.getByRole("menu", { name: "New work tab pages" });
+  await expect(launcher).toBeVisible();
+  await launcher
+    .getByRole("menuitem", { name: "Connected devices", exact: true })
+    .click();
+  await expect(launcher).toBeHidden();
   await expect(pagePicker).toBeVisible();
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await page.getByRole("button", { name: "Close sidebar" }).click();
+  await expect(company).toBeHidden();
+  const open = header.getByRole("button", { name: "Open sidebar" });
+  await expect(open).toBeVisible();
+  await expect(pagePicker).toBeVisible();
+  await open.click();
   await expect(company).toBeVisible();
   await expect(company).toHaveAttribute("title", /^Company: .+/);
-  await expect(company.locator(".company-switcher-label")).toHaveCount(0);
+  await expect(company.locator(".company-switcher-label")).toBeVisible();
 });
 
 test("phone settings use the open section title and clear it on Back", async ({

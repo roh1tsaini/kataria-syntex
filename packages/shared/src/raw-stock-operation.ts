@@ -1,3 +1,8 @@
+import {
+  RAW_STOCK_CHECK_OPERATION_SCOPE,
+  RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
+} from "./raw-stock-operation-core";
+export * from "./raw-stock-operation-core";
 import { z } from "zod";
 import { rawEntrySchema } from "./raw-material";
 import {
@@ -5,10 +10,6 @@ import {
   rawStockSummarySchema,
   rawStockMeasurementsSchema,
 } from "./raw-stock";
-
-export const RAW_STOCK_CHECK_OPERATION_SCOPE = "raw-material.physical-check";
-export const RAW_WEIGHT_CORRECTION_OPERATION_SCOPE =
-  "raw-material.weight-correction";
 
 export const rawStockActionResultSchema = z
   .strictObject({
@@ -100,4 +101,3 @@ export const rawStockActionLookupSchema = z.discriminatedUnion("status", [
     result: rawStockActionResultSchema,
   }),
 ]);
-export type RawStockActionLookup = z.infer<typeof rawStockActionLookupSchema>;

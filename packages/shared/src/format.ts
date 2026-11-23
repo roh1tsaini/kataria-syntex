@@ -79,8 +79,8 @@ export const fmtRelative = (
 };
 
 /** The one calendar-day formatter for stored `YYYY-MM-DD` values: "19 Oct
- * 2026" (design.md Section 2.4.1 — date-only strings never parse as UTC).
- * Timestamps pass through the same shape. */
+ * 2026" (date-only strings never parse as UTC). Timestamps pass through
+ * the same shape. */
 export const fmtDay = (iso: string): string => fmtDate(iso);
 
 /** Weights render up to 3 decimals, trailing zeros trimmed, en-IN grouping —

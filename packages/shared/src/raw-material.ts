@@ -1,5 +1,14 @@
+import { RAW_CREATE_OPERATION_SCOPE } from "./raw-material-core";
+export * from "./raw-material-core";
 import { z } from "zod";
 import type { RawEntry } from "./business";
+import {
+  checkRawMeasurements,
+  deriveRawNet,
+  positiveRawMeasurementKg as weight,
+  rawMeasurementKg as tareWeight,
+  type RawMeasurements,
+} from "./raw-measurements";
 
 const identifier = z.string().trim().min(1).max(64);
 const optionalIdentifier = identifier
@@ -12,30 +21,12 @@ const text = (max: number) =>
     .max(max)
     .nullish()
     .transform((value) => value || null);
-const weight = z
-  .number()
-  .finite()
-  .min(0.001)
-  .max(100_000_000)
-  .transform((value) => Math.round(value * 1000) / 1000);
 const optionalWeight = weight.nullish().transform((value) => value ?? null);
-const tareWeight = z
-  .number()
-  .finite()
-  .min(0)
-  .max(100_000_000)
-  .transform((value) => Math.round(value * 1000) / 1000);
 const optionalTareWeight = tareWeight
   .nullish()
   .transform((value) => value ?? null);
 const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const optionalCount = count.nullish().transform((value) => value ?? null);
-
-type RawMeasurements = {
-  netKg: number | null;
-  grossKg: number | null;
-  tareKg: number | null;
-};
 
 /** Filling missing evidence differs from replacing an already known measurement. */
 export function replacesKnownRawMeasurements(
@@ -45,38 +36,6 @@ export function replacesKnownRawMeasurements(
   return (["netKg", "grossKg", "tareKg"] as const).some(
     (field) => before[field] !== null && before[field] !== after[field],
   );
-}
-
-function measurementIssue(value: RawMeasurements) {
-  const netGrams = value.netKg === null ? null : Math.round(value.netKg * 1000);
-  if (value.grossKg !== null && value.tareKg !== null) {
-    const measuredNetGrams =
-      Math.round(value.grossKg * 1000) - Math.round(value.tareKg * 1000);
-    if (measuredNetGrams < 1) {
-      return { field: "tareKg", message: "Tare must be below gross." };
-    }
-    if (netGrams !== null && netGrams !== measuredNetGrams) {
-      return { field: "netKg", message: "Net must equal gross minus tare." };
-    }
-  } else if (
-    value.grossKg !== null &&
-    netGrams !== null &&
-    Math.round(value.grossKg * 1000) < netGrams
-  ) {
-    return { field: "grossKg", message: "Gross can't be below net." };
-  }
-  return null;
-}
-
-function deriveNet<T extends RawMeasurements>(value: T) {
-  return {
-    ...value,
-    netKg:
-      value.netKg ??
-      (value.grossKg !== null && value.tareKg !== null
-        ? Math.round((value.grossKg - value.tareKg) * 1000) / 1000
-        : null),
-  };
 }
 
 const rawEntryInputFields = {
@@ -97,29 +56,13 @@ const rawEntryInputFields = {
 /** Receipt writes and local fixtures share the API's calendar and stock precision. */
 export const rawEntryInputSchema = z
   .object(rawEntryInputFields)
-  .superRefine((value, ctx) => {
-    const issue = measurementIssue(value);
-    if (issue)
-      ctx.addIssue({
-        code: "custom",
-        path: [issue.field],
-        message: issue.message,
-      });
-  })
-  .transform(deriveNet);
+  .superRefine(checkRawMeasurements)
+  .transform(deriveRawNet);
 
 export const rawEntryCreateSchema = z
   .object({ ...rawEntryInputFields, companyId: identifier })
-  .superRefine((value, ctx) => {
-    const issue = measurementIssue(value);
-    if (issue)
-      ctx.addIssue({
-        code: "custom",
-        path: [issue.field],
-        message: issue.message,
-      });
-  })
-  .transform(deriveNet);
+  .superRefine(checkRawMeasurements)
+  .transform(deriveRawNet);
 export type RawEntryInput = z.output<typeof rawEntryInputSchema>;
 
 /** One stored raw receipt, exactly as the create route and receipt lookup return it. */
@@ -144,13 +87,7 @@ export const rawEntrySchema = z
     createdAt: z.string().max(24),
   })
   .superRefine((value, ctx) => {
-    const issue = measurementIssue(value);
-    if (issue)
-      ctx.addIssue({
-        code: "custom",
-        path: [issue.field],
-        message: issue.message,
-      });
+    checkRawMeasurements(value, ctx);
     if (value.netKg === null && value.grossKg !== null && value.tareKg !== null)
       ctx.addIssue({
         code: "custom",
@@ -165,7 +102,6 @@ export const rawEntrySaveResultSchema = z.object({
 }) satisfies z.ZodType<{ entry: RawEntry }>;
 
 /** Receipt scope for raw-material create; another scope is not proof for this save. */
-export const RAW_CREATE_OPERATION_SCOPE = "raw-material.create";
 
 /**
  * Receipt lookup answer. `unknown` covers a missing, pending or other-scope
@@ -180,6 +116,3 @@ export const rawCreateOperationLookupSchema = z.discriminatedUnion("status", [
     result: rawEntrySaveResultSchema,
   }),
 ]);
-export type RawCreateOperationLookup = z.infer<
-  typeof rawCreateOperationLookupSchema
->;

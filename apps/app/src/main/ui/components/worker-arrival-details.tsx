@@ -9,6 +9,7 @@ import {
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
+import "@/ui/styles/job-work.css";
 
 export const arrivalMatchingLabel = (
   status: WorkerArrivalRecord["matchingStatus"],
@@ -92,7 +93,7 @@ export function WorkerArrivalDetails({
           key={output.id}
           aria-label={`Arrival portion ${index + 1}`}
         >
-          <h3 className="font-medium">Portion {index + 1}</h3>
+          <h3 className="form-section-title">Portion {index + 1}</h3>
           <div className="flex flex-wrap gap-2">
             {output.recovered && (
               <Badge variant="outline">Missing-case allocation pending</Badge>

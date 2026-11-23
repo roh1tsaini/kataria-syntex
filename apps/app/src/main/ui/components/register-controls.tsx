@@ -2,15 +2,17 @@ import {
   Fragment,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
   type RefObject,
 } from "react";
 import {
-  ArrowDown,
   ArrowDownUp,
-  ArrowUp,
+  ChevronDown,
+  ChevronsUpDown,
+  ChevronUp,
   ListFilter,
   Search,
   SearchX,
@@ -19,6 +21,7 @@ import {
 import {
   defaultRangeExtractor,
   measureElement as measureVirtualElement,
+  observeElementRect,
   useVirtualizer,
   type VirtualItem,
 } from "@tanstack/react-virtual";
@@ -26,7 +29,7 @@ import type { RegisterSort } from "@kataria-syntex/app-core";
 
 import { CountPill } from "@/ui/components/register-card";
 import { Button } from "@/ui/components/ui/button";
-import { useChoiceBinding, useChoiceBody } from "@/ui/components/choice-page";
+import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import {
   InputGroup,
@@ -34,6 +37,12 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/ui/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -71,13 +80,11 @@ export function RegisterFilterField<Value extends string>({
   value,
   options,
   onChange,
-  presentation,
 }: {
   label: string;
   value: Value;
   options: readonly { value: Value; label: string }[];
   onChange: (value: Value) => void;
-  presentation?: "auto" | "popup";
 }) {
   const id = useId();
   return (
@@ -90,7 +97,6 @@ export function RegisterFilterField<Value extends string>({
           if (next !== null) onChange(next);
         }}
         sheetTitle={label}
-        presentation={presentation}
       >
         <SelectTrigger aria-labelledby={id} layout="field">
           <SelectValue />
@@ -121,6 +127,7 @@ export function RegisterToolbar<Key extends string>({
   filters,
   onClearFilters,
   onClearAll,
+  viewControl,
   children,
 }: {
   title: string;
@@ -136,11 +143,11 @@ export function RegisterToolbar<Key extends string>({
   filters: { key: string; label: string; onRemove: () => void }[];
   onClearFilters: () => void;
   onClearAll: () => void;
+  viewControl?: ReactNode;
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
-  const filterOwner = useRef({}).current;
-  const filterPage = useChoiceBinding(filterOwner);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const enabled = total !== undefined && total > 0;
   const filterButton = (
     <Button
@@ -150,17 +157,9 @@ export function RegisterToolbar<Key extends string>({
       aria-label={
         filters.length ? `Filters, ${filters.length} active` : "Filters"
       }
-      aria-expanded={filterPage.isOpen}
-      onClick={(event) =>
-        filterPage.openChoice({
-          kind: "content",
-          id: "register-filters",
-          owner: filterOwner,
-          title: "Filter records",
-          trigger: event.currentTarget,
-          body: filterBody,
-        })
-      }
+      aria-haspopup="dialog"
+      aria-expanded={filtersOpen}
+      onClick={phone ? () => setFiltersOpen(true) : undefined}
     >
       <ListFilter aria-hidden />
       Filters
@@ -178,29 +177,32 @@ export function RegisterToolbar<Key extends string>({
         >
           Clear filters
         </Button>
+        <Button onClick={() => setFiltersOpen(false)}>Done</Button>
       </div>
     </div>
   );
-  const filterBody = useChoiceBody(filterContent);
 
   return (
     <div className="register-tools">
-      <div className="register-heading">
-        <h2>{title}</h2>
-        {count !== undefined && (
-          <span
-            className="register-result-count"
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            <CountPill>{count.toLocaleString("en-IN")}</CountPill>
-            {count !== total && (
-              <span>of {total?.toLocaleString("en-IN")}</span>
-            )}
-            <span className="sr-only">matching records</span>
-          </span>
-        )}
+      <div className="register-heading-row">
+        <div className="register-heading">
+          <h2>{title}</h2>
+          {count !== undefined && (
+            <span
+              className="register-result-count"
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <CountPill>{count.toLocaleString("en-IN")}</CountPill>
+              {count !== total && (
+                <span>of {total?.toLocaleString("en-IN")}</span>
+              )}
+              <span className="sr-only">matching records</span>
+            </span>
+          )}
+        </div>
+        {enabled && phone && viewControl}
       </div>
       {enabled && (
         <>
@@ -212,7 +214,7 @@ export function RegisterToolbar<Key extends string>({
               <InputGroupInput
                 type="search"
                 aria-label={searchLabel}
-                placeholder={phone ? "Search records…" : placeholder}
+                placeholder={placeholder}
                 value={search}
                 onChange={(event) => onSearchChange(event.target.value)}
                 autoComplete="off"
@@ -221,6 +223,7 @@ export function RegisterToolbar<Key extends string>({
               {search.length > 0 && (
                 <InputGroupButton
                   size="icon-sm"
+                  shape="circle"
                   aria-label="Clear search"
                   onClick={() => onSearchChange("")}
                 >
@@ -228,7 +231,31 @@ export function RegisterToolbar<Key extends string>({
                 </InputGroupButton>
               )}
             </InputGroup>
-            {children && filterButton}
+            {children &&
+              (phone ? (
+                <>
+                  {filterButton}
+                  <FieldActionSheet
+                    open={filtersOpen}
+                    onOpenChange={setFiltersOpen}
+                    title="Filter records"
+                  >
+                    {filterContent}
+                  </FieldActionSheet>
+                </>
+              ) : (
+                <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
+                  <PopoverTrigger render={filterButton} />
+                  <PopoverContent
+                    align="end"
+                    collisionPadding={12}
+                    className="register-filter-popover"
+                  >
+                    <PopoverTitle>Filter records</PopoverTitle>
+                    {filterContent}
+                  </PopoverContent>
+                </Popover>
+              ))}
             <Select
               value={`${sort.key}:${sort.direction}`}
               items={sortOptions.map((option) => ({
@@ -265,9 +292,14 @@ export function RegisterToolbar<Key extends string>({
                 ))}
               </SelectContent>
             </Select>
+            {!phone && viewControl}
           </div>
           {filters.length > 0 && (
-            <div className="register-filter-chips" aria-label="Active filters">
+            <div
+              className="register-filter-chips"
+              role="group"
+              aria-label="Active filters"
+            >
               {filters.map((filter) => (
                 <Button
                   key={filter.key}
@@ -314,9 +346,16 @@ export function SortableHeading<Key extends string>({
   const direction = active && sort.direction === "asc" ? "desc" : "asc";
   const Icon = active
     ? sort.direction === "asc"
-      ? ArrowUp
-      : ArrowDown
-    : ArrowDownUp;
+      ? ChevronUp
+      : ChevronDown
+    : ChevronsUpDown;
+  const sortIcon = (
+    <Icon
+      className="sort-icon size-3.5"
+      data-idle={active ? undefined : ""}
+      aria-hidden
+    />
+  );
   return (
     <th
       scope="col"
@@ -337,8 +376,9 @@ export function SortableHeading<Key extends string>({
         title={`${active ? `Sorted ${sort.direction === "asc" ? "ascending" : "descending"}. ` : ""}Sort ${direction === "asc" ? "ascending" : "descending"}`}
         onClick={() => onSortChange({ key: column, direction })}
       >
+        {numeric && sortIcon}
         {children}
-        <Icon className="size-3.5" aria-hidden />
+        {!numeric && sortIcon}
       </button>
     </th>
   );
@@ -367,6 +407,13 @@ export function RegisterNoMatches({ onClear }: { onClear: () => void }) {
 
 const REVEAL_STEP = 25;
 
+function registerScrollContainer(node: Element | null) {
+  return (
+    node?.closest<HTMLElement>(".register-table-scroll") ??
+    nearestScrollContainer(node)
+  );
+}
+
 /**
  * Reveal a fetched register list near the end of its scroll area. Every
  * matching record stays available for filtering, sorting and totals; this
@@ -377,8 +424,9 @@ const REVEAL_STEP = 25;
 export function useRegisterReveal<T>(
   records: readonly T[],
   viewKey: string,
-  step = REVEAL_STEP,
+  presentation: "table" | "cards" | "board",
 ) {
+  const step = REVEAL_STEP;
   const [state, setState] = useState({ key: viewKey, shown: step });
   // Records the reset so clearing criteria cannot revive an older slice.
   if (state.key !== viewKey) {
@@ -395,7 +443,7 @@ export function useRegisterReveal<T>(
     if (allShown) return;
     const node = sentinelRef.current;
     if (!node) return;
-    const root = nearestScrollContainer(node);
+    const root = registerScrollContainer(node);
     let observer: IntersectionObserver | null = null;
     let frame: number | null = null;
     const start = () => {
@@ -452,7 +500,7 @@ export function useRegisterReveal<T>(
       window.removeEventListener("online", sync);
       window.removeEventListener("offline", sync);
     };
-  }, [allShown, viewKey, records.length, step]);
+  }, [allShown, viewKey, presentation, shown, records.length, step]);
 
   return {
     rows: records.slice(0, shown),
@@ -462,6 +510,12 @@ export function useRegisterReveal<T>(
     sentinelRef,
   };
 }
+
+/**
+ * Starting height for a wide table row before it is measured: a typical
+ * two-line row at the standard 48px minimum. Measured heights replace it.
+ */
+export const TABLE_ROW_ESTIMATE = 56;
 
 /**
  * Window the revealed rows to the scroll area instead of mounting them all.
@@ -475,21 +529,40 @@ export function useRegisterWindow<T extends { id: string }>(
 ) {
   const [geometry, setGeometry] = useState<{
     root: HTMLElement | null;
+    register: Element | null;
     margin: number;
-  }>({ root: null, margin: 0 });
+  }>({ root: null, register: null, margin: 0 });
   const focusedKey = useRef<string | null>(null);
   const [, refreshFocus] = useState(0);
   const measuredSizes = useRef(new WeakMap<Element, number>());
+  const observedRef = useRef<{
+    register: Element;
+    list: HTMLElement;
+    root: HTMLElement;
+    observer: ResizeObserver;
+  } | null>(null);
   const currentRows = useRef(rows);
   currentRows.current = rows;
   // Re-resolve without depending on the ref's identity: the sentinel mounts
-  // with the list, which is often after the page's first render.
-  useEffect(() => {
-    const register = sentinelRef.current?.closest(".ui-register");
+  // with the list, which is often after the page's first render. Measure before
+  // paint so the first virtual window never flashes an empty table or card list.
+  useLayoutEffect(() => {
+    const register =
+      sentinelRef.current?.closest(".ui-register") ?? geometry.register;
     const list = register?.querySelector<HTMLElement>(
       ".register-virtual-list, tbody",
     );
-    const root = nearestScrollContainer(sentinelRef.current);
+    const root = registerScrollContainer(sentinelRef.current);
+    const observed = observedRef.current;
+    if (
+      observed &&
+      observed.register === register &&
+      observed.list === list &&
+      observed.root === root
+    )
+      return;
+    observed?.observer.disconnect();
+    observedRef.current = null;
     if (!root || !list || !register) return;
     const measure = () => {
       if (!list.getClientRects().length) return;
@@ -498,19 +571,31 @@ export function useRegisterWindow<T extends { id: string }>(
         root.getBoundingClientRect().top +
         root.scrollTop;
       setGeometry((current) =>
-        current.root === root && Math.abs(current.margin - margin) < 0.5
+        current.root === root &&
+        current.register === register &&
+        Math.abs(current.margin - margin) < 0.5
           ? current
-          : { root, margin },
+          : { root, register, margin },
       );
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(root);
     observer.observe(register);
-    return () => observer.disconnect();
+    const heading = register.querySelector("thead");
+    if (heading) observer.observe(heading);
+    observedRef.current = { register, list, root, observer };
   });
+  useEffect(
+    () => () => {
+      observedRef.current?.observer.disconnect();
+      observedRef.current = null;
+    },
+    [],
+  );
   useEffect(() => {
-    const register = sentinelRef.current?.closest(".ui-register");
+    const register =
+      geometry.register ?? sentinelRef.current?.closest(".ui-register");
     if (!register) return;
     let mounted = true;
     const updateFocus = () => {
@@ -535,7 +620,7 @@ export function useRegisterWindow<T extends { id: string }>(
       register.removeEventListener("focusin", updateFocus);
       register.removeEventListener("focusout", afterBlur);
     };
-  }, [geometry.root, sentinelRef]);
+  }, [geometry.register, sentinelRef]);
   const virtualizer = useVirtualizer({
     count: rows.length,
     getScrollElement: () => geometry.root,
@@ -543,6 +628,12 @@ export function useRegisterWindow<T extends { id: string }>(
     estimateSize: () => estimateSize,
     overscan: 8,
     useAnimationFrameWithResizeObserver: true,
+    observeElementRect: (instance, onRect) =>
+      observeElementRect(instance, (rect) => {
+        // A work page hides its register. A zero-sized hidden scroller must
+        // not empty the visible window when the register is revealed again.
+        if (rect.width > 0 && rect.height > 0) onRect(rect);
+      }),
     measureElement: (element, entry, instance) => {
       const previous = measuredSizes.current.get(element) ?? estimateSize;
       // Retained registers are hidden behind work pages. Their zero-height

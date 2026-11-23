@@ -30,7 +30,7 @@ import {
 } from "./summary";
 
 export const RAW_SLOTS = 624;
-export const INCIDENT_CAP = 500;
+const INCIDENT_CAP = 500;
 type Database = ReturnType<typeof drizzle>;
 
 /** A database-side cursor guards every write in one atomic D1 batch. */

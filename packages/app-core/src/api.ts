@@ -1,17 +1,15 @@
 /**
  * Shell-agnostic API client.
- * Transport: the adapter's Electron IPC bridge when present, plain fetch
- * everywhere else (web uses the HttpOnly cookie; Android sends the persisted
- * Bearer token). Auth and error-code rules are identical on every shell.
+ * The adapter supplies request credentials and can override fetch.
  */
 
-import { DEVICE_LABELS, hasUpdateFloor } from "@kataria-syntex/shared";
+import { hasUpdateFloor } from "@kataria-syntex/shared";
 import { parseUserRole, type UserRole } from "@kataria-syntex/shared";
 import {
   stockOperationReferenceSchema,
   type StockOperationReference,
 } from "@kataria-syntex/shared";
-import { core } from "./adapter";
+import { core, type CoreStorage, type PlatformAdapter } from "./adapter";
 import { randomId } from "./id";
 
 export class ApiError extends Error {
@@ -110,17 +108,15 @@ export function apiOrigin(): string {
 const FINGERPRINT_KEY = "auth.deviceFingerprint";
 
 /**
- * A stable per-browser installation id, persisted in adapter storage. Sent
- * on every web request so the server can give each physical machine its own
- * device row (otherwise every web login reuses one "Web browser" device and
- * revoking it kills every browser's session at once).
+ * A stable installation ID lets the server track and revoke sessions per
+ * device. Persist it in the adapter's storage.
  */
-function deviceFingerprint(): string | null {
+function deviceFingerprint(storage: CoreStorage): string | null {
   try {
-    let fp = core().storage.get(FINGERPRINT_KEY);
+    let fp = storage.get(FINGERPRINT_KEY);
     if (!fp) {
       fp = randomId();
-      core().storage.set(FINGERPRINT_KEY, fp);
+      storage.set(FINGERPRINT_KEY, fp);
     }
     return fp;
   } catch {
@@ -128,28 +124,16 @@ function deviceFingerprint(): string | null {
   }
 }
 
-function deviceHeaders(): Record<string, string> {
-  const a = core();
-  // Version gate: every client announces its build (the Electron main process
-  // overrides with the packaged app.getVersion() for the desktop shell).
-  const fp = deviceFingerprint();
-  const version: Record<string, string> = {
-    "X-App-Version": a.appVersion,
+async function clientHeaders(
+  adapter: PlatformAdapter,
+): Promise<Record<string, string>> {
+  const headers = await adapter.requestHeaders?.();
+  const fp = deviceFingerprint(adapter.storage);
+  return {
+    ...headers,
+    "X-App-Version": adapter.appVersion,
     ...(fp ? { "X-Device-Fingerprint": fp } : {}),
   };
-  if (a.host === "electron")
-    return {
-      ...version,
-      "X-Platform": "desktop",
-      "X-Device-Label": DEVICE_LABELS.desktop,
-    };
-  if (a.host === "android")
-    return {
-      ...version,
-      "X-Platform": "android",
-      "X-Device-Label": DEVICE_LABELS.android,
-    };
-  return { ...version, "X-Platform": "web" };
 }
 
 /** Network-level failure (server unreachable) → ApiError(0, "network_error"). */
@@ -204,35 +188,54 @@ export async function api<T>(
   options: {
     method?: string;
     body?: unknown;
-    token?: string;
     timeoutMs?: number;
+    signal?: AbortSignal;
     operation?: StockOperationReference;
   } = {},
 ): Promise<T> {
   const {
     method = "GET",
     body,
-    token,
     timeoutMs = 30_000,
     operation,
+    signal,
   } = options;
   const operationHeaderValues = stockOperationHeaders(method, operation);
   const a = core();
   const context = permissionContext();
+  let headers: Record<string, string>;
+  try {
+    headers = { ...(await clientHeaders(a)), ...operationHeaderValues };
+  } catch {
+    throw networkError();
+  }
 
-  // Electron routes API calls through the main-process net.fetch bridge —
-  // no renderer CORS, no cookie flags, no Node in the renderer. The main
-  // process attaches the keychain token itself, so skip the read here.
   if (a.transport) {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     let res: { status: number; body: unknown; headers: Record<string, string> };
     try {
-      res = await a.transport(path, {
+      const transport = a.transport(path, {
         method,
-        headers: { ...deviceHeaders(), ...operationHeaderValues },
+        headers,
         body: body !== undefined ? JSON.stringify(body) : undefined,
         timeoutMs,
       });
-    } catch {
+      if (signal) {
+        let abort: (() => void) | undefined;
+        const cancelled = new Promise<never>((_, reject) => {
+          abort = () => reject(new DOMException("Aborted", "AbortError"));
+          signal.addEventListener("abort", abort, { once: true });
+          if (signal.aborted) abort();
+        });
+        try {
+          res = await Promise.race([transport, cancelled]);
+        } finally {
+          if (abort) signal.removeEventListener("abort", abort);
+        }
+      } else res = await transport;
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    } catch (error) {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
       throw networkError();
     }
     if (path !== "/auth/me")
@@ -241,26 +244,19 @@ export async function api<T>(
     return classify<T>(res.status, res.body);
   }
 
-  // The Android app authenticates via the persisted Bearer token; web uses
-  // the HttpOnly cookie. An explicit `token` always wins.
-  const resolvedToken = token ?? (await a.readToken());
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetch(`${a.apiBaseUrl}/api${path}`, {
       method,
-      // Non-web hosts have no cookie — omit credentials so the client never
-      // tries to send cross-origin cookie flags.
-      credentials: a.host === "web" ? "include" : "omit",
+      credentials: a.fetchCredentials ?? "same-origin",
       headers: {
         ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(resolvedToken ? { Authorization: `Bearer ${resolvedToken}` } : {}),
-        ...deviceHeaders(),
-        ...operationHeaderValues,
+        ...headers,
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal: ctrl.signal,
+      signal: signal ? AbortSignal.any([ctrl.signal, signal]) : ctrl.signal,
     });
   } catch {
     throw networkError();

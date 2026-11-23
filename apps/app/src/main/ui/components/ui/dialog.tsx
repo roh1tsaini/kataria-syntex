@@ -11,14 +11,10 @@ import {
 } from "./sheet-morph";
 
 import { Button } from "@/ui/components/ui/button";
-import { ArrowLeft, XIcon } from "lucide-react";
+import { ChevronLeft, XIcon } from "lucide-react";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
-}
-
-function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {
-  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />;
 }
 
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
@@ -36,7 +32,10 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
-      className={cn("fixed inset-0 isolate z-50 bg-(--scrim)", className)}
+      className={cn(
+        "fixed inset-0 isolate z-50 bg-(--overlay-scrim)",
+        className,
+      )}
       {...props}
     />
   );
@@ -65,11 +64,16 @@ function DialogContent({
 
   return (
     <DialogPortal keepMounted={keepMounted}>
-      <DialogOverlay className={overlayClassName} />
+      <DialogOverlay
+        forceRender={presentation !== "fullscreen"}
+        data-presentation={presentation}
+        className={overlayClassName}
+      />
       <DialogPrimitive.Popup
         ref={sheetRef}
         data-slot="dialog-content"
         data-presentation={presentation}
+        data-has-close={showCloseButton ? "true" : undefined}
         data-choosing={sheet && choice ? "true" : undefined}
         {...(sheet && choice ? { "aria-labelledby": choiceTitleId } : {})}
         onKeyDownCapture={(event) => {
@@ -86,7 +90,7 @@ function DialogContent({
             ? "ui-dialog ui-fullscreen-dialog fixed z-50 flex flex-col overflow-hidden bg-background text-foreground outline-none"
             : presentation === "form"
               ? "ui-dialog ui-form-dialog fixed z-50 flex flex-col gap-5 overflow-hidden rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-sm text-popover-foreground shadow-(--shadow-float) outline-none"
-              : "ui-dialog fixed top-1/2 left-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-sm text-popover-foreground shadow-(--shadow-float) outline-none",
+              : "ui-dialog fixed top-[calc(50%+(max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))/2)] left-[calc(50%+(var(--safe-area-inset-left)-var(--safe-area-inset-right))/2)] z-50 grid w-[calc(100%-2rem-var(--safe-area-inset-left)-var(--safe-area-inset-right))] max-w-md max-h-[calc(100dvh-2rem-max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-sm text-popover-foreground shadow-(--shadow-float) outline-none",
           className,
         )}
         {...props}
@@ -98,7 +102,7 @@ function DialogContent({
               data-slot="dialog-close"
               render={
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   shape="circle"
                   className="absolute top-(--overlay-padding) right-(--overlay-padding)"
                   size="icon-sm"
@@ -124,22 +128,22 @@ function DialogContent({
                   aria-label="Back to form"
                   onClick={choice?.close}
                 >
-                  <ArrowLeft aria-hidden="true" />
+                  <ChevronLeft
+                    className="size-5.5 -translate-x-px"
+                    aria-hidden="true"
+                  />
                 </Button>
-                <div className="ui-field-sheet-heading">
-                  <p className="ui-field-sheet-context">Choosing</p>
-                  <h2
-                    className="font-heading text-lg font-semibold"
-                    id={choiceTitleId}
-                  >
-                    {choice?.title}
-                  </h2>
-                  {choice?.selectedLabel !== undefined && (
-                    <p className="ui-field-sheet-selection">
-                      Current: {choice.selectedLabel}
-                    </p>
-                  )}
-                </div>
+                <h2
+                  className="ui-field-sheet-title font-heading text-lg leading-snug font-semibold tracking-tight"
+                  id={choiceTitleId}
+                >
+                  {choice?.title}
+                </h2>
+                {choice?.selectedLabel !== undefined && (
+                  <p className="ui-field-sheet-selection">
+                    Current: {choice.selectedLabel}
+                  </p>
+                )}
               </div>
               <div className="ui-form-sheet-choice-scroll">
                 <div ref={slot} />
@@ -156,7 +160,7 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-header"
-      className={cn("flex flex-col gap-2", className)}
+      className={cn("flex flex-col gap-(--space-1-5)", className)}
       {...props}
     />
   );
@@ -164,32 +168,19 @@ function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
 
 function DialogFooter({
   className,
-  showCloseButton = false,
-  presentation = "dialog",
   children,
   ...props
-}: React.ComponentProps<"div"> & {
-  showCloseButton?: boolean;
-  presentation?: "dialog" | "form";
-}) {
+}: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="dialog-footer"
       className={cn(
-        "ui-dialog-footer flex gap-2 border-t bg-muted p-(--overlay-padding) sm:justify-end",
-        presentation === "form"
-          ? "shrink-0 flex-row"
-          : "-mx-(--overlay-padding) -mb-(--overlay-padding) flex-col-reverse rounded-b-[inherit] sm:flex-row",
+        "ui-dialog-footer -mx-(--overlay-padding) -mb-(--overlay-padding) gap-2 rounded-b-[inherit] border-t bg-muted p-(--overlay-padding)",
         className,
       )}
       {...props}
     >
       {children}
-      {showCloseButton && (
-        <DialogPrimitive.Close render={<Button variant="outline" />}>
-          Close
-        </DialogPrimitive.Close>
-      )}
     </div>
   );
 }
@@ -199,7 +190,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-lg leading-snug font-semibold",
+        "font-heading text-lg leading-snug font-semibold tracking-tight",
         className,
       )}
       {...props}
@@ -233,5 +224,4 @@ export {
   DialogOverlay,
   DialogPortal,
   DialogTitle,
-  DialogTrigger,
 };

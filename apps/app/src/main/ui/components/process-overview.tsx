@@ -1,8 +1,11 @@
 import { useMemo, useRef } from "react";
 import { Link } from "react-router-dom";
+import { Info, Search, X } from "lucide-react";
 import {
   fmtDay,
   fmtKg,
+  formatOrderNumber,
+  type OrderRecord,
   type JobSend,
   type MasterRecord,
   type RawEntry,
@@ -16,9 +19,13 @@ import {
   RegisterBoard,
   RegisterMoveButton,
   RegisterViewControl,
+  type BoardCardContent,
   type RegisterMove,
 } from "./register-board";
+import { Badge } from "./ui/badge";
 import { RegisterCard, RegisterTable } from "./register-card";
+import { RegisterRowsSkeleton } from "./register-loading";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
   RegisterVirtualSpacer,
   RegisterWindowRows,
@@ -26,12 +33,18 @@ import {
 } from "./register-controls";
 import { arrivalMatchingLabel } from "./worker-arrival-details";
 import type { OverviewTask } from "./process-overview-task";
-import { Button } from "./ui/button";
-import { Input } from "./ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "./ui/input-group";
 import "./process-overview.css";
+import { Empty, EmptyHeader, EmptyTitle } from "./ui/empty";
 
 type Arrival = WorkerArrivalPage["arrivals"][number];
 type RecordRow =
+  | { id: string; kind: "order"; order: OrderRecord }
   | {
       id: string;
       kind: "raw";
@@ -47,16 +60,97 @@ type RecordRow =
   | { id: string; kind: "arrival"; arrival: Arrival; worker: string };
 
 const COLUMNS = [
+  { id: "orders", label: "Orders" },
   { id: "stock", label: "Factory stock" },
   { id: "job", label: "Job work" },
   { id: "returns", label: "Returns" },
 ] as const;
 
 function column(row: RecordRow) {
-  return row.kind === "raw" ? "stock" : row.kind === "send" ? "job" : "returns";
+  return row.kind === "order"
+    ? "orders"
+    : row.kind === "raw"
+      ? "stock"
+      : row.kind === "send"
+        ? "job"
+        : "returns";
 }
 
+type Chip = { label: string; tone?: "warning" | "destructive" };
+type RecordFacts = {
+  name: string;
+  source: string;
+  quantity: string;
+  detail: string;
+  chips: Chip[];
+  link: string;
+  extra: (string | null | undefined)[];
+};
+
 function facts(row: RecordRow) {
+  const item = recordFacts(row);
+  return { ...item, status: item.chips.map((chip) => chip.label).join(" · ") };
+}
+
+function recordFacts(row: RecordRow): RecordFacts {
+  if (row.kind === "order") {
+    const order = row.order;
+    const first = order.lines[0];
+    const line = first
+      ? `${first.denier}${first.colorName ? ` · ${first.colorName}` : " · Undyed"}${first.targetKg !== null ? ` · Target ~${fmtKg(first.targetKg)} kg` : ""}${first.targetCones !== null ? ` · Target ${first.targetCones} cones` : ""}`
+      : "No items";
+    const statuses = {
+      open: "Open",
+      in_progress: "In progress",
+      completed: "Completed",
+      cancelled: "Cancelled",
+    };
+    const completed = order.lines.filter(
+      (item) => item.status === "completed",
+    ).length;
+    const today = new Date();
+    const localDate = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+    const overdue =
+      order.dueDate &&
+      order.dueDate < localDate &&
+      (order.status === "open" || order.status === "in_progress");
+    return {
+      name: order.partyName,
+      source: `${formatOrderNumber(order.number)} · ${fmtDay(order.date)}${order.dueDate ? ` · Due ${fmtDay(order.dueDate)}` : ""}`,
+      quantity:
+        order.lines.length > 1 ? `${order.lines.length} items · ${line}` : line,
+      detail: [
+        order.orderType === "own_yarn"
+          ? "Our yarn"
+          : order.orderType === "party_yarn"
+            ? "Party's yarn"
+            : null,
+        order.partyReference,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      chips: [
+        {
+          label: `${statuses[order.status]}${order.lines.length > 1 ? ` · ${completed}/${order.lines.length} completed` : ""}`,
+        },
+        ...(overdue
+          ? [{ label: "Overdue", tone: "destructive" as const }]
+          : []),
+      ],
+      link: `/orders?task=detail:${encodeURIComponent(order.id)}`,
+      extra: [
+        formatOrderNumber(order.number),
+        order.partyReference,
+        order.notes,
+        ...order.lines.flatMap((item) => [
+          item.denier,
+          item.colorName,
+          item.colorCode,
+          item.notes,
+        ]),
+      ],
+    };
+  }
   if (row.kind === "raw") {
     const { entry, stock } = row;
     return {
@@ -72,15 +166,23 @@ function facts(row: RecordRow) {
             ? "Available: Unknown"
             : `Available: ${fmtKg(stock.availableKg)} kg`,
       detail: `${entry.ownerName}${entry.denier ? ` · ${entry.denier}` : ""}`,
-      status: !stock
-        ? "Stock summary unavailable"
-        : stock.requiresCheck
-          ? "Physical stock check needed"
-          : stock.allMaterialMoved || stock.availableKg === 0
-            ? "No remaining stock recorded"
-            : stock.differenceKg !== null && stock.differenceKg !== 0
-              ? `Stock difference: ${stock.differenceKg > 0 ? "+" : ""}${fmtKg(stock.differenceKg)} kg`
-              : "At factory",
+      chips: [
+        !stock
+          ? { label: "Stock summary unavailable" }
+          : stock.requiresCheck
+            ? {
+                label: "Physical stock check needed",
+                tone: "destructive" as const,
+              }
+            : stock.allMaterialMoved || stock.availableKg === 0
+              ? { label: "No remaining stock recorded" }
+              : stock.differenceKg !== null && stock.differenceKg !== 0
+                ? {
+                    label: `Stock difference: ${stock.differenceKg > 0 ? "+" : ""}${fmtKg(stock.differenceKg)} kg`,
+                    tone: "warning" as const,
+                  }
+                : { label: "At factory" },
+      ],
       link: `/raw-material?entry=${encodeURIComponent(entry.id)}`,
       extra: [entry.challanNo, entry.notes],
     };
@@ -96,11 +198,15 @@ function facts(row: RecordRow) {
           ? "Pending weight: Unknown"
           : `Pending: ${fmtKg(balance.quantities.pendingKg)} kg`,
       detail: `${fmtKg(send.netKg)} kg sent · ${send.lotNo ? `Lot ${send.lotNo}` : "No lot"} · ${send.ownerName}`,
-      status: !balance
-        ? "Worker balance unavailable"
-        : balance.quantities.closed
-          ? "Responsibility closed"
-          : "Worker responsibility open",
+      chips: [
+        {
+          label: !balance
+            ? "Worker balance unavailable"
+            : balance.quantities.closed
+              ? "Responsibility closed"
+              : "Worker responsibility open",
+        },
+      ],
       link: `/send-to-job-worker?task=detail:${encodeURIComponent(send.id)}`,
       extra: [send.denier, send.remarks],
     };
@@ -132,7 +238,7 @@ function facts(row: RecordRow) {
         ? "Arrived weight: Unknown"
         : `Arrived: ${fmtKg(arrival.netKg)} kg`,
     detail: `${arrival.portionCount} ${arrival.portionCount === 1 ? "portion" : "portions"} recorded`,
-    status: holds.join(" · "),
+    chips: holds.map((label) => ({ label })),
     link: `/receive-from-job-worker?task=detail:${encodeURIComponent(arrival.id)}`,
     extra: [arrival.notes],
   };
@@ -144,6 +250,10 @@ function recordName(row: RecordRow) {
 }
 
 export function ProcessOverview({
+  orders,
+  ordersAllowed,
+  ordersReady,
+  canManageOrders,
   raw,
   sends,
   balances,
@@ -165,7 +275,12 @@ export function ProcessOverview({
   moreActive,
   moreLoading,
   loadMore,
+  loading = false,
 }: {
+  orders: OrderRecord[];
+  ordersAllowed: boolean;
+  ordersReady: boolean;
+  canManageOrders: boolean;
   raw: RawStockRegister | null;
   sends: JobSend[];
   balances: Record<string, WorkerSendBalanceRecord>;
@@ -187,10 +302,16 @@ export function ProcessOverview({
   moreActive: boolean;
   moreLoading: boolean;
   loadMore: () => Promise<void>;
+  loading?: boolean;
 }) {
   const phone = useFormFactor();
   const rows = useMemo<RecordRow[]>(
     () => [
+      ...orders.map((order) => ({
+        id: `order:${order.id}`,
+        kind: "order" as const,
+        order,
+      })),
       ...(raw?.entries ?? []).map((entry) => ({
         id: `raw:${entry.id}`,
         kind: "raw" as const,
@@ -214,7 +335,7 @@ export function ProcessOverview({
           "Worker unavailable",
       })),
     ],
-    [raw, sends, balances, arrivals, masters],
+    [orders, raw, sends, balances, arrivals, masters],
   );
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
@@ -238,20 +359,28 @@ export function ProcessOverview({
     });
   }, [rows, search]);
   const columns = COLUMNS.filter((item) =>
-    item.id === "stock"
-      ? rawAllowed && rawReady
-      : item.id === "job"
-        ? jobAllowed && jobReady
-        : jobAllowed && arrivalReady,
+    item.id === "orders"
+      ? ordersAllowed && ordersReady
+      : item.id === "stock"
+        ? rawAllowed && rawReady
+        : item.id === "job"
+          ? jobAllowed && jobReady
+          : jobAllowed && arrivalReady,
   );
   const sentinel = useRef<HTMLDivElement>(null);
   const table = useRegisterWindow(filtered, sentinel, 110);
   const cards = useRegisterWindow(filtered, sentinel, 190);
   const tableItems = table.getVirtualItems();
-  const tableBottom = tableItems.length
-    ? table.getTotalSize() - tableItems[tableItems.length - 1].end
-    : 0;
+  const tableBottom = table.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   const moves = (row: RecordRow): RegisterMove[] => {
+    if (row.kind === "order" && canManageOrders)
+      return [
+        {
+          targetId: "orders",
+          label: "Update order status",
+          onMove: () => onTask({ kind: "order_status", id: row.order.id }),
+        },
+      ];
     if (row.kind === "raw" && row.stock?.requiresCheck && canCheck)
       return [
         {
@@ -312,157 +441,254 @@ export function ProcessOverview({
   const body = (row: RecordRow) => {
     const item = facts(row);
     return (
-      <div className="register-board-card-content process-record">
-        <Link className="record-link" to={item.link}>
-          {item.name}
-        </Link>
-        <p className="process-record-secondary">{item.source}</p>
-        <p className="process-record-quantity">{item.quantity}</p>
-        <p>{item.detail}</p>
-        <p className="process-record-status">{item.status}</p>
+      <div className="register-record">
+        <div className="register-record-identity">
+          <Link className="record-link" to={item.link}>
+            {item.name}
+          </Link>
+          <p className="register-record-secondary">{item.source}</p>
+        </div>
+        <div className="register-record-identity">
+          <p className="register-record-quantity">{item.quantity}</p>
+          {item.detail && <p>{item.detail}</p>}
+        </div>
+        {item.status && <p className="register-record-status">{item.status}</p>}
       </div>
     );
   };
-  return (
-    <RegisterCard className="process-overview">
-      <div className="process-toolbar">
-        <Input
-          type="search"
-          aria-label="Search process overview"
-          placeholder="Search stock, workers and returns"
-          value={search}
-          onChange={(event) => onSearch(event.target.value)}
-        />
-        <RegisterViewControl value={view} onChange={onView} />
-      </div>
-      <p className="process-coverage">
-        Orders and sales / dispatch are not recorded yet.
-      </p>
-      <p className="process-coverage" role="status">
-        Counts show loaded records
-        {moreActive ? "; more arrivals load as you scroll" : ""}. Quantities
-        refer to each source, not a combined stock total.
-      </p>
-      {rawReady && raw?.entries.length === 0 && (
-        <p className="process-coverage">No receipts yet</p>
-      )}
-      {columns.length > 0 &&
-        (view === "board" ? (
-          <RegisterBoard
-            label="Company process board"
-            columns={columns}
-            records={filtered}
-            columnFor={column}
-            recordName={recordName}
-            movesFor={moves}
-            dragMovesFor={(row) =>
-              moves(row).filter((move) => move.targetId !== column(row))
-            }
-            renderCard={body}
-          />
-        ) : phone ? (
-          <div
-            className="job-phone register-virtual-list"
-            style={{ height: cards.getTotalSize() }}
-            role="region"
-            aria-label="Company process list"
-          >
-            {cards.getVirtualItems().map((item) => {
-              const row = filtered[item.index];
-              return (
-                <article
-                  className="receipt-card"
-                  key={row.id}
-                  data-index={item.index}
-                  ref={cards.measureElement}
-                  style={{ transform: `translateY(${item.start}px)` }}
-                >
-                  {body(row)}
-                  <RegisterMoveButton
-                    name={recordName(row)}
-                    moves={moves(row)}
-                  />
-                </article>
-              );
-            })}
-          </div>
-        ) : (
-          <RegisterTable label="Company process list">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Source / record</th>
-                  <th>Quantity</th>
-                  <th>Location / pending</th>
-                  <th>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <RegisterWindowRows
-                  items={tableItems}
-                  colSpan={4}
-                  renderRow={(item) => {
-                    const row = filtered[item.index];
-                    const itemFacts = facts(row);
-                    return (
-                      <tr
-                        key={row.id}
-                        data-index={item.index}
-                        ref={table.measureElement}
-                      >
-                        <td>
-                          <Link className="record-link" to={itemFacts.link}>
-                            {itemFacts.name}
-                          </Link>
-                          <p className="process-record-secondary">
-                            {itemFacts.source}
-                          </p>
-                          <p>{itemFacts.detail}</p>
-                        </td>
-                        <td>{itemFacts.quantity}</td>
-                        <td>
-                          <p>
-                            {
-                              COLUMNS.find((entry) => entry.id === column(row))
-                                ?.label
-                            }
-                          </p>
-                          <p className="process-record-status">
-                            {itemFacts.status}
-                          </p>
-                        </td>
-                        <td>
-                          <RegisterMoveButton
-                            name={recordName(row)}
-                            moves={moves(row)}
-                          />
-                        </td>
-                      </tr>
-                    );
-                  }}
-                />
-                <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
-              </tbody>
-            </table>
-          </RegisterTable>
-        ))}
-      {search && filtered.length === 0 && rows.length > 0 && (
-        <p className="process-coverage">
-          No matching loaded records.{" "}
-          <Button variant="ghost" size="sm" onClick={() => onSearch("")}>
-            Clear search
-          </Button>
-        </p>
-      )}
+  const boardCard = (row: RecordRow): BoardCardContent => {
+    const item = facts(row);
+    return {
+      title: (
+        <Link className="record-link" to={item.link}>
+          {item.name}
+        </Link>
+      ),
+      titleText: item.name,
+      meta: item.source,
+      quantity: item.quantity,
+      detail: item.detail || undefined,
+      status: item.chips.map((chip) => (
+        <Badge
+          key={chip.label}
+          variant={chip.tone ?? "outline"}
+          title={chip.label}
+        >
+          {chip.label}
+        </Badge>
+      )),
+    };
+  };
+  const scrollFooter = (
+    <>
       <div ref={sentinel} aria-hidden />
       <QueryMore
         active={moreActive}
         loading={moreLoading}
         load={loadMore}
-        loadingLabel="arrivals"
+        loadingLabel="orders and arrivals"
       />
-    </RegisterCard>
+    </>
+  );
+  return (
+    <section className="register-section process-overview">
+      <div className="register-toolbar process-toolbar">
+        <InputGroup className="register-search" role="search">
+          <InputGroupAddon align="inline-start">
+            <Search aria-hidden className="size-4" />
+          </InputGroupAddon>
+          <InputGroupInput
+            type="search"
+            aria-label="Search process overview"
+            placeholder="Search overview"
+            value={search}
+            onChange={(event) => onSearch(event.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {search.length > 0 && (
+            <InputGroupButton
+              size="icon-sm"
+              shape="circle"
+              aria-label="Clear search"
+              onClick={() => onSearch("")}
+            >
+              <X className="size-4" aria-hidden />
+            </InputGroupButton>
+          )}
+        </InputGroup>
+        <RegisterViewControl value={view} onChange={onView} />
+      </div>
+      <div className="register-note" role="note">
+        <Info aria-hidden />
+        <p>
+          <span>
+            Sales / dispatch are not recorded yet. Orders do not reserve or
+            deduct stock yet.
+          </span>{" "}
+          <span role="status">
+            Counts show loaded records
+            {moreActive ? "; more orders or arrivals load as you scroll" : ""}.
+            Quantities refer to each source, not a combined stock total.
+          </span>
+          {rawReady && raw?.entries.length === 0 && (
+            <>
+              {" "}
+              <span>No receipts yet</span>
+            </>
+          )}
+        </p>
+      </div>
+      <RegisterCard>
+        {loading && columns.length === 0 && (
+          <DelayedSkeleton>
+            <RegisterRowsSkeleton
+              kind="overview"
+              view={view}
+              label="Loading process records"
+            />
+          </DelayedSkeleton>
+        )}
+        {loading && columns.length > 0 && (
+          <p className="process-loading" role="status">
+            Loading remaining process records…
+          </p>
+        )}
+        {columns.length > 0 &&
+          (view === "board" ? (
+            <RegisterBoard
+              label="Company process board"
+              columns={columns}
+              records={filtered}
+              columnFor={column}
+              recordName={recordName}
+              movesFor={moves}
+              dragMovesFor={(row) =>
+                moves(row).filter((move) => move.targetId !== column(row))
+              }
+              renderCard={boardCard}
+            />
+          ) : phone ? (
+            <div
+              className="process-list register-virtual-list"
+              style={{ height: cards.getTotalSize() }}
+              role="region"
+              aria-label="Company process list"
+            >
+              {cards.getVirtualItems().map((item) => {
+                const row = filtered[item.index];
+                const rowMoves = moves(row);
+                return (
+                  <article
+                    className="receipt-card"
+                    key={row.id}
+                    data-index={item.index}
+                    ref={cards.measureElement}
+                    style={{ transform: `translateY(${item.start}px)` }}
+                  >
+                    {body(row)}
+                    {rowMoves.length > 0 && (
+                      <div className="receipt-footer">
+                        <div className="receipt-actions">
+                          <RegisterMoveButton
+                            name={recordName(row)}
+                            moves={rowMoves}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <RegisterTable
+              label="Company process list"
+              criteriaKey={search}
+              footer={scrollFooter}
+            >
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Source / record</th>
+                    <th scope="col" className="numeric">
+                      Quantity
+                    </th>
+                    <th scope="col">Location / pending</th>
+                    <th scope="col" className="register-col-actions text-right">
+                      Actions
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <RegisterWindowRows
+                    items={tableItems}
+                    colSpan={4}
+                    renderRow={(item) => {
+                      const row = filtered[item.index];
+                      const itemFacts = facts(row);
+                      return (
+                        <tr
+                          key={row.id}
+                          data-index={item.index}
+                          ref={table.measureElement}
+                        >
+                          <td>
+                            <Link className="record-link" to={itemFacts.link}>
+                              {itemFacts.name}
+                            </Link>
+                            <p className="table-secondary">
+                              {itemFacts.source}
+                            </p>
+                            {itemFacts.detail && (
+                              <p className="table-secondary">
+                                {itemFacts.detail}
+                              </p>
+                            )}
+                          </td>
+                          <td className="numeric process-quantity">
+                            {itemFacts.quantity}
+                          </td>
+                          <td>
+                            <p>
+                              {
+                                COLUMNS.find(
+                                  (entry) => entry.id === column(row),
+                                )?.label
+                              }
+                            </p>
+                            {itemFacts.status && (
+                              <p className="table-secondary">
+                                {itemFacts.status}
+                              </p>
+                            )}
+                          </td>
+                          <td className="register-col-actions">
+                            <div className="register-row-actions">
+                              <RegisterMoveButton
+                                name={recordName(row)}
+                                moves={moves(row)}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }}
+                  />
+                  <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
+                </tbody>
+              </table>
+            </RegisterTable>
+          ))}
+        {search && filtered.length === 0 && rows.length > 0 && (
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>No matching loaded records.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        )}
+        {(view !== "list" || phone || columns.length === 0) && scrollFooter}
+      </RegisterCard>
+    </section>
   );
 }

@@ -10,6 +10,33 @@ function visibleRows(page: Page) {
   );
 }
 
+function isPhoneViewport(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < 768;
+}
+
+function filterSurface(page: Page) {
+  return isPhoneViewport(page)
+    ? page.locator('[data-slot="field-action-sheet-content"]:visible')
+    : page.locator('[data-slot="popover-content"]:visible');
+}
+
+function selectSurface(page: Page, label: string) {
+  return isPhoneViewport(page)
+    ? page.getByRole("dialog", { name: label, exact: true })
+    : page.locator('[data-slot="select-content"]:visible');
+}
+
+async function closeFilters(page: Page) {
+  const surface = filterSurface(page);
+  const done = surface.getByRole("button", { name: "Done", exact: true });
+  if (await done.isVisible()) {
+    await done.click();
+  } else {
+    await page.keyboard.press("Escape");
+  }
+  await expect(surface).toHaveCount(0);
+}
+
 async function choose(page: Page, field: string, option: string) {
   await page.getByRole("combobox", { name: field, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -76,18 +103,28 @@ test("search and filters combine, chips remove filters, and empty results can be
   await expect(visibleRows(page)).toHaveCount(8);
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
+    includeHidden: true,
   });
   await search.fill("  mahavir  SHAH  ");
   await expect(visibleRows(page)).toHaveCount(2);
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const filterTrigger = page.getByRole("button", {
+    name: "Filters",
+    exact: true,
+  });
+  await filterTrigger.click();
+  const filters = filterSurface(page);
+  await expect(filters).toBeVisible();
+  await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
+    0,
+  );
+  // The register stays visible in context behind the filter popup/island.
+  await expect(search).toBeVisible();
+  await expect(visibleRows(page)).toHaveCount(2);
   await choose(page, "Sender", "Mahavir Polyester and Yarn Trading");
   await choose(page, "Owner", "Shah Textiles");
   await choose(page, "Denier", "300/96");
   await choose(page, "Received date", "Last 7 days");
-  await page
-    .locator('[data-work-page="register-filters"]')
-    .getByRole("button", { name: "Back", exact: true })
-    .click();
+  await closeFilters(page);
   await expect(visibleRows(page)).toHaveCount(2);
   await expect(
     page.getByRole("button", { name: "Filters, 4 active" }),
@@ -117,11 +154,11 @@ test("search and filters combine, chips remove filters, and empty results can be
   ).toBeVisible();
 });
 
-test("long filter choices keep the filter page and browser return intact", async ({
+test("long filter choices stay in nested lists without leaving the register context", async ({
   page,
 }) => {
-  // A long choice needs more than four unique options; the demo data only
-  // has three senders, so seed deterministic records with five senders.
+  // Seed deterministic records with >4 senders so the Sender select exercises a
+  // long option list inside the anchored filter popover (wide) or phone island.
   await page.route("**/api/raw-material?**", async (route) => {
     const supplierNames = [
       "Long Supplier Alpha",
@@ -165,79 +202,146 @@ test("long filter choices keep the filter page and browser return intact", async
     await route.fulfill({ json: { entries, stock } });
   });
   await page.goto("/raw-material");
+  const phone = isPhoneViewport(page);
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+    includeHidden: true,
+  });
+  await expect(page.locator(".register-result-count")).toHaveText(
+    /10\s*matching records/,
+  );
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  const filters = page.locator('[data-work-page="register-filters"]');
+  const filters = filterSurface(page);
+  await expect(filters).toBeVisible();
+  await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
+    0,
+  );
+  await expect(search).toBeVisible();
   const sender = filters.getByRole("combobox", {
     name: "Sender",
     exact: true,
   });
   await sender.click();
-  const choice = page.locator('[data-work-page="choice"]');
-  await expect(choice).toBeVisible();
-  await expect(filters).toBeHidden();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.goBack();
-  await expect(choice).toHaveCount(0);
+  // Even with >4 options, the nested select renders as an in-context list
+  // (wide popup or phone sheet choice), never a full-page choice view.
+  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  await expect(search).toBeVisible();
+  const nestedList = selectSurface(page, "Sender");
+  await expect(nestedList).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(6);
+  // Escape dismisses only the nested option list, returning focus to Sender
+  // while keeping the parent filter surface open.
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeVisible();
+  if (phone) {
+    await expect(filters).not.toHaveAttribute("data-choosing", "true");
+  } else {
+    await expect(nestedList).toBeHidden();
+  }
   await expect(sender).toBeFocused();
-  await page.goForward();
-  await expect(choice).toBeVisible();
-  await choice
+  // Reopen, choose a sender, and verify immediate filtering with the register visible.
+  await sender.click();
+  await expect(nestedList).toBeVisible();
+  await page
     .getByRole("option", {
       name: "Long Supplier Beta",
       exact: true,
     })
     .click();
-  await expect(choice).toHaveCount(0);
+  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  await expect(filters).toBeVisible();
   await expect(sender).toContainText("Long Supplier Beta");
+  await expect(visibleRows(page)).toHaveCount(2);
   await expect(sender).toBeFocused();
-  await filters.getByRole("button", { name: "Back", exact: true }).click();
+  // Escape on the filter surface closes it and returns focus to the Filters trigger.
+  await page.keyboard.press("Escape");
   await expect(filters).toHaveCount(0);
-  await expect(
-    page.getByRole("button", { name: "Filters, 1 active", exact: true }),
-  ).toBeFocused();
+  const activeTrigger = page.getByRole("button", {
+    name: "Filters, 1 active",
+    exact: true,
+  });
+  await expect(activeTrigger).toBeFocused();
+  // Substantial entry forms remain accessible from the filtered register.
+  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  const receiptForm = page.locator('[data-work-page="receipt"]');
+  await expect(receiptForm).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(receiptForm).toBeHidden();
+  await expect(activeTrigger).toBeVisible();
+  await expect(visibleRows(page)).toHaveCount(2);
 });
 
-test("date presets open the normal field popup and keep the filter page intact", async ({
+test("date presets open as nested lists inside the filter surface and keep the register visible", async ({
   page,
 }) => {
-  const phone = (page.viewportSize()?.width ?? 1440) < 768;
-  for (const { path, field, option } of [
-    { path: "/raw-material", field: "Received date", option: "Last 7 days" },
-    { path: "/recycle-bin", field: "Deleted date", option: "Last 7 days" },
+  const phone = isPhoneViewport(page);
+  for (const { path, field, option, searchLabel } of [
+    {
+      path: "/raw-material",
+      field: "Received date",
+      option: "Last 7 days",
+      searchLabel: "Search raw material entries",
+    },
+    {
+      path: "/recycle-bin",
+      field: "Deleted date",
+      option: "Last 7 days",
+      searchLabel: "Search deleted records",
+    },
     {
       path: "/recycle-bin",
       field: "Restore deadline",
       option: "Within 7 days",
+      searchLabel: "Search deleted records",
     },
   ]) {
     await page.goto(path);
+    const search = page.getByRole("searchbox", {
+      name: searchLabel,
+      includeHidden: true,
+    });
     await page.getByRole("button", { name: "Filters", exact: true }).click();
-    const filters = page.locator('[data-work-page="register-filters"]');
+    const filters = filterSurface(page);
+    await expect(filters).toBeVisible();
+    await expect(
+      page.locator('[data-work-page="register-filters"]'),
+    ).toHaveCount(0);
+    await expect(search).toBeVisible();
     const trigger = filters.getByRole("combobox", { name: field, exact: true });
-    // Date presets stay a field control: a phone island/sheet, an attached
-    // popup on wide, never a choice work page.
-    const surface = phone
-      ? page.getByRole("dialog", { name: field, exact: true })
-      : page.locator('[data-slot="select-content"]');
+    const surface = selectSurface(page, field);
     await trigger.click();
     await expect(surface).toBeVisible();
     await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
     await expect(filters).toBeVisible();
+    await expect(search).toBeVisible();
     await page.getByRole("option", { name: option, exact: true }).click();
-    await expect(surface).toBeHidden();
+    if (phone) {
+      await expect(filters).not.toHaveAttribute("data-choosing", "true");
+    } else {
+      await expect(surface).toBeHidden();
+    }
     await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
     await expect(filters).toBeVisible();
     await expect(trigger).toContainText(option);
     await expect(trigger).toBeFocused();
-    // Escape dismisses the preset control without leaving the filter page.
+    // Escape dismisses the preset control without closing the filter surface.
     await trigger.click();
     await expect(surface).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(surface).toBeHidden();
+    if (phone) {
+      await expect(filters).not.toHaveAttribute("data-choosing", "true");
+    } else {
+      await expect(surface).toBeHidden();
+    }
     await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
     await expect(filters).toBeVisible();
     await expect(trigger).toBeFocused();
+    // Second Escape closes the filter surface and restores focus to Filters.
+    await page.keyboard.press("Escape");
+    await expect(filters).toHaveCount(0);
+    await expect(
+      page.getByRole("button", { name: "Filters, 1 active", exact: true }),
+    ).toBeFocused();
   }
 });
 
@@ -315,8 +419,16 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   });
   await page.goto("/raw-material");
   const end = page.locator(".register-reveal-end p");
-  const scrollRegion = page.locator(".shell-scroll, .shell-tab-pane").first();
+  const wide = (page.viewportSize()?.width ?? 0) >= 768;
+  const scrollRegion = wide
+    ? page.getByRole("region", { name: "Raw material records" })
+    : page.locator(".shell-scroll:visible").first();
   await expect(end).toHaveText("Showing 25 of 65 records");
+  await expect(
+    page.locator(
+      ".ui-register .register-summary, .ui-register .register-toolbar",
+    ),
+  ).toHaveCount(0);
   // No page-size selector, page numbers or Previous/Next controls remain.
   await expect(
     page.locator(
@@ -336,10 +448,20 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   const totals = await page.locator(".metric-strip").innerText();
 
   // Scrolling near the end of the revealed slice reveals the next batch.
+  const heading = scrollRegion.locator("thead");
+  const headingTop = wide ? (await heading.boundingBox())?.y : undefined;
+  const toolbarTop = (await page.locator(".register-toolbar").boundingBox())?.y;
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(end).toHaveText("Showing 50 of 65 records");
+  if (wide) {
+    expect(headingTop).toBeDefined();
+    expect((await heading.boundingBox())?.y).toBeCloseTo(headingTop ?? 0, 0);
+    expect((await page.locator(".register-toolbar").boundingBox())?.y).toBe(
+      toolbarTop,
+    );
+  }
   await expect(page.locator(".metric-strip")).toHaveText(totals, {
     useInnerText: true,
   });
@@ -420,12 +542,9 @@ test("company switching clears criteria and restores the default order", async (
   await page.getByRole("searchbox").fill("shreeji");
   await page.getByRole("button", { name: "Filters", exact: true }).click();
   await choose(page, "Denier", "150/48");
-  await page
-    .locator('[data-work-page="register-filters"]')
-    .getByRole("button", { name: "Back", exact: true })
-    .click();
+  await closeFilters(page);
   await choose(page, "Sort records", "Received net kg: low to high");
-  const phone = (page.viewportSize()?.width ?? 1440) < 768;
+  const phone = isPhoneViewport(page);
   if (phone) {
     await page
       .getByRole("button", { name: "Open navigation", exact: true })
@@ -460,18 +579,22 @@ test("recycle bin combines date/deadline filters and retains a working restore a
 }) => {
   await page.goto("/recycle-bin");
   await expect(visibleRows(page)).toHaveCount(1);
-  await page
-    .getByRole("searchbox", { name: "Search deleted records" })
-    .fill("kataria  ks-");
+  const search = page.getByRole("searchbox", {
+    name: "Search deleted records",
+    includeHidden: true,
+  });
+  await search.fill("kataria  ks-");
   await expect(visibleRows(page)).toHaveCount(1);
   await choose(page, "Sort records", "Expiring soonest");
   await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await expect(filterSurface(page)).toBeVisible();
+  await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
+    0,
+  );
+  await expect(search).toBeVisible();
   await choose(page, "Deleted date", "Last 7 days");
   await choose(page, "Restore deadline", "Within 7 days");
-  await page
-    .locator('[data-work-page="register-filters"]')
-    .getByRole("button", { name: "Back", exact: true })
-    .click();
+  await closeFilters(page);
   await expect(
     page.getByText("No matching records", { exact: true }),
   ).toBeVisible();
@@ -512,20 +635,30 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
   if (initialViewport && initialViewport.width >= 768) {
     for (const width of [768, 820, 1024]) {
       await page.setViewportSize({ ...initialViewport, width });
-      await expect(
-        page.locator(".raw-material-table .record-initial").first(),
-      ).toBeHidden();
+      const toolbar = page.locator(".register-toolbar");
+      const centers = await toolbar
+        .locator(
+          ".register-search, .register-filter-button, .register-sort-picker, .register-view-control",
+        )
+        .evaluateAll((controls) =>
+          controls.map((control) => {
+            const bounds = control.getBoundingClientRect();
+            return Math.round(bounds.top + bounds.height / 2);
+          }),
+        );
+      expect(new Set(centers).size).toBe(1);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBeLessThanOrEqual(width);
       await expectNoOverflow(page);
     }
     await page.setViewportSize(initialViewport);
   }
   await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await expect(filterSurface(page)).toBeVisible();
   await choose(page, "Sender", "Mahavir Polyester and Yarn Trading");
   await expectNoOverflow(page);
-  await page
-    .locator('[data-work-page="register-filters"]')
-    .getByRole("button", { name: "Back", exact: true })
-    .click();
+  await closeFilters(page);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "32px";
   });
@@ -533,9 +666,7 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
   await page
     .getByRole("button", { name: "Filters, 1 active", exact: true })
     .click();
+  await expect(filterSurface(page)).toBeVisible();
   await expectNoOverflow(page);
-  await page
-    .locator('[data-work-page="register-filters"]')
-    .getByRole("button", { name: "Back", exact: true })
-    .click();
+  await closeFilters(page);
 });

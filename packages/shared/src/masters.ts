@@ -70,7 +70,7 @@ const positiveCount = z
   .nullable()
   .default(null);
 
-export const recipeSchema = z.object({
+const recipeSchema = z.object({
   id: z.string().trim().min(1).max(36),
   version: z.number().int().positive().default(1),
   yarnName: z.string().trim().min(1, "Enter the recipe's yarn name.").max(120),

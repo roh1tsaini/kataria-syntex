@@ -210,13 +210,18 @@ export function createDemoRecords() {
       denier: quality.name,
       challanNo: index === 6 ? null : `SY-${268 - index}`,
     };
+    const initialSnapshot = {
+      ...snapshot,
+      netKg: index === 0 ? 1240 : snapshot.netKg,
+    };
     const versions: HistoryVersion[] = [
       {
         version: 1,
         kind: "create",
         byName: user.name,
         at: ago(index),
-        data: { ...snapshot, netKg: index === 0 ? 1240 : snapshot.netKg },
+        data: initialSnapshot,
+        before: null,
       },
     ];
     if (index === 0) {
@@ -226,6 +231,7 @@ export function createDemoRecords() {
         byName: user.name,
         at: new Date(now + 1000).toISOString(),
         data: snapshot,
+        before: initialSnapshot,
       });
     }
     return {

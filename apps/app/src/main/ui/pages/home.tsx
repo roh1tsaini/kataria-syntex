@@ -11,6 +11,7 @@ import {
   fmtKg,
   type JobWorkData,
   type MasterRecord,
+  type OrderPage,
   type RawStockRegister,
   type WorkerArrivalPage,
   type WorkerSendBalanceRecord,
@@ -19,6 +20,7 @@ import {
   fetchWorkerArrival,
   listJobWork,
   listMasterRecords,
+  listOrders,
   listRawEntries,
   listWorkerArrivals,
   listWorkerSendBalances,
@@ -47,7 +49,9 @@ import {
 
 const overviewLayers = createWorkLayers<OverviewTask>(
   (part) => {
-    const match = /^(check|send|receive|review|match):(.+)$/.exec(part);
+    const match = /^(check|send|receive|review|match|order_status):(.+)$/.exec(
+      part,
+    );
     if (!match || !isWorkLayerId(match[2])) return null;
     const kind = match[1];
     if (
@@ -55,7 +59,8 @@ const overviewLayers = createWorkLayers<OverviewTask>(
       kind !== "send" &&
       kind !== "receive" &&
       kind !== "review" &&
-      kind !== "match"
+      kind !== "match" &&
+      kind !== "order_status"
     )
       return null;
     return { kind, id: match[2] };
@@ -96,6 +101,13 @@ export function HomePage() {
     canWork(user, "stock.view") ||
     canWork(user, "job_work.manage") ||
     canWork(user, "job_work.settle");
+  const ordersAllowed =
+    canWork(user, "orders.view") || canWork(user, "orders.manage");
+  const canManageOrders = canWork(user, "orders.manage");
+  const [orderState, setOrders] = useState<Scoped<OrderPage> | null>(null);
+  const [orderMoreError, setOrderMoreError] = useState<string | null>(null);
+  const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
+  const ordersInFlight = useRef(false);
   const canManageJobs = canWork(user, "job_work.manage");
   const [rawState, setRaw] = useState<Scoped<RawStockRegister> | null>(null);
   const [jobState, setJobs] = useState<Scoped<Jobs> | null>(null);
@@ -148,6 +160,7 @@ export function HomePage() {
     if (!hadScope) return;
     setSearch("");
     setMoreError(null);
+    setOrderMoreError(null);
     savedArrival.current = null;
     closeLayers(0);
   }, [scope, companyId, user?.id, closeLayers]);
@@ -180,6 +193,28 @@ export function HomePage() {
       live &&
       generation.current === requestGeneration &&
       currentScope.current === scope;
+    if (ordersAllowed) {
+      setOrders((previous) =>
+        previous?.scope === scope
+          ? { ...previous, error: null }
+          : { scope, data: null, error: null },
+      );
+      void listOrders({ companyId })
+        .then((data) => {
+          if (valid()) {
+            setOrders({ scope, data, error: null });
+            setOrderMoreError(null);
+          }
+        })
+        .catch((failure: unknown) => {
+          if (valid())
+            setOrders({
+              scope,
+              data: null,
+              error: friendlyError(failure, "Could not load orders."),
+            });
+        });
+    }
     if (rawAllowed) {
       setRaw((previous) =>
         previous?.scope === scope
@@ -288,8 +323,54 @@ export function HomePage() {
     return () => {
       live = false;
     };
-  }, [companyId, loaded, scope, rawAllowed, jobAllowed, tick]);
+  }, [companyId, loaded, scope, rawAllowed, jobAllowed, ordersAllowed, tick]);
 
+  const orders =
+    ordersAllowed && orderState?.scope === scope ? orderState : null;
+  const loadMoreOrders = useCallback(async () => {
+    const page = orderState?.scope === scope ? orderState.data : null;
+    if (
+      !companyId ||
+      !ordersAllowed ||
+      !page?.nextCursor ||
+      ordersInFlight.current
+    )
+      return;
+    const requestGeneration = generation.current;
+    ordersInFlight.current = true;
+    setLoadingMoreOrders(true);
+    try {
+      const next = await listOrders({ companyId, cursor: page.nextCursor });
+      if (
+        currentScope.current !== scope ||
+        generation.current !== requestGeneration
+      )
+        return;
+      setOrders((previous) => {
+        if (previous?.scope !== scope || !previous.data) return previous;
+        const records = new Map(
+          previous.data.orders.map((order) => [order.id, order]),
+        );
+        for (const order of next.orders) records.set(order.id, order);
+        return {
+          ...previous,
+          data: { ...next, orders: [...records.values()] },
+        };
+      });
+      setOrderMoreError(null);
+    } catch (failure) {
+      if (
+        currentScope.current === scope &&
+        generation.current === requestGeneration
+      )
+        setOrderMoreError(
+          friendlyError(failure, "Could not load more orders."),
+        );
+    } finally {
+      ordersInFlight.current = false;
+      setLoadingMoreOrders(false);
+    }
+  }, [orderState, companyId, ordersAllowed, scope]);
   const raw = rawAllowed && rawState?.scope === scope ? rawState : null;
   const jobs = jobAllowed && jobState?.scope === scope ? jobState : null;
   const arrival =
@@ -377,7 +458,7 @@ export function HomePage() {
                 ? `Stock and work recorded for ${company.name}.`
                 : noCompany
                   ? "Add your company to start recording incoming yarn."
-                  : "Choose a company to see its recorded work."
+                  : undefined
             }
             action={
               loaded &&
@@ -386,10 +467,10 @@ export function HomePage() {
                   shape="capsule"
                   className="page-primary-action"
                   onClick={createEntry}
-                  aria-label={noCompany ? "Add company" : "New entry"}
+                  aria-label={noCompany ? "Add company" : "Receive raw yarn"}
                 >
                   <Plus aria-hidden />
-                  <span>{noCompany ? "Add company" : "New entry"}</span>
+                  <span>{noCompany ? "Add company" : "Receive raw yarn"}</span>
                 </Button>
               )
             }
@@ -406,11 +487,7 @@ export function HomePage() {
               {masterError}
             </ScreenNotice>
           )}
-          {noCompany ? (
-            <ScreenNotice tone="info">
-              Start with your company to keep its material records together.
-            </ScreenNotice>
-          ) : !companyId ? (
+          {noCompany ? null : !companyId ? (
             loaded && (
               <ScreenNotice tone="info">
                 Choose a company to see its process overview.
@@ -418,34 +495,6 @@ export function HomePage() {
             )
           ) : (
             <>
-              {rawAllowed && !raw?.error && (
-                <MetricStrip
-                  label="Company raw material summary"
-                  metrics={[
-                    {
-                      label: weights?.unweighedCount
-                        ? "Known received"
-                        : "Total received",
-                      value: weights ? fmtKg(weights.knownKg) : undefined,
-                      unit: "kg",
-                      detail: weights?.unweighedCount
-                        ? `${weights.unweighedCount} ${weights.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
-                        : undefined,
-                      icon: Weight,
-                    },
-                    {
-                      label: "Receipts",
-                      value: entries?.length.toLocaleString("en-IN"),
-                      icon: ListChecks,
-                    },
-                    {
-                      label: "Senders",
-                      value: senderCount?.toLocaleString("en-IN"),
-                      icon: Building2,
-                    },
-                  ]}
-                />
-              )}
               {!rawAllowed && (
                 <ScreenNotice tone="info">
                   Receipts and factory stock are unavailable with your access.
@@ -458,6 +507,7 @@ export function HomePage() {
               )}
               {(
                 [
+                  ["Orders", orders?.error],
                   ["Receipts and stock", raw?.error],
                   ["Job work", jobs?.error],
                   ["Returns", arrival?.error],
@@ -495,13 +545,47 @@ export function HomePage() {
                     and actions remain unavailable until refreshed.
                   </ScreenNotice>
                 )}
-              {((rawAllowed && !raw?.data && !raw?.error) ||
-                (jobAllowed &&
-                  ((!jobs?.data && !jobs?.error) ||
-                    (!arrival?.data && !arrival?.error)))) && (
-                <p role="status">Loading process records…</p>
+              {rawAllowed && !raw?.error && (
+                <MetricStrip
+                  className="register-summary"
+                  label="Company raw material summary"
+                  metrics={[
+                    {
+                      label: weights?.unweighedCount
+                        ? "Known received"
+                        : "Total received",
+                      value: weights ? fmtKg(weights.knownKg) : undefined,
+                      unit: "kg",
+                      detail: weights?.unweighedCount
+                        ? `${weights.unweighedCount} ${weights.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
+                        : undefined,
+                      icon: Weight,
+                    },
+                    {
+                      label: "Receipts",
+                      value: entries?.length.toLocaleString("en-IN"),
+                      icon: ListChecks,
+                    },
+                    {
+                      label: "Senders",
+                      value: senderCount?.toLocaleString("en-IN"),
+                      icon: Building2,
+                    },
+                  ]}
+                />
               )}
               <ProcessOverview
+                loading={
+                  (ordersAllowed && !orders?.data && !orders?.error) ||
+                  (rawAllowed && !raw?.data && !raw?.error) ||
+                  (jobAllowed &&
+                    ((!jobs?.data && !jobs?.error) ||
+                      (!arrival?.data && !arrival?.error)))
+                }
+                orders={orders?.data?.orders ?? []}
+                ordersAllowed={ordersAllowed}
+                ordersReady={Boolean(orders?.data)}
+                canManageOrders={canManageOrders}
                 raw={raw?.data ?? null}
                 sends={jobs?.data?.work.sends ?? []}
                 balances={jobs?.data?.balances ?? {}}
@@ -521,13 +605,35 @@ export function HomePage() {
                 onView={setView}
                 onTask={appendLayer}
                 moreActive={
-                  Boolean(arrival?.data?.nextCursor) &&
-                  !moreError &&
+                  ((Boolean(arrival?.data?.nextCursor) && !moreError) ||
+                    (Boolean(orders?.data?.nextCursor) && !orderMoreError)) &&
                   layers.length === 0
                 }
-                moreLoading={loadingMore}
-                loadMore={loadMore}
+                moreLoading={loadingMore || loadingMoreOrders}
+                loadMore={async () => {
+                  await Promise.all([
+                    !moreError ? loadMore() : Promise.resolve(),
+                    !orderMoreError ? loadMoreOrders() : Promise.resolve(),
+                  ]);
+                }}
               />
+              {orderMoreError && orders?.data?.nextCursor && (
+                <ScreenNotice
+                  tone="error"
+                  action={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={loadingMoreOrders}
+                      onClick={() => void loadMoreOrders()}
+                    >
+                      Retry loading orders
+                    </Button>
+                  }
+                >
+                  {orderMoreError}
+                </ScreenNotice>
+              )}
               {moreError && arrival?.data?.nextCursor && (
                 <ScreenNotice
                   tone="error"
@@ -551,7 +657,6 @@ export function HomePage() {
             open={companyOpen}
             onOpenChange={setCompanyOpen}
             title="Add company"
-            placeholder="Company name"
             onSubmit={async (name) => {
               await addCompany(name);
               setCompanyOpen(false);

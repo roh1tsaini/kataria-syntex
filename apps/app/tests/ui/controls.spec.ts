@@ -37,6 +37,31 @@ async function expectCompanyName(page: Page, name: string) {
   return trigger;
 }
 
+test("the phone company picker blurs the open drawer behind its panel", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone company picker");
+  await page.goto("/raw-material");
+  await (await companyControl(page)).click();
+  const picker = page.getByRole("dialog", { name: "Choose company" });
+  const backdrop = page.locator(
+    '[data-slot="field-action-sheet-overlay"]:visible',
+  );
+  await expect(picker).toBeVisible();
+  await expect(backdrop).toHaveCSS("backdrop-filter", /^blur\(/);
+  await expect(picker).toHaveCSS("filter", "none");
+  await expect(page.locator(".shell-nav-drawer")).toHaveCSS("filter", "none");
+
+  await page.emulateMedia({ contrast: "more" });
+  await expect(backdrop).toHaveCSS("backdrop-filter", "none");
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(picker).toBeHidden();
+  await expect(backdrop).toBeHidden();
+  await expect(page.locator(".shell-nav-drawer")).toBeVisible();
+});
+
 async function expectTextFits(locator: Locator) {
   const issues = await locator.evaluate((element) => {
     const failures: string[] = [];
@@ -93,6 +118,137 @@ test.beforeEach(async ({ page, demoApi }) => {
       body: await result.text(),
     });
   });
+});
+
+test("register controls, page actions and phone sheet headers stay aligned", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/raw-material");
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+    includeHidden: true,
+  });
+  await expect(search).toHaveAttribute("placeholder", "Search receipts");
+  const sort = page.getByRole("combobox", { name: "Sort records" });
+  const filters = page.getByRole("button", { name: "Filters", exact: true });
+  const create = page.getByRole("button", { name: "New entry", exact: true });
+  const heading = page.getByRole("heading", {
+    name: "Raw material",
+    exact: true,
+  });
+  const expectCentersAligned = async (first: Locator, second: Locator) => {
+    const [a, b] = await Promise.all([
+      first.boundingBox(),
+      second.boundingBox(),
+    ]);
+    if (!a || !b) throw new Error("Expected both controls to be visible");
+    expect(Math.abs(a.y + a.height / 2 - b.y - b.height / 2)).toBeLessThan(2);
+  };
+  if (isMobile) {
+    await expect(create).toHaveCSS("position", "fixed");
+    const before = await create.boundingBox();
+    if (!before) throw new Error("Expected create action to be visible");
+    expect(before.height).toBeGreaterThanOrEqual(44);
+    expect(before.width).toBeGreaterThan(before.height);
+    const label = await create.locator("span").boundingBox();
+    if (!label) throw new Error("Expected action label to be visible");
+    expect(label.width).toBeGreaterThan(20);
+    expect(label.height).toBeGreaterThan(10);
+    const placement = await create.evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      const style = getComputedStyle(element);
+      return {
+        right: window.innerWidth - rect.right,
+        bottom: window.innerHeight - rect.bottom,
+        expectedRight: parseFloat(style.right),
+        expectedBottom: parseFloat(style.bottom),
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    expect(Math.abs(placement.right - placement.expectedRight)).toBeLessThan(2);
+    expect(Math.abs(placement.bottom - placement.expectedBottom)).toBeLessThan(
+      2,
+    );
+    expect(placement.overflow).toBeLessThanOrEqual(0);
+    await page
+      .locator(".shell-scroll:visible")
+      .first()
+      .evaluate((el) => {
+        el.scrollTop = el.scrollHeight;
+      });
+    const after = await create.boundingBox();
+    expect(after?.x).toBeCloseTo(before.x, 0);
+    expect(after?.y).toBeCloseTo(before.y, 0);
+  } else {
+    await expectCentersAligned(heading, create);
+  }
+  await expectCentersAligned(sort, filters);
+  const radius = await filters.evaluate(
+    (el) => getComputedStyle(el).borderRadius,
+  );
+  await expect(sort).toHaveCSS("border-radius", radius);
+  await expect(page.locator(".register-search")).toHaveCSS(
+    "border-radius",
+    radius,
+  );
+  const view = page.getByRole("group", { name: "View", exact: true });
+  const filterHeight = await filters.evaluate(
+    (element) => getComputedStyle(element).height,
+  );
+  await expect(view).toHaveCSS("height", filterHeight);
+
+  if (isMobile) {
+    for (const label of ["List", "Board"]) {
+      const segment = view.getByRole("button", { name: label, exact: true });
+      const size = await segment.boundingBox();
+      expect(size?.height).toBeGreaterThanOrEqual(44);
+      expect(size?.width).toBeGreaterThanOrEqual(44);
+    }
+    const menu = page.getByRole("button", { name: "Open navigation" });
+    const menuRadius = await menu.evaluate(
+      (el) => getComputedStyle(el).borderRadius,
+    );
+    await menu.click();
+    const close = page.getByRole("button", { name: "Close navigation" });
+    await expect(close).toHaveCSS("border-radius", menuRadius);
+    await expect(close).toHaveCSS("border-top-style", "solid");
+    await close.click();
+
+    await create.click();
+    await expect(create).toBeHidden();
+    await page.getByRole("button", { name: /^Choose date,/ }).click();
+    const sheet = page.getByRole("dialog", {
+      name: "Choose date",
+      exact: true,
+    });
+    const title = sheet.getByRole("heading", {
+      name: "Choose date",
+      exact: true,
+    });
+    await expectCentersAligned(
+      title,
+      sheet.getByRole("button", { name: "Back", exact: true }),
+    );
+    await expect(sheet.getByText(/^Current:/)).toHaveCount(0);
+
+    await page.evaluate(() => {
+      document.documentElement.style.setProperty("--text-scale", "1.5");
+    });
+    const quickDates = sheet.getByRole("group", { name: "Quick dates" });
+    for (const label of ["Yesterday", "Today", "Tomorrow"]) {
+      const shortcut = quickDates.getByRole("button", { name: label });
+      await expectTextFits(shortcut);
+      const lines = await shortcut.evaluate((element) => {
+        const label = element.lastChild;
+        if (!label) throw new Error("Missing shortcut label");
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        return range.getClientRects().length;
+      });
+      expect(lines).toBe(1);
+    }
+  }
 });
 
 test("compact values, wrapped values, actions and suffixes stay readable at doubled text size", async ({
@@ -219,12 +375,21 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     });
     expect(result.status).toBe(201);
   }
+  await page.setViewportSize({
+    width: page.viewportSize()?.width ?? 1440,
+    height: 500,
+  });
   await page.goto("/raw-material");
   const initialWidth = page.viewportSize()?.width ?? 1440;
-  await expect(
-    page.getByRole("searchbox", { name: "Search raw material entries" }),
-  ).toBeVisible();
-  const parentScroll = page.locator(".shell-scroll:visible").first();
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+    includeHidden: true,
+  });
+  await expect(search).toBeVisible();
+  const parentScroll =
+    initialWidth < 768
+      ? page.locator(".shell-scroll:visible").first()
+      : page.getByRole("region", { name: "Raw material records" });
   await parentScroll.evaluate((element) => {
     element.scrollTop = 180;
   });
@@ -233,11 +398,17 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
   );
   expect(savedPosition).toBeGreaterThan(100);
   await (await companyControl(page)).click();
-  await expect(page.locator('[data-work-page="choice"]')).toBeVisible();
-  if (initialWidth < 768)
-    await expect(parentScroll).toHaveJSProperty("scrollTop", 0);
-  await page.keyboard.press("Escape");
+  // Even with >4 companies, Select opens as a bounded popup/island list rather
+  // than replacing the workspace with a full choice page.
   await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  const initialSurface =
+    initialWidth < 768
+      ? page.getByRole("dialog", { name: "Choose company", exact: true })
+      : page.locator('[data-slot="select-content"]:visible');
+  await expect(initialSurface).toBeVisible();
+  if (initialWidth >= 768) await expect(search).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(initialSurface).toBeHidden();
   await expect
     .poll(() => parentScroll.evaluate((element) => element.scrollTop))
     .toBeCloseTo(savedPosition, 0);
@@ -247,13 +418,22 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     initialWidth,
   ]) {
     await page.setViewportSize({ width, height: 900 });
+    const phone = width < 768;
     const trigger = await companyControl(page);
     await trigger.click();
-    // A long company list opens as a dedicated page, replacing the content.
-    await expect(page.locator('[data-work-page="choice"]')).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Choose company", exact: true }),
-    ).toBeVisible();
+    await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+    const surface = phone
+      ? page.getByRole("dialog", { name: "Choose company", exact: true })
+      : page.locator('[data-slot="select-content"]:visible');
+    await expect(surface).toBeVisible();
+    if (!phone)
+      await expect(
+        page.getByRole("heading", {
+          name: "Received entries",
+          exact: true,
+          includeHidden: true,
+        }),
+      ).toBeVisible();
     const options = page.getByRole("option");
     await expect(options).toHaveCount(26);
     const last = page.getByRole("option", {
@@ -263,23 +443,20 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     await last.scrollIntoViewIfNeeded();
     await expect(last).toBeInViewport();
     await expectTextFits(last);
+    const optionSearch = surface.getByRole("searchbox", {
+      name: "Search options",
+    });
+    await optionSearch.click();
+    await optionSearch.fill("ZZ Company 24");
+    await expect(options).toHaveCount(1);
     await last.click();
     await expectCompanyName(page, names[23] ?? "Company 24");
     await trigger.click();
     await expect(options).toHaveCount(26);
     await expect(last).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Escape");
-    await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
-    if ((page.viewportSize()?.width ?? 1440) >= 768) {
-      await expect(trigger).toBeFocused();
-    } else {
-      await expect(
-        page.getByRole("button", {
-          name: "Open navigation",
-          exact: true,
-        }),
-      ).toBeFocused();
-    }
+    await expect(surface).toBeHidden();
+    await expect(trigger).toBeFocused();
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await (await companyControl(page)).click();
@@ -399,12 +576,14 @@ test("master fields reset visible searches, retain all options and wrap long nam
   }
 });
 
-test("long pickers open a page that keeps the parent and its draft; Back returns focus", async ({
+test("sort pickers open as in-context lists that keep the register and draft visible; Escape returns focus", async ({
   page,
 }) => {
   await page.goto("/raw-material");
+  const phone = (page.viewportSize()?.width ?? 1440) < 768;
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
+    includeHidden: true,
   });
   await search.fill("sort-draft-query");
   const sortTrigger = page.getByRole("combobox", {
@@ -413,21 +592,118 @@ test("long pickers open a page that keeps the parent and its draft; Back returns
   });
   await expect(sortTrigger).toBeVisible();
   await sortTrigger.click();
-  // A long stand-alone choice is a dedicated page, not a popup or sheet.
-  const choicePage = page.locator('[data-work-page="choice"]');
-  await expect(choicePage).toBeVisible();
-  await expect(
-    choicePage.getByRole("heading", { name: "Sort records", exact: true }),
-  ).toBeVisible();
-  // The register is replaced, not overlapped; the draft stays in it.
-  await expect(search).toBeHidden();
-  // No dialog semantics, no scrim.
-  await expect(page.getByRole("dialog")).toHaveCount(0);
-  // Keyboard: arrow into the list and choose with Enter.
+  // Even with >4 sort options, Select opens as a wide popup or phone island
+  // rather than replacing the register with a choice page.
+  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  const surface = phone
+    ? page.getByRole("dialog", { name: "Sort records", exact: true })
+    : page.locator('[data-slot="select-content"]:visible');
+  await expect(surface).toBeVisible();
+  await expect(search).toBeVisible();
+  // Escape dismisses without changing the selection and returns focus.
+  await page.keyboard.press("Escape");
+  await expect(surface).toBeHidden();
+  await expect(search).toHaveValue("sort-draft-query");
+  await expect(sortTrigger).toBeFocused();
+  // Reopen and choose with keyboard navigation.
+  await sortTrigger.click();
+  await expect(surface).toBeVisible();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await expect(choicePage).toHaveCount(0);
+  await expect(surface).toBeHidden();
+  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
   await expect(search).toBeVisible();
   await expect(search).toHaveValue("sort-draft-query");
   await expect(sortTrigger).toBeFocused();
+});
+
+test("wide sort menus have room for full labels and stay inside the viewport", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Anchored sort menu");
+  await page.setViewportSize({ width: 820, height: 740 });
+  await page.goto("/raw-material");
+  const sort = page.getByRole("combobox", { name: "Sort records" });
+  await sort.click();
+  const menu = page.locator('[data-slot="select-content"]:visible');
+  const option = menu.getByRole("option", {
+    name: "Received net kg: high to low",
+    exact: true,
+  });
+  await option.scrollIntoViewIfNeeded();
+  const wrapped = await option.evaluate((element) => {
+    const text = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    const lines = new Set<number>();
+    while (text.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(text.currentNode);
+      for (const rect of range.getClientRects()) {
+        if (rect.width) lines.add(Math.round(rect.top));
+      }
+    }
+    return lines.size > 1;
+  });
+  expect(wrapped).toBe(false);
+  expect((await menu.boundingBox())?.width).toBeGreaterThan(
+    (await sort.boundingBox())?.width ?? 0,
+  );
+
+  for (const scale of [1, 2]) {
+    await page.evaluate((value) => {
+      document.documentElement.style.setProperty("--text-scale", String(value));
+    }, scale);
+    await option.scrollIntoViewIfNeeded();
+    await expectTextFits(option);
+    const box = await menu.boundingBox();
+    if (!box) throw new Error("Expected the sort menu to remain visible");
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(820);
+  }
+});
+
+test("fields use one focus edge in every skin and retain error feedback", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/tests/ui/fixtures/controls.html");
+  const weight = page.getByRole("textbox", { name: "Weight", exact: true });
+  const group = page.locator('[data-slot="input-group"]');
+  const select = page.getByRole("combobox", { name: "Wrapped selected value" });
+
+  for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
+    for (const dark of [false, true]) {
+      await page.evaluate(
+        ({ skin, dark }) => {
+          document.documentElement.dataset.skin = skin;
+          document.documentElement.classList.toggle("dark", dark);
+        },
+        { skin, dark },
+      );
+      await weight.focus();
+      await expect(group).toHaveCSS("outline-style", "solid");
+      await expect(group).toHaveCSS("outline-width", "2px");
+      await expect(group).toHaveCSS("outline-offset", "-2px");
+      await expect(group).not.toHaveCSS("box-shadow", "none");
+      await expect(weight).toHaveCSS("outline-style", "none");
+      await select.focus();
+      await expect(select).toHaveCSS("outline-offset", "-2px");
+    }
+  }
+
+  await weight.evaluate((element) =>
+    element.setAttribute("aria-invalid", "true"),
+  );
+  await weight.focus();
+  const errorEdge = await group.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { border: style.borderTopColor, outline: style.outlineColor };
+  });
+  expect(errorEdge.outline).toBe(errorEdge.border);
+  await weight.evaluate((element) => element.removeAttribute("aria-invalid"));
+  await page.screenshot({
+    path: testInfo.outputPath("field-focus.png"),
+    fullPage: true,
+  });
+  await weight.evaluate((element) => element.setAttribute("disabled", ""));
+  await expect(group).toHaveCSS("opacity", "0.45");
 });

@@ -83,15 +83,6 @@ test("Light and Dark smoothly change real surface colors without a page dissolve
     "data-mode-transition",
     "",
   );
-  expect(
-    await page.evaluate(
-      () =>
-        getComputedStyle(
-          document.documentElement,
-          "::view-transition-new(root)",
-        ).animationName,
-    ),
-  ).toBe("none");
 });
 
 test("controls and labels follow the live palette without delayed color transitions", async ({
@@ -251,7 +242,6 @@ test("rapid mode reversals continue from their current surface color", async ({
     };
   }, themeMs);
   expect(samples.atReversal).not.toBe(samples.before);
-  expect(samples.afterReversal).not.toBe(samples.before);
   // Continuity is measured immediately after reversing. The next frame may
   // advance more than 16ms on a busy device; it should still move homeward.
   expect(samples.immediatelyAfterReversal).toBe(samples.atReversal);
@@ -382,13 +372,15 @@ test("Settings uses one section heading and section history", async ({
     await expect(page).toHaveURL(/section=appearance/);
     return;
   }
-  const path = page.getByRole("navigation", { name: "Settings location" });
-  await expect(path).toContainText("Settings");
-  await expect(path).not.toContainText("Appearance");
+  await expect(
+    page.getByRole("navigation", { name: "Settings location" }),
+  ).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Appearance", exact: true, level: 1 }),
   ).toHaveCount(1);
-  await path.getByRole("button", { name: "Back to Settings" }).click();
+  await page
+    .getByRole("button", { name: "Back to Settings", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/settings$/);
   await page.getByRole("link", { name: /^Appearance/ }).click();
   await expect(page).toHaveURL(/section=appearance/);

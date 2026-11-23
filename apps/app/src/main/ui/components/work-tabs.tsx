@@ -1,13 +1,19 @@
 import {
   Activity,
+  memo,
   Suspense,
+  useDeferredValue,
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Plus, X } from "lucide-react";
+import { Menu } from "@base-ui/react/menu";
+import { prefetchRoute } from "@/ui/App";
+import { useCloseOnChoiceOpen } from "./choice-page";
 import "./work-tabs.css";
 import { useAuth } from "@kataria-syntex/app-core";
 import { useWorkTabs, type WorkTab } from "@/store/work-tabs";
@@ -16,12 +22,22 @@ import { SECTIONS, canOpenNavItem, firstWorkPath } from "./nav-config";
 import { routeSkeleton } from "./page-skeletons";
 import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
+import { usePointerDrag } from "@/ui/hooks/use-pointer-drag";
 
 const pages = SECTIONS.flatMap((section) => section.items).filter(
   (item) => item.to !== "/settings",
 );
 const paneId = (id: string) => `work-page-${encodeURIComponent(id)}`;
 const tabId = (id: string) => `work-tab-${encodeURIComponent(id)}`;
+const TAB_LIFT_SCALE = 1.03;
+
+type TabDragLayout = {
+  left: number;
+  width: number;
+  scrollLeft: number;
+  midpoints: { id: string; x: number }[];
+};
 
 export function hasOpenWorkDialog() {
   return Array.from(
@@ -49,7 +65,10 @@ export function useCurrentWorkTabs(enabled: boolean) {
   );
   const allowed = useMemo(() => new Set(allowedPaths), [allowedPaths]);
   const permitted = enabled && allowed.has(location.pathname);
-  const visibleTabs = tabs.filter((tab) => allowed.has(tab.path));
+  const visibleTabs = useMemo(
+    () => tabs.filter((tab) => allowed.has(tab.path)),
+    [tabs, allowed],
+  );
   const visibleActiveId = visibleTabs.some((tab) => tab.id === activeId)
     ? activeId
     : (visibleTabs[0]?.id ?? null);
@@ -79,19 +98,105 @@ export function useCurrentWorkTabs(enabled: boolean) {
 export function WorkTabBar({
   tabs,
   activeId,
-  onNewTab,
 }: {
   tabs: WorkTab[];
   activeId: string | null;
-  onNewTab: () => void;
 }) {
   const navigate = useNavigate();
   const location = useLocation();
   const currentHref = `${location.pathname}${location.search}${location.hash}`;
   const user = useAuth((state) => state.user);
   const stripRef = useRef<HTMLDivElement>(null);
-  const dragged = useRef<string | null>(null);
+  const dragLayout = useRef<TabDragLayout | null>(null);
   const focusAfterClose = useRef(false);
+  const [dropCommitted, setDropCommitted] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  useCloseOnChoiceOpen(() => setMenuOpen(false));
+
+  function reorder(fromId: string, toId: string) {
+    const from = tabs.find((tab) => tab.id === fromId);
+    const toIndex = tabs.findIndex((tab) => tab.id === toId);
+    if (!from || toIndex < 0 || fromId === toId || tabWorkBlocked())
+      return false;
+    useWorkTabs.getState().reorder(fromId, toId);
+    const label = pages.find((page) => page.to === from.path)?.label;
+    setAnnouncement(
+      `${label ?? "Tab"} moved to position ${toIndex + 1} of ${tabs.length}.`,
+    );
+    return true;
+  }
+
+  function dragOffset(deltaX: number) {
+    const strip = stripRef.current;
+    const layout = dragLayout.current;
+    if (!strip || !layout) return 0;
+    const { left, width } = layout;
+    const liftInset = (width * (TAB_LIFT_SCALE - 1)) / 2;
+    const min = strip.scrollLeft - left + liftInset;
+    const max = strip.scrollLeft + strip.clientWidth - left - width - liftInset;
+    const offset = deltaX + strip.scrollLeft - layout.scrollLeft;
+    return Math.max(min, Math.min(offset, max));
+  }
+
+  const { getPointerHandlers, draggingId, hoveredDropTarget } = usePointerDrag({
+    ignoreSelector: ".work-tab-close",
+    onStart({ id, source }) {
+      const strip = stripRef.current;
+      const slot = source.parentElement;
+      if (!strip || !slot) return;
+      const contentLeft = strip.getBoundingClientRect().left - strip.scrollLeft;
+      const { left, width } = slot.getBoundingClientRect();
+      const midpoints = Array.from(
+        strip.querySelectorAll<HTMLElement>("[data-work-tab-slot]"),
+        (element) => {
+          const bounds = element.getBoundingClientRect();
+          return {
+            id: element.dataset.workTabSlot ?? "",
+            x: bounds.left - contentLeft + bounds.width / 2,
+          };
+        },
+      ).filter((entry) => entry.id !== id);
+      dragLayout.current = {
+        left: left - contentLeft,
+        width,
+        scrollLeft: strip.scrollLeft,
+        midpoints,
+      };
+      const gap = parseFloat(getComputedStyle(strip).columnGap);
+      strip.style.setProperty("--tab-drag-space", `${width + gap}px`);
+      source.style.setProperty("--tab-drag-offset", "0px");
+      source.style.setProperty("--tab-drag-scale", String(TAB_LIFT_SCALE));
+      setDropCommitted(false);
+    },
+    getDropTarget({ origin, position }) {
+      const layout = dragLayout.current;
+      if (!layout) return null;
+      const offset = dragOffset(position.x - origin.x);
+      const center = layout.left + layout.width / 2;
+      // Compare the leading edge to the original slots, which stay fixed while
+      // their tabs slide. Using the moving tabs for hit testing would flicker.
+      const edge = center + offset + Math.sign(offset) * (layout.width / 2);
+      const target =
+        offset < 0
+          ? layout.midpoints.find(({ x }) => x < center && x >= edge)
+          : layout.midpoints.findLast(({ x }) => x > center && x <= edge);
+      return target?.id ?? null;
+    },
+    onFrame({ source, origin, position }) {
+      source.style.setProperty(
+        "--tab-drag-offset",
+        `${dragOffset(position.x - origin.x)}px`,
+      );
+    },
+    onFinish({ id }, targetId) {
+      dragLayout.current = null;
+      const committed = targetId !== null && reorder(id, targetId);
+      setDropCommitted(committed);
+    },
+  });
+  const sourceIndex = tabs.findIndex((tab) => tab.id === draggingId);
+  const targetIndex = tabs.findIndex((tab) => tab.id === hoveredDropTarget);
 
   useLayoutEffect(() => {
     stripRef.current
@@ -142,143 +247,202 @@ export function WorkTabBar({
         role="tablist"
         aria-label="Open work pages"
         className="work-tab-list"
+        data-drop-committed={dropCommitted || undefined}
       >
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const item = pages.find((page) => page.to === tab.path);
           if (!item) return null;
           const active = tab.id === activeId;
+          const lifted = tab.id === draggingId;
+          const shift =
+            targetIndex !== -1 && index > sourceIndex && index <= targetIndex
+              ? "left"
+              : targetIndex !== -1 &&
+                  index < sourceIndex &&
+                  index >= targetIndex
+                ? "right"
+                : undefined;
+          const { onPointerDown } = getPointerHandlers(tab.id);
           return (
             <div
               key={tab.id}
               role="presentation"
-              className="work-tab"
-              data-active={active}
-              draggable
-              onDragStart={(event) => {
-                dragged.current = tab.id;
-                event.dataTransfer.effectAllowed = "move";
-                event.dataTransfer.setData("text/plain", tab.id);
-              }}
-              onDragEnd={() => {
-                dragged.current = null;
-              }}
-              onDragOver={(event) => {
-                if (dragged.current && !tabWorkBlocked()) {
-                  event.preventDefault();
-                  event.dataTransfer.dropEffect = "move";
-                }
-              }}
-              onDrop={(event) => {
-                event.preventDefault();
-                if (dragged.current && !tabWorkBlocked())
-                  useWorkTabs.getState().reorder(dragged.current, tab.id);
-                dragged.current = null;
-              }}
+              className="work-tab-slot"
+              data-work-tab-slot={tab.id}
+              data-drag-origin={lifted || undefined}
             >
-              <button
-                type="button"
-                role="tab"
-                id={tabId(tab.id)}
-                aria-controls={paneId(tab.id)}
-                aria-selected={active}
-                tabIndex={active ? 0 : -1}
-                title={item.label}
-                className="work-tab-select"
-                onClick={() => select(tab)}
-                onAuxClick={(event) => {
-                  if (event.button === 1) {
-                    event.preventDefault();
-                    close(tab.id);
-                  }
+              <div
+                role="presentation"
+                className="work-tab"
+                data-active={active}
+                data-dragging={lifted || undefined}
+                data-shift={shift}
+                onPointerDown={(event) => {
+                  if (!tabWorkBlocked()) onPointerDown(event);
                 }}
-                onKeyDown={(event) => {
-                  const controls = Array.from(
-                    stripRef.current?.querySelectorAll<HTMLButtonElement>(
-                      '[role="tab"]',
-                    ) ?? [],
-                  );
-                  const index = controls.indexOf(event.currentTarget);
-                  if (
-                    event.key === "Delete" &&
-                    !event.altKey &&
-                    !event.ctrlKey &&
-                    !event.metaKey &&
-                    !event.shiftKey
-                  ) {
-                    event.preventDefault();
-                    close(tab.id);
-                    return;
-                  }
-                  if (
-                    event.altKey &&
-                    event.shiftKey &&
-                    !event.ctrlKey &&
-                    !event.metaKey &&
-                    (event.key === "ArrowLeft" || event.key === "ArrowRight")
-                  ) {
-                    event.preventDefault();
-                    if (tabWorkBlocked()) return;
-                    const destination =
-                      tabs[index + (event.key === "ArrowLeft" ? -1 : 1)];
-                    if (destination) {
-                      useWorkTabs.getState().reorder(tab.id, destination.id);
-                      requestAnimationFrame(() =>
-                        document.getElementById(tabId(tab.id))?.focus(),
-                      );
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  id={tabId(tab.id)}
+                  aria-controls={paneId(tab.id)}
+                  aria-selected={active}
+                  tabIndex={active ? 0 : -1}
+                  title={item.label}
+                  className="work-tab-select"
+                  onClick={() => select(tab)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) {
+                      event.preventDefault();
+                      close(tab.id);
                     }
-                    return;
-                  }
-                  if (
-                    event.altKey ||
-                    event.ctrlKey ||
-                    event.metaKey ||
-                    event.shiftKey
-                  )
-                    return;
-                  const target =
-                    event.key === "Home"
-                      ? 0
-                      : event.key === "End"
-                        ? controls.length - 1
-                        : event.key === "ArrowRight"
-                          ? (index + 1) % controls.length
-                          : event.key === "ArrowLeft"
-                            ? (index + controls.length - 1) % controls.length
-                            : null;
-                  if (target !== null) {
-                    event.preventDefault();
-                    controls[target]?.focus();
-                  }
-                }}
-              >
-                <item.icon aria-hidden="true" />
-                <span>{item.label}</span>
-              </button>
-              <button
-                type="button"
-                className="work-tab-close"
-                aria-label={`Close ${item.label} tab`}
-                title={`Close ${item.label} tab`}
-                onClick={() => close(tab.id)}
-              >
-                <X aria-hidden="true" />
-              </button>
+                  }}
+                  onKeyDown={(event) => {
+                    const controls = Array.from(
+                      stripRef.current?.querySelectorAll<HTMLButtonElement>(
+                        '[role="tab"]',
+                      ) ?? [],
+                    );
+                    const index = controls.indexOf(event.currentTarget);
+                    if (
+                      event.key === "Delete" &&
+                      !event.altKey &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      !event.shiftKey
+                    ) {
+                      event.preventDefault();
+                      close(tab.id);
+                      return;
+                    }
+                    if (
+                      event.altKey &&
+                      event.shiftKey &&
+                      !event.ctrlKey &&
+                      !event.metaKey &&
+                      (event.key === "ArrowLeft" || event.key === "ArrowRight")
+                    ) {
+                      event.preventDefault();
+                      const destination =
+                        tabs[index + (event.key === "ArrowLeft" ? -1 : 1)];
+                      if (
+                        destination &&
+                        !draggingId &&
+                        reorder(tab.id, destination.id)
+                      ) {
+                        requestAnimationFrame(() =>
+                          document.getElementById(tabId(tab.id))?.focus(),
+                        );
+                      }
+                      return;
+                    }
+                    if (
+                      event.altKey ||
+                      event.ctrlKey ||
+                      event.metaKey ||
+                      event.shiftKey
+                    )
+                      return;
+                    const target =
+                      event.key === "Home"
+                        ? 0
+                        : event.key === "End"
+                          ? controls.length - 1
+                          : event.key === "ArrowRight"
+                            ? (index + 1) % controls.length
+                            : event.key === "ArrowLeft"
+                              ? (index + controls.length - 1) % controls.length
+                              : null;
+                    if (target !== null) {
+                      event.preventDefault();
+                      controls[target]?.focus();
+                    }
+                  }}
+                >
+                  <item.icon aria-hidden="true" />
+                  <span>{item.label}</span>
+                </button>
+                <button
+                  type="button"
+                  className="work-tab-close"
+                  aria-label={`Close ${item.label} tab`}
+                  title={`Close ${item.label} tab`}
+                  onClick={() => close(tab.id)}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </div>
             </div>
           );
         })}
       </div>
-      <button
-        type="button"
-        className="work-tab-add"
-        style={noDragStyle}
-        aria-label="New work tab"
-        title="New work tab"
-        onClick={() => {
-          if (!tabWorkBlocked()) onNewTab();
+      <span role="status" className="sr-only">
+        {announcement}
+      </span>
+      <Menu.Root
+        open={menuOpen}
+        onOpenChange={(open) => {
+          if (!open || !tabWorkBlocked()) setMenuOpen(open);
         }}
       >
-        <Plus aria-hidden="true" />
-      </button>
+        <Menu.Trigger
+          className="work-tab-add"
+          style={noDragStyle}
+          aria-label="New work tab"
+          title="New work tab"
+        >
+          <Plus aria-hidden="true" />
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Positioner
+            side="bottom"
+            align="start"
+            sideOffset={6}
+            collisionPadding={12}
+            className="isolate z-50"
+          >
+            <Menu.Popup
+              aria-label="New work tab pages"
+              data-slot="menu-content"
+              className="ui-menu z-50 max-h-(--available-height) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-2 text-popover-foreground shadow-(--shadow-popover) outline-none"
+            >
+              {SECTIONS.map((section) => {
+                const items = section.items.filter(
+                  (item) =>
+                    item.to !== "/settings" && canOpenNavItem(user, item),
+                );
+                if (!items.length) return null;
+                return (
+                  <Menu.Group key={section.title}>
+                    <Menu.GroupLabel className="px-3 py-2 text-xs font-medium text-muted-foreground">
+                      {section.title}
+                    </Menu.GroupLabel>
+                    {items.map((item) => (
+                      <Menu.Item
+                        key={item.to}
+                        className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-4"
+                        onMouseEnter={() => prefetchRoute(item.to)}
+                        onFocus={() => prefetchRoute(item.to)}
+                        onClick={() => {
+                          if (tabWorkBlocked()) return;
+                          useWorkTabs
+                            .getState()
+                            .open({ path: item.to, href: item.to });
+                          navigate(item.to);
+                          setMenuOpen(false);
+                        }}
+                      >
+                        <item.icon aria-hidden="true" />
+                        {item.label}
+                      </Menu.Item>
+                    ))}
+                  </Menu.Group>
+                );
+              })}
+            </Menu.Popup>
+          </Menu.Positioner>
+        </Menu.Portal>
+      </Menu.Root>
     </div>
   );
 }
@@ -292,21 +456,30 @@ export function WorkTabPages({
   activeId: string | null;
   renderPage: (href: string) => ReactNode;
 }) {
+  const workspace = useMemo(() => ({ tabs, activeId }), [tabs, activeId]);
+  const displayed = useDeferredValue(workspace);
+  const path = tabs.find((tab) => tab.id === activeId)?.path;
   return (
     <div className="work-tab-pages">
-      {tabs.map((tab) => (
-        <WorkTabPage
-          key={tab.id}
-          tab={tab}
-          visible={tab.id === activeId}
-          renderPage={renderPage}
-        />
-      ))}
+      <Suspense
+        fallback={
+          <DelayedSkeleton>{path && routeSkeleton(path)}</DelayedSkeleton>
+        }
+      >
+        {displayed.tabs.map((tab) => (
+          <WorkTabPage
+            key={tab.id}
+            tab={tab}
+            visible={tab.id === displayed.activeId}
+            renderPage={renderPage}
+          />
+        ))}
+      </Suspense>
     </div>
   );
 }
 
-function WorkTabPage({
+const WorkTabPage = memo(function WorkTabPage({
   tab,
   visible,
   renderPage,
@@ -345,13 +518,11 @@ function WorkTabPage({
         <div className="shell-tab-page">
           <div key={tab.path}>
             <ErrorBoundary resetOn={tab.href}>
-              <Suspense fallback={routeSkeleton(tab.path)}>
-                {renderPage(tab.href)}
-              </Suspense>
+              {renderPage(tab.href)}
             </ErrorBoundary>
           </div>
         </div>
       </Activity>
     </div>
   );
-}
+});

@@ -5,8 +5,10 @@ import {
   friendlyError,
 } from "@kataria-syntex/app-core";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
+import { LoadingButton } from "./loading-button";
 import { Button } from "./ui/button";
 import { ScreenNotice } from "./screen-notice";
+import "@/ui/styles/job-work.css";
 
 export function WorkerSendCompletePanel({
   companyId,
@@ -86,7 +88,7 @@ export function WorkerSendCompletePanel({
     );
   return (
     <section className="job-section" aria-label="Complete worker return">
-      <h2 className="font-medium">All yarn returned</h2>
+      <h2 className="form-section-title">All yarn returned</h2>
       {!review ? (
         <Button variant="outline" onClick={() => setReview(true)}>
           Mark all returned
@@ -145,8 +147,8 @@ export function WorkerSendCompletePanel({
                 >
                   Keep open
                 </Button>
-                <Button
-                  disabled={busy}
+                <LoadingButton
+                  loading={busy}
                   onClick={() => {
                     void run((controller) =>
                       controller.submit({
@@ -157,8 +159,8 @@ export function WorkerSendCompletePanel({
                     );
                   }}
                 >
-                  {busy ? "Recording…" : "Confirm all returned"}
-                </Button>
+                  Confirm all returned
+                </LoadingButton>
               </>
             )}
           </div>

@@ -125,3 +125,87 @@ test("reduced motion avoids sheet resizing animations", async ({
     await sheet.evaluate((element) => element.getAnimations().length),
   ).toBe(0);
 });
+
+test("nested filter options resize the same island in both directions", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone filter sheet");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto("/raw-material");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const selector = '[data-slot="field-action-sheet-content"]';
+  const sheet = page.locator(`${selector}:visible`);
+  await expect(sheet).toBeVisible();
+  await expect
+    .poll(() => sheet.evaluate((element) => element.getAnimations().length))
+    .toBe(0);
+
+  for (const open of [true, false]) {
+    const trigger = open
+      ? sheet.getByRole("combobox", { name: "Sender", exact: true })
+      : sheet.getByRole("button", { name: "Back to Filter records" });
+    const change = await trigger.evaluate(async (button, selector) => {
+      const island = button.closest(selector);
+      if (!island || !(button instanceof HTMLElement))
+        throw new Error("Missing island or option control");
+      const style = getComputedStyle(document.documentElement);
+      const token = style.getPropertyValue("--duration-morph-open").trim();
+      const duration = parseFloat(token) * (token.endsWith("ms") ? 1 : 1000);
+      const boxes = [island.getBoundingClientRect()];
+      const durations = new Set<number>();
+      button.click();
+      const deadline = performance.now() + duration + 160;
+      while (performance.now() < deadline) {
+        await new Promise(requestAnimationFrame);
+        boxes.push(island.getBoundingClientRect());
+        for (const animation of island.getAnimations()) {
+          const effect = animation.effect;
+          if (!(effect instanceof KeyframeEffect)) continue;
+          if (
+            !effect.getKeyframes().some((frame) => frame.height !== undefined)
+          )
+            continue;
+          const timing = effect.getTiming().duration;
+          if (typeof timing === "number") durations.add(timing);
+        }
+      }
+      return {
+        duration,
+        durations: [...durations],
+        heights: boxes.map((box) => box.height),
+        bottoms: boxes.map((box) => box.bottom),
+      };
+    }, selector);
+    const start = change.heights[0] ?? 0;
+    const end = change.heights.at(-1) ?? 0;
+    const low = Math.min(start, end);
+    const high = Math.max(start, end);
+    expect(high - low).toBeGreaterThan(20);
+    expect(change.durations).toEqual([change.duration]);
+    expect(
+      change.heights.some((height) => height > low + 4 && height < high - 4),
+    ).toBe(true);
+    const direction = Math.sign(end - start);
+    for (const [index, height] of change.heights.entries()) {
+      const previous = change.heights[index - 1] ?? height;
+      expect((height - previous) * direction).toBeGreaterThanOrEqual(-2);
+    }
+    expect(
+      Math.max(...change.bottoms) - Math.min(...change.bottoms),
+    ).toBeLessThan(2);
+    await expect(
+      sheet.getByRole("heading", {
+        name: open ? "Sender" : "Filter records",
+        exact: true,
+      }),
+    ).toBeVisible();
+  }
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await sheet.getByRole("combobox", { name: "Sender", exact: true }).click();
+  await expect(sheet.getByRole("heading", { name: "Sender" })).toBeVisible();
+  expect(
+    await sheet.evaluate((element) => element.getAnimations().length),
+  ).toBe(0);
+});

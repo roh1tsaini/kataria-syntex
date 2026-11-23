@@ -1,9 +1,16 @@
 package com.katariasyntex.bizapp
 
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
+import androidx.core.view.WindowCompat
 import com.getcapacitor.BridgeActivity
 
 class MainActivity : BridgeActivity() {
+    private data class Appearance(val light: Boolean, val background: Int)
+
+    private var appAppearance: Appearance? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // App-specific native code ships as registered plugin classes — no
@@ -12,6 +19,41 @@ class MainActivity : BridgeActivity() {
         // Session token at rest, encrypted with a keystore key.
         registerPlugin(SecureTokenPlugin::class.java)
         registerPlugin(DocumentPrintPlugin::class.java)
+        registerPlugin(AppAppearancePlugin::class.java)
+        registerPlugin(LocalCachePlugin::class.java)
         super.onCreate(savedInstanceState)
+
+        // Android 15 enforces this for the app's target SDK. Earlier versions
+        // can draw over both bars once they support dark navigation icons.
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            WindowCompat.enableEdgeToEdge(window)
+        }
+        bridge?.webView?.setBackgroundColor(Color.TRANSPARENT)
+        applyAppearance()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Capacitor's legacy StatusBar plugin reapplies the device preference.
+        applyAppearance()
+    }
+
+    internal fun setAppAppearance(light: Boolean, background: Int) {
+        appAppearance = Appearance(light, background)
+        applyAppearance()
+    }
+
+    private fun applyAppearance() {
+        val appearance = appAppearance ?: Appearance(
+            resources.getBoolean(R.bool.app_launch_light_bars),
+            getColor(R.color.app_launch_background),
+        )
+        val decor = window.decorView
+        // Older WebViews have native padding around the web canvas.
+        decor.setBackgroundColor(appearance.background)
+        WindowCompat.getInsetsController(window, decor).apply {
+            isAppearanceLightStatusBars = appearance.light
+            isAppearanceLightNavigationBars = appearance.light
+        }
     }
 }

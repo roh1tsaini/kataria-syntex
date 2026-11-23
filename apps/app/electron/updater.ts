@@ -10,7 +10,6 @@
  *   manual DMG download (kc:open-external).
  */
 import { app, BrowserWindow, ipcMain, type IpcMainInvokeEvent } from "electron";
-import { autoUpdater } from "electron-updater";
 import { compareSemver, releaseVersion } from "@kataria-syntex/shared/semver";
 
 // Baked at build time by electron/build.ts alongside KC_API_ORIGIN —
@@ -78,55 +77,75 @@ export function initUpdater(
     return;
   }
 
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-  // Channel files live per-OS in the bucket (latest.yml → win/); Linux
-  // asks for latest-linux.yml (x64) or latest-linux-arm64.yml (arm64) —
-  // both are published next to the AppImages.
-  autoUpdater.setFeedURL({
-    provider: "generic",
-    url:
-      process.platform === "win32"
-        ? `${__KC_UPDATE_FEED__}/releases/app/desktop/win`
-        : `${__KC_UPDATE_FEED__}/releases/app/desktop/linux`,
-    // The Worker serves single byte ranges (206 + Content-Range); multiple
-    // ranges per request aren't supported, and one slice at a time is all the
-    // blockmap diff needs.
-    useMultipleRangeRequest: false,
-  });
+  let updaterPromise: Promise<
+    typeof import("electron-updater").autoUpdater
+  > | null = null;
+  const getUpdater = () => {
+    updaterPromise ??= import("electron-updater")
+      .then(({ default: updaterModule }) => {
+        const { autoUpdater } = updaterModule;
+        autoUpdater.autoDownload = true;
+        autoUpdater.autoInstallOnAppQuit = true;
+        // Channel files live per-OS in the bucket (latest.yml → win/); Linux
+        // asks for latest-linux.yml (x64) or latest-linux-arm64.yml (arm64) —
+        // both are published next to the AppImages.
+        autoUpdater.setFeedURL({
+          provider: "generic",
+          url:
+            process.platform === "win32"
+              ? `${__KC_UPDATE_FEED__}/releases/app/desktop/win`
+              : `${__KC_UPDATE_FEED__}/releases/app/desktop/linux`,
+          // The Worker serves single byte ranges (206 + Content-Range); multiple
+          // ranges per request aren't supported, and one slice at a time is all the
+          // blockmap diff needs.
+          useMultipleRangeRequest: false,
+        });
 
-  autoUpdater.on("checking-for-update", () => broadcast({ kind: "checking" }));
-  autoUpdater.on("update-available", (info) => {
-    const version = releaseVersion(info.version ?? "");
-    // The same release is already staged: keep its installer and report it
-    // ready. Only a newer release supersedes it, so a restart never applies
-    // the superseded download.
-    if (stagedVersion !== null && compareSemver(version, stagedVersion) <= 0) {
-      broadcast({ kind: "ready", version: stagedVersion });
-      return;
-    }
-    stagedVersion = null;
-    broadcast({ kind: "available", version });
-  });
-  autoUpdater.on("update-not-available", () =>
-    broadcast({ kind: "not-available" }),
-  );
-  autoUpdater.on("download-progress", (progress) =>
-    broadcast({
-      kind: "downloading",
-      percent: Math.round(progress.percent),
-      transferred: progress.transferred,
-      total: progress.total,
-      bytesPerSecond: progress.bytesPerSecond,
-    }),
-  );
-  autoUpdater.on("update-downloaded", (info) => {
-    stagedVersion = releaseVersion(info.version ?? "");
-    broadcast({ kind: "ready", version: stagedVersion });
-  });
-  autoUpdater.on("error", () => {
-    broadcast({ kind: "error", message: "update_check_failed" });
-  });
+        autoUpdater.on("checking-for-update", () =>
+          broadcast({ kind: "checking" }),
+        );
+        autoUpdater.on("update-available", (info) => {
+          const version = releaseVersion(info.version ?? "");
+          // The same release is already staged: keep its installer and report it
+          // ready. Only a newer release supersedes it, so a restart never applies
+          // the superseded download.
+          if (
+            stagedVersion !== null &&
+            compareSemver(version, stagedVersion) <= 0
+          ) {
+            broadcast({ kind: "ready", version: stagedVersion });
+            return;
+          }
+          stagedVersion = null;
+          broadcast({ kind: "available", version });
+        });
+        autoUpdater.on("update-not-available", () =>
+          broadcast({ kind: "not-available" }),
+        );
+        autoUpdater.on("download-progress", (progress) =>
+          broadcast({
+            kind: "downloading",
+            percent: Math.round(progress.percent),
+            transferred: progress.transferred,
+            total: progress.total,
+            bytesPerSecond: progress.bytesPerSecond,
+          }),
+        );
+        autoUpdater.on("update-downloaded", (info) => {
+          stagedVersion = releaseVersion(info.version ?? "");
+          broadcast({ kind: "ready", version: stagedVersion });
+        });
+        autoUpdater.on("error", () => {
+          broadcast({ kind: "error", message: "update_check_failed" });
+        });
+        return autoUpdater;
+      })
+      .catch((error: unknown) => {
+        updaterPromise = null;
+        throw error;
+      });
+    return updaterPromise;
+  };
 
   let checkInFlight: Promise<UpdateStatus> | null = null;
   ipcMain.handle("kc:update:check", (event): Promise<UpdateStatus> => {
@@ -134,6 +153,7 @@ export function initUpdater(
     if (checkInFlight) return checkInFlight;
     const flight = (async (): Promise<UpdateStatus> => {
       try {
+        const autoUpdater = await getUpdater();
         const res = await autoUpdater.checkForUpdates();
         const version = releaseVersion(res?.updateInfo?.version ?? "");
         if (compareSemver(version, app.getVersion()) <= 0) {
@@ -163,15 +183,18 @@ export function initUpdater(
     );
     return flight;
   });
-  ipcMain.handle("kc:update:restart", (event): UpdateRestartResult => {
-    if (!isTrusted(event)) return nothingStaged();
-    // Restart only into a staged build. Without this a restart raced with a
-    // failed or superseded download just quits into the same old build —
-    // on a force-update floor that reads as "the update button closed my
-    // app and changed nothing". The renderer acts on the result instead of
-    // assuming the app is about to quit.
-    if (stagedVersion === null) return nothingStaged();
-    autoUpdater.quitAndInstall();
-    return { ok: true };
-  });
+  ipcMain.handle(
+    "kc:update:restart",
+    async (event): Promise<UpdateRestartResult> => {
+      if (!isTrusted(event)) return nothingStaged();
+      // Restart only into a staged build. Without this a restart raced with a
+      // failed or superseded download just quits into the same old build —
+      // on a force-update floor that reads as "the update button closed my
+      // app and changed nothing". The renderer acts on the result instead of
+      // assuming the app is about to quit.
+      if (stagedVersion === null) return nothingStaged();
+      (await getUpdater()).quitAndInstall();
+      return { ok: true };
+    },
+  );
 }

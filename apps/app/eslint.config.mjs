@@ -2,10 +2,14 @@ import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import globals from "globals";
+import {
+  javascript,
+  javascriptFiles,
+  typescript,
+  typescriptFiles,
+  tsx,
+} from "../../eslint.config.mjs";
 
-// Native flat config. typescript-eslint does not support TypeScript 7 yet,
-// so type-aware linting stays off — type safety is enforced by
-// `bun run typecheck`.
 const eslintConfig = [
   {
     // Build outputs are never linted.
@@ -20,17 +24,20 @@ const eslintConfig = [
       "tmp/",
       "test-results/",
       "playwright-report/",
+      "coverage/",
     ],
   },
+  javascript,
+  typescript,
+  tsx,
   {
+    files: [javascriptFiles, typescriptFiles],
     plugins: {
       react,
-      "react-hooks": reactHooks,
       "jsx-a11y": jsxA11y,
     },
     languageOptions: {
       ecmaVersion: "latest",
-      sourceType: "module",
       globals: { ...globals.browser, ...globals.node },
       parserOptions: {
         ecmaFeatures: { jsx: true },
@@ -41,10 +48,19 @@ const eslintConfig = [
     },
     rules: {
       ...react.configs.flat.recommended.rules,
-      ...reactHooks.configs.flat.recommended.rules,
       ...jsxA11y.configs.recommended.rules,
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
+    },
+  },
+  {
+    files: ["src/main/**/*.{js,mjs,cjs,ts,tsx}"],
+    plugins: { "react-hooks": reactHooks },
+    // This renderer uses manual React memoization. Check Hook usage and
+    // dependencies without requiring React Compiler eligibility.
+    rules: {
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "error",
     },
   },
 ];

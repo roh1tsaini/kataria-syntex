@@ -22,7 +22,7 @@ async function measure(page: Page) {
     return {
       body: parseFloat(getComputedStyle(document.body).fontSize),
       label: parseFloat(
-        getComputedStyle(document.querySelector(".text-size-control-label")!)
+        getComputedStyle(document.querySelector(".appearance-legend")!)
           .fontSize,
       ),
       tailwind,

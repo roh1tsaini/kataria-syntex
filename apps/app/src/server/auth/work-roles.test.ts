@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { connect } from "@tidbcloud/serverless";
 import { drizzle } from "drizzle-orm/tidb-serverless";
 import { WORK_ROLE_PERMISSION_CATALOG } from "@kataria-syntex/shared";
-import { AuthorizationError, AuthFlowError } from "./errors";
+import { AuthorizationError } from "./errors";
 import {
   createTelegramActor,
   type TelegramAuthorityEnvironment,

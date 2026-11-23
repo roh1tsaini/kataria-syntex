@@ -6,7 +6,7 @@
  * file simply means "first launch". Everything here is best-effort: a failed
  * write must never keep the window from opening.
  */
-import { app, screen, type BrowserWindow, type Rectangle } from "electron";
+import { app, screen, type BaseWindow, type Rectangle } from "electron";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -16,6 +16,9 @@ export type DesktopState = {
   /** The renderer's resolved `--background`, so the next launch paints in the
    *  user's theme instead of flashing the built-in default. */
   backgroundColor?: string;
+  /** Geometry of the desktop-only WhatsApp window. */
+  whatsappBounds?: Rectangle;
+  whatsappMaximized?: boolean;
 };
 
 const FILE = () => join(app.getPath("userData"), "desktop-state.json");
@@ -62,14 +65,21 @@ export function visibleBounds(bounds: Rectangle | undefined): Rectangle | null {
   return overlapX > 80 && overlapY > 80 ? bounds : null;
 }
 
-/** Remembers geometry as the user moves/resizes, debounced off the drag loop. */
-export function trackWindow(win: BrowserWindow): void {
+/** Remembers geometry as the user moves/resizes, debounced off the drag loop.
+ *  `main` is the business-app window; `whatsapp` is the WhatsApp window. */
+export function trackWindow(
+  win: BaseWindow,
+  kind: "main" | "whatsapp" = "main",
+): void {
   const persist = (): void => {
     if (win.isDestroyed()) return;
-    saveDesktopState({
-      bounds: win.isMaximized() ? win.getNormalBounds() : win.getBounds(),
-      maximized: win.isMaximized(),
-    });
+    const bounds = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
+    const maximized = win.isMaximized();
+    saveDesktopState(
+      kind === "main"
+        ? { bounds, maximized }
+        : { whatsappBounds: bounds, whatsappMaximized: maximized },
+    );
   };
   let timer: NodeJS.Timeout | null = null;
   const debounced = (): void => {

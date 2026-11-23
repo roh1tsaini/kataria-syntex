@@ -1,3 +1,8 @@
+import {
+  WORKER_ARRIVAL_CREATE_SCOPE,
+  WORKER_ARRIVAL_UPDATE_SCOPE,
+} from "./worker-arrival-core";
+export * from "./worker-arrival-core";
 import { z } from "zod";
 import {
   workerReturnMeasurementsSchema,
@@ -23,7 +28,7 @@ const positiveKg = z
     );
   }, "Use no more than three decimal places.");
 
-export const workerArrivalOutputInputSchema = z
+const workerArrivalOutputInputSchema = z
   .strictObject({
     id: z.uuid().toLowerCase(),
     matchingStatus: z.enum(["matched", "needs_matching"]),
@@ -276,9 +281,6 @@ export type WorkerArrivalRecord = z.output<typeof workerArrivalRecordSchema>;
 export const workerArrivalEnvelopeSchema = z.strictObject({
   record: workerArrivalRecordSchema,
 });
-
-export const WORKER_ARRIVAL_CREATE_SCOPE = "worker.arrival.create";
-export const WORKER_ARRIVAL_UPDATE_SCOPE = "worker.arrival.update";
 
 export const workerArrivalSaveResultSchema = z.strictObject({
   operationId: z.uuid(),

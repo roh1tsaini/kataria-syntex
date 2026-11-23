@@ -1,3 +1,5 @@
+import { WORKER_RESPONSIBILITY_SCOPE } from "./worker-responsibility-core";
+export * from "./worker-responsibility-core";
 import { z } from "zod";
 import {
   missingCaseStateSchema,
@@ -56,7 +58,7 @@ export const workerMissingCaseSchema = z.strictObject({
   updatedAt: z.iso.datetime(),
 });
 export type WorkerMissingCase = z.output<typeof workerMissingCaseSchema>;
-export const WORKER_RESPONSIBILITY_SCOPE = "worker.responsibility";
+
 export const workerResponsibilityResultSchema = z.strictObject({
   operationId: z.uuid().toLowerCase(),
   eventId: z.uuid().toLowerCase(),

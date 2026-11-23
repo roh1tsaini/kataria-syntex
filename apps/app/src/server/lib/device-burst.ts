@@ -12,7 +12,7 @@ export const DEVICE_BURST_WINDOW_MS = 60_000;
 export const DEVICE_BURST_ALERT_WINDOW_MS = 15 * 60_000;
 const RETRY_AFTER_SECONDS = Math.ceil(DEVICE_BURST_WINDOW_MS / 1000);
 
-export type BurstDecision =
+type BurstDecision =
   { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
 /** Sign-out must stay usable while a device is throttled. */

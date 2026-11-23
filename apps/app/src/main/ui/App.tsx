@@ -1,4 +1,13 @@
-import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  lazy,
+  memo,
+  useCallback,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Routes, Route, useLocation, Navigate, Link } from "react-router-dom";
 import { friendlyError, toastError, useAuth } from "@kataria-syntex/app-core";
 import { Button } from "@/ui/components/ui/button";
@@ -12,12 +21,19 @@ import {
   firstWorkPath,
 } from "@/ui/components/nav-config";
 import { initUpdateChecks } from "@/store/updates";
+import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { masterListQuery, rawRegisterQuery } from "@/lib/register-queries";
 import { isNative } from "@/lib/platform";
 import { GuestRoute, ProtectedRoute } from "@/ui/components/protected-route";
 import { AppShell } from "@/ui/components/app-shell";
 import { Toaster } from "@/ui/components/toast";
-import { UpdateDialog } from "@/ui/components/update-dialog";
+const UpdateDialog = lazy(() =>
+  import("@/ui/components/update-dialog").then((m) => ({
+    default: m.UpdateDialog,
+  })),
+);
 import { ErrorBoundary } from "@/ui/components/error-boundary";
 import { ChromeDragStrip, WindowControls } from "@/ui/components/title-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -25,6 +41,7 @@ import {
   AuthSkeleton,
   DownloadSkeleton,
   ScanApproveSkeleton,
+  routeSkeleton,
   type ShellRoute,
 } from "@/ui/components/page-skeletons";
 import { NotFoundPage } from "@/ui/pages/not-found";
@@ -32,6 +49,10 @@ import "@/ui/styles/screens.css";
 
 const HomePage = lazyRoute(() =>
   import("@/ui/pages/home").then((m) => ({ default: m.HomePage })),
+);
+
+const OrdersPage = lazyRoute(() =>
+  import("@/ui/pages/orders").then((m) => ({ default: m.OrdersPage })),
 );
 
 const AuthPage = lazyRoute(() =>
@@ -75,12 +96,48 @@ const RecycleBinPage = lazyRoute(() =>
   })),
 );
 
+const routePreloaders: Record<string, () => Promise<unknown>> = {
+  "/": HomePage.preload,
+  "/orders": OrdersPage.preload,
+  "/auth": AuthPage.preload,
+  "/downloads": DownloadPage.preload,
+  "/devices": DevicesPage.preload,
+  "/raw-material": RawMaterialPage.preload,
+  "/send-to-job-worker": JobWorkPage.preload,
+  "/receive-from-job-worker": WorkerArrivalsPage.preload,
+  "/masters": MastersPage.preload,
+  "/recycle-bin": RecycleBinPage.preload,
+  "/settings": SettingsRoute.preload,
+  "/login/scan/": ScanApprovePage.preload,
+};
+
+export function prefetchRoute(pathname: string) {
+  const key = pathname.startsWith("/login/scan/") ? "/login/scan/" : pathname;
+  void routePreloaders[key]?.().catch(() => {});
+  const user = useAuth.getState().user;
+  const account = registerAccountKey(user);
+  if (!account) return;
+  if (key !== "/masters" && key !== "/raw-material") return;
+  const item = SECTIONS.flatMap((section) => section.items).find(
+    (entry) => entry.to === key,
+  );
+  if (!item || !canOpenNavItem(user, item)) return;
+  if (key === "/masters") {
+    void appQueryClient.prefetchQuery(masterListQuery(account, "company"));
+  } else {
+    const company = useMasters.getState().activeCompanyId;
+    if (company)
+      void appQueryClient.prefetchQuery(rawRegisterQuery(account, company));
+  }
+}
+
 /** The shell's screens, keyed by the same union as the skeleton map
  * (page-skeletons.tsx): a route that isn't a `ShellRoute` cannot be declared
  * here, and every `ShellRoute` needs a skeleton there. */
 const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/": <HomePage />,
   "/devices": <DevicesPage />,
+  "/orders": <OrdersPage />,
   "/raw-material": <RawMaterialPage />,
   "/send-to-job-worker": <JobWorkPage />,
   "/receive-from-job-worker": <WorkerArrivalsPage />,
@@ -99,7 +156,7 @@ function WorkScreen({ path, children }: { path: string; children: ReactNode }) {
   return children;
 }
 
-function WorkRoutes({ href }: { href: string }) {
+const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
   return (
     <Routes location={href}>
       {Object.entries(SHELL_SCREENS).map(([path, element]) => (
@@ -116,7 +173,7 @@ function WorkRoutes({ href }: { href: string }) {
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
-}
+});
 
 /** Keep account actions usable while the owner has not assigned work access. */
 function AccountAccess() {
@@ -169,6 +226,10 @@ function AccountAccess() {
 }
 
 function ShellAccess() {
+  const renderPage = useCallback(
+    (href: string) => <WorkRoutes href={href} />,
+    [],
+  );
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
   const location = useLocation();
@@ -187,7 +248,7 @@ function ShellAccess() {
         <>
           <AccountAccess />
           {location.pathname === "/settings" && (
-            <Suspense fallback={null}>
+            <Suspense fallback={routeSkeleton("/settings")}>
               <SettingsRoute />
             </Suspense>
           )}
@@ -196,7 +257,11 @@ function ShellAccess() {
     }
     return location.pathname === "/devices" ||
       location.pathname === "/settings" ? (
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={routeSkeleton(
+          location.pathname === "/devices" ? "/devices" : "/settings",
+        )}
+      >
         {location.pathname === "/devices" ? <DevicesPage /> : <SettingsRoute />}
       </Suspense>
     ) : (
@@ -205,7 +270,7 @@ function ShellAccess() {
   }
   return (
     <ProtectedRoute>
-      <AppShell renderPage={(href) => <WorkRoutes href={href} />}>
+      <AppShell renderPage={renderPage}>
         <WorkRoutes
           href={`${location.pathname}${location.search}${location.hash}`}
         />
@@ -223,11 +288,11 @@ function DownloadOrAuth() {
 
 export function App() {
   const bootstrap = useAuth((s) => s.bootstrap);
+  const status = useAuth((s) => s.status);
   const scrollRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
 
   useEffect(() => {
-    void bootstrap();
     initUpdateChecks();
     const refresh = () => {
       if (
@@ -241,13 +306,25 @@ export function App() {
   }, [bootstrap]);
 
   useEffect(() => {
+    if (status === "authed")
+      void useMasters
+        .getState()
+        .load()
+        .catch(() => undefined);
+  }, [status]);
+
+  useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [location.pathname]);
 
   return (
     <ErrorBoundary resetOn={location.pathname}>
       <ChromeDragStrip />
-      <UpdateDialog />
+      {isNative() && (
+        <Suspense fallback={null}>
+          <UpdateDialog />
+        </Suspense>
+      )}
       <div ref={scrollRef} className="app-scroll">
         <Suspense fallback={null}>
           <Routes location={location}>

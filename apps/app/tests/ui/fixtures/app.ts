@@ -7,13 +7,15 @@ export const test = base.extend<{
 }>({
   demoApi: async ({}, use) => use(createDemoApi()),
   appGuard: [
-    async ({ page, context, demoApi }, use) => {
+    async ({ page, context, demoApi, baseURL }, use) => {
       const errors: string[] = [];
+      if (!baseURL) throw new Error("The demo fixture needs a base URL.");
+      const testOrigin = new URL(baseURL).origin;
       page.on("pageerror", (error) => errors.push(error.message));
       // A missed mock must never send stock writes, OTPs or telemetry off-machine.
       await context.route("**/*", async (route) => {
         const url = new URL(route.request().url());
-        if (url.origin === "http://127.0.0.1:1422") return route.fallback();
+        if (url.origin === testOrigin) return route.fallback();
         errors.push(
           `Unexpected external request: ${url.origin}${url.pathname}`,
         );
@@ -55,8 +57,8 @@ export { expect };
 export function receiptRows(page: Page) {
   return page.locator(
     (page.viewportSize()?.width ?? 0) < 768
-      ? ".receipt-card"
-      : ".data-table tbody tr",
+      ? ".receipt-card:visible"
+      : ".data-table tbody tr:visible",
   );
 }
 

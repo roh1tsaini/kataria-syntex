@@ -9,6 +9,7 @@ import { create } from "zustand";
 import { registerDataCache, useAuth } from "@kataria-syntex/app-core";
 import type {
   Company,
+  MasterKind,
   MasterRecord,
   Party,
   Quality,
@@ -22,10 +23,13 @@ import {
   listParties,
   listQualities,
 } from "@/lib/business-api";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { masterListQuery } from "@/lib/register-queries";
 
 type MastersState = {
   /** False until the first successful load — pages show skeletons under it. */
   loaded: boolean;
+  companiesLoaded: boolean;
   companies: Company[];
   parties: Party[];
   qualities: Quality[];
@@ -99,8 +103,31 @@ const byName = <T extends { name: string }>(a: T, b: T) =>
 let flight: Promise<void> | null = null;
 let generation = 0;
 
+function refreshMasterList(kind: MasterKind, record?: MasterRecord) {
+  const account = registerAccountKey(useAuth.getState().user);
+  if (!account) return;
+  const { queryKey } = masterListQuery(account, kind);
+  const filters = { queryKey, exact: true };
+  void appQueryClient.cancelQueries(filters);
+  if (record) {
+    appQueryClient.setQueryData(
+      queryKey,
+      (current) =>
+        current && {
+          ...current,
+          records: [
+            ...current.records.filter((row) => row.id !== record.id),
+            record,
+          ],
+        },
+    );
+  }
+  void appQueryClient.invalidateQueries(filters);
+}
+
 export const useMasters = create<MastersState>()((set, get) => ({
   loaded: false,
+  companiesLoaded: false,
   companies: [],
   parties: [],
   qualities: [],
@@ -112,23 +139,29 @@ export const useMasters = create<MastersState>()((set, get) => ({
     const started = generation;
     const uid = accountId();
     flight = (async () => {
-      const [companies, parties, qualities] = await Promise.all([
-        listCompanies(),
+      const companyFlight = listCompanies().then((companies) => {
+        if (started !== generation || accountId() !== uid) return;
+        let active = get().activeCompanyId ?? (uid ? readActive(uid) : null);
+        if (!active || !companies.companies.some((row) => row.id === active)) {
+          active = companies.companies[0]?.id ?? null;
+          if (uid && active) writeActive(uid, active);
+        }
+        set({
+          companiesLoaded: true,
+          companies: companies.companies,
+          activeCompanyId: active,
+        });
+      });
+      const [, parties, qualities] = await Promise.all([
+        companyFlight,
         listParties(),
         listQualities(),
       ]);
       if (started !== generation || accountId() !== uid) return;
-      let active = get().activeCompanyId ?? (uid ? readActive(uid) : null);
-      if (!active || !companies.companies.some((row) => row.id === active)) {
-        active = companies.companies[0]?.id ?? null;
-        if (uid && active) writeActive(uid, active);
-      }
       set({
         loaded: true,
-        companies: companies.companies,
         parties: parties.parties,
         qualities: qualities.qualities,
-        activeCompanyId: active,
       });
     })().finally(() => {
       if (started === generation) flight = null;
@@ -137,6 +170,7 @@ export const useMasters = create<MastersState>()((set, get) => ({
   },
 
   acceptRecord: (record) => {
+    refreshMasterList(record.kind, record);
     const replace = <T extends { id: string; name: string }>(
       rows: T[],
       row: T,
@@ -161,6 +195,7 @@ export const useMasters = create<MastersState>()((set, get) => ({
     const started = generation;
     const { company } = await createCompany(name);
     if (started !== generation) return company;
+    refreshMasterList("company");
     set((state) => ({
       companies: [...state.companies, company].sort(byName),
     }));
@@ -175,6 +210,7 @@ export const useMasters = create<MastersState>()((set, get) => ({
     const started = generation;
     const { party } = await createParty(name, tag);
     if (started !== generation) return party;
+    refreshMasterList("party");
     set((state) => ({ parties: [...state.parties, party].sort(byName) }));
     return party;
   },
@@ -183,6 +219,7 @@ export const useMasters = create<MastersState>()((set, get) => ({
     const started = generation;
     const { quality } = await createQuality(name);
     if (started !== generation) return quality;
+    refreshMasterList("quality");
     set((state) => ({ qualities: [...state.qualities, quality].sort(byName) }));
     return quality;
   },
@@ -196,6 +233,7 @@ registerDataCache(() => {
   clearStored();
   useMasters.setState({
     loaded: false,
+    companiesLoaded: false,
     companies: [],
     parties: [],
     qualities: [],

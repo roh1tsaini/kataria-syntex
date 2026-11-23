@@ -34,7 +34,7 @@ Review date: 29 October 2026. Status: approved local implementation in progress;
 | Website inquiries                                     | Bounded input, honeypot, mandatory Turnstile and atomic D1 admission         | Worker and separate D1; complete static routing/inquiry verification remains in progress           |
 | Public status                                         | Static page plus materialized, sanitized D1 summary and scheduled probes     | Public API still invokes Worker; cached summary reads reduce D1 work; no live setup verified       |
 
-Evidence: [app routing](apps/app/src/server/worker.ts), [middleware](apps/app/src/server/index.ts), [app config](apps/app/wrangler.jsonc), [website config](apps/web/wrangler.jsonc), [inquiries](apps/web/src/app/api/inquiry/route.ts).
+Evidence: [app routing](apps/app/src/server/worker.ts), [middleware](apps/app/src/server/index.ts), [app config](apps/app/wrangler.jsonc), [website config](apps/web/wrangler.jsonc), [inquiries](apps/web/src/server/inquiry.ts).
 
 ## Protection already present
 
@@ -76,7 +76,7 @@ Numbers below are published allowances checked for this review, not measured app
 
 ### S02 — Locally addressed: public registration is not account authority
 
-- [Public enrollment](apps/app/src/server/auth/enrollment.ts) creates a waiting device request only, inside the registration-switch transaction. It creates no user or session.
+- Public enrollment (`apps/app/src/server/auth/enrollment.ts`, removed from the current tree) creates a waiting device request only, inside the registration-switch transaction. It creates no user or session.
 - The configured Super Admin separately creates or activates the mobile staff account and explicitly approves that account's waiting device. Public Off does not disable private staff creation or existing staff sign-in.
 - Prepared cutover SQL preserves accounts, makes them pending and revokes pre-cutover sessions. Pending-account activation also retires old tokens. This migration has not been applied.
 
@@ -104,8 +104,8 @@ Numbers below are published allowances checked for this review, not measured app
 
 ### S07 — Locally implemented: independent Telegram and optional SMS
 
-- [Delivery](apps/app/src/server/auth/otp-delivery.ts) attempts the Telegram owner receipt independently of optional SMS. Manual staff codes are issued through Super Admin approval; optional SMS rechecks approved identity, device proof, expiry and permission versions.
-- [Pingram](apps/app/src/server/lib/pingram.ts) remains one removable SMS-only adapter. No email sender, fixed daily/monthly SMS count, paid fallback or Telegram delivery selector is introduced.
+- Delivery (`apps/app/src/server/auth/otp-delivery.ts`, removed from the current tree) attempts the Telegram owner receipt independently of optional SMS. Manual staff codes are issued through Super Admin approval; optional SMS rechecks approved identity, device proof, expiry and permission versions.
+- Pingram (`apps/app/src/server/lib/pingram.ts`, removed from the current tree) remains one removable SMS-only adapter. No email sender, fixed daily/monthly SMS count, paid fallback or Telegram delivery selector is introduced.
 - Provider acceptance and uncertain outcomes remain distinct. Never automatically resend an uncertain message or undo a valid issued code solely because acknowledgement failed.
 - No real Telegram or SMS delivery, India eligibility, remaining credit or account billing setting was verified. SMS stays disabled unless the private free-only configuration is confirmed.
 
@@ -156,7 +156,7 @@ Numbers below are published allowances checked for this review, not measured app
 
 ### S14 — Locally addressed: inquiry admission
 
-- The [inquiry handler](apps/web/src/app/api/inquiry/route.ts) bounds input/provider responses and verifies Turnstile before D1, including expected hostname and action.
+- The [inquiry handler](apps/web/src/server/inquiry.ts) bounds input/provider responses and verifies Turnstile before D1, including expected hostname and action.
 - Drizzle emits one atomic admission statement with the prepared combined index. SQLite-backed tests execute the production SQL: twelve concurrent submissions admit exactly the configured five, and an expired window admits another.
 - Provider failure handling is tested; simulated duplicate rejection is not proof of live Turnstile replay behavior. Deployed D1 concurrency, row costs and routing remain unverified.
 - Turnstile is an extra submission filter and cannot stop the original POST invoking a Worker. [Validation contract](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/)

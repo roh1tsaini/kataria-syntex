@@ -9,15 +9,16 @@ import {
   type WorkerResponsibilityResult,
 } from "@kataria-syntex/shared";
 import { api, ApiError } from "./api";
+import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
 import { randomId } from "./id";
 import type { RawCreateSaveContext } from "./raw-create-save";
 
-export type WorkerResponsibilityContext = RawCreateSaveContext;
+type WorkerResponsibilityContext = RawCreateSaveContext;
 
-export type WorkerResponsibilityError = { code: string; message: string };
+type WorkerResponsibilityError = { code: string; message: string };
 
-export type WorkerResponsibilityRejection =
+type WorkerResponsibilityRejection =
   | "invalid_input"
   | "invalid_context"
   | "payload_mismatch"
@@ -50,7 +51,7 @@ export type WorkerResponsibilitySaveState =
       freshInputRequired?: true;
     };
 
-export type WorkerResponsibilitySaveOptions = {
+type WorkerResponsibilitySaveOptions = {
   /** Return a context only while the captured action is currently permitted. */
   readCurrentContext: () => WorkerResponsibilityContext | null;
 };
@@ -179,15 +180,6 @@ function createReference(): StockOperationReference | null {
   } catch {
     return null;
   }
-}
-
-function isUncertain(error: unknown): boolean {
-  return (
-    !(error instanceof ApiError) ||
-    error.isNetworkError ||
-    error.status >= 500 ||
-    error.status < 400
-  );
 }
 
 function uncertainError(error: unknown): WorkerResponsibilityError {
@@ -507,7 +499,8 @@ export class WorkerResponsibilitySaveController {
       });
     } catch (error) {
       if (!this.isCurrent(intent, generation)) return this.stale(generation);
-      if (isUncertain(error)) return this.uncertain(uncertainError(error));
+      if (isUncertainSaveError(error))
+        return this.uncertain(uncertainError(error));
 
       const rejection = rejectionFromError(error);
       if (rejection.error.code === "operation_conflict") {

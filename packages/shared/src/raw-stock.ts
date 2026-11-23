@@ -1,11 +1,16 @@
 import { z } from "zod";
+import {
+  checkRawMeasurements,
+  deriveRawNet,
+  positiveRawMeasurementKg,
+  rawMeasurementKg,
+  rawStockKg,
+} from "./raw-measurements";
 
-const MAX_STOCK_KG = 100_000_000;
-const identifier = z.string().min(1).max(64);
 const databaseId = z.string().min(1).max(36);
 const revision = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 
-function hasAtMostThreeDecimals(value: number): boolean {
+function hasGramPrecision(value: number): boolean {
   const grams = value * 1000;
   return (
     Math.abs(grams - Math.round(grams)) <=
@@ -13,66 +18,28 @@ function hasAtMostThreeDecimals(value: number): boolean {
   );
 }
 
-const stockKg = z
-  .number()
-  .finite()
-  .min(0)
-  .max(MAX_STOCK_KG)
-  .refine(hasAtMostThreeDecimals, "Use no more than three decimal places.");
-const positiveStockKg = stockKg.min(0.001);
-const nullablePositiveStockKg = positiveStockKg.nullable();
-const nullableStockKg = stockKg.nullable();
+const stockKg = rawStockKg.refine(
+  hasGramPrecision,
+  "Use no more than three decimal places.",
+);
 // A source's lifetime movement counter can exceed one entered measurement.
 const cumulativeKg = z
   .number()
   .finite()
   .min(0)
   .max(Number.MAX_SAFE_INTEGER / 1000)
-  .refine(hasAtMostThreeDecimals, "Use no more than three decimal places.");
+  .refine(hasGramPrecision, "Use no more than three decimal places.");
 
 const stockMeasurementsFields = {
-  netKg: nullablePositiveStockKg,
-  grossKg: nullablePositiveStockKg,
-  tareKg: nullableStockKg,
+  netKg: positiveRawMeasurementKg.nullable(),
+  grossKg: positiveRawMeasurementKg.nullable(),
+  tareKg: rawMeasurementKg.nullable(),
 };
-
-type StockMeasurements = {
-  netKg: number | null;
-  grossKg: number | null;
-  tareKg: number | null;
-};
-
-function measurementIssue(value: StockMeasurements) {
-  const netGrams = value.netKg === null ? null : Math.round(value.netKg * 1000);
-  if (value.grossKg !== null && value.tareKg !== null) {
-    const measuredNetGrams =
-      Math.round(value.grossKg * 1000) - Math.round(value.tareKg * 1000);
-    if (measuredNetGrams < 1)
-      return { field: "tareKg", message: "Tare must be below gross." };
-    if (netGrams !== null && netGrams !== measuredNetGrams)
-      return { field: "netKg", message: "Net must equal gross minus tare." };
-  } else if (
-    value.grossKg !== null &&
-    netGrams !== null &&
-    Math.round(value.grossKg * 1000) < netGrams
-  ) {
-    return { field: "grossKg", message: "Gross can't be below net." };
-  }
-  return null;
-}
 
 const stockMeasurementsSchema = z
   .object(stockMeasurementsFields)
   .strict()
-  .superRefine((value, ctx) => {
-    const issue = measurementIssue(value);
-    if (issue)
-      ctx.addIssue({
-        code: "custom",
-        path: [issue.field],
-        message: issue.message,
-      });
-  });
+  .superRefine(checkRawMeasurements);
 
 const correctedStockMeasurementsSchema = stockMeasurementsSchema.superRefine(
   (value, ctx) => {
@@ -106,24 +73,8 @@ export const rawStockWeightCorrectionInputSchema = z
     expectedRevision: revision,
   })
   .strict()
-  .superRefine((value, ctx) => {
-    const issue = measurementIssue(value);
-    if (issue)
-      ctx.addIssue({
-        code: "custom",
-        path: [issue.field],
-        message: issue.message,
-      });
-  })
-  .transform((value) => ({
-    ...value,
-    netKg:
-      value.netKg ??
-      (value.grossKg !== null && value.tareKg !== null
-        ? (Math.round(value.grossKg * 1000) - Math.round(value.tareKg * 1000)) /
-          1000
-        : null),
-  }));
+  .superRefine(checkRawMeasurements)
+  .transform(deriveRawNet);
 export type RawStockWeightCorrectionInput = z.output<
   typeof rawStockWeightCorrectionInputSchema
 >;
@@ -146,13 +97,12 @@ const rawStockWeightCorrectionEvidenceSchema = z
   .strict();
 
 /** Validated JSON stored in the append-only raw stock evidence table. */
-export const rawStockEvidenceDataSchema = z.discriminatedUnion("kind", [
+const rawStockEvidenceDataSchema = z.discriminatedUnion("kind", [
   rawStockPhysicalCheckEvidenceSchema,
   rawStockWeightCorrectionEvidenceSchema,
 ]);
-export type RawStockEvidenceData = z.output<typeof rawStockEvidenceDataSchema>;
 
-export const rawStockCheckSnapshotSchema = z
+const rawStockCheckSnapshotSchema = z
   .object({
     id: databaseId,
     remainingKg: stockKg,

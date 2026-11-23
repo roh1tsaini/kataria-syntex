@@ -11,6 +11,7 @@ import {
   type WorkerArrivalPage,
 } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
+import { dragCard } from "./fixtures/pointer-drag";
 
 type Demo = ReturnType<typeof createDemoApi>;
 
@@ -114,7 +115,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(returnCard).toContainText("OVERVIEW-RETURN");
     await expect(returnCard).toContainText("1 failed portion");
     await expect(
-      page.getByText("Orders and sales / dispatch are not recorded yet."),
+      page.getByText(
+        "Sales / dispatch are not recorded yet. Orders do not reserve or deduct stock yet.",
+      ),
     ).toBeVisible();
     const search = page.getByRole("searchbox", {
       name: "Search process overview",
@@ -231,7 +234,7 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("task") === `send:${entry.id}`,
   );
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(search).toHaveValue("OVERVIEW-SEND");
   expect(sends).toBe(0);
   await card.getByRole("button", { name: /^Move / }).click();
@@ -240,7 +243,7 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   await expect(form.getByRole("combobox", { name: "Source yarn" })).toHaveValue(
     /OVERVIEW-SEND/,
   );
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(sends).toBe(0);
   await search.fill("OVERVIEW-SEND");
   await card.getByRole("button", { name: /^Move / }).click();
@@ -271,7 +274,7 @@ test("dragging to job work opens the same send form and cancel makes no write", 
   page,
   isMobile,
 }) => {
-  test.skip(isMobile, "Touch uses Move.");
+  test.skip(isMobile, "Tests the wide board with both columns visible.");
   let sends = 0;
   page.on("request", (request) => {
     if (
@@ -282,16 +285,17 @@ test("dragging to job work opens the same send form and cancel makes no write", 
   });
   await page.goto("/");
   const board = page.getByRole("region", { name: "Company process board" });
-  await board
-    .getByRole("region", { name: "Factory stock" })
-    .getByRole("button", { name: /^Drag / })
-    .first()
-    .dragTo(
-      board.getByRole("region", { name: "Job work" }).getByRole("heading"),
-    );
+  await dragCard(
+    page,
+    board
+      .getByRole("region", { name: "Factory stock" })
+      .locator("[data-pointer-draggable]")
+      .first(),
+    board.getByRole("region", { name: "Job work" }).getByRole("heading"),
+  );
   const form = page.locator('[data-work-page="job-send"]');
   await expect(form).toBeVisible();
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(board).toBeVisible();
   expect(sends).toBe(0);
 });
@@ -376,7 +380,7 @@ test("receiving from an open send opens the ordinary seeded form without a write
   await expect(
     form.getByRole("combobox", { name: "Portion 1 original send 1" }),
   ).toHaveValue(new RegExp(send.number));
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(writes).toBe(0);
   await expect(card).toContainText("Pending: 60 kg");
 });
@@ -551,7 +555,7 @@ test("arrival batches retain loaded rows on failure and retry without a false to
   const lane = page.getByRole("region", { name: "Returns", exact: true });
   await expect(lane.getByLabel("50 records")).toBeVisible();
   await expect(
-    page.getByText(/more arrivals load as you scroll/),
+    page.getByText(/more orders or arrivals load as you scroll/),
   ).toBeVisible();
   expect(await lane.locator("[data-record-id]").count()).toBeLessThan(50);
   await page

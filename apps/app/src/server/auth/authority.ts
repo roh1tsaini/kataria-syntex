@@ -187,7 +187,7 @@ export async function lockSuperAdmin(
   return { ...authority, users: locked };
 }
 
-export const RECENT_TOTP_MS = 5 * 60_000;
+const RECENT_TOTP_MS = 5 * 60_000;
 export function recentTotp(
   verifiedAt: string | null,
   now = Date.now(),

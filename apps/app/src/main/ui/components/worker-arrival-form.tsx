@@ -18,10 +18,12 @@ import { PickerField } from "./ui/picker";
 import { DateField, todayIso } from "./ui/date-field";
 import { RegisterFilterField } from "./register-controls";
 import { Button } from "./ui/button";
+import { FieldError } from "./ui/field";
 import { ScreenNotice } from "./screen-notice";
 import { LoadingButton } from "./loading-button";
 import { WorkPage } from "./work-page";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import "@/ui/styles/job-work.css";
 
 type Measurements = { gross: string; tare: string; net: string };
 type Link = {
@@ -136,6 +138,10 @@ export function WorkerArrivalForm({
       ? record.arrival.outputs.map(portionFromRecord)
       : [{ ...newPortion(initialSend), recovered: initialRecovered }],
   );
+  const totalLinks = portions.reduce(
+    (total, portion) => total + portion.links.length,
+    0,
+  );
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -152,6 +158,7 @@ export function WorkerArrivalForm({
   >({ status: "idle" });
   const finished = useRef(false);
   const root = useRef<HTMLDivElement>(null);
+  const validationSummary = useRef<HTMLDivElement>(null);
   useEffect(
     () => () => {
       controllerRef.current?.dispose();
@@ -194,12 +201,15 @@ export function WorkerArrivalForm({
   const colors = masters
     .filter((master) => master.kind === "color")
     .map((master) => ({ id: master.id, name: master.name }));
-  const patch = (index: number, change: Partial<Portion>) =>
+  const patch = (index: number, change: Partial<Portion>) => {
+    setErrors({});
+    setError(null);
     setPortions((current) =>
       current.map((portion, position) =>
         position === index ? { ...portion, ...change } : portion,
       ),
     );
+  };
   const patchLink = (
     index: number,
     position: number,
@@ -294,11 +304,19 @@ export function WorkerArrivalForm({
     setErrors(nextErrors);
     setError(null);
     if (!parsed.success || Object.keys(nextErrors).length) {
-      requestAnimationFrame(() =>
-        root.current
-          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-          ?.focus(),
-      );
+      requestAnimationFrame(() => {
+        const invalid = Array.from(
+          root.current?.querySelectorAll<HTMLElement>(
+            'input[aria-invalid="true"], textarea[aria-invalid="true"], button[aria-invalid="true"], [tabindex][aria-invalid="true"]',
+          ) ?? [],
+        ).find(
+          (field) =>
+            field.getClientRects().length &&
+            !field.matches(":disabled, [aria-disabled=true]"),
+        );
+        if (invalid) invalid.focus();
+        else validationSummary.current?.focus();
+      });
       return;
     }
     if (record) {
@@ -329,24 +347,24 @@ export function WorkerArrivalForm({
           ? ""
           : value.net;
     return (
-      <div className="job-field-grid">
+      <div className="receipt-weight-grid">
         <JobField
           label={`${label} gross kg (optional)`}
-          numeric
+          weight="kg"
           value={value.gross}
           onChange={(gross) => setValue({ ...value, gross })}
           error={errors[`${path}.grossKg`]}
         />
         <JobField
           label={`${label} tare kg (optional)`}
-          numeric
+          weight="kg"
           value={value.tare}
           onChange={(tare) => setValue({ ...value, tare })}
           error={errors[`${path}.tareKg`]}
         />
         <JobField
           label={`${label} net kg (optional)`}
-          numeric
+          weight="kg"
           value={net}
           readOnly={both}
           onChange={(net) => setValue({ ...value, net })}
@@ -360,6 +378,37 @@ export function WorkerArrivalForm({
       </div>
     );
   };
+  const showOverall =
+    portions.length > 1 || Object.values(overall).some(Boolean);
+  const unmappedErrors = [
+    ...new Set(
+      Object.entries(errors)
+        .filter(([key]) => {
+          if (
+            key === "date" ||
+            key === "workerId" ||
+            key === "challanNo" ||
+            key === "notes"
+          )
+            return false;
+          if (showOverall && /^measurements\.(grossKg|tareKg|netKg)$/.test(key))
+            return false;
+          if (/^outputs\.\d+\.(cones|bags|sourceLinks)$/.test(key))
+            return false;
+          if (/^outputs\.\d+\.measurements\.(grossKg|tareKg|netKg)$/.test(key))
+            return false;
+          const linkMatch =
+            /^outputs\.(\d+)\.sourceLinks\.(\d+)\.(sendId|netKg)$/.exec(key);
+          if (linkMatch) {
+            const portion = portions[Number(linkMatch[1])];
+            if (linkMatch[3] === "sendId") return false;
+            if (portion && portion.links.length > 1) return false;
+          }
+          return true;
+        })
+        .map(([, message]) => message),
+    ),
+  ];
   const uncertain = save.status === "uncertain";
   const committed = save.status === "committed";
   const recovery =
@@ -369,7 +418,7 @@ export function WorkerArrivalForm({
       id="worker-arrival"
       width="compact"
       title={record ? "Update worker arrival" : "Receive from job worker"}
-      description="Record what actually arrived. Match each portion to its original sends when known."
+      description="Match each portion to its original sends when known."
       onBack={requestBack}
       backDisabled={locked}
     >
@@ -377,14 +426,18 @@ export function WorkerArrivalForm({
         id="worker-arrival-form"
         className="work-page-form"
         noValidate
+        onChangeCapture={() => {
+          setErrors({});
+          setError(null);
+        }}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
           submit();
         }}
       >
-        <fieldset disabled={locked} className="work-page-form">
-          <div ref={root} className="grid gap-4">
+        <fieldset disabled={locked} className="min-w-0">
+          <div ref={root} className="work-page-form">
             {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
             {(save.status === "rejected" || save.status === "uncertain") && (
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
@@ -394,22 +447,23 @@ export function WorkerArrivalForm({
                 <DateField
                   label="Arrival date"
                   value={date}
-                  onChange={setDate}
+                  onChange={(next) => {
+                    setErrors({});
+                    setError(null);
+                    setDate(next);
+                  }}
                   onInvalidChange={setInvalidDate}
                 />
-                {errors.date && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {errors.date}
-                  </p>
-                )}
+                <FieldError>{errors.date}</FieldError>
               </div>
               <fieldset disabled={Boolean(record)}>
                 <PickerField
                   label="Job worker"
                   value={workerId}
                   options={workers}
-                  placeholder="Choose the worker"
                   onChange={(worker) => {
+                    setErrors({});
+                    setError(null);
                     setWorkerId(worker);
                     setPortions((current) =>
                       current.map((portion) => ({
@@ -436,17 +490,19 @@ export function WorkerArrivalForm({
                 className="job-batch"
                 aria-label={`Arrival portion ${index + 1}`}
               >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-medium">Portion {index + 1}</h3>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="form-section-title">Portion {index + 1}</h3>
                   {!record && portions.length > 1 && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      onClick={() =>
+                      onClick={() => {
+                        setErrors({});
+                        setError(null);
                         setPortions((current) =>
                           current.filter((item) => item.id !== portion.id),
-                        )
-                      }
+                        );
+                      }}
                     >
                       Remove portion {index + 1}
                     </Button>
@@ -522,7 +578,6 @@ export function WorkerArrivalForm({
                         id: send.id,
                         name: `${send.number} · ${send.lotNo ?? "No lot"} · ${send.ownerName}`,
                       }))}
-                      placeholder="Choose an original send"
                       error={
                         errors[
                           `outputs.${index}.sourceLinks.${position}.sendId`
@@ -571,6 +626,7 @@ export function WorkerArrivalForm({
                     <Button
                       variant="ghost"
                       size="sm"
+                      className="justify-self-start"
                       onClick={() =>
                         patch(index, {
                           links: portion.links.filter(
@@ -583,18 +639,22 @@ export function WorkerArrivalForm({
                     </Button>
                   </div>
                 ))}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!workerId || portion.links.length >= 200}
-                    onClick={() =>
-                      patch(index, { links: [...portion.links, newLink()] })
-                    }
-                  >
-                    Add original send
-                  </Button>
-                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!workerId || totalLinks >= 200}
+                  onClick={() =>
+                    patch(index, { links: [...portion.links, newLink()] })
+                  }
+                >
+                  Add original send
+                </Button>
+                {totalLinks >= 200 && (
+                  <p className="text-sm text-muted-foreground">
+                    A receipt can link to at most 200 original sends across all
+                    portions.
+                  </p>
+                )}
                 {portion.links.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
                     Needs matching. This portion stays held until its original
@@ -612,16 +672,12 @@ export function WorkerArrivalForm({
                     Some original sends are still unknown
                   </label>
                 )}
-                {errors[`outputs.${index}.sourceLinks`] && (
-                  <p role="alert" className="text-sm text-destructive">
-                    {errors[`outputs.${index}.sourceLinks`]}
-                  </p>
-                )}
+                <FieldError>
+                  {errors[`outputs.${index}.sourceLinks`]}
+                </FieldError>
                 <details>
-                  <summary className="cursor-pointer text-sm font-medium">
-                    Lot and yarn details (optional)
-                  </summary>
-                  <div className="job-field-grid mt-3">
+                  <summary>Lot and yarn details (optional)</summary>
+                  <div className="job-field-grid mt-2">
                     <JobField
                       label={`Portion ${index + 1} lot no`}
                       value={portion.lot}
@@ -641,21 +697,25 @@ export function WorkerArrivalForm({
             {!record && (
               <Button
                 variant="outline"
+                className="self-start"
                 disabled={portions.length >= 200}
-                onClick={() =>
-                  setPortions((current) => [...current, newPortion()])
-                }
+                onClick={() => {
+                  setErrors({});
+                  setError(null);
+                  setPortions((current) => [...current, newPortion()]);
+                }}
               >
                 Add separate portion
               </Button>
             )}
-            {(portions.length > 1 || Object.values(overall).some(Boolean)) && (
+            {showOverall && (
               <section className="job-batch">
-                <h3 className="font-medium">
+                <h3 className="form-section-title">
                   Combined arrival weight (optional)
                 </h3>
                 <p className="text-sm text-muted-foreground">
-                  Use a combined weighing without guessing each portion's share.
+                  Use a combined weighing without guessing each portion&apos;s
+                  share.
                 </p>
                 {measurementFields(
                   "Combined arrival",
@@ -681,14 +741,19 @@ export function WorkerArrivalForm({
                 description="First matching or adding a previously unknown weight needs no correction reason."
               />
             )}
-            {errors.outputs && (
-              <p role="alert" className="text-sm text-destructive">
-                {errors.outputs}
-              </p>
-            )}
           </div>
         </fieldset>
       </form>
+      {unmappedErrors.length > 0 && (
+        <div role="alert" tabIndex={-1} ref={validationSummary}>
+          <p>Check the following before saving:</p>
+          <ul>
+            {unmappedErrors.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <div className="work-page-actions">
         {uncertain && (
           <>

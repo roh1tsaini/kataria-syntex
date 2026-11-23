@@ -10,12 +10,7 @@ import {
   RegisterTable,
 } from "@/ui/components/register-card";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/ui/components/ui/empty";
+import { Empty, EmptyHeader, EmptyTitle } from "@/ui/components/ui/empty";
 import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
 import { WorkPage } from "@/ui/components/work-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
@@ -138,7 +133,7 @@ export function DeviceInfoPage({
       onBack={onBack}
     >
       {device ? (
-        <>
+        <div className="rounded-(--radius-surface) border border-border bg-card p-(--space-grid)">
           {device.isCurrent && (
             <div className="device-info-meta">
               <Badge variant="secondary">This device</Badge>
@@ -163,9 +158,11 @@ export function DeviceInfoPage({
               </div>
             )}
           </dl>
-        </>
+        </div>
       ) : (
-        <p role="status">Loading device…</p>
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading device…
+        </p>
       )}
     </WorkPage>
   );
@@ -183,8 +180,7 @@ function DevicesPanelSkeleton() {
   );
 }
 
-/** One load-failure notice, two placements: standalone when no list is cached,
- *  inline above the rows when a refresh fails with sessions already on screen. */
+/** Keeps a standalone retry above any sessions already on screen. */
 function LoadErrorNotice({
   message,
   loading,
@@ -200,9 +196,9 @@ function LoadErrorNotice({
       action={
         <LoadingButton
           variant="outline"
+          size="sm"
           onClick={onRetry}
           loading={loading}
-          className="touch-44"
         >
           Try again
         </LoadingButton>
@@ -240,9 +236,10 @@ export function DevicesPanel({
   onLoadedRef.current = onLoaded;
 
   const load = useCallback(async () => {
-    setLoadError(null);
+    setLoading(true);
     try {
       await refreshDevices();
+      setLoadError(null);
     } catch (err) {
       setLoadError(friendlyError(err, "Could not load your devices."));
     } finally {
@@ -302,65 +299,60 @@ export function DevicesPanel({
 
   return (
     <>
-      <RegisterCard className="devices-register">
+      <section className="register-section">
         <RegisterBar
           title={<h2>Signed-in sessions</h2>}
-          count={showSkeleton ? undefined : ordered.length}
+          count={
+            showSkeleton || (loadError && ordered.length === 0)
+              ? undefined
+              : ordered.length
+          }
         />
-        {loadError && ordered.length > 0 && (
-          <div className="px-4 pt-4 md:px-5">
-            <LoadErrorNotice
-              message={loadError}
-              loading={loading}
-              onRetry={() => void load()}
-            />
-          </div>
+        {loadError && (
+          <LoadErrorNotice
+            message={loadError}
+            loading={loading}
+            onRetry={() => void load()}
+          />
         )}
-        {loadError && ordered.length === 0 ? (
-          <div className="px-4 py-4 md:px-5">
-            <LoadErrorNotice
-              message={loadError}
-              loading={loading}
-              onRetry={() => void load()}
-            />
-          </div>
-        ) : showSkeleton ? (
-          <DevicesPanelSkeleton />
-        ) : ordered.length === 0 ? (
-          <Empty className="m-4 w-auto">
-            <EmptyHeader>
-              <EmptyTitle>No devices yet</EmptyTitle>
-              <EmptyDescription>
-                Approve a new device to sign in on it.
-              </EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : phone ? (
-          <ul className="device-list" aria-label="Signed-in sessions">
-            {rows}
-          </ul>
-        ) : (
-          <RegisterTable label="Signed-in sessions">
-            <table className="data-table device-table">
-              <caption className="sr-only">
-                Signed-in devices, current session first
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Device</th>
-                  <th scope="col" className="device-activity-column">
-                    Last active
-                  </th>
-                  <th scope="col" className="device-action-column">
-                    Actions
-                  </th>
-                </tr>
-              </thead>
-              <tbody>{rows}</tbody>
-            </table>
-          </RegisterTable>
+        {(!loadError || ordered.length > 0) && (
+          <RegisterCard className="devices-register">
+            {showSkeleton ? (
+              <DevicesPanelSkeleton />
+            ) : ordered.length === 0 ? (
+              <Empty className="m-4 w-auto">
+                <EmptyHeader>
+                  <EmptyTitle>No devices yet</EmptyTitle>
+                </EmptyHeader>
+              </Empty>
+            ) : phone ? (
+              <ul className="device-list" aria-label="Signed-in sessions">
+                {rows}
+              </ul>
+            ) : (
+              <RegisterTable label="Signed-in sessions">
+                <table className="data-table device-table">
+                  <caption className="sr-only">
+                    Signed-in devices, current session first
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">Device</th>
+                      <th scope="col" className="device-activity-column">
+                        Last active
+                      </th>
+                      <th scope="col" className="device-action-column">
+                        Actions
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>{rows}</tbody>
+                </table>
+              </RegisterTable>
+            )}
+          </RegisterCard>
         )}
-      </RegisterCard>
+      </section>
       {dialog}
     </>
   );

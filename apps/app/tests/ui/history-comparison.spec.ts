@@ -18,7 +18,16 @@ for (const theme of ["light", "dark"] as const) {
       history.getByText("<b>escaped</b>", { exact: true }),
     ).toBeVisible();
     await expect(history.locator(".history-diff-values b")).toHaveCount(0);
-    const comparison = history.locator(".history-diff").first();
+    const editVersion = history.getByRole("listitem").filter({
+      has: page.getByText("Version 2", { exact: true }),
+    });
+    const comparison = editVersion.locator(".history-diff");
+    await expect(comparison.locator(".history-diff-before")).toContainText(
+      "12.345 kg",
+    );
+    await expect(comparison.locator(".history-diff-after")).toContainText(
+      "15 kg",
+    );
     await comparison.getByRole("button", { name: "Stacked" }).click();
     await expect(
       comparison.locator('[data-slot="sliding-choice-indicator"]'),
@@ -63,6 +72,7 @@ test("legacy changes disclose missing evidence while creation remains visible", 
   await page.route("**/api/raw-material/*/history", async (route) => {
     const response = await demoApi.request(route.request().url());
     const payload = await response.json();
+    expect(payload.versions[0].before).toBeDefined();
     delete payload.versions[0].before;
     await route.fulfill({ json: payload });
   });

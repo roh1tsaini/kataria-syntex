@@ -13,6 +13,8 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 
 const labels: Record<WorkPermission, string> = {
   "stock.view": "View stock",
+  "orders.view": "View orders",
+  "orders.manage": "Add and edit orders",
   "receipts.manage": "Add and edit receipts",
   "job_work.manage": "Send and receive job work",
   "job_work.settle": "Settle or reopen worker responsibility",
@@ -64,27 +66,22 @@ function RoleForm({
           disabled={busy}
         />
       </Field>
-      <fieldset className="work-page-form">
-        <legend className="text-sm font-medium">Work permissions</legend>
-        <label className="flex min-h-11 items-center gap-3">
+      <fieldset className="min-w-0 rounded-(--radius-surface) border border-border bg-card px-3 pb-2">
+        <legend className="px-1 text-sm font-medium">Work permissions</legend>
+        <label className="work-role-permission my-1 font-medium">
           <input
             type="checkbox"
-            className="size-4 shrink-0 accent-primary"
             checked={all}
             onChange={(event) => setAll(event.target.checked)}
             disabled={busy}
           />
           All work permissions
         </label>
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-1 border-t border-border pt-1">
           {WORK_ROLE_PERMISSION_CATALOG.map((permission) => (
-            <label
-              key={permission}
-              className="flex min-h-11 items-center gap-3"
-            >
+            <label key={permission} className="work-role-permission">
               <input
                 type="checkbox"
-                className="size-4 shrink-0 accent-primary"
                 checked={all || permissions.includes(permission)}
                 disabled={busy || all}
                 onChange={(event) =>

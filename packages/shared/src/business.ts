@@ -81,7 +81,7 @@ export type HistoryPayload = {
 };
 
 export type RecycleItem = {
-  entity: "raw_entry";
+  entity: "raw_entry" | "order";
   id: string;
   title: string;
   description: string;

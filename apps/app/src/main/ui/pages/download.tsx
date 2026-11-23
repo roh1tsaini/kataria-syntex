@@ -2,7 +2,7 @@
  * Public browser download page. The published release manifest supplies every
  * installer URL, while the browser owns the file transfer and its progress.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRight, Download } from "lucide-react";
 import { apiOrigin } from "@kataria-syntex/app-core";
@@ -183,7 +183,14 @@ function DownloadAction({
   className?: string;
 }) {
   if (loading) {
-    return <Skeleton className={cn("h-8 w-24 shrink-0 touch-44", className)} />;
+    return (
+      <Skeleton
+        className={cn(
+          "h-(--control-h-sm) min-h-(--touch-min) w-24 shrink-0 rounded-(--radius-full)",
+          className,
+        )}
+      />
+    );
   }
 
   // The loading branch above owns the pre-fetch state, so a disabled action
@@ -194,7 +201,8 @@ function DownloadAction({
         variant="outline"
         size="sm"
         disabled
-        className={cn("touch-44", className)}
+        aria-label={`Unavailable: ${ariaLabel}`}
+        className={className}
       >
         Unavailable
       </Button>
@@ -207,7 +215,8 @@ function DownloadAction({
       nativeButton={false}
       variant={recommended ? "default" : "outline"}
       size="sm"
-      className={cn("touch-44", className)}
+      aria-label={ariaLabel}
+      className={className}
     >
       <Download aria-hidden />
       {label}
@@ -239,7 +248,7 @@ function TargetRow({
           </Badge>
         </div>
         {recommended && (
-          <p className="mt-1 text-xs text-primary">
+          <p className="mt-1 text-xs font-medium text-primary">
             Recommended for your device
           </p>
         )}
@@ -275,9 +284,12 @@ function PlatformSection({
       data-recommended={target !== null && group.targets.includes(target)}
       aria-labelledby={titleId}
     >
-      <div className="flex items-center gap-3">
-        <Icon className="size-6 shrink-0" />
-        <h2 id={titleId} className="font-heading text-base font-semibold">
+      <div className="flex items-center gap-3 min-w-0">
+        <Icon className="size-6 shrink-0 text-foreground" />
+        <h2
+          id={titleId}
+          className="font-heading text-base font-semibold min-w-0"
+        >
           {group.name}
         </h2>
       </div>
@@ -303,29 +315,32 @@ export function DownloadPage() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [target, setTarget] = useState<DownloadTargetKey | null>(null);
+  const inFlight = useRef(false);
+  const isMounted = useRef(false);
+
+  const loadRelease = useCallback(async (initial: boolean) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    if (initial) setLoading(true);
+    const result = await fetchRelease();
+    inFlight.current = false;
+    if (!isMounted.current) return;
+    // A failed refresh keeps the last good release on screen — download links
+    // that already worked must survive a dropped connection. Only a 404
+    // (the manifest is really gone) clears them; a failed first load leaves
+    // `release` null, which renders the unavailable state.
+    if (result.status === "ok") setRelease(result.release);
+    else if (result.status === "absent") setRelease(null);
+    if (initial) setLoading(false);
+  }, []);
 
   useEffect(() => {
-    let alive = true;
-    let inFlight = false;
+    isMounted.current = true;
 
     void detectDownloadTarget().then((detected) => {
-      if (alive) setTarget(detected ? targetKeyFor(detected) : null);
+      if (isMounted.current)
+        setTarget(detected ? targetKeyFor(detected) : null);
     });
-
-    const loadRelease = async (initial: boolean) => {
-      if (inFlight) return;
-      inFlight = true;
-      const result = await fetchRelease();
-      inFlight = false;
-      if (!alive) return;
-      // A failed refresh keeps the last good release on screen — download links
-      // that already worked must survive a dropped connection. Only a 404
-      // (the manifest is really gone) clears them; a failed first load leaves
-      // `release` null, which renders the unavailable state.
-      if (result.status === "ok") setRelease(result.release);
-      else if (result.status === "absent") setRelease(null);
-      if (initial) setLoading(false);
-    };
 
     void loadRelease(true);
     const revalidate = () => void loadRelease(false);
@@ -336,11 +351,11 @@ export function DownloadPage() {
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
-      alive = false;
+      isMounted.current = false;
       window.removeEventListener("focus", revalidate);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, []);
+  }, [loadRelease]);
 
   const hrefFor = (key: DownloadTargetKey): string | null => {
     const path = release?.paths[key];
@@ -366,20 +381,26 @@ export function DownloadPage() {
         <div className="download-heading">
           <div className="min-w-0">
             <h1 className="download-title">Get the app</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Install on your device, or open the web app.
-            </p>
             <div
-              className="mt-2 min-h-5 text-sm tabular-nums text-muted-foreground"
+              className="mt-2 flex flex-wrap items-center gap-2 min-h-5 text-sm tabular-nums text-muted-foreground"
               role="status"
               aria-live="polite"
             >
               {loading ? (
-                <Skeleton className="mt-1 h-3 w-36" />
+                <Skeleton className="mt-1 h-4 w-36 rounded-(--radius-control)" />
               ) : release ? (
                 `Version ${release.version}`
               ) : (
-                "Release info is unavailable right now."
+                <>
+                  <span>Release info is unavailable right now.</span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void loadRelease(true)}
+                  >
+                    Check again
+                  </Button>
+                </>
               )}
             </div>
           </div>
@@ -389,7 +410,7 @@ export function DownloadPage() {
             variant="outline"
             size="lg"
             shape="capsule"
-            className="shrink-0 max-sm:w-full"
+            className="shrink-0 max-md:w-full"
           >
             Open web app
             <ArrowRight aria-hidden />

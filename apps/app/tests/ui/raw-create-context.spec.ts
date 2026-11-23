@@ -542,10 +542,10 @@ test("dark: the unknown save state is readable, focused, locked and operable", a
     form.getByRole("combobox", { name: "Sender (optional)", exact: true }),
   ).toBeDisabled();
   await expect(
-    form.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await expect(
-    form.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
 
   const check = form.getByRole("button", {
@@ -628,7 +628,7 @@ test("dark: the pending save state locks the form and offers no retry", async ({
       form.getByLabel("Net weight", { exact: false }),
     ).toBeDisabled();
     await expect(
-      form.getByRole("button", { name: "Back", exact: true }),
+      page.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
     // While saving, Check is unavailable and Retry is not offered.
     const check = form.getByRole("button", {

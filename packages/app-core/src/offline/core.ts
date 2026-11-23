@@ -1,9 +1,7 @@
 /**
  * Offline core: the local session profile cache.
  *
- * Persists in the adapter's synchronous KV store — localStorage on
- * web/Electron, MMKV on Android — so an offline-restarted device isn't blank
- * on a flaky connection.
+ * Restores the last session profile from adapter storage on an offline restart.
  */
 
 import { core } from "../adapter";

@@ -1,3 +1,5 @@
+import { useShellBackAction } from "@/ui/components/shell-back";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   useCallback,
   useEffect,
@@ -5,11 +7,10 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ChevronLeft } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
-import { cn } from "@/ui/lib/cn";
 import "./shell.css";
 
 /** The shell's scroll container for the current presentation. */
@@ -55,28 +56,24 @@ export function WorkPage({
   description,
   width = "compact",
   onBack,
-  backLabel = "Back",
   backDisabled,
   children,
-  actions,
   headingRef,
-  className,
 }: {
   id: string;
   title: string;
   description?: string;
   width?: "compact" | "standard";
   onBack: () => void;
-  backLabel?: string;
   backDisabled?: boolean;
   children: ReactNode;
-  /** Optional right-side content beside the heading. Rare; keep forms free of header actions. */
-  actions?: ReactNode;
   /** Forwarded to the heading element; used by parents to restore focus. */
   headingRef?: Ref<HTMLHeadingElement>;
-  className?: string;
 }) {
+  const phone = useFormFactor();
+  useShellBackAction({ onBack, disabled: backDisabled, label: "Back" });
   const localRef = useRef<HTMLHeadingElement | null>(null);
+  const validationFrame = useRef<number | null>(null);
 
   const mergedRef = useCallback(
     (element: HTMLHeadingElement | null) => {
@@ -93,31 +90,71 @@ export function WorkPage({
       behavior: "instant",
     });
     localRef.current?.focus({ preventScroll: true });
+    return () => {
+      if (validationFrame.current !== null)
+        cancelAnimationFrame(validationFrame.current);
+    };
   }, []);
 
   return (
     <PageLayout
       width={width}
-      className={cn("work-page", className)}
+      className="work-page"
       data-work-page={id}
+      onSubmitCapture={(event) => {
+        const form = event.target;
+        // Portal forms have their own validation and focus owner.
+        if (
+          !(form instanceof HTMLFormElement) ||
+          !event.currentTarget.contains(form)
+        )
+          return;
+        if (validationFrame.current !== null)
+          cancelAnimationFrame(validationFrame.current);
+        // Custom validation commits its inline errors after the submit handler.
+        validationFrame.current = requestAnimationFrame(() => {
+          validationFrame.current = null;
+          const invalid = Array.from(
+            form.querySelectorAll<HTMLElement>(
+              'input[aria-invalid="true"], textarea[aria-invalid="true"], button[aria-invalid="true"], [tabindex][aria-invalid="true"]',
+            ),
+          ).find(
+            (field) =>
+              field.getClientRects().length &&
+              !field.matches(":disabled, [aria-disabled=true]"),
+          );
+          invalid?.focus({ preventScroll: true });
+          invalid?.scrollIntoView({
+            block: "nearest",
+            inline: "nearest",
+            behavior: "instant",
+          });
+        });
+      }}
     >
-      <div className="work-page-topline">
-        <Button
-          variant="ghost"
-          className="work-page-back"
-          onClick={onBack}
-          disabled={backDisabled}
-        >
-          <ArrowLeft aria-hidden />
-          {backLabel}
-        </Button>
+      <div className="work-page-heading">
+        {!phone && (
+          <div className="work-page-topline">
+            <Button
+              variant="outline"
+              size="icon"
+              shape="circle"
+              aria-label="Back"
+              title="Back"
+              className="work-page-back"
+              onClick={onBack}
+              disabled={backDisabled}
+            >
+              <ChevronLeft className="size-6 -translate-x-px" aria-hidden />
+            </Button>
+          </div>
+        )}
+        <PageHeader
+          title={title}
+          description={description}
+          titleRef={mergedRef}
+        />
       </div>
-      <PageHeader
-        title={title}
-        description={description}
-        titleRef={mergedRef}
-        action={actions}
-      />
       <div className="work-page-body">{children}</div>
     </PageLayout>
   );

@@ -129,7 +129,7 @@ for (const theme of ["light", "dark"] as const) {
         () => document.documentElement.scrollWidth <= innerWidth,
       ),
     ).toBe(true);
-    await dialog.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(dialog).toBeHidden();
     await page.goto("/send-to-job-worker");
     await page.getByRole("button", { name: "Send yarn", exact: true }).click();

@@ -10,6 +10,7 @@
   --bad: #b32d35;
   --unknown: #738398;
   --partial: #b77b12;
+  --focus: #1e3a8a;
 }
 * {
   box-sizing: border-box;
@@ -106,9 +107,15 @@ p {
   margin: 20px 0 8px;
 }
 .bar {
+  appearance: none;
+  position: relative;
+  min-width: 0;
   height: 32px;
+  padding: 0;
+  border: 0;
   border-radius: 2px;
   background: var(--unknown);
+  cursor: pointer;
 }
 .bar.good,
 .dot.good {
@@ -118,12 +125,43 @@ p {
 .dot.bad {
   background: var(--bad);
 }
-.bar.partial {
+.bar.partial,
+.dot.partial {
   background: var(--partial);
 }
-.bar:focus {
-  outline: 3px solid #1e3a8a;
+.bar[aria-pressed="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto -1px -5px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--focus);
+}
+.bar:focus-visible,
+.day-picker:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+.day-picker {
+  display: none;
+  min-height: 44px;
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding-inline: 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--panel);
+}
+.day-detail {
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+@media (pointer: coarse) {
+  .day-picker {
+    display: inline-block;
+  }
 }
 .detail,
 .legend,
@@ -191,11 +229,9 @@ footer {
     --bad: #ff9297;
     --unknown: #8294a5;
     --partial: #efbd62;
+    --focus: #7dd3fc;
   }
   .brand span {
     color: #7dd3fc;
-  }
-  .bar:focus {
-    outline-color: #7dd3fc;
   }
 }

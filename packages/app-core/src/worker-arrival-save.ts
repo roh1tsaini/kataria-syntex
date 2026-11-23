@@ -12,16 +12,17 @@ import {
   type StockOperationReference,
 } from "@kataria-syntex/shared";
 import { api, ApiError } from "./api";
+import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
 import { randomId } from "./id";
 import type { RawCreateSaveContext } from "./raw-create-save";
 
 export type WorkerArrivalSaveContext = RawCreateSaveContext;
-export type WorkerArrivalSaveKind = "create" | "update";
+type WorkerArrivalSaveKind = "create" | "update";
 
-export type WorkerArrivalSaveError = { code: string; message: string };
+type WorkerArrivalSaveError = { code: string; message: string };
 
-export type WorkerArrivalSaveRejection =
+type WorkerArrivalSaveRejection =
   | "invalid_input"
   | "invalid_context"
   | "payload_mismatch"
@@ -34,7 +35,7 @@ export type WorkerArrivalSaveRejection =
   | "expired"
   | "rejected";
 
-export type WorkerArrivalSaveState =
+type WorkerArrivalSaveState =
   | { status: "idle" | "invalidated" }
   | { status: "saving" | "checking"; kind: WorkerArrivalSaveKind }
   | {
@@ -56,7 +57,7 @@ export type WorkerArrivalSaveState =
       freshInputRequired?: true;
     };
 
-export type WorkerArrivalSaveOptions = {
+type WorkerArrivalSaveOptions = {
   /** Return a context only while job_work.manage is currently permitted. */
   readCurrentContext: () => WorkerArrivalSaveContext | null;
 };
@@ -224,12 +225,6 @@ function scopeFor(kind: WorkerArrivalSaveKind): string {
   return kind === "create"
     ? WORKER_ARRIVAL_CREATE_SCOPE
     : WORKER_ARRIVAL_UPDATE_SCOPE;
-}
-
-function isUncertain(error: unknown): boolean {
-  return (
-    !(error instanceof ApiError) || error.isNetworkError || error.status >= 500
-  );
 }
 
 function uncertainError(error: unknown): WorkerArrivalSaveError {
@@ -557,7 +552,7 @@ export class WorkerArrivalSaveController {
       });
     } catch (error) {
       if (!this.isCurrent(intent, generation)) return this.stale(generation);
-      if (isUncertain(error)) {
+      if (isUncertainSaveError(error)) {
         this.unresolvedPost = true;
         return this.uncertain(uncertainError(error));
       }

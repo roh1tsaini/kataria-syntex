@@ -28,7 +28,7 @@ export const workRoles = mysqlTable(
   ],
 );
 
-export type WorkRoleRow = typeof workRoles.$inferSelect;
+type WorkRoleRow = typeof workRoles.$inferSelect;
 
 export function workRoleFromRow(row: WorkRoleRow): WorkRole {
   let permissions: unknown;

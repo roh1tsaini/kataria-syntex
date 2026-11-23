@@ -60,15 +60,7 @@ export function usePageHeading(
   );
 }
 
-export function ScrolledPageTitle({
-  active,
-  floating = false,
-  parentTitle,
-}: {
-  active: boolean;
-  floating?: boolean;
-  parentTitle?: string;
-}) {
+export function ScrolledPageTitle({ active }: { active: boolean }) {
   const heading = useContext(HeadingContext);
   const topicRef = useRef<HTMLParagraphElement>(null);
   const [state, setState] = useState<{
@@ -85,8 +77,7 @@ export function ScrolledPageTitle({
     let observer: IntersectionObserver | undefined;
     const observeHeading = () => {
       observer?.disconnect();
-      // The phone controls float inside the scroll area; the wide bar is outside it.
-      const inset = floating ? bar.getBoundingClientRect().height : 0;
+      const inset = bar.getBoundingClientRect().height;
       observer = new IntersectionObserver(
         ([entry]) => {
           if (!entry) return;
@@ -110,7 +101,7 @@ export function ScrolledPageTitle({
       observer?.disconnect();
       resize.disconnect();
     };
-  }, [active, floating, heading]);
+  }, [active, heading]);
 
   const visible = active && state?.heading === heading && state?.collapsed;
   return (
@@ -121,12 +112,6 @@ export function ScrolledPageTitle({
       aria-hidden="true"
       title={heading?.title}
     >
-      {!floating && parentTitle && parentTitle !== heading?.title && (
-        <>
-          <span className="shell-page-topic-parent">{parentTitle}</span>
-          <span className="shell-page-topic-separator">/</span>
-        </>
-      )}
       <span className="shell-page-topic-label">{heading?.title}</span>
     </p>
   );

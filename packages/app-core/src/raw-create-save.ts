@@ -21,6 +21,7 @@ import {
   parseUserRole,
 } from "@kataria-syntex/shared";
 import { api, ApiError } from "./api";
+import { isUncertainSaveError } from "./save-outcome-save";
 import { friendlyError } from "./errors";
 import { randomId } from "./id";
 
@@ -33,14 +34,14 @@ export type RawCreateSaveContext = {
   workRoleVersion: number;
 };
 
-export type RawCreateSaveError = {
+type RawCreateSaveError = {
   /** A stable, sanitized code — never a server stack or raw message. */
   code: string;
   /** User-facing copy suitable for a toast or inline notice. */
   message: string;
 };
 
-export type RawCreateSaveRejection =
+type RawCreateSaveRejection =
   | "invalid_input"
   | "invalid_context"
   | "payload_mismatch"
@@ -78,7 +79,7 @@ export type RawCreateSaveState =
     }
   | { status: "invalidated" };
 
-export type RawCreateSaveOptions = {
+type RawCreateSaveOptions = {
   /**
    * Synchronous snapshot of the signed-in context. Return null when there is
    * no current account. The controller checks it before every action and
@@ -231,11 +232,6 @@ function rejectionState(
   error: RawCreateSaveError,
 ): RawCreateSaveState {
   return { status: "rejected", reason, error };
-}
-
-function isUncertain(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return true;
-  return error.isNetworkError || error.status >= 500;
 }
 
 function uncertainError(error: unknown): RawCreateSaveError {
@@ -485,7 +481,7 @@ export class RawCreateSaveController {
       });
     } catch (error) {
       if (!this.isCurrent(intent, generation)) return this.stale(generation);
-      if (isUncertain(error)) {
+      if (isUncertainSaveError(error)) {
         this.unresolvedPost = true;
         return this.reconcile(intent, generation, {
           status: "uncertain",

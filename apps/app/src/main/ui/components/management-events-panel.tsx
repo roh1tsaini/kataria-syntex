@@ -39,16 +39,18 @@ export function ManagementEventsPanel({
 
   return (
     <section
-      className="flex flex-col gap-3 border-t border-border pt-4"
+      className="settings-section"
       aria-labelledby="management-events-heading"
     >
-      <h3 id="management-events-heading" className="font-semibold">
-        Management history
-      </h3>
-      <p className="text-sm text-muted-foreground">
-        Staff, role, access and Telegram administrator changes. Sign-in codes
-        and confirmation details are not included.
-      </p>
+      <div className="settings-section-heading">
+        <h3 id="management-events-heading" className="settings-section-title">
+          Management history
+        </h3>
+        <p className="settings-section-hint">
+          Staff, role, access and Telegram administrator changes. Sign-in codes
+          and confirmation details are not included.
+        </p>
+      </div>
       {events.isPending && <p role="status">Loading management history…</p>}
       {events.isError && !events.isFetchNextPageError && (
         <div className="flex flex-col items-start gap-2">
@@ -62,35 +64,40 @@ export function ManagementEventsPanel({
           </Button>
         </div>
       )}
-      {rows.map((event) => (
-        <article
-          key={event.id}
-          className="flex flex-col gap-1 border-t border-border py-3"
-        >
-          <p className="font-medium">
-            {MANAGEMENT_ACTION_LABELS[event.action]}
-          </p>
-          <p className="break-all text-sm">
-            Target{" "}
-            <span className="font-mono tabular-nums">{event.subjectId}</span>
-          </p>
-          <p className="text-sm text-muted-foreground">
-            <time dateTime={event.at}>
-              {new Date(event.at).toLocaleString()}
-            </time>
-            {" · "}
-            <span className="break-all">
-              {event.actorSource === "telegram"
-                ? `Telegram · ${event.actorId}`
-                : `App · ${event.actorId === currentActorId ? currentActorName : event.actorId}`}
-            </span>
-          </p>
-        </article>
-      ))}
-      {events.data && rows.length === 0 && !events.hasNextPage && (
-        <p className="text-sm text-muted-foreground">
-          No management changes recorded.
-        </p>
+      {events.data && (
+        <div className="settings-list">
+          {rows.map((event) => (
+            <article key={event.id} className="settings-list-row">
+              <div className="settings-list-main">
+                <p className="settings-list-title">
+                  {MANAGEMENT_ACTION_LABELS[event.action]}
+                </p>
+                <p className="break-all text-sm">
+                  Target{" "}
+                  <span className="font-mono tabular-nums">
+                    {event.subjectId}
+                  </span>
+                </p>
+                <p className="settings-list-meta">
+                  <time dateTime={event.at}>
+                    {new Date(event.at).toLocaleString()}
+                  </time>
+                  {" · "}
+                  <span className="break-all">
+                    {event.actorSource === "telegram"
+                      ? `Telegram · ${event.actorId}`
+                      : `App · ${event.actorId === currentActorId ? currentActorName : event.actorId}`}
+                  </span>
+                </p>
+              </div>
+            </article>
+          ))}
+          {rows.length === 0 && !events.hasNextPage && (
+            <p className="settings-list-empty">
+              No management changes recorded.
+            </p>
+          )}
+        </div>
       )}
       {events.isFetchNextPageError && (
         <div className="flex flex-col items-start gap-2">

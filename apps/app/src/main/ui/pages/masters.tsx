@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { BookOpen, History, Plus, RefreshCw } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { BookOpen, History, Plus } from "lucide-react";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -19,9 +20,10 @@ import {
   type MasterKind,
   type MasterRecord,
 } from "@kataria-syntex/shared";
-import { listMasterRecords } from "@/lib/business-api";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { masterListQuery } from "@/lib/register-queries";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useMasters } from "@/store/masters";
-import { IconButton } from "@/ui/components/icon-button";
 import { MasterFormPage } from "@/ui/components/master-form";
 import { MasterHistoryPage } from "@/ui/components/master-history";
 import { PageHeader } from "@/ui/components/page-header";
@@ -34,12 +36,8 @@ import {
   useWorkLayerMemory,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
-import { RawEntryRowSkeleton } from "@/ui/components/page-skeletons";
-import {
-  RegisterCard,
-  RegisterTable,
-  RegisterToolbarSkeleton,
-} from "@/ui/components/register-card";
+import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { RegisterCard, RegisterTable } from "@/ui/components/register-card";
 import {
   RegisterNoMatches,
   RegisterRevealEnd,
@@ -48,6 +46,7 @@ import {
   RegisterWindowRows,
   SortableHeading,
   useRegisterReveal,
+  TABLE_ROW_ESTIMATE,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
@@ -148,22 +147,26 @@ function details(
 }
 
 export function MastersPage() {
-  const [params] = useSearchParams();
-  const parsed = masterKindSchema.safeParse(params.get("list"));
-  const kind = parsed.success ? parsed.data : "company";
-  return <MastersList key={kind} kind={kind} />;
-}
-
-function MastersList({ kind }: { kind: MasterKind }) {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const parsed = masterKindSchema.safeParse(searchParams.get("list"));
+  const requestedKind = parsed.success ? parsed.data : "company";
   const user = useAuth((state) => state.user);
   const canManage = canWork(user, "masters.manage");
-  const accountId = useAuth((s) => s.user?.id);
+  const account = registerAccountKey(user);
+  const query = useQuery({
+    ...masterListQuery(account, requestedKind),
+    enabled: account !== null,
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === account ? previous : undefined,
+  });
+  const kind = query.data?.kind ?? requestedKind;
+  const records = query.data?.records ?? null;
+  const changingList = kind !== requestedKind;
+  const error = query.error ? friendlyError(query.error) : null;
   const list =
     MASTER_LISTS.find((item) => item.kind === kind) ?? MASTER_LISTS[0];
   const parties = useMasters((s) => s.parties);
   const acceptRecord = useMasters((s) => s.acceptRecord);
-  const [records, setRecords] = useState<MasterRecord[] | null>(null);
-  const [searchParams, setSearchParams] = useSearchParams();
   const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   // The task stack is derived from the URL: browser/Android Back walks the
@@ -177,37 +180,33 @@ function MastersList({ kind }: { kind: MasterKind }) {
     setSearchParams,
   );
   useWorkLayerMemory(rootRef, layers.length);
-  const [error, setError] = useState<string | null>(null);
-  const [reload, setReload] = useState(0);
+  const [criteriaKind, setCriteriaKind] = useState(kind);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<RegisterSort<"name">>({
     key: "name",
     direction: "asc",
   });
-  const [refreshing, setRefreshing] = useState(true);
+  if (criteriaKind !== kind) {
+    setCriteriaKind(kind);
+    setSearch("");
+    setSort({ key: "name", direction: "asc" });
+  }
+
   useEffect(() => {
-    let alive = true;
-    setRefreshing(true);
-    void Promise.all([
-      listMasterRecords(kind),
-      useMasters.getState().load(true),
-    ])
-      .then(([result]) => {
-        if (alive) {
-          setRecords(result.records);
-          setError(null);
-        }
-      })
-      .catch((cause: unknown) => {
-        if (alive) setError(friendlyError(cause));
-      })
-      .finally(() => {
-        if (alive) setRefreshing(false);
-      });
-    return () => {
-      alive = false;
-    };
-  }, [kind, reload]);
+    if (!account) return;
+    void useMasters
+      .getState()
+      .load()
+      .catch(() => undefined);
+  }, [account]);
+
+  useEffect(() => {
+    if (!account || !query.isSuccess || changingList) return;
+    for (const { kind: sibling } of MASTER_LISTS) {
+      if (sibling !== kind)
+        void appQueryClient.prefetchQuery(masterListQuery(account, sibling));
+    }
+  }, [account, changingList, kind, query.isSuccess]);
 
   const filtered = useMemo(() => {
     const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
@@ -226,17 +225,22 @@ function MastersList({ kind }: { kind: MasterKind }) {
   }, [records, search, sort, parties]);
   const viewKey = JSON.stringify([kind, search, sort]);
   const phone = useFormFactor();
-  const reveal = useRegisterReveal(filtered, viewKey);
-  const tableWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 64);
+  const presentation = phone ? "cards" : "table";
+  const reveal = useRegisterReveal(filtered, viewKey, presentation);
+  const revealEnd = <RegisterRevealEnd {...reveal} />;
+  const tableWindow = useRegisterWindow(
+    reveal.rows,
+    reveal.sentinelRef,
+    TABLE_ROW_ESTIMATE,
+  );
   const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 112);
   const tableItems = tableWindow.getVirtualItems();
-  const tableBottom = tableItems.length
-    ? tableWindow.getTotalSize() - tableItems[tableItems.length - 1].end
-    : 0;
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   const cardsItems = cardsWindow.getVirtualItems();
   // A layer whose record vanished from the refreshed list is dropped with a toast.
   useEffect(() => {
-    if (records === null) return;
+    if (records === null || changingList) return;
     const missing = layers.findIndex((layer) => {
       const id = layer.id;
       return id !== null && !records.some((record) => record.id === id);
@@ -244,17 +248,13 @@ function MastersList({ kind }: { kind: MasterKind }) {
     if (missing === -1) return;
     toastError("That record isn't available anymore.");
     closeLayers(missing);
-  }, [records, layers, closeLayers]);
+  }, [records, layers, closeLayers, changingList]);
   const startForm = (record: MasterRecord | null) => {
     if (!record && !canWork(useAuth.getState().user, "masters.manage")) return;
     appendLayer({ kind: "form", id: record?.id ?? null });
   };
   const saved = (record: MasterRecord) => {
-    if (useAuth.getState().user?.id !== accountId) return;
-    setRecords((current) => [
-      ...(current ?? []).filter((row) => row.id !== record.id),
-      record,
-    ]);
+    if (registerAccountKey(useAuth.getState().user) !== account) return;
     acceptRecord(record);
   };
   const formSaved = (record: MasterRecord) => {
@@ -272,7 +272,7 @@ function MastersList({ kind }: { kind: MasterKind }) {
       "data-work-layer": index,
       className: "work-page-layer",
     };
-    if (records === null)
+    if (records === null || changingList)
       return (
         <div key={`${layer.kind}:${index}`} {...layerProps}>
           <WorkLayerSkeleton width="standard" />
@@ -321,52 +321,60 @@ function MastersList({ kind }: { kind: MasterKind }) {
         <PageLayout>
           <PageHeader
             title="Masters"
-            description="Manage the details used in your stock entries."
             titleRef={registerTitleRef}
             action={
-              canManage ? (
-                <Button
-                  shape="capsule"
-                  className="page-primary-action"
-                  disabled={refreshing || records === null}
-                  onClick={() => startForm(null)}
-                  aria-label={addLabel}
-                >
-                  <Plus className="size-4" aria-hidden />
-                  <span>{addLabel}</span>
-                </Button>
-              ) : undefined
+              <>
+                {canManage && (
+                  <Button
+                    shape="capsule"
+                    className="page-primary-action"
+                    disabled={changingList || records === null}
+                    onClick={() => startForm(null)}
+                    aria-label={addLabel}
+                  >
+                    <Plus className="size-4" aria-hidden />
+                    <span>{addLabel}</span>
+                  </Button>
+                )}
+              </>
             }
           />
-          <nav aria-label="Master lists">
-            <SlidingChoiceGroup className="master-list-nav">
-              {MASTER_LISTS.map((item) => (
-                <Link
-                  key={item.kind}
-                  to={`/masters?list=${item.kind}`}
-                  aria-current={item.kind === kind ? "page" : undefined}
-                  data-choice-item=""
-                >
-                  <SlidingChoiceIndicator
-                    active={item.kind === kind}
-                    className="border-primary bg-primary shadow-none"
-                  />
-                  <span>{item.label}</span>
-                </Link>
-              ))}
-            </SlidingChoiceGroup>
-          </nav>
-          <div className="master-section-heading">
-            <p className="text-sm text-muted-foreground">{list.description}</p>
-            <IconButton
-              variant="ghost"
-              disabled={refreshing}
-              aria-label="Refresh masters"
-              title="Refresh"
-              onClick={() => setReload((value) => value + 1)}
-            >
-              <RefreshCw className="size-4" aria-hidden />
-            </IconButton>
+          <div className="flex flex-col gap-2">
+            <nav aria-label="Master lists">
+              <SlidingChoiceGroup className="master-list-nav">
+                {MASTER_LISTS.map((item) => (
+                  <Link
+                    key={item.kind}
+                    to={`/masters?list=${item.kind}`}
+                    aria-current={
+                      item.kind === requestedKind ? "page" : undefined
+                    }
+                    onFocus={() =>
+                      void appQueryClient.prefetchQuery(
+                        masterListQuery(account, item.kind),
+                      )
+                    }
+                    onPointerEnter={() =>
+                      void appQueryClient.prefetchQuery(
+                        masterListQuery(account, item.kind),
+                      )
+                    }
+                    data-choice-item=""
+                  >
+                    <SlidingChoiceIndicator
+                      active={item.kind === requestedKind}
+                      className="border-primary bg-primary shadow-none"
+                    />
+                    <span>{item.label}</span>
+                  </Link>
+                ))}
+              </SlidingChoiceGroup>
+            </nav>
+            <div className="master-section-heading">
+              <p className="text-(length:--text-body) text-muted-foreground">
+                {list.description}
+              </p>
+            </div>
           </div>
           {error && (
             <ScreenNotice
@@ -375,8 +383,8 @@ function MastersList({ kind }: { kind: MasterKind }) {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => setReload((value) => value + 1)}
-                  disabled={refreshing}
+                  onClick={() => void query.refetch()}
+                  disabled={query.isFetching}
                 >
                   Try again
                 </Button>
@@ -386,179 +394,181 @@ function MastersList({ kind }: { kind: MasterKind }) {
             </ScreenNotice>
           )}
           {!(error && records === null) && (
-            <RegisterCard className="master-register">
-              {records === null ? (
-                <RegisterToolbarSkeleton />
-              ) : (
-                <RegisterToolbar
-                  title={list.label}
-                  count={filtered.length}
-                  total={records.length}
-                  search={search}
-                  onSearchChange={setSearch}
-                  searchLabel={`Search ${list.label.toLowerCase()}`}
-                  placeholder="Search names and details…"
-                  sort={sort}
-                  sortOptions={SORTS}
-                  onSortChange={setSort}
-                  filters={[]}
-                  onClearFilters={() => undefined}
-                  onClearAll={() => setSearch("")}
-                />
-              )}
-              {records === null ? (
-                <div
-                  role="status"
-                  aria-label={`Loading ${list.label.toLowerCase()}`}
-                >
-                  {[0, 1, 2, 3].map((index) => (
-                    <RawEntryRowSkeleton key={index} />
-                  ))}
-                </div>
-              ) : records.length === 0 ? (
-                <Empty className="m-3 border-0 md:m-4">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <BookOpen aria-hidden />
-                    </EmptyMedia>
-                    <EmptyTitle>{list.emptyTitle}</EmptyTitle>
-                    <EmptyDescription>
-                      {canManage
-                        ? "Add a name now and fill in the other details when you have them."
-                        : "No records have been added yet."}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </Empty>
-              ) : filtered.length === 0 ? (
-                <RegisterNoMatches onClear={() => setSearch("")} />
-              ) : (
-                <>
-                  {!phone ? (
-                    <RegisterTable label={`${list.label} records`}>
-                      <table className="data-table master-table">
-                        <caption className="sr-only">{list.label}</caption>
-                        <thead>
-                          <tr>
-                            <SortableHeading
-                              column="name"
-                              sort={sort}
-                              onSortChange={setSort}
-                            >
-                              Name
-                            </SortableHeading>
-                            {kind !== "quality" && <th scope="col">Details</th>}
-                            <th scope="col" className="text-right">
-                              Actions
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <RegisterWindowRows
-                            items={tableItems}
-                            colSpan={3}
-                            renderRow={(virtualRow) => {
-                              const record = reveal.rows[virtualRow.index];
-                              return (
-                                <tr
-                                  key={record.id}
-                                  data-index={virtualRow.index}
-                                  ref={tableWindow.measureElement}
-                                >
-                                  <td>
-                                    <button
-                                      type="button"
-                                      className="record-link text-left"
-                                      aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
-                                      onClick={() => startForm(record)}
-                                    >
-                                      {record.name}
-                                    </button>
-                                  </td>
-                                  {kind !== "quality" && (
-                                    <td className="text-sm text-muted-foreground">
-                                      {details(record, parties)}
-                                    </td>
-                                  )}
-                                  <td>
-                                    <div className="flex justify-end gap-1">
-                                      <IconButton
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        aria-label={`History for ${record.name}`}
-                                        title="History"
-                                        onClick={() => history(record)}
-                                      >
-                                        <History
-                                          className="size-4"
-                                          aria-hidden
-                                        />
-                                      </IconButton>
-                                    </div>
-                                  </td>
-                                </tr>
-                              );
-                            }}
-                          />
-                          <RegisterVirtualSpacer
-                            height={tableBottom}
-                            colSpan={3}
-                          />
-                        </tbody>
-                      </table>
-                    </RegisterTable>
-                  ) : (
-                    <ul
-                      className="receipt-cards register-virtual-list"
-                      style={{ height: cardsWindow.getTotalSize() }}
-                    >
-                      {cardsItems.map((virtualRow) => {
-                        const record = reveal.rows[virtualRow.index];
-                        return (
-                          <li
-                            key={record.id}
-                            data-index={virtualRow.index}
-                            ref={cardsWindow.measureElement}
-                            className="receipt-card"
-                            style={{
-                              transform: `translateY(${virtualRow.start}px)`,
-                            }}
-                          >
-                            <button
-                              type="button"
-                              className="receipt-title text-left"
-                              aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
-                              onClick={() => startForm(record)}
-                            >
-                              {record.name}
-                            </button>
-                            <p className="mt-2 text-sm break-words text-muted-foreground">
-                              {details(record, parties)}
-                            </p>
-                            <div className="receipt-footer justify-end">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                aria-label={`History for ${record.name}`}
-                                onClick={() => history(record)}
+            <section className="register-section" inert={changingList}>
+              <RegisterToolbar
+                title={list.label}
+                count={records ? filtered.length : undefined}
+                total={records?.length}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel={`Search ${list.label.toLowerCase()}`}
+                placeholder="Search records"
+                sort={sort}
+                sortOptions={SORTS}
+                onSortChange={setSort}
+                filters={[]}
+                onClearFilters={() => undefined}
+                onClearAll={() => setSearch("")}
+              />
+              <RegisterCard className="master-register">
+                {records === null ? (
+                  <DelayedSkeleton>
+                    <RegisterRowsSkeleton
+                      kind="masters"
+                      simpleMaster={kind === "quality"}
+                      label={`Loading ${list.label.toLowerCase()}`}
+                    />
+                  </DelayedSkeleton>
+                ) : records.length === 0 ? (
+                  <Empty className="m-3 border-0 md:m-4">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <BookOpen aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>{list.emptyTitle}</EmptyTitle>
+                      {canManage && (
+                        <EmptyDescription>
+                          Add a name now and fill in the other details when you
+                          have them.
+                        </EmptyDescription>
+                      )}
+                    </EmptyHeader>
+                  </Empty>
+                ) : filtered.length === 0 ? (
+                  <RegisterNoMatches onClear={() => setSearch("")} />
+                ) : (
+                  <>
+                    {!phone ? (
+                      <RegisterTable
+                        label={`${list.label} records`}
+                        criteriaKey={viewKey}
+                        footer={revealEnd}
+                      >
+                        <table className="data-table master-table">
+                          <caption className="sr-only">{list.label}</caption>
+                          <thead>
+                            <tr>
+                              <SortableHeading
+                                column="name"
+                                sort={sort}
+                                onSortChange={setSort}
                               >
-                                <History className="size-4" aria-hidden />
-                                History
-                              </Button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                  <RegisterRevealEnd
-                    shown={reveal.shown}
-                    total={reveal.total}
-                    allShown={reveal.allShown}
-                    sentinelRef={reveal.sentinelRef}
-                  />
-                </>
-              )}
-            </RegisterCard>
+                                Name
+                              </SortableHeading>
+                              {kind !== "quality" && (
+                                <th scope="col">Details</th>
+                              )}
+                              <th scope="col" className="text-right">
+                                Actions
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            <RegisterWindowRows
+                              items={tableItems}
+                              colSpan={3}
+                              renderRow={(virtualRow) => {
+                                const record = reveal.rows[virtualRow.index];
+                                return (
+                                  <tr
+                                    key={record.id}
+                                    data-index={virtualRow.index}
+                                    ref={tableWindow.measureElement}
+                                  >
+                                    <td>
+                                      <button
+                                        type="button"
+                                        className="record-link text-left"
+                                        aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
+                                        onClick={() => startForm(record)}
+                                      >
+                                        {record.name}
+                                      </button>
+                                    </td>
+                                    {kind !== "quality" && (
+                                      <td className="text-sm text-muted-foreground">
+                                        {details(record, parties)}
+                                      </td>
+                                    )}
+                                    <td className="text-right">
+                                      <div className="register-row-actions">
+                                        <Button
+                                          variant="ghost"
+                                          size="sm"
+                                          aria-label={`History for ${record.name}`}
+                                          title="History"
+                                          onClick={() => history(record)}
+                                        >
+                                          <History
+                                            className="size-4"
+                                            aria-hidden
+                                          />
+                                          <span>History</span>
+                                        </Button>
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              }}
+                            />
+                            <RegisterVirtualSpacer
+                              height={tableBottom}
+                              colSpan={3}
+                            />
+                          </tbody>
+                        </table>
+                      </RegisterTable>
+                    ) : (
+                      <ul
+                        className="receipt-cards register-virtual-list"
+                        style={{ height: cardsWindow.getTotalSize() }}
+                      >
+                        {cardsItems.map((virtualRow) => {
+                          const record = reveal.rows[virtualRow.index];
+                          return (
+                            <li
+                              key={record.id}
+                              data-index={virtualRow.index}
+                              ref={cardsWindow.measureElement}
+                              className="receipt-card"
+                              style={{
+                                transform: `translateY(${virtualRow.start}px)`,
+                              }}
+                            >
+                              <button
+                                type="button"
+                                className="receipt-title text-left"
+                                aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
+                                onClick={() => startForm(record)}
+                              >
+                                {record.name}
+                              </button>
+                              <p className="mt-2 text-sm break-words text-muted-foreground">
+                                {details(record, parties)}
+                              </p>
+                              <div className="receipt-footer">
+                                <div className="receipt-actions">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    aria-label={`History for ${record.name}`}
+                                    onClick={() => history(record)}
+                                  >
+                                    <History className="size-4" aria-hidden />
+                                    History
+                                  </Button>
+                                </div>
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {presentation !== "table" && revealEnd}
+                  </>
+                )}
+              </RegisterCard>
+            </section>
           )}
         </PageLayout>
       </div>

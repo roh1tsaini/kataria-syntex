@@ -28,10 +28,7 @@ function parseJson(text: string): unknown {
   }
 }
 
-export function recipeVersionFloors(
-  colorId: string,
-  value: unknown,
-): VersionFloor[] {
+function recipeVersionFloors(colorId: string, value: unknown): VersionFloor[] {
   if (!Array.isArray(value) || value.length > 50) {
     throw new HistoryError("history_preparing", 503);
   }

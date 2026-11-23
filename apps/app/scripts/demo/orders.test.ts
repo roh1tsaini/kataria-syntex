@@ -1,0 +1,443 @@
+import { describe, expect, test } from "bun:test";
+import {
+  orderEnvelopeSchema,
+  orderPageSchema,
+  orderDuplicateCheckResponseSchema,
+  orderHistoryPayloadSchema,
+  orderCreateOperationLookupSchema,
+} from "@kataria-syntex/shared";
+import { createDemoApi } from "./api.ts";
+
+const input = {
+  companyId: "demo-company",
+  partyId: "demo-supplier-1",
+  date: "2026-10-20",
+  dueDate: null,
+  orderType: null,
+  deliveryLocationId: null,
+  partyReference: null,
+  notes: null,
+  lines: [
+    {
+      denier: "150/48",
+      colorId: null,
+      targetKg: 100,
+      targetCones: null,
+      notes: null,
+    },
+    {
+      denier: "75/36",
+      colorId: "demo-color",
+      targetKg: 200,
+      targetCones: null,
+      notes: null,
+    },
+  ],
+};
+const headers = () => ({
+  "Content-Type": "application/json",
+  "X-Operation-Id": crypto.randomUUID(),
+  "X-Operation-Created-At": new Date().toISOString(),
+});
+
+describe("demo orders", () => {
+  test("requires a cancellation scope and can cancel remaining, all, and reopen", async () => {
+    const api = createDemoApi();
+    const page = orderPageSchema.parse(
+      await (
+        await api.request("/api/orders?company=demo-company&status=in_progress")
+      ).json(),
+    );
+    let order = page.orders[0];
+    if (!order) throw new Error("Missing sample order");
+    const change = (body: object) =>
+      api.request(`/api/orders/${order.id}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    const base = {
+      target: "order",
+      status: "cancelled",
+      reason: null,
+      revision: order.revision,
+    };
+    expect((await change(base)).status).toBe(409);
+    order = orderEnvelopeSchema.parse(
+      await (await change({ ...base, cancelScope: "remaining" })).json(),
+    ).order;
+    expect(order.status).toBe("completed");
+    expect(order.lines.map((l) => l.status)).toEqual([
+      "completed",
+      "cancelled",
+    ]);
+    order = orderEnvelopeSchema.parse(
+      await (
+        await change({ ...base, revision: order.revision, cancelScope: "all" })
+      ).json(),
+    ).order;
+    expect(order.status).toBe("cancelled");
+    order = orderEnvelopeSchema.parse(
+      await (
+        await change({
+          target: "order",
+          status: "open",
+          reason: null,
+          revision: order.revision,
+        })
+      ).json(),
+    ).order;
+    expect(order.status).toBe("open");
+  });
+  test("creates once, checks duplicates, edits, changes status, restores history and recycles", async () => {
+    const api = createDemoApi(),
+      reference = headers();
+    const initial = orderPageSchema.parse(
+      await (await api.request("/api/orders?company=demo-company")).json(),
+    );
+    expect(initial.orders).toHaveLength(4);
+    const post = () =>
+      api.request("/api/orders", {
+        method: "POST",
+        headers: reference,
+        body: JSON.stringify(input),
+      });
+    const first = await post();
+    expect(first.status).toBe(201);
+    let { order } = orderEnvelopeSchema.parse(await first.json());
+    expect(order.number).toBe(5);
+    const replay = await post();
+    expect(replay.status).toBe(201);
+    expect(orderEnvelopeSchema.parse(await replay.json()).order).toEqual(order);
+    const conflict = await api.request("/api/orders", {
+      method: "POST",
+      headers: reference,
+      body: JSON.stringify({ ...input, notes: "changed" }),
+    });
+    expect(conflict.status).toBe(409);
+    const receipt = orderCreateOperationLookupSchema.parse(
+      await (
+        await api.request(
+          `/api/orders/operations/${reference["X-Operation-Id"]}`,
+        )
+      ).json(),
+    );
+    expect(receipt.status).toBe("committed");
+    const duplicate = orderDuplicateCheckResponseSchema.parse(
+      await (
+        await api.request(
+          `/api/orders/duplicate-check?company=demo-company&partyId=demo-supplier-1&date=${input.date}`,
+        )
+      ).json(),
+    );
+    expect(duplicate.matches).toHaveLength(2);
+    const partyResponse = await api.request("/api/parties");
+    expect(await partyResponse.json()).toMatchObject({
+      parties: expect.arrayContaining([
+        expect.objectContaining({
+          id: input.partyId,
+          tags: expect.arrayContaining(["customer"]),
+        }),
+      ]),
+    });
+    const line = order.lines[0];
+    if (!line) throw new Error("Missing line");
+    const status = await api.request(`/api/orders/${order.id}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        target: "line",
+        lineId: line.id,
+        status: "completed",
+        reason: "Delivered 97 kg, party closed",
+        revision: order.revision,
+      }),
+    });
+    order = orderEnvelopeSchema.parse(await status.json()).order;
+    expect(order.status).toBe("in_progress");
+    const update = await api.request(`/api/orders/${order.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...input,
+        companyId: undefined,
+        revision: order.revision,
+        notes: "Updated",
+        lines: order.lines.map((l) => ({
+          id: l.id,
+          denier: l.denier,
+          colorId: l.colorId,
+          targetKg: l.targetKg,
+          targetCones: l.targetCones,
+          notes: l.notes,
+        })),
+      }),
+    });
+    order = orderEnvelopeSchema.parse(await update.json()).order;
+    expect(order.lines[0]?.status).toBe("completed");
+    const history = orderHistoryPayloadSchema.parse(
+      await (await api.request(`/api/orders/${order.id}/history`)).json(),
+    );
+    expect(history.versions).toHaveLength(3);
+    const restored = await api.request(
+      `/api/orders/${order.id}/versions/1/restore`,
+      { method: "POST" },
+    );
+    order = orderEnvelopeSchema.parse(await restored.json()).order;
+    expect(order.notes).toBeNull();
+    const stale = await api.request(`/api/orders/${order.id}?revision=1`, {
+      method: "DELETE",
+    });
+    expect(stale.status).toBe(409);
+    expect(
+      (
+        await api.request(
+          `/api/orders/${order.id}?revision=${order.revision}`,
+          { method: "DELETE" },
+        )
+      ).status,
+    ).toBe(204);
+    expect(await (await api.request("/api/recycle-bin")).json()).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ entity: "order", id: order.id }),
+      ]),
+    });
+    expect(
+      (
+        await api.request(`/api/recycle-bin/order/${order.id}/restore`, {
+          method: "POST",
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      orderEnvelopeSchema.parse(
+        await (
+          await api.request(`/api/orders/${order.id}?company=demo-company`)
+        ).json(),
+      ).order.number,
+    ).toBe(5);
+    expect(
+      (await api.request(`/api/orders/${order.id}?company=demo-company-2`))
+        .status,
+    ).toBe(404);
+  });
+  test("filters and summarizes before status, searches all fields, and validates cursors", async () => {
+    const api = createDemoApi();
+    const payload = {
+      ...input,
+      partyReference: "RefNeedle",
+      notes: "OrderNeedle",
+      lines: [{ ...input.lines[0], notes: "LineNeedle" }, input.lines[1]],
+    };
+    const created = orderEnvelopeSchema.parse(
+      await (
+        await api.request("/api/orders", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(payload),
+        })
+      ).json(),
+    ).order;
+    for (const q of [
+      "ord-5",
+      "RefNeedle",
+      "OrderNeedle",
+      "LineNeedle",
+      created.partyName,
+      created.lines[1]?.colorName,
+      created.lines[1]?.colorCode,
+    ]) {
+      if (!q) continue;
+      const page = orderPageSchema.parse(
+        await (
+          await api.request(
+            `/api/orders?company=demo-company&q=${encodeURIComponent(q)}`,
+          )
+        ).json(),
+      );
+      expect(page.orders.some((o) => o.id === created.id)).toBe(true);
+    }
+    const filtered = orderPageSchema.parse(
+      await (
+        await api.request(
+          "/api/orders?company=demo-company&status=completed&denier=150%2F48",
+        )
+      ).json(),
+    );
+    expect(filtered.summary.openCount).toBe(2);
+    expect(filtered.summary.inProgressCount).toBe(1);
+    expect(filtered.summary.totalMatching).toBe(0);
+    const partial = orderPageSchema.parse(
+      await (
+        await api.request("/api/orders?company=demo-company&denier=150")
+      ).json(),
+    );
+    expect(partial.orders).toHaveLength(0);
+    expect(
+      (
+        await api.request(
+          "/api/orders?company=demo-company&beforeDate=2026-01-01",
+        )
+      ).status,
+    ).toBe(400);
+    expect(
+      (await api.request("/api/orders?company=demo-company&beforeId=abc"))
+        .status,
+    ).toBe(400);
+  });
+  test("transitions only eligible lines and rejects no-ops", async () => {
+    const api = createDemoApi();
+    let order = orderEnvelopeSchema.parse(
+      await (
+        await api.request("/api/orders", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(input),
+        })
+      ).json(),
+    ).order;
+    const change = (body: object) =>
+      api.request(`/api/orders/${order.id}/status`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          revision: order.revision,
+          reason: null,
+          ...body,
+        }),
+      });
+    const lineId = order.lines[0]?.id;
+    expect(
+      (await change({ target: "line", lineId, status: "open" })).status,
+    ).toBe(409);
+    order = orderEnvelopeSchema.parse(
+      await (
+        await change({
+          target: "line",
+          lineId,
+          status: "completed",
+          reason: "done",
+        })
+      ).json(),
+    ).order;
+    const dup = orderDuplicateCheckResponseSchema.parse(
+      await (
+        await api.request(
+          `/api/orders/duplicate-check?company=demo-company&partyId=${input.partyId}&date=${input.date}`,
+        )
+      ).json(),
+    );
+    expect(dup.matches.map((l) => l.status)).toEqual(["completed", "open"]);
+    expect(
+      orderDuplicateCheckResponseSchema.parse(
+        await (
+          await api.request(
+            `/api/orders/duplicate-check?company=demo-company&partyId=${input.partyId}&date=${input.date}&exclude=${order.id}`,
+          )
+        ).json(),
+      ).matches,
+    ).toHaveLength(0);
+    expect(
+      (
+        await api.request(
+          `/api/orders/duplicate-check?company=demo-company&party=${input.partyId}&date=${input.date}`,
+        )
+      ).status,
+    ).toBe(400);
+    order = orderEnvelopeSchema.parse(
+      await (await change({ target: "order", status: "in_progress" })).json(),
+    ).order;
+    expect(order.lines.map((l) => l.status)).toEqual([
+      "completed",
+      "in_progress",
+    ]);
+    expect(
+      (await change({ target: "order", status: "in_progress" })).status,
+    ).toBe(409);
+    order = orderEnvelopeSchema.parse(
+      await (
+        await change({
+          target: "order",
+          status: "completed",
+          reason: "finished",
+        })
+      ).json(),
+    ).order;
+    expect(order.lines.map((l) => l.statusReason)).toEqual([
+      "done",
+      "finished",
+    ]);
+    expect(
+      (await change({ target: "order", status: "completed" })).status,
+    ).toBe(409);
+    expect(
+      orderDuplicateCheckResponseSchema.parse(
+        await (
+          await api.request(
+            `/api/orders/duplicate-check?company=demo-company&partyId=${input.partyId}&date=${input.date}`,
+          )
+        ).json(),
+      ).matches,
+    ).toHaveLength(0);
+    order = orderEnvelopeSchema.parse(
+      await (await change({ target: "order", status: "open" })).json(),
+    ).order;
+    expect(order.lines.map((l) => l.statusReason)).toEqual([null, null]);
+    expect((await change({ target: "order", status: "open" })).status).toBe(
+      409,
+    );
+    order = orderEnvelopeSchema.parse(
+      await (await change({ target: "order", status: "cancelled" })).json(),
+    ).order;
+    expect(
+      (await change({ target: "order", status: "cancelled" })).status,
+    ).toBe(409);
+  });
+  test("requires operation headers, allows optional company and accepts delete body", async () => {
+    const api = createDemoApi();
+    expect(
+      (
+        await api.request("/api/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(input),
+        })
+      ).status,
+    ).toBe(400);
+    const order = orderEnvelopeSchema.parse(
+      await (
+        await api.request("/api/orders", {
+          method: "POST",
+          headers: headers(),
+          body: JSON.stringify(input),
+        })
+      ).json(),
+    ).order;
+    expect((await api.request(`/api/orders/${order.id}`)).status).toBe(200);
+    expect(
+      (await api.request(`/api/orders/${order.id}?company=other`)).status,
+    ).toBe(404);
+    expect(
+      (await api.request(`/api/orders/${order.id}`, { method: "DELETE" }))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await api.request(`/api/orders/${order.id}`, {
+          method: "DELETE",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ revision: order.revision }),
+        })
+      ).status,
+    ).toBe(204);
+    expect(
+      orderDuplicateCheckResponseSchema.parse(
+        await (
+          await api.request(
+            `/api/orders/duplicate-check?company=demo-company&partyId=${input.partyId}&date=${input.date}`,
+          )
+        ).json(),
+      ).matches,
+    ).toHaveLength(0);
+  });
+});

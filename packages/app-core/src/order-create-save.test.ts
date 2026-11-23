@@ -1,0 +1,271 @@
+import { expect, test } from "bun:test";
+import { configureCore, type PlatformAdapter } from "./adapter";
+import {
+  OrderCreateSaveController,
+  type OrderCreateSaveContext,
+} from "./order-create-save";
+import type { OrderInput, OrderRecord } from "@kataria-syntex/shared";
+const context: OrderCreateSaveContext = {
+  userId: "u",
+  companyId: "c",
+  permissionVersion: 1,
+  role: "staff",
+  workRoleVersion: 1,
+};
+const input: OrderInput = {
+  date: "2026-01-02",
+  dueDate: null,
+  partyId: "p",
+  orderType: null,
+  deliveryLocationId: null,
+  partyReference: null,
+  notes: null,
+  lines: [
+    {
+      denier: "30",
+      colorId: null,
+      targetKg: null,
+      targetCones: null,
+      notes: null,
+    },
+  ],
+};
+const order: OrderRecord = {
+  ...input,
+  id: "order-1",
+  companyId: "c",
+  number: 1,
+  partyName: "Party",
+  deliveryLocationName: null,
+  deliveryLocationAddress: null,
+  status: "open",
+  statusReason: null,
+  statusChangedAt: null,
+  revision: 1,
+  createdAt: "2026-01-02T00:00:00.000Z",
+  updatedAt: "2026-01-02T00:00:00.000Z",
+  lines: [
+    {
+      denier: "30",
+      colorId: null,
+      targetKg: null,
+      targetCones: null,
+      notes: null,
+      id: "line-1",
+      position: 0,
+      colorName: null,
+      colorCode: null,
+      colorPartyId: null,
+      colorPartyName: null,
+      status: "open",
+      statusReason: null,
+      statusChangedAt: null,
+    },
+  ],
+};
+function setup(transport: NonNullable<PlatformAdapter["transport"]>) {
+  configureCore({
+    host: "web",
+    apiBaseUrl: "",
+    appVersion: "test",
+    storage: { get: () => null, set: () => {}, delete: () => {} },
+    readToken: async () => null,
+    writeToken: async () => {},
+    onNetworkChange: () => () => {},
+    transport,
+    printDocument: async () => {},
+  });
+}
+test("uncertain save retains original payload and reference and blocks changed payload", async () => {
+  const posts: { body: unknown; headers: Record<string, string> }[] = [];
+  setup(async (_path, init) => {
+    if (init.method === "POST") {
+      posts.push({ body: init.body, headers: { ...init.headers } });
+      throw new Error("offline");
+    }
+    return { status: 200, body: { status: "unknown" }, headers: {} };
+  });
+  const controller = new OrderCreateSaveController({
+    readCurrentContext: () => context,
+  });
+  expect((await controller.submit(input)).status).toBe("uncertain");
+  expect((await controller.submit({ ...input, notes: "changed" })).status).toBe(
+    "rejected",
+  );
+  expect((await controller.retryOriginal()).status).toBe("uncertain");
+  expect(posts).toHaveLength(2);
+  expect(posts[1]?.body).toEqual(posts[0]?.body);
+  expect(posts[1]?.headers["X-Operation-Id"]).toEqual(
+    posts[0]?.headers["X-Operation-Id"],
+  );
+  expect(posts[1]?.headers["X-Operation-Created-At"]).toEqual(
+    posts[0]?.headers["X-Operation-Created-At"],
+  );
+  expect(posts[0]?.headers["X-Operation-Id"]).toBeTruthy();
+  expect(posts[0]?.headers["X-Operation-Created-At"]).toBeTruthy();
+});
+test("conflict blocks retry and scope changes invalidate", async () => {
+  let calls = 0;
+  setup(async () => {
+    calls++;
+    return { status: 409, body: { error: "operation_conflict" }, headers: {} };
+  });
+  let current: OrderCreateSaveContext = context;
+  const controller = new OrderCreateSaveController({
+    readCurrentContext: () => current,
+  });
+  expect((await controller.submit(input)).status).toBe("rejected");
+  await controller.retryOriginal();
+  expect(calls).toBe(1);
+  current = { ...context, companyId: "other" };
+  expect(controller.getState().status).toBe("invalidated");
+});
+test("definitive rejection permits a fresh save", async () => {
+  let calls = 0;
+  setup(async () => {
+    calls++;
+    return { status: 400, body: { error: "invalid_request" }, headers: {} };
+  });
+  const controller = new OrderCreateSaveController({
+    readCurrentContext: () => context,
+  });
+  await controller.submit(input);
+  await controller.submit({ ...input, notes: "corrected" });
+  expect(calls).toBe(2);
+});
+
+for (const explicitCheck of [false, true]) {
+  test(`matching receipt commits via ${explicitCheck ? "explicit" : "automatic"} check`, async () => {
+    let createdAt = "";
+    let checks = 0;
+    setup(async (_path, init) => {
+      if (init.method === "POST") {
+        createdAt = init.headers["X-Operation-Created-At"] ?? "";
+        throw new Error("offline");
+      }
+      checks++;
+      return {
+        status: 200,
+        body:
+          explicitCheck && checks === 1
+            ? { status: "unknown" }
+            : {
+                status: "committed",
+                scope: "order_create",
+                createdAt,
+                result: { order },
+              },
+        headers: {},
+      };
+    });
+    const controller = new OrderCreateSaveController({
+      readCurrentContext: () => context,
+    });
+    const initial = await controller.submit(input);
+    if (explicitCheck) {
+      expect(initial.status).toBe("uncertain");
+      expect(await controller.checkStatus()).toEqual({
+        status: "committed",
+        order,
+      });
+    } else {
+      expect(initial).toEqual({ status: "committed", order });
+    }
+    expect(checks).toBe(explicitCheck ? 2 : 1);
+  });
+}
+
+for (const invalid of [
+  "schema",
+  "scope",
+  "createdAt",
+  "order",
+  "line",
+] as const) {
+  test(`rejects a receipt with invalid ${invalid}`, async () => {
+    let createdAt = "";
+    setup(async (_path, init) => {
+      if (init.method === "POST") {
+        createdAt = init.headers["X-Operation-Created-At"] ?? "";
+        throw new Error("offline");
+      }
+      const savedOrder = {
+        ...order,
+        notes: invalid === "order" ? "different" : order.notes,
+        lines: order.lines.map((line) => ({
+          ...line,
+          denier: invalid === "line" ? "different" : line.denier,
+        })),
+      };
+      return {
+        status: 200,
+        body:
+          invalid === "schema"
+            ? { status: "committed" }
+            : {
+                status: "committed",
+                scope: invalid === "scope" ? "other" : "order_create",
+                createdAt: invalid === "createdAt" ? "different" : createdAt,
+                result: { order: savedOrder },
+              },
+        headers: {},
+      };
+    });
+    const controller = new OrderCreateSaveController({
+      readCurrentContext: () => context,
+    });
+    expect(await controller.submit(input)).toMatchObject({
+      status: "uncertain",
+      error: { code: "invalid_receipt" },
+    });
+    expect(await controller.checkStatus()).toMatchObject({
+      status: "uncertain",
+      error: { code: "invalid_receipt" },
+    });
+  });
+}
+
+for (const failure of ["unknown", "network"] as const) {
+  test(`${failure} lookup preserves the original intent for checking and retrying`, async () => {
+    const posts: { body: unknown; headers: Record<string, string> }[] = [];
+    const lookups: string[] = [];
+    setup(async (path, init) => {
+      if (init.method === "POST") {
+        posts.push({ body: init.body, headers: { ...init.headers } });
+        throw new Error("offline");
+      }
+      lookups.push(path);
+      if (failure === "network") throw new Error("offline");
+      return { status: 200, body: { status: "unknown" }, headers: {} };
+    });
+    const controller = new OrderCreateSaveController({
+      readCurrentContext: () => context,
+    });
+    const code = failure === "network" ? "lookup_failed" : "receipt_unknown";
+    for (const action of [
+      () => controller.submit(input),
+      () => controller.checkStatus(),
+      () => controller.retryOriginal(),
+    ]) {
+      expect(await action()).toMatchObject({
+        status: "uncertain",
+        error: { code },
+      });
+    }
+    expect(posts).toHaveLength(2);
+    expect(posts[1]?.body).toEqual(posts[0]?.body);
+    expect(posts[1]?.headers["X-Operation-Id"]).toEqual(
+      posts[0]?.headers["X-Operation-Id"],
+    );
+    expect(posts[1]?.headers["X-Operation-Created-At"]).toEqual(
+      posts[0]?.headers["X-Operation-Created-At"],
+    );
+    expect(posts[0]?.headers["X-Operation-Id"]).toBeTruthy();
+    expect(posts[0]?.headers["X-Operation-Created-At"]).toBeTruthy();
+    expect(lookups).toHaveLength(3);
+    expect(new Set(lookups).size).toBe(1);
+    expect(lookups[0]).toContain(
+      posts[0]?.headers["X-Operation-Id"] ?? "missing",
+    );
+  });
+}

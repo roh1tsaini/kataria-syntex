@@ -17,7 +17,7 @@ import {
   type Host,
   type PlatformAdapter,
 } from "@kataria-syntex/app-core";
-import type { ReleaseManifest } from "@kataria-syntex/shared";
+import { DEVICE_LABELS, type ReleaseManifest } from "@kataria-syntex/shared";
 import type { DesktopBridge } from "../../../electron/preload";
 
 /** Minimal shape of the Capacitor native bridge (v8 exposes
@@ -68,11 +68,37 @@ export function desktopBridge(): DesktopBridge | null {
   return window.desktop ?? null;
 }
 
-/** Desktop shell only: reports the resolved theme background so the next
- *  launch paints in the user's theme instead of flashing the default.
- *  No-op on web. */
-export function reportThemeBackground(background: string): void {
-  void desktopBridge()?.setThemeBackground(background);
+type AppAppearancePlugin = {
+  setTheme(options: { light: boolean; background: string }): Promise<void>;
+};
+
+/** Save the desktop canvas and keep Android's system bars readable. */
+export function syncNativeAppearance(
+  theme: "light" | "dark",
+  background: string,
+): void {
+  const host = detectHost();
+  if (host === "electron") {
+    void window.desktop?.setThemeBackground(background).catch(() => {
+      // Keep the renderer theme if the window is closing.
+    });
+  } else if (host === "android") {
+    void import("@capacitor/core")
+      .then(({ registerPlugin }) => {
+        // CSS serializes registered colors as rgb(). Canvas normalizes our
+        // opaque canvas colors to hex for Android's Color.parseColor().
+        const color = document.createElement("canvas").getContext("2d");
+        if (!color) return;
+        color.fillStyle = background;
+        return registerPlugin<AppAppearancePlugin>("AppAppearance").setTheme({
+          light: theme === "light",
+          background: color.fillStyle,
+        });
+      })
+      .catch(() => {
+        // Older shells can still follow the system bar appearance from Android.
+      });
+  }
 }
 
 /** True outside plain browsers — the Electron and Android shells. */
@@ -255,11 +281,14 @@ export async function detectDownloadTarget(): Promise<DownloadTarget | null> {
  *
  *  Preferences holds offline caches only — never a credential. The session
  *  token goes to the keystore-backed SecureToken plugin. */
-/** Where the session token lived before the keystore plugin took over. Read
- *  once at boot only to delete it — see hydrateAndroidStorage. */
-const LEGACY_ANDROID_TOKEN_KEY = "auth.token.v1";
-
 const androidMemory = new Map<string, string>();
+const androidTouched = new Set<string>();
+let preferencesImport:
+  Promise<typeof import("@capacitor/preferences")> | undefined;
+
+function preferences() {
+  return (preferencesImport ??= import("@capacitor/preferences"));
+}
 
 function androidStorage(): CoreStorage {
   return {
@@ -267,16 +296,18 @@ function androidStorage(): CoreStorage {
       return androidMemory.get(key) ?? null;
     },
     set(key, value) {
+      androidTouched.add(key);
       androidMemory.set(key, value);
-      void import("@capacitor/preferences")
+      void preferences()
         .then(({ Preferences }) => Preferences.set({ key, value }))
         .catch(() => {
           // native store unavailable — the memory map still serves this session
         });
     },
     delete(key) {
+      androidTouched.add(key);
       androidMemory.delete(key);
-      void import("@capacitor/preferences")
+      void preferences()
         .then(({ Preferences }) => Preferences.remove({ key }))
         .catch(() => {
           // native store unavailable — the memory map still serves this session
@@ -292,27 +323,39 @@ function androidStorage(): CoreStorage {
 export async function hydrateAndroidStorage(): Promise<void> {
   if (detectHost() !== "android") return;
   try {
-    const { Preferences } = await import("@capacitor/preferences");
+    const { registerPlugin } = await import("@capacitor/core");
+    const plugin = registerPlugin<{
+      readAll(): Promise<{ entries: Record<string, unknown> }>;
+    }>("LocalCache");
+    const { entries } = await plugin.readAll();
+    for (const [key, value] of Object.entries(entries)) {
+      if (
+        typeof value === "string" &&
+        !androidTouched.has(key) &&
+        !androidMemory.has(key)
+      ) {
+        androidMemory.set(key, value);
+      }
+    }
+    return;
+  } catch {
+    // Older shells and native read failures use Preferences instead.
+  }
+  try {
+    const { Preferences } = await preferences();
     const { keys } = await Preferences.keys();
-    // The session token used to live here in the clear before the keystore
-    // plugin took over. On an upgraded install that file is still on disk and
-    // would otherwise be hydrated into the session map as if it were an
-    // offline cache — burn it before anything reads it. The keystore slot is
-    // empty on such an install, so the one sign-in is lost and the next write
-    // lands encrypted.
-    if (keys.includes(LEGACY_ANDROID_TOKEN_KEY))
-      await Preferences.remove({ key: LEGACY_ANDROID_TOKEN_KEY }).catch(() => {
-        // best effort — the value is unreadable to the app either way
-      });
     await Promise.all(
       keys
-        .filter(
-          (key) => key !== LEGACY_ANDROID_TOKEN_KEY && !androidMemory.has(key),
-        )
+        .filter((key) => !androidMemory.has(key))
         .map(async (key) => {
           try {
             const { value } = await Preferences.get({ key });
-            if (value !== null) androidMemory.set(key, value);
+            if (
+              value !== null &&
+              !androidTouched.has(key) &&
+              !androidMemory.has(key)
+            )
+              androidMemory.set(key, value);
           } catch {
             // single-key read failed — the session value (if any) stands
           }
@@ -568,11 +611,6 @@ function bakedApiOrigin(): string {
   return `https://${raw.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`;
 }
 
-/** Configures app-core for this shell. Called exactly once from main.tsx,
- * before the first render. Electron's session token lives in the OS
- * keychain via the IPC bridge; Android keeps its token in Preferences and
- * its offline KV in the hydrated session map; the web session is the
- * HttpOnly cookie, so the token hooks are no-ops there. */
 async function printDocumentInHost(html: string, title: string): Promise<void> {
   const host = detectHost();
   if (host === "electron") {
@@ -634,6 +672,8 @@ async function printDocumentInHost(html: string, title: string): Promise<void> {
   });
 }
 
+/** Configures app-core before the first render. Web uses an HttpOnly cookie,
+ * Android uses SecureToken, and Electron attaches its token in main. */
 export function configureWebCore(appVersion: string): void {
   const host = detectHost();
   // Set the host marker before rendering; shell styling uses this adapter's
@@ -647,6 +687,23 @@ export function configureWebCore(appVersion: string): void {
     appVersion,
     printDocument: printDocumentInHost,
     storage: host === "android" ? androidStorage() : localStorageStorage(),
+    fetchCredentials: host === "web" ? "include" : "omit",
+    async requestHeaders(): Promise<Record<string, string>> {
+      if (host === "electron")
+        return {
+          "X-Platform": "desktop",
+          "X-Device-Label": DEVICE_LABELS.desktop,
+        };
+      if (host === "android") {
+        const token = await this.readToken();
+        return {
+          "X-Platform": "android",
+          "X-Device-Label": DEVICE_LABELS.android,
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        };
+      }
+      return { "X-Platform": "web" };
+    },
     async readToken() {
       const shell = detectHost();
       if (shell === "electron") {
@@ -1035,6 +1092,70 @@ export async function installStagedAndroidApk(): Promise<void> {
   if (detectHost() !== "android") throw new Error("android_only");
   const plugin = await installer();
   await plugin.installApk({ filename: STAGED_APK_FILENAME });
+}
+
+// ── Desktop WhatsApp sharing (spec.md "Desktop: WhatsApp sharing") ──────────
+
+/** An app-generated document to share. The host makes the file itself; pages
+ *  never hand over file paths. */
+export type ShareableDocument = { kind: "pdf"; title: string; html: string };
+
+/** Sends documents to the app's WhatsApp window and resolves once they wait
+ *  there for the staff member to attach them. */
+export type WhatsAppShare = (documents: ShareableDocument[]) => Promise<void>;
+
+/** The WhatsApp share capability. Desktop only, by the owner's decision; null
+ *  on web, Android and desktop builds without the bridge, so pages hide the
+ *  action instead of detecting the shell. */
+export function whatsAppShare(): WhatsAppShare | null {
+  const share = desktopBridge()?.shareOnWhatsApp;
+  if (!share) return null;
+  return async (documents) => {
+    await share({ documents });
+  };
+}
+
+// ── Camera capability (used by the weight Scan action) ──────────────────────
+
+/**
+ * Reports whether this device has a camera the app may use, and again when
+ * cameras are plugged in or removed. Android phones always have one. Web and
+ * desktop look for a video input, so office PCs without a webcam show no Scan
+ * action. Without a secure context there is no camera API at all.
+ */
+export function watchCameraAvailability(
+  onChange: (available: boolean) => void,
+): () => void {
+  const devices = navigator.mediaDevices;
+  if (!devices?.getUserMedia) {
+    onChange(false);
+    return () => {};
+  }
+  if (detectHost() === "android") {
+    onChange(true);
+    return () => {};
+  }
+  let active = true;
+  const check = () => {
+    if (typeof devices.enumerateDevices !== "function") {
+      onChange(false);
+      return;
+    }
+    devices.enumerateDevices().then(
+      (list) => {
+        if (active) onChange(list.some((item) => item.kind === "videoinput"));
+      },
+      () => {
+        if (active) onChange(false);
+      },
+    );
+  };
+  check();
+  devices.addEventListener?.("devicechange", check);
+  return () => {
+    active = false;
+    devices.removeEventListener?.("devicechange", check);
+  };
 }
 
 // ── Electron window chrome (used by title-bar.tsx) ──────────────────────────

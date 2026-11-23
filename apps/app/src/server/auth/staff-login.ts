@@ -25,9 +25,9 @@ import {
 import { staffResetAction } from "./staff";
 import { requireStaffId } from "./staff-inputs";
 
-export const STAFF_CODE_TTL_MS = 5 * 60_000;
-export const STAFF_CODE_ATTEMPTS = 5;
-export type StaffLoginProof = { requestId: string; claimSecret: string };
+const STAFF_CODE_TTL_MS = 5 * 60_000;
+const STAFF_CODE_ATTEMPTS = 5;
+type StaffLoginProof = { requestId: string; claimSecret: string };
 type Start = StaffLoginProof & { identifier: string };
 
 async function codeHash(proof: StaffLoginProof, otp: string) {

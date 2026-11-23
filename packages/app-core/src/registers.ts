@@ -5,7 +5,7 @@ export type RegisterSort<Key extends string> = {
   direction: "asc" | "desc";
 };
 
-export type RegisterPeriod = "all" | "today" | "week" | "month" | "this-month";
+type RegisterPeriod = "all" | "today" | "week" | "month" | "this-month";
 export type RawEntrySortKey = keyof Pick<
   RawEntry,
   "supplierName" | "lotNo" | "ownerName" | "date" | "netKg"

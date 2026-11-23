@@ -11,12 +11,16 @@
  *   credentials handling
  * - external links open in the OS browser; in-window navigation away from
  *   the app is blocked
+ * - the desktop-only WhatsApp window (whatsapp/window.ts) runs official
+ *   WhatsApp Web in its own sandboxed session with no preload; only the
+ *   app-owned title bar and attach card get narrow bridges
  */
 import {
   app,
   BrowserWindow,
   ipcMain,
   Menu,
+  nativeTheme,
   net,
   protocol,
   safeStorage,
@@ -35,7 +39,9 @@ import {
   type DesktopState,
 } from "./state";
 import { releaseVersion } from "@kataria-syntex/shared/semver";
+import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
+import { closeWhatsApp, initWhatsApp } from "./whatsapp/window";
 
 // The packaged SPA must not load from file:// — Chromium blocks ES-module
 // scripts (CORS, null origin) and CSP 'self' matches nothing there, leaving
@@ -126,16 +132,19 @@ function isReleaseUrl(raw: string): boolean {
 }
 
 /**
- * IPC is reachable only from the shell window's own top frame — a nested
- * frame (or a stray webContents) must never read the session token, proxy
- * API calls, or drive the window.
+ * Require the shell window's top frame and the app renderer's own origin
+ * before granting access to privileged IPC.
  */
 function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return false;
   if (event.sender !== win.webContents) return false;
   const frame = event.senderFrame;
-  return frame === null || frame === win.webContents.mainFrame;
+  return (
+    !!frame &&
+    frame === event.sender.mainFrame &&
+    sameOrigin(frame.url, DEV ? "http://localhost:1420" : "app://bundle")
+  );
 }
 
 const gotLock = app.requestSingleInstanceLock();
@@ -147,7 +156,8 @@ if (!gotLock) {
   app.on("second-instance", () => {
     const win = mainWindow;
     if (!win) {
-      createWindow();
+      // Startup creates the first window after restoring desktop state.
+      if (app.isReady() && startupComplete) createWindow();
       return;
     }
     if (win.isMinimized()) win.restore();
@@ -175,6 +185,8 @@ if (!gotLock) {
     console.error("main_unhandled_rejection", reason);
   });
 }
+
+let startupComplete = false;
 
 const TOKEN_FILE = () => join(app.getPath("userData"), "session.token");
 
@@ -392,6 +404,7 @@ function registerIpc(): void {
     if (!isTrustedSender(event)) return;
     if (typeof background !== "string" || background.length > 40) return;
     saveDesktopState({ backgroundColor: background });
+    initialState = { ...initialState, backgroundColor: background };
     const win = mainWindow;
     if (!win || win.isDestroyed()) return;
     try {
@@ -440,9 +453,10 @@ function createWindow(): void {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    // The renderer's own background from last launch — a light-theme user
-    // must not get a dark flash while the bundle boots.
-    backgroundColor: initialState.backgroundColor ?? "#0a0a0a",
+    // Use the last renderer background or the Tokyo canvas on first launch.
+    backgroundColor:
+      initialState.backgroundColor ??
+      (nativeTheme.shouldUseDarkColors ? "#14151c" : "#f5f5f8"),
     // macOS keeps native traffic lights over the app surface; Windows/Linux
     // hide the system bar entirely — the renderer draws the chrome.
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
@@ -464,6 +478,8 @@ function createWindow(): void {
   // IPC and second-instance focus would then throw "Object has been destroyed".
   win.on("closed", () => {
     if (mainWindow === win) mainWindow = null;
+    // The WhatsApp window belongs to the app window; closing the app closes it.
+    closeWhatsApp();
   });
   trackWindow(win);
   if (initialState.maximized) win.maximize();
@@ -592,7 +608,7 @@ function installApplicationMenu(): void {
 async function onReady(): Promise<void> {
   installApplicationMenu();
   // Restore the previous window geometry + theme before the first paint.
-  initialState = await loadDesktopState();
+  const statePromise = loadDesktopState();
 
   // Serve the packaged renderer: app://bundle/<path> → APP_ROOT/dist/<path>.
   // Host is ignored; only the path matters, and it may not escape dist/.
@@ -600,6 +616,7 @@ async function onReady(): Promise<void> {
   // back to index.html — the SPA router owns every URL, same contract as the
   // web deployment's single-page-application not_found handling.
   const distRoot = join(APP_ROOT, "dist");
+  const fileCache = new Map<string, Promise<boolean>>();
   protocol.handle("app", async (request) => {
     const { pathname } = new URL(request.url);
     const rel = pathname.replace(/^\/+/, "") || "index.html";
@@ -607,9 +624,14 @@ async function onReady(): Promise<void> {
     if (file !== distRoot && !file.startsWith(distRoot + sep)) {
       return new Response("forbidden", { status: 403 });
     }
-    const isFile = await stat(file)
-      .then((s) => s.isFile())
-      .catch(() => false);
+    let fileCheck = fileCache.get(file);
+    if (!fileCheck) {
+      fileCheck = stat(file)
+        .then((s) => s.isFile())
+        .catch(() => false);
+      if (fileCache.size < 4096) fileCache.set(file, fileCheck);
+    }
+    const isFile = await fileCheck;
     const target = isFile ? file : join(distRoot, "index.html");
     const res = await net.fetch(pathToFileURL(target).toString());
     // Custom protocols are cached by Chromium against the request URL, and an
@@ -620,7 +642,7 @@ async function onReady(): Promise<void> {
     const headers = new Headers(res.headers);
     headers.set(
       "Cache-Control",
-      rel.startsWith("assets/")
+      isFile && rel.startsWith("assets/")
         ? "public, max-age=31536000, immutable"
         : "no-store",
     );
@@ -630,12 +652,26 @@ async function onReady(): Promise<void> {
     // framed is a shell window whose Approve button can be clicked elsewhere.
     headers.set("X-Frame-Options", "DENY");
     headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+    headers.set("Permissions-Policy", APP_PERMISSIONS_POLICY);
     return new Response(res.body, { status: res.status, headers });
   });
 
   registerIpc();
   initUpdater(isTrustedSender);
+  const appOrigin = DEV ? "http://localhost:1420" : "app://bundle";
+  initWhatsApp({
+    appPageUrl: (page) => `${appOrigin}/${page}`,
+    isAppUrl: (url) => sameOrigin(url, appOrigin),
+    preloadDir: join(APP_ROOT, "dist-electron", "whatsapp"),
+    devTools: DEV,
+    backgroundColor: () =>
+      initialState.backgroundColor ??
+      (nativeTheme.shouldUseDarkColors ? "#14151c" : "#f5f5f8"),
+    isTrustedAppSender: isTrustedSender,
+  });
+  initialState = await statePromise;
   createWindow();
+  startupComplete = true;
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });

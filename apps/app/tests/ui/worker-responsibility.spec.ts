@@ -302,7 +302,7 @@ test("a committed declaration with a lost reply retains its fields and cannot be
     panel.getByRole("button", { name: "Check save status", exact: true }),
   ).toBeVisible();
   await expect(
-    details.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await expect(
     panel.getByLabel("Missing net kg (optional)", { exact: true }),

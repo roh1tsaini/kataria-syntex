@@ -45,7 +45,7 @@ export const workerBalanceResultSchema = z.strictObject({
   pendingKg: nonnegativeKg.nullable(),
   varianceKg: signedKg.nullable(),
 });
-export type WorkerBalanceResult = z.output<typeof workerBalanceResultSchema>;
+type WorkerBalanceResult = z.output<typeof workerBalanceResultSchema>;
 
 function toGrams(kg: number): number {
   return Math.round(kg * 1000);
@@ -102,9 +102,7 @@ export const workerConeBalanceInputSchema = z.strictObject({
   relation: z.enum(["same", "changed", "unknown"]),
   closed: z.boolean(),
 });
-export type WorkerConeBalanceInput = z.output<
-  typeof workerConeBalanceInputSchema
->;
+type WorkerConeBalanceInput = z.output<typeof workerConeBalanceInputSchema>;
 
 /** Count comparisons require the same physical cones and complete counts. */
 export function resolveWorkerConeBalance(input: WorkerConeBalanceInput): {

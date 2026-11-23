@@ -7,11 +7,20 @@
       name="viewport"
       content="width=device-width, initial-scale=1.0, viewport-fit=cover"
     />
-    <meta name="theme-color" content="#0a0a0a" />
+    <meta
+      id="app-theme-color"
+      name="theme-color"
+      content="#f5f5f8"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      id="app-theme-color-dark"
+      name="theme-color"
+      content="#14151c"
+      media="(prefers-color-scheme: dark)"
+    />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-    <!-- Color, skin and text size applied before paint (CSP-safe same-origin script). -->
-    <script src="/theme-init.js"></script>
     <!--
       CSP for the SPA. connect-src allows the deployed backend origin (the
       CHANGE_ME_APP_ORIGIN placeholder is injected at build time by the
@@ -22,6 +31,8 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://challenges.cloudflare.com https://CHANGE_ME_APP_ORIGIN ws://localhost:1420"
     />
+    <!-- Color, skin and text size applied before paint. -->
+    <script src="/theme-init.js"></script>
     <title>Kataria Syntex Biz App</title>
   </head>
   <body class="bg-background text-foreground antialiased">

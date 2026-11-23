@@ -6,10 +6,7 @@ import {
   FieldActionSheet,
   useSmallScreen,
 } from "@/ui/components/ui/action-sheet";
-import {
-  useChoiceBinding,
-  type ChoiceOption,
-} from "@/ui/components/choice-page";
+import { Input } from "./input";
 import "./primitives.css";
 
 type SelectProps<Value, Multiple extends boolean | undefined> = Omit<
@@ -18,37 +15,6 @@ type SelectProps<Value, Multiple extends boolean | undefined> = Omit<
 > & {
   onOpenChange?: (open: boolean) => void;
   sheetTitle?: string;
-  /**
-   * "auto" (default): more than four choices open the dedicated selection
-   * page. "popup": keep the normal attached popup/phone sheet even with
-   * more than four choices. Date-range presets use this exception; no
-   * label or string heuristic is applied.
-   */
-  presentation?: "auto" | "popup";
-};
-
-/**
- * A select with more than four selectable items is a dedicated selection
- * page (phone and wide), not a dropdown or sheet. The element tree stays
- * the single source of the option list: callers render the same
- * `SelectContent`/`SelectItem` elements either way; in long mode they are
- * walked instead of mounted and open the page through the choice host.
- * Four or fewer short options keep the attached popup/sheet. Date-range
- * presets opt out with `presentation="popup"` and stay field controls.
- */
-
-type SelectLongContextValue = {
-  /** Element that activated the page, used to restore focus on close. */
-  triggerRef: React.RefObject<HTMLElement | null>;
-};
-
-const SelectLongContext = React.createContext<SelectLongContextValue | null>(
-  null,
-);
-
-type Extracted = {
-  options: ChoiceOption[];
-  footer: React.ReactNode;
 };
 
 function nodeText(node: React.ReactNode): string {
@@ -57,48 +23,34 @@ function nodeText(node: React.ReactNode): string {
   if (typeof node === "string") return node;
   if (typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(nodeText).join(" ");
-  if (React.isValidElement(node)) {
-    const props = node.props as { children?: React.ReactNode };
-    return nodeText(props?.children);
-  }
+  if (React.isValidElement<{ children?: React.ReactNode }>(node))
+    return nodeText(node.props.children);
   return "";
 }
 
-/** Collect the selectable rows and, at the same time, the sheet footer. */
-function extractRows(children: React.ReactNode): Extracted {
-  const options: ChoiceOption[] = [];
-  let footer: React.ReactNode;
-
-  const walk = (node: React.ReactNode) => {
-    React.Children.forEach(node, (child) => {
-      if (!React.isValidElement(child)) return;
-      const type = child.type as unknown;
-      if (type === SelectItem) {
-        const props = child.props as SelectPrimitive.Item.Props;
-        const value = props.value as unknown;
-        if (value === undefined || value === null) return;
-        options.push({
-          value: String(value),
-          label: props.children,
-          text: nodeText(props.children).trim(),
-          disabled: !!props.disabled,
-        });
-        return;
+function filterOptions(children: React.ReactNode, query: string) {
+  let count = 0;
+  let visibleCount = 0;
+  const walk = (nodes: React.ReactNode): React.ReactNode =>
+    React.Children.map(nodes, (child) => {
+      if (!React.isValidElement<SelectPrimitive.Item.Props>(child))
+        return child;
+      if (child.type === SelectItem) {
+        count += 1;
+        const visible =
+          !query ||
+          nodeText(child.props.children).toLocaleLowerCase().includes(query);
+        if (visible) visibleCount += 1;
+        // Keep Select's registered items mounted while the query changes.
+        return visible
+          ? child
+          : React.cloneElement(child, { hidden: true, disabled: true });
       }
-      if (type === SelectSeparator || type === SelectLabel) return;
-      if (type === SelectContent) {
-        const props = child.props as SelectContentProps;
-        if (props.footer !== undefined) footer = props.footer;
-        walk(props.children);
-        return;
-      }
-      const props = child.props as { children?: React.ReactNode };
-      if (props && "children" in props) walk(props.children);
+      return child.props.children === undefined
+        ? child
+        : React.cloneElement(child, undefined, walk(child.props.children));
     });
-  };
-
-  walk(children);
-  return { options, footer };
+  return { options: walk(children), count, visibleCount };
 }
 
 type SelectSheetContextValue = {
@@ -107,6 +59,8 @@ type SelectSheetContextValue = {
   smallScreen: boolean;
   title?: string;
   selectedLabel?: string;
+  query: string;
+  setQuery: (query: string) => void;
 };
 
 const SelectSheetContext = React.createContext<SelectSheetContextValue | null>(
@@ -137,7 +91,6 @@ function selectedOptionLabel(
 
 function Select<Value, Multiple extends boolean | undefined = false>({
   sheetTitle,
-  presentation = "auto",
   open: openProp,
   defaultOpen = false,
   onOpenChange,
@@ -146,15 +99,8 @@ function Select<Value, Multiple extends boolean | undefined = false>({
 }: SelectProps<Value, Multiple>) {
   const smallScreen = useSmallScreen();
   const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
-  // One stable identity per component instance, so several selects each
-  // know whether their own selection page is the open one.
-  const owner = React.useRef<object>({}).current;
-  const triggerRef = React.useRef<HTMLElement | null>(null);
-  const binding = useChoiceBinding(owner);
-  const extracted = extractRows(props.children);
-  const longChoice =
-    binding.hasScope && presentation === "auto" && extracted.options.length > 4;
-  const open = binding.isOpen || (openProp ?? internalOpen);
+  const [query, setQuery] = React.useState("");
+  const open = openProp ?? internalOpen;
   const selectedLabel = selectedOptionLabel(
     props.items,
     props.value ?? props.defaultValue,
@@ -166,84 +112,30 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   ) => {
     if (!nextOpen && details?.reason === "escape-key")
       details.event.preventDefault();
-    if (longChoice) {
-      if (nextOpen) {
-        binding.openChoice({
-          kind: "select",
-          owner,
-          trigger:
-            details?.trigger instanceof HTMLElement
-              ? details.trigger
-              : triggerRef.current,
-          title: sheetTitle ?? "Choose",
-          options: extracted.options,
-          footer: extracted.footer,
-          selectedValue:
-            props.value === undefined || props.value === null
-              ? null
-              : String(props.value),
-          onSelect: (value, event) => {
-            // Base UI keeps the value in the caller; we hand it back as if
-            // the item itself had been pressed, after the page closes.
-            const eventDetails = {
-              reason: "item-press",
-              event: event ?? new MouseEvent("click"),
-              cancel: () => undefined,
-              allowPropagation: () => undefined,
-              isCanceled: false,
-              isPropagationAllowed: true,
-              trigger: triggerRef.current ?? undefined,
-            } as SelectPrimitive.Root.ChangeEventDetails;
-            const invoke = props.onValueChange as
-              | ((
-                  value: string,
-                  details: SelectPrimitive.Root.ChangeEventDetails,
-                ) => void)
-              | undefined;
-            invoke?.(value, eventDetails);
-          },
-          onClosed: () => onOpenChange?.(false),
-        });
-        onOpenChange?.(true);
-        return;
-      }
-      binding.closeChoice();
-      onOpenChange?.(false);
-      return;
-    }
+    setQuery("");
     if (openProp === undefined) setInternalOpen(nextOpen);
     onOpenChange?.(nextOpen);
   };
 
   return (
-    <SelectLongContext.Provider value={longChoice ? { triggerRef } : null}>
-      <SelectSheetContext.Provider
-        value={{
-          open,
-          onOpenChange: handleOpenChange,
-          smallScreen,
-          title: sheetTitle,
-          selectedLabel,
-        }}
-      >
-        <SelectPrimitive.Root
-          {...props}
-          open={longChoice ? binding.isOpen : open}
-          onOpenChange={handleOpenChange}
-          modal={longChoice ? false : smallScreen && sheetTitle ? false : modal}
-        />
-      </SelectSheetContext.Provider>
-    </SelectLongContext.Provider>
-  );
-}
-
-function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
-  return (
-    <SelectPrimitive.Group
-      data-slot="select-group"
-      className={cn("scroll-my-1 p-1", className)}
-      {...props}
-    />
+    <SelectSheetContext.Provider
+      value={{
+        open,
+        onOpenChange: handleOpenChange,
+        smallScreen,
+        title: sheetTitle,
+        selectedLabel,
+        query,
+        setQuery,
+      }}
+    >
+      <SelectPrimitive.Root
+        {...props}
+        open={open}
+        onOpenChange={handleOpenChange}
+        modal={smallScreen && sheetTitle ? false : modal}
+      />
+    </SelectSheetContext.Provider>
   );
 }
 
@@ -267,34 +159,19 @@ function SelectTrigger({
   size?: "sm" | "default" | "icon";
   layout?: "content" | "field";
 }) {
-  // Long-choice triggers record the activating element so the page can
-  // return focus to it when it closes.
-  const long = React.useContext(SelectLongContext);
-  const capture = long
-    ? {
-        onPointerDownCapture: (event: React.PointerEvent<HTMLElement>) => {
-          if (event.currentTarget instanceof HTMLElement)
-            long.triggerRef.current = event.currentTarget;
-        },
-        onKeyDownCapture: (event: React.KeyboardEvent<HTMLElement>) => {
-          if (event.currentTarget instanceof HTMLElement)
-            long.triggerRef.current = event.currentTarget;
-        },
-      }
-    : null;
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
       data-layout={layout}
       className={cn(
-        "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-3 py-1 text-sm text-foreground outline-none select-none hover:bg-(--surface-hover) focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/20 disabled:pointer-events-none disabled:opacity-45 aria-invalid:border-destructive aria-invalid:ring-2 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        size === "icon" &&
-          "size-(--control-h) justify-center rounded-(--radius-full) p-0 [&>svg:last-of-type]:hidden",
+        "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-(--control-px) py-1 shadow-(--shadow-control) text-(length:--text-body) text-foreground outline-none select-none hover:border-(--input-hover) hover:bg-(--surface-hover) disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 disabled:shadow-none aria-invalid:border-destructive data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        size === "icon"
+          ? "size-(--control-h) justify-center rounded-(--radius-full) p-0 [&_svg:not([class*='size-'])]:size-(--icon-size) [&>svg:last-of-type]:hidden"
+          : "[&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
-      {...capture}
     >
       {children}
       <SelectPrimitive.Icon
@@ -321,18 +198,44 @@ function SelectContent({
   alignItemWithTrigger = true,
   ...props
 }: SelectContentProps) {
-  const long = React.useContext(SelectLongContext);
   const sheet = React.useContext(SelectSheetContext);
   const listRef = React.useRef<HTMLDivElement>(null);
-  // Long choices open a dedicated page instead of a popup or sheet; the
-  // elements are walked at the root, so nothing renders here.
-  if (long) return null;
+  const query = sheet?.query.trim().toLocaleLowerCase() ?? "";
+  const { options, count, visibleCount } = filterOptions(children, query);
   const list = (
     <>
+      {count > 8 && (
+        <div className="ui-select-search">
+          <Input
+            type="search"
+            aria-label="Search options"
+            placeholder="Search options"
+            value={sheet?.query ?? ""}
+            onChange={(event) => sheet?.setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" || event.key === "Tab") return;
+              event.stopPropagation();
+              if (event.key === "ArrowDown" || event.key === "Enter") {
+                event.preventDefault();
+                const first = listRef.current?.querySelector<HTMLElement>(
+                  '[role="option"]:not([aria-disabled="true"])',
+                );
+                if (event.key === "Enter") first?.click();
+                else first?.focus();
+              }
+            }}
+          />
+        </div>
+      )}
       <SelectScrollUpButton />
-      <SelectPrimitive.List ref={listRef} className="flex flex-col gap-0.5">
-        {children}
+      <SelectPrimitive.List ref={listRef} className="flex flex-col gap-1">
+        {options}
       </SelectPrimitive.List>
+      {query && visibleCount === 0 && (
+        <p role="status" className="px-3 py-2 text-muted-foreground">
+          No matching options.
+        </p>
+      )}
       <SelectScrollDownButton />
     </>
   );
@@ -391,8 +294,9 @@ function SelectContent({
         <SelectPrimitive.Popup
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
+          data-searchable={count > 8 ? "" : undefined}
           className={cn(
-            "ui-menu isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-40 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-1.5 text-popover-foreground shadow-(--shadow-float) outline-none",
+            "ui-menu ui-select-menu isolate z-50 max-h-(--available-height) origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-2 text-popover-foreground shadow-(--shadow-popover) outline-none",
             className,
           )}
           {...props}
@@ -405,19 +309,6 @@ function SelectContent({
   );
 }
 
-function SelectLabel({
-  className,
-  ...props
-}: SelectPrimitive.GroupLabel.Props) {
-  return (
-    <SelectPrimitive.GroupLabel
-      data-slot="select-label"
-      className={cn("px-1.5 py-1 text-xs text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
 function SelectItem({
   className,
   children,
@@ -427,7 +318,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "ui-menu-item relative flex min-h-(--row-h-menu) w-full cursor-default items-center gap-2 rounded-(--radius-menu-item) py-2 pr-9 pl-3 text-sm outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium data-disabled:pointer-events-none data-disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "ui-menu-item relative flex min-h-(--row-h-menu) w-full cursor-default items-center gap-2 rounded-(--radius-menu-item) py-2 pr-9 pl-3 text-(length:--text-body) outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium data-disabled:pointer-events-none data-disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className,
       )}
       {...props}
@@ -437,25 +328,12 @@ function SelectItem({
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator
         render={
-          <span className="pointer-events-none absolute right-2 flex size-4 items-center justify-center" />
+          <span className="pointer-events-none absolute right-3 flex size-4 items-center justify-center text-primary" />
         }
       >
         <CheckIcon className="pointer-events-none" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
-  );
-}
-
-function SelectSeparator({
-  className,
-  ...props
-}: SelectPrimitive.Separator.Props) {
-  return (
-    <SelectPrimitive.Separator
-      data-slot="select-separator"
-      className={cn("pointer-events-none -mx-1 my-1 h-px bg-border", className)}
-      {...props}
-    />
   );
 }
 
@@ -495,15 +373,4 @@ function SelectScrollDownButton({
   );
 }
 
-export {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectScrollDownButton,
-  SelectScrollUpButton,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-};
+export { Select, SelectContent, SelectItem, SelectTrigger, SelectValue };

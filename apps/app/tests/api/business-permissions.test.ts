@@ -25,7 +25,11 @@ const databaseEnv = {
   DATABASE_URL: "mysql://test:test@database.example.invalid/test",
 } as Env;
 
-function session(role = "staff", assigned = false) {
+function session(
+  role = "staff",
+  assigned = false,
+  permissions = fixtureWorkRoleRow.permissions,
+) {
   const now = new Date();
   return Response.json(
     {
@@ -48,6 +52,13 @@ function session(role = "staff", assigned = false) {
           null,
           new Date(now.getTime() + 30 * 86_400_000).toISOString(),
           now.toISOString(),
+          ...Object.values(
+            assigned
+              ? { ...fixtureWorkRoleRow, permissions, all_work_permissions: 0 }
+              : Object.fromEntries(
+                  Object.keys(fixtureWorkRoleRow).map((key) => [key, null]),
+                ),
+          ).map((value) => (value === null ? null : String(value))),
         ],
       ],
       types: [
@@ -68,6 +79,10 @@ function session(role = "staff", assigned = false) {
         { name: "device_revoked_at", type: "VARCHAR" },
         { name: "expires_at", type: "VARCHAR" },
         { name: "last_seen_at", type: "VARCHAR" },
+        ...Object.entries(fixtureWorkRoleRow).map(([name, value]) => ({
+          name,
+          type: typeof value === "number" ? "INT" : "VARCHAR",
+        })),
       ],
       rowsAffected: 0,
     },
@@ -121,15 +136,9 @@ describe("business role enforcement through actual Hono routes", () => {
   ])(
     "worker responsibility denies the action missing from $permissions before any business SQL",
     async ({ permissions, action }) => {
-      const transport = spyOn(globalThis, "fetch")
-        .mockResolvedValueOnce(session("staff", true))
-        .mockResolvedValueOnce(
-          databaseReply({
-            ...fixtureWorkRoleRow,
-            permissions: JSON.stringify(permissions),
-            all_work_permissions: 0,
-          }),
-        );
+      const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+        session("staff", true, JSON.stringify(permissions)),
+      );
       const response = await app.request(
         "/api/job-work/responsibility",
         {
@@ -147,7 +156,7 @@ describe("business role enforcement through actual Hono routes", () => {
       );
       expect(response.status).toBe(403);
       expect(await response.json()).toEqual({ error: "forbidden" });
-      expect(transport).toHaveBeenCalledTimes(2);
+      expect(transport).toHaveBeenCalledTimes(1);
     },
   );
   test.each([
@@ -174,6 +183,19 @@ describe("business role enforcement through actual Hono routes", () => {
     ["PUT", "/api/job-work/arrivals/record-id"],
     ["GET", "/api/job-work/arrivals/operations/record-id"],
     ["POST", "/api/job-work/send"],
+    ["GET", "/api/orders?company=company"],
+    ["GET", "/api/orders/record"],
+    [
+      "GET",
+      "/api/orders/duplicate-check?company=company&partyId=party&date=2026-01-01",
+    ],
+    ["GET", "/api/orders/record/history"],
+    ["POST", "/api/orders"],
+    ["PUT", "/api/orders/record"],
+    ["POST", "/api/orders/record/status"],
+    ["DELETE", "/api/orders/record?revision=1"],
+    ["POST", "/api/orders/record/versions/1/restore"],
+    ["POST", "/api/recycle-bin/order/record/restore"],
     ["GET", "/api/recycle-bin"],
     ["POST", "/api/recycle-bin/raw_entry/record/restore"],
     ["POST", "/api/companies"],
@@ -257,7 +279,6 @@ describe("business role enforcement through actual Hono routes", () => {
         const transport = spyOn(globalThis, "fetch");
         for (const reply of [
           session("staff", true),
-          databaseReply(fixtureWorkRoleRow),
           databaseReply(),
           ...locked.slice(0, table === 3 ? 4 : 3).map(databaseReply),
           databaseReply(),
@@ -274,10 +295,10 @@ describe("business role enforcement through actual Hono routes", () => {
         );
         expect(result.status).toBe(403);
         expect(await result.json()).toEqual({ error: "forbidden" });
-        expect(transport).toHaveBeenCalledTimes(table === 3 ? 8 : 7);
-        expect(transport.mock.calls[3]?.[1]?.body).toContain("users");
-        expect(transport.mock.calls[4]?.[1]?.body).toContain("devices");
-        expect(transport.mock.calls[5]?.[1]?.body).toContain("sessions");
+        expect(transport).toHaveBeenCalledTimes(table === 3 ? 7 : 6);
+        expect(transport.mock.calls[2]?.[1]?.body).toContain("users");
+        expect(transport.mock.calls[3]?.[1]?.body).toContain("devices");
+        expect(transport.mock.calls[4]?.[1]?.body).toContain("sessions");
         expect(transport.mock.calls.at(-1)?.[1]?.body).toContain("ROLLBACK");
         expect(
           transport.mock.calls.some(

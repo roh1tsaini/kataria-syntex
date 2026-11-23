@@ -90,11 +90,15 @@ export function useLayerScrollMemory(
     const container = nearestScrollContainer(rootRef.current);
     if (!container) return;
     const remember = () => {
-      if (
-        !container.getClientRects().length ||
-        rootRef.current?.closest(".choice-parent-hidden[hidden]")
-      )
-        return;
+      if (!container.getClientRects().length) return;
+      // A queued scroll from the outgoing surface can arrive after it hides.
+      const visiblePage =
+        depth === 0
+          ? rootRef.current
+          : container.querySelector(
+              `[data-work-layer="${depth - 1}"]:not([hidden])`,
+            );
+      if (!visiblePage?.getClientRects().length) return;
       scrollMemory.current[depth] = container.scrollTop;
     };
     // Capture before a task hides the register: a shorter page can clamp

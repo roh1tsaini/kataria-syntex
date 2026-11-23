@@ -1,3 +1,5 @@
+import { WORKER_SEND_COMPLETE_SCOPE } from "./worker-send-balance-core";
+export * from "./worker-send-balance-core";
 import { z } from "zod";
 import { workerBalanceResultSchema } from "./worker-balance";
 
@@ -34,8 +36,6 @@ export const workerSendBalanceRecordSchema = z.strictObject({
 export type WorkerSendBalanceRecord = z.output<
   typeof workerSendBalanceRecordSchema
 >;
-
-export const WORKER_SEND_COMPLETE_SCOPE = "worker.send.complete";
 
 export const workerSendCompleteSchema = z.strictObject({
   companyId: id,

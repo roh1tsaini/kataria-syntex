@@ -1,149 +1,138 @@
-.job-field-grid,
-.job-facts {
+.job-field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-grid);
+}
+/* Detail facts flow into as many readable columns as the width allows. */
+.job-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-grid) var(--space-group);
 }
 .job-field-grid > *,
 .job-facts > * {
   min-width: 0;
 }
+/* A record's main facts sit on one card surface below the page heading. */
+.work-page-body > .job-facts {
+  padding: var(--space-grid);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+}
 .job-facts dt {
   color: var(--muted-foreground);
-  font-size: calc(12px * var(--text-scale));
-  margin-bottom: 4px;
+  font-size: var(--text-meta);
+  line-height: 1.4;
+  margin-bottom: var(--space-unit);
 }
 .job-facts dd {
-  font-size: calc(14px * var(--text-scale));
+  font-size: var(--text-body);
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .job-check {
   display: flex;
-  align-items: start;
-  gap: 10px;
+  align-items: center;
+  gap: var(--space-inline);
   min-height: var(--touch-min);
   font-size: var(--text-body);
+  line-height: var(--leading-body);
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.job-check input {
-  width: 18px;
-  height: 18px;
+.job-check input[type="checkbox"] {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  min-height: 0;
   flex-shrink: 0;
-  margin-top: 2px;
   accent-color: var(--primary);
 }
 .job-check input:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 3px;
+  outline-offset: var(--focus-outline-offset);
 }
 .job-weight-summary {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--surface-padding);
+  min-width: 0;
   background: var(--muted);
-  padding: var(--surface-padding);
-  border-radius: var(--radius-inner);
+  padding: var(--space-grid);
+  border-radius: var(--radius-surface);
 }
 .job-weight-summary span {
   display: grid;
-  gap: 4px;
-  font-size: calc(12px * var(--text-scale));
+  min-width: 0;
+  gap: var(--space-unit);
+  font-size: var(--text-meta);
   color: var(--muted-foreground);
 }
 .job-weight-summary strong {
-  font-size: calc(18px * var(--text-scale));
+  font-size: var(--text-lg);
   font-variant-numeric: tabular-nums;
   color: var(--foreground);
   overflow-wrap: anywhere;
 }
 .job-batch {
   display: grid;
-  gap: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-inner);
-  padding: var(--surface-padding);
+  gap: var(--surface-padding);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+  padding: var(--space-grid);
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.job-batch summary {
-  cursor: pointer;
-  font-size: calc(14px * var(--text-scale));
-}
-.job-batch summary:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 4px;
+.job-batch > .receipt-weight-grid {
+  margin-block-start: 0;
 }
 .job-section {
   display: grid;
-  gap: 12px;
+  gap: var(--surface-padding);
   min-width: 0;
 }
-.job-return-row {
-  display: grid;
-  gap: 4px;
-  border-top: 1px solid var(--border);
-  padding-top: 12px;
-  font-size: calc(13px * var(--text-scale));
+.job-section > [data-slot="button"],
+.job-batch > [data-slot="button"] {
+  justify-self: start;
 }
-.job-row-actions {
+.job-challan-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-inline);
+}
+.job-section summary,
+.job-batch summary {
+  min-height: var(--touch-min);
+  padding-block: max(var(--space-unit), calc((var(--touch-min) - 1lh) / 2));
+  border-radius: var(--shape-sm);
+  cursor: pointer;
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
+}
+.job-section summary:focus-visible,
+.job-batch summary:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
 }
 .job-review {
   display: grid;
   gap: var(--space-group);
 }
-.job-empty {
-  display: grid;
-  justify-items: center;
-  gap: 12px;
-  padding: var(--space-section);
-  text-align: center;
-}
-.job-empty p {
-  color: var(--muted-foreground);
-  font-size: calc(14px * var(--text-scale));
-}
 .job-table {
-  min-width: 780px;
-}
-.job-table th:nth-child(3),
-.job-table th:nth-child(4),
-.job-table th:nth-child(5) {
-  width: 8ch;
+  min-width: 45rem;
 }
 .job-table td {
   overflow-wrap: anywhere;
 }
 .job-table td:first-child {
-  min-width: 150px;
-}
-.job-table td:last-child {
-  width: 170px;
-}
-.job-phone {
-  display: none;
+  min-width: 9.5rem;
 }
 @media (width < 768px) {
-  .job-wide {
-    display: none;
-  }
-  .job-phone {
-    display: block;
-  }
-  .job-phone .receipt-card {
-    display: grid;
-    gap: 10px;
-  }
-  .job-field-grid,
-  .job-facts {
+  .job-field-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .job-facts dd {
-    font-size: calc(16px * var(--text-scale));
   }
 }

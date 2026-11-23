@@ -3,8 +3,21 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import { safeNextPath, type SignInRequest } from "@kataria-syntex/shared";
 import { StyledQrCode } from "@/ui/components/styled-qr";
-import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/ui/components/ui/select";
+
+const approvalMethods = [
+  { value: "telegram", label: "Telegram code" },
+  { value: "device", label: "Existing owner device" },
+] as const;
 
 export function QrLoginPanel({ request }: { request: SignInRequest }) {
   const poll = useAuth((s) => s.pollQrLogin);
@@ -136,7 +149,7 @@ export function QrLoginPanel({ request }: { request: SignInRequest }) {
       )}
       {status === "pending" && !proved && (
         <form
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             setBusy(true);
@@ -156,30 +169,42 @@ export function QrLoginPanel({ request }: { request: SignInRequest }) {
               .finally(() => setBusy(false));
           }}
         >
-          <label htmlFor="owner-totp">Authenticator code</label>
-          <Input
-            id="owner-totp"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            value={totp}
-            onChange={(e) => setTotp(e.target.value)}
-            required
-          />
-          <label htmlFor="owner-method">Approval method</label>
-          <select
-            id="owner-method"
-            className="border rounded-(--radius-control) p-2 bg-background"
-            value={method}
-            onChange={(e) =>
-              setMethod(e.target.value === "device" ? "device" : "telegram")
-            }
-          >
-            <option value="telegram">Telegram code</option>
-            <option value="device">Existing owner device</option>
-          </select>
-          <Button disabled={busy} type="submit">
+          <Field>
+            <FieldLabel htmlFor="owner-totp">Authenticator code</FieldLabel>
+            <Input
+              id="owner-totp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              value={totp}
+              onChange={(e) => setTotp(e.target.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="owner-method">Approval method</FieldLabel>
+            <Select
+              items={approvalMethods}
+              sheetTitle="Approval method"
+              value={method}
+              onValueChange={(next) => {
+                if (next !== null) setMethod(next);
+              }}
+            >
+              <SelectTrigger id="owner-method" layout="field">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {approvalMethods.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <LoadingButton type="submit" size="lg" loading={busy}>
             Continue
-          </Button>
+          </LoadingButton>
         </form>
       )}
       {status === "pending" &&
@@ -188,32 +213,30 @@ export function QrLoginPanel({ request }: { request: SignInRequest }) {
           reason === "invalid_proof" ||
           (proved && method === "telegram")) && (
           <form
-            className="flex flex-col gap-3"
+            className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
               void verify();
             }}
           >
-            <label htmlFor="login-otp">Verification code</label>
-            <Input
-              id="login-otp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              required
-            />
-            <Button disabled={busy} type="submit">
+            <Field>
+              <FieldLabel htmlFor="login-otp">Verification code</FieldLabel>
+              <Input
+                id="login-otp"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                value={otp}
+                onChange={(e) => setOtp(e.target.value)}
+                required
+              />
+            </Field>
+            <LoadingButton type="submit" size="lg" loading={busy}>
               Verify code
-            </Button>
+            </LoadingButton>
           </form>
         )}
       {notice && <p role="status">{notice}</p>}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
+      <FieldError>{error}</FieldError>
     </div>
   );
 }

@@ -174,42 +174,45 @@ test("lost reply is confirmed by a read-only check without another POST", async 
   expect(getCount).toBe(1);
 });
 
-test("explicit retry reuses the exact normalized body and operation headers", async () => {
-  const writes: {
-    path: string;
-    body: string | undefined;
-    headers: Record<string, string>;
-  }[] = [];
-  configureTransport(async (path, init) => {
-    if (init.method !== "POST")
-      return response(500, { error: "internal_server_error" });
-    writes.push({ path, body: init.body, headers: { ...init.headers } });
-    return writes.length === 1
-      ? response(503, { error: "internal_server_error" })
-      : response(200, physicalResult());
-  });
+test.each([199, 204, 307, 503])(
+  "an unverified HTTP %i response retains the exact body and operation reference",
+  async (status) => {
+    const writes: {
+      path: string;
+      body: string | undefined;
+      headers: Record<string, string>;
+    }[] = [];
+    configureTransport(async (path, init) => {
+      if (init.method !== "POST")
+        return response(500, { error: "internal_server_error" });
+      writes.push({ path, body: init.body, headers: { ...init.headers } });
+      return writes.length === 1
+        ? response(status, { error: "stock_revision_conflict" })
+        : response(200, physicalResult());
+    });
 
-  const controller = makeController();
-  expect(
-    (
-      await controller.submit("physical-check", {
-        remainingKg: 25,
-        expectedRevision: 1,
-      })
-    ).status,
-  ).toBe("uncertain");
-  expect((await controller.retry()).status).toBe("committed");
+    const controller = makeController();
+    expect(
+      (
+        await controller.submit("physical-check", {
+          remainingKg: 25,
+          expectedRevision: 1,
+        })
+      ).status,
+    ).toBe("uncertain");
+    expect((await controller.retry()).status).toBe("committed");
 
-  expect(writes).toHaveLength(2);
-  expect(writes[0]?.path).toBe(`/raw-material/${ENTRY_ID}/physical-check`);
-  expect(writes[1]?.path).toBe(writes[0]?.path);
-  expect(writes[1]?.body).toBe(writes[0]?.body);
-  expect(writes[1]?.headers).toEqual(writes[0]?.headers);
-});
+    expect(writes).toHaveLength(2);
+    expect(writes[0]?.path).toBe(`/raw-material/${ENTRY_ID}/physical-check`);
+    expect(writes[1]?.path).toBe(writes[0]?.path);
+    expect(writes[1]?.body).toBe(writes[0]?.body);
+    expect(writes[1]?.headers).toEqual(writes[0]?.headers);
+  },
+);
 
 test("malformed or mismatched result proof remains uncertain", async () => {
   let operation: ReturnType<typeof operationFromHeaders> | null = null;
-  configureTransport(async (path, init) => {
+  configureTransport(async (_path, init) => {
     if (init.method === "POST") {
       operation = operationFromHeaders(init.headers);
       return response(200, { entryId: ENTRY_ID });

@@ -14,8 +14,11 @@ import {
   FieldLabel,
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { Textarea } from "@/ui/components/ui/textarea";
 import { PickerField } from "@/ui/components/ui/picker";
 import { RegisterFilterField } from "@/ui/components/register-controls";
+import { WeightInput } from "@/ui/components/weight-input";
+import { cn } from "@/ui/lib/cn";
 
 type Errors = Record<string, string>;
 
@@ -40,7 +43,7 @@ function TextField({
     <Field data-invalid={Boolean(error)}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       {multiline ? (
-        <textarea
+        <Textarea
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
@@ -49,7 +52,6 @@ function TextField({
           readOnly={props.readOnly}
           aria-invalid={Boolean(error)}
           aria-describedby={error || hint ? `${id}-help` : undefined}
-          className="master-textarea"
         />
       ) : (
         <Input
@@ -101,6 +103,65 @@ function NumberField({
       hint={hint}
       error={error}
     />
+  );
+}
+
+function numberText(value: number | null): string {
+  return value === null || !Number.isFinite(value) ? "" : String(value);
+}
+
+/** A numeric weight that staff may type or scan; keeps partial typing like "1.". */
+function WeightNumberField({
+  label,
+  value,
+  onChange,
+  unit,
+  hint,
+  error,
+}: {
+  label: string;
+  value: number | null;
+  onChange: (value: number | null) => void;
+  unit: "kg" | "g";
+  hint?: string;
+  error?: string;
+}) {
+  const id = useId();
+  const [text, setText] = useState(() => numberText(value));
+  const [shown, setShown] = useState(value);
+  if (!Object.is(value, shown)) {
+    setShown(value);
+    const typed = text.trim() === "" ? null : Number(text);
+    // Unit conversion can add float noise; keep what staff typed when it matches.
+    const same =
+      typed === null || value === null
+        ? typed === value
+        : Math.abs(typed - value) <= 1e-9 * Math.max(1, Math.abs(value));
+    if (!same) setText(numberText(value));
+  }
+  return (
+    <Field data-invalid={Boolean(error)}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <WeightInput
+        id={id}
+        label={label}
+        unit={unit}
+        value={text}
+        onChange={(next) => {
+          setText(next);
+          const parsed = next.trim() === "" ? null : Number(next);
+          setShown(parsed);
+          onChange(parsed);
+        }}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error || hint ? `${id}-help` : undefined}
+      />
+      {error ? (
+        <FieldError id={`${id}-help`}>{error}</FieldError>
+      ) : hint ? (
+        <FieldDescription id={`${id}-help`}>{hint}</FieldDescription>
+      ) : null}
+    </Field>
   );
 }
 
@@ -199,36 +260,32 @@ function RecipeFields({
   onRemove,
   index,
   errors,
-  readOnly,
 }: {
   recipe: MasterRecipe;
   onChange: (value: MasterRecipe) => void;
   onRemove: () => void;
   index: number;
   errors: Errors;
-  readOnly: boolean;
 }) {
   const error = (field: string) => errors[`recipes.${index}.${field}`];
   return (
     <section className="master-subsection" aria-label={`Recipe ${index + 1}`}>
       <div className="master-section-heading">
-        <h3 className="font-medium">
+        <h3 className="form-section-title">
           Recipe {index + 1}{" "}
           <span className="text-xs text-muted-foreground">
             · Version {recipe.version}
           </span>
         </h3>
-        {!readOnly && (
-          <Button
-            variant="ghost"
-            size="sm"
-            type="button"
-            onClick={onRemove}
-            aria-label={`Remove recipe ${index + 1}`}
-          >
-            Remove
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          type="button"
+          onClick={onRemove}
+          aria-label={`Remove recipe ${index + 1}`}
+        >
+          Remove
+        </Button>
       </div>
       <div className="master-field-grid">
         <TextField
@@ -289,41 +346,38 @@ function RecipeFields({
             }
             error={error(`items.${itemIndex}.gramsPerKg`)}
           />
-          {!readOnly && (
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              aria-label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
-              onClick={() =>
-                onChange({
-                  ...recipe,
-                  items: recipe.items.filter((_, i) => i !== itemIndex),
-                })
-              }
-            >
-              <X className="size-4" aria-hidden />
-            </Button>
-          )}
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            shape="circle"
+            aria-label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
+            onClick={() =>
+              onChange({
+                ...recipe,
+                items: recipe.items.filter((_, i) => i !== itemIndex),
+              })
+            }
+          >
+            <X className="size-4" aria-hidden />
+          </Button>
         </div>
       ))}
       {error("items") && <FieldError>{error("items")}</FieldError>}
-      {!readOnly && (
-        <Button
-          variant="outline"
-          size="sm"
-          type="button"
-          onClick={() =>
-            onChange({
-              ...recipe,
-              items: [...recipe.items, { name: "", gramsPerKg: 0 }],
-            })
-          }
-        >
-          <Plus className="size-4" aria-hidden />
-          Add chemical
-        </Button>
-      )}
+      <Button
+        variant="outline"
+        size="sm"
+        type="button"
+        onClick={() =>
+          onChange({
+            ...recipe,
+            items: [...recipe.items, { name: "", gramsPerKg: 0 }],
+          })
+        }
+      >
+        <Plus className="size-4" aria-hidden />
+        Add chemical
+      </Button>
       <TextField
         label="Steps / instructions"
         value={recipe.steps}
@@ -340,12 +394,10 @@ function TareWeightFields({
   value,
   onChange,
   error,
-  readOnly,
 }: {
   value: number | null;
   onChange: (grams: number | null) => void;
   error?: string;
-  readOnly: boolean;
 }) {
   const [unit, setUnit] = useState<"kg" | "g">("kg");
   const [pieces, setPieces] = useState<number | null>(null);
@@ -354,8 +406,9 @@ function TareWeightFields({
   return (
     <>
       <div className="master-field-grid">
-        <NumberField
+        <WeightNumberField
           label={`Weight per piece (${unit})`}
+          unit={unit}
           value={value === null ? null : value / factor}
           onChange={(weight) =>
             onChange(weight === null ? null : weight * factor)
@@ -377,45 +430,41 @@ function TareWeightFields({
           }}
         />
       </div>
-      {!readOnly && (
-        <details className="master-subsection">
-          <summary className="cursor-pointer font-medium">
-            Calculate from several pieces
-          </summary>
-          <div className="master-field-grid mt-4">
-            <NumberField
-              label="Number of pieces"
-              value={pieces}
-              onChange={setPieces}
-              min={1}
-            />
-            <NumberField
-              label={`Total measured weight (${unit})`}
-              value={total}
-              onChange={setTotal}
-            />
-          </div>
-          <Button
-            className="mt-3"
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={
-              pieces === null ||
-              !Number.isInteger(pieces) ||
-              pieces <= 0 ||
-              total === null ||
-              total <= 0 ||
-              !Number.isFinite(total)
-            }
-            onClick={() => {
-              if (pieces && total) onChange((total * factor) / pieces);
-            }}
-          >
-            Use average weight
-          </Button>
-        </details>
-      )}
+      <details className="master-subsection">
+        <summary>Calculate from several pieces</summary>
+        <div className="master-field-grid">
+          <NumberField
+            label="Number of pieces"
+            value={pieces}
+            onChange={setPieces}
+            min={1}
+          />
+          <WeightNumberField
+            label={`Total measured weight (${unit})`}
+            unit={unit}
+            value={total}
+            onChange={setTotal}
+          />
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={
+            pieces === null ||
+            !Number.isInteger(pieces) ||
+            pieces <= 0 ||
+            total === null ||
+            total <= 0 ||
+            !Number.isFinite(total)
+          }
+          onClick={() => {
+            if (pieces && total) onChange((total * factor) / pieces);
+          }}
+        >
+          Use average weight
+        </Button>
+      </details>
     </>
   );
 }
@@ -424,13 +473,11 @@ export function MasterFields({
   value,
   onChange,
   errors = {},
-  readOnly = false,
   recordId,
 }: {
   value: MasterInput;
   onChange: (value: MasterInput) => void;
   errors?: Errors;
-  readOnly?: boolean;
   recordId?: string;
 }) {
   const parties = useMasters((s) => s.parties);
@@ -456,7 +503,12 @@ export function MasterFields({
             maxLength={1000}
             error={errors.address}
           />
-          <div className="master-field-grid">
+          <div
+            className={cn(
+              "master-field-grid",
+              value.kind === "company" && "master-field-grid-3",
+            )}
+          >
             <TextField
               label="GSTIN"
               value={value.gstin}
@@ -474,18 +526,22 @@ export function MasterFields({
               maxLength={24}
               error={errors.mobile}
             />
+            {value.kind === "company" && (
+              <TextField
+                label="PAN"
+                value={value.pan}
+                onChange={(pan) =>
+                  onChange({ ...value, pan: pan.toUpperCase() })
+                }
+                maxLength={10}
+                error={errors.pan}
+              />
+            )}
           </div>
         </>
       )}
       {value.kind === "company" && (
         <>
-          <TextField
-            label="PAN"
-            value={value.pan}
-            onChange={(pan) => onChange({ ...value, pan: pan.toUpperCase() })}
-            maxLength={10}
-            error={errors.pan}
-          />
           <TextField
             label="Challan terms"
             value={value.terms}
@@ -533,9 +589,11 @@ export function MasterFields({
                 Job worker details
               </Toggle>
             )}
-            {inHouse && <h3 className="font-medium">Job worker details</h3>}
+            {inHouse && (
+              <h3 className="form-section-title">Job worker details</h3>
+            )}
             {value.jobWorker && (
-              <div className="master-fields mt-3">
+              <div className="master-fields">
                 <div className="master-field-grid">
                   <NumberField
                     label="Dye batch capacity (cones)"
@@ -576,30 +634,28 @@ export function MasterFields({
           <section className="master-fields" aria-label="Delivery locations">
             <div className="master-section-heading">
               <h3 className="font-medium">Delivery locations</h3>
-              {!readOnly && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    onChange({
-                      ...value,
-                      locations: [
-                        ...value.locations,
-                        {
-                          id: crypto.randomUUID(),
-                          name: "",
-                          address: "",
-                          isDefault: value.locations.length === 0,
-                        },
-                      ],
-                    })
-                  }
-                >
-                  <Plus className="size-4" aria-hidden />
-                  Add location
-                </Button>
-              )}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    locations: [
+                      ...value.locations,
+                      {
+                        id: crypto.randomUUID(),
+                        name: "",
+                        address: "",
+                        isDefault: value.locations.length === 0,
+                      },
+                    ],
+                  })
+                }
+              >
+                <Plus className="size-4" aria-hidden />
+                Add location
+              </Button>
             </div>
             {value.locations.length === 0 && (
               <p className="text-xs text-muted-foreground">
@@ -623,31 +679,30 @@ export function MasterFields({
                   >
                     Default delivery location
                   </Toggle>
-                  {!readOnly && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Remove location ${index + 1}`}
-                      onClick={() => {
-                        const rows = value.locations.filter(
-                          (row) => row.id !== location.id,
-                        );
-                        onChange({
-                          ...value,
-                          locations:
-                            rows.length && !rows.some((row) => row.isDefault)
-                              ? rows.map((row, i) => ({
-                                  ...row,
-                                  isDefault: i === 0,
-                                }))
-                              : rows,
-                        });
-                      }}
-                    >
-                      <X className="size-4" aria-hidden />
-                    </Button>
-                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon-sm"
+                    shape="circle"
+                    aria-label={`Remove location ${index + 1}`}
+                    onClick={() => {
+                      const rows = value.locations.filter(
+                        (row) => row.id !== location.id,
+                      );
+                      onChange({
+                        ...value,
+                        locations:
+                          rows.length && !rows.some((row) => row.isDefault)
+                            ? rows.map((row, i) => ({
+                                ...row,
+                                isDefault: i === 0,
+                              }))
+                            : rows,
+                      });
+                    }}
+                  >
+                    <X className="size-4" aria-hidden />
+                  </Button>
                 </div>
                 <TextField
                   label="Location name"
@@ -702,11 +757,8 @@ export function MasterFields({
               options={parties}
               onChange={(partyId) => onChange({ ...value, partyId })}
               addLabel="Add party"
-              onAdd={
-                readOnly
-                  ? undefined
-                  : async (name) =>
-                      (await useMasters.getState().addParty(name)).id
+              onAdd={async (name) =>
+                (await useMasters.getState().addParty(name)).id
               }
               placeholder="Choose or add a party"
               error={errors.partyId}
@@ -729,34 +781,32 @@ export function MasterFields({
           <section className="master-fields" aria-label="Recipes">
             <div className="master-section-heading">
               <h3 className="font-medium">Dye recipes</h3>
-              {!readOnly && (
-                <Button
-                  size="sm"
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    onChange({
-                      ...value,
-                      recipes: [
-                        ...value.recipes,
-                        {
-                          id: crypto.randomUUID(),
-                          version: 1,
-                          yarnName: "",
-                          yarnType: "",
-                          timeMinutes: null,
-                          temperatureC: null,
-                          steps: "",
-                          items: [{ name: "", gramsPerKg: 0 }],
-                        },
-                      ],
-                    })
-                  }
-                >
-                  <Plus className="size-4" aria-hidden />
-                  Add recipe
-                </Button>
-              )}
+              <Button
+                size="sm"
+                type="button"
+                variant="outline"
+                onClick={() =>
+                  onChange({
+                    ...value,
+                    recipes: [
+                      ...value.recipes,
+                      {
+                        id: crypto.randomUUID(),
+                        version: 1,
+                        yarnName: "",
+                        yarnType: "",
+                        timeMinutes: null,
+                        temperatureC: null,
+                        steps: "",
+                        items: [{ name: "", gramsPerKg: 0 }],
+                      },
+                    ],
+                  })
+                }
+              >
+                <Plus className="size-4" aria-hidden />
+                Add recipe
+              </Button>
             </div>
             <p className="text-xs text-muted-foreground">
               Quantities are grams per kg of yarn. Saved recipe versions stay
@@ -768,7 +818,7 @@ export function MasterFields({
                 recipe={recipe}
                 index={index}
                 errors={errors}
-                readOnly={readOnly}
+
                 onChange={(next) =>
                   onChange({
                     ...value,
@@ -806,7 +856,6 @@ export function MasterFields({
             value={value.grams}
             onChange={(grams) => onChange({ ...value, grams })}
             error={errors.grams}
-            readOnly={readOnly}
           />
           <Toggle
             checked={value.active}

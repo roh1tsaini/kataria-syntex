@@ -2,6 +2,7 @@
  * Electron preload — the ONLY bridge between renderer and main.
  *
  * Sandboxed (no Node), exposes via contextBridge:
+ * - printDocument / shareOnWhatsApp: app-generated documents only
  * - getToken / setToken: encrypted session token in the OS keychain
  * - api: same-shape fetch that runs in the main process (no CORS)
  * - setThemeBackground: persists the resolved theme background for the shell
@@ -12,6 +13,7 @@
  */
 import { contextBridge, ipcRenderer } from "electron";
 import type { UpdateRestartResult, UpdateStatus } from "./updater";
+import type { WhatsAppShareRequest } from "./whatsapp/types";
 
 type DesktopApiInit = {
   method?: string;
@@ -29,6 +31,11 @@ type DesktopApiResponse = {
 const desktop = {
   printDocument: (html: string, title: string): Promise<void> =>
     ipcRenderer.invoke("kc:print", { html, title }),
+  /** Generates the documents in main, queues them and opens the WhatsApp
+   *  window. Documents only; the renderer never passes file paths. */
+  shareOnWhatsApp: (
+    request: WhatsAppShareRequest,
+  ): Promise<{ queued: number }> => ipcRenderer.invoke("kc:wa:share", request),
   getToken: (): Promise<string | null> => ipcRenderer.invoke("kc:get-token"),
   setToken: (token: string | null): Promise<void> =>
     ipcRenderer.invoke("kc:set-token", token),

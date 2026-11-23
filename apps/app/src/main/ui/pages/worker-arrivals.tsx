@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { ArrowDownToLine, RefreshCw } from "lucide-react";
+import { ArrowDownToLine, FileText, Info } from "lucide-react";
 import {
   canWork,
   fmtDay,
@@ -10,7 +10,12 @@ import {
   type WorkerArrivalPage,
   type WorkerArrivalRecord,
 } from "@kataria-syntex/shared";
-import { friendlyError, toastError, useAuth } from "@kataria-syntex/app-core";
+import {
+  friendlyError,
+  toastError,
+  useAuth,
+  type RegisterSort,
+} from "@kataria-syntex/app-core";
 import {
   fetchWorkerArrival,
   listWorkerArrivals,
@@ -22,16 +27,44 @@ import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
 import { WorkPage } from "@/ui/components/work-page";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
-import { RegisterCard, RegisterTable } from "@/ui/components/register-card";
+import {
+  RegisterBar,
+  REGISTER_ACTION,
+  RegisterCard,
+  RegisterCardActions,
+  RegisterCardFacts,
+  RegisterCardHeader,
+  RegisterTable,
+  RegisterToolbarSkeleton,
+} from "@/ui/components/register-card";
+import {
+  RegisterNoMatches,
+  RegisterToolbar,
+  RegisterVirtualSpacer,
+  RegisterWindowRows,
+  TABLE_ROW_ESTIMATE,
+  useRegisterWindow,
+  type RegisterSortOption,
+} from "@/ui/components/register-controls";
 import {
   RegisterBoard,
+  RegisterMoveButton,
   RegisterViewControl,
   useRegisterView,
 } from "@/ui/components/register-board";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyTitle,
+  EmptyDescription,
+  EmptyMedia,
+} from "@/ui/components/ui/empty";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { Skeleton } from "@/ui/components/motion";
+import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { QueryMore } from "@/ui/components/query-more";
 import { WorkerArrivalForm } from "@/ui/components/worker-arrival-form";
 import {
@@ -91,6 +124,18 @@ const ARRIVAL_COLUMNS = [
 ];
 
 type ArrivalRow = WorkerArrivalPage["arrivals"][number];
+type ArrivalSortKey = "date" | "workerName";
+
+const SORT_OPTIONS: RegisterSortOption<ArrivalSortKey>[] = [
+  { label: "Newest first", sort: { key: "date", direction: "desc" } },
+  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Worker: A to Z", sort: { key: "workerName", direction: "asc" } },
+];
+
+const workerCollator = new Intl.Collator("en-IN", {
+  numeric: true,
+  sensitivity: "base",
+});
 
 function mergeArrivals(...groups: readonly ArrivalRow[][]): ArrivalRow[] {
   const byId = new Map<string, ArrivalRow>();
@@ -229,9 +274,15 @@ export function WorkerArrivalsPage() {
     [],
   );
   const { view: registerView, setView } = useRegisterView();
+  const phone = useFormFactor();
   const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   const [page, setPage] = useState<WorkerArrivalPage | null>(null);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<RegisterSort<ArrivalSortKey>>({
+    key: "date",
+    direction: "desc",
+  });
   const [sends, setSends] = useState<JobSend[]>([]);
   const [masters, setMasterRecords] = useState<MasterRecord[]>([]);
   const [record, setRecord] = useState<WorkerArrivalRecord | null>(null);
@@ -281,7 +332,9 @@ export function WorkerArrivalsPage() {
     if (companyId) hadCompanyScope.current = true;
     lastLoad.current = { scope, tick };
     setError(null);
-    if (!companyId) return;
+    if (!companyId) {
+      return;
+    }
     Promise.all([
       listWorkerArrivals(companyId),
       listJobWork(companyId),
@@ -303,6 +356,15 @@ export function WorkerArrivalsPage() {
       live = false;
     };
   }, [companyId, scope, tick, closeLayers]);
+  const retry = () => {
+    if (!companyId) {
+      void useMasters
+        .getState()
+        .load()
+        .catch((failure: unknown) => setError(friendlyError(failure)));
+    }
+    setTick((value) => value + 1);
+  };
   const requestedSend = params.get("send");
   useEffect(() => {
     if (requestedSend === null || (!visible && !error)) return;
@@ -436,19 +498,62 @@ export function WorkerArrivalsPage() {
     replaceLayers([{ kind: "detail", id }]);
     void loadRecord(id);
   };
-  const workerName = (id: string) =>
-    masters.find((master) => master.id === id)?.name ??
-    sends.find((send) => send.workerId === id)?.workerName ??
-    "Worker unavailable";
+  const workerNameById = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const send of sends)
+      if (!names.has(send.workerId)) names.set(send.workerId, send.workerName);
+    for (let i = masters.length - 1; i >= 0; i--)
+      names.set(masters[i].id, masters[i].name);
+    return names;
+  }, [masters, sends]);
+  const workerName = useCallback(
+    (id: string) => workerNameById.get(id) ?? "Worker unavailable",
+    [workerNameById],
+  );
+  const arrivals = useMemo(() => {
+    const words = search
+      .trim()
+      .toLocaleLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    return (page?.arrivals ?? [])
+      .filter((row) => {
+        if (!words.length) return true;
+        const searchable = [
+          workerName(row.workerId),
+          row.challanNo,
+          row.notes,
+          row.id,
+          arrivalMatchingLabel(row.matchingStatus),
+        ]
+          .join(" ")
+          .toLocaleLowerCase();
+        return words.every((word) => searchable.includes(word));
+      })
+      .sort((left, right) => {
+        const order =
+          sort.key === "date"
+            ? left.date.localeCompare(right.date)
+            : workerCollator.compare(
+                workerName(left.workerId),
+                workerName(right.workerId),
+              );
+        return sort.direction === "asc" ? order : -order;
+      });
+  }, [page, search, sort, workerName]);
+  const arrivalCount = page?.arrivals.length ?? 0;
+  const viewControl = (
+    <RegisterViewControl value={registerView} onChange={setView} />
+  );
   const view = (row: WorkerArrivalPage["arrivals"][number]) => (
     <Button
-      variant="outline"
-      size="sm"
+      {...REGISTER_ACTION}
       onClick={() => {
         appendLayer({ kind: "detail", id: row.id });
       }}
       aria-label={`View arrival ${row.id}`}
     >
+      <FileText aria-hidden />
       View arrival
     </Button>
   );
@@ -471,19 +576,10 @@ export function WorkerArrivalsPage() {
         ]
       : [];
   const listActions = (row: ArrivalRow) => (
-    <div className="flex flex-wrap gap-2">
+    <>
+      <RegisterMoveButton name={recordName(row)} moves={movesFor(row)} />
       {view(row)}
-      {canManage && row.matchingStatus !== "matched" && (
-        <Button
-          variant="outline"
-          size="sm"
-          aria-label={`Move ${recordName(row)}`}
-          onClick={() => match(row)}
-        >
-          Move
-        </Button>
-      )}
-    </div>
+    </>
   );
   const renderLayer = (layer: ArrivalLayer, index: number) => {
     const top = index === layers.length - 1;
@@ -504,7 +600,7 @@ export function WorkerArrivalsPage() {
         </div>
       );
     if (layer.kind === "new" || layer.kind === "seeded") {
-      if (companyId && !visible && error)
+      if ((!companyId || !visible) && error)
         return (
           <div key={key} {...layerProps}>
             <WorkPage
@@ -516,11 +612,7 @@ export function WorkerArrivalsPage() {
               <ScreenNotice
                 tone="error"
                 action={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setTick((value) => value + 1)}
-                  >
+                  <Button variant="outline" size="sm" onClick={retry}>
                     Try again
                   </Button>
                 }
@@ -572,6 +664,29 @@ export function WorkerArrivalsPage() {
         </div>
       );
     }
+    if ((!companyId || !visible) && error)
+      return (
+        <div key={key} {...layerProps}>
+          <WorkPage
+            id="worker-arrival"
+            width="compact"
+            title="Worker arrival"
+            description="We could not load this arrival."
+            onBack={() => closeLayers(index)}
+          >
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button variant="outline" size="sm" onClick={retry}>
+                  Try again
+                </Button>
+              }
+            >
+              {error}
+            </ScreenNotice>
+          </WorkPage>
+        </div>
+      );
     if (!companyId || !visible)
       return (
         <div key={key} {...layerProps}>
@@ -666,6 +781,76 @@ export function WorkerArrivalsPage() {
       )}
     </div>
   );
+  const windowSentinel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (
+      phone ||
+      registerView !== "list" ||
+      !page?.nextCursor ||
+      moreError ||
+      layers.length > 0
+    )
+      return;
+    const scroller = windowSentinel.current?.closest<HTMLElement>(
+      ".register-table-scroll",
+    );
+    if (!scroller) return;
+    const onScroll = () => {
+      if (
+        scroller.scrollTop + scroller.clientHeight >=
+        scroller.scrollHeight - 1
+      )
+        void loadMore();
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [
+    phone,
+    registerView,
+    page?.nextCursor,
+    moreError,
+    layers.length,
+    loadMore,
+    visible,
+  ]);
+  const tableWindow = useRegisterWindow(
+    arrivals,
+    windowSentinel,
+    TABLE_ROW_ESTIMATE,
+  );
+  const cardsWindow = useRegisterWindow(arrivals, windowSentinel, 124);
+  const tableItems = tableWindow.getVirtualItems();
+  const cardsItems = cardsWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const arrivalsFooter = (
+    <>
+      <div ref={windowSentinel} aria-hidden="true" />
+      {moreError && page?.nextCursor && (
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+            >
+              Retry loading arrivals
+            </Button>
+          }
+        >
+          {moreError}
+        </ScreenNotice>
+      )}
+      <QueryMore
+        active={Boolean(page?.nextCursor) && !moreError && layers.length === 0}
+        loading={loadingMore}
+        load={loadMore}
+        loadingLabel="arrivals"
+      />
+    </>
+  );
   return (
     <>
       <div
@@ -674,21 +859,12 @@ export function WorkerArrivalsPage() {
         inert={layers.length > 0}
         className="work-page-host"
       >
-        <PageLayout width="wide">
+        <PageLayout>
           <PageHeader
             title="Receive from job worker"
-            description="See what arrived and which portions still need matching."
             titleRef={registerTitleRef}
             action={
-              <div className="flex gap-2">
-                <Button
-                  size="icon"
-                  variant="outline"
-                  aria-label="Refresh worker arrivals"
-                  onClick={() => setTick((value) => value + 1)}
-                >
-                  <RefreshCw aria-hidden />
-                </Button>
+              <>
                 {canManage && (
                   <Button
                     shape="capsule"
@@ -704,18 +880,14 @@ export function WorkerArrivalsPage() {
                     <span>Receive yarn</span>
                   </Button>
                 )}
-              </div>
+              </>
             }
           />
           {error && (
             <ScreenNotice
               tone="error"
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setTick((value) => value + 1)}
-                >
+                <Button variant="outline" size="sm" onClick={retry}>
                   Try again
                 </Button>
               }
@@ -728,148 +900,211 @@ export function WorkerArrivalsPage() {
               Choose an own firm to see worker arrivals.
             </ScreenNotice>
           ) : !visible ? (
-            <div
-              role="status"
-              aria-label="Loading worker arrivals"
-              className="grid gap-3"
-            >
-              <Skeleton className="h-20 w-full" />
-              <Skeleton className="h-20 w-full" />
-            </div>
+            !error && (
+              <DelayedSkeleton>
+                <section className="register-section" aria-busy="true">
+                  <RegisterToolbarSkeleton
+                    showFilters={false}
+                    showViewControl
+                  />
+                  <RegisterCard>
+                    <RegisterRowsSkeleton
+                      kind="arrivals"
+                      view={registerView}
+                      rows={3}
+                      label="Loading worker arrivals"
+                    />
+                  </RegisterCard>
+                </section>
+              </DelayedSkeleton>
+            )
           ) : (
-            <RegisterCard>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3">
-                <RegisterViewControl value={registerView} onChange={setView} />
-                {page?.nextCursor && (
-                  <span className="text-sm text-muted-foreground">
-                    Showing loaded arrivals.
-                  </span>
-                )}
-              </div>
-              {registerView === "board" ? (
-                <RegisterBoard
-                  label="Worker arrivals board"
-                  columns={ARRIVAL_COLUMNS}
-                  records={page?.arrivals ?? []}
-                  columnFor={(row) => row.matchingStatus}
-                  recordName={recordName}
-                  movesFor={movesFor}
-                  renderCard={(row) => (
-                    <>
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <span className="font-medium">
-                          {workerName(row.workerId)}
-                        </span>
-                        <span>
-                          {row.netKg === null
-                            ? "Unknown"
-                            : `${fmtKg(row.netKg)} kg`}
-                        </span>
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        {fmtDay(row.date)}
-                        {row.challanNo ? ` · ${row.challanNo}` : ""}
-                      </p>
-                      {status(row)}
-                      {view(row)}
-                    </>
-                  )}
+            <section className="register-section">
+              {arrivalCount ? (
+                <RegisterToolbar
+                  title="Worker arrivals"
+                  count={arrivals.length}
+                  total={arrivalCount}
+                  search={search}
+                  onSearchChange={setSearch}
+                  searchLabel="Search worker arrivals"
+                  placeholder="Search arrivals"
+                  sort={sort}
+                  sortOptions={SORT_OPTIONS}
+                  onSortChange={setSort}
+                  filters={[]}
+                  onClearFilters={() => undefined}
+                  onClearAll={() => setSearch("")}
+                  viewControl={viewControl}
                 />
-              ) : !page?.arrivals.length ? (
-                <div className="p-5 text-sm text-muted-foreground">
-                  No worker arrivals recorded yet.
-                </div>
               ) : (
-                <>
-                  <div className="job-wide">
-                    <RegisterTable label="Worker arrivals">
-                      <table className="data-table job-table">
-                        <thead>
-                          <tr>
-                            <th>Date</th>
-                            <th>Job worker / challan</th>
-                            <th>Net received</th>
-                            <th>Matching / quality</th>
-                            <th>
-                              <span className="sr-only">Actions</span>
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {page.arrivals.map((row) => (
-                            <tr key={row.id}>
-                              <td>{fmtDay(row.date)}</td>
-                              <td>
-                                {workerName(row.workerId)}
-                                {row.challanNo && (
-                                  <span className="block text-xs text-muted-foreground">
-                                    {row.challanNo}
-                                  </span>
-                                )}
-                              </td>
-                              <td>
-                                {row.netKg === null
-                                  ? "Unknown"
-                                  : `${fmtKg(row.netKg)} kg`}
-                              </td>
-                              <td>{status(row)}</td>
-                              <td>{listActions(row)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </RegisterTable>
-                  </div>
-                  <div className="job-phone">
-                    {page.arrivals.map((row) => (
-                      <article className="receipt-card" key={row.id}>
-                        <div className="flex flex-wrap items-start justify-between gap-2">
-                          <h2 className="font-medium">
-                            {workerName(row.workerId)}
-                          </h2>
-                          <span>
-                            {row.netKg === null
-                              ? "Unknown"
-                              : `${fmtKg(row.netKg)} kg`}
-                          </span>
-                        </div>
-                        <p className="text-sm text-muted-foreground">
-                          {fmtDay(row.date)}
-                          {row.challanNo ? ` · ${row.challanNo}` : ""}
-                        </p>
-                        {status(row)}
-                        {listActions(row)}
-                      </article>
-                    ))}
-                  </div>
-                </>
+                <RegisterBar title={<h2>Worker arrivals</h2>} count={0}>
+                  {viewControl}
+                </RegisterBar>
               )}
-              {moreError && page?.nextCursor && (
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void loadMore()}
-                      disabled={loadingMore}
-                    >
-                      Retry loading arrivals
-                    </Button>
-                  }
-                >
-                  {moreError}
-                </ScreenNotice>
+              {page?.nextCursor && (
+                <div className="register-note" role="note">
+                  <Info aria-hidden />
+                  <p>More arrivals load as you scroll.</p>
+                </div>
               )}
-              <QueryMore
-                active={
-                  Boolean(page?.nextCursor) && !moreError && layers.length === 0
-                }
-                loading={loadingMore}
-                load={loadMore}
-                loadingLabel="arrivals"
-              />
-            </RegisterCard>
+              <RegisterCard>
+                {arrivalCount > 0 && !arrivals.length ? (
+                  <RegisterNoMatches onClear={() => setSearch("")} />
+                ) : registerView === "board" ? (
+                  <RegisterBoard
+                    label="Worker arrivals board"
+                    columns={ARRIVAL_COLUMNS}
+                    records={arrivals}
+                    columnFor={(row) => row.matchingStatus}
+                    recordName={recordName}
+                    movesFor={movesFor}
+                    renderActions={view}
+                    renderCard={(row) => ({
+                      title: workerName(row.workerId),
+                      titleText: workerName(row.workerId),
+                      meta: `${fmtDay(row.date)}${row.challanNo ? ` · ${row.challanNo}` : ""}`,
+                      quantity:
+                        row.netKg === null
+                          ? "Unknown"
+                          : `${fmtKg(row.netKg)} kg`,
+                      status: status(row),
+                    })}
+                  />
+                ) : !arrivalCount ? (
+                  <Empty className="m-3 border-0 md:m-4">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <ArrowDownToLine aria-hidden />
+                      </EmptyMedia>
+                      <EmptyTitle>No worker arrivals recorded yet.</EmptyTitle>
+                    </EmptyHeader>
+                  </Empty>
+                ) : phone ? (
+                  <ul
+                    className="receipt-cards register-virtual-list"
+                    style={{ height: cardsWindow.getTotalSize() }}
+                  >
+                    {cardsItems.map((virtualRow) => {
+                      const row = arrivals[virtualRow.index];
+                      return (
+                        <li
+                          className="receipt-card"
+                          key={row.id}
+                          data-index={virtualRow.index}
+                          ref={cardsWindow.measureElement}
+                          style={{
+                            transform: `translateY(${virtualRow.start}px)`,
+                          }}
+                        >
+                          <RegisterCardHeader
+                            quantity={
+                              <div className="receipt-weight">
+                                <span className="receipt-weight-value">
+                                  {row.netKg === null
+                                    ? "Unknown"
+                                    : `${fmtKg(row.netKg)} kg`}
+                                </span>
+                                <p className="receipt-weight-stock">received</p>
+                              </div>
+                            }
+                          >
+                            <h2 className="receipt-title">
+                              {workerName(row.workerId)}
+                            </h2>
+                          </RegisterCardHeader>
+                          <RegisterCardFacts
+                            facts={[fmtDay(row.date), row.challanNo]}
+                          />
+                          <RegisterCardActions status={status(row)}>
+                            {listActions(row)}
+                          </RegisterCardActions>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <RegisterTable
+                    label="Worker arrivals"
+                    criteriaKey={JSON.stringify([scope, search, sort])}
+                    footer={arrivalsFooter}
+                  >
+                    <table className="data-table job-table">
+                      <thead>
+                        <tr>
+                          <th scope="col" className="register-col-date">
+                            Date
+                          </th>
+                          <th scope="col">Job worker / challan</th>
+                          <th
+                            scope="col"
+                            className="register-col-weight text-right"
+                          >
+                            Net received
+                          </th>
+                          <th scope="col">Matching / quality</th>
+                          <th
+                            scope="col"
+                            className="register-col-actions text-right"
+                          >
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <RegisterWindowRows
+                          items={tableItems}
+                          colSpan={5}
+                          renderRow={(virtualRow) => {
+                            const row = arrivals[virtualRow.index];
+                            return (
+                              <tr
+                                key={row.id}
+                                data-index={virtualRow.index}
+                                ref={tableWindow.measureElement}
+                              >
+                                <td className="text-sm whitespace-nowrap tabular-nums text-muted-foreground">
+                                  {fmtDay(row.date)}
+                                </td>
+                                <td>
+                                  <div className="min-w-0">
+                                    <p className="font-medium wrap-anywhere">
+                                      {workerName(row.workerId)}
+                                    </p>
+                                    {row.challanNo && (
+                                      <div className="table-secondary">
+                                        {row.challanNo}
+                                      </div>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="text-right text-sm font-semibold tabular-nums text-foreground">
+                                  {row.netKg === null
+                                    ? "Unknown"
+                                    : `${fmtKg(row.netKg)} kg`}
+                                </td>
+                                <td>{status(row)}</td>
+                                <td className="register-col-actions text-right">
+                                  <div className="register-row-actions">
+                                    {listActions(row)}
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          }}
+                        />
+                        <RegisterVirtualSpacer
+                          height={tableBottom}
+                          colSpan={5}
+                        />
+                      </tbody>
+                    </table>
+                  </RegisterTable>
+                )}
+                {(phone || registerView === "board" || !arrivals.length) &&
+                  arrivalsFooter}
+              </RegisterCard>
+            </section>
           )}
         </PageLayout>
       </div>

@@ -16,7 +16,7 @@ function initialLayout(): Layout {
   } catch {
     /* Device preference is optional. */
   }
-  return window.matchMedia("(max-width: 767px)").matches
+  return window.matchMedia("(width < 768px)").matches
     ? "stacked"
     : "side-by-side";
 }
@@ -46,10 +46,42 @@ export function HistoryComparison({
       /* Device preference is optional. */
     }
   }
+  // A creation has no earlier values: list what was recorded, without a
+  // column of empty "before" boxes or a layout switch.
+  if (created)
+    return (
+      <div className="history-diff">
+        {rows.length === 0 ? (
+          <p className="history-diff-note">No recorded fields.</p>
+        ) : (
+          <dl className="history-diff-list history-diff-created">
+            {rows.map((row) => (
+              <div key={row.key} className="history-diff-row">
+                <dt className="break-words">{row.label}</dt>
+                <dd className="history-diff-values created">
+                  <div className="history-diff-after">
+                    <strong>+ After</strong>
+                    <span
+                      className={
+                        row.after !== null
+                          ? "text-foreground break-words"
+                          : "text-muted-foreground italic"
+                      }
+                    >
+                      {row.after ?? "Not present"}
+                    </span>
+                  </div>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    );
   return (
     <div className="history-diff">
       <SlidingChoiceGroup
-        className="history-diff-controls"
+        className="history-diff-controls segmented-choice"
         role="group"
         aria-label="Comparison layout"
       >
@@ -82,15 +114,31 @@ export function HistoryComparison({
         <dl className="history-diff-list">
           {rows.map((row) => (
             <div key={row.key} className="history-diff-row">
-              <dt>{row.label}</dt>
+              <dt className="break-words">{row.label}</dt>
               <dd className={`history-diff-values ${layout}`}>
                 <div className="history-diff-before">
                   <strong>− Before</strong>
-                  <span>{row.before ?? "Not present"}</span>
+                  <span
+                    className={
+                      row.before !== null
+                        ? "text-foreground break-words"
+                        : "text-muted-foreground italic"
+                    }
+                  >
+                    {row.before ?? "Not present"}
+                  </span>
                 </div>
                 <div className="history-diff-after">
                   <strong>+ After</strong>
-                  <span>{row.after ?? "Not present"}</span>
+                  <span
+                    className={
+                      row.after !== null
+                        ? "text-foreground break-words"
+                        : "text-muted-foreground italic"
+                    }
+                  >
+                    {row.after ?? "Not present"}
+                  </span>
                 </div>
               </dd>
             </div>

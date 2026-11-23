@@ -1,9 +1,13 @@
 import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
+import {
+  ChevronLeft,
+  CheckCircle2,
+  RefreshCw,
+  ShieldCheck,
+} from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
-import type { QrLoginInfo, QrApproveOutcome } from "@kataria-syntex/shared";
+import type { QrLoginInfo } from "@kataria-syntex/shared";
 import { BrandLockup } from "@/ui/components/brand";
 import { IconButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
@@ -26,7 +30,6 @@ import {
 import { Skeleton } from "@/ui/components/motion";
 import { ScanApproveSkeleton } from "@/ui/components/page-skeletons";
 import { SuffixInput } from "@/ui/components/suffix-input";
-import { getMotionTransition } from "@/ui/lib/motion";
 import "@/ui/styles/signed-out.css";
 
 /**
@@ -36,11 +39,9 @@ import "@/ui/styles/signed-out.css";
  * code shown on the waiting device, so a forwarded link cannot approve.
  */
 export function ScanApprovePage() {
-  const reduceMotion = useReducedMotion();
   const { id = "" } = useParams();
   const status = useAuth((s) => s.status);
   const user = useAuth((s) => s.user);
-  const [outcome, setOutcome] = useState<QrApproveOutcome | null>(null);
   const isOwner = useAuth((s) => s.user?.role === "super_admin");
   const approveQrLoginBySuffix = useAuth((s) => s.approveQrLoginBySuffix);
   const [info, setInfo] = useState<QrLoginInfo | null>(null);
@@ -103,7 +104,6 @@ export function ScanApprovePage() {
     setBusy(true);
     try {
       const res = await approveQrLoginBySuffix(id, suffix, target, "qr");
-      setOutcome(res);
       setApprovedAs(
         res.grantedSelf ? "you" : (res.grantedName ?? "the account"),
       );
@@ -129,19 +129,12 @@ export function ScanApprovePage() {
             nativeButton={false}
             shape="circle"
           >
-            <ArrowLeft aria-hidden />
+            <ChevronLeft className="size-5.5 -translate-x-px" aria-hidden />
           </IconButton>
         </div>
       </header>
       <div className="auth-body">
-        <motion.div
-          initial={reduceMotion ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={
-            reduceMotion ? { duration: 0 } : getMotionTransition("enter")
-          }
-          className="approval-frame"
-        >
+        <div className="approval-frame approval-enter">
           <Card className="auth-card">
             <CardHeader>
               <LeadTile>
@@ -154,7 +147,7 @@ export function ScanApprovePage() {
               <CardTitle
                 role="heading"
                 aria-level={1}
-                className="mt-4 text-2xl font-semibold tracking-tight"
+                className="auth-title mt-4"
               >
                 {approvedAs
                   ? "Approved"
@@ -162,32 +155,18 @@ export function ScanApprovePage() {
                     ? "Code no longer valid"
                     : alreadyApproved
                       ? "Already approved"
-                      : "Approve this login?"}
+                      : "Sign in another owner device?"}
               </CardTitle>
               <CardDescription>
                 {approvedAs ? (
                   <>
-                    {outcome?.otp ? (
-                      <>
-                        Give this code to the staff member:{" "}
-                        <strong>{outcome.otp}</strong>
-                      </>
-                    ) : (
-                      <>
-                        {info?.deviceLabel || "That device"} can now sign in as{" "}
-                        <span className="font-medium text-foreground">
-                          {approvedAs}
-                        </span>
-                        .
-                      </>
-                    )}
+                    {info?.deviceLabel || "That device"} can now sign in as the
+                    owner.
                   </>
                 ) : expiredOrUsed ? (
                   "Ask the other device to show a fresh QR code."
-                ) : alreadyApproved ? (
-                  "This code was already approved."
-                ) : (
-                  "Check the device, then type the code from its screen."
+                ) : alreadyApproved ? null : (
+                  "Check the owner device, then type the code from its screen."
                 )}
               </CardDescription>
             </CardHeader>
@@ -201,7 +180,7 @@ export function ScanApprovePage() {
                       variant="outline"
                       size="lg"
                       onClick={retryInfo}
-                      className="w-full touch-44"
+                      className="w-full"
                     >
                       <RefreshCw className="size-4" aria-hidden />
                       Try again
@@ -220,27 +199,33 @@ export function ScanApprovePage() {
                     <dl aria-busy={info === null} className="approval-details">
                       <div className="flex items-baseline justify-between gap-3">
                         <dt className="text-muted-foreground">Claims to be</dt>
-                        <dd className="truncate font-medium text-foreground">
+                        <dd className="font-medium text-foreground">
                           {info === null ? (
-                            <Skeleton className="h-3 w-28" />
+                            <Skeleton className="h-3 w-28 max-w-full" />
                           ) : (
                             info.deviceLabel || "unknown device"
                           )}
                         </dd>
                       </div>
-                      <div className="flex items-baseline justify-between gap-3">
-                        <dt className="text-muted-foreground">Signs in as</dt>
-                        <dd className="truncate font-medium text-foreground">
-                          {info === null ? (
-                            <Skeleton className="h-3 w-20" />
-                          ) : info.purpose === "owner" ? (
-                            user?.name
-                          ) : (
-                            (user?.name ?? "Choose an account below")
-                          )}
-                        </dd>
-                      </div>
+                      {(info === null || info.purpose === "owner") && (
+                        <div className="flex items-baseline justify-between gap-3">
+                          <dt className="text-muted-foreground">Signs in as</dt>
+                          <dd className="font-medium text-foreground">
+                            {info === null ? (
+                              <Skeleton className="h-3 w-20 max-w-full" />
+                            ) : (
+                              user?.name
+                            )}
+                          </dd>
+                        </div>
+                      )}
                     </dl>
+                    {info !== null && info.purpose !== "owner" && (
+                      <p>
+                        This sign-in request cannot be approved here. Staff sign
+                        in with an 8-digit code.
+                      </p>
+                    )}
                     {info !== null && (
                       <form
                         className="flex flex-col gap-4"
@@ -253,6 +238,7 @@ export function ScanApprovePage() {
                           <Button
                             type="button"
                             variant="outline"
+                            size="lg"
                             onClick={retryInfo}
                           >
                             Check verification again
@@ -288,7 +274,7 @@ export function ScanApprovePage() {
                           size="lg"
                           disabled={!ready}
                           loading={busy}
-                          className="w-full touch-44"
+                          className="w-full"
                         >
                           Approve login
                         </LoadingButton>
@@ -311,7 +297,7 @@ export function ScanApprovePage() {
               </CardContent>
             )}
           </Card>
-        </motion.div>
+        </div>
       </div>
     </main>
   );

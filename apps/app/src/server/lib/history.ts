@@ -49,7 +49,7 @@ export async function appendVersion(
   });
 }
 
-export type VersionRow = {
+type VersionRow = {
   version: number;
   kind: string;
   byName: string | null;

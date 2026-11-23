@@ -10,7 +10,7 @@
 # Approve button. A CSP <meta> tag cannot express frame-ancestors (browsers
 # ignore it there), so it has to be a header. Electron serves the same
 # document over app:// and sets these in electron/main.ts, which bypasses
-# this file.
+# this file. Keep Permissions-Policy aligned with src/permissions-policy.ts.
 #
 # The policy:
 # - HTML and unhashed files (icons, theme-init.js, fonts): never cached
@@ -27,6 +27,7 @@
   X-Frame-Options: DENY
   X-Robots-Tag: noindex, nofollow, nosnippet
   Content-Security-Policy: frame-ancestors 'none'
+  Permissions-Policy: camera=(self), microphone=(), geolocation=(), display-capture=(), payment=(), accelerometer=(), gyroscope=(), magnetometer=(), midi=(), usb=(), serial=(), hid=()
 
 /assets/*
   ! Cache-Control

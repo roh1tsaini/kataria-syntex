@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+} from "react";
 
 import { History, RotateCcw } from "lucide-react";
 import {
@@ -23,10 +29,18 @@ import { rawFields } from "./history-diff";
 import { fetchHistory, restoreVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { ScreenNotice } from "@/ui/components/screen-notice";
 import { WorkPage } from "@/ui/components/work-page";
 import { Skeleton } from "@/ui/components/motion";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
 
 /**
  * The dedicated entry-history work page: one card per version, newest
@@ -43,21 +57,12 @@ const KIND_LABEL: Record<HistoryKind, string> = {
   restore: "Restored",
 };
 
-const KIND_BADGE: Record<
-  HistoryKind,
-  { variant: "outline" | "destructive" | "secondary"; className?: string }
-> = {
-  create: {
-    variant: "outline",
-    className: "border-transparent bg-success-soft text-success",
-  },
-  edit: { variant: "outline" },
-  delete: { variant: "destructive" },
-  restore: {
-    variant: "outline",
-    className: "border-transparent bg-accent text-accent-foreground",
-  },
-};
+const KIND_BADGE = {
+  create: "success",
+  edit: "outline",
+  delete: "destructive",
+  restore: "default",
+} satisfies Record<HistoryKind, ComponentProps<typeof Badge>["variant"]>;
 
 function VersionCard({
   version,
@@ -78,47 +83,36 @@ function VersionCard({
   canRestore: boolean;
   onRestore: () => void;
 }) {
-  const badgeConfig = KIND_BADGE[version.kind];
-
   return (
     <li className="history-version">
-      <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3.5">
+      <div className="flex flex-wrap items-center gap-(--space-inline)">
         <span className="text-sm font-semibold text-foreground">
           Version {version.version}
         </span>
-        <Badge variant={badgeConfig.variant} className={badgeConfig.className}>
+        <Badge variant={KIND_BADGE[version.kind]}>
           {KIND_LABEL[version.kind]}
         </Badge>
-        {isCurrent && (
-          <Badge
-            variant="outline"
-            className="border-transparent bg-accent text-accent-foreground"
-          >
-            Current
-          </Badge>
-        )}
-        <span className="ml-auto text-xs text-muted-foreground">
+        {isCurrent && <Badge>Current</Badge>}
+        <span className="ml-auto text-(length:--text-meta) text-muted-foreground">
           {fmtRelative(version.at, { freshLabel: "just now" })}
         </span>
       </div>
-      <p className="px-3.5 pt-1 text-xs text-muted-foreground">
+      <p className="mt-(--space-unit) text-(length:--text-meta) wrap-anywhere text-muted-foreground">
         {version.byName}
       </p>
 
-      <div className="px-3.5 pb-3.5">
-        <HistoryComparison
-          before={
-            version.before == null
-              ? version.before
-              : rawFields(version.before, payload)
-          }
-          after={rawFields(version.data, payload)}
-          created={version.kind === "create"}
-        />
-      </div>
+      <HistoryComparison
+        before={
+          version.before == null
+            ? version.before
+            : rawFields(version.before, payload)
+        }
+        after={rawFields(version.data, payload)}
+        created={version.kind === "create"}
+      />
 
       {!isCurrent && canRestore && (
-        <div className="flex justify-end border-t border-border px-3.5 py-2.5">
+        <div className="mt-(--surface-padding) flex justify-end border-t border-border pt-(--surface-padding)">
           <LoadingButton
             variant="outline"
             size="sm"
@@ -126,10 +120,9 @@ function VersionCard({
             disabled={mutationPending}
             loading={restoring}
             aria-label={`Restore version ${version.version}`}
-            className="h-11 md:h-8"
           >
-            <RotateCcw className="size-3.5" aria-hidden />
-            Restore
+            <RotateCcw aria-hidden />
+            <span>Restore</span>
           </LoadingButton>
         </div>
       )}
@@ -175,7 +168,7 @@ export function HistoryPage({
     setPayload(null);
     void load(entry.id);
     return () => {
-      ++requestSequence.current;
+      requestSequence.current += 1;
     };
   }, [entry, load]);
 
@@ -222,31 +215,27 @@ export function HistoryPage({
           Changes are retained for 30 days.
         </p>
         {loadError ? (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-3 rounded-(--radius-overlay-inner) border border-destructive/30 bg-destructive-soft px-4 py-3 text-sm text-destructive"
+          <ScreenNotice
+            tone="error"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  void load(entry.id);
+                }}
+              >
+                Try again
+              </Button>
+            }
           >
             {loadError}
-            <Button
-              variant="outline"
-              size="sm"
-              className="ml-auto"
-              onClick={() => {
-                void load(entry.id);
-              }}
-            >
-              Try again
-            </Button>
-          </div>
+          </ScreenNotice>
         ) : payload === null ? (
           <div role="status" aria-live="polite" className="flex flex-col gap-3">
             <span className="sr-only">Loading history</span>
             {Array.from({ length: 3 }, (_, index) => (
-              <div
-                key={index}
-                aria-hidden
-                className="rounded-(--radius-surface) border border-border p-3.5"
-              >
+              <div key={index} aria-hidden className="history-version">
                 <div className="flex items-center gap-2">
                   <Skeleton className="h-4 w-24" />
                   <Skeleton className="h-5 w-16 rounded-full" />
@@ -258,15 +247,14 @@ export function HistoryPage({
             ))}
           </div>
         ) : payload.versions.length === 0 ? (
-          <div className="flex flex-col items-center gap-2 rounded-(--radius-surface) border border-dashed border-border p-8 text-center">
-            <History className="size-5 text-muted-foreground" aria-hidden />
-            <p className="text-sm font-medium text-foreground">
-              No versions recorded
-            </p>
-            <p className="text-xs text-muted-foreground">
-              This entry has no saved changes yet.
-            </p>
-          </div>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <History aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>No versions recorded</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <ol className="flex flex-col gap-3">
             {payload.versions.map((version, index) => (

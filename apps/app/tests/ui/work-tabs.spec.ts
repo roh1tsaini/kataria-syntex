@@ -1,10 +1,13 @@
 import { test, expect } from "./fixtures/app";
 import type { Page } from "@playwright/test";
+import { beginPointerDrag } from "./fixtures/pointer-drag";
 
 async function openTab(page: Page, name: string) {
   await page.getByRole("button", { name: "New work tab", exact: true }).click();
-  await page.getByRole("option", { name: new RegExp(`^${name} `) }).click();
-  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  const launcher = page.getByRole("menu", { name: "New work tab pages" });
+  await expect(launcher).toBeVisible();
+  await launcher.getByRole("menuitem", { name, exact: true }).click();
+  await expect(launcher).toBeHidden();
 }
 
 async function startWork(page: Page) {
@@ -86,15 +89,40 @@ test("only choosing a work page from + creates a tab", async ({
   await startWork(page);
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   await page.getByRole("button", { name: "New work tab" }).click();
+  const menu = page.getByRole("menu", { name: "New work tab pages" });
+  const launcher = page.getByRole("dialog", {
+    name: "Search",
+    exact: true,
+  });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Settings" })).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: "Home", exact: true }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    menu.getByRole("menuitem", { name: "Orders", exact: true }),
+  ).toBeFocused();
+  await expect(
+    page.getByRole("searchbox", {
+      name: "Search raw material entries",
+      includeHidden: true,
+    }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  await expect(menu).toBeHidden();
   await expect(strip.getByRole("tab")).toHaveCount(1);
-  await page.getByRole("button", { name: "Search pages", exact: true }).click();
-  await page.getByRole("option", { name: /^Masters / }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(launcher).toBeVisible();
+  await launcher.getByRole("combobox", { name: "Search" }).fill("Masters");
+  await launcher
+    .getByRole("option", { name: "Open Masters", exact: true })
+    .click();
+  await expect(launcher).toBeHidden();
   await expect(strip.getByRole("tab")).toHaveCount(1);
   await expect(strip.getByRole("tab")).toHaveText("Masters");
-  await page.getByRole("button", { name: "New work tab" }).click();
-  await page.getByRole("option", { name: /^Settings / }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(launcher).toBeVisible();
+  await launcher.getByRole("combobox", { name: "Search" }).fill("Text size");
+  await launcher.getByRole("option", { name: /Text size/ }).click();
   const settings = page.getByRole("dialog", { name: "Settings", exact: true });
   await expect(settings).toBeVisible();
   await expect(page.locator(".work-tab")).toHaveCount(1);
@@ -105,7 +133,13 @@ test("only choosing a work page from + creates a tab", async ({
   await page.getByRole("link", { name: "Raw material", exact: true }).click();
   await expect(strip.getByRole("tab")).toHaveCount(1);
   await page.keyboard.press("Control+k");
-  await page.getByRole("option", { name: /^Raw material / }).click();
+  await expect(launcher).toBeVisible();
+  await launcher.getByRole("combobox", { name: "Search" }).fill("Raw material");
+  await launcher
+    .getByRole("option", { name: /Raw material/ })
+    .first()
+    .click();
+  await expect(launcher).toBeHidden();
   await expect(strip.getByRole("tab")).toHaveCount(1);
   await openTab(page, "Raw material");
   await expect(
@@ -199,7 +233,7 @@ for (const theme of ["light", "dark"] as const) {
     await strip.getByRole("tab", { name: "Raw material", exact: true }).click();
     await expect(search).toHaveValue("NO-MATCH-TAB-SEARCH");
     await search.fill("");
-    const pane = page.locator(".shell-tab-pane.shell-scroll:visible");
+    const pane = page.getByRole("region", { name: "Raw material records" });
     await pane.evaluate((element) => {
       element.scrollTop = 180;
     });
@@ -209,11 +243,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.locator(".shell-tab-pane:visible")).toHaveCount(1);
     await strip.getByRole("tab", { name: "Raw material", exact: true }).click();
     await expect
-      .poll(() =>
-        page
-          .locator(".shell-tab-pane.shell-scroll:visible")
-          .evaluate((element) => element.scrollTop),
-      )
+      .poll(() => pane.evaluate((element) => element.scrollTop))
       .toBe(savedScroll);
     await expect(strip.getByRole("tab")).toHaveCount(2);
     expect(
@@ -234,25 +264,29 @@ test("page picker, keyboard selection, reordering and closing tabs", async ({
     page.getByRole("heading", { name: "Raw material", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "New work tab", exact: true }).click();
-  const picker = page.locator('[data-work-page="choice"]');
-  await picker.getByRole("option", { name: /Masters/ }).click();
+  const picker = page.getByRole("menu", { name: "New work tab pages" });
+  await expect(picker).toBeVisible();
+  await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  await picker.getByRole("menuitem", { name: "Masters", exact: true }).click();
+  await expect(picker).toBeHidden();
+  await expect(
+    page.getByRole("heading", { name: "Masters", exact: true }),
+  ).toBeVisible();
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   await expect(strip.getByRole("tab")).toHaveCount(2);
   const masters = strip.getByRole("tab", { name: "Masters", exact: true });
+  const raw = strip.getByRole("tab", { name: "Raw material", exact: true });
   await masters.focus();
   await page.keyboard.press("Home");
-  await expect(
-    strip.getByRole("tab", { name: "Raw material", exact: true }),
-  ).toBeFocused();
-  await page.keyboard.press("Enter");
+  await expect(raw).toBeFocused();
+  await raw.press("Enter");
   await expect(page).toHaveURL(/\/raw-material$/);
-  await masters
-    .locator("..")
-    .dragTo(
-      strip
-        .getByRole("tab", { name: "Raw material", exact: true })
-        .locator(".."),
-    );
+  const rawBounds = await raw.boundingBox();
+  if (!rawBounds)
+    throw new Error("The raw material tab is outside the viewport.");
+  const start = await beginPointerDrag(page, masters);
+  await page.mouse.move(rawBounds.x + 12, start.y, { steps: 8 });
+  await page.mouse.up();
   await expect(strip.getByRole("tab").first()).toHaveText("Masters");
   await strip
     .getByRole("button", { name: "Close Masters tab", exact: true })
@@ -268,7 +302,111 @@ test("page picker, keyboard selection, reordering and closing tabs", async ({
   await expect(strip.getByRole("tab")).toHaveCount(1);
 });
 
-test("workspace shows one connected page with no split actions", async ({
+for (const theme of ["light", "dark"] as const) {
+  test(`${theme}: a lifted work tab follows the pointer, shifts its neighbours and cancels on Escape`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Wide work tabs only");
+    await page.emulateMedia({
+      colorScheme: theme,
+      reducedMotion: theme === "light" ? "no-preference" : "reduce",
+    });
+    await startWork(page);
+    await openTab(page, "Masters");
+    await openTab(page, "Home");
+    const strip = page.getByRole("tablist", { name: "Open work pages" });
+    const tabs = strip.getByRole("tab");
+    const masters = page.getByRole("tab", { name: "Masters", exact: true });
+    const realTab = strip.locator(".work-tab").filter({ has: masters });
+    const homeTab = strip.locator(".work-tab").filter({
+      has: page.getByRole("tab", { name: "Home", exact: true }),
+    });
+    const lifted = strip.locator('.work-tab[data-dragging="true"]');
+    const initial = await realTab.boundingBox();
+    const home = await homeTab.boundingBox();
+    if (!initial || !home)
+      throw new Error("The work tabs are outside the viewport.");
+
+    const start = await beginPointerDrag(page, masters);
+    await page.mouse.move(start.x + 40, start.y + 10, { steps: 5 });
+    await expect(lifted.getByRole("tab")).toHaveText("Masters");
+    await expect
+      .poll(async () => {
+        const bounds = await lifted.boundingBox();
+        return (
+          bounds &&
+          Math.round(
+            bounds.x + bounds.width / 2 - initial.x - initial.width / 2,
+          )
+        );
+      })
+      .toBe(40);
+    const during = await lifted.boundingBox();
+    if (!during) throw new Error("The lifted tab is outside the viewport.");
+    expect(during.width).toBeGreaterThan(initial.width);
+    expect(during.y + during.height / 2).toBeCloseTo(
+      initial.y + initial.height / 2,
+    );
+    await expect(strip.locator('[data-drag-origin="true"]')).toHaveCount(1);
+
+    await page.mouse.move(start.x + home.x - initial.x, start.y, { steps: 8 });
+    await expect(homeTab).toHaveAttribute("data-shift", "left");
+    await expect(homeTab).toHaveCSS(
+      "transition-duration",
+      theme === "light" ? "0.15s, 0.1s, 0.1s, 0.1s" : "0s",
+    );
+    await expect
+      .poll(async () => (await homeTab.boundingBox())?.x)
+      .toBeLessThan(home.x - 100);
+    const stripBounds = await strip.boundingBox();
+    if (!stripBounds) throw new Error("The tab strip is outside the viewport.");
+    const stripEnd = stripBounds.x + stripBounds.width;
+    await page.mouse.move(stripEnd + 15, start.y);
+    await expect
+      .poll(async () => {
+        const bounds = await lifted.boundingBox();
+        return bounds && Math.round(bounds.x + bounds.width - stripEnd);
+      })
+      .toBe(0);
+    await realTab.evaluate((element) => {
+      element.addEventListener("transitionrun", (event) => {
+        if (
+          event instanceof TransitionEvent &&
+          event.propertyName === "transform"
+        )
+          element.setAttribute("data-return-animated", "true");
+      });
+    });
+    await page.keyboard.press("Escape");
+    await expect(lifted).toHaveCount(0);
+    if (theme === "light")
+      await expect(realTab).toHaveAttribute("data-return-animated", "true");
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.up();
+    await expect(tabs).toHaveText(["Raw material", "Masters", "Home"]);
+    await expect(page).toHaveURL(/\/$/);
+    await expect
+      .poll(async () => (await realTab.boundingBox())?.x)
+      .toBe(initial.x);
+    await expect
+      .poll(async () => (await homeTab.boundingBox())?.x)
+      .toBe(home.x);
+
+    const retry = await beginPointerDrag(page, masters);
+    await page.mouse.move(retry.x + home.x - initial.x, retry.y, { steps: 8 });
+    await page.mouse.up();
+    await expect(tabs).toHaveText(["Raw material", "Home", "Masters"]);
+    await expect(
+      page.getByRole("status").filter({ hasText: "Masters moved" }),
+    ).toHaveText("Masters moved to position 3 of 3.");
+    await expect(page).toHaveURL(/\/$/);
+    await masters.click();
+    await expect(page).toHaveURL(/\/masters$/);
+  });
+}
+
+test("workspace shows one page with floating tabs and no split actions", async ({
   page,
   isMobile,
 }) => {
@@ -326,13 +464,10 @@ test("workspace shows one connected page with no split actions", async ({
     };
   });
   expect(connected.topRadius).toBeGreaterThan(0);
-  expect(connected.bottomRadius).toBe(0);
-  expect(connected.background).toBe(connected.pageBackground);
-  expect(connected.divider).not.toBe("rgba(0, 0, 0, 0)");
-  expect(Number(connected.zIndex)).toBeGreaterThan(0);
-  expect(
-    Math.abs(connected.tabBottom - connected.topbarBottom),
-  ).toBeLessThanOrEqual(1);
+  expect(connected.bottomRadius).toBeGreaterThan(0);
+  expect(connected.background).not.toBe(connected.pageBackground);
+  expect(connected.divider).toBe("rgba(0, 0, 0, 0)");
+  expect(connected.tabBottom).toBeLessThan(connected.topbarBottom);
   const inactiveBackground = await inactive.evaluate(
     (element) => getComputedStyle(element).backgroundColor,
   );
@@ -392,7 +527,7 @@ test("open forms block tab changes and keep the entered draft", async ({
   await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "42",
   );
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(form).toBeHidden();
   await strip.getByRole("tab", { name: "Masters", exact: true }).click();
   await expect(page).toHaveURL(/\/masters$/);
@@ -458,7 +593,9 @@ test("overflowing work tabs remain scrollable without reducing bar height", asyn
     scrollHeight: element.scrollHeight,
   }));
   expect(dimensions.scrollWidth).toBeGreaterThan(dimensions.width);
-  expect(dimensions.height).toBe(40);
+  const bar = await page.locator(".shell-topbar").boundingBox();
+  expect(bar?.height).toBe(52);
+  expect(dimensions.height).toBeLessThanOrEqual(bar?.height ?? 0);
   expect(dimensions.scrollHeight).toBeLessThanOrEqual(dimensions.height);
   await strip.evaluate((element) => {
     element.scrollLeft = 0;
@@ -468,7 +605,7 @@ test("overflowing work tabs remain scrollable without reducing bar height", asyn
     .toBe(0);
 });
 
-test("coarse wide tabs fill the 44px title bar", async ({ page, isMobile }) => {
+test("coarse wide tabs fit the 56px title bar", async ({ page, isMobile }) => {
   test.skip(isMobile, "Wide work tabs only");
   const session = await page.context().newCDPSession(page);
   await session.send("Emulation.setTouchEmulationEnabled", { enabled: true });
@@ -487,9 +624,9 @@ test("coarse wide tabs fill the 44px title bar", async ({ page, isMobile }) => {
   const company = await page.locator(".shell-brand-row").boundingBox();
   if (!header || !tab || !add || !company)
     throw new Error("Missing coarse geometry");
-  expect(header.height).toBe(44);
-  expect(Math.abs(tab.y - header.y)).toBeLessThanOrEqual(1);
-  expect(Math.abs(tab.height - header.height)).toBeLessThanOrEqual(1);
+  expect(header.height).toBe(56);
+  expect(tab.y).toBeGreaterThan(header.y);
+  expect(tab.height).toBe(44);
   expect(Math.abs(company.height - header.height)).toBeLessThanOrEqual(1);
   expect(add.height).toBeGreaterThanOrEqual(44);
   for (const control of [
@@ -505,10 +642,10 @@ test("coarse wide tabs fill the 44px title bar", async ({ page, isMobile }) => {
   await session.detach();
 });
 
-test("wide shell starts tabs at the sidebar edge and keeps one page within the viewport", async ({
+test("wide shell insets tabs and keeps one page within the viewport", async ({
   page,
   isMobile,
-}, testInfo) => {
+}) => {
   test.skip(isMobile, "Wide work tabs only");
   await page.setViewportSize({ width: 1440, height: 700 });
   await page.goto("/raw-material");
@@ -527,9 +664,26 @@ test("wide shell starts tabs at the sidebar edge and keeps one page within the v
   ).toBeVisible();
   for (const width of [1440, 1024, 768]) {
     await page.setViewportSize({ width, height: 700 });
+    // Without a saved choice the sidebar is open from 1024px and closed
+    // below it, where the top bar's Open sidebar control leads the tabs.
+    const sidebarOpen = width >= 1024;
+    await expect(page.locator(".app-shell-root")).toHaveAttribute(
+      "data-sidebar",
+      sidebarOpen ? "open" : "closed",
+    );
+    const leading = sidebarOpen
+      ? page.locator(".shell-sidebar")
+      : page.getByRole("button", { name: "Open sidebar", exact: true });
+    await expect(leading).toBeVisible();
     const tabBox = await strip.boundingBox();
-    const brandBox = await page.locator(".shell-brand-row").boundingBox();
-    const sidebarBox = await page.locator(".shell-sidebar").boundingBox();
+    const brandBox = await page
+      .locator(
+        sidebarOpen
+          ? ".shell-brand-row"
+          : ".shell-topbar .shell-sidebar-toggle",
+      )
+      .boundingBox();
+    const sidebarBox = await leading.boundingBox();
     const topbarBox = await page.locator(".shell-topbar").boundingBox();
     const firstTabBox = await strip.locator(".work-tab").first().boundingBox();
     const activeTabBox = await page
@@ -561,16 +715,17 @@ test("wide shell starts tabs at the sidebar edge and keeps one page within the v
       !lastTabBox
     )
       throw new Error("Missing shell geometry");
-    expect(
-      Math.abs(firstTabBox.x - (sidebarBox.x + sidebarBox.width)),
-    ).toBeLessThanOrEqual(1);
-    expect(Math.abs(firstTabBox.x - topbarBox.x)).toBeLessThanOrEqual(1);
-    expect(tabBox.y).toBeGreaterThanOrEqual(sidebarBox.y);
-    expect(
-      await company.evaluate((element) =>
-        Boolean(element.closest(".shell-sidebar")),
-      ),
-    ).toBe(true);
+    expect(firstTabBox.x).toBeGreaterThan(sidebarBox.x + sidebarBox.width);
+    // A closed sidebar is inert, so its company control leaves the
+    // accessibility tree until the sidebar opens again.
+    if (sidebarOpen) {
+      expect(tabBox.y).toBeGreaterThanOrEqual(sidebarBox.y);
+      expect(
+        await company.evaluate((element) =>
+          Boolean(element.closest(".shell-sidebar")),
+        ),
+      ).toBe(true);
+    } else await expect(company).toHaveCount(0);
     expect(
       Math.abs(
         tabBox.y + tabBox.height / 2 - (brandBox.y + brandBox.height / 2),
@@ -579,13 +734,15 @@ test("wide shell starts tabs at the sidebar edge and keeps one page within the v
     expect(addBox.x - (lastTabBox.x + lastTabBox.width)).toBeGreaterThanOrEqual(
       0,
     );
-    expect(addBox.x - (lastTabBox.x + lastTabBox.width)).toBeLessThanOrEqual(1);
-    expect(topbarBox.height).toBe(40);
-    expect(Math.abs(firstTabBox.y - topbarBox.y)).toBeLessThanOrEqual(1);
-    expect(Math.abs(firstTabBox.height - topbarBox.height)).toBeLessThanOrEqual(
-      1,
-    );
-    expect(Math.abs(brandBox.height - topbarBox.height)).toBeLessThanOrEqual(1);
+    expect(addBox.x - (lastTabBox.x + lastTabBox.width)).toBeGreaterThan(0);
+    expect(topbarBox.height).toBe(52);
+    expect(firstTabBox.y).toBeGreaterThan(topbarBox.y);
+    expect(firstTabBox.height).toBe(36);
+    expect(addBox.height).toBe(36);
+    if (sidebarOpen)
+      expect(Math.abs(brandBox.height - topbarBox.height)).toBeLessThanOrEqual(
+        1,
+      );
     expect(panes).toBe(1);
     const active = await page
       .locator('.work-tab[data-active="true"]')
@@ -598,10 +755,8 @@ test("wide shell starts tabs at the sidebar edge and keeps one page within the v
         };
       });
     expect(active.topRadius).toBeGreaterThan(0);
-    expect(active.bottomRadius).toBe(0);
-    expect(
-      Math.abs(active.bottom - topbarBox.y - topbarBox.height),
-    ).toBeLessThanOrEqual(1);
+    expect(active.bottomRadius).toBeGreaterThan(0);
+    expect(active.bottom).toBeLessThan(topbarBox.y + topbarBox.height);
     await strip.getByRole("tab", { name: "Raw material", exact: true }).click();
     await expect(page.locator(".shell-tab-pane:visible")).toHaveCount(1);
     const raw = page.locator(".shell-tab-pane:visible");
@@ -622,9 +777,7 @@ test("wide shell starts tabs at the sidebar edge and keeps one page within the v
     ).toBe(true);
     for (const theme of ["light", "dark"] as const) {
       await page.emulateMedia({ colorScheme: theme });
-      await page.screenshot({
-        path: testInfo.outputPath(`connected-${width}-${theme}.png`),
-      });
+      await expect(page.locator('.work-tab[data-active="true"]')).toBeVisible();
     }
     for (const heading of [
       page.getByRole("heading", { name: "Raw material", exact: true }),
@@ -639,9 +792,11 @@ test("wide shell starts tabs at the sidebar edge and keeps one page within the v
   await page.setViewportSize({ width: 1440, height: 700 });
   await expect(company).toHaveAccessibleName(/^Company: /);
   await expect(company.locator(".company-switcher-label")).toBeVisible();
-  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await page.getByRole("button", { name: "Close sidebar" }).click();
+  await expect(company).toBeHidden();
+  await page.getByRole("button", { name: "Open sidebar" }).click();
   await expect(company).toHaveAccessibleName(/^Company: /);
-  await expect(company.locator(".company-switcher-label")).toHaveCount(0);
+  await expect(company.locator(".company-switcher-label")).toBeVisible();
   await company.click();
   await expect(page.getByRole("listbox")).toBeVisible();
   await page.keyboard.press("Escape");

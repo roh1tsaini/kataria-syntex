@@ -13,11 +13,11 @@
 export const TASK_PARAM = "task";
 
 const ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
-export function isTaskId(value: string): boolean {
+function isTaskId(value: string): boolean {
   return ID_PATTERN.test(value);
 }
 
-export function parseTaskStack<T>(
+function parseTaskStack<T>(
   param: string | null,
   parseLayer: (part: string) => T | null,
   maxLayers = 4,
@@ -51,7 +51,7 @@ export type SecurityTaskLayer =
   | { kind: "role-edit"; id: string }
   | { kind: "staff-devices"; id: string };
 
-export function parseSecurityTaskLayer(part: string): SecurityTaskLayer | null {
+function parseSecurityTaskLayer(part: string): SecurityTaskLayer | null {
   if (part === "staff-new" || part === "role-new") return { kind: part };
   const separator = part.indexOf(":");
   if (separator === -1) return null;
@@ -85,7 +85,7 @@ export function parseSecurityTasks(param: string | null): SecurityTaskLayer[] {
 }
 
 /** The single device layer on the Devices page. */
-export type DeviceTaskLayer = { kind: "device-info"; id: string };
+type DeviceTaskLayer = { kind: "device-info"; id: string };
 
 export function parseDeviceTasks(param: string | null): DeviceTaskLayer[] {
   return parseTaskStack(

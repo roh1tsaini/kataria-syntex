@@ -31,6 +31,7 @@ const COLUMNS = [
   "device_revoked_at",
   "expires_at",
   "last_seen_at",
+  ...Array(10).fill("role_field"),
 ] as const;
 
 type AuthRowOptions = {
@@ -66,6 +67,7 @@ function authResponse(options: AuthRowOptions): Response {
       ? new Date(now + 30 * 86_400_000).toISOString()
       : options.expiresAt,
     options.lastSeenAt ?? new Date(now).toISOString(),
+    ...Array(10).fill(null),
   ];
   return Response.json(
     {

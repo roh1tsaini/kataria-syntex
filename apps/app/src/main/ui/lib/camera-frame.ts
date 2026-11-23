@@ -1,11 +1,19 @@
 type Frame = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
+/** A crop of the camera image in source pixels. */
+export type CameraRegion = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
 /** Map a guide over an object-fit: cover video back to source pixels. */
 export function cameraScanRegion(
   source: { width: number; height: number },
   video: Frame,
   guide: Frame,
-) {
+): CameraRegion | null {
   if (
     source.width <= 0 ||
     source.height <= 0 ||

@@ -2,6 +2,7 @@ import {
   createContext,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -9,7 +10,7 @@ import {
 } from "react";
 import { getMotionTiming } from "@/ui/lib/motion";
 
-export type SheetChoice = {
+type SheetChoice = {
   id: string;
   title: string;
   selectedLabel?: string;
@@ -52,61 +53,80 @@ export function useSheetChoiceHost(open: boolean) {
   return { choice, slot, context };
 }
 
-/** Morph an open, content-sized form sheet when a child changes its height. */
+/** Refit an open sheet before a change to its content can paint at a new size. */
 export function useSheetResizeMotion(enabled: boolean) {
-  // Dialog popups are portaled after the owning component mounts. A callback
-  // ref ensures the observer attaches when that popup actually appears.
   const [element, setElement] = useState<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    if (!enabled) return;
-    if (!element || typeof ResizeObserver === "undefined") return;
+  useLayoutEffect(() => {
+    if (!enabled || !element) return;
 
-    let previousHeight: number | null = null;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const height = () => element.getBoundingClientRect().height;
+    const isOpen = () => !element.hidden && element.hasAttribute("data-open");
+    let target = isOpen() ? height() : null;
     let animation: Animation | null = null;
-    let animationFrame: number | null = null;
-    let viewportHeight = window.innerHeight;
-    const observer = new ResizeObserver(() => {
-      if (!element.hasAttribute("data-open")) {
-        previousHeight = null;
+
+    function reset() {
+      animation?.cancel();
+      animation = null;
+      target = isOpen() ? height() : null;
+    }
+
+    const content = new MutationObserver(() => {
+      if (!isOpen() || reducedMotion.matches) {
+        reset();
         return;
       }
-      if (animation?.playState === "running") return;
 
-      const height = element.getBoundingClientRect().height;
-      const before = previousHeight;
-      const viewportChanged = viewportHeight !== window.innerHeight;
-      viewportHeight = window.innerHeight;
-      previousHeight = height;
-      if (
-        before === null ||
-        Math.abs(height - before) < 2 ||
-        viewportChanged ||
-        element.hasAttribute("data-ending-style") ||
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches
-      )
-        return;
+      const displayed = height();
+      const previous = target;
+      const running = animation?.playState === "running" ? animation : null;
+      if (running?.effect) {
+        // Measure the natural size without restarting an unchanged animation.
+        const effect = running.effect;
+        running.effect = null;
+        target = height();
+        running.effect = effect;
+      } else {
+        target = displayed;
+      }
+      if (previous === null || Math.abs(target - previous) < 1) return;
 
-      // Starting a height animation inside ResizeObserver can trigger a resize
-      // loop. Apply it in the next animation frame instead.
-      if (animationFrame !== null) cancelAnimationFrame(animationFrame);
-      animationFrame = requestAnimationFrame(() => {
-        animationFrame = null;
-        if (!element.isConnected || !element.hasAttribute("data-open")) return;
-        animation = element.animate(
-          [{ height: `${before}px` }, { height: `${height}px` }],
-          getMotionTiming("enter"),
-        );
-        animation.onfinish = () => {
-          animation = null;
-          previousHeight = element.getBoundingClientRect().height;
-        };
-      });
+      const from = running ? displayed : previous;
+      animation?.cancel();
+      animation = null;
+      if (Math.abs(target - from) < 1) return;
+
+      const next = element.animate(
+        [{ height: `${from}px` }, { height: `${target}px` }],
+        { ...getMotionTiming("enter"), fill: "backwards" },
+      );
+      animation = next;
+      next.onfinish = () => {
+        if (animation === next) animation = null;
+      };
     });
-    observer.observe(element);
+    content.observe(element, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["data-open", "data-choosing", "hidden"],
+    });
+
+    // Font and viewport changes update the resting size without animating.
+    const size = new ResizeObserver(() => {
+      if (!animation) target = isOpen() ? height() : null;
+    });
+    size.observe(element);
+    window.addEventListener("resize", reset);
+    reducedMotion.addEventListener("change", reset);
+
     return () => {
-      observer.disconnect();
-      if (animationFrame !== null) cancelAnimationFrame(animationFrame);
+      content.disconnect();
+      size.disconnect();
+      window.removeEventListener("resize", reset);
+      reducedMotion.removeEventListener("change", reset);
       animation?.cancel();
     };
   }, [enabled, element]);

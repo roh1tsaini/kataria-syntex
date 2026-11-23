@@ -30,6 +30,7 @@ export function DevicesPage() {
   const [params, setParams] = useSearchParams();
   const [loaded, setLoaded] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   const layers = useMemo(
     () => parseDeviceTasks(params.get(TASK_PARAM)),
@@ -70,7 +71,14 @@ export function DevicesPage() {
         const row = document.querySelector<HTMLElement>(
           `[data-device-open="${CSS.escape(lastInfoId.current)}"]`,
         );
-        row?.focus({ preventScroll: true });
+        if (row) {
+          row.focus({ preventScroll: true });
+        } else {
+          const fallback =
+            rootRef.current?.querySelector<HTMLElement>("[data-device-open]") ??
+            titleRef.current;
+          fallback?.focus({ preventScroll: true });
+        }
       }
       return;
     }
@@ -92,23 +100,19 @@ export function DevicesPage() {
       >
         <PageLayout width="compact">
           <PageHeader
+            titleRef={titleRef}
             title="Devices"
-            description={
-              isOwner
-                ? "Review sign-ins and approve another device."
-                : "Review your signed-in devices."
-            }
             action={
               isOwner ? (
                 <Button
                   shape="capsule"
                   className="page-primary-action"
-                  aria-label="Approve a device"
+                  aria-label="Sign in device"
                   onClick={() => setQrApproveOpen(true)}
-                  title="Scan the QR code or type the code shown on another device to sign it in as you"
+                  title="Scan the QR code or type the code shown on another device to sign it in as the owner"
                 >
                   <ScanLine aria-hidden />
-                  <span>Approve a device</span>
+                  <span>Sign in device</span>
                 </Button>
               ) : undefined
             }
@@ -128,7 +132,7 @@ export function DevicesPage() {
           {loaded && !inspecting ? (
             <WorkPage id="device-info" title="Device" onBack={closeInfo}>
               <ScreenNotice tone="error">
-                That device isn't signed in anymore.
+                That device isn&apos;t signed in anymore.
               </ScreenNotice>
             </WorkPage>
           ) : (

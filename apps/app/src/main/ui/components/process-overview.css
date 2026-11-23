@@ -2,48 +2,15 @@
   min-width: 0;
 }
 
-.process-toolbar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-inline);
-  padding: var(--surface-padding);
-  border-bottom: var(--border-w) solid var(--border);
-}
-
-.process-toolbar > input {
-  flex: 1 1 16rem;
-}
-
 .process-toolbar .register-view-control {
-  padding: 0;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 
-.process-coverage {
-  padding: var(--surface-padding) var(--surface-padding) 0;
+.process-loading {
+  padding: var(--surface-padding) var(--space-grid);
   color: var(--muted-foreground);
-  font-size: var(--text-sm);
+  font-size: var(--text-meta);
   overflow-wrap: anywhere;
-}
-
-.process-record {
-  display: grid;
-  gap: var(--space-inline);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.process-record-secondary,
-.process-record-status {
-  color: var(--muted-foreground);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.process-record-quantity {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
 }
 
 .process-overview .data-table td {
@@ -51,6 +18,17 @@
   overflow-wrap: anywhere;
 }
 
-.process-overview .receipt-card .process-record {
-  padding-right: 0;
+/* Order targets and pending notes are phrases, not single numbers; keep them
+ * aligned with the numeric column while letting them wrap at word breaks. */
+.process-overview .data-table .process-quantity {
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+@media (width < 768px) {
+  /* Home has no Filters or sort, so search and List/Board share one row. */
+  .process-toolbar .register-search {
+    flex: 1 1 calc(8rem * var(--text-scale));
+    width: auto;
+  }
 }

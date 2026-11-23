@@ -18,7 +18,7 @@ export function RawStockStatus({
     );
   if (stock.differenceKg !== null && stock.differenceKg !== 0)
     return (
-      <Badge variant="outline" className={className}>
+      <Badge variant="warning" className={className}>
         Stock difference
       </Badge>
     );
@@ -57,12 +57,14 @@ export function RawStockFacts({ stock }: { stock: RawStockSummary }) {
         ]),
   ];
   return (
-    <div className="space-y-4">
-      <dl className="grid gap-4 md:grid-cols-2">
+    <div className="flex flex-col gap-4">
+      <dl className="grid gap-4 rounded-(--radius-surface) border border-border bg-card p-4 md:grid-cols-2">
         {facts.map(({ label, value }) => (
           <div key={label} className="min-w-0">
-            <dt className="mb-1 text-xs text-muted-foreground">{label}</dt>
-            <dd className="text-sm break-words tabular-nums text-foreground">
+            <dt className="mb-1 text-(length:--text-meta) text-muted-foreground">
+              {label}
+            </dt>
+            <dd className="text-(length:--text-body) wrap-anywhere tabular-nums text-foreground">
               {value}
             </dd>
           </div>
@@ -70,7 +72,7 @@ export function RawStockFacts({ stock }: { stock: RawStockSummary }) {
       </dl>
       {stock.requiresCheck ? (
         <ScreenNotice tone="error">
-          Check this source's remaining stock before moving more.
+          Check this source&apos;s remaining stock before moving more.
         </ScreenNotice>
       ) : stock.differenceKg !== null && stock.differenceKg !== 0 ? (
         <ScreenNotice>

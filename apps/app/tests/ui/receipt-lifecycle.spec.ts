@@ -35,7 +35,9 @@ for (const theme of ["light", "dark"] as const) {
       name: "Restore version 1?",
     });
     await restoreConfirm.getByRole("button", { name: "Cancel" }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(row).toContainText("15.125");
+    await row.getByRole("button", { name: /^History for / }).click();
     await history
       .getByRole("button", { name: "Restore version 1", exact: true })
       .click();
@@ -45,7 +47,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       history.getByRole("button", { name: "Restore version 2", exact: true }),
     ).toBeVisible();
-    await history.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(row).toContainText("12.345");
     await row.getByRole("button", { name: /^Edit / }).click();
     await edit
@@ -221,7 +223,7 @@ test("senderless receipts keep notes through create, reload, edit and history re
   await expect(
     history.getByRole("button", { name: "Restore version 2", exact: true }),
   ).toBeVisible();
-  await history.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   row = receiptRows(page);
   await expect(row).toContainText("SENDERLESS-REF-7Q9");
 });
@@ -300,7 +302,7 @@ test("a pending save disables repeat submission and dismissal", async ({
   try {
     await form.getByRole("button", { name: "Add entry", exact: true }).click();
     await expect(
-      form.getByRole("button", { name: "Back", exact: true }),
+      page.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
     await expect(
       form.getByLabel("Net weight", { exact: false }),

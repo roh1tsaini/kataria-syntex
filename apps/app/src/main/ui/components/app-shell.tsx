@@ -1,8 +1,11 @@
+import { ShellBackProvider, useShellBack } from "@/ui/components/shell-back";
 import {
   createContext,
   Suspense,
   useContext,
+  useDeferredValue,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -11,17 +14,19 @@ import {
   type ReactNode,
 } from "react";
 import { Drawer } from "@base-ui/react/drawer";
-import {
-  AnimatePresence,
-  motion,
-  useIsPresent,
-  useReducedMotion,
-} from "motion/react";
+import { prefetchRoute } from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
-import { Menu, PanelLeftClose, PanelLeftOpen, Search, X } from "lucide-react";
+import {
+  ChevronLeft,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  X,
+} from "lucide-react";
 import { useAuth, useNetworkState, toastError } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
-import { supportsWorkTabs } from "@/lib/platform";
+import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
 import { useShell } from "@/store/shell";
 import { useWorkTabs } from "@/store/work-tabs";
 import { BrandLockup } from "@/ui/components/brand";
@@ -41,7 +46,9 @@ import {
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { Button } from "@/ui/components/ui/button";
 import { cn } from "@/ui/lib/cn";
-import { useFormFactor, useSidebarDefault } from "@/ui/hooks/use-form-factor";
+import { getMotionTiming } from "@/ui/lib/motion";
+import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
   SettingsReturnContext,
   useOpenSettings,
@@ -55,11 +62,10 @@ import {
 } from "@/ui/lib/save-guard";
 import {
   ChoiceScope,
-  ChoiceSlot,
+  PageLauncher,
   useChoiceHost,
   useCloseOnChoiceOpen,
 } from "@/ui/components/choice-page";
-import { getMotionTransition } from "@/ui/lib/motion";
 import {
   WorkTabBar,
   WorkTabPages,
@@ -73,11 +79,9 @@ const ShellContext = createContext(false);
 
 function RouteLinks({
   routes,
-  compact = false,
   onNavigate,
 }: {
   routes: NavItem[];
-  compact?: boolean;
   onNavigate?: () => void;
 }) {
   const phone = useFormFactor();
@@ -89,6 +93,8 @@ function RouteLinks({
         key={item.to}
         to={item.to}
         end={item.end}
+        onPointerEnter={() => prefetchRoute(item.to)}
+        onFocus={() => prefetchRoute(item.to)}
         onClick={(event) => {
           if (blockWorkNavigation()) {
             event.preventDefault();
@@ -100,28 +106,20 @@ function RouteLinks({
           }
           onNavigate?.();
         }}
-        title={compact ? item.label : undefined}
-        aria-label={compact ? item.label : undefined}
         className={({ isActive }) =>
-          cn(
-            "shell-nav-link",
-            compact && "shell-nav-link-compact",
-            isActive && "shell-nav-link-active",
-          )
+          cn("shell-nav-link", isActive && "shell-nav-link-active")
         }
       >
         <item.icon aria-hidden />
-        {!compact && <span>{item.label}</span>}
+        <span>{item.label}</span>
       </NavLink>
     ));
 }
 
 function Navigation({
-  compact = false,
   onNavigate,
   id,
 }: {
-  compact?: boolean;
   onNavigate?: () => void;
   id: string;
 }) {
@@ -129,11 +127,10 @@ function Navigation({
     <nav id={id} aria-label="Main navigation" className="shell-navigation">
       {SECTIONS.map((section) => (
         <div key={section.title} className="shell-nav-section">
-          {!compact && <p className="shell-section-label">{section.title}</p>}
+          <p className="shell-section-label">{section.title}</p>
           <div className="shell-nav-list">
             <RouteLinks
               routes={section.items.filter((item) => item.to !== "/settings")}
-              compact={compact}
               onNavigate={onNavigate}
             />
           </div>
@@ -146,35 +143,71 @@ function Navigation({
 function ShellPageFrame({
   children,
   scrollRef,
-  reducedMotion,
+  exiting = false,
 }: {
   children: ReactNode;
   scrollRef: RefObject<HTMLDivElement | null>;
-  reducedMotion: boolean;
+  exiting?: boolean;
 }) {
-  const present = useIsPresent();
-
-  // Reset before the new page paints; a normal effect shows a frame at the old scroll offset.
   useLayoutEffect(() => {
-    if (present) scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
-  }, [present, scrollRef]);
-
-  return (
-    <motion.div
-      className="shell-page-frame"
-      initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={reducedMotion ? { opacity: 1 } : { opacity: 0, y: -6 }}
-      transition={
-        reducedMotion
-          ? { duration: 0 }
-          : getMotionTransition(present ? "enter" : "exit")
-      }
-      aria-hidden={!present}
-      inert={!present}
-    >
+    if (!exiting) scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [scrollRef, exiting]);
+  return exiting ? (
+    <div className="shell-page-frame shell-page-exit" aria-hidden="true" inert>
       {children}
-    </motion.div>
+    </div>
+  ) : (
+    <div className="shell-page-frame shell-page-enter">{children}</div>
+  );
+}
+
+function ShellPageTransition({
+  routeKey,
+  phone,
+  scrollRef,
+  children,
+}: {
+  routeKey: string;
+  phone: boolean;
+  scrollRef: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}) {
+  const [activeKey, setActiveKey] = useState(routeKey);
+  const committed = useRef({ key: routeKey, node: children });
+  const [exiting, setExiting] = useState<{
+    key: string;
+    node: ReactNode;
+  } | null>(null);
+  if (activeKey !== routeKey) {
+    setExiting(phone ? committed.current : null);
+    setActiveKey(routeKey);
+  }
+  useLayoutEffect(() => {
+    committed.current = { key: routeKey, node: children };
+  });
+  useEffect(() => {
+    if (!exiting) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const frame = requestAnimationFrame(() => setExiting(null));
+      return () => cancelAnimationFrame(frame);
+    }
+    const timer = window.setTimeout(
+      () => setExiting(null),
+      getMotionTiming("exit").duration,
+    );
+    return () => window.clearTimeout(timer);
+  }, [exiting]);
+  return (
+    <div className="shell-page-transition">
+      <ShellPageFrame key={routeKey} scrollRef={scrollRef}>
+        {children}
+      </ShellPageFrame>
+      {exiting && (
+        <ShellPageFrame key={exiting.key} scrollRef={scrollRef} exiting>
+          {exiting.node}
+        </ShellPageFrame>
+      )}
+    </div>
   );
 }
 
@@ -212,48 +245,32 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     <>{children}</>
   ) : (
     <PageHeadingProvider>
-      <ChoiceScope key={scope}>
-        <Shell key={scope} renderPage={renderPage}>
-          {children}
-        </Shell>
-      </ChoiceScope>
+      <ShellBackProvider>
+        <ChoiceScope key={accessScope}>
+          <Shell key={scope} renderPage={renderPage}>
+            {children}
+          </Shell>
+        </ChoiceScope>
+      </ShellBackProvider>
     </PageHeadingProvider>
   );
 }
 
-/** A visible work page other than a choice page blocks shell-level navigation. */
+/** A visible work page blocks shell-level navigation. */
 function visibleExternalWorkPage(): boolean {
   return Array.from(
     document.querySelectorAll<HTMLElement>("[data-work-page]"),
-  ).some(
-    (element) =>
-      element.dataset.workPage !== "choice" &&
-      element.getClientRects().length > 0,
-  );
+  ).some((element) => element.getClientRects().length > 0);
 }
 
 function Shell({ children, renderPage }: AppShellProps) {
   const location = useLocation();
-  const navigate = useNavigate();
   const outlet = useOutlet();
   const user = useAuth((state) => state.user);
   const choice = useChoiceHost();
-  // A choice page takes focus before the closing drawer's motion finishes.
+  // The launcher takes focus before the closing drawer's motion finishes.
   const drawerModal = choice.current === null;
-  const routeSearchOwner = useRef({}).current;
-  const searchRows = useMemo(
-    () =>
-      items
-        .filter((item) => canOpenNavItem(user, item))
-        .map((item) => ({
-          id: item.to,
-          label: item.label,
-          description: item.description,
-          icon: item.icon,
-        })),
-    [user],
-  );
-  function openSearch(createTab = false, trigger?: HTMLElement | null) {
+  function openSearch(trigger?: HTMLElement | null) {
     if (hasPendingSave()) {
       toastError(PENDING_SAVE_BLOCK_COPY);
       return;
@@ -263,23 +280,20 @@ function Shell({ children, renderPage }: AppShellProps) {
       return;
     }
     const fallbackTrigger = () => {
+      if (trigger) return trigger;
       const candidates = [
         document.querySelector<HTMLElement>(".shell-search-trigger"),
         document.querySelector<HTMLElement>(
-          '.mobile-shell-header [aria-label="Search pages"]',
+          '.mobile-shell-header [aria-label="Search"]',
         ),
-        document.querySelector<HTMLElement>(".work-tab-add"),
       ];
       return (
         trigger ?? candidates.find((element) => element?.offsetParent) ?? null
       );
     };
     choice.openChoice({
-      kind: "route-search",
-      owner: routeSearchOwner,
       trigger: fallbackTrigger(),
-      title: "Go to a page",
-      rows: searchRows,
+      title: "Search",
       onChoose: (row, close) => {
         // A pending save or another visible work page must block leaving.
         if (hasPendingSave()) {
@@ -290,27 +304,29 @@ function Shell({ children, renderPage }: AppShellProps) {
           toastError(OPEN_WORK_PAGE_BLOCK_COPY);
           return;
         }
-        const item = items.find((entry) => entry.to === row.id);
-        if (!item) return;
-        if (item.to === "/settings") {
-          close("/settings");
-          return;
+        const parsedUrl = new URL(row.href, window.location.origin);
+        if (workTabsAvailable && parsedUrl.pathname !== "/settings") {
+          useWorkTabs
+            .getState()
+            .navigate({ path: parsedUrl.pathname, href: row.href });
         }
-        if (workTabsAvailable) {
-          const page = { path: item.to, href: item.to };
-          if (createTab) useWorkTabs.getState().open(page);
-          else useWorkTabs.getState().navigate(page);
-        }
-        close(item.to);
+        close(row.href);
       },
     });
   }
   const [navigationHandle] = useState(() => Drawer.createHandle());
   const navigationActionsRef = useRef<Drawer.Root.Actions>(null);
-  // A choice page replaces the content; the phone drawer would trap focus
-  // above it, so any choice page closes the drawer first.
-  useCloseOnChoiceOpen(() => navigationActionsRef.current?.close());
+  const drawerOpenRef = useRef(false);
+  const choiceOpeningRef = useRef(false);
+  // Dismiss the navigation drawer before the launcher takes focus.
+  useCloseOnChoiceOpen(() => {
+    if (drawerOpenRef.current) {
+      choiceOpeningRef.current = true;
+      navigationActionsRef.current?.close();
+    }
+  });
   const phone = useFormFactor();
+  const backAction = useShellBack();
   const settingsWide = !phone && location.pathname === "/settings";
   const params = new URLSearchParams(location.search);
   const settingsTask =
@@ -333,21 +349,45 @@ function Shell({ children, renderPage }: AppShellProps) {
     workTabsAvailable &&
     (settingsWide || Boolean(tabRoute && canOpenNavItem(user, tabRoute)));
   const workTabs = useCurrentWorkTabs(tabbed);
+  const workspaceHref = settingsWide ? lastWorkHref.current : currentHref;
+  const deferredHref = useDeferredValue(workspaceHref);
   useLayoutEffect(() => {
     if (!settingsWide || !workTabsAvailable || useWorkTabs.getState().activeId)
       return;
     useWorkTabs.getState().navigate({ path: fallbackPath, href: fallbackPath });
   }, [fallbackPath, settingsWide, workTabsAvailable]);
-  const reducedMotion = useReducedMotion() ?? false;
-  const sidebar = useShell((state) => state.sidebar);
   const toggleSidebar = useShell((state) => state.toggleSidebar);
-  const defaultExpanded = useSidebarDefault();
-  const expanded = sidebar ? sidebar === "expanded" : defaultExpanded;
+  const sidebarOpen = useSidebarOpen();
   const openSettings = useOpenSettings();
   const scrollRef = useRef<HTMLDivElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const sidebarCloseRef = useRef<HTMLButtonElement>(null);
+  const sidebarOpenRef = useRef<HTMLButtonElement>(null);
+  // Set when the counterpart open/close control should take focus.
+  const sidebarFocusRef = useRef(false);
   useNetworkState();
+
+  function toggleWideSidebar(moveFocus: boolean) {
+    // A closing sidebar becomes inert and an opening one removes the Open
+    // sidebar button; never leave focus stranded in either.
+    const active = document.activeElement;
+    sidebarFocusRef.current =
+      moveFocus ||
+      (sidebarOpen
+        ? Boolean(sidebarRef.current?.contains(active))
+        : active === sidebarOpenRef.current);
+    toggleSidebar(sidebarOpen);
+  }
+  useLayoutEffect(() => {
+    if (!sidebarFocusRef.current) return;
+    sidebarFocusRef.current = false;
+    const target = sidebarOpen
+      ? sidebarCloseRef.current
+      : sidebarOpenRef.current;
+    target?.focus({ preventScroll: true });
+  }, [sidebarOpen]);
 
   useEffect(() => {
     void useMasters
@@ -361,6 +401,10 @@ function Shell({ children, renderPage }: AppShellProps) {
   useEffect(() => {
     if (!phone) pageRef.current?.classList.remove("drawer-moving");
   }, [phone]);
+  const openSearchFromShortcut = useEffectEvent(() => openSearch());
+  const toggleSidebarFromShortcut = useEffectEvent(() =>
+    toggleWideSidebar(false),
+  );
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
       if (
@@ -383,8 +427,11 @@ function Shell({ children, renderPage }: AppShellProps) {
       if (event.key.toLowerCase() === "k") {
         if (blockWorkNavigation()) return;
         event.preventDefault();
-        navigationActionsRef.current?.close();
-        openSearch();
+        if (drawerOpenRef.current) {
+          choiceOpeningRef.current = true;
+          navigationActionsRef.current?.close();
+        }
+        openSearchFromShortcut();
       }
       if (event.key === ",") {
         if (blockWorkNavigation()) return;
@@ -399,81 +446,72 @@ function Shell({ children, renderPage }: AppShellProps) {
         );
       if (event.key.toLowerCase() === "b" && !editable && !phone) {
         event.preventDefault();
-        toggleSidebar(expanded);
+        toggleSidebarFromShortcut();
       }
     };
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
-  }, [expanded, openSettings, phone, toggleSidebar]);
+  }, [openSettings, phone]);
 
   return (
     <ShellContext.Provider value={true}>
       <SettingsReturnContext.Provider value={lastWorkHref.current}>
         <Drawer.Provider>
           <div
-            data-sidebar={expanded ? "expanded" : "rail"}
+            data-sidebar={sidebarOpen ? "open" : "closed"}
             className="app-shell-root"
           >
             <a href="#main-content" className="shell-skip-link">
               Skip to main content
             </a>
             <div className="shell-body">
-              <aside className="shell-sidebar">
-                <div className="shell-brand-row" style={dragStyle}>
-                  <div className="shell-company-control" style={noDragStyle}>
-                    <CompanySwitcher variant="sidebar" compact={!expanded} />
-                  </div>
-                </div>
-                <div className="shell-search-trigger-wrap">
-                  <button
-                    type="button"
-                    onClick={(event) => openSearch(false, event.currentTarget)}
-                    aria-label="Search pages"
-                    title="Search pages (Ctrl or Cmd + K)"
-                    className="shell-search-trigger"
-                  >
-                    <Search aria-hidden />
-                    {expanded && (
-                      <>
-                        <span>Go to a page</span>
-                        <kbd>Ctrl K</kbd>
-                      </>
-                    )}
-                  </button>
-                </div>
-                <Navigation compact={!expanded} id="desktop-navigation" />
-                <div className="shell-sidebar-tools">
-                  <button
-                    type="button"
-                    onClick={() => toggleSidebar(expanded)}
-                    aria-label={
-                      expanded ? "Collapse sidebar" : "Expand sidebar"
-                    }
-                    title={
-                      expanded
-                        ? "Collapse sidebar (Ctrl or Cmd + B)"
-                        : "Expand sidebar (Ctrl or Cmd + B)"
-                    }
-                    aria-expanded={expanded}
-                    aria-controls="desktop-navigation"
-                    className={cn(
-                      "shell-nav-link",
-                      !expanded && "shell-nav-link-compact",
-                    )}
-                  >
-                    {expanded ? (
+              <aside
+                ref={sidebarRef}
+                id="desktop-sidebar"
+                className="shell-sidebar"
+                aria-label="Sidebar"
+                inert={!sidebarOpen}
+              >
+                <div className="shell-sidebar-panel">
+                  <div className="shell-brand-row" style={dragStyle}>
+                    <div className="shell-company-control" style={noDragStyle}>
+                      <CompanySwitcher variant="sidebar" />
+                    </div>
+                    <Button
+                      ref={sidebarCloseRef}
+                      variant="ghost"
+                      size="icon"
+                      shape="circle"
+                      className="shell-sidebar-toggle"
+                      style={noDragStyle}
+                      aria-label="Close sidebar"
+                      title="Close sidebar (Ctrl or Cmd + B)"
+                      aria-expanded={true}
+                      aria-controls="desktop-sidebar"
+                      onClick={() => toggleWideSidebar(true)}
+                    >
                       <PanelLeftClose aria-hidden />
-                    ) : (
-                      <PanelLeftOpen aria-hidden />
-                    )}
-                    {expanded && <span>Collapse sidebar</span>}
-                  </button>
-                </div>
-                <div className="shell-sidebar-footer">
-                  <RouteLinks
-                    routes={items.filter((item) => item.to === "/settings")}
-                    compact={!expanded}
-                  />
+                    </Button>
+                  </div>
+                  <div className="shell-search-trigger-wrap">
+                    <button
+                      type="button"
+                      onClick={(event) => openSearch(event.currentTarget)}
+                      aria-label="Search"
+                      title="Search (Ctrl or Cmd + K)"
+                      className="shell-search-trigger"
+                    >
+                      <Search aria-hidden />
+                      <span>Search</span>
+                      <kbd>Ctrl K</kbd>
+                    </button>
+                  </div>
+                  <Navigation id="desktop-navigation" />
+                  <div className="shell-sidebar-footer">
+                    <RouteLinks
+                      routes={items.filter((item) => item.to === "/settings")}
+                    />
+                  </div>
                 </div>
               </aside>
               <Drawer.Indent
@@ -488,7 +526,10 @@ function Shell({ children, renderPage }: AppShellProps) {
                 onTransitionStart={(event) => {
                   if (
                     event.target === event.currentTarget &&
-                    event.nativeEvent.propertyName === "transform"
+                    event.nativeEvent.propertyName === "transform" &&
+                    (event.currentTarget.hasAttribute("data-active") ||
+                      Math.abs(event.currentTarget.getBoundingClientRect().x) >
+                        1)
                   ) {
                     event.currentTarget.classList.add("drawer-moving");
                   }
@@ -514,66 +555,110 @@ function Shell({ children, renderPage }: AppShellProps) {
                   }
                 }}
               >
-                <header
-                  className={cn(
-                    "shell-topbar",
-                    tabbed && "shell-topbar-tabbed",
-                  )}
-                  style={dragStyle}
-                >
-                  {tabbed && (
-                    <WorkTabBar
-                      tabs={workTabs.tabs}
-                      activeId={workTabs.activeId}
-                      onNewTab={() => openSearch(true, null)}
-                    />
-                  )}
-                </header>
+                {!phone && (tabbed || desktopWindow() || !sidebarOpen) && (
+                  <header
+                    className={cn(
+                      "shell-topbar",
+                      tabbed && "shell-topbar-tabbed",
+                    )}
+                    style={dragStyle}
+                  >
+                    {!sidebarOpen && (
+                      <Button
+                        ref={sidebarOpenRef}
+                        variant="ghost"
+                        size="icon"
+                        shape="circle"
+                        className="shell-sidebar-toggle"
+                        style={noDragStyle}
+                        aria-label="Open sidebar"
+                        title="Open sidebar (Ctrl or Cmd + B)"
+                        aria-expanded={false}
+                        aria-controls="desktop-sidebar"
+                        onClick={() => toggleWideSidebar(true)}
+                      >
+                        <PanelLeftOpen aria-hidden />
+                      </Button>
+                    )}
+                    {tabbed && (
+                      <WorkTabBar
+                        tabs={workTabs.tabs}
+                        activeId={workTabs.activeId}
+                      />
+                    )}
+                  </header>
+                )}
                 <OfflineBanner />
-                <header className="mobile-shell-header" style={noDragStyle}>
-                  <Drawer.Trigger
-                    handle={navigationHandle}
-                    ref={menuRef}
-                    render={
+                <header
+                  className="mobile-shell-header"
+                  style={noDragStyle}
+                  data-search-open={
+                    phone && choice.current ? "true" : undefined
+                  }
+                >
+                  <div
+                    className="mobile-header-controls"
+                    inert={phone && Boolean(choice.current)}
+                    aria-hidden={
+                      phone && Boolean(choice.current) ? "true" : undefined
+                    }
+                  >
+                    {phone && backAction ? (
                       <Button
                         variant="outline"
                         size="icon"
                         shape="circle"
                         className="mobile-shell-circle"
-                        aria-label="Open navigation"
-                      />
-                    }
-                  >
-                    <Menu className="size-5" aria-hidden />
-                  </Drawer.Trigger>
-                  <ScrolledPageTitle active={phone} floating />
-                  <Button
-                    variant="outline"
-                    size="icon"
-                    shape="circle"
-                    className="mobile-shell-circle"
-                    aria-label="Search pages"
-                    onClick={(event) => openSearch(false, event.currentTarget)}
-                  >
-                    <Search className="size-5" aria-hidden />
-                  </Button>
+                        aria-label={backAction.label}
+                        title={backAction.label}
+                        disabled={backAction.disabled}
+                        onClick={backAction.onBack}
+                      >
+                        <ChevronLeft
+                          className="size-6 -translate-x-px"
+                          aria-hidden
+                        />
+                      </Button>
+                    ) : (
+                      <Drawer.Trigger
+                        handle={navigationHandle}
+                        ref={menuRef}
+                        render={
+                          <Button
+                            variant="outline"
+                            size="icon"
+                            shape="circle"
+                            className="mobile-shell-circle"
+                            aria-label="Open navigation"
+                          />
+                        }
+                      >
+                        <Menu className="size-5" aria-hidden />
+                      </Drawer.Trigger>
+                    )}
+                    <ScrolledPageTitle active={phone} />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      shape="circle"
+                      className="mobile-shell-circle"
+                      aria-label="Search"
+                      onClick={(event) => openSearch(event.currentTarget)}
+                    >
+                      <Search className="size-5" aria-hidden />
+                    </Button>
+                  </div>
                 </header>
                 <div
                   ref={scrollRef}
+                  inert={phone && Boolean(choice.current)}
+                  aria-hidden={phone && choice.current ? "true" : undefined}
                   className={tabbed ? "shell-workspace" : "shell-scroll"}
                 >
                   {import.meta.env.DEV && import.meta.env.MODE === "demo" && (
-                    <div
-                      className={cn(
-                        "shell-demo-notice",
-                        tabbed && "shell-demo-notice-tabbed",
-                      )}
-                      role="note"
-                    >
+                    <div className="shell-demo-notice" role="note">
                       <strong>UI demo</strong>
-                      <span>
-                        Sample records. Changes reset when the demo restarts.
-                      </span>
+                      <span>Sample records reset when the demo restarts.</span>
                     </div>
                   )}
                   <main
@@ -581,69 +666,59 @@ function Shell({ children, renderPage }: AppShellProps) {
                     tabIndex={-1}
                     className={cn("shell-main", tabbed && "shell-main-tabbed")}
                   >
-                    <ChoiceSlot>
-                      <div className="shell-page-stage">
-                        <div
-                          className={
-                            tabbed ? "settings-retained-workspace" : undefined
-                          }
-                          hidden={settingsTask}
-                          inert={settingsTask}
-                        >
-                          {tabbed && renderPage ? (
-                            <WorkTabPages
-                              tabs={workTabs.tabs}
-                              activeId={workTabs.activeId}
-                              renderPage={renderPage}
-                            />
-                          ) : (
-                            <AnimatePresence initial={false} mode="sync">
-                              <ShellPageFrame
-                                key={
-                                  settingsWide
-                                    ? new URL(
-                                        lastWorkHref.current,
-                                        window.location.origin,
-                                      ).pathname
-                                    : location.pathname
-                                }
-                                scrollRef={scrollRef}
-                                reducedMotion={reducedMotion}
-                              >
-                                <Suspense
-                                  fallback={routeSkeleton(
-                                    settingsWide
-                                      ? fallbackPath
-                                      : location.pathname,
-                                  )}
-                                >
-                                  {settingsWide && renderPage
-                                    ? renderPage(lastWorkHref.current)
-                                    : (children ?? outlet)}
-                                </Suspense>
-                              </ShellPageFrame>
-                            </AnimatePresence>
-                          )}
-                        </div>
-                        {settingsWide && (
-                          <div
-                            className={
-                              tabbed
-                                ? "settings-task-workspace shell-scroll"
-                                : undefined
+                    <div className="shell-page-stage">
+                      <div
+                        className={
+                          tabbed ? "settings-retained-workspace" : undefined
+                        }
+                        hidden={settingsTask}
+                        inert={settingsTask}
+                      >
+                        {tabbed && renderPage ? (
+                          <WorkTabPages
+                            tabs={workTabs.tabs}
+                            activeId={workTabs.activeId}
+                            renderPage={renderPage}
+                          />
+                        ) : (
+                          <Suspense
+                            fallback={
+                              <DelayedSkeleton>
+                                {routeSkeleton(location.pathname)}
+                              </DelayedSkeleton>
                             }
-                            hidden={!settingsTask}
-                            inert={!settingsTask}
                           >
-                            <Suspense fallback={routeSkeleton("/settings")}>
-                              {children ?? outlet}
-                            </Suspense>
-                          </div>
+                            <ShellPageTransition
+                              phone={phone}
+                              routeKey={deferredHref.split(/[?#]/, 1)[0]}
+                              scrollRef={scrollRef}
+                            >
+                              {renderPage
+                                ? renderPage(deferredHref)
+                                : (children ?? outlet)}
+                            </ShellPageTransition>
+                          </Suspense>
                         )}
                       </div>
-                    </ChoiceSlot>
+                      {settingsWide && (
+                        <div
+                          className={
+                            tabbed
+                              ? "settings-task-workspace shell-scroll"
+                              : undefined
+                          }
+                          hidden={!settingsTask}
+                          inert={!settingsTask}
+                        >
+                          <Suspense fallback={routeSkeleton("/settings")}>
+                            {children ?? outlet}
+                          </Suspense>
+                        </div>
+                      )}
+                    </div>
                   </main>
                 </div>
+                <PageLauncher />
               </Drawer.Indent>
             </div>
             {phone && (
@@ -656,6 +731,8 @@ function Shell({ children, renderPage }: AppShellProps) {
                   if (!open) pageRef.current?.classList.remove("drawer-moving");
                 }}
                 onOpenChange={(open) => {
+                  drawerOpenRef.current = open;
+                  if (open) choiceOpeningRef.current = false;
                   const page = pageRef.current;
                   if (open || !page) return;
                   // Closing can remove data-active before transform's transitionstart;
@@ -674,7 +751,7 @@ function Shell({ children, renderPage }: AppShellProps) {
               >
                 <Drawer.SwipeArea
                   className="shell-nav-swipe-area"
-                  disabled={!drawerModal}
+                  disabled={!drawerModal || (phone && !!backAction)}
                   aria-hidden="true"
                 />
                 <Drawer.Portal keepMounted>
@@ -683,9 +760,27 @@ function Shell({ children, renderPage }: AppShellProps) {
                     <Drawer.Popup
                       id="mobile-navigation"
                       className="shell-nav-drawer"
-                      finalFocus={() =>
-                        hasOpenWorkDialog() ? false : menuRef.current
-                      }
+                      finalFocus={() => {
+                        if (choiceOpeningRef.current) {
+                          choiceOpeningRef.current = false;
+                          return false;
+                        }
+                        if (choice.current !== null || hasOpenWorkDialog()) {
+                          return false;
+                        }
+                        const active = document.activeElement;
+                        const drawerEl =
+                          document.getElementById("mobile-navigation");
+                        if (
+                          active &&
+                          active !== document.body &&
+                          drawerEl &&
+                          !drawerEl.contains(active)
+                        ) {
+                          return false;
+                        }
+                        return menuRef.current;
+                      }}
                       aria-describedby={undefined}
                       style={noDragStyle}
                     >
@@ -694,7 +789,7 @@ function Shell({ children, renderPage }: AppShellProps) {
                         <Drawer.Close
                           render={
                             <Button
-                              variant="ghost"
+                              variant="outline"
                               size="icon"
                               shape="circle"
                               aria-label="Close navigation"

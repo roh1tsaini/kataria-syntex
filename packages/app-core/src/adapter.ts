@@ -10,9 +10,8 @@
 
 export type Host = "web" | "electron" | "android";
 
-/** Synchronous KV storage for offline caches — localStorage on web,
- * MMKV on Android. Both are synchronous, so the offline engine needs no
- * async hydration and behaves identically everywhere. */
+/** The adapter makes cache reads synchronous. Android hydrates its in-memory
+ * view from Capacitor Preferences before the app starts. */
 export interface CoreStorage {
   get(key: string): string | null;
   set(key: string, value: string): void;
@@ -51,6 +50,10 @@ export interface PlatformAdapter {
   onNetworkChange(onChange: (online: boolean) => void): () => void;
   /** Electron IPC transport — unset on web and Android. */
   transport?: DesktopTransport;
+  /** Cookie policy for fetch requests. Defaults to same-origin credentials. */
+  fetchCredentials?: RequestCredentials;
+  /** Platform identification and any credentials needed by this transport. */
+  requestHeaders?(): Promise<Record<string, string>>;
   /** Opens the host print dialog for an app-generated, self-contained HTML document. */
   printDocument(html: string, title: string): Promise<void>;
 }

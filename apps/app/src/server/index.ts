@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { secureHeaders } from "hono/secure-headers";
 import { cors } from "hono/cors";
+import { APP_PERMISSIONS_POLICY } from "../permissions-policy";
 import type { Env } from "./env";
 import type { AuthVariables } from "./auth/session";
 import { AuthorizationError } from "./auth/permissions";
@@ -16,6 +17,8 @@ import { qualitiesRoute } from "./routes/qualities";
 import { mastersRoute } from "./routes/masters";
 import { rawMaterialRoute } from "./routes/raw-material";
 import { jobWorkRoute } from "./routes/job-work";
+import { ordersRoute } from "./routes/orders";
+import { searchRoute } from "./routes/search";
 import { recycleBinRoute } from "./routes/recycle-bin";
 import { apiError } from "./lib/api-error";
 import { versionGate } from "./lib/version-gate";
@@ -36,6 +39,7 @@ app.use("*", async (c, next) => {
   c.set("requestId", requestId);
   c.header("X-Request-Id", requestId);
   c.header("X-Robots-Tag", "noindex, nofollow, nosnippet");
+  c.header("Permissions-Policy", APP_PERMISSIONS_POLICY);
   await next();
 });
 app.use(
@@ -127,6 +131,8 @@ app.route("/api/qualities", qualitiesRoute);
 app.route("/api/masters", mastersRoute);
 app.route("/api/raw-material", rawMaterialRoute);
 app.route("/api/job-work", jobWorkRoute);
+app.route("/api/orders", ordersRoute);
+app.route("/api/search", searchRoute);
 app.route("/api/recycle-bin", recycleBinRoute);
 app.route("/api/diagnostics", diagnosticsRoute);
 

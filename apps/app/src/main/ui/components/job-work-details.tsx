@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   fmtDay,
@@ -9,7 +9,9 @@ import {
 } from "@kataria-syntex/shared";
 import { friendlyError } from "@kataria-syntex/app-core";
 import { fetchJobHistory } from "@/lib/business-api";
-import { printJobChallan } from "@/lib/job-challan";
+import { printJobChallan, shareJobChallan } from "@/lib/job-challan";
+import { whatsAppShare } from "@/lib/platform";
+import { toast } from "@/ui/components/toast";
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";
 import { ScreenNotice } from "./screen-notice";
@@ -17,6 +19,7 @@ import { RegisterFilterField } from "./register-controls";
 import { LoadingButton } from "./loading-button";
 import { WorkerResponsibilityPanel } from "./worker-responsibility-panel";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import "@/ui/styles/job-work.css";
 
 export function JobWorkDetails({
   send,
@@ -39,6 +42,9 @@ export function JobWorkDetails({
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [printing, setPrinting] = useState(false);
+  const [sharing, setSharing] = useState(false);
+  // Desktop only; the adapter returns null where WhatsApp sharing is absent.
+  const shareOnWhatsApp = useMemo(() => whatsAppShare(), []);
   const [completionPending, setCompletionPending] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [printRows, setPrintRows] = useState("summary");
@@ -59,6 +65,33 @@ export function JobWorkDetails({
       setPrintError(friendlyError(error));
     } finally {
       setPrinting(false);
+    }
+  };
+  const share = async () => {
+    if (!shareOnWhatsApp) return;
+    setSharing(true);
+    try {
+      await toast.promise(
+        shareJobChallan(shareOnWhatsApp, send, printRows === "batches"),
+        {
+          loading: "Preparing challan PDF",
+          success: {
+            title: "Challan ready in WhatsApp",
+            description: "Open a chat, then press Attach PDF.",
+          },
+          error: (error) => ({
+            title: "Could not share on WhatsApp",
+            description: friendlyError(
+              error,
+              "The challan PDF could not be prepared. Try again.",
+            ),
+          }),
+        },
+      );
+    } catch {
+      // The toast already shows the problem.
+    } finally {
+      setSharing(false);
     }
   };
   const history = async () => {
@@ -84,26 +117,26 @@ export function JobWorkDetails({
       <dl className="job-facts">
         <div>
           <dt>Source lot / denier</dt>
-          <dd>
+          <dd className="break-words">
             {send.lotNo ?? "No lot"} · {send.denier ?? "No denier"}
           </dd>
         </div>
         <div>
           <dt>Sent net / gross / tare</dt>
-          <dd>
+          <dd className="tabular-nums">
             {fmtKg(send.netKg)} / {fmtKg(send.grossKg)} / {fmtKg(send.lessKg)}{" "}
             kg
           </dd>
         </div>
         <div>
           <dt>Actual received net</dt>
-          <dd>
+          <dd className="tabular-nums">
             {quantities.receivedKg === null
               ? "Unknown total"
               : fmtKg(quantities.receivedKg) + " kg"}
           </dd>
           {quantities.unknownReturnCount > 0 && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs text-muted-foreground tabular-nums">
               {fmtKg(quantities.receivedKnownNetKg)} kg measured ·{" "}
               {quantities.unknownReturnCount} unweighed or unattributed returns
             </p>
@@ -111,7 +144,7 @@ export function JobWorkDetails({
         </div>
         <div>
           <dt>Recorded pending</dt>
-          <dd>
+          <dd className="tabular-nums font-semibold">
             {quantities.pendingKg === null
               ? "Unknown"
               : fmtKg(quantities.pendingKg) + " kg"}
@@ -153,7 +186,7 @@ export function JobWorkDetails({
         </p>
       )}
       <section className="job-section">
-        <h2 className="font-medium">Planned cone groups</h2>
+        <h2 className="form-section-title">Planned cone groups</h2>
         {send.rows.map((row, index) => (
           <div className="job-batch" key={row.id}>
             <h3 className="font-medium">
@@ -171,7 +204,7 @@ export function JobWorkDetails({
         </p>
       </section>
       <section className="job-section">
-        <h2 className="font-medium">Worker arrivals</h2>
+        <h2 className="form-section-title">Worker arrivals</h2>
         <p className="text-sm text-muted-foreground">
           Arrivals retain actual weights, original send links and separate
           matching and quality holds.
@@ -192,7 +225,7 @@ export function JobWorkDetails({
         initialCompletionReview={initialCompletionReview}
       />
       <section className="job-section">
-        <h2 className="font-medium">Challan</h2>
+        <h2 className="form-section-title">Challan</h2>
         <RegisterFilterField
           label="Challan rows"
           value={printRows}
@@ -202,19 +235,32 @@ export function JobWorkDetails({
             { value: "batches", label: "Planned cone groups" },
           ]}
         />
-        <LoadingButton
-          loading={printing}
-          variant="outline"
-          onClick={() => {
-            void print();
-          }}
-        >
-          Print challan
-        </LoadingButton>
+        <div className="job-challan-actions">
+          <LoadingButton
+            loading={printing}
+            variant="outline"
+            onClick={() => {
+              void print();
+            }}
+          >
+            Print challan
+          </LoadingButton>
+          {shareOnWhatsApp && (
+            <LoadingButton
+              loading={sharing}
+              variant="outline"
+              onClick={() => {
+                void share();
+              }}
+            >
+              Share on WhatsApp
+            </LoadingButton>
+          )}
+        </div>
         {printError && <ScreenNotice tone="error">{printError}</ScreenNotice>}
       </section>
       <section className="job-section">
-        <h2 className="font-medium">Entry history</h2>
+        <h2 className="form-section-title">Entry history</h2>
         <LoadingButton
           loading={loadingHistory}
           variant="outline"
@@ -243,17 +289,17 @@ export function JobWorkDetails({
             <dl className="job-facts">
               <div>
                 <dt>Issued net weight</dt>
-                <dd>{fmtKg(version.data.netKg)} kg</dd>
+                <dd className="tabular-nums">{fmtKg(version.data.netKg)} kg</dd>
               </div>
               <div>
                 <dt>Challan / date</dt>
-                <dd>
+                <dd className="break-words">
                   {version.data.number} · {fmtDay(version.data.date)}
                 </dd>
               </div>
               <div>
                 <dt>Company / worker</dt>
-                <dd>
+                <dd className="break-words">
                   {version.data.companyName} · {version.data.workerName}
                 </dd>
               </div>

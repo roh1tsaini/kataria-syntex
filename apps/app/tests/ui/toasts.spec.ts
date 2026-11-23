@@ -1,0 +1,759 @@
+import path from "node:path";
+import { test, expect } from "./fixtures/app";
+import type { Page } from "@playwright/test";
+
+type ToastApi = typeof import("../../src/main/ui/components/toast-store").toast;
+type Win = {
+  __toast: ToastApi;
+  __clicks?: number;
+  __resolve?: (value: string) => void;
+  __reject?: (reason: unknown) => void;
+};
+
+/** The store is a Vite module, so the page imports it from the dev server. */
+async function openApp(page: Page) {
+  await page.goto("/raw-material");
+  await expect(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+  ).toBeVisible();
+  await page.evaluate(async () => {
+    const url = "/src/main/ui/components/toast-store.ts";
+    const module = (await import(url)) as { toast: ToastApi };
+    (window as unknown as Win).__toast = module.toast;
+  });
+}
+
+const slots = (page: Page) =>
+  page.locator('.toast-slot:not([data-closing="true"])');
+const front = (page: Page) =>
+  page.locator('.toast-slot[data-tier="front"]:not([data-closing="true"])');
+
+test.describe("notification stack", () => {
+  test("keeps only three notices open and folds the rest into a deck that expands on demand", async ({
+    page,
+    isMobile,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      for (let index = 1; index <= 6; index += 1) {
+        toast.info(`Notice ${index}`, { duration: 0 });
+      }
+    });
+    await expect(front(page)).toHaveCount(3);
+    await expect(front(page).first()).toContainText("Notice 6");
+    await expect(page.locator('.toast-slot[data-tier="deck"]')).toHaveCount(2);
+    await expect(page.locator('.toast-slot[data-tier="hidden"]')).toHaveCount(
+      1,
+    );
+    const more = page.getByRole("button", {
+      name: /Show 3 more notifications/,
+    });
+    await expect(more).toHaveText("+3 more");
+
+    if (isMobile) await more.click();
+    else await front(page).first().hover();
+    await expect(front(page)).toHaveCount(6);
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-expanded",
+      "true",
+    );
+
+    await page.getByRole("button", { name: "Show less" }).click();
+    await expect(front(page)).toHaveCount(3);
+    await expect(more).toBeVisible();
+  });
+
+  test("never drops an error to make room for quieter notices", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.error("Keep this error", { duration: 0 });
+      for (let index = 1; index <= 12; index += 1) {
+        toast.success(`Quick ${index}`, { duration: 0 });
+      }
+    });
+    await expect(slots(page)).toHaveCount(8);
+    await expect(
+      page.locator(".toast-slot", { hasText: "Keep this error" }),
+    ).toHaveCount(1);
+    await expect(
+      page.locator(".toast-slot", { hasText: /Quick 1(?!\d)/ }),
+    ).toHaveCount(0);
+  });
+
+  test("counts an identical notice instead of stacking copies, without announcing it again", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const assertive = page.locator('[data-toast-live="assertive"]');
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.error("Could not save", { description: "Network error" });
+    });
+    await expect(assertive).toContainText("Could not save");
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      const live = document.querySelector('[data-toast-live="assertive"]');
+      if (!live) throw new Error("Missing live region");
+      const win = window as unknown as { __mutations: number };
+      win.__mutations = 0;
+      new MutationObserver((records) => {
+        win.__mutations += records.length;
+      }).observe(live, { childList: true, subtree: true, characterData: true });
+      toast.error("Could not save", { description: "Network error" });
+      toast.error("Could not save", { description: "Network error" });
+    });
+    await expect(slots(page)).toHaveCount(1);
+    await expect(page.locator("[data-toast-count]")).toContainText("×3");
+    await page.waitForTimeout(150);
+    expect(
+      await page.evaluate(
+        () => (window as unknown as { __mutations: number }).__mutations,
+      ),
+    ).toBe(0);
+  });
+
+  test("updates a notice in place by id and resolves a promise helper", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.loading("Saving…", { id: "save" });
+    });
+    await expect(slots(page)).toHaveCount(1);
+    await expect(slots(page).locator('[data-kind="loading"]')).toHaveCount(1);
+    await expect(slots(page).locator(".animate-spin")).toHaveCount(1);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("Saved", { id: "save", description: "Receipt 214" });
+    });
+    await expect(slots(page)).toHaveCount(1);
+    await expect(slots(page).locator('[data-kind="success"]')).toContainText(
+      "Saved",
+    );
+    await expect(slots(page).locator('[data-kind="loading"]')).toHaveCount(0);
+
+    await page.evaluate(() => {
+      const win = window as unknown as Win;
+      const work = new Promise<string>((resolve, reject) => {
+        win.__resolve = resolve;
+        win.__reject = reject;
+      });
+      win.__toast.dismiss();
+      win.__toast
+        .promise(work, {
+          loading: "Saving receipt…",
+          success: (value) => `Saved ${value}`,
+          error: (reason) => ({
+            title: "Could not save receipt",
+            description: reason instanceof Error ? reason.message : "Unknown",
+          }),
+        })
+        .catch(() => undefined);
+    });
+    await expect(slots(page).locator('[data-kind="loading"]')).toHaveCount(1);
+    await page.evaluate(() =>
+      (window as unknown as Win).__resolve?.("receipt 9"),
+    );
+    await expect(slots(page).locator('[data-kind="success"]')).toContainText(
+      "Saved receipt 9",
+    );
+    await expect(slots(page)).toHaveCount(1);
+
+    await page.evaluate(() => {
+      const win = window as unknown as Win;
+      win.__toast.dismiss();
+      const work = new Promise<string>((_resolve, reject) => {
+        win.__reject = reject;
+      });
+      win.__toast
+        .promise(work, {
+          loading: "Saving again…",
+          success: "Saved",
+          error: (reason) => ({
+            title: "Could not save receipt",
+            description: reason instanceof Error ? reason.message : "Unknown",
+          }),
+        })
+        .catch(() => undefined);
+    });
+    await page.evaluate(() =>
+      (window as unknown as Win).__reject?.(new Error("Server said no")),
+    );
+    const failed = slots(page).locator('[data-kind="error"]');
+    await expect(failed).toContainText("Could not save receipt");
+    await expect(failed).toContainText("Server said no");
+    await expect(slots(page)).toHaveCount(1);
+  });
+
+  test("shows each kind with its own icon and accent, and sets time by kind", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.dismiss();
+      toast.loading("Loading kind", { duration: 0 });
+      toast.update("Update kind");
+      toast.info("Info kind");
+      toast.warning("Warning kind");
+      toast.error("Error kind");
+      toast.success("Success kind");
+    });
+    const kinds = ["success", "error", "warning", "info", "update", "loading"];
+    const borders = new Set<string>();
+    for (const kind of kinds) {
+      const card = page.locator(`.toast-card[data-kind="${kind}"]`);
+      await expect(card).toHaveCount(1);
+      await expect(card.locator(".toast-badge svg")).toHaveCount(1);
+      borders.add(
+        await card.evaluate(
+          (element) => getComputedStyle(element).borderTopColor,
+        ),
+      );
+    }
+    // Six kinds must give six distinct accents.
+    expect(borders.size).toBe(6);
+
+    const seconds = await page.evaluate(() =>
+      Object.fromEntries(
+        [...document.querySelectorAll<HTMLElement>(".toast-card")].map(
+          (card) => [
+            card.dataset.kind ?? "",
+            card
+              .querySelector<HTMLElement>(".toast-progress")
+              ?.style.getPropertyValue("--toast-duration") ?? "none",
+          ],
+        ),
+      ),
+    );
+    // Only the three newest count down; older ones wait in the deck.
+    expect(seconds).toMatchObject({
+      error: "8000ms",
+      warning: "6000ms",
+      success: "4000ms",
+    });
+  });
+
+  test("a hidden window holds every countdown", async ({ page }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("Quick one", { duration: 900 });
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => true,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForTimeout(1400);
+    await expect(slots(page)).toHaveCount(1);
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-paused",
+      "true",
+    );
+    await page.evaluate(() => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => false,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await expect(slots(page)).toHaveCount(0, { timeout: 3000 });
+  });
+
+  test("hovering the stack pauses the countdown", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Pointer hover");
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("Hold me", { duration: 900 });
+    });
+    await front(page).first().hover();
+    await page.waitForTimeout(1500);
+    await expect(slots(page)).toHaveCount(1);
+    await page.mouse.move(10, 500);
+    await expect(slots(page)).toHaveCount(0, { timeout: 3000 });
+  });
+
+  test("closing the last notice under the pointer does not leave a hold on the next one", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Pointer hover");
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Under the pointer", { duration: 0 });
+    });
+    await front(page).first().hover();
+    await expect(page.locator(".toast-stack")).toHaveAttribute(
+      "data-paused",
+      "true",
+    );
+    await page.evaluate(() => (window as unknown as Win).__toast.dismiss());
+    await expect(page.locator(".toast-slot")).toHaveCount(0);
+    await page.mouse.move(10, 500);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("Counts down", { duration: 700 });
+    });
+    await expect(page.locator(".toast-slot")).toHaveCount(0, { timeout: 4000 });
+  });
+
+  test("the close button dismisses one notice and meets the touch minimum", async ({
+    page,
+    isMobile,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("First", { duration: 0 });
+      toast.info("Second", { duration: 0 });
+    });
+    const close = page.getByRole("button", { name: "Dismiss notification" });
+    await expect(close).toHaveCount(2);
+    const box = await close.first().boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(isMobile ? 43.5 : 31.5);
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(isMobile ? 43.5 : 31.5);
+    await close.first().click();
+    await expect(slots(page)).toHaveCount(1);
+    await expect(slots(page).first()).toContainText("First");
+  });
+
+  test("F6 reaches the stack and Escape dismisses the newest notice", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const search = page.getByRole("searchbox", {
+      name: "Search raw material entries",
+    });
+    await search.focus();
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Older", { duration: 0 });
+      toast.info("Newer", { duration: 0 });
+    });
+    // Appearing never takes focus.
+    await expect(search).toBeFocused();
+    await page.keyboard.press("F6");
+    await expect(
+      slots(page).first().getByRole("button", { name: "Dismiss notification" }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(slots(page)).toHaveCount(1);
+    await expect(slots(page).first()).toContainText("Older");
+    await expect(
+      slots(page).first().getByRole("button", { name: "Dismiss notification" }),
+    ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(slots(page)).toHaveCount(0);
+    await expect(search).toBeFocused();
+  });
+
+  test("clearing account data removes every notice at once", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const modulePath = path
+      .resolve(process.cwd(), "../../packages/app-core/src/data-caches.ts")
+      .replaceAll("\\", "/");
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("One", { duration: 0 });
+      toast.error("Two", { duration: 0 });
+    });
+    await expect(slots(page)).toHaveCount(2);
+    await page.evaluate(async (specifier) => {
+      const module = (await import(specifier)) as {
+        invalidateDataCaches: () => void;
+      };
+      module.invalidateDataCaches();
+    }, `/@fs/${modulePath}`);
+    await expect(page.locator(".toast-slot")).toHaveCount(0);
+  });
+
+  test("announces success politely and errors assertively", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const polite = page.locator('[data-toast-live="polite"]');
+    const assertive = page.locator('[data-toast-live="assertive"]');
+    await expect(polite).toHaveAttribute("aria-live", "polite");
+    await expect(assertive).toHaveAttribute("aria-live", "assertive");
+    // Pages own role="alert" for their own errors; the stack adds none.
+    await expect(page.getByRole("alert")).toHaveCount(0);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("Entry saved.");
+      toast.update("Details saved");
+      toast.error("Could not save", { description: "Network error" });
+      toast.warning("Low stock");
+    });
+    await expect(polite).toContainText("Details saved");
+    await expect(polite).not.toContainText("Could not save");
+    await expect(assertive).toContainText("Low stock");
+    await expect(assertive).not.toContainText("Entry saved");
+  });
+
+  test("runs actions and keeps the notice only when told to", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const win = window as unknown as Win;
+      win.__clicks = 0;
+      win.__toast.error("Could not send", {
+        duration: 0,
+        action: {
+          label: "Retry",
+          onClick: () => {
+            win.__clicks = (win.__clicks ?? 0) + 1;
+          },
+        },
+        secondaryAction: {
+          label: "Keep open",
+          keepOpen: true,
+          onClick: () => {
+            win.__clicks = (win.__clicks ?? 0) + 10;
+          },
+        },
+      });
+    });
+    await page.getByRole("button", { name: "Keep open" }).click();
+    await expect(slots(page)).toHaveCount(1);
+    await page.getByRole("button", { name: "Retry" }).click();
+    await expect(slots(page)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as unknown as Win).__clicks)).toBe(
+      11,
+    );
+  });
+
+  test("wraps long content inside the card without overflowing the page", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.error(
+        `Averyveryverylongtitlewithnobreaks ${"and then many words ".repeat(12)}`,
+        {
+          duration: 0,
+          description: "A long description sentence. ".repeat(40),
+          action: { label: "Try the whole operation again", onClick: () => {} },
+        },
+      );
+    });
+    const card = page.locator(".toast-card");
+    await expect(card).toBeVisible();
+    const metrics = await page.evaluate(() => {
+      const element = document.querySelector<HTMLElement>(".toast-card");
+      const description =
+        document.querySelector<HTMLElement>(".toast-description");
+      if (!element || !description) throw new Error("Missing toast");
+      return {
+        width: element.getBoundingClientRect().width,
+        overflowX: element.scrollWidth - element.clientWidth,
+        descriptionHeight: description.getBoundingClientRect().height,
+        pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    expect(metrics.width).toBeLessThanOrEqual(385);
+    expect(metrics.overflowX).toBeLessThanOrEqual(0);
+    expect(metrics.pageOverflow).toBeLessThanOrEqual(0);
+    // Three clamped lines of meta text, not the whole paragraph.
+    expect(metrics.descriptionHeight).toBeLessThan(70);
+  });
+
+  test("sits below the tab row on wide layouts and below the header buttons on phones", async ({
+    page,
+    isMobile,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Placement", { duration: 0 });
+    });
+    const card = page.locator(".toast-card");
+    await expect(card).toBeVisible();
+    // Let the slide-in settle before measuring.
+    await page.waitForTimeout(300);
+    const box = await card.boundingBox();
+    const viewport = page.viewportSize();
+    if (!box || !viewport) throw new Error("Missing geometry");
+    if (isMobile) {
+      const buttons = await page
+        .locator(".mobile-shell-header button")
+        .evaluateAll((elements) =>
+          elements.map((element) => element.getBoundingClientRect().bottom),
+        );
+      expect(box.y).toBeGreaterThanOrEqual(Math.max(...buttons));
+      expect(box.x).toBeCloseTo(18, 0);
+      expect(viewport.width - (box.x + box.width)).toBeCloseTo(18, 0);
+    } else {
+      const bar = await page.locator(".shell-topbar").boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual((bar?.y ?? 0) + (bar?.height ?? 0));
+      expect(viewport.width - (box.x + box.width)).toBeCloseTo(28, 0);
+      expect(box.width).toBeLessThanOrEqual(385);
+    }
+  });
+
+  test("stays above Settings and keeps working while the dialog is open", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Settings window is wide only");
+    await openApp(page);
+    await page.keyboard.press("Control+,");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.warning("Above the dialog", { duration: 0 });
+    });
+    const close = page.getByRole("button", { name: "Dismiss notification" });
+    await expect(close).toBeVisible();
+    await close.click();
+    await expect(slots(page)).toHaveCount(0);
+  });
+
+  test("a right swipe dismisses a notice on touch", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "Touch swipe");
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Swipe me away", { duration: 0 });
+    });
+    const card = page.locator(".toast-card");
+    await expect(card).toBeVisible();
+    await page.waitForTimeout(300);
+    const box = await card.boundingBox();
+    if (!box) throw new Error("Missing card");
+    const cdp = await page.context().newCDPSession(page);
+    const y = box.y + box.height / 2;
+    const start = box.x + 60;
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    await touch("touchStart", start);
+    for (const step of [15, 40, 80, 130])
+      await touch("touchMove", start + step);
+    await touch("touchEnd", start + 130);
+    await expect(slots(page)).toHaveCount(0);
+  });
+
+  test("a short swipe springs back and keeps the notice", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "Touch swipe");
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Stay put", { duration: 0 });
+    });
+    const card = page.locator(".toast-card");
+    await expect(card).toBeVisible();
+    await page.waitForTimeout(300);
+    const box = await card.boundingBox();
+    if (!box) throw new Error("Missing card");
+    const cdp = await page.context().newCDPSession(page);
+    const y = box.y + box.height / 2;
+    const start = box.x + 60;
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", x: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: type === "touchEnd" ? [] : [{ x, y }],
+      });
+    await touch("touchStart", start);
+    // Slow and short: neither far enough nor fast enough to dismiss.
+    for (const step of [10, 20, 30]) {
+      await touch("touchMove", start + step);
+      await page.waitForTimeout(120);
+    }
+    await touch("touchEnd", start + 30);
+    await page.waitForTimeout(400);
+    await expect(slots(page)).toHaveCount(1);
+  });
+
+  test("forced colors keep the stack bordered and readable", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ forcedColors: "active" });
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.error("Forced colors", { description: "Still readable" });
+    });
+    const card = page.locator(".toast-card");
+    await expect(card).toBeVisible();
+    await expect(card).toHaveCSS("border-top-width", "1px");
+    await expect(card).toContainText("Still readable");
+  });
+});
+
+test.describe("notification motion", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("slides in from the right edge and reflows the others", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const frames = await page.evaluate(async () => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("First", { duration: 0 });
+      await new Promise(requestAnimationFrame);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      toast.error("Second", { duration: 0 });
+      await new Promise(requestAnimationFrame);
+      const slotsNow = [...document.querySelectorAll(".toast-slot")];
+      // Newest is first in the list.
+      const [second, first] = slotsNow;
+      const read = (element: Element) => {
+        const style = getComputedStyle(element);
+        return {
+          x: element.getBoundingClientRect().x,
+          opacity: Number(style.opacity),
+          scaled: style.transform !== "none",
+          translate: style.translate,
+        };
+      };
+      return { second: read(second), first: read(first) };
+    });
+    // The newcomer starts to the right of its final place, faded and scaled.
+    expect(frames.second.x).toBeGreaterThan(
+      (page.viewportSize()?.width ?? 0) - 450,
+    );
+    expect(frames.second.opacity).toBeLessThan(1);
+    expect(frames.second.scaled).toBe(true);
+    // The older notice slides down into its new position instead of jumping.
+    expect(frames.first.translate).not.toBe("none");
+  });
+
+  test("a leaving notice slides out to the right before it is removed", async ({
+    page,
+  }) => {
+    await openApp(page);
+    await page.evaluate(() => {
+      const toast = (window as unknown as Win).__toast;
+      toast.info("Leaving", { duration: 0 });
+    });
+    await expect(page.locator(".toast-slot")).toHaveCount(1);
+    await page.waitForTimeout(400);
+    const during = await page.evaluate(async () => {
+      const toast = (window as unknown as Win).__toast;
+      const slot = document.querySelector(".toast-slot");
+      if (!slot) throw new Error("Missing slot");
+      const before = slot.getBoundingClientRect().x;
+      toast.dismiss();
+      await new Promise(requestAnimationFrame);
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      return { before, now: slot.getBoundingClientRect().x };
+    });
+    expect(during.now).toBeGreaterThan(during.before + 20);
+    await expect(page.locator(".toast-slot")).toHaveCount(0);
+  });
+});
+
+test.describe("reduced motion", () => {
+  test.use({ reducedMotion: "reduce" });
+
+  test("fades only: no slide, scale or reflow", async ({ page }) => {
+    await openApp(page);
+    const keys = await page.evaluate(async () => {
+      const toast = (window as unknown as Win).__toast;
+      toast.success("First", { duration: 0 });
+      await new Promise(requestAnimationFrame);
+      toast.error("Second", { duration: 0 });
+      await new Promise(requestAnimationFrame);
+      return [...document.querySelectorAll(".toast-slot")].flatMap((slot) =>
+        slot
+          .getAnimations()
+          .flatMap((animation) =>
+            animation.effect instanceof KeyframeEffect
+              ? animation.effect
+                  .getKeyframes()
+                  .flatMap((frame) => Object.keys(frame))
+              : [],
+          ),
+      );
+    });
+    expect(keys).toContain("opacity");
+    expect(keys).not.toContain("transform");
+    expect(keys).not.toContain("translate");
+  });
+});
+
+test.describe("notification colors", () => {
+  test("information and update ink stay readable in every skin and mode", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const failures = await page.evaluate(() => {
+      const parse = (value: string): [number, number, number] => {
+        const probe = document.createElement("span");
+        probe.style.color = value;
+        document.body.append(probe);
+        const resolved = getComputedStyle(probe).color;
+        probe.remove();
+        const numbers = resolved.match(/[\d.]+/g)?.map(Number) ?? [];
+        return resolved.startsWith("color(")
+          ? [numbers[1] * 255, numbers[2] * 255, numbers[3] * 255]
+          : [numbers[0], numbers[1], numbers[2]];
+      };
+      const luminance = ([r, g, b]: [number, number, number]) => {
+        const channel = (value: number) => {
+          const unit = value / 255;
+          return unit <= 0.03928
+            ? unit / 12.92
+            : ((unit + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+      };
+      const ratio = (a: string, b: string) => {
+        const [high, low] = [luminance(parse(a)), luminance(parse(b))].sort(
+          (x, y) => y - x,
+        );
+        return (high + 0.05) / (low + 0.05);
+      };
+      const root = document.documentElement;
+      const problems: string[] = [];
+      for (const skin of [
+        "tokyo",
+        "solar-blue",
+        "matcha",
+        "nord",
+        "graphite",
+      ]) {
+        for (const dark of [false, true]) {
+          root.dataset.skin = skin;
+          root.classList.toggle("dark", dark);
+          const style = getComputedStyle(root);
+          const card = style.getPropertyValue("--card");
+          for (const token of ["--info", "--update", "--primary"]) {
+            const ink = style.getPropertyValue(token);
+            const value = ratio(ink, card);
+            if (value < 4.5) {
+              problems.push(
+                `${skin} ${dark ? "dark" : "light"} ${token} ${value.toFixed(2)}`,
+              );
+            }
+          }
+        }
+      }
+      return problems;
+    });
+    expect(failures).toEqual([]);
+  });
+});

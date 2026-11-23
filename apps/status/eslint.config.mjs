@@ -1,7 +1,9 @@
+import { javascript, typescript } from "../../eslint.config.mjs";
+
 export default [
-  { ignores: ["dist/**", "node_modules/**"] },
   {
-    files: ["**/*.js", "**/*.mjs"],
-    rules: { "no-undef": "error", "no-unused-vars": "error" },
+    ignores: ["dist/", "node_modules/", "test-results/", "playwright-report/"],
   },
+  javascript,
+  typescript,
 ];

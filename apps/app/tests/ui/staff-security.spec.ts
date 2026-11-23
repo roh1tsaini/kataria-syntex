@@ -163,7 +163,7 @@ test("stock viewers can inspect receipts, masters and worker stock without write
     page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "New entry", exact: true }),
+    page.getByRole("button", { name: "Receive raw yarn", exact: true }),
   ).toHaveCount(0);
   await expect(page.locator('a[href="/recycle-bin"]')).toHaveCount(0);
   await page.goto("/raw-material");
@@ -171,11 +171,7 @@ test("stock viewers can inspect receipts, masters and worker stock without write
     page.getByRole("button", { name: "New entry", exact: true }),
   ).toHaveCount(0);
   await page
-    .locator(
-      (page.viewportSize()?.width ?? 0) < 768
-        ? ".receipt-card .receipt-title"
-        : ".data-table .record-link",
-    )
+    .getByRole("button", { name: /^Details for / })
     .first()
     .click();
   const receipt = page.locator('[data-work-page="receipt"]');
@@ -194,21 +190,17 @@ test("stock viewers can inspect receipts, masters and worker stock without write
   await expect(
     stock.getByRole("button", { name: /Correct weight|Check remaining stock/ }),
   ).toHaveCount(0);
-  await stock.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   // Back returns to the receipt draft; it is still mounted underneath.
   await expect(receipt).toBeVisible();
-  await receipt.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(receipt).toBeHidden();
   await page.goto("/masters?list=company", { waitUntil: "domcontentloaded" });
   await expect(
     page.getByRole("button", { name: "Add company", exact: true }),
   ).toHaveCount(0);
   await page
-    .locator(
-      (page.viewportSize()?.width ?? 0) < 768
-        ? ".receipt-card .receipt-title"
-        : ".data-table .record-link",
-    )
+    .getByRole("button", { name: /^Details for / })
     .first()
     .click();
   await expect(
@@ -379,7 +371,7 @@ for (const assigned of [true, false]) {
     await expect(page.locator('[data-work-page="staff-form"]')).toHaveCount(0);
     await page.goto("/devices");
     await expect(
-      page.getByRole("button", { name: "Approve a device" }),
+      page.getByRole("button", { name: "Sign in device" }),
     ).toHaveCount(0);
     await page.goto("/login/scan/demo-login-request");
     await expect(page).not.toHaveURL(/login\/scan/);
@@ -616,7 +608,7 @@ test("staff devices is a dedicated page and Back returns to the staff list", asy
     }),
   ).toBeVisible();
   await expect(devicesPage.getByText("No devices found.")).toBeVisible();
-  await devicesPage.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(devicesPage).toHaveCount(0);
   await expect(page).not.toHaveURL(/task=/);
   await expect(

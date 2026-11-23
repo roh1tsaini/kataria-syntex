@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { friendlyError, toastSuccess, useAuth } from "@kataria-syntex/app-core";
+import { RotateCcw } from "lucide-react";
+import { friendlyError, toastUpdate, useAuth } from "@kataria-syntex/app-core";
 import {
   canWork,
   type MasterRecord,
@@ -15,6 +16,7 @@ import { useMasters } from "@/store/masters";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
+import { Empty, EmptyHeader, EmptyTitle } from "@/ui/components/ui/empty";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 
 export function MasterHistoryPage({
@@ -76,7 +78,7 @@ export function MasterHistoryPage({
       onRestored(result.record);
       setSelected(null);
       setVersions(null);
-      toastSuccess("Version restored");
+      toastUpdate("Version restored");
       try {
         const history = await fetchMasterHistory(result.record);
         setVersions(history.versions);
@@ -105,8 +107,8 @@ export function MasterHistoryPage({
       onBack={requestBack}
       backDisabled={saving}
     >
-      <div className="min-h-0 min-w-0">
-        <p className="mb-3 text-xs text-muted-foreground">
+      <div className="flex min-w-0 flex-col gap-3">
+        <p className="text-(length:--text-meta) text-muted-foreground">
           Changes are retained for 30 days.
         </p>
         {error && (
@@ -128,17 +130,23 @@ export function MasterHistoryPage({
         )}
         {versions === null && !error ? (
           <div role="status" aria-label="Loading history" className="space-y-3">
-            <Skeleton className="h-16 w-full" />
-            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full rounded-(--radius-surface)" />
+            <Skeleton className="h-16 w-full rounded-(--radius-surface)" />
           </div>
         ) : versions?.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No saved changes yet.</p>
+          <Empty className="border border-border bg-card px-4 py-6">
+            <EmptyHeader>
+              <EmptyTitle className="text-(length:--text-body)">
+                No saved changes yet.
+              </EmptyTitle>
+            </EmptyHeader>
+          </Empty>
         ) : (
           versions?.map((version, index) => (
             <section key={version.version} className="master-subsection">
               <div className="master-section-heading">
                 <div className="min-w-0">
-                  <h3 className="text-sm font-medium">
+                  <h3 className="form-section-title">
                     Version {version.version} ·{" "}
                     {version.kind === "create"
                       ? "Created"
@@ -147,7 +155,7 @@ export function MasterHistoryPage({
                         : "Edited"}
                     {index === 0 ? " · Current" : ""}
                   </h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-(length:--text-meta) wrap-anywhere text-muted-foreground">
                     {version.byName} ·{" "}
                     {new Date(version.at).toLocaleString("en-IN")}
                   </p>
@@ -178,13 +186,17 @@ export function MasterHistoryPage({
                     created={version.kind === "create"}
                   />
                   {index > 0 && canRestore && (
-                    <LoadingButton
-                      variant="outline"
-                      loading={saving}
-                      onClick={() => void restore(version.version)}
-                    >
-                      Restore this version
-                    </LoadingButton>
+                    <div className="flex justify-end border-t border-border pt-3">
+                      <LoadingButton
+                        variant="outline"
+                        size="sm"
+                        loading={saving}
+                        onClick={() => void restore(version.version)}
+                      >
+                        <RotateCcw aria-hidden />
+                        Restore this version
+                      </LoadingButton>
+                    </div>
                   )}
                 </>
               )}

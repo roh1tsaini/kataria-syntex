@@ -1,3 +1,5 @@
+import { parseUserRole } from "./auth-core";
+export { parseUserRole } from "./auth-core";
 import { workRoleAccessSchema, type WorkRoleAccess } from "./work-role";
 
 export type UserRole = "super_admin" | "staff";
@@ -86,10 +88,6 @@ export type CreateStaffInput = {
 export type UpdateStaffInput = Partial<CreateStaffInput> & {
   status?: "active" | "disabled";
 };
-export type StaffListResponse = {
-  staff: StaffAccount[];
-  nextCursor: string | null;
-};
 export type StaffDevice = {
   id: string;
   label: string;
@@ -97,10 +95,6 @@ export type StaffDevice = {
   lastSeenAt: string;
   revokedAt: string | null;
 };
-
-export function parseUserRole(value: unknown): UserRole | null {
-  return value === "super_admin" || value === "staff" ? value : null;
-}
 
 /** Cached and network profiles use the same role boundary. An old profile cannot default to business access. */
 export function parseAuthUser(value: unknown): AuthUser | null {

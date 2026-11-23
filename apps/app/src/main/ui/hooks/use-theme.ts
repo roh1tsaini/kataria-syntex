@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { reportThemeBackground } from "@/lib/platform";
+import { syncNativeAppearance } from "@/lib/platform";
 import { getMotionTiming } from "@/ui/lib/motion";
 
 export type Theme = "light" | "dark";
@@ -8,7 +8,7 @@ export type Skin = "tokyo" | "solar-blue" | "matcha" | "nord" | "graphite";
 export const MIN_TEXT_SIZE = 90;
 export const MAX_TEXT_SIZE = 150;
 export const TEXT_SIZE_STEP = 5;
-export const DEFAULT_TEXT_SIZE = 100;
+const DEFAULT_TEXT_SIZE = 100;
 
 export const SKINS: readonly {
   value: Skin;
@@ -101,14 +101,17 @@ function emit() {
 }
 
 function syncThemeBackground() {
-  const background = getComputedStyle(document.documentElement)
+  const root = document.documentElement;
+  const background = getComputedStyle(root)
     .getPropertyValue("--background")
     .trim();
   if (!background) return false;
-  document
-    .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", background);
-  reportThemeBackground(background);
+  const themeColor = document.getElementById("app-theme-color");
+  document.getElementById("app-theme-color-dark")?.remove();
+  themeColor?.setAttribute("content", background);
+  themeColor?.removeAttribute("media");
+  root.style.removeProperty("background-color");
+  syncNativeAppearance(theme, background);
   return true;
 }
 
@@ -226,12 +229,21 @@ function applyThemeWithMotion() {
         ),
       );
     });
-    modeTransitionTimeout = setTimeout(() => {
+    requestAnimationFrame((frameTime) => {
       if (activeModeAnimations !== animations) return;
-      stopModeAnimations();
-      root.removeAttribute("data-mode-transition");
-      syncThemeBackground();
-    }, themeTiming.duration + 40);
+      animations.forEach((animation) => {
+        if (animation.pending) {
+          animation.startTime = frameTime;
+        }
+      });
+      // Cleanup shares the start frame so a busy render cannot shorten the fade.
+      modeTransitionTimeout = setTimeout(() => {
+        if (activeModeAnimations !== animations) return;
+        stopModeAnimations();
+        root.removeAttribute("data-mode-transition");
+        syncThemeBackground();
+      }, themeTiming.duration + 40);
+    });
   } catch {
     stopModeAnimations();
     root.removeAttribute("data-mode-transition");

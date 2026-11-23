@@ -1,8 +1,58 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/geist";
+/* inter-latin-ext-wght-normal */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/inter/files/inter-latin-ext-wght-normal.woff2)
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* inter-latin-wght-normal */
+@font-face {
+  font-family: "Inter Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/inter/files/inter-latin-wght-normal.woff2)
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+/* geist-latin-ext-wght-normal */
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2)
+    format("woff2-variations");
+  unicode-range:
+    U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* geist-latin-wght-normal */
+@font-face {
+  font-family: "Geist Variable";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url(@fontsource-variable/geist/files/geist-latin-wght-normal.woff2)
+    format("woff2-variations");
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -93,6 +143,16 @@
   inherits: true;
   initial-value: #89600e;
 }
+@property --info {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #2a6496;
+}
+@property --update {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #6b46b5;
+}
 
 /* Geometry and density belong to the system; skins only change color. */
 :root {
@@ -100,18 +160,33 @@
   --font-sans: "Inter Variable", sans-serif;
   --font-heading: "Geist Variable", sans-serif;
   --text-scale: 1;
-  --space-unit: 4px;
-  --gutter: 28px;
-  --space-section: 28px;
-  --space-group: 24px;
-  --space-grid: 16px;
-  --space-inline: 8px;
+  /* 4px spacing scale. Semantic spacing tokens alias these steps. */
+  --space-0-5: 2px;
+  --space-1: 4px;
+  --space-1-5: 6px;
+  --space-2: 8px;
+  --space-2-5: 10px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-unit: var(--space-1);
+  --gutter: var(--space-7);
+  --space-section: var(--space-7);
+  --space-group: var(--space-6);
+  --space-grid: var(--space-4);
+  --space-inline: var(--space-2);
+  --space-stack: var(--space-1-5);
   --control-h: 36px;
   --control-h-sm: 32px;
   --control-h-lg: 44px;
   --touch-min: 32px;
-  --row-h-data: 56px;
-  --row-h-compact: 36px;
+  --row-h-data: 48px;
   --row-h-menu: 36px;
   --shape-xs: 4px;
   --shape-sm: 6px;
@@ -120,14 +195,15 @@
   --shape-xl: 14px;
   --shape-2xl: 20px;
   --shape-3xl: 28px;
-  --radius: var(--shape-lg);
   --radius-none: 0px;
-  --radius-control: var(--shape-lg);
+  --radius-control: var(--shape-xl);
   --radius-surface: var(--shape-2xl);
   --radius-overlay: var(--shape-3xl);
   --radius-navigation: 40px;
-  --surface-padding: 12px;
-  --overlay-padding: 20px;
+  --surface-padding: var(--space-3);
+  --skeleton-surface: color-mix(in srgb, var(--foreground) 9%, var(--card));
+  --overlay-padding: var(--space-5);
+  --control-px: var(--space-3);
   --radius-inner: max(
     0px,
     calc(var(--radius-surface) - var(--surface-padding))
@@ -140,10 +216,9 @@
   --icon-size: 16px;
   --icon-stroke: 1.75px;
   --app-bar-h: 60px;
-  --work-tab-bar-h: 40px;
-  --nav-item-h: 40px;
-  --nav-rail-w: 72px;
-  --sidebar-w: 232px;
+  --work-tab-bar-h: 52px;
+  --sidebar-w: 248px;
+  --sidebar-icon-size: 18px;
   --phone-nav-max-w: 320px;
   --phone-nav-peek: 56px;
   --phone-nav-swipe-w: 20px;
@@ -154,10 +229,15 @@
   --sheet-top-gap: 16px;
   --sheet-island-gap: 12px;
   --approval-dialog-w: 480px;
+  --toast-w: 384px;
   --scanner-frame-size: 288px;
   --scanner-corner-size: 36px;
   --scanner-corner-width: 4px;
   --scanner-feedback-space: 64px;
+  --scale-guide-w: 320px;
+  --scale-guide-ratio: 3;
+  --weight-scan-dialog-w: 560px;
+  --weight-scan-stage-h: 300px;
   --content-max-compact: 800px;
   --content-max: 1120px;
   --content-max-wide: 1480px;
@@ -167,26 +247,21 @@
   --calendar-day-size: 40px;
   --calendar-gap: 4px;
   --calendar-padding: 12px;
-  --confirm-max: 480px;
-  --auth-max: 440px;
-  --action-bar-h: 76px;
-  --register-body-max: 65dvh;
   --border-w: 1px;
-  --focus-ring-w: 3px;
   --focus-outline-w: 2px;
   --focus-outline-offset: 3px;
-  --focus-room: 4px;
+  --field-focus-offset: -2px;
+  --table-cell-padding: 16px;
+  --table-row-padding: 8px;
+  --table-head-h: 40px;
+  --table-radius: var(--shape-lg);
+  --focus-room: 6px;
   --text-xs: calc(12px * var(--text-scale));
   --text-sm: calc(14px * var(--text-scale));
   --text-base: calc(16px * var(--text-scale));
   --text-lg: calc(18px * var(--text-scale));
   --text-xl: calc(20px * var(--text-scale));
   --text-2xl: calc(24px * var(--text-scale));
-  --text-3xl: calc(30px * var(--text-scale));
-  --text-4xl: calc(36px * var(--text-scale));
-  --text-5xl: calc(48px * var(--text-scale));
-  --text-6xl: calc(60px * var(--text-scale));
-  --text-7xl: calc(72px * var(--text-scale));
   --text-dense: calc(13px * var(--text-scale));
   --text-meta: calc(12px * var(--text-scale));
   --text-body: calc(14px * var(--text-scale));
@@ -195,12 +270,18 @@
   --text-page: calc(30px * var(--text-scale));
   --leading-body: 1.5;
   --leading-heading: 1.2;
+  --overlay-backdrop-filter: blur(3px);
+  --popover-backdrop-filter: blur(10px) saturate(135%);
+  --overlay-popover-tint: 88%;
+  --navigation-control-backdrop-filter: blur(10px) saturate(170%);
   --duration-fast: 100ms;
+  --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
   --duration-morph-exit: 120ms;
   --duration-navigation: 220ms;
   --duration-theme: 200ms;
   --duration-loading: 1000ms;
+  --delay-loading-skeleton: 180ms;
   --duration-skeleton: 2000ms;
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-drawer: var(--ease-out);
@@ -239,6 +320,8 @@
       .ui-input,
       .ui-input-group,
       .ui-select-trigger,
+      [data-slot="textarea"],
+      [data-slot="badge"],
       .choice-option,
       .mode-option,
       .shell-search-trigger,
@@ -248,6 +331,12 @@
       .table-sort-button,
       .data-table tbody tr,
       .master-list-nav a,
+      .register-board-column,
+      .receipt-card,
+      .master-subsection,
+      .job-batch,
+      .job-weight-summary,
+      .history-version,
       [class~="transition-colors"],
       [class~="transition-all"]
     ) {
@@ -264,55 +353,87 @@
   --secondary: var(--muted);
   --ring: var(--primary);
   --primary-hover: color-mix(in srgb, var(--primary), var(--foreground) 12%);
+  --primary-active: color-mix(in srgb, var(--primary), var(--foreground) 20%);
   --secondary-hover: color-mix(in srgb, var(--muted), var(--foreground) 7%);
+  --secondary-active: color-mix(in srgb, var(--muted), var(--foreground) 13%);
   --surface-hover: color-mix(in srgb, var(--card), var(--foreground) 4%);
+  --surface-active: color-mix(in srgb, var(--card), var(--foreground) 9%);
+  --input-hover: color-mix(in srgb, var(--input), var(--foreground) 18%);
   --navigation-control-surface: color-mix(
     in srgb,
-    var(--card) 68%,
+    var(--card) 50%,
     transparent
   );
   --navigation-control-border: color-mix(
     in srgb,
-    var(--border) 80%,
+    var(--border) 78%,
     transparent
   );
   --navigation-control-highlight: color-mix(
     in srgb,
-    var(--card) 80%,
+    var(--card) 92%,
     transparent
   );
-  --navigation-control-hover: color-mix(in srgb, var(--card) 88%, transparent);
+  --navigation-control-hover: color-mix(in srgb, var(--card) 86%, transparent);
   --navigation-control-active: color-mix(
     in srgb,
     var(--card),
     var(--primary) 8%
   );
   --destructive: #b73545;
+  --destructive-foreground: #ffffff;
   --destructive-soft: color-mix(in srgb, var(--card), var(--destructive) 8%);
   --destructive-hover: color-mix(in srgb, var(--card), var(--destructive) 14%);
+  --destructive-active: color-mix(in srgb, var(--card), var(--destructive) 20%);
+  --destructive-solid-hover: color-mix(
+    in srgb,
+    var(--destructive),
+    var(--foreground) 12%
+  );
+  --destructive-solid-active: color-mix(
+    in srgb,
+    var(--destructive),
+    var(--foreground) 20%
+  );
   --success: #27724e;
   --success-soft: color-mix(in srgb, var(--card), var(--success) 8%);
   --warning: #89600e;
   --warning-soft: color-mix(in srgb, var(--card), var(--warning) 9%);
-  --sidebar-foreground: var(--secondary-foreground);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
+  /* Notification-only hues: blue for information, violet for a record that
+     changed. Shared by every skin like the other status colors. */
+  --info: #2a6496;
+  --info-soft: color-mix(in srgb, var(--card), var(--info) 8%);
+  --update: #6b46b5;
+  --update-soft: color-mix(in srgb, var(--card), var(--update) 8%);
   --sidebar-accent: var(--card);
   --sidebar-accent-foreground: var(--primary);
   --sidebar-border: var(--border);
-  --sidebar-ring: var(--ring);
-  --chart-1: var(--primary);
-  --chart-2: var(--success);
-  --chart-3: var(--warning);
-  --chart-4: var(--muted-foreground);
-  --chart-5: var(--destructive);
+  /* Sidebar and phone navigation rows sit on the sidebar color, where the
+     generic muted fill is too close to show hover or selection. */
+  --sidebar-hover: color-mix(in srgb, var(--sidebar), var(--foreground) 6%);
+  --sidebar-pressed: color-mix(in srgb, var(--sidebar), var(--foreground) 10%);
+  --sidebar-active: color-mix(in srgb, var(--sidebar), var(--primary) 14%);
+  --sidebar-active-foreground: var(--accent-foreground);
   --qr-canvas: #ffffff;
   --qr-ink: #1b1d27;
   --scrim: rgb(15 17 28 / 42%);
-  --shadow-soft: 0 2px 4px rgb(20 24 44 / 3%), 0 8px 24px rgb(20 24 44 / 3%);
-  --shadow-control: 0 1px 3px rgb(20 24 44 / 9%);
+  --overlay-scrim: rgb(15 17 28 / 22%);
+  /* Layered elevation: a tight contact shadow plus a soft ambient spread.
+     Resting fields and outline buttons share one control shadow. */
+  --shadow-surface: 0 1px 2px rgb(20 24 44 / 4%);
+  --shadow-control: 0 1px 2px rgb(20 24 44 / 6%), 0 1px 1px rgb(20 24 44 / 2%);
+  --shadow-primary:
+    0 1px 2px color-mix(in srgb, var(--primary) 26%, transparent),
+    0 2px 8px -2px color-mix(in srgb, var(--primary) 34%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 14%);
+  --shadow-popover:
+    0 1px 2px rgb(20 24 44 / 5%), 0 6px 16px -4px rgb(20 24 44 / 10%),
+    0 18px 36px -10px rgb(20 24 44 / 16%);
   --shadow-float:
-    0 24px 80px rgb(20 24 44 / 16%), 0 4px 16px rgb(20 24 44 / 6%);
+    0 2px 4px rgb(20 24 44 / 4%), 0 12px 28px -6px rgb(20 24 44 / 12%),
+    0 36px 80px -16px rgb(20 24 44 / 24%);
+  --shadow-drag:
+    0 8px 16px -4px rgb(20 24 44 / 22%), 0 26px 56px -10px rgb(20 24 44 / 36%);
   --wc-icon: var(--foreground);
   --wc-hover: var(--muted);
   --wc-active: var(--secondary-hover);
@@ -324,12 +445,43 @@
 .dark,
 .dark [data-skin] {
   --destructive: #ff9a9f;
+  --destructive-foreground: #230a0d;
   --success: #8ed9b0;
   --warning: #efc278;
+  --info: #8cc2f0;
+  --update: #c3a8f5;
   --scrim: rgb(4 6 12 / 65%);
-  --shadow-soft: 0 2px 4px rgb(0 0 0 / 8%), 0 8px 24px rgb(0 0 0 / 8%);
-  --shadow-control: 0 1px 3px rgb(0 0 0 / 24%);
-  --shadow-float: 0 24px 80px rgb(0 0 0 / 32%), 0 4px 16px rgb(0 0 0 / 16%);
+  --overlay-scrim: rgb(4 6 12 / 46%);
+  --navigation-control-surface: color-mix(
+    in srgb,
+    var(--card) 48%,
+    transparent
+  );
+  --navigation-control-border: color-mix(
+    in srgb,
+    var(--foreground) 12%,
+    var(--border)
+  );
+  --navigation-control-highlight: color-mix(
+    in srgb,
+    var(--foreground) 10%,
+    transparent
+  );
+  --navigation-control-hover: color-mix(in srgb, var(--card) 84%, transparent);
+  /* Dark elevation relies on surface lightness; a faint top highlight keeps
+     floating edges crisp against the darker page. */
+  --shadow-surface: 0 1px 2px rgb(0 0 0 / 18%);
+  --shadow-control: 0 1px 2px rgb(0 0 0 / 26%), 0 1px 1px rgb(0 0 0 / 12%);
+  --shadow-primary:
+    0 1px 2px rgb(0 0 0 / 30%), inset 0 1px 0 rgb(255 255 255 / 16%);
+  --shadow-popover:
+    inset 0 1px 0 rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 24%),
+    0 8px 20px -4px rgb(0 0 0 / 34%), 0 22px 44px -10px rgb(0 0 0 / 40%);
+  --shadow-float:
+    inset 0 1px 0 rgb(255 255 255 / 5%), 0 2px 6px rgb(0 0 0 / 24%),
+    0 16px 36px -8px rgb(0 0 0 / 40%), 0 44px 88px -18px rgb(0 0 0 / 52%);
+  --shadow-drag:
+    0 8px 20px -4px rgb(0 0 0 / 48%), 0 28px 60px -10px rgb(0 0 0 / 68%);
 }
 
 :root,
@@ -522,10 +674,10 @@
 @media (width < 768px) {
   :root {
     --gutter: 18px;
-    --space-section: 24px;
-    --space-group: 20px;
+    --space-section: var(--space-6);
+    --space-group: var(--space-5);
     --touch-min: 44px;
-    --row-h-data: 64px;
+    --row-h-data: 52px;
     --row-h-menu: 48px;
     --icon-size: 20px;
     --app-bar-h: 68px;
@@ -535,7 +687,6 @@
     --calendar-w: 356px;
     --calendar-day-size: 44px;
     --text-page: calc(28px * var(--text-scale));
-    --nav-item-h: 48px;
     --text-body: calc(16px * var(--text-scale));
     --text-meta: calc(13px * var(--text-scale));
   }
@@ -544,16 +695,19 @@
 @media (pointer: coarse) {
   :root {
     --touch-min: 44px;
-    --work-tab-bar-h: 44px;
+    --work-tab-bar-h: 56px;
     --wc-btn-w: 48px;
   }
-  :is(button, input, select, textarea, [role="option"], [role="combobox"]) {
+  :is(button, input, select, textarea, [role="option"], [role="combobox"]):not(
+    .ui-input-group-button
+  ) {
     min-height: var(--touch-min);
   }
 }
 
 @media (pointer: coarse) and (width >= 768px) {
   :root {
+    --row-h-data: 52px;
     --calendar-w: 360px;
     --calendar-day-size: 44px;
   }
@@ -571,7 +725,7 @@
   --radius-xs: var(--shape-xs);
   --radius-sm: var(--shape-sm);
   --radius-md: var(--shape-md);
-  --radius-lg: var(--radius-control);
+  --radius-lg: var(--shape-lg);
   --radius-xl: var(--shape-xl);
   --radius-2xl: var(--radius-surface);
   --radius-3xl: var(--radius-overlay);
@@ -592,6 +746,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive-soft: var(--destructive-soft);
   --color-destructive-hover: var(--destructive-hover);
   --color-success: var(--success);
@@ -603,23 +758,9 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-qr-canvas: var(--qr-canvas);
-  --color-qr-ink: var(--qr-ink);
   --color-wc-close-hover: var(--wc-close-hover);
   --color-wc-close-active: var(--wc-close-active);
   --color-wc-close-foreground: var(--wc-close-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
 }
 
 @utility rounded-full {
@@ -629,34 +770,14 @@
   margin: calc(-1 * var(--focus-room));
   padding: var(--focus-room);
 }
-@utility ring-clip {
-  overflow: clip;
-  overflow-clip-margin: var(--focus-room);
-}
 @utility touch-44 {
   min-height: var(--touch-min);
   min-width: var(--touch-min);
-}
-@utility morph-grid {
-  transition:
-    grid-template-rows var(--duration-morph-open) var(--ease-morph),
-    opacity var(--duration-morph-open) var(--ease-morph);
-}
-@utility morph-transform {
-  transition: transform var(--duration-morph-open) var(--ease-morph);
-}
-@utility morph-layout {
-  transition-duration: var(--duration-morph-open);
-  transition-timing-function: var(--ease-morph);
-}
-@utility morph-open {
-  transition-duration: var(--duration-morph-open);
 }
 
 @layer base {
   * {
     border-color: var(--border);
-    @apply outline-ring/50;
   }
   html {
     font-size: 100%;
@@ -666,6 +787,8 @@
     font-optical-sizing: auto;
     scrollbar-color: var(--input) var(--background);
     scrollbar-width: thin;
+    -webkit-user-select: none;
+    user-select: none;
     @apply font-sans;
   }
   body {
@@ -705,6 +828,11 @@
     outline-offset: var(--focus-outline-offset);
     scroll-margin: var(--focus-room);
   }
+  /* Headings receive programmatic focus only to announce a new task; they are
+     not controls, so they do not draw a keyboard focus box. */
+  :is(h1, h2, h3, h4, [role="heading"])[tabindex="-1"]:focus-visible {
+    outline: none;
+  }
   ::selection {
     background: var(--accent);
     color: var(--accent-foreground);
@@ -721,6 +849,12 @@
   input,
   textarea {
     min-width: 0;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  :is(input, textarea, [contenteditable]):read-write {
+    -webkit-user-select: text;
+    user-select: text;
   }
   input::placeholder,
   textarea::placeholder {
@@ -778,7 +912,6 @@
   [data-slot="select-item"],
   [data-slot="combobox-item"] {
     min-height: var(--row-h-menu);
-    border-radius: var(--radius-inner);
   }
   [data-slot="select-content"],
   [data-slot="combobox-list"],
@@ -804,25 +937,42 @@
   }
 }
 
-.page-constrained {
-  width: 100%;
-  max-width: var(--content-max);
-  margin-inline: auto;
-}
-.register-scroll {
-  max-height: var(--register-body-max);
-  overflow: auto;
-  scrollbar-width: thin;
-}
-.phone-primary-action {
-  display: contents;
-}
-
 /* The selection indicator moves behind existing controls on the shared
    enter timing; focus stays on those controls. */
 [data-slot="sliding-choice-group"] [data-choice-item] {
   position: relative;
   isolation: isolate;
+}
+
+/* Give Chromium's backdrop filter room to sample beyond the viewport edge. */
+:is(
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="field-action-sheet-overlay"]
+) {
+  inset: 0 0 -16px;
+  width: auto;
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  :is(
+    [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
+    [data-slot="alert-dialog-overlay"],
+    [data-slot="field-action-sheet-overlay"]
+  ) {
+    -webkit-backdrop-filter: var(--overlay-backdrop-filter);
+    backdrop-filter: var(--overlay-backdrop-filter);
+  }
+
+  :is(.ui-popover, .ui-menu) {
+    -webkit-backdrop-filter: var(--popover-backdrop-filter);
+    backdrop-filter: var(--popover-backdrop-filter);
+    background-color: color-mix(
+      in srgb,
+      var(--popover) var(--overlay-popover-tint),
+      transparent
+    );
+  }
 }
 
 /* Base UI keeps exit styles applied until unmount and reverses interrupted motion. */
@@ -833,6 +983,7 @@
   [data-slot="dialog-content"],
   [data-slot="alert-dialog-content"],
   [data-slot="popover-content"],
+  [data-slot="menu-content"],
   [data-slot="select-content"],
   [data-slot="combobox-content"],
   [data-slot="field-action-sheet-content"]
@@ -850,6 +1001,7 @@
   [data-slot="dialog-content"],
   [data-slot="alert-dialog-content"],
   [data-slot="popover-content"],
+  [data-slot="menu-content"],
   [data-slot="select-content"],
   [data-slot="combobox-content"],
   [data-slot="field-action-sheet-content"]
@@ -864,6 +1016,7 @@
   [data-slot="dialog-content"],
   [data-slot="alert-dialog-content"],
   [data-slot="popover-content"],
+  [data-slot="menu-content"],
   [data-slot="select-content"],
   [data-slot="combobox-content"],
   [data-slot="field-action-sheet-content"]
@@ -881,6 +1034,7 @@
 
 :is(
   [data-slot="popover-content"],
+  [data-slot="menu-content"],
   [data-slot="select-content"],
   [data-slot="combobox-content"]
 ):is([data-starting-style], [data-ending-style], [data-closed]) {
@@ -900,11 +1054,7 @@
 }
 
 @media (width < 768px) {
-  .register-scroll {
-    max-height: none;
-    overflow: visible;
-  }
-  [data-slot="button"] {
+  [data-slot="button"]:not(.ui-input-group-button) {
     min-height: var(--touch-min);
   }
 }
@@ -924,13 +1074,33 @@
     --input: var(--foreground);
   }
 }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+@media (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
   :root,
-  [data-skin] {
+  [data-skin],
+  .dark,
+  .dark [data-skin] {
+    --navigation-control-backdrop-filter: none;
     --navigation-control-surface: var(--card);
     --navigation-control-border: var(--border);
     --navigation-control-highlight: var(--card);
     --navigation-control-hover: var(--surface-hover);
+  }
+}
+@media (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
+  :root,
+  [data-skin] {
+    --overlay-backdrop-filter: none;
+    --popover-backdrop-filter: none;
+    --overlay-popover-tint: 100%;
+    --overlay-scrim: rgb(15 17 28 / 38%);
+  }
+  .dark,
+  .dark [data-skin] {
+    --overlay-scrim: rgb(4 6 12 / 62%);
   }
 }
 @media (forced-colors: active) {
@@ -958,8 +1128,46 @@
   }
 }
 
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
+@keyframes app-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes app-approval-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shell-page-enter {
+    animation: app-page-enter var(--duration-morph-open) var(--ease-morph) both;
+  }
+  .approval-enter {
+    animation: app-approval-enter var(--duration-morph-open) var(--ease-morph)
+      both;
+  }
+}
+
+@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
+  .shell-page-enter {
+    animation-name: phone-page-enter;
+  }
+}
+@keyframes phone-page-enter {
+  from {
+    opacity: 0.94;
+  }
+  to {
+    opacity: 1;
+  }
 }

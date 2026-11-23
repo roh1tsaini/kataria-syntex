@@ -16,7 +16,7 @@ async function choose(page: Page, field: string, option: string | RegExp) {
 async function fits(page: Page) {
   const overflow = await page
     .locator(
-      ".work-page-body, .job-field-grid, .job-batch, .job-weight-summary, .job-facts, .job-phone .receipt-card",
+      ".work-page-body, .job-field-grid, .job-batch, .job-weight-summary, .job-facts, .receipt-card",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -45,8 +45,14 @@ async function fits(page: Page) {
   expect(overflow).toEqual([]);
 }
 
+function filterSurface(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < 768
+    ? page.locator('[data-slot="field-action-sheet-content"]:visible')
+    : page.locator('[data-slot="popover-content"]:visible');
+}
+
 for (const theme of ["light", "dark"] as const) {
-  test(`${theme}: filters use a page and retain selections on return`, async ({
+  test(`${theme}: filters open in context and retain selections on return`, async ({
     page,
   }) => {
     await page.emulateMedia({
@@ -54,21 +60,32 @@ for (const theme of ["light", "dark"] as const) {
       reducedMotion: "no-preference",
     });
     await page.goto("/send-to-job-worker");
+    const phone = (page.viewportSize()?.width ?? 1440) < 768;
+    const search = page.getByRole("searchbox", {
+      name: "Search job work",
+      exact: true,
+      includeHidden: true,
+    });
     const trigger = page.getByRole("button", { name: "Filters", exact: true });
     await trigger.click();
-    const filters = page.locator('[data-work-page="register-filters"]');
+    const filters = filterSurface(page);
+    await expect(filters).toBeVisible();
     await expect(
-      filters.getByRole("heading", { name: "Filter records", level: 1 }),
+      page.locator('[data-work-page="register-filters"]'),
+    ).toHaveCount(0);
+    await expect(search).toBeVisible();
+    await expect(
+      filters.getByText("Filter records", { exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
     await choose(page, "Worker", "Surat Dye Works");
     await expect(
       filters.getByRole("combobox", { name: "Worker", exact: true }),
     ).toContainText("Surat Dye Works");
-    await filters
-      .getByRole("combobox", { name: "Status", exact: true })
-      .click();
+    const status = filters.getByRole("combobox", {
+      name: "Status",
+      exact: true,
+    });
+    await status.click();
     const statusOption = page.getByRole("option", {
       name: "All send-outs",
       exact: true,
@@ -76,9 +93,13 @@ for (const theme of ["light", "dark"] as const) {
     await expect(statusOption).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(statusOption).toBeHidden();
+    if (phone) {
+      await expect(filters).not.toHaveAttribute("data-choosing", "true");
+    }
     await expect(filters).toBeVisible();
+    await expect(status).toBeFocused();
     await fits(page);
-    await filters.getByRole("button", { name: "Back", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(filters).toHaveCount(0);
     const activeTrigger = page.getByRole("button", {
       name: "Filters, 1 active",
@@ -86,27 +107,31 @@ for (const theme of ["light", "dark"] as const) {
     });
     await expect(activeTrigger).toBeFocused();
     await activeTrigger.click();
+    await expect(filters).toBeVisible();
     await expect(
       filters.getByRole("combobox", { name: "Worker", exact: true }),
     ).toContainText("Surat Dye Works");
-    await page.goBack();
+    await page.keyboard.press("Escape");
     await expect(filters).toHaveCount(0);
+    await expect(activeTrigger).toBeFocused();
   });
 }
 
-test("filter page respects reduced motion", async ({ page }) => {
+test("filter surface respects reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/send-to-job-worker");
   await page.getByRole("button", { name: "Filters", exact: true }).click();
-  const filters = page.locator('[data-work-page="register-filters"]');
+  const filters = filterSurface(page);
   await expect(filters).toBeVisible();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
+    0,
+  );
   expect(
     await filters.evaluate(
       (element) => element.getAnimations({ subtree: true }).length,
     ),
   ).toBe(0);
-  await filters.getByRole("button", { name: "Back", exact: true }).click();
+  await page.keyboard.press("Escape");
   await expect(filters).toHaveCount(0);
 });
 
@@ -140,10 +165,17 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       details.getByRole("button", { name: "Receive yarn", exact: true }),
     ).toBeEnabled();
+    // WhatsApp sharing is Desktop only; the web build offers printing alone.
+    await expect(
+      details.getByRole("button", { name: "Print challan", exact: true }),
+    ).toBeVisible();
+    await expect(
+      details.getByRole("button", { name: "Share on WhatsApp" }),
+    ).toHaveCount(0);
     await details.getByRole("button", { name: "View history" }).click();
     await expect(details.getByText(/Version 1/)).toBeVisible();
     await fits(page);
-    await details.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.goto("/raw-material");
     await page.getByRole("button", { name: "Stock for KS-1048" }).click();
     const stock = page.locator('[data-work-page="receipt-stock"]');
@@ -194,7 +226,7 @@ test("soft send validates availability, plans cone groups and preserves a failed
   await review.getByRole("button", { name: "Issue challan and send" }).click();
   await expect(review.getByRole("alert")).toContainText("Something went wrong");
   await expect(
-    review.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await review.getByRole("button", { name: "Retry original save" }).click();
   const details = page.locator('[data-work-page="job-send-details"]');
@@ -310,7 +342,7 @@ test("all skins keep registers and forms readable with enlarged text", async ({
       const sendPage = page.locator('[data-work-page="job-send"]');
       await expect(sendPage).toBeVisible();
       await fits(page);
-      await sendPage.getByRole("button", { name: "Back", exact: true }).click();
+      await page.getByRole("button", { name: "Back", exact: true }).click();
       await expect(sendPage).toBeHidden();
     }
   }

@@ -3,6 +3,7 @@ import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import type { StaffLoginRequest } from "@kataria-syntex/shared";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
+import { LoadingButton } from "./loading-button";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { AuthChallenge } from "./auth-challenge";
 import { isPlainBrowser } from "@/lib/platform";
@@ -67,29 +68,49 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
     >
       {request ? (
         <>
-          <p className="text-sm text-muted-foreground">
-            Ask the owner for your sign-in code. It is valid for 5 minutes.
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Request: {request.requestId.slice(0, 8)}
-          </p>
-          <Field>
+          <div className="rounded-(--radius-control) border border-border bg-card p-3 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="font-medium text-foreground">
+                Sign-in request
+              </span>
+              <code className="rounded-(--shape-sm) bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground break-all">
+                {request.requestId.slice(0, 8)}
+              </code>
+            </div>
+            <p className="mt-1.5 leading-normal">
+              Ask the owner for your 8-digit sign-in code. Valid for 5 minutes.
+            </p>
+          </div>
+          <Field data-invalid={Boolean(error)} data-disabled={busy}>
             <FieldLabel htmlFor="staff-login-code">Sign-in code</FieldLabel>
             <Input
               id="staff-login-code"
               value={otp}
-              onChange={(event) => setOtp(event.target.value)}
+              onChange={(event) => {
+                setOtp(event.target.value.replace(/\D/g, "").slice(0, 8));
+                if (error) setError("");
+              }}
               inputMode="numeric"
               autoComplete="one-time-code"
               pattern="[0-9]{8}"
-              maxLength={8}
+              placeholder="12345678"
+              className="text-center font-mono text-base tracking-widest"
               disabled={busy}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "staff-login-error" : undefined}
               required
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- Focus the code after the user requests sign-in.
+              autoFocus
             />
           </Field>
-          <Button type="submit" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
-          </Button>
+          <LoadingButton
+            type="submit"
+            size="lg"
+            loading={busy}
+            disabled={busy || otp.trim().length !== 8}
+          >
+            Sign in
+          </LoadingButton>
           <Button
             type="button"
             variant="outline"
@@ -108,7 +129,7 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
         </>
       ) : (
         <>
-          <Field>
+          <Field data-invalid={Boolean(error)} data-disabled={busy}>
             <FieldLabel htmlFor="staff-login-identifier">
               Username, mobile or email
             </FieldLabel>
@@ -118,20 +139,39 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
               onChange={(event) => {
                 setIdentifier(event.target.value);
                 proof.current = null;
+                if (error) setError("");
               }}
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               maxLength={200}
               disabled={busy}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "staff-login-error" : undefined}
               required
+              // eslint-disable-next-line jsx-a11y/no-autofocus -- Restore focus to the identifier on the sign-in form.
+              autoFocus
             />
           </Field>
           <AuthChallenge siteKey={siteKey} onToken={setToken} reset={reset} />
-          <Button type="submit" disabled={busy || (isPlainBrowser() && !token)}>
-            {busy ? "Continuing…" : "Continue"}
-          </Button>
+          <LoadingButton
+            type="submit"
+            size="lg"
+            loading={busy}
+            disabled={
+              busy || !identifier.trim() || (isPlainBrowser() && !token)
+            }
+          >
+            Continue
+          </LoadingButton>
         </>
       )}
-      {error && <FieldError>{error}</FieldError>}
+      {error && (
+        <FieldError id="staff-login-error" className="break-words">
+          {error}
+        </FieldError>
+      )}
     </form>
   );
 }

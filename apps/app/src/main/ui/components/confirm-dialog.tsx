@@ -134,7 +134,7 @@ function ConfirmDialog({
             Cancel
           </AlertDialogCancel>
           <LoadingButton
-            variant={options.destructive ? "destructive" : "default"}
+            variant={options.destructive ? "destructive-solid" : "default"}
             onClick={() => void handleConfirm()}
             loading={pending}
             className="touch-44"

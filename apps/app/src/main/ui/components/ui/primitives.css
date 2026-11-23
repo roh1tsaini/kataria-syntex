@@ -1,10 +1,48 @@
 .ui-button {
   overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.ui-skeleton {
+  max-inline-size: 100%;
+  flex-shrink: 0;
+  background: var(--skeleton-surface);
+}
+
+[data-slot="field"] :is(input, textarea, button, [role="combobox"]) {
+  scroll-margin-block: var(--space-section);
+}
+
+@media (width < 768px) {
+  [data-slot="field"] :is(input, textarea, button, [role="combobox"]) {
+    scroll-margin-block-start: calc(
+      var(--app-bar-h) + var(--space-group) +
+        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+    );
+  }
 }
 
 /* Shared feedback transition for every interactive control. Consumers share
    the fast category; reduced motion is handled by globals.css. */
-.ui-button,
+.ui-button {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-button:not([data-variant="link"]):not(:disabled):active {
+    transform: scale(0.975);
+  }
+}
+
+.ui-button[aria-busy="true"]:disabled {
+  opacity: 0.85;
+}
+
 .ui-input,
 .ui-input-group,
 .ui-select-trigger,
@@ -22,18 +60,47 @@
   transition: width var(--duration-morph-open) var(--ease-morph);
 }
 
-/* Keep a solid keyboard outline above utility-layer outline resets. The
-   input group owns the outline when its inner control receives focus. */
+/* Buttons retain an outside keyboard marker. Fields use their own edge. */
 .ui-button:focus-visible,
+[data-slot="badge"]:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+/* One continuous focus edge, with no glow or gap outside the field. */
+.ui-input,
+.ui-select-trigger,
+[data-slot="textarea"],
+.ui-input-group {
+  --field-edge: var(--ring);
+}
+
+.ui-input[aria-invalid="true"],
+.ui-select-trigger[aria-invalid="true"],
+[data-slot="textarea"][aria-invalid="true"],
+.ui-input-group:has([aria-invalid="true"]) {
+  --field-edge: var(--destructive);
+  border-color: var(--destructive);
+}
+
 .ui-input:focus-visible,
 .ui-select-trigger:focus-visible,
 [data-slot="textarea"]:focus-visible,
-[data-slot="badge"]:focus-visible,
-[data-slot="checkbox"]:focus-visible,
-[data-slot="radio-group-item"]:focus-visible,
 .ui-input-group:has([data-slot="input-group-control"]:focus-visible) {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
+  border-color: var(--field-edge);
+  outline: var(--focus-outline-w) solid var(--field-edge);
+  outline-offset: var(--field-focus-offset);
+}
+
+.ui-input-group:has([data-slot="input-group-control"]:disabled) {
+  background: var(--muted);
+  box-shadow: none;
+  opacity: 0.45;
+}
+
+.ui-input-group [data-slot="input-group-control"]:disabled {
+  background: transparent;
+  opacity: 1;
 }
 
 .ui-button[data-shape="capsule"],
@@ -41,9 +108,11 @@
   border-radius: var(--radius-full);
 }
 
-.ui-button[data-shape="circle"] {
+.ui-button[data-shape="circle"],
+.ui-button[data-size^="icon"]:where(:not(.ui-input-group-button)) {
   aspect-ratio: 1;
   padding-inline: 0;
+  border-radius: var(--radius-full);
 }
 
 .ui-input-group {
@@ -56,8 +125,29 @@
   );
 }
 
-.ui-input-group .ui-input-group-button {
+.ui-input-group
+  .ui-input-group-button:where(:not([data-shape="circle"]):not(.rounded-full)) {
   border-radius: var(--radius-group-button);
+}
+
+.ui-input-group > .ui-input-group-button {
+  margin-inline-end: var(--space-unit);
+}
+
+.ui-input-group .ui-input-group-button:focus-visible {
+  outline-offset: var(--field-focus-offset);
+}
+
+@media (width < 768px), (pointer: coarse) {
+  .ui-input-group .ui-input-group-button {
+    min-height: calc(var(--touch-min) - var(--space-inline));
+  }
+
+  .ui-input-group
+    .ui-input-group-button:is([data-size="icon-xs"], [data-size="icon-sm"]) {
+    width: calc(var(--touch-min) - var(--space-inline));
+    height: calc(var(--touch-min) - var(--space-inline));
+  }
 }
 
 .ui-input-group [data-slot="input-group-control"] {
@@ -139,12 +229,41 @@
   gap: var(--space-unit);
 }
 
+:is(.ui-menu, .ui-popover) {
+  --popup-viewport-inline-size: calc(
+    100dvw - max(var(--surface-padding), var(--safe-area-inset-left)) -
+      max(var(--surface-padding), var(--safe-area-inset-right))
+  );
+  --popup-available-inline-size: min(
+    var(--available-width, var(--popup-viewport-inline-size)),
+    var(--popup-viewport-inline-size)
+  );
+  max-inline-size: var(--popup-available-inline-size);
+}
+
 .ui-menu {
-  --menu-padding: calc(var(--space-unit) * 1.5);
+  --menu-padding: var(--space-inline);
   --radius-menu-item: max(
     0px,
     calc(var(--radius-surface) - var(--menu-padding))
   );
+}
+
+.ui-select-menu {
+  inline-size: max-content;
+  min-inline-size: min(
+    max(var(--anchor-width, 0px), 10rem),
+    var(--popup-available-inline-size)
+  );
+  max-inline-size: min(
+    max(var(--anchor-width, 0px), calc(24rem * var(--text-scale))),
+    var(--popup-available-inline-size)
+  );
+}
+
+.ui-select-menu[data-searchable] {
+  /* Keep the search field in place when the filtered options change. */
+  inline-size: max(var(--anchor-width, 0px), calc(18rem * var(--text-scale)));
 }
 
 .ui-menu-item {
@@ -170,20 +289,24 @@
   transform-origin: center bottom;
 }
 
-.ui-field-sheet-heading {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-unit);
+.ui-field-sheet-header,
+.ui-form-sheet-choice-header {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-unit) var(--surface-padding);
+  border-bottom: var(--border-w) solid var(--border);
 }
-.ui-field-sheet-context {
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  font-weight: 600;
+.ui-field-sheet-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .ui-field-sheet-selection {
+  grid-column: 2;
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
+  font-size: var(--text-meta);
   overflow-wrap: anywhere;
 }
 .ui-field-sheet-primary[hidden],
@@ -205,7 +328,7 @@
 .ui-popover {
   --radius-popover-inner: max(
     0px,
-    calc(var(--radius-surface) - 2.5 * var(--space-unit))
+    calc(var(--radius-surface) - var(--popover-padding, var(--surface-padding)))
   );
 }
 
@@ -213,8 +336,16 @@
   border-radius: var(--radius-popover-inner);
 }
 
+.ui-card {
+  --radius-card-inner: max(
+    0px,
+    calc(var(--radius-surface) - var(--card-spacing, var(--space-grid)))
+  );
+}
+
 .ui-card > [data-slot="card-content"] > img {
-  border-radius: var(--radius-inner);
+  overflow: hidden;
+  border-radius: var(--radius-card-inner);
 }
 
 .ui-dialog {
@@ -222,6 +353,11 @@
     0px,
     calc(var(--radius-overlay) - var(--overlay-padding))
   );
+}
+
+.ui-dialog:is([data-has-close="true"], :has(> [data-slot="dialog-close"]))
+  [data-slot="dialog-header"] {
+  padding-inline-end: calc(var(--control-h-sm) + var(--space-grid));
 }
 
 .ui-dialog > [data-slot="card"] {
@@ -242,17 +378,6 @@
     [data-closed]
   ) {
   transform: none;
-}
-
-.ui-dialog-footer {
-  --radius-footer-inner: max(
-    0px,
-    calc(var(--radius-overlay) - var(--overlay-padding))
-  );
-}
-
-.ui-dialog-footer > [data-slot="button"][data-shape="default"] {
-  border-radius: var(--radius-footer-inner);
 }
 
 .ui-form-dialog {
@@ -287,17 +412,15 @@
   flex-direction: column;
 }
 .ui-form-sheet-choice-header {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: flex-start;
-  gap: var(--space-grid);
-  padding: var(--space-grid);
-  border-bottom: var(--border-w) solid var(--border);
+  padding-block-end: var(--space-grid);
 }
 .ui-form-sheet-choice-scroll {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+.ui-form-sheet-choice .ui-field-sheet-body {
+  padding-inline: 0;
 }
 
 .date-picker-popover.ui-popover {
@@ -310,12 +433,14 @@
 
 .date-picker {
   display: flex;
+  container: date-picker / inline-size;
   width: 100%;
   max-width: var(--calendar-w);
   min-width: 0;
   flex-direction: column;
   gap: var(--calendar-padding);
   margin-inline: auto;
+  font-size: var(--text-xs);
 }
 
 .ui-calendar {
@@ -341,6 +466,10 @@
   font-weight: 600;
   letter-spacing: -0.025em;
   text-align: center;
+}
+
+.calendar-heading-short {
+  display: none;
 }
 
 .calendar-navigation {
@@ -410,9 +539,9 @@
 
 .calendar-shortcuts {
   --shortcut-padding: var(--space-unit);
-  --shortcut-radius: var(--radius-control);
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  --shortcut-radius: var(--radius-full);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-unit);
   padding: var(--shortcut-padding);
   border-radius: var(--shortcut-radius);
@@ -420,18 +549,40 @@
 }
 
 .calendar-shortcuts .calendar-shortcut {
-  min-width: 0;
+  flex: 1 1 0;
+  min-inline-size: min(100%, 5.6em);
   padding-inline: var(--space-unit);
-  border-radius: max(
-    0px,
-    calc(var(--shortcut-radius) - var(--shortcut-padding))
-  );
+  border-radius: var(--radius-full);
   font-size: var(--text-xs);
 }
 
 .calendar-shortcut[data-active] {
   background: transparent;
   color: var(--foreground);
+}
+
+@container date-picker (inline-size < 294px) {
+  .calendar-heading-full {
+    display: none;
+  }
+
+  .calendar-heading-short {
+    display: inline;
+  }
+}
+
+@container date-picker (inline-size < 17em) {
+  .calendar-shortcuts {
+    --shortcut-radius: var(--radius-control);
+    flex-direction: column;
+  }
+
+  .calendar-shortcuts .calendar-shortcut {
+    border-radius: max(
+      0px,
+      calc(var(--shortcut-radius) - var(--shortcut-padding))
+    );
+  }
 }
 
 .picker-create-option {
@@ -456,73 +607,14 @@
   text-align: left;
 }
 
-.ui-button-group > [data-slot] {
-  border-radius: var(--radius-none);
-}
-
-.ui-button-group[data-orientation="horizontal"] > [data-slot]:first-child {
-  border-start-start-radius: inherit;
-  border-end-start-radius: inherit;
-}
-
-.ui-button-group[data-orientation="horizontal"] > [data-slot]:last-child {
-  border-start-end-radius: inherit;
-  border-end-end-radius: inherit;
-}
-
-.ui-button-group[data-orientation="vertical"] > [data-slot]:first-child {
-  border-start-start-radius: inherit;
-  border-start-end-radius: inherit;
-}
-
-.ui-button-group[data-orientation="vertical"] > [data-slot]:last-child {
-  border-end-start-radius: inherit;
-  border-end-end-radius: inherit;
+.ui-dialog-footer {
+  display: flex;
+  min-inline-size: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 @media (width < 768px) {
-  .calendar-shortcuts {
-    --shortcut-radius: var(--radius-full);
-  }
-
-  .ui-button[data-shape="default"],
-  .ui-select-trigger,
-  .ui-input-group {
-    border-radius: var(--radius-full);
-  }
-
-  .ui-button[data-size^="icon"],
-  .ui-input-group .ui-input-group-button {
-    border-radius: var(--radius-full);
-  }
-
-  .ui-menu-item {
-    border-radius: var(--radius-full);
-  }
-
-  .ui-button-group {
-    border-radius: var(--radius-full);
-  }
-
-  .ui-button-group > .ui-button[data-shape="default"] {
-    border-radius: var(--radius-none);
-  }
-
-  .ui-button-group[data-orientation="horizontal"] > .ui-button:first-child {
-    border-start-start-radius: var(--radius-full);
-    border-end-start-radius: var(--radius-full);
-  }
-
-  .ui-button-group[data-orientation="horizontal"] > .ui-button:last-child {
-    border-start-end-radius: var(--radius-full);
-    border-end-end-radius: var(--radius-full);
-  }
-
-  .ui-dialog-footer > [data-slot="button"] {
-    flex: 1;
-    border-radius: var(--radius-full);
-  }
-
   .ui-form-dialog {
     top: auto;
     right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
@@ -558,16 +650,21 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .ui-button,
-  .ui-input,
-  .ui-input-group,
-  .ui-select-trigger,
-  [data-slot="textarea"],
-  [data-slot="badge"],
-  [data-slot="progress-indicator"],
-  [data-slot="spinner"] {
-    transition: none;
-    animation: none;
-  }
+.ui-select-search {
+  margin-bottom: var(--space-inline);
+}
+
+[data-slot="select-item"][hidden] {
+  display: none;
+}
+
+.ui-menu > .ui-select-search {
+  position: sticky;
+  top: calc(-1 * var(--menu-padding));
+  z-index: 1;
+  margin-top: calc(-1 * var(--menu-padding));
+  margin-bottom: 0;
+  padding-top: var(--menu-padding);
+  padding-bottom: var(--space-inline);
+  background: var(--popover);
 }

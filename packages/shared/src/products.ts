@@ -32,7 +32,7 @@ export const products: YarnProduct[] = [
     imageAlt: "Cones of natural combed cotton yarn",
     specs: [
       { label: "Composition", value: "100% combed cotton" },
-      { label: "Count range", value: "Ne 20 – Ne 40" },
+      { label: "Count range", value: "Ne 20 to Ne 40" },
       { label: "Spinning", value: "Ring spun" },
       { label: "Form", value: "Cone, waxed / unwaxed" },
       { label: "Packing", value: "Carton / pp bag, export-grade" },
@@ -56,10 +56,10 @@ export const products: YarnProduct[] = [
     description:
       "Carded cotton yarn for volume programs where strength, absorbency, and price discipline matter. A dependable base for heavy and medium constructions running on repeat orders.",
     image: "/images/cotton-yarn.webp",
-    imageAlt: "Carded cotton yarn cones in a mill setting",
+    imageAlt: "Carded cotton yarn cones on wooden shelves",
     specs: [
       { label: "Composition", value: "100% carded cotton" },
-      { label: "Count range", value: "Ne 6 – Ne 30" },
+      { label: "Count range", value: "Ne 6 to Ne 30" },
       { label: "Spinning", value: "Ring / open end" },
       { label: "Form", value: "Cone / cheese" },
       { label: "Packing", value: "Carton / pp bag, export-grade" },
@@ -83,10 +83,10 @@ export const products: YarnProduct[] = [
     description:
       "100% polyester spun yarn with the tensile strength and abrasion resistance production units expect for uniforms, workwear, and blended-fabric programs. Quick-drying and dimensionally stable in finishing.",
     image: "/images/polyester-yarn.webp",
-    imageAlt: "White polyester spun yarn cones",
+    imageAlt: "Polyester spun yarn cones in several dyed colors on a rack",
     specs: [
       { label: "Composition", value: "100% polyester" },
-      { label: "Count range", value: "Ne 20 – Ne 60" },
+      { label: "Count range", value: "Ne 20 to Ne 60" },
       { label: "Spinning", value: "Ring spun" },
       { label: "Form", value: "Cone, TFO available" },
       { label: "Packing", value: "Carton / pp bag, export-grade" },
@@ -108,12 +108,12 @@ export const products: YarnProduct[] = [
     category: "Polyester",
     headline: "Textured yarn with the bulk and stretch knits demand.",
     description:
-      "Draw-textured polyester yarn for circular knits, warp knits, and activewear programs. Surat's core strength — steady availability across deniers with consistent crimp and dye uptake.",
+      "Draw-textured polyester yarn for circular knits, warp knits, and activewear programs. Surat's core strength, with steady availability across deniers with consistent crimp and dye uptake.",
     image: "/images/polyester-yarn.webp",
-    imageAlt: "Draw-textured polyester yarn packages",
+    imageAlt: "Draw-textured polyester yarn cones on a rack",
     specs: [
       { label: "Composition", value: "100% polyester, textured" },
-      { label: "Denier range", value: "75D – 300D" },
+      { label: "Denier range", value: "75D to 300D" },
       { label: "Intermingle", value: "NIM / SIM / HIM" },
       { label: "Form", value: "Cone, dyed or raw white" },
       { label: "Packing", value: "Carton / palletized export" },
@@ -137,10 +137,10 @@ export const products: YarnProduct[] = [
     description:
       "Package-dyed cotton yarn matched to your lab dips and shade-card references. Color-critical programs get controlled dye lots with clear continuity records for reordering.",
     image: "/images/dyed-yarn.webp",
-    imageAlt: "Dyed cotton yarn in deep shades",
+    imageAlt: "A cone of dyed yarn in a bright green shade",
     specs: [
       { label: "Composition", value: "100% cotton, package dyed" },
-      { label: "Count range", value: "Ne 10 – Ne 40" },
+      { label: "Count range", value: "Ne 10 to Ne 40" },
       { label: "Dye class", value: "Reactive" },
       { label: "Shades", value: "Shade card + custom lab dips" },
       { label: "Packing", value: "Carton / pp bag, export-grade" },
@@ -164,10 +164,10 @@ export const products: YarnProduct[] = [
     description:
       "Disperse-dyed polyester yarn with strong light and wash fastness for outdoor, suiting, and furnishing programs. Shade-card colors and custom matches available across spun and DTY bases.",
     image: "/images/dyed-yarn.webp",
-    imageAlt: "Dyed polyester yarn in saturated colors",
+    imageAlt: "A cone of dyed yarn in a bright green shade",
     specs: [
       { label: "Composition", value: "100% polyester, package dyed" },
-      { label: "Base", value: "Spun Ne 20 – 60 / DTY 75D – 300D" },
+      { label: "Base", value: "Spun Ne 20 to 60 / DTY 75D to 300D" },
       { label: "Dye class", value: "Disperse" },
       { label: "Shades", value: "Shade card + custom lab dips" },
       { label: "Packing", value: "Carton / palletized export" },

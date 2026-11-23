@@ -19,6 +19,13 @@ export async function readWorkRoleAccess(
     .limit(1);
   const [row] = await (lock ? query.for("update") : query);
   if (!row) return null;
+  return workRoleAccessFromRow(row);
+}
+
+export function workRoleAccessFromRow(
+  row: typeof workRoles.$inferSelect | null,
+): WorkRoleAccess | null {
+  if (!row) return null;
   const role = workRoleFromRow(row);
   return workRoleAccessSchema.parse({
     id: role.id,

@@ -1,0 +1,574 @@
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  deriveOrderStatus,
+  orderStatusSchema,
+  orderSnapshotSchema,
+  orderHistoryPayloadSchema,
+  orderSaveResultSchema,
+  ORDER_CREATE_OPERATION_SCOPE,
+  type OrderCreateInput,
+  type OrderUpdateInput,
+  type OrderStatusAction,
+  type OrderRecord,
+  type OrderSaveResult,
+  type OrderHistoryPayload,
+  type StockOperationReference,
+} from "@kataria-syntex/shared";
+import { businessTransaction } from "../auth/permissions";
+import type { AuthContext } from "../auth/session";
+import {
+  qualities,
+  companies,
+  parties,
+  locations,
+  colors,
+  orders,
+  orderLines,
+  orderSequences,
+} from "../db/schema";
+import type { Database, Db, Transaction } from "../lib/db";
+import { appendVersion, listVersions, retainedVersion } from "../lib/history";
+import { executeStockOperation } from "../lib/stock-operation";
+import { parseTags } from "../lib/tags";
+import { generateId } from "../lib/token";
+import { getOrder, hydrateOrders, OrderError } from "./orders";
+
+type Input = OrderCreateInput | OrderUpdateInput;
+async function validateColors(
+  tx: Transaction,
+  lines: readonly { colorId: string | null }[],
+) {
+  const ids = [
+    ...new Set(
+      lines.flatMap((line) => (line.colorId === null ? [] : [line.colorId])),
+    ),
+  ];
+  if (!ids.length) return;
+  const rows = await tx
+    .select({ id: colors.id })
+    .from(colors)
+    .where(and(inArray(colors.id, ids), isNull(colors.deletedAt)));
+  if (rows.length !== ids.length)
+    throw new OrderError("invalid_request", 400, "lines");
+}
+async function validateDeniers(
+  tx: Transaction,
+  lines: readonly { denier: string }[],
+  existing: readonly { denier: string }[] = [],
+) {
+  const old = new Set(existing.map((line) => line.denier.trim().toLowerCase()));
+  const wanted = new Set(
+    lines
+      .map((line) => line.denier.trim().toLowerCase())
+      .filter((name) => !old.has(name)),
+  );
+  if (!wanted.size) return;
+  const rows = await tx
+    .select({ name: qualities.name })
+    .from(qualities)
+    .where(isNull(qualities.deletedAt));
+  const active = new Set(rows.map((row) => row.name.trim().toLowerCase()));
+  if ([...wanted].some((name) => !active.has(name)))
+    throw new OrderError("invalid_request", 400, "lines");
+}
+async function validateInput(tx: Transaction, input: Input) {
+  const [party] = await tx
+    .select()
+    .from(parties)
+    .where(and(eq(parties.id, input.partyId), isNull(parties.deletedAt)))
+    .for("update");
+  if (!party) throw new OrderError("invalid_request", 400, "partyId");
+  const tags = parseTags(party.tags);
+  if (!tags.includes("customer"))
+    await tx
+      .update(parties)
+      .set({ tags: JSON.stringify([...tags, "customer"]) })
+      .where(eq(parties.id, party.id));
+  let deliveryLocationName: string | null = null;
+  let deliveryLocationAddress: string | null = null;
+  if (input.deliveryLocationId !== null) {
+    const [location] = await tx
+      .select()
+      .from(locations)
+      .where(
+        and(
+          eq(locations.id, input.deliveryLocationId),
+          eq(locations.partyId, input.partyId),
+        ),
+      );
+    if (!location)
+      throw new OrderError("invalid_request", 400, "deliveryLocationId");
+    deliveryLocationName = location.name;
+    deliveryLocationAddress = location.address;
+  }
+  await validateColors(tx, input.lines);
+  return {
+    date: input.date,
+    dueDate: input.dueDate,
+    partyId: input.partyId,
+    orderType: input.orderType,
+    deliveryLocationId: input.deliveryLocationId,
+    deliveryLocationName,
+    deliveryLocationAddress,
+    partyReference: input.partyReference,
+    notes: input.notes,
+  };
+}
+async function lockedOrder(tx: Transaction, id: string, revision?: number) {
+  const [row] = await tx
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, id), isNull(orders.deletedAt)))
+    .for("update");
+  if (!row) throw new OrderError("not_found", 404);
+  if (revision !== undefined && row.revision !== revision)
+    throw new OrderError("order_revision_conflict", 409);
+  return row;
+}
+async function hydrated(
+  tx: Transaction,
+  row: typeof orders.$inferSelect,
+): Promise<OrderRecord> {
+  const [record] = await hydrateOrders(tx, [row]);
+  if (!record) throw new Error("Failed to hydrate order");
+  return record;
+}
+async function current(tx: Transaction, id: string): Promise<OrderRecord> {
+  const [row] = await tx.select().from(orders).where(eq(orders.id, id));
+  if (!row) throw new Error("Failed to load order");
+  return hydrated(tx, row);
+}
+export async function createOrder(
+  db: Database,
+  auth: AuthContext,
+  input: OrderCreateInput,
+  operation: StockOperationReference,
+): Promise<OrderSaveResult> {
+  return businessTransaction(db, auth, "orders.manage", async (tx) => {
+    const writeOrder = async () => {
+      const [company] = await tx
+        .select()
+        .from(companies)
+        .where(
+          and(eq(companies.id, input.companyId), isNull(companies.deletedAt)),
+        )
+        .for("update");
+      if (!company) throw new OrderError("invalid_request", 400, "companyId");
+      await validateDeniers(tx, input.lines);
+      const fields = await validateInput(tx, input);
+      const [seq] = await tx
+        .select()
+        .from(orderSequences)
+        .where(eq(orderSequences.companyId, input.companyId))
+        .for("update");
+      const number = seq?.nextNumber ?? 1;
+      if (seq)
+        await tx
+          .update(orderSequences)
+          .set({ nextNumber: number + 1 })
+          .where(eq(orderSequences.companyId, input.companyId));
+      else
+        await tx
+          .insert(orderSequences)
+          .values({ companyId: input.companyId, nextNumber: 2 });
+      const now = new Date().toISOString();
+      const row = {
+        ...fields,
+        id: generateId(),
+        companyId: input.companyId,
+        number,
+        status: "open",
+        statusReason: null,
+        statusChangedAt: null,
+        revision: 1,
+        createdBy: auth.userId,
+        createdAt: now,
+        updatedAt: now,
+        deletedAt: null,
+      };
+      await tx.insert(orders).values(row);
+      await tx.insert(orderLines).values(
+        input.lines.map((line, position) => ({
+          ...line,
+          id: generateId(),
+          orderId: row.id,
+          position,
+          status: "open",
+          statusReason: null,
+          statusChangedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        })),
+      );
+      const saved = await hydrated(tx, row);
+      await appendVersion(tx, {
+        entity: "order",
+        recordId: saved.id,
+        kind: "create",
+        before: null,
+        data: saved,
+        userId: auth.userId,
+      });
+      return { order: saved };
+    };
+    return executeStockOperation(
+      tx,
+      {
+        userId: auth.userId,
+        id: operation.id,
+        createdAt: operation.createdAt,
+        scope: ORDER_CREATE_OPERATION_SCOPE,
+        payload: input,
+      },
+      orderSaveResultSchema,
+      writeOrder,
+    );
+  });
+}
+export async function updateOrder(
+  db: Database,
+  auth: AuthContext,
+  id: string,
+  input: OrderUpdateInput,
+): Promise<{ order: OrderRecord }> {
+  return businessTransaction(db, auth, "orders.manage", async (tx) => {
+    const row = await lockedOrder(tx, id, input.revision);
+    const before = await hydrated(tx, row);
+    const existing = await tx
+      .select()
+      .from(orderLines)
+      .where(eq(orderLines.orderId, id));
+    await validateDeniers(tx, input.lines, existing);
+    const fields = await validateInput(tx, input);
+    const byId = new Map(existing.map((line) => [line.id, line]));
+    const now = new Date().toISOString();
+    const nextLines = input.lines.map((line, position) => {
+      const old = line.id ? byId.get(line.id) : undefined;
+      if (line.id && !old)
+        throw new OrderError("invalid_request", 400, "lines");
+      return {
+        ...line,
+        id: old?.id ?? generateId(),
+        orderId: id,
+        position,
+        status: orderStatusSchema.parse(old?.status ?? "open"),
+        statusReason: old?.statusReason ?? null,
+        statusChangedAt: old?.statusChangedAt ?? null,
+        createdAt: old?.createdAt ?? now,
+        updatedAt: now,
+      };
+    });
+    const status = deriveOrderStatus(nextLines);
+    await tx
+      .update(orders)
+      .set({
+        ...fields,
+        status,
+        statusReason:
+          status === "open" || status === "in_progress"
+            ? null
+            : row.statusReason,
+        statusChangedAt: status !== row.status ? now : row.statusChangedAt,
+        revision: row.revision + 1,
+        updatedAt: now,
+      })
+      .where(eq(orders.id, id));
+    await tx.delete(orderLines).where(eq(orderLines.orderId, id));
+    await tx.insert(orderLines).values(nextLines);
+    const after = await current(tx, id);
+    await appendVersion(tx, {
+      entity: "order",
+      recordId: id,
+      kind: "edit",
+      before,
+      data: after,
+      userId: auth.userId,
+    });
+    return { order: after };
+  });
+}
+export async function changeOrderStatus(
+  db: Database,
+  auth: AuthContext,
+  id: string,
+  action: OrderStatusAction,
+): Promise<{ order: OrderRecord }> {
+  return businessTransaction(db, auth, "orders.manage", async (tx) => {
+    const row = await lockedOrder(tx, id, action.revision);
+    const before = await hydrated(tx, row);
+    const existing = await tx
+      .select()
+      .from(orderLines)
+      .where(eq(orderLines.orderId, id))
+      .orderBy(asc(orderLines.position));
+    if (
+      action.target === "order" &&
+      action.status === "cancelled" &&
+      existing.some((line) => line.status === "completed") &&
+      !action.cancelScope
+    )
+      throw new OrderError("invalid_order_transition", 409);
+    const now = new Date().toISOString();
+    const lines = existing.map((line) => ({
+      ...line,
+      status: orderStatusSchema.parse(line.status),
+    }));
+    const changed = new Set<string>();
+    if (
+      action.target === "line" &&
+      !lines.some((line) => line.id === action.lineId)
+    )
+      throw new OrderError("not_found", 404);
+    for (const line of lines) {
+      let change = false;
+      if (action.target === "line") {
+        if (line.id === action.lineId) {
+          if (line.status === action.status)
+            throw new OrderError("invalid_order_transition", 409);
+          change = true;
+        }
+      } else if (action.status === "in_progress")
+        change = line.status === "open";
+      else if (action.status === "completed")
+        change = line.status === "open" || line.status === "in_progress";
+      else if (action.status === "cancelled")
+        change =
+          action.cancelScope === "all" ||
+          !existing.some((item) => item.status === "completed")
+            ? line.status !== "cancelled"
+            : line.status === "open" || line.status === "in_progress";
+      else change = line.status === "completed" || line.status === "cancelled";
+      if (change) {
+        line.status = action.status;
+        line.statusReason =
+          action.status === "completed" || action.status === "cancelled"
+            ? action.reason
+            : null;
+        line.statusChangedAt = now;
+        line.updatedAt = now;
+        changed.add(line.id);
+      }
+    }
+    if (!changed.size) throw new OrderError("invalid_order_transition", 409);
+    const status = deriveOrderStatus(lines);
+    const statusReason =
+      action.target === "order" &&
+      (action.status === "completed" || action.status === "cancelled")
+        ? action.reason
+        : status === "open" || status === "in_progress"
+          ? null
+          : row.statusReason;
+    await tx
+      .update(orders)
+      .set({
+        status,
+        statusReason,
+        statusChangedAt: now,
+        revision: row.revision + 1,
+        updatedAt: now,
+      })
+      .where(eq(orders.id, id));
+    await tx
+      .update(orderLines)
+      .set({
+        status: action.status,
+        statusReason:
+          action.status === "completed" || action.status === "cancelled"
+            ? action.reason
+            : null,
+        statusChangedAt: now,
+        updatedAt: now,
+      })
+      .where(
+        and(eq(orderLines.orderId, id), inArray(orderLines.id, [...changed])),
+      );
+    const after = await current(tx, id);
+    await appendVersion(tx, {
+      entity: "order",
+      recordId: id,
+      kind: "edit",
+      before,
+      data: after,
+      userId: auth.userId,
+    });
+    return { order: after };
+  });
+}
+export async function deleteOrder(
+  db: Database,
+  auth: AuthContext,
+  id: string,
+  revision: number,
+): Promise<void> {
+  await businessTransaction(db, auth, "orders.manage", async (tx) => {
+    const row = await lockedOrder(tx, id, revision);
+    const before = await hydrated(tx, row);
+    const now = new Date().toISOString();
+    await tx
+      .update(orders)
+      .set({ deletedAt: now, updatedAt: now, revision: row.revision + 1 })
+      .where(eq(orders.id, id));
+    await appendVersion(tx, {
+      entity: "order",
+      recordId: id,
+      kind: "delete",
+      before,
+      data: before,
+      userId: auth.userId,
+    });
+  });
+}
+export async function getOrderHistory(
+  db: Database,
+  id: string,
+): Promise<OrderHistoryPayload> {
+  await getOrder(db, id);
+  const rows = await listVersions(db, "order", id);
+  const versions = rows.map((row) => ({
+    version: row.version,
+    kind: row.kind,
+    byName: row.byName ?? "Unknown",
+    at: row.at,
+    data: orderSnapshotSchema.parse(JSON.parse(row.data)),
+    before:
+      row.beforeData === null
+        ? row.kind === "create"
+          ? null
+          : undefined
+        : row.beforeData === "null"
+          ? null
+          : orderSnapshotSchema.parse(JSON.parse(row.beforeData)),
+  }));
+  const partyNames: Record<string, string> = {};
+  const colorNames: Record<string, string> = {};
+  const locationNames: Record<string, string> = {};
+  for (const version of versions)
+    for (const snapshot of [version.data, version.before])
+      if (snapshot) {
+        partyNames[snapshot.partyId] = snapshot.partyName;
+        if (snapshot.deliveryLocationId && snapshot.deliveryLocationName)
+          locationNames[snapshot.deliveryLocationId] =
+            snapshot.deliveryLocationName;
+        for (const line of snapshot.lines) {
+          if (line.colorId && line.colorName)
+            colorNames[line.colorId] = line.colorName;
+          if (line.colorPartyId && line.colorPartyName)
+            partyNames[line.colorPartyId] = line.colorPartyName;
+        }
+      }
+  const partyIds = Object.keys(partyNames),
+    colorIds = Object.keys(colorNames),
+    locationIds = Object.keys(locationNames);
+  if (partyIds.length)
+    for (const row of await db
+      .select()
+      .from(parties)
+      .where(inArray(parties.id, partyIds)))
+      partyNames[row.id] = row.name;
+  if (colorIds.length)
+    for (const row of await db
+      .select()
+      .from(colors)
+      .where(inArray(colors.id, colorIds)))
+      colorNames[row.id] = row.name;
+  if (locationIds.length)
+    for (const row of await db
+      .select()
+      .from(locations)
+      .where(inArray(locations.id, locationIds)))
+      locationNames[row.id] = row.name;
+  return orderHistoryPayloadSchema.parse({
+    versions,
+    partyNames,
+    colorNames,
+    locationNames,
+  });
+}
+export async function restoreOrderVersion(
+  db: Database,
+  auth: AuthContext,
+  id: string,
+  version: number,
+): Promise<{ order: OrderRecord }> {
+  return businessTransaction(
+    db,
+    auth,
+    ["orders.manage", "history.restore"],
+    async (tx) => {
+      const row = await lockedOrder(tx, id);
+      const stored = await retainedVersion(tx, "order", id, version);
+      if (!stored) throw new OrderError("not_found", 404);
+      const snapshot = orderSnapshotSchema.parse(JSON.parse(stored.data));
+      const [party] = await tx
+        .select()
+        .from(parties)
+        .where(
+          and(eq(parties.id, snapshot.partyId), isNull(parties.deletedAt)),
+        );
+      if (!party) throw new OrderError("invalid_request", 400, "partyId");
+      await validateColors(tx, snapshot.lines);
+      const before = await hydrated(tx, row);
+      const [location] =
+        snapshot.deliveryLocationId === null
+          ? []
+          : await tx
+              .select({ id: locations.id })
+              .from(locations)
+              .where(
+                and(
+                  eq(locations.id, snapshot.deliveryLocationId),
+                  eq(locations.partyId, snapshot.partyId),
+                ),
+              );
+      const now = new Date().toISOString();
+      await tx
+        .update(orders)
+        .set({
+          date: snapshot.date,
+          dueDate: snapshot.dueDate,
+          partyId: snapshot.partyId,
+          orderType: snapshot.orderType,
+          deliveryLocationId: location?.id ?? null,
+          deliveryLocationName: snapshot.deliveryLocationName,
+          deliveryLocationAddress: snapshot.deliveryLocationAddress,
+          partyReference: snapshot.partyReference,
+          notes: snapshot.notes,
+          status: deriveOrderStatus(snapshot.lines),
+          statusReason: snapshot.statusReason,
+          statusChangedAt: snapshot.statusChangedAt,
+          revision: row.revision + 1,
+          updatedAt: now,
+        })
+        .where(eq(orders.id, id));
+      await tx.delete(orderLines).where(eq(orderLines.orderId, id));
+      if (snapshot.lines.length)
+        await tx.insert(orderLines).values(
+          snapshot.lines.map((line) => ({
+            id: line.id,
+            orderId: id,
+            position: line.position,
+            denier: line.denier,
+            colorId: line.colorId,
+            targetKg: line.targetKg,
+            targetCones: line.targetCones,
+            notes: line.notes,
+            status: line.status,
+            statusReason: line.statusReason,
+            statusChangedAt: line.statusChangedAt,
+            createdAt: now,
+            updatedAt: now,
+          })),
+        );
+      const after = await current(tx, id);
+      await appendVersion(tx, {
+        entity: "order",
+        recordId: id,
+        kind: "restore",
+        before,
+        data: after,
+        userId: auth.userId,
+      });
+      return { order: after };
+    },
+  );
+}

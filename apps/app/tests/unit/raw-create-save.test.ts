@@ -39,7 +39,7 @@ const input: RawEntryInput = {
   supplierId: " supplier-id ",
   ownerId: " owner-id ",
   lotNo: " LOT-1 ",
-  netKg: 10.1234,
+  netKg: 10.123,
   grossKg: 11,
   tareKg: null,
   bags: null,
@@ -887,7 +887,7 @@ describe("raw-material create through the Electron IPC transport", () => {
     let operationId = "";
     const transport = mock(
       async (
-        path: string,
+        _path: string,
         init: {
           method: string;
           headers: Record<string, string>;

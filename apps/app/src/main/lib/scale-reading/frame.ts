@@ -1,0 +1,75 @@
+import type { ScaleFrame, ScaleRegion } from "./types";
+
+const maxFrameSide = 1120;
+
+export type ScalePixels = {
+  width: number;
+  height: number;
+  pixels: Uint8ClampedArray;
+};
+type FrameCanvas = HTMLCanvasElement | OffscreenCanvas;
+
+function canvas(width: number, height: number): FrameCanvas {
+  if (typeof OffscreenCanvas !== "undefined")
+    return new OffscreenCanvas(width, height);
+  const element = document.createElement("canvas");
+  element.width = width;
+  element.height = height;
+  return element;
+}
+
+export function framePixels(
+  frame: ScaleFrame,
+  region?: ScaleRegion,
+): ScalePixels | undefined {
+  const x = Math.max(0, Math.floor(region?.x ?? 0));
+  const y = Math.max(0, Math.floor(region?.y ?? 0));
+  const right = Math.min(
+    frame.width,
+    Math.ceil(region ? region.x + region.width : frame.width),
+  );
+  const bottom = Math.min(
+    frame.height,
+    Math.ceil(region ? region.y + region.height : frame.height),
+  );
+  const width = right - x;
+  const height = bottom - y;
+  if (!Number.isFinite(width * height) || width < 12 || height < 12) return;
+
+  const scale = Math.min(1, maxFrameSide / Math.max(width, height));
+  if (frame instanceof ImageData && scale === 1 && !region) {
+    // The original remains usable by the caller after the transfer.
+    return { width, height, pixels: frame.data.slice() };
+  }
+  const output = canvas(Math.round(width * scale), Math.round(height * scale));
+  const context = output.getContext("2d", { willReadFrequently: true });
+  if (!context || !("getImageData" in context)) return;
+  if (frame instanceof ImageData) {
+    if (scale === 1) {
+      context.putImageData(frame, -x, -y, x, y, width, height);
+    } else {
+      const source = canvas(width, height);
+      const sourceContext = source.getContext("2d");
+      if (!sourceContext || !("putImageData" in sourceContext)) return;
+      sourceContext.putImageData(frame, -x, -y, x, y, width, height);
+      context.drawImage(source, 0, 0, output.width, output.height);
+    }
+  } else {
+    context.drawImage(
+      frame,
+      x,
+      y,
+      width,
+      height,
+      0,
+      0,
+      output.width,
+      output.height,
+    );
+  }
+  return {
+    width: output.width,
+    height: output.height,
+    pixels: context.getImageData(0, 0, output.width, output.height).data,
+  };
+}

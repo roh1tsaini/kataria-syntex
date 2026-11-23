@@ -11,19 +11,64 @@ import {
   api,
   ApiError,
   setUpdateRequiredHandler,
+  type Host,
+  type PlatformAdapter,
 } from "@kataria-syntex/app-core";
-import type { StockOperationReference } from "@kataria-syntex/shared";
+import {
+  DEVICE_LABELS,
+  type StockOperationReference,
+} from "@kataria-syntex/shared";
+import { core } from "../../../../packages/app-core/src/adapter";
 import {
   probeServer,
   setOnline,
   useSync,
 } from "../../../../packages/app-core/src/offline/sync-state";
+import { configureWebCore } from "../../src/main/lib/platform";
 import { testAdapter } from "./adapter";
 
 const operation: StockOperationReference = {
   id: "b146e1e0-d7cb-4ee4-bd2c-139d5826a7b4",
   createdAt: "2026-10-30T12:34:56.789Z",
 };
+
+function configureShell(host: Host, transport?: PlatformAdapter["transport"]) {
+  const { storage } = core();
+  const originalUrl = process.env.VITE_API_URL;
+  const globals = {
+    window: {
+      ...(host === "electron" ? { desktop: { api: transport } } : {}),
+      ...(host === "android"
+        ? {
+            Capacitor: {
+              isNativePlatform: () => true,
+              getPlatform: () => "android",
+            },
+          }
+        : {}),
+    },
+    document: { documentElement: { dataset: {} } },
+  };
+  const originals = Object.entries(globals).map(([key, value]) => {
+    const original = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { value, configurable: true });
+    return { key, original };
+  });
+  process.env.VITE_API_URL = "https://app.example.invalid";
+  try {
+    configureWebCore("0.69");
+  } finally {
+    for (const { key, original } of originals) {
+      if (original) Object.defineProperty(globalThis, key, original);
+      else Reflect.deleteProperty(globalThis, key);
+    }
+    if (originalUrl === undefined) delete process.env.VITE_API_URL;
+    else process.env.VITE_API_URL = originalUrl;
+  }
+  const adapter = core();
+  adapter.storage = storage;
+  return adapter;
+}
 
 beforeEach(() => {
   testAdapter();
@@ -38,10 +83,10 @@ describe("shell API transport", () => {
   test.each(["web", "android"] as const)(
     "%s sends its version and the correct credentials policy",
     async (host) => {
-      testAdapter({
-        host,
-        readToken: async () => (host === "android" ? "private-token" : null),
-      });
+      const readToken = spyOn(
+        configureShell(host),
+        "readToken",
+      ).mockResolvedValue("private-token");
       const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(
         Response.json({ ok: true }),
       );
@@ -54,27 +99,39 @@ describe("shell API transport", () => {
       const headers = new Headers(init?.headers);
       expect(headers.get("X-App-Version")).toBe("0.69");
       expect(headers.get("X-Platform")).toBe(host);
+      expect(headers.get("X-Device-Label")).toBe(
+        host === "android" ? DEVICE_LABELS.android : null,
+      );
       expect(headers.get("Authorization")).toBe(
         host === "android" ? "Bearer private-token" : null,
       );
+      expect(readToken).toHaveBeenCalledTimes(host === "android" ? 1 : 0);
       expect(headers.get("Content-Type")).toBe("application/json");
       expect(init?.body).toBe('{"netKg":1.125}');
     },
   );
-  test("an explicit token wins and browser fingerprint is stable across requests", async () => {
-    testAdapter({ readToken: async () => "saved-token" });
+  test("browser fingerprint is stable across requests", async () => {
+    configureShell("web");
     const fetcher = spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(Response.json({ ok: true }))
       .mockResolvedValueOnce(Response.json({ ok: true }));
-    await api("/auth/me", { token: "explicit-token" });
+    await api("/auth/me");
     await api("/auth/me");
     const first = new Headers(fetcher.mock.calls[0]?.[1]?.headers);
     const second = new Headers(fetcher.mock.calls[1]?.[1]?.headers);
-    expect(first.get("Authorization")).toBe("Bearer explicit-token");
     expect(first.get("X-Device-Fingerprint")).toBeTruthy();
     expect(second.get("X-Device-Fingerprint")).toBe(
       first.get("X-Device-Fingerprint"),
     );
+  });
+  test("Android sends no authorization header when signed out", async () => {
+    spyOn(configureShell("android"), "readToken").mockResolvedValue(null);
+    const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(
+      Response.json({ ok: true }),
+    );
+    await api("/auth/me");
+    const headers = new Headers(fetcher.mock.calls[0]?.[1]?.headers);
+    expect(headers.get("Authorization")).toBeNull();
   });
   test("denied fingerprint storage does not prevent a request", async () => {
     testAdapter({
@@ -93,13 +150,13 @@ describe("shell API transport", () => {
     const fetcher = spyOn(globalThis, "fetch").mockRejectedValue(
       new Error("unexpected fetch"),
     );
-    const readToken = mock(async () => "private-token");
-    const transport = mock(async () => ({
-      status: 201,
-      body: { saved: true },
-      headers: {},
-    }));
-    testAdapter({ host: "electron", transport, readToken });
+    const transport = mock<NonNullable<PlatformAdapter["transport"]>>(
+      async () => ({ status: 201, body: { saved: true }, headers: {} }),
+    );
+    const readToken = spyOn(
+      configureShell("electron", transport),
+      "readToken",
+    ).mockResolvedValue("private-token");
     expect(
       await api("/raw-material", {
         method: "POST",
@@ -113,9 +170,14 @@ describe("shell API transport", () => {
         method: "POST",
         body: '{"netKg":1}',
         timeoutMs: 2000,
-        headers: expect.objectContaining({ "X-Platform": "desktop" }),
+        headers: expect.objectContaining({
+          "X-Platform": "desktop",
+          "X-Device-Label": DEVICE_LABELS.desktop,
+        }),
       }),
     );
+    const headers = transport.mock.calls[0]?.[1]?.headers;
+    expect(new Headers(headers).get("Authorization")).toBeNull();
     expect(readToken).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
   });
@@ -207,6 +269,7 @@ describe("stock operation reference transport", () => {
     request: () => Promise<unknown>,
   ): Promise<void> {
     const readToken = mock(async () => "private-token");
+    const requestHeaders = mock(async () => ({}));
     const storage = {
       get: mock(() => null),
       set: mock((_key: string, _value: string) => {}),
@@ -223,6 +286,7 @@ describe("stock operation reference transport", () => {
       host,
       ...(host === "electron" ? { transport } : {}),
       readToken,
+      requestHeaders,
       storage,
     });
     const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(
@@ -235,6 +299,7 @@ describe("stock operation reference transport", () => {
     expect(transport).not.toHaveBeenCalled();
     expect(fetcher).not.toHaveBeenCalled();
     expect(readToken).not.toHaveBeenCalled();
+    expect(requestHeaders).not.toHaveBeenCalled();
     expect(storage.get).not.toHaveBeenCalled();
     expect(storage.set).not.toHaveBeenCalled();
   }
@@ -242,10 +307,9 @@ describe("stock operation reference transport", () => {
   test.each(["web", "android"] as const)(
     "%s sends the caller's reference on a write",
     async (host) => {
-      testAdapter({
-        host,
-        readToken: async () => (host === "android" ? "private-token" : null),
-      });
+      spyOn(configureShell(host), "readToken").mockResolvedValue(
+        "private-token",
+      );
       const fetcher = spyOn(globalThis, "fetch").mockResolvedValue(
         Response.json({ ok: true }),
       );
@@ -277,8 +341,10 @@ describe("stock operation reference transport", () => {
         headers: {},
       }),
     );
-    const readToken = mock(async () => "private-token");
-    testAdapter({ host: "electron", transport, readToken });
+    const readToken = spyOn(
+      configureShell("electron", transport),
+      "readToken",
+    ).mockResolvedValue("private-token");
     const fetcher = spyOn(globalThis, "fetch").mockRejectedValue(
       new Error("unexpected fetch"),
     );
@@ -445,7 +511,7 @@ describe("reachability", () => {
     "a JSON API error %i still establishes server reachability",
     async (status) => {
       spyOn(globalThis, "fetch").mockResolvedValue(
-        Response.json({ error: "otp_send_failed" }, { status }),
+        Response.json({ error: "invalid_request" }, { status }),
       );
       expect(await probeServer()).toBe(true);
       expect(useSync.getState().online).toBe(true);

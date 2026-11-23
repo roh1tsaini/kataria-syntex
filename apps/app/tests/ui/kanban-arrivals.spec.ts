@@ -8,6 +8,7 @@ import {
 } from "@kataria-syntex/shared";
 import type { Page } from "@playwright/test";
 import type { createDemoApi } from "../../scripts/demo/api";
+import { dragCard } from "./fixtures/pointer-drag";
 
 type Demo = ReturnType<typeof createDemoApi>;
 const emptyWeight = { grossKg: null, tareKg: null, netKg: null };
@@ -184,7 +185,7 @@ test("Move by keyboard opens the real arrival form and Back makes no write", asy
   await expect(form.getByLabel("Worker challan no (optional)")).toHaveValue(
     "MOVE-CANCEL",
   );
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(card).toBeVisible();
   await page.getByRole("button", { name: "List", exact: true }).click();
   await page
@@ -194,7 +195,7 @@ test("Move by keyboard opens the real arrival form and Back makes no write", asy
   await expect(form.getByLabel("Worker challan no (optional)")).toHaveValue(
     "MOVE-CANCEL",
   );
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(writes).toEqual([]);
 });
 
@@ -203,7 +204,7 @@ test("drag to Matched requests the same edit without changing the arrival", asyn
   demoApi,
   isMobile,
 }) => {
-  test.skip(isMobile, "Touch uses the Move action.");
+  test.skip(isMobile, "Tests the wide board with both columns visible.");
   const send = await createSend(demoApi);
   const arrival = await createArrival(demoApi, send.id, "DRAG-CANCEL", [
     "needs_matching",
@@ -211,14 +212,18 @@ test("drag to Matched requests the same edit without changing the arrival", asyn
   const writes = watchWrites(page);
   await page.goto("/receive-from-job-worker?view=board");
   const card = page.locator(`[data-record-id="${arrival.arrival.id}"]`);
-  await card
-    .getByRole("button", { name: /^Drag / })
-    .dragTo(page.getByRole("region", { name: "Matched", exact: true }));
+  await dragCard(
+    page,
+    card.locator(".register-board-card"),
+    page
+      .getByRole("region", { name: "Matched", exact: true })
+      .getByRole("heading"),
+  );
   const form = page.locator('[data-work-page="worker-arrival"]');
   await expect(form.getByLabel("Worker challan no (optional)")).toHaveValue(
     "DRAG-CANCEL",
   );
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page
       .getByRole("region", { name: "Needs matching", exact: true })
@@ -259,7 +264,7 @@ test("a partial matching save stays in the actual server group", async ({
   await expect(
     detail.getByText("Partly matched", { exact: true }),
   ).toBeVisible();
-  await detail.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page
       .getByRole("region", { name: "Partly matched", exact: true })
@@ -283,7 +288,7 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
     id: crypto.randomUUID(),
     companyId: "demo-company",
     workerId: "demo-worker",
-    date: "2026-01-01",
+    date: index === 50 ? "2025-12-31" : "2026-01-01",
     challanNo: `CURSOR-${index}`,
     notes: null,
     netKg: null,
@@ -324,6 +329,18 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
       .filter({ visible: true }),
   ).toBeVisible();
   const initialRequests = firstRequests;
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    const table = page.getByRole("region", {
+      name: "Worker arrivals",
+      exact: true,
+    });
+    await table.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect(
+      table.getByRole("button", { name: "Retry loading arrivals" }),
+    ).toBeVisible();
+  }
   await page.getByRole("button", { name: "Board", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "Worker arrivals board" }),
@@ -347,11 +364,20 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
   await retry.click();
   await expect(needs.getByLabel("51 records")).toBeAttached();
   await page.getByRole("button", { name: "List", exact: true }).click();
-  await expect(
-    page
-      .getByRole("button", { name: `View arrival ${rows[50].id}`, exact: true })
-      .filter({ visible: true }),
-  ).toBeAttached();
+  const lastArrival = page
+    .getByRole("button", { name: `View arrival ${rows[50].id}`, exact: true })
+    .filter({ visible: true });
+  await expect
+    .poll(async () => {
+      await page.locator(".ui-register").evaluate((element) => {
+        const scroller =
+          element.querySelector<HTMLElement>(".register-table-scroll") ??
+          element.closest<HTMLElement>(".shell-scroll, .shell-tab-pane");
+        scroller?.scrollTo({ top: scroller.scrollHeight });
+      });
+      return lastArrival.isVisible();
+    })
+    .toBe(true);
   expect(firstRequests).toBe(initialRequests);
   expect(nextRequests).toBe(2);
 });
@@ -393,10 +419,10 @@ test("seed survives reload and Back/Forward; an invalid or stale seed has an inl
   ).toBeVisible();
   await page.goForward({ waitUntil: "domcontentloaded" });
   await checkSeed();
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.getByRole("button", { name: "Receive yarn", exact: true }).click();
   await expect(page).toHaveURL((url) => url.searchParams.get("task") === "new");
-  await form.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   for (const id of ["invalid!", crypto.randomUUID()]) {
     await page.goto(`/receive-from-job-worker?send=${encodeURIComponent(id)}`);
     await expect(
@@ -404,7 +430,7 @@ test("seed survives reload and Back/Forward; an invalid or stale seed has an inl
         "That original send is unavailable. Go back and choose a send.",
       ),
     ).toBeVisible();
-    await form.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
   }
   expect(writes).toEqual([]);
 });
@@ -440,9 +466,8 @@ test("viewers can open details but cannot move, edit or create", async ({
   const writes = watchWrites(page);
   await page.goto("/receive-from-job-worker?view=board");
   const card = page.locator(`[data-record-id="${arrival.arrival.id}"]`);
-  await expect(card.getByRole("button", { name: /^Move |^Drag / })).toHaveCount(
-    0,
-  );
+  await expect(card.getByRole("button", { name: /^Move / })).toHaveCount(0);
+  await expect(card.locator("[data-pointer-draggable]")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Receive yarn", exact: true }),
   ).toHaveCount(0);
@@ -479,7 +504,7 @@ test("a forbidden original-send lookup keeps an error and Back in the task", asy
   await expect(task.getByRole("button", { name: "Save arrival" })).toHaveCount(
     0,
   );
-  await task.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page).not.toHaveURL(/task=/);
   expect(writes).toEqual([]);
 });
@@ -527,7 +552,7 @@ test("an uncertain matching save keeps the task guarded until the original save 
     form.getByRole("button", { name: "Check save status", exact: true }),
   ).toBeVisible();
   await expect(
-    form.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await expect(page).toHaveURL(
     (url) => url.searchParams.get("task") === `edit:${arrival.arrival.id}`,
@@ -538,7 +563,7 @@ test("an uncertain matching save keeps the task guarded until the original save 
     .click();
   const details = page.locator('[data-work-page="worker-arrival-details"]');
   await expect(details).toBeVisible();
-  await details.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page
       .getByRole("region", { name: "Matched", exact: true })

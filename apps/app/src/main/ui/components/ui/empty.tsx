@@ -6,7 +6,7 @@ function Empty({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty"
       className={cn(
-        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-5 rounded-(--radius-surface) px-6 py-12 text-center text-balance",
+        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-(--space-5) rounded-(--radius-surface) px-(--space-6) py-(--space-12) text-center text-balance",
         className,
       )}
       {...props}
@@ -18,19 +18,22 @@ function EmptyHeader({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="empty-header"
-      className={cn("flex max-w-sm flex-col items-center gap-1.5", className)}
+      className={cn(
+        "flex max-w-md flex-col items-center gap-(--space-1-5)",
+        className,
+      )}
       {...props}
     />
   );
 }
 
 const emptyMediaVariants = cva(
-  "mb-2 flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "mb-(--space-2) flex shrink-0 items-center justify-center [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     variants: {
       variant: {
         default: "bg-transparent",
-        icon: "flex size-14 shrink-0 items-center justify-center rounded-(--radius-surface) border border-border bg-muted text-muted-foreground [&_svg:not([class*='size-'])]:size-6",
+        icon: "flex size-12 shrink-0 items-center justify-center rounded-(--radius-full) bg-muted text-muted-foreground shadow-[inset_0_0_0_var(--border-w)_var(--border)] [&_svg:not([class*='size-'])]:size-5.5",
       },
     },
     defaultVariants: {
@@ -59,7 +62,7 @@ function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty-title"
       className={cn(
-        "font-heading text-base font-semibold tracking-tight text-foreground",
+        "font-heading text-(length:--text-section) leading-snug font-semibold tracking-tight text-foreground",
         className,
       )}
       {...props}
@@ -72,7 +75,7 @@ function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="empty-description"
       className={cn(
-        "max-w-xs text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        "max-w-sm text-sm/relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className,
       )}
       {...props}
@@ -85,7 +88,7 @@ function EmptyContent({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty-content"
       className={cn(
-        "flex w-full max-w-sm min-w-0 flex-col items-center gap-3 text-sm text-balance",
+        "flex w-full max-w-sm min-w-0 flex-col items-center gap-(--space-3) text-sm text-balance",
         className,
       )}
       {...props}
@@ -100,5 +103,4 @@ export {
   EmptyDescription,
   EmptyContent,
   EmptyMedia,
-  emptyMediaVariants,
 };

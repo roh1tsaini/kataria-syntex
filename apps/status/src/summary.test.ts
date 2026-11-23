@@ -2,9 +2,11 @@ import { describe, expect, test } from "bun:test";
 import {
   components,
   DAY,
+  expectedDailyChecks,
   parseSummary,
   SLOT,
   STALE_AFTER,
+  utcDayWindow,
   type Summary,
 } from "./summary";
 
@@ -30,6 +32,17 @@ function sample(): Summary {
   };
 }
 describe("public status schema", () => {
+  test("UTC day windows end on the snapshot day and count through its current slot", () => {
+    const before = Date.parse("2026-11-21T23:59:59.999Z");
+    const after = before + 1;
+    const previousWindow = utcDayWindow(before);
+    const nextWindow = utcDayWindow(after);
+    expect(previousWindow).toHaveLength(90);
+    expect(previousWindow.at(-1)).toBe("2026-11-21");
+    expect(nextWindow).toEqual([...previousWindow.slice(1), "2026-11-22"]);
+    expect(expectedDailyChecks("2026-11-21", before)).toBe(288);
+    expect(expectedDailyChecks("2026-11-22", after)).toBe(1);
+  });
   test("valid samples retain coverage while stale current state becomes unknown", () => {
     expect(parseSummary(sample(), now)).toEqual(sample());
     expect(

@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures/app";
 import { jobSendRecordSchema } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
 import type { Page } from "@playwright/test";
+import { dragCard } from "./fixtures/pointer-drag";
 
 async function seed(api: ReturnType<typeof createDemoApi>) {
   const date = new Date().toISOString().slice(0, 10);
@@ -104,21 +105,25 @@ for (const theme of ["light", "dark"] as const) {
       details.getByRole("button", { name: "Confirm all returned" }),
     ).toBeVisible();
     await details.getByRole("button", { name: "Keep open" }).click();
-    await details.getByRole("button", { name: "Back", exact: true }).click();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(
       page
         .getByRole("region", { name: "Open", exact: true })
         .locator(`[data-record-id="${send.id}"]`),
     ).toBeVisible();
     if (testInfo.project.name === "wide") {
-      await card
-        .getByRole("button", { name: `Drag ${send.number} ${send.workerName}` })
-        .dragTo(page.getByRole("region", { name: "Closed", exact: true }));
+      await dragCard(
+        page,
+        card.locator(".register-board-card"),
+        page
+          .getByRole("region", { name: "Closed", exact: true })
+          .getByRole("heading"),
+      );
       await expect(
         details.getByRole("button", { name: "Confirm all returned" }),
       ).toBeVisible();
       await details.getByRole("button", { name: "Keep open" }).click();
-      await details.getByRole("button", { name: "Back", exact: true }).click();
+      await page.getByRole("button", { name: "Back", exact: true }).click();
       await expect(
         page
           .getByRole("region", { name: "Open", exact: true })
@@ -163,9 +168,10 @@ test("settlement-only staff cannot move or receive a send", async ({
   await page.goto("/send-to-job-worker?view=board");
   const card = page.locator(`[data-record-id="${send.id}"]`);
   await expect(card).toBeVisible();
-  await expect(
-    card.getByRole("button", { name: /Move|Receive|Drag/ }),
-  ).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /Move|Receive/ })).toHaveCount(
+    0,
+  );
+  await expect(card.locator("[data-pointer-draggable]")).toHaveCount(0);
   await expect(
     card.getByRole("button", { name: `Details ${send.number}` }),
   ).toBeVisible();
@@ -195,9 +201,10 @@ test("a missing balance stays unknown in both views and offers no move", async (
   const card = page.locator(`[data-record-id="${send.id}"]`);
   await expect(card).toContainText("Balance unknown");
   await expect(card).toContainText("Pending kg unknown");
-  await expect(
-    card.getByRole("button", { name: /Move|Receive|Drag/ }),
-  ).toHaveCount(0);
+  await expect(card.getByRole("button", { name: /Move|Receive/ })).toHaveCount(
+    0,
+  );
+  await expect(card.locator("[data-pointer-draggable]")).toHaveCount(0);
 });
 
 test("an uncertain send stays guarded through resize and retries the exact original body", async ({
@@ -229,11 +236,11 @@ test("an uncertain send stays guarded through resize and retries the exact origi
     form.getByRole("button", { name: "Retry original save" }),
   ).toBeVisible();
   await expect(
-    form.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await page.setViewportSize({ width: 375, height: 780 });
   await expect(
-    form.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await page.goBack();
   await expect(form).toBeVisible();
@@ -279,13 +286,13 @@ test("a committed send keeps Back and Retry available when its details cannot lo
   const details = page.locator('[data-work-page="job-send-details"]');
   await expect(details.getByRole("alert")).toBeVisible();
   await expect(
-    details.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeEnabled();
   await details.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(
     details.getByRole("heading", { name: /JW1-.*Surat Dye Works/ }),
   ).toBeVisible();
-  await details.getByRole("button", { name: "Back", exact: true }).click();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page.getByRole("heading", { name: "Send to job worker", exact: true }),
   ).toBeVisible();
@@ -322,7 +329,7 @@ test("a viewer cannot open a send form through a direct task URL", async ({
     "not available with your current access",
   );
   await expect(
-    task.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeEnabled();
   await expect(task.getByRole("combobox", { name: "Source yarn" })).toHaveCount(
     0,

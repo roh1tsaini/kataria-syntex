@@ -1,12 +1,13 @@
 import { create } from "zustand";
 
-type SidebarPreference = "expanded" | "rail" | null;
+/** Wide sidebar choice; null follows the viewport default. */
+type SidebarPreference = "open" | "closed" | null;
 const SIDEBAR_KEY = "ks-sidebar.v1";
 
 function readSidebar(): SidebarPreference {
   try {
     const value = localStorage.getItem(SIDEBAR_KEY);
-    return value === "expanded" || value === "rail" ? value : null;
+    return value === "open" || value === "closed" ? value : null;
   } catch {
     return null;
   }
@@ -14,11 +15,11 @@ function readSidebar(): SidebarPreference {
 
 export const useShell = create<{
   sidebar: SidebarPreference;
-  toggleSidebar: (expanded: boolean) => void;
+  toggleSidebar: (open: boolean) => void;
 }>()((set) => ({
   sidebar: readSidebar(),
-  toggleSidebar: (expanded) => {
-    const sidebar = expanded ? "rail" : "expanded";
+  toggleSidebar: (open) => {
+    const sidebar = open ? "closed" : "open";
     set({ sidebar });
     try {
       localStorage.setItem(SIDEBAR_KEY, sidebar);

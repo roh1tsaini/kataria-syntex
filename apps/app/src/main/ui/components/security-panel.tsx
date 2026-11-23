@@ -30,8 +30,8 @@ import {
   type WorkRole,
   type WorkRoleInput,
 } from "@kataria-syntex/shared";
-import { Button } from "./ui/button";
 import { LoadingButton } from "./loading-button";
+import { buttonVariants } from "./ui/button";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { useConfirm } from "./confirm-dialog";
@@ -52,6 +52,7 @@ import {
 } from "@/ui/lib/task-stack";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 import { useLayerScrollMemory } from "@/ui/lib/work-layers";
+import { cn } from "@/ui/lib/cn";
 import { hasOpenWorkDialog } from "./work-tabs";
 import { StaffLoginCodes } from "./staff-login-codes";
 import { ManagementEventsPanel } from "./management-events-panel";
@@ -71,6 +72,11 @@ import type {
   ExecuteOwnerSecurityAction,
   OwnerSecurityAction,
 } from "./owner-security-action";
+
+const accessLinkClass = cn(
+  buttonVariants({ variant: "outline", size: "sm" }),
+  "min-h-[max(var(--control-h-sm),var(--touch-min))]",
+);
 
 function roleResult(result: unknown): WorkRole {
   if (!result || typeof result !== "object" || !("role" in result))
@@ -98,6 +104,7 @@ export function SecurityPanel({
   const queryClient = useQueryClient();
   const verify = useAuth((s) => s.verifyOwnerProof);
   const [busy, setBusy] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const busyRef = useRef(false);
   const [proofAction, setProofAction] = useState<OwnerSecurityAction | null>(
     null,
@@ -124,6 +131,7 @@ export function SecurityPanel({
 
   const popTaskTo = useCallback(
     (index: number) => {
+      setError("");
       setParams(
         (current) =>
           withTaskStack(
@@ -542,6 +550,7 @@ export function SecurityPanel({
 
   async function signOut() {
     setBusy(true);
+    setSigningOut(true);
     try {
       await logout();
       navigate("/auth", { replace: true });
@@ -549,6 +558,7 @@ export function SecurityPanel({
       toastError("Could not sign out", friendlyError(err));
     } finally {
       setBusy(false);
+      setSigningOut(false);
     }
   }
 
@@ -558,45 +568,51 @@ export function SecurityPanel({
         <div
           hidden={hostOpen}
           inert={hostOpen}
-          className="security-index flex flex-col gap-5 pt-3"
+          className="security-index flex flex-col gap-(--space-section)"
         >
-          <div className="flex flex-col gap-2">
-            <p className="font-medium">Your access: {roleLabel}</p>
-            {user.role === "super_admin" ? (
-              <>
-                <p className="text-sm text-muted-foreground">
-                  Manage your signed-in devices and review who you have allowed
-                  to sign in.
-                </p>
-                <Link className="text-sm text-primary underline" to="/devices">
+          <section
+            className="settings-section"
+            aria-labelledby="security-access-heading"
+          >
+            <div className="settings-section-heading">
+              <h3
+                id="security-access-heading"
+                className="settings-section-title"
+              >
+                Account
+              </h3>
+            </div>
+            <div className="settings-list">
+              <div className="settings-list-row">
+                <div className="settings-list-main">
+                  <p className="settings-list-title">
+                    Your access: {roleLabel}
+                  </p>
+                </div>
+                <Link className={accessLinkClass} to="/devices">
                   Devices
                 </Link>
-                <p className="text-sm text-muted-foreground">
-                  To replace your authenticator, use the private Telegram
-                  recovery flow with /recover.
-                </p>
-                <Link
-                  className="text-sm text-primary underline"
-                  to="/auth?mode=owner-setup"
-                >
-                  Replace authenticator
-                </Link>
-              </>
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Manage your signed-in devices on the Devices page.{" "}
-                <Link className="text-primary underline" to="/devices">
-                  Devices
-                </Link>
-              </p>
-            )}
-          </div>
+              </div>
+              {user.role === "super_admin" && (
+                <div className="settings-list-row">
+                  <div className="settings-list-main">
+                    <p className="settings-list-title">Authenticator</p>
+                    <p className="settings-list-meta">
+                      To replace it, use the private Telegram recovery flow with
+                      /recover.
+                    </p>
+                  </div>
+                  <Link className={accessLinkClass} to="/auth?mode=owner-setup">
+                    Replace authenticator
+                  </Link>
+                </div>
+              )}
+            </div>
+          </section>
           {error && <FieldError>{error}</FieldError>}
           {user.role === "super_admin" && (
             <>
-              <div className="border-t border-border pt-4">
-                <StaffLoginCodes />
-              </div>
+              <StaffLoginCodes />
               <StaffSections
                 roles={roles}
                 staff={staff}
@@ -632,10 +648,11 @@ export function SecurityPanel({
               />
             </>
           )}
-          <div>
+          <div className="settings-sign-out">
             <LoadingButton
               variant="outline"
-              loading={busy}
+              loading={signingOut}
+              disabled={busy || signingOut}
               onClick={() => void signOut()}
             >
               <LogOut aria-hidden />
@@ -718,6 +735,7 @@ export function SecurityPanel({
           if (!open && !busy) {
             setProofAction(null);
             setCode("");
+            setProofError("");
           }
         }}
       >
@@ -737,6 +755,8 @@ export function SecurityPanel({
               <FieldLabel htmlFor="owner-proof">Authenticator code</FieldLabel>
               <Input
                 id="owner-proof"
+                // eslint-disable-next-line jsx-a11y/no-autofocus -- The user opened this dialog to enter an authenticator code.
+                autoFocus
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 value={code}
@@ -746,9 +766,9 @@ export function SecurityPanel({
               />
             </Field>
             {proofError && <FieldError>{proofError}</FieldError>}
-            <Button type="submit" disabled={busy}>
+            <LoadingButton type="submit" loading={busy}>
               Confirm
-            </Button>
+            </LoadingButton>
           </form>
         </DialogContent>
       </Dialog>

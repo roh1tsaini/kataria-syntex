@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { useShell } from "@/store/shell";
 import { hasPendingSave, subscribePendingSave } from "@/ui/lib/save-guard";
 
 let phonePresentation: boolean | undefined;
@@ -28,14 +29,21 @@ function subscribePhone(onChange: () => void) {
   };
 }
 
+// Without a saved choice the wide sidebar starts open from 1024px and closed
+// between 768px and 1023px, leaving room for the page.
+const SIDEBAR_OPEN_QUERY = "(min-width: 1024px)";
+
 function subscribeSidebar(onChange: () => void) {
-  return subscribe("(min-width: 1280px)", onChange);
+  return subscribe(SIDEBAR_OPEN_QUERY, onChange);
 }
 
-export function useSidebarDefault() {
-  return useSyncExternalStore(
+/** The wide sidebar's effective state: the saved choice, else the default. */
+export function useSidebarOpen() {
+  const preference = useShell((state) => state.sidebar);
+  const defaultOpen = useSyncExternalStore(
     subscribeSidebar,
-    () => window.matchMedia("(min-width: 1280px)").matches,
+    () => window.matchMedia(SIDEBAR_OPEN_QUERY).matches,
     () => true,
   );
+  return preference ? preference === "open" : defaultOpen;
 }

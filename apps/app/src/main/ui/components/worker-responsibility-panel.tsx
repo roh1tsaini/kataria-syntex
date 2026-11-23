@@ -26,8 +26,11 @@ import { RegisterFilterField } from "./register-controls";
 import { WorkerSendCompletePanel } from "./worker-send-complete-panel";
 import { QueryMore } from "./query-more";
 import { ScreenNotice } from "./screen-notice";
+import { LoadingButton } from "./loading-button";
+import { Skeleton } from "./motion";
 import { Button } from "./ui/button";
 import { DateField, todayIso } from "./ui/date-field";
+import "@/ui/styles/job-work.css";
 
 type Page = Awaited<ReturnType<typeof listWorkerResponsibility>>;
 type History = Awaited<ReturnType<typeof listWorkerResponsibilityHistory>>;
@@ -39,7 +42,7 @@ const labels: Record<Mode, string> = {
   physical_complete: "Nothing remains there",
   reopen_send: "Reopen worker balance",
 };
-export function missingQuantityText(quantity: MissingQuantity): string {
+function missingQuantityText(quantity: MissingQuantity): string {
   return `${quantity.netKg === null ? "kg unknown" : fmtKg(quantity.netKg) + " kg"} · ${quantity.cones === null ? "cones unknown" : quantity.cones + " cones"}`;
 }
 function changeLabel(event: WorkerResponsibilityEvent) {
@@ -105,7 +108,7 @@ export function WorkerResponsibilityPanel({
   useEffect(() => {
     void load();
     return () => {
-      request.current++;
+      request.current += 1;
       controller.current?.dispose();
       controller.current = null;
     };
@@ -288,24 +291,34 @@ export function WorkerResponsibilityPanel({
 
   return (
     <section className="job-section" aria-label="Worker responsibility">
-      <h2 className="font-medium">Missing yarn and responsibility</h2>
+      <h2 className="form-section-title">Missing yarn and responsibility</h2>
       {error && (
-        <ScreenNotice tone="error">
-          {error}{" "}
-          <Button
-            variant="outline"
-            onClick={() => {
-              void load();
-            }}
-          >
-            Retry
-          </Button>
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void load();
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
+          {error}
         </ScreenNotice>
       )}
       {!page && !error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading worker responsibility…
-        </p>
+        <div role="status" className="job-batch">
+          <span className="sr-only">Loading worker responsibility…</span>
+          <Skeleton className="h-5 w-48 max-w-full" />
+          <div className="job-facts">
+            <Skeleton className="h-10 w-full" />
+            <Skeleton className="h-10 w-full" />
+          </div>
+        </div>
       )}
       {page && (
         <>
@@ -340,7 +353,7 @@ export function WorkerResponsibilityPanel({
               key={record.id}
               aria-label={`Missing case ${index + 1}`}
             >
-              <h3 className="font-medium">
+              <h3 className="form-section-title">
                 {fmtDay(record.date)} ·{" "}
                 {record.state.open.empty
                   ? "No open responsibility"
@@ -392,16 +405,21 @@ export function WorkerResponsibilityPanel({
             </article>
           ))}
           {moreError && (
-            <ScreenNotice tone="error">
-              {moreError}{" "}
-              <Button
-                variant="outline"
-                onClick={() => {
-                  void more();
-                }}
-              >
-                Retry cases
-              </Button>
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    void more();
+                  }}
+                >
+                  Retry cases
+                </Button>
+              }
+            >
+              {moreError}
             </ScreenNotice>
           )}
           <QueryMore
@@ -442,7 +460,7 @@ export function WorkerResponsibilityPanel({
                 submit();
               }}
             >
-              <h3 className="font-medium" ref={title} tabIndex={-1}>
+              <h3 className="form-section-title" ref={title} tabIndex={-1}>
                 {labels[mode]}
               </h3>
               <p className="text-sm text-muted-foreground">
@@ -573,9 +591,13 @@ export function WorkerResponsibilityPanel({
                     >
                       Cancel action
                     </Button>
-                    <Button type="submit" disabled={locked}>
-                      {busy ? "Recording…" : labels[mode]}
-                    </Button>
+                    <LoadingButton
+                      type="submit"
+                      loading={busy}
+                      disabled={locked}
+                    >
+                      {labels[mode]}
+                    </LoadingButton>
                   </>
                 )}
               </div>
@@ -595,65 +617,78 @@ export function WorkerResponsibilityPanel({
               />
             )}
           <div className="job-batch">
-            <h3 className="font-medium">Responsibility history</h3>
+            <h3 className="form-section-title">Responsibility history</h3>
             <p className="text-sm text-muted-foreground">
               These records remain available separately from entry history.
             </p>
             {!history && (
-              <Button
+              <LoadingButton
                 variant="outline"
-                disabled={historyBusy}
+                loading={historyBusy}
                 onClick={() => {
                   void loadHistory();
                 }}
               >
-                {historyBusy ? "Loading…" : "View responsibility history"}
-              </Button>
+                View responsibility history
+              </LoadingButton>
             )}
             {history?.events.length === 0 && (
               <p className="text-sm">No responsibility changes recorded.</p>
             )}
-            {history?.events.map((event) => (
-              <details key={event.id} className="job-batch">
-                <summary className="text-sm font-medium">
-                  {changeLabel(event)} · {new Date(event.at).toLocaleString()}
-                </summary>
-                <p className="text-xs text-muted-foreground wrap-anywhere">
-                  Recorded by {event.userId}
-                </p>
-                {event.data.before && (
-                  <p className="text-sm">
-                    Before: open{" "}
-                    {missingQuantityText(event.data.before.state.open)} ·
-                    settled{" "}
-                    {missingQuantityText(event.data.before.state.settled)}
-                  </p>
-                )}
-                {event.data.after && (
-                  <p className="text-sm">
-                    After: open{" "}
-                    {missingQuantityText(event.data.after.state.open)} · settled{" "}
-                    {missingQuantityText(event.data.after.state.settled)}
-                  </p>
-                )}
-                {event.data.notes && (
-                  <p className="text-sm whitespace-pre-wrap wrap-anywhere">
-                    {event.data.notes}
-                  </p>
-                )}
-              </details>
-            ))}
+            {history && history.events.length > 0 && (
+              <div className="divide-y divide-border border-t border-border">
+                {history.events.map((event) => (
+                  <details key={event.id}>
+                    <summary>
+                      {changeLabel(event)} ·{" "}
+                      {new Date(event.at).toLocaleString()}
+                    </summary>
+                    <div className="grid gap-1 pt-1 pb-3">
+                      <p className="text-(length:--text-meta) text-muted-foreground wrap-anywhere">
+                        Recorded by {event.userId}
+                      </p>
+                      {event.data.before && (
+                        <p className="text-(length:--text-body)">
+                          Before: open{" "}
+                          {missingQuantityText(event.data.before.state.open)} ·
+                          settled{" "}
+                          {missingQuantityText(event.data.before.state.settled)}
+                        </p>
+                      )}
+                      {event.data.after && (
+                        <p className="text-(length:--text-body)">
+                          After: open{" "}
+                          {missingQuantityText(event.data.after.state.open)} ·
+                          settled{" "}
+                          {missingQuantityText(event.data.after.state.settled)}
+                        </p>
+                      )}
+                      {event.data.notes && (
+                        <p className="text-(length:--text-body) whitespace-pre-wrap wrap-anywhere">
+                          {event.data.notes}
+                        </p>
+                      )}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            )}
             {historyError && (
-              <ScreenNotice tone="error">
-                {historyError}{" "}
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    void loadHistory(Boolean(history));
-                  }}
-                >
-                  Retry history
-                </Button>
+              <ScreenNotice
+                tone="error"
+                action={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      void loadHistory(Boolean(history));
+                    }}
+                  >
+                    Retry history
+                  </Button>
+                }
+              >
+                {historyError}
               </ScreenNotice>
             )}
             <QueryMore

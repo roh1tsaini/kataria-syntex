@@ -31,11 +31,12 @@ export function SuffixInput({
         )
       }
       placeholder="XXXX"
-      className="font-mono text-sm tracking-[0.18em]"
+      className="text-(length:--text-body) tracking-[0.18em] tabular-nums"
       autoCapitalize="characters"
       autoCorrect="off"
       autoComplete="off"
       spellCheck={false}
+      // eslint-disable-next-line jsx-a11y/no-autofocus -- The surrounding approval flow opens this field for immediate code entry.
       autoFocus
       aria-invalid={!!error}
       aria-describedby={error ? describedBy : undefined}

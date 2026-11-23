@@ -3,7 +3,6 @@ import { drizzle } from "drizzle-orm/d1";
 import { summaries } from "./schema";
 import { maintainStatus, publishSummary, recordChecks } from "./collector";
 import { MAX_SUMMARY_BYTES, parseSummary, SLOT } from "./summary";
-export { components, SLOT, type Component, type Summary } from "./summary";
 export interface Env {
   DIAGNOSTICS_DB: D1Database;
   ASSETS: Fetcher;

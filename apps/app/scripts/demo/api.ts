@@ -1,5 +1,7 @@
+import { demoSearchApi } from "./search.ts";
 import { demoMastersApi } from "./masters.ts";
 import { demoJobWorkApi } from "./job-work.ts";
+import { demoOrdersApi } from "./orders.ts";
 import { Hono } from "hono";
 import { z } from "zod";
 import {
@@ -123,13 +125,19 @@ function publicEntry(entry: DemoEntry): RawEntry {
   return rawEntrySchema.parse(row);
 }
 
-function addVersion(entry: DemoEntry, kind: HistoryKind, byName: string) {
+function addVersion(
+  entry: DemoEntry,
+  kind: HistoryKind,
+  byName: string,
+  before: RawSnapshot | null,
+) {
   entry.versions.unshift({
     version: (entry.versions[0]?.version ?? 0) + 1,
     kind,
     byName,
     at: new Date().toISOString(),
     data: snapshotSchema.parse(entry),
+    before,
   });
 }
 
@@ -138,7 +146,10 @@ export function createDemoApi() {
   const data = createDemoRecords();
   const app = new Hono();
   const jobWork = demoJobWorkApi(data);
+  const orders = demoOrdersApi(data);
+  app.route("/api/search", demoSearchApi({ data, orders, jobWork }));
   app.route("/api/job-work", jobWork.app);
+  app.route("/api/orders", orders.app);
   const receipts = new Map<string, DemoReceipt>();
   const stockOperations = new Map<string, DemoStockOperation>();
   const operationKey = (id: string) => `${data.user.id}:${id}`;
@@ -620,7 +631,7 @@ export function createDemoApi() {
         deletedAt: null,
         versions: [],
       };
-      addVersion(entry, "create", data.user.name);
+      addVersion(entry, "create", data.user.name, null);
       data.entries.push(entry);
       jobWork.registerEntry(entry.id);
       receipts.set(key, {
@@ -654,7 +665,7 @@ export function createDemoApi() {
       deletedAt: null,
       versions: [],
     };
-    addVersion(entry, "create", data.user.name);
+    addVersion(entry, "create", data.user.name, null);
     data.entries.push(entry);
     jobWork.registerEntry(entry.id);
     return c.json({ entry: publicEntry(entry) }, 201);
@@ -789,9 +800,10 @@ export function createDemoApi() {
       entry.tareKg === parsed.data.tareKg
     )
       return c.json({ error: "invalid_request" }, 400);
+    const before = snapshotSchema.parse(entry);
     const result = jobWork.applyWeightCorrection(entryId, parsed.data);
     if (!result) return c.json({ error: "stock_revision_conflict" }, 409);
-    addVersion(entry, "edit", data.user.name);
+    addVersion(entry, "edit", data.user.name, before);
     const saved = rawStockActionResultSchema.parse(result);
     const now = Date.now();
     stockOperations.set(key, {
@@ -821,9 +833,10 @@ export function createDemoApi() {
     }
     const editError = jobWork.ordinaryEditError(entry.id, parsed.data);
     if (editError) return c.json({ error: editError }, 409);
+    const before = snapshotSchema.parse(entry);
     Object.assign(entry, parsed.data, names);
     jobWork.advanceStockRevision(entry.id);
-    addVersion(entry, "edit", data.user.name);
+    addVersion(entry, "edit", data.user.name, before);
     return c.json({ entry: publicEntry(entry) });
   });
   app.delete("/api/raw-material/:id", (c) => {
@@ -831,9 +844,10 @@ export function createDemoApi() {
       (row) => row.id === c.req.param("id") && !row.deletedAt,
     );
     if (!entry) return c.json({ error: "not_found" }, 404);
+    const before = snapshotSchema.parse(entry);
     entry.deletedAt = new Date().toISOString();
     jobWork.advanceStockRevision(entry.id);
-    addVersion(entry, "delete", data.user.name);
+    addVersion(entry, "delete", data.user.name, before);
     return c.body(null, 204);
   });
   app.get("/api/raw-material/:id/history", (c) => {
@@ -861,9 +875,10 @@ export function createDemoApi() {
     if (!names) return c.json({ error: "invalid_request" }, 400);
     const editError = jobWork.ordinaryEditError(entry.id, version.data);
     if (editError) return c.json({ error: editError }, 409);
+    const before = snapshotSchema.parse(entry);
     Object.assign(entry, version.data, names);
     jobWork.advanceStockRevision(entry.id);
-    addVersion(entry, "restore", data.user.name);
+    addVersion(entry, "restore", data.user.name, before);
     return c.json({ entry: publicEntry(entry) });
   });
   app.get("/api/recycle-bin", (c) => {
@@ -886,6 +901,7 @@ export function createDemoApi() {
           ]
         : [],
     );
+    items.push(...orders.recycleItems());
     items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
     return c.json({ items });
   });
@@ -896,7 +912,12 @@ export function createDemoApi() {
     if (!entry) return c.json({ error: "not_found" }, 404);
     entry.deletedAt = null;
     jobWork.advanceStockRevision(entry.id);
-    addVersion(entry, "restore", data.user.name);
+    addVersion(entry, "restore", data.user.name, null);
+    return c.json({ status: "ok" });
+  });
+  app.post("/api/recycle-bin/order/:id/restore", (c) => {
+    if (!orders.restore(c.req.param("id")))
+      return c.json({ error: "not_found" }, 404);
     return c.json({ status: "ok" });
   });
 

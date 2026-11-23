@@ -88,29 +88,20 @@ export function TelegramAdminsPanel({
 
   return (
     <section
-      className="flex flex-col gap-3 border-t border-border pt-4"
+      className="settings-section"
       aria-labelledby="telegram-admins-heading"
     >
-      <h3 id="telegram-admins-heading" className="font-semibold">
-        Telegram administrators
-      </h3>
-      <p className="text-sm text-muted-foreground">
-        These numeric IDs can manage staff accounts, work roles, sign-in codes
-        and management logs through the bot. Group membership alone does not
-        grant access.
-      </p>
-      {primaryOwnerId && (
-        <div className="border-t border-border py-3">
-          <p className="font-medium">Primary owner · fixed</p>
-          <p className="break-all font-mono text-sm tabular-nums">
-            {primaryOwnerId}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            This ID always has owner access and cannot be changed here.
-          </p>
-        </div>
-      )}
-      <form onSubmit={submit} className="flex flex-col gap-3">
+      <div className="settings-section-heading">
+        <h3 id="telegram-admins-heading" className="settings-section-title">
+          Telegram administrators
+        </h3>
+        <p className="settings-section-hint">
+          These numeric IDs can manage staff accounts, work roles, sign-in codes
+          and management logs through the bot. Group membership alone does not
+          grant access.
+        </p>
+      </div>
+      <form onSubmit={submit} className="settings-section-form">
         <Field>
           <FieldLabel htmlFor="telegram-admin-id">
             Telegram numeric user ID
@@ -127,11 +118,9 @@ export function TelegramAdminsPanel({
             aria-describedby={error ? "telegram-admin-error" : undefined}
           />
         </Field>
-        <div>
-          <Button type="submit" disabled={busy || !primaryOwnerId}>
-            Allow Telegram ID
-          </Button>
-        </div>
+        <Button type="submit" disabled={busy || !primaryOwnerId}>
+          Allow Telegram ID
+        </Button>
       </form>
       {error && (
         <FieldError id="telegram-admin-error" role="alert">
@@ -153,35 +142,49 @@ export function TelegramAdminsPanel({
           </Button>
         </div>
       )}
-      {rows.map((row) => (
-        <div
-          key={row.telegramId}
-          className="flex flex-col gap-2 border-t border-border py-3 md:flex-row md:items-center md:justify-between"
-        >
-          <div className="min-w-0">
-            <p className="break-all font-mono font-medium tabular-nums">
-              {row.telegramId}
+      {(primaryOwnerId || admins.data) && (
+        <div className="settings-list">
+          {primaryOwnerId && (
+            <div className="settings-list-row">
+              <div className="settings-list-main">
+                <p className="settings-list-title">Primary owner · fixed</p>
+                <p className="break-all font-mono text-sm tabular-nums">
+                  {primaryOwnerId}
+                </p>
+                <p className="settings-list-meta">
+                  This ID always has owner access and cannot be changed here.
+                </p>
+              </div>
+            </div>
+          )}
+          {rows.map((row) => (
+            <div key={row.telegramId} className="settings-list-row">
+              <div className="settings-list-main">
+                <p className="settings-list-title break-all font-mono tabular-nums">
+                  {row.telegramId}
+                </p>
+                <p className="settings-list-meta">
+                  {row.enabled ? "Allowed" : "Disabled"} · Updated{" "}
+                  {new Date(row.updatedAt).toLocaleString()}
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="destructive"
+                disabled={busy}
+                aria-label={`Remove Telegram administrator ${row.telegramId}`}
+                onClick={() => void remove(row.telegramId)}
+              >
+                Remove
+              </Button>
+            </div>
+          ))}
+          {admins.data && rows.length === 0 && !admins.hasNextPage && (
+            <p className="settings-list-empty">
+              No additional Telegram administrators are allowed.
             </p>
-            <p className="text-sm text-muted-foreground">
-              {row.enabled ? "Allowed" : "Disabled"} · Updated{" "}
-              {new Date(row.updatedAt).toLocaleString()}
-            </p>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            aria-label={`Remove Telegram administrator ${row.telegramId}`}
-            onClick={() => void remove(row.telegramId)}
-          >
-            Remove
-          </Button>
+          )}
         </div>
-      ))}
-      {admins.data && rows.length === 0 && !admins.hasNextPage && (
-        <p className="text-sm text-muted-foreground">
-          No additional Telegram administrators are allowed.
-        </p>
       )}
       {admins.isFetchNextPageError && (
         <div className="flex flex-col items-start gap-2">

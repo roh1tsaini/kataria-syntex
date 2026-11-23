@@ -33,7 +33,7 @@ test("a create sends one operation reference and a repeated submit cannot post a
   try {
     await form.getByRole("button", { name: "Add entry", exact: true }).click();
     await expect(
-      form.getByRole("button", { name: "Back", exact: true }),
+      page.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
     await page.keyboard.press("Enter");
     await form.locator("form").evaluate((element) => {
@@ -117,7 +117,7 @@ test("an unknown save stays locked, checks without posting, then retries the sam
   await expect(uncertain).toBeVisible();
   await expect(form.getByLabel("Net weight", { exact: false })).toBeDisabled();
   await expect(
-    form.getByRole("button", { name: "Back", exact: true }),
+    page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
   await expect(
     form.getByRole("button", { name: "Check save status", exact: true }),
@@ -199,7 +199,10 @@ test("a definitive rejection keeps the draft and a later save uses a fresh refer
   const save = form.getByRole("button", { name: "Add entry", exact: true });
   await save.click();
   await expect(
-    page.getByText("Could not save entry", { exact: true }),
+    page.getByRole("group", {
+      name: "Error: Could not save entry",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(form.getByLabel("Net weight", { exact: false })).toBeEnabled();
   await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(lot);
@@ -253,7 +256,7 @@ for (const [code, label] of [
       form.getByLabel("Net weight", { exact: false }),
     ).toBeDisabled();
     await expect(
-      form.getByRole("button", { name: "Back", exact: true }),
+      page.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
 
     const checked = page.waitForRequest(

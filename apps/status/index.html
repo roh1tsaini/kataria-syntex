@@ -18,17 +18,17 @@
           <p id="checked">Waiting for status information.</p>
         </section>
         <section aria-labelledby="services-title">
-          <div class="section-heading">
-            <div>
-              <h2 id="services-title">Services</h2>
-              <p>Daily checks over the past 90 days, in UTC</p>
-            </div>
-          </div>
+          <h2 id="services-title">Services</h2>
+          <p>
+            Daily checks over the past 90 days, in UTC. Use the arrow keys to
+            move between days.
+          </p>
           <div id="services"></div>
           <p class="legend">
             <span class="dot good"></span> Available
             <span class="dot bad"></span> Failed checks
-            <span class="dot unknown"></span> No checks or incomplete coverage
+            <span class="dot partial"></span> Available with missing checks
+            <span class="dot"></span> No checks
           </p>
           <p class="note">
             Availability is based on observed checks, not continuous monitoring.

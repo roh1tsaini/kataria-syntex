@@ -29,6 +29,74 @@ async function setup() {
   );
   return db;
 }
+function mockSession(role: "staff" | "super_admin") {
+  const now = new Date();
+  const names = [
+    "user_id",
+    "name",
+    "username",
+    "phone",
+    "email",
+    "session_id",
+    "device_id",
+    "device_label",
+    "device_platform",
+    "role",
+    "status",
+    "permission_version",
+    "work_role_id",
+    "session_revoked_at",
+    "device_revoked_at",
+    "expires_at",
+    "last_seen_at",
+    ...Array(10).fill("role_field"),
+  ];
+  const response = Response.json(
+    {
+      rows: [
+        [
+          "owner",
+          "Owner",
+          "owner",
+          "+919987654321",
+          null,
+          "session",
+          "device",
+          "Browser",
+          "web",
+          role,
+          "active",
+          "1",
+          null,
+          null,
+          null,
+          new Date(now.getTime() + 30 * 86_400_000).toISOString(),
+          now.toISOString(),
+          ...Array(10).fill(null),
+        ],
+      ],
+      types: names.map((name) => ({
+        name,
+        type: name === "permission_version" ? "INT" : "VARCHAR",
+      })),
+      rowsAffected: 0,
+    },
+    { headers: { "TiDB-Session": "test-session" } },
+  );
+  const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(response);
+  if (role === "super_admin")
+    transport.mockResolvedValueOnce(
+      Response.json(
+        {
+          rows: [["owner"]],
+          types: [{ name: "value", type: "VARCHAR" }],
+          rowsAffected: 0,
+        },
+        { headers: { "TiDB-Session": "test-session" } },
+      ),
+    );
+  return transport;
+}
 describe("private diagnostics", () => {
   afterEach(() => mock.restore());
   test("only allowlisted frame names survive; private paths, message, credentials and fields are absent", async () => {
@@ -97,71 +165,7 @@ describe("private diagnostics", () => {
     "private report authority for %s is checked before D1 reads",
     async (role) => {
       const db = await setup();
-      const now = new Date();
-      const names = [
-        "user_id",
-        "name",
-        "username",
-        "phone",
-        "email",
-        "session_id",
-        "device_id",
-        "device_label",
-        "device_platform",
-        "role",
-        "status",
-        "permission_version",
-        "work_role_id",
-        "session_revoked_at",
-        "device_revoked_at",
-        "expires_at",
-        "last_seen_at",
-      ];
-      const response = Response.json(
-        {
-          rows: [
-            [
-              "owner",
-              "Owner",
-              "owner",
-              "+919987654321",
-              null,
-              "session",
-              "device",
-              "Browser",
-              "web",
-              role,
-              "active",
-              "1",
-              null,
-              null,
-              null,
-              new Date(now.getTime() + 30 * 86_400_000).toISOString(),
-              now.toISOString(),
-            ],
-          ],
-          types: names.map((name) => ({
-            name,
-            type: name === "permission_version" ? "INT" : "VARCHAR",
-          })),
-          rowsAffected: 0,
-        },
-        { headers: { "TiDB-Session": "test-session" } },
-      );
-      const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
-        response,
-      );
-      if (role === "super_admin")
-        transport.mockResolvedValueOnce(
-          Response.json(
-            {
-              rows: [["owner"]],
-              types: [{ name: "value", type: "VARCHAR" }],
-              rowsAffected: 0,
-            },
-            { headers: { "TiDB-Session": "test-session" } },
-          ),
-        );
+      mockSession(role);
       const result = await app.request(
         "/api/diagnostics",
         {
@@ -179,6 +183,72 @@ describe("private diagnostics", () => {
       expect(db.queries.length).toBe(role === "super_admin" ? 1 : 0);
     },
   );
+  test("diagnostics POST shares the bounded parser and groups alerts", async () => {
+    const db = await setup();
+    const body = JSON.stringify(sample);
+    const max = 1024;
+    const env = {
+      DATABASE_URL: "mysql://test:test@database.example.invalid/test",
+      DIAGNOSTICS_DB: db.client,
+      TELEGRAM_GROUP_ID: "-12345",
+      TELEGRAM_BOT_TOKEN: "test-token",
+    };
+    const pending: Promise<unknown>[] = [];
+    function post(input: string, length?: string) {
+      return app.request(
+        "/api/diagnostics",
+        {
+          method: "POST",
+          body: input,
+          headers: {
+            Authorization: `Bearer ${"A".repeat(43)}`,
+            "Content-Type": "application/json",
+            "X-App-Version": APP_VERSION,
+            ...(length ? { "Content-Length": length } : {}),
+          },
+        },
+        env,
+        {
+          props: {},
+          waitUntil: (promise) => {
+            pending.push(promise);
+          },
+          passThroughOnException: () => undefined,
+        },
+      );
+    }
+    const tooLong = body.padEnd(max + 1);
+    expect((await post(tooLong, "1025")).status).toBe(400);
+    expect((await post(tooLong, "16")).status).toBe(400);
+    expect((await post(tooLong)).status).toBe(400);
+    expect((await post("{")).status).toBe(400);
+    expect(db.queries).toHaveLength(0);
+
+    const transport = mockSession("staff");
+    const rejected = await post(
+      JSON.stringify({ ...sample, frames: ["db.ts:10:1"] }),
+    );
+    expect(rejected.status).toBe(400);
+    expect(db.queries).toHaveLength(0);
+    expect(transport).toHaveBeenCalledTimes(1);
+    transport.mockRestore();
+
+    const first = mockSession("staff");
+    first.mockResolvedValueOnce(
+      Response.json({ ok: true, result: { message_id: 1 } }),
+    );
+    expect((await post(body.padEnd(max))).status).toBe(204);
+    expect(pending).toHaveLength(1);
+    await Promise.all(pending);
+    expect(first).toHaveBeenCalledTimes(2);
+    first.mockRestore();
+
+    const repeat = mockSession("staff");
+    expect((await post(body)).status).toBe(204);
+    expect(repeat).toHaveBeenCalledTimes(1);
+    expect(pending).toHaveLength(1);
+    expect((await listDiagnostics(db.client)).items[0]?.occurrences).toBe(2);
+  });
   test("aggregates concurrent reports and atomically claims alerts", async () => {
     const db = await setup();
     const now = Date.now();

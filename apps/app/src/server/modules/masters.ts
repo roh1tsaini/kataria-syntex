@@ -326,12 +326,13 @@ export async function saveMaster(
               .insert(parties)
               .values({ ...values, id: recordId, createdAt: now });
           await tx.delete(locations).where(eq(locations.partyId, recordId));
-          for (const location of input.locations)
-            await tx.insert(locations).values({
-              ...location,
-              partyId: recordId,
-              isDefault: Number(location.isDefault),
-            });
+          const locationRows = input.locations.map((location) => ({
+            ...location,
+            partyId: recordId,
+            isDefault: Number(location.isDefault),
+          }));
+          if (locationRows.length)
+            await tx.insert(locations).values(locationRows);
           await tx.delete(jobWorkers).where(eq(jobWorkers.partyId, recordId));
           if (input.jobWorker)
             await tx

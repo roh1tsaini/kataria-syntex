@@ -1,5 +1,6 @@
 import {
   Home,
+  ClipboardList,
   BookOpen,
   MonitorSmartphone,
   PackageOpen,
@@ -23,7 +24,7 @@ export type NavItem = {
   end?: boolean;
   permissions?: WorkPermission[];
 };
-export type NavSection = { title: string; items: NavItem[] };
+type NavSection = { title: string; items: NavItem[] };
 
 export const SECTIONS: NavSection[] = [
   {
@@ -36,11 +37,20 @@ export const SECTIONS: NavSection[] = [
         description: "Company process overview and pending work",
         end: true,
         permissions: [
+          "orders.view",
+          "orders.manage",
           "stock.view",
           "receipts.manage",
           "job_work.manage",
           "job_work.settle",
         ],
+      },
+      {
+        to: "/orders",
+        label: "Orders",
+        icon: ClipboardList,
+        description: "Party orders, colors, deniers and delivery dates",
+        permissions: ["orders.view", "orders.manage"],
       },
       {
         to: "/raw-material",
@@ -111,10 +121,4 @@ export function firstWorkPath(user: AuthUser | null): string {
       (item) => item.permissions && canOpenNavItem(user, item),
     )?.to ?? "/settings"
   );
-}
-
-export function isItemActive(item: NavItem, pathname: string): boolean {
-  return item.end
-    ? pathname === item.to
-    : pathname === item.to || pathname.startsWith(`${item.to}/`);
 }

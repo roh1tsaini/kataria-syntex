@@ -71,6 +71,23 @@ test("settings index links keep keyboard access at every width", async ({
     index.locator('[data-slot="sliding-choice-indicator"]'),
   ).toHaveCount(0);
 
+  if (!isMobile) {
+    const appearance = index.getByRole("link", { name: /^Appearance/ });
+    const navigation = page.getByRole("navigation", {
+      name: "Settings sections",
+    });
+    const paneFill = await navigation.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    const selectedFill = await appearance.evaluate(
+      (element) => getComputedStyle(element).backgroundColor,
+    );
+    expect(selectedFill).not.toBe("rgba(0, 0, 0, 0)");
+    expect(selectedFill).not.toBe(paneFill);
+    await appearance.hover();
+    await expect(appearance).toHaveCSS("background-color", selectedFill);
+  }
+
   const security = index.getByRole("link", { name: /^Security/ });
   await security.click();
   await expect(page).toHaveURL(/section=security/);

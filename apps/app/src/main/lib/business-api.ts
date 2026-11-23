@@ -5,6 +5,12 @@
  */
 import { api } from "@kataria-syntex/app-core";
 import {
+  searchResponseSchema,
+  type ServerSearchCategory,
+  orderPageSchema,
+  orderEnvelopeSchema,
+  orderDuplicateCheckResponseSchema,
+  orderHistoryPayloadSchema,
   rawStockEvidencePageSchema,
   rawStockRegisterSchema,
   workerArrivalEnvelopeSchema,
@@ -19,6 +25,14 @@ import {
 } from "@kataria-syntex/shared";
 import { z } from "zod";
 import type {
+  OrderStatus,
+  OrderCursor,
+  OrderPage,
+  OrderRecord,
+  OrderDuplicateMatch,
+  OrderUpdateInput,
+  OrderStatusAction,
+  OrderHistoryPayload,
   Company,
   HistoryPayload,
   MasterInput,
@@ -193,13 +207,6 @@ export async function fetchRawStockEvidence(
   );
 }
 
-export function createRawEntry(companyId: string, input: RawEntryInput) {
-  return api<{ entry: RawEntry }>("/raw-material", {
-    method: "POST",
-    body: { companyId, ...input },
-  });
-}
-
 export function updateRawEntry(id: string, input: RawEntryInput) {
   return api<{ entry: RawEntry }>(`/raw-material/${encodeURIComponent(id)}`, {
     method: "PUT",
@@ -246,9 +253,122 @@ export function listRecycleBin() {
   return api<{ items: RecycleItem[] }>("/recycle-bin");
 }
 
-export function restoreRecycleItem(id: string) {
+export function restoreRecycleItem(
+  id: string,
+  entity: RecycleItem["entity"] = "raw_entry",
+) {
   return api<{ status: string }>(
-    `/recycle-bin/raw_entry/${encodeURIComponent(id)}/restore`,
+    `/recycle-bin/${encodeURIComponent(entity)}/${encodeURIComponent(id)}/restore`,
     { method: "POST" },
+  );
+}
+
+export async function listOrders(params: {
+  companyId: string;
+  status?: OrderStatus;
+  partyId?: string;
+  denier?: string;
+  q?: string;
+  cursor?: OrderCursor;
+}): Promise<OrderPage> {
+  const query = new URLSearchParams({ company: params.companyId });
+  if (params.status) query.set("status", params.status);
+  if (params.partyId) query.set("party", params.partyId);
+  if (params.denier) query.set("denier", params.denier);
+  if (params.q) query.set("q", params.q);
+  if (params.cursor) {
+    query.set("beforeDate", params.cursor.date);
+    query.set("beforeId", params.cursor.id);
+  }
+  return orderPageSchema.parse(await api<unknown>(`/orders?${query}`));
+}
+export async function fetchOrder(
+  companyId: string,
+  id: string,
+): Promise<OrderRecord> {
+  return orderEnvelopeSchema.parse(
+    await api<unknown>(
+      `/orders/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+    ),
+  ).order;
+}
+export async function checkDuplicateOrders(query: {
+  companyId: string;
+  partyId: string;
+  date: string;
+  exclude?: string;
+}): Promise<OrderDuplicateMatch[]> {
+  const params = new URLSearchParams({
+    company: query.companyId,
+    partyId: query.partyId,
+    date: query.date,
+  });
+  if (query.exclude) params.set("exclude", query.exclude);
+  return orderDuplicateCheckResponseSchema.parse(
+    await api<unknown>(`/orders/duplicate-check?${params}`),
+  ).matches;
+}
+export async function updateOrder(
+  id: string,
+  input: OrderUpdateInput,
+): Promise<OrderRecord> {
+  return orderEnvelopeSchema.parse(
+    await api<unknown>(`/orders/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body: input,
+    }),
+  ).order;
+}
+export async function changeOrderStatus(
+  id: string,
+  action: OrderStatusAction,
+): Promise<OrderRecord> {
+  return orderEnvelopeSchema.parse(
+    await api<unknown>(`/orders/${encodeURIComponent(id)}/status`, {
+      method: "POST",
+      body: action,
+    }),
+  ).order;
+}
+export async function deleteOrder(id: string, revision: number): Promise<void> {
+  await api<unknown>(`/orders/${encodeURIComponent(id)}?revision=${revision}`, {
+    method: "DELETE",
+  });
+}
+export async function fetchOrderHistory(
+  id: string,
+): Promise<OrderHistoryPayload> {
+  return orderHistoryPayloadSchema.parse(
+    await api<unknown>(`/orders/${encodeURIComponent(id)}/history`),
+  );
+}
+export async function restoreOrderVersion(
+  id: string,
+  version: number,
+): Promise<OrderRecord> {
+  return orderEnvelopeSchema.parse(
+    await api<unknown>(
+      `/orders/${encodeURIComponent(id)}/versions/${version}/restore`,
+      { method: "POST" },
+    ),
+  ).order;
+}
+
+export async function searchWorkspace({
+  companyId,
+  q,
+  category,
+  signal,
+}: {
+  companyId?: string;
+  q: string;
+  category?: ServerSearchCategory;
+  signal?: AbortSignal;
+}) {
+  const query = new URLSearchParams({ q });
+  if (companyId) query.set("company", companyId);
+  if (category) query.set("category", category);
+  return searchResponseSchema.parse(
+    await api<unknown>(`/search?${query}`, { signal }),
   );
 }

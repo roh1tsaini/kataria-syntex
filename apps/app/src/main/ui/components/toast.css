@@ -1,0 +1,317 @@
+/* Notification stack. Layout and tiers live here; entry, exit and reflow motion
+   is driven from toast.tsx with the shared motion tokens. Every color comes
+   from semantic tokens so each skin, mode and contrast setting applies. */
+
+.toast-region {
+  /* One place decides where the stack starts, so the dragging tab row, native
+     window controls and phone header buttons are never covered. */
+  --toast-top: calc(
+    max(var(--safe-area-inset-top), var(--chrome-top-inset)) + var(--app-bar-h)
+  );
+  --toast-tile: 32px;
+  --toast-bleed: var(--space-3);
+  --toast-peek: 8px;
+  --toast-ghost-h: 40px;
+  --toast-deck-step: var(--space-3);
+  position: fixed;
+  z-index: 70;
+  top: var(--toast-top);
+  right: max(var(--gutter), var(--safe-area-inset-right));
+  left: max(var(--gutter), var(--safe-area-inset-left));
+  pointer-events: none;
+}
+
+@media (width >= 768px) {
+  .toast-region {
+    /* Wide: the tab row is the only chrome above, so sit just beneath it. */
+    --toast-top: calc(
+      max(var(--safe-area-inset-top), var(--tl-inset)) + var(--app-bar-h) +
+        var(--space-inline)
+    );
+    left: auto;
+    width: min(var(--toast-w), calc(100vw - var(--gutter) * 2));
+  }
+}
+
+/* The bleed keeps shadows and the slide-in from being clipped when the
+   expanded stack scrolls. */
+.toast-stack {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--toast-bleed));
+  padding: var(--toast-bleed);
+  pointer-events: none;
+}
+
+.toast-stack[data-expanded="true"] {
+  max-height: calc(100dvh - var(--toast-top) - var(--space-2));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.toast-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.toast-slot {
+  position: relative;
+}
+
+/* A leaving notice stops taking space so the others close the gap at once. */
+.toast-slot[data-closing="true"] {
+  position: absolute;
+  right: var(--toast-bleed);
+  left: var(--toast-bleed);
+  pointer-events: none;
+}
+
+.toast-slot[data-tier="hidden"] {
+  display: none;
+}
+
+/* Older notices fold into a deck: only a thin edge of each shows beneath the
+   newest ones, narrower and lower the older they are. */
+.toast-slot[data-tier="deck"] {
+  height: var(--toast-peek);
+  margin-top: calc(-1 * var(--space-2));
+}
+
+.toast-card {
+  --toast-accent: var(--muted-foreground);
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--toast-tile) minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: var(--space-3);
+  padding: var(--surface-padding);
+  border: var(--border-w) solid
+    color-mix(in srgb, var(--toast-accent) 26%, var(--border));
+  border-radius: var(--radius-surface);
+  background:
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--toast-accent) 6%, transparent),
+      transparent 60%
+    ),
+    var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-popover);
+  pointer-events: auto;
+  touch-action: pan-y;
+  overflow-wrap: anywhere;
+}
+
+.toast-card[data-kind="success"] {
+  --toast-accent: var(--success);
+}
+.toast-card[data-kind="error"] {
+  --toast-accent: var(--destructive);
+}
+.toast-card[data-kind="warning"] {
+  --toast-accent: var(--warning);
+}
+.toast-card[data-kind="info"] {
+  --toast-accent: var(--info);
+}
+.toast-card[data-kind="update"] {
+  --toast-accent: var(--update);
+}
+.toast-card[data-kind="loading"] {
+  --toast-accent: var(--primary);
+}
+
+.toast-slot[data-tier="deck"] .toast-card {
+  position: absolute;
+  inset-inline: calc(var(--toast-deck-step) * var(--toast-level));
+  bottom: 0;
+  display: block;
+  height: var(--toast-ghost-h);
+  overflow: hidden;
+  border-color: color-mix(in srgb, var(--toast-accent) 30%, var(--input));
+  background: var(--popover);
+  box-shadow: var(--shadow-control);
+  pointer-events: none;
+}
+.toast-slot[data-tier="deck"] .toast-card > * {
+  visibility: hidden;
+}
+
+.toast-badge {
+  display: grid;
+  width: var(--toast-tile);
+  height: var(--toast-tile);
+  place-items: center;
+  /* Transparent border so forced-colors mode still draws the tile edge. */
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-inner);
+  background: color-mix(in srgb, var(--toast-accent) 13%, var(--card));
+  color: var(--toast-accent);
+}
+
+.toast-badge > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  animation: toast-icon-in var(--duration-morph-open) var(--ease-out) both;
+}
+
+@keyframes toast-icon-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.toast-body {
+  display: flex;
+  min-width: 0;
+  min-height: var(--toast-tile);
+  flex-direction: column;
+  justify-content: center;
+}
+
+.toast-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  font-size: var(--text-body);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  line-height: 1.35;
+}
+
+.toast-count {
+  display: inline-block;
+  margin-inline-start: var(--space-1-5);
+  padding-inline: var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--toast-accent) 14%, var(--card));
+  color: var(--toast-accent);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1.5;
+  vertical-align: 0.05em;
+}
+
+.toast-description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: var(--space-0-5);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: 1.45;
+}
+
+.toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2-5);
+}
+
+/* The close target is at least the touch minimum but never grows the card:
+   it overlaps the padding by whatever it exceeds the tile by. */
+.toast-close[data-slot="button"] {
+  width: var(--touch-min);
+  max-width: none;
+  height: var(--touch-min);
+  min-height: 0;
+  margin: calc((var(--toast-tile) - var(--touch-min)) / 2);
+}
+
+/* Time left. It is a hint, so reduced motion hides it rather than freezing it. */
+.toast-progress-track {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.toast-progress {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 2px;
+  background: color-mix(in srgb, var(--toast-accent) 55%, transparent);
+  transform-origin: left center;
+  animation: toast-countdown var(--toast-duration) var(--ease-linear) forwards;
+}
+.toast-stack[data-paused="true"] .toast-progress {
+  animation-play-state: paused;
+}
+@keyframes toast-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.toast-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.toast-footer > * {
+  pointer-events: auto;
+}
+.toast-more-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--destructive);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-progress-track {
+    display: none;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .toast-card {
+    border-color: var(--toast-accent);
+    background: var(--popover);
+  }
+  .toast-badge {
+    border-color: var(--toast-accent);
+  }
+}
+
+@media (forced-colors: active) {
+  .toast-card {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+  .toast-progress {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+  .toast-more-dot {
+    forced-color-adjust: none;
+    background: Mark;
+  }
+}
+
+@media print {
+  .toast-region {
+    display: none;
+  }
+}

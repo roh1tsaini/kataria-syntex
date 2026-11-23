@@ -298,14 +298,6 @@ export async function sendOwnerMessage(
   }
 }
 
-export async function answerTelegram(
-  token: string,
-  chatId: number,
-  text: string,
-): Promise<void> {
-  await postMessage(token, chatId, text);
-}
-
 /** Staff codes go only to the explicitly configured private group, never to an inferred recipient. */
 export async function sendPrivateGroupMessage(
   env: Pick<Env, "TELEGRAM_GROUP_ID" | "TELEGRAM_BOT_TOKEN">,

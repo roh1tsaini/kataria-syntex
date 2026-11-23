@@ -1,0 +1,526 @@
+import { Hono } from "hono";
+import { z } from "zod";
+import {
+  deriveOrderStatus,
+  formatOrderNumber,
+  orderDeleteInputSchema,
+  ORDER_CREATE_OPERATION_SCOPE,
+  orderCreateInputSchema,
+  orderUpdateInputSchema,
+  orderStatusActionSchema,
+  orderStatusSchema,
+  orderRecordSchema,
+  type OrderRecord,
+  type OrderHistoryVersion,
+  type OrderInput,
+  type RecycleItem,
+} from "@kataria-syntex/shared";
+import type { createDemoRecords } from "./content/records.ts";
+
+type DemoOrder = {
+  order: OrderRecord;
+  deletedAt: string | null;
+  versions: OrderHistoryVersion[];
+};
+type Data = ReturnType<typeof createDemoRecords>;
+const day = 86_400_000;
+
+export function demoOrdersApi(data: Data) {
+  const app = new Hono();
+  const orders: DemoOrder[] = [];
+  const counters = new Map<string, number>();
+  const operations = new Map<
+    string,
+    {
+      createdAt: string;
+      payload: string;
+      result: { order: OrderRecord };
+      expiresAt: number;
+    }
+  >();
+  const snapshot = (value: OrderRecord) => structuredClone(value);
+  function version(
+    row: DemoOrder,
+    kind: OrderHistoryVersion["kind"],
+    before: OrderRecord | null,
+  ) {
+    row.versions.unshift({
+      version: (row.versions[0]?.version ?? 0) + 1,
+      kind,
+      byName: data.user.name,
+      at: new Date().toISOString(),
+      data: snapshot(row.order),
+      before,
+    });
+  }
+  function resolve(
+    input: OrderInput,
+    old?: OrderRecord,
+  ): Pick<
+    OrderRecord,
+    "partyName" | "deliveryLocationName" | "deliveryLocationAddress" | "lines"
+  > | null {
+    const party = data.parties.find((p) => p.id === input.partyId);
+    const master = data.masters.find(
+      (p) => p.kind === "party" && p.id === input.partyId,
+    );
+    if (!party || !master || master.kind !== "party") return null;
+    const location = input.deliveryLocationId
+      ? master.locations.find((l) => l.id === input.deliveryLocationId)
+      : null;
+    if (input.deliveryLocationId && !location) return null;
+    const lines: OrderRecord["lines"] = [];
+    for (const [position, line] of input.lines.entries()) {
+      if (
+        !data.qualities.some(
+          (q) => q.name.toLowerCase() === line.denier.toLowerCase(),
+        )
+      )
+        return null;
+      const color = line.colorId
+        ? data.masters.find((c) => c.kind === "color" && c.id === line.colorId)
+        : null;
+      if (line.colorId && (!color || color.kind !== "color")) return null;
+      const shade = color?.kind === "color" ? color : null;
+      const previous = line.id
+        ? old?.lines.find((l) => l.id === line.id)
+        : undefined;
+      if (line.id && !previous) return null;
+      lines.push({
+        ...line,
+        id: previous?.id ?? crypto.randomUUID(),
+        position,
+        colorName: shade?.name ?? null,
+        colorCode: shade?.code ?? null,
+        colorPartyId: shade?.partyId ?? null,
+        colorPartyName:
+          data.parties.find((p) => p.id === shade?.partyId)?.name ?? null,
+        status: previous?.status ?? "open",
+        statusReason: previous?.statusReason ?? null,
+        statusChangedAt: previous?.statusChangedAt ?? null,
+      });
+    }
+    return {
+      partyName: party.name,
+      deliveryLocationName: location?.name ?? null,
+      deliveryLocationAddress: location?.address ?? null,
+      lines,
+    };
+  }
+  function create(input: OrderInput & { companyId: string }): DemoOrder | null {
+    const names = resolve(input);
+    if (
+      !names ||
+      !data.companies.some((c) => c.id === input.companyId) ||
+      input.lines.some((l) => l.id)
+    )
+      return null;
+    const number = (counters.get(input.companyId) ?? 0) + 1;
+    counters.set(input.companyId, number);
+    const now = new Date().toISOString();
+    const order = orderRecordSchema.parse({
+      ...input,
+      ...names,
+      id: crypto.randomUUID(),
+      number,
+      status: "open",
+      statusReason: null,
+      statusChangedAt: null,
+      revision: 1,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const row = { order, deletedAt: null, versions: [] } satisfies DemoOrder;
+    version(row, "create", null);
+    orders.push(row);
+    const party = data.parties.find((p) => p.id === input.partyId);
+    const master = data.masters.find(
+      (p) => p.kind === "party" && p.id === input.partyId,
+    );
+    if (party && !party.tags.includes("customer")) party.tags.push("customer");
+    if (master?.kind === "party" && !master.tags.includes("customer"))
+      master.tags.push("customer");
+    return row;
+  }
+  const seedDate = (offset: number) =>
+    new Date(Date.now() + offset * day).toISOString().slice(0, 10);
+  const line = (denier: string, colorId: string | null, targetKg: number) => ({
+    denier,
+    colorId,
+    targetKg,
+    targetCones: null,
+    notes: null,
+  });
+  for (let i = 0; i < 4; i++) {
+    const row = create({
+      companyId: "demo-company",
+      partyId: "demo-owner",
+      date: seedDate(-12 + i),
+      dueDate: i === 0 ? seedDate(7) : null,
+      orderType: i === 0 ? "own_yarn" : null,
+      deliveryLocationId: null,
+      partyReference: null,
+      notes: null,
+      lines:
+        i < 2
+          ? [line("150/48", "demo-color", 100), line("75/36", null, 200)]
+          : [line("300/96", null, 100)],
+    });
+    if (!row) throw new Error("Invalid order sample");
+    const firstLine = row.order.lines[0];
+    if (i === 1 && firstLine)
+      row.order.lines[0] = {
+        ...firstLine,
+        status: "completed",
+        statusChangedAt: row.order.updatedAt,
+      };
+    if (i === 2 || i === 3)
+      row.order.lines = row.order.lines.map((l) => ({
+        ...l,
+        status: i === 2 ? "completed" : "cancelled",
+        statusReason: i === 2 ? "Delivered 97 kg, party closed" : null,
+        statusChangedAt: row.order.updatedAt,
+      }));
+    row.order.status = deriveOrderStatus(row.order.lines);
+    const initialVersion = row.versions[0];
+    if (initialVersion)
+      row.versions[0] = { ...initialVersion, data: snapshot(row.order) };
+  }
+  const find = (id: string) =>
+    orders.find((r) => r.order.id === id && !r.deletedAt);
+  app.get("/", (c) => {
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
+    const status = c.req.query("status"),
+      party = c.req.query("party"),
+      denier = c.req.query("denier")?.toLowerCase(),
+      q = c.req.query("q")?.toLowerCase();
+    const beforeDate = c.req.query("beforeDate"),
+      beforeId = c.req.query("beforeId");
+    if (
+      (status && !orderStatusSchema.safeParse(status).success) ||
+      (beforeDate && !beforeId) ||
+      (!beforeDate && beforeId) ||
+      (beforeDate && !z.iso.date().safeParse(beforeDate).success)
+    )
+      return c.json({ error: "invalid_request" }, 400);
+    let matching = orders
+      .filter((r) => !r.deletedAt && r.order.companyId === company)
+      .map((r) => r.order)
+      .filter(
+        (o) =>
+          (!party || o.partyId === party) &&
+          (!denier || o.lines.some((l) => l.denier.toLowerCase() === denier)) &&
+          (!q ||
+            [
+              o.partyName,
+              o.partyReference ?? "",
+              formatOrderNumber(o.number),
+              o.notes ?? "",
+              ...o.lines.flatMap((l) => [
+                l.denier,
+                l.colorName ?? "",
+                l.colorCode ?? "",
+                l.notes ?? "",
+              ]),
+            ].some((s) => s.toLowerCase().includes(q))),
+      );
+    const summary = {
+      totalMatching: matching.filter((o) => !status || o.status === status)
+        .length,
+      openCount: matching.filter((o) => o.status === "open").length,
+      inProgressCount: matching.filter((o) => o.status === "in_progress")
+        .length,
+      completedCount: matching.filter((o) => o.status === "completed").length,
+      cancelledCount: matching.filter((o) => o.status === "cancelled").length,
+    };
+    matching = matching.filter((o) => !status || o.status === status);
+    matching.sort(
+      (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
+    );
+    if (beforeDate && beforeId)
+      matching = matching.filter(
+        (o) =>
+          o.date < beforeDate || (o.date === beforeDate && o.id < beforeId),
+      );
+    const page = matching.slice(0, 50),
+      last = page.at(-1);
+    return c.json({
+      orders: page,
+      nextCursor:
+        matching.length > 50 && last ? { date: last.date, id: last.id } : null,
+      summary,
+    });
+  });
+  app.get("/duplicate-check", (c) => {
+    const company = c.req.query("company"),
+      party = c.req.query("partyId"),
+      date = c.req.query("date"),
+      exclude = c.req.query("exclude");
+    if (!company || !party || !date || !z.iso.date().safeParse(date).success)
+      return c.json({ error: "invalid_request" }, 400);
+    const matches = orders
+      .filter(
+        (r) =>
+          !r.deletedAt &&
+          r.order.companyId === company &&
+          r.order.partyId === party &&
+          (r.order.status === "open" || r.order.status === "in_progress") &&
+          r.order.date === date &&
+          r.order.id !== exclude,
+      )
+      .flatMap(({ order }) =>
+        order.lines.map((l) => ({
+          orderId: order.id,
+          orderNumber: order.number,
+          date: order.date,
+          denier: l.denier,
+          colorId: l.colorId,
+          colorName: l.colorName,
+          status: l.status,
+        })),
+      );
+    return c.json({ matches });
+  });
+  app.get("/operations/:id", (c) => {
+    const id = c.req.param("id");
+    if (!z.uuid().safeParse(id).success || id !== id.toLowerCase())
+      return c.json({ error: "invalid_request" }, 400);
+    const op = operations.get(id);
+    if (!op || op.expiresAt <= Date.now()) return c.json({ status: "unknown" });
+    return c.json({
+      status: "committed",
+      scope: ORDER_CREATE_OPERATION_SCOPE,
+      createdAt: op.createdAt,
+      result: op.result,
+    });
+  });
+  app.get("/:id/history", (c) => {
+    const row = find(c.req.param("id"));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json({
+      versions: row.versions,
+      partyNames: Object.fromEntries(data.parties.map((p) => [p.id, p.name])),
+      colorNames: Object.fromEntries(
+        data.masters
+          .filter((m) => m.kind === "color")
+          .map((m) => [m.id, m.name]),
+      ),
+      locationNames: Object.fromEntries(
+        data.masters.flatMap((m) =>
+          m.kind === "party" ? m.locations.map((l) => [l.id, l.name]) : [],
+        ),
+      ),
+    });
+  });
+  app.get("/:id", (c) => {
+    const row = find(c.req.param("id"));
+    if (
+      !row ||
+      (c.req.query("company") !== undefined &&
+        row.order.companyId !== c.req.query("company"))
+    )
+      return c.json({ error: "not_found" }, 404);
+    return c.json({ order: row.order });
+  });
+  app.post("/", async (c) => {
+    const id = c.req.header("x-operation-id"),
+      createdAt = c.req.header("x-operation-created-at");
+    if (
+      !id ||
+      !createdAt ||
+      !z.uuid().safeParse(id).success ||
+      id !== id.toLowerCase() ||
+      !Number.isFinite(Date.parse(createdAt)) ||
+      new Date(createdAt).toISOString() !== createdAt
+    )
+      return c.json({ error: "invalid_request" }, 400);
+    const time = Date.parse(createdAt),
+      now = Date.now();
+    if (time < now - day || time > now + 60_000)
+      return c.json({ error: "operation_expired" }, 409);
+    const input = orderCreateInputSchema.safeParse(await c.req.json());
+    if (!input.success) return c.json({ error: "invalid_request" }, 400);
+    const payload = JSON.stringify(input.data),
+      existing = operations.get(id);
+    if (existing && existing.expiresAt > now) {
+      if (existing.createdAt !== createdAt || existing.payload !== payload)
+        return c.json({ error: "operation_conflict" }, 409);
+      return c.json(existing.result, 201);
+    }
+    const row = create(input.data);
+    if (!row) return c.json({ error: "invalid_request" }, 400);
+    const result = { order: snapshot(row.order) };
+    operations.set(id, {
+      createdAt,
+      payload,
+      result,
+      expiresAt: Math.max(time, now) + 30 * day,
+    });
+    return c.json(result, 201);
+  });
+  app.put("/:id", async (c) => {
+    const row = find(c.req.param("id"));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    const parsed = orderUpdateInputSchema.safeParse(await c.req.json());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    if (parsed.data.revision !== row.order.revision)
+      return c.json({ error: "order_revision_conflict" }, 409);
+    const names = resolve(parsed.data, row.order);
+    if (!names) return c.json({ error: "invalid_request" }, 400);
+    const before = snapshot(row.order),
+      { revision: _revision, ...input } = parsed.data;
+    row.order = {
+      ...row.order,
+      ...input,
+      ...names,
+      status: deriveOrderStatus(names.lines),
+      revision: row.order.revision + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    version(row, "edit", before);
+    return c.json({ order: row.order });
+  });
+  app.post("/:id/status", async (c) => {
+    const row = find(c.req.param("id"));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    const parsed = orderStatusActionSchema.safeParse(await c.req.json());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const action = parsed.data;
+    if (action.revision !== row.order.revision)
+      return c.json({ error: "order_revision_conflict" }, 409);
+    if (
+      action.target === "line" &&
+      !row.order.lines.some((l) => l.id === action.lineId)
+    )
+      return c.json({ error: "not_found" }, 404);
+    const hasCompleted = row.order.lines.some((l) => l.status === "completed");
+    if (
+      action.target === "order" &&
+      action.status === "cancelled" &&
+      hasCompleted &&
+      !action.cancelScope
+    )
+      return c.json({ error: "invalid_order_transition" }, 409);
+    const before = snapshot(row.order),
+      now = new Date().toISOString();
+    let changed = 0;
+    const lines = row.order.lines.map((l) => {
+      const change =
+        action.target === "line"
+          ? l.id === action.lineId && l.status !== action.status
+          : action.status === "in_progress"
+            ? l.status === "open"
+            : action.status === "completed"
+              ? l.status === "open" || l.status === "in_progress"
+              : action.status === "cancelled"
+                ? action.cancelScope === "all" || !hasCompleted
+                  ? l.status !== "cancelled"
+                  : l.status === "open" || l.status === "in_progress"
+                : l.status === "completed" || l.status === "cancelled";
+      if (!change) return l;
+      changed++;
+      return {
+        ...l,
+        status: action.status,
+        statusReason:
+          action.status === "completed" || action.status === "cancelled"
+            ? action.reason
+            : null,
+        statusChangedAt: now,
+      };
+    });
+    if (!changed) return c.json({ error: "invalid_order_transition" }, 409);
+    row.order.lines = lines;
+    row.order.status = deriveOrderStatus(lines);
+    row.order.statusReason =
+      action.target === "order" &&
+      (action.status === "completed" || action.status === "cancelled")
+        ? action.reason
+        : row.order.status === "open" || row.order.status === "in_progress"
+          ? null
+          : row.order.statusReason;
+    row.order.statusChangedAt = now;
+    row.order.updatedAt = now;
+    row.order.revision++;
+    version(row, "edit", before);
+    return c.json({ order: row.order });
+  });
+  app.delete("/:id", async (c) => {
+    const row = find(c.req.param("id"));
+    if (!row) return c.json({ error: "not_found" }, 404);
+    const queryRevision = c.req.query("revision");
+    const body =
+      queryRevision === undefined
+        ? orderDeleteInputSchema.safeParse(await c.req.json().catch(() => null))
+        : null;
+    const revision =
+      queryRevision === undefined
+        ? body?.success
+          ? body.data.revision
+          : NaN
+        : Number(queryRevision);
+    if (!Number.isSafeInteger(revision) || revision < 1)
+      return c.json({ error: "invalid_request" }, 400);
+    if (revision !== row.order.revision)
+      return c.json({ error: "order_revision_conflict" }, 409);
+    const before = snapshot(row.order);
+    row.deletedAt = new Date().toISOString();
+    row.order.revision++;
+    row.order.updatedAt = row.deletedAt;
+    version(row, "delete", before);
+    return c.body(null, 204);
+  });
+  app.post("/:id/versions/:version/restore", (c) => {
+    const row = find(c.req.param("id"));
+    const old = row?.versions.find(
+      (v) => String(v.version) === c.req.param("version"),
+    );
+    if (!row || !old) return c.json({ error: "not_found" }, 404);
+    const before = snapshot(row.order);
+    row.order = {
+      ...snapshot(old.data),
+      revision: row.order.revision + 1,
+      updatedAt: new Date().toISOString(),
+    };
+    version(row, "restore", before);
+    return c.json({ order: row.order });
+  });
+  function recycleItems(): RecycleItem[] {
+    return orders.flatMap(({ order, deletedAt }) =>
+      deletedAt
+        ? [
+            {
+              entity: "order" as const,
+              id: order.id,
+              title: `ORD-${order.number} · ${order.partyName}`,
+              description:
+                data.companies.find((c) => c.id === order.companyId)?.name ??
+                "",
+              deletedAt,
+              purgeAt: new Date(Date.parse(deletedAt) + 30 * day).toISOString(),
+            },
+          ]
+        : [],
+    );
+  }
+  function restore(id: string): boolean {
+    const row = orders.find((r) => r.order.id === id && r.deletedAt);
+    if (!row) return false;
+    const before = snapshot(row.order);
+    row.deletedAt = null;
+    row.order.revision++;
+    row.order.updatedAt = new Date().toISOString();
+    version(row, "restore", before);
+    return true;
+  }
+  return {
+    app,
+    recycleItems,
+    restore,
+    listActiveOrders: (companyId: string) =>
+      orders
+        .filter((row) => !row.deletedAt && row.order.companyId === companyId)
+        .map((row) => structuredClone(row.order)),
+  };
+}

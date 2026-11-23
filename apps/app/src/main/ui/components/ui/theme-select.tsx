@@ -53,10 +53,7 @@ export function ThemeSelect({
           className,
         )}
       >
-        <ActiveIcon
-          className={cn("size-4", variant === "icon" && "size-5")}
-          aria-hidden
-        />
+        <ActiveIcon aria-hidden />
         {variant === "default" && <SelectValue />}
       </SelectTrigger>
       <SelectContent align="end">

@@ -114,9 +114,7 @@ export async function loadWorkerArrivalState(
   return { header, outputs, links, sends };
 }
 
-export type WorkerArrivalState = Awaited<
-  ReturnType<typeof loadWorkerArrivalState>
->;
+type WorkerArrivalState = Awaited<ReturnType<typeof loadWorkerArrivalState>>;
 
 export function resolveArrival(
   input: WorkerArrivalInput,

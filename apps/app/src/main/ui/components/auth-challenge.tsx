@@ -93,17 +93,21 @@ export function AuthChallenge({
   }, [siteKey, reset, attempt]);
   if (!isPlainBrowser()) return null;
   return (
-    <div>
-      <div ref={container} />
+    <div className="auth-challenge min-w-0">
+      <div
+        ref={container}
+        className="auth-challenge-widget flex min-h-0 justify-center"
+      />
       {error && (
-        <div className="flex flex-col gap-2">
-          <p role="alert" className="text-sm text-destructive">
+        <div className="mt-2 flex flex-col items-center gap-2 text-center">
+          <p role="alert" className="text-sm text-destructive break-words">
             {error}
           </p>
           {siteKey && (
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => setAttempt((value) => value + 1)}
             >
               Retry verification

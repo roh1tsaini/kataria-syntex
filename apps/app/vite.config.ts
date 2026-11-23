@@ -53,9 +53,21 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
     },
     plugins: [...demoPlugins, appOrigin(), react(), tailwindcss()],
     resolve: {
-      alias: {
-        "@": resolve(import.meta.dirname, "src/main"),
-      },
+      alias: [
+        // Browser tests script the scale reader; real builds never see this.
+        ...(uiTest
+          ? [
+              {
+                find: /^@\/lib\/scale-reading$/,
+                replacement: resolve(
+                  import.meta.dirname,
+                  "tests/ui/fixtures/fake-scale-reading.ts",
+                ),
+              },
+            ]
+          : []),
+        { find: "@", replacement: resolve(import.meta.dirname, "src/main") },
+      ],
       // Bun can physically nest react under apps/app even when versions match,
       // which splits react (nested) from react-dom (hoisted) into two instances
       // — hooks then crash with "Cannot read properties of null (reading
@@ -90,6 +102,48 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       },
     },
     build: {
+      // Every supported engine preloads modules natively; the polyfill would
+      // otherwise become an extra shared chunk once there are two pages.
+      modulePreload: { polyfill: false },
+      rolldownOptions: {
+        // The desktop WhatsApp window's title bar and attach card are a
+        // separate small page (electron/whatsapp/window.ts).
+        input: {
+          index: resolve(import.meta.dirname, "index.html"),
+          whatsapp: resolve(import.meta.dirname, "whatsapp.html"),
+        },
+        output: {
+          codeSplitting: {
+            minSize: 15000,
+            groups: [
+              {
+                name: "vendor-react",
+                test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              },
+              {
+                name: "vendor-router",
+                test: /node_modules[\\/](react-router|react-router-dom)[\\/]/,
+              },
+              {
+                name: "vendor-ui",
+                test: /node_modules[\\/]@base-ui[\\/]/,
+              },
+              {
+                name: "vendor-data",
+                test: /node_modules[\\/](?:@tanstack[\\/](?:react-query|query-core|react-virtual|virtual-core)|zustand)[\\/]/,
+              },
+              {
+                name: "vendor-zod",
+                test: /node_modules[\\/]zod[\\/]/,
+              },
+              {
+                name: "shell-shared",
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|business-api|next-path)|store[\\/](?:masters|updates)|ui[\\/](?:lib[\\/](?:motion|task-stack)|components[\\/](?:icon-button|page-layout|page-header|page-skeletons|register-loading|title-bar|loading-button|theme-select)))\./,
+              },
+            ],
+          },
+        },
+      },
       target: "es2022",
       outDir: "dist",
       emptyOutDir: true,

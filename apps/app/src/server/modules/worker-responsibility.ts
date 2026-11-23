@@ -37,7 +37,7 @@ import {
 
 type Projection = typeof workerSendBalances.$inferSelect;
 type CaseRow = typeof workerMissingCases.$inferSelect;
-export function responsibilityCase(row: CaseRow): WorkerMissingCase {
+function responsibilityCase(row: CaseRow): WorkerMissingCase {
   const record = workerMissingCaseSchema.parse(JSON.parse(row.data));
   if (
     record.id !== row.id ||

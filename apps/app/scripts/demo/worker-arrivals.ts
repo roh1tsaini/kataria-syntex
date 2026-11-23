@@ -969,6 +969,10 @@ export function demoWorkerArrivalsApi(
   return {
     app,
     sendApp,
+    listArrivals: (companyId: string) =>
+      [...arrivals.values()]
+        .filter((row) => row.arrival.companyId === companyId)
+        .map((row) => structuredClone(row)),
     balanceForSend,
     evidenceForArrival: (arrivalId: string) =>
       structuredClone(evidence.get(arrivalId) ?? []),

@@ -36,6 +36,10 @@ const SERVER_MESSAGES = {
     "Missing responsibility is still open. Record Nothing remains there, or resolve its missing cases before closing.",
   stock_already_moved:
     "This stock has been used or checked. Keep its recorded owner and denier.",
+  order_revision_conflict:
+    "This order changed. Reload it before saving your changes.",
+  invalid_order_transition:
+    "This order status cannot be changed that way. Reload and check its lines.",
   stock_revision_conflict:
     "This stock changed. Reload it and check the remaining quantity again.",
   stock_check_required:
@@ -52,38 +56,15 @@ const SERVER_MESSAGES = {
     "This save reference has expired. The original save must be checked before another save.",
   invalid_request: "Check the form fields and try again.",
   invalid_identifier: "Enter a valid username, mobile number or email address.",
-  unknown_identifier: "No account exists for that yet.",
   not_found: "This record was deleted already.",
   forbidden: "You don't have permission to do this.",
   unauthorized: "Your session expired. Log in again.",
   // auth / otp
   invalid_code: "Wrong code. Try again.",
-  invalid_credentials: "Wrong phone, email, or password.",
-  wrong_password: "That's not your current password.",
   otp_expired: "Code expired. Request a new one.",
-  otp_attempts_exhausted: "Too many wrong attempts. Request a new code.",
-  otp_not_found: "No active code. Request a new one.",
-  otp_not_verified: "Verify your code first, then continue.",
-  otp_resend_cooldown: "Wait a moment before requesting again.",
-  otp_rate_limit_hourly:
-    "Too many codes requested for this account. Try later today.",
-  otp_rate_limit_daily:
-    "Daily code limit reached for this account. Try again tomorrow.",
-  otp_budget_exhausted:
-    "The service is paused for a while. Please try again later.",
   rate_limited: "Too many requests. Wait a moment and try again.",
-  otp_rate_limit_ip: "Too many requests from this device. Try later.",
-  otp_send_failed:
-    "Couldn't send the code right now. Please try again shortly.",
-  password_login_rate_limited: "Too many sign-in attempts. Try in 15 minutes.",
-  password_change_rate_limited: "Too many attempts. Try again in 15 minutes.",
-  user_exists:
-    "An account already exists for this phone/email. Log in instead.",
-  registration_closed: "New account registration is currently closed.",
   auth_not_ready: "Sign-in is not ready. Ask Super Admin to check setup.",
-  totp_required: "Enter your authenticator code to continue.",
   recent_totp_required: "Confirm with your authenticator code to continue.",
-  approval_required: "Super Admin approval is required for this sign-in.",
   turnstile_required: "Complete the browser security check.",
   turnstile_failed: "The browser security check expired. Please try again.",
   // qr login

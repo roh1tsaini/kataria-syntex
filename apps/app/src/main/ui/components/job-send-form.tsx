@@ -25,11 +25,13 @@ import { JobField, jobNumber } from "./job-work-fields";
 import { PickerField } from "./ui/picker";
 import { DateField, todayIso } from "./ui/date-field";
 import { Button } from "./ui/button";
+import { FieldError } from "./ui/field";
 import { ScreenNotice } from "./screen-notice";
 import { RegisterFilterField } from "./register-controls";
 import { WorkPage } from "./work-page";
 import { LoadingButton } from "./loading-button";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import "@/ui/styles/job-work.css";
 
 export function JobSendForm({
   companyId,
@@ -340,34 +342,36 @@ export function JobSendForm({
                 </div>
                 <div>
                   <dt>Lot / denier</dt>
-                  <dd>
+                  <dd className="break-words">
                     {source?.lotNo ?? "No lot"} ·{" "}
                     {source?.denier ?? "No denier"}
                   </dd>
                 </div>
                 <div>
                   <dt>Owner</dt>
-                  <dd>{source?.ownerName}</dd>
+                  <dd className="break-words">{source?.ownerName}</dd>
                 </div>
                 <div>
                   <dt>Gross / less</dt>
-                  <dd>
+                  <dd className="tabular-nums">
                     {fmtKg(grossKg)} / {fmtKg(lessKg)} kg
                   </dd>
                 </div>
                 <div>
                   <dt>Net sent</dt>
-                  <dd>{fmtKg(netKg)} kg</dd>
+                  <dd className="tabular-nums font-semibold">
+                    {fmtKg(netKg)} kg
+                  </dd>
                 </div>
                 <div>
                   <dt>Cones / bags</dt>
-                  <dd>
+                  <dd className="tabular-nums">
                     {coneCount ?? "Not yet known"} / {bags}
                   </dd>
                 </div>
                 <div>
                   <dt>Factory balance after send</dt>
-                  <dd>
+                  <dd className="tabular-nums">
                     {source?.availableKg === null
                       ? allMaterialMoved
                         ? "No material remaining"
@@ -403,11 +407,7 @@ export function JobSendForm({
                     onChange={setDate}
                     onInvalidChange={setInvalidDate}
                   />
-                  {errors.date && (
-                    <p role="alert" className="text-sm text-destructive">
-                      {errors.date}
-                    </p>
-                  )}
+                  {errors.date && <FieldError>{errors.date}</FieldError>}
                 </div>
                 <PickerField
                   label="Job worker"
@@ -526,7 +526,7 @@ export function JobSendForm({
                 />
                 <JobField
                   label={`Gross (${unit})`}
-                  numeric
+                  weight={unit === "g" ? "g" : "kg"}
                   value={gross}
                   onChange={setGross}
                   error={errors.grossKg}
@@ -575,7 +575,7 @@ export function JobSendForm({
               {manualLess && (
                 <JobField
                   label={`Less (${unit})`}
-                  numeric
+                  weight={unit === "g" ? "g" : "kg"}
                   value={less}
                   onChange={setLess}
                   error={errors.manualLessKg}
@@ -652,7 +652,6 @@ export function JobSendForm({
                           })
                         }
                         options={colorOptions}
-                        placeholder="Choose color"
                         onAdd={
                           canManageMasters
                             ? (name) => addMaster("color", name)
@@ -697,7 +696,7 @@ export function JobSendForm({
           <>
             {reviewing && (
               <Button
-                variant="ghost"
+                variant="outline"
                 disabled={locked}
                 onClick={() => {
                   setReviewing(false);

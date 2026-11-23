@@ -13,7 +13,8 @@ import type { Env } from "../env";
 import { devices, sessions, users } from "../db/schema";
 import { generateId, generateToken, sha256Hex } from "../lib/token";
 import { apiError } from "../lib/api-error";
-import { readWorkRoleAccess } from "./work-access";
+import { workRoleAccessFromRow } from "./work-access";
+import { workRoles } from "../db/work-roles";
 import {
   alertDeviceBurst,
   consumeDeviceBurst,
@@ -36,7 +37,7 @@ export type AuthVariables = {
   profile?: AuthUser;
   currentDevice?: { id: string; label: string; platform: string };
 };
-export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 // Persistent browser cookies need a finite Max-Age; server validity is still
 // governed by the session row and owner/staff revocation checks.
 const PERSISTENT_COOKIE_MAX_AGE_SECONDS = 2_147_483_647;
@@ -125,10 +126,12 @@ export const requireAuth = createMiddleware<{
       deviceRevokedAt: devices.revokedAt,
       expiresAt: sessions.expiresAt,
       lastSeenAt: devices.lastSeenAt,
+      workRole: workRoles,
     })
     .from(sessions)
     .innerJoin(devices, eq(sessions.deviceId, devices.id))
     .innerJoin(users, eq(devices.userId, users.id))
+    .leftJoin(workRoles, eq(users.workRoleId, workRoles.id))
     .where(eq(sessions.tokenHash, await sha256Hex(token)))
     .limit(1);
   const row = rows[0];
@@ -136,9 +139,7 @@ export const requireAuth = createMiddleware<{
   const auth = authenticatedIdentity(row, now);
   if (!auth || !row) return apiError(c, "unauthorized", 401);
   const workRole =
-    auth.role === "super_admin"
-      ? null
-      : await readWorkRoleAccess(db, row.workRoleId);
+    auth.role === "super_admin" ? null : workRoleAccessFromRow(row.workRole);
   auth.workRoleId = workRole?.id ?? null;
   auth.workRoleVersion = workRole?.version ?? 0;
   c.header("X-Work-Role-Version", String(auth.workRoleVersion));
@@ -168,17 +169,20 @@ export const requireAuth = createMiddleware<{
       toDate(row.expiresAt).getTime() - now.getTime() <
         SESSION_TTL_MS - PRESENCE_INTERVAL_MS);
   if (renewSession || updatePresence) {
+    const writes: PromiseLike<unknown>[] = [];
     if (renewSession) {
-      await db
-        .update(sessions)
-        .set({ expiresAt: toIso(new Date(now.getTime() + SESSION_TTL_MS)) })
-        .where(
-          and(
-            eq(sessions.id, auth.sessionId),
-            isNull(sessions.revokedAt),
-            gt(sessions.expiresAt, toIso(now)),
+      writes.push(
+        db
+          .update(sessions)
+          .set({ expiresAt: toIso(new Date(now.getTime() + SESSION_TTL_MS)) })
+          .where(
+            and(
+              eq(sessions.id, auth.sessionId),
+              isNull(sessions.revokedAt),
+              gt(sessions.expiresAt, toIso(now)),
+            ),
           ),
-        );
+      );
     }
     if (getCookie(c, "kc_session") === token) {
       setCookie(c, "kc_session", token, {
@@ -190,11 +194,14 @@ export const requireAuth = createMiddleware<{
       });
     }
     if (updatePresence) {
-      await db
-        .update(devices)
-        .set({ lastSeenAt: toIso(now) })
-        .where(and(eq(devices.id, auth.deviceId), isNull(devices.revokedAt)));
+      writes.push(
+        db
+          .update(devices)
+          .set({ lastSeenAt: toIso(now) })
+          .where(and(eq(devices.id, auth.deviceId), isNull(devices.revokedAt))),
+      );
     }
+    await Promise.all(writes);
   }
   c.set("auth", auth);
   c.set("profile", {
@@ -223,7 +230,7 @@ export type DeviceMeta = {
   userAgent?: string;
   installationId?: string;
 };
-export type ReservedDevice = {
+type ReservedDevice = {
   userId: string;
   installationId: string | null;
   device: typeof devices.$inferSelect | undefined;

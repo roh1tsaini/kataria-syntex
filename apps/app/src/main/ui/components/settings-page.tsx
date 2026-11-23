@@ -1,3 +1,4 @@
+import { useShellBackAction } from "@/ui/components/shell-back";
 import {
   Suspense,
   lazy,
@@ -16,7 +17,7 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
-  ArrowLeft,
+  ChevronLeft,
   ChevronRight,
   KeyRound,
   Minus,
@@ -95,11 +96,13 @@ const SECTION_META: Record<
 function Row({
   label,
   hint,
+  tone,
   wide = false,
   children,
 }: {
   label: string;
   hint?: string;
+  tone?: "default" | "error";
   wide?: boolean;
   children?: ReactNode;
 }) {
@@ -107,7 +110,17 @@ function Row({
     <div className={cn("settings-row", wide && "settings-row-wide")}>
       <div className="min-w-0 flex-1">
         <p className="settings-row-title">{label}</p>
-        {hint && <p className="settings-row-hint">{hint}</p>}
+        {hint && (
+          <p
+            className={cn(
+              "settings-row-hint",
+              tone === "error" && "text-destructive font-medium",
+            )}
+            role={tone === "error" ? "alert" : undefined}
+          >
+            {hint}
+          </p>
+        )}
       </div>
       {children}
     </div>
@@ -167,9 +180,6 @@ function AppearancePane() {
     <div>
       <fieldset className="appearance-section">
         <legend className="appearance-legend">Color scheme</legend>
-        <p className="appearance-hint">
-          Use a light or dark workspace, or follow your device.
-        </p>
         <div className="mode-options">
           {THEME_OPTIONS.map((option) => (
             <label key={option.value} className="mode-option">
@@ -191,12 +201,8 @@ function AppearancePane() {
       </fieldset>
       <fieldset className="appearance-section">
         <legend className="appearance-legend">Text size</legend>
-        <p className="appearance-hint">
-          Adjust the size of text throughout the app.
-        </p>
         <div className="text-size-control">
           <div className="text-size-control-heading">
-            <span className="text-size-control-label">Current size</span>
             <output htmlFor="appearance-text-size" className="text-size-value">
               {textSize}%
             </output>
@@ -302,14 +308,14 @@ function AppearancePane() {
 
 function UpdatesPane() {
   return (
-    <>
-      <Row label="Installed version" hint="Current app version.">
+    <div className="settings-list">
+      <Row label="Installed version">
         <span className="font-mono text-xs font-semibold tabular-nums text-primary">
           v{__APP_VERSION__}
         </span>
       </Row>
       <UpdateRow />
-    </>
+    </div>
   );
 }
 
@@ -365,12 +371,9 @@ function UpdateRow() {
   return (
     <Row
       wide
-      label="Check for updates"
-      hint={
-        failure
-          ? UPDATE_FAILURE_COPY[failure]
-          : (result ?? "Look for a newer app version.")
-      }
+      label="Update status"
+      tone={failure ? "error" : undefined}
+      hint={failure ? UPDATE_FAILURE_COPY[failure] : (result ?? undefined)}
     >
       <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center md:gap-3">
         {downloading && progress ? (
@@ -525,8 +528,8 @@ function SettingsWindow() {
             <DialogClose
               render={
                 <Button
-                  variant="ghost"
-                  size="icon"
+                  variant="outline"
+                  size="icon-sm"
                   shape="circle"
                   aria-label="Close settings"
                 />
@@ -607,6 +610,13 @@ function SettingsPage() {
     "settingsIndex" in state &&
     state.settingsIndex === true;
   const matches = SECTION_ORDER;
+  const onBack = useCallback(() => {
+    if (fromIndex) navigate(-1);
+    else navigate("/settings", { replace: true });
+  }, [fromIndex, navigate]);
+  useShellBackAction(
+    active && !childTaskOpen ? { onBack, label: "Back to Settings" } : null,
+  );
 
   useEffect(() => {
     nearestScrollContainer(pageRef.current)?.scrollTo({
@@ -637,28 +647,26 @@ function SettingsPage() {
         inert={childTaskOpen}
       >
         {active && (
-          <nav className="work-page-topline" aria-label="Settings location">
+          <nav
+            className="work-page-topline settings-back-wide"
+            aria-label="Settings location"
+          >
             <Button
-              variant="ghost"
+              variant="outline"
+              size="icon"
+              shape="circle"
               className="work-page-back"
-              onClick={() => {
-                if (fromIndex) navigate(-1);
-                else navigate("/settings", { replace: true });
-              }}
+              aria-label="Back to Settings"
+              title="Back to Settings"
+              onClick={onBack}
             >
-              <ArrowLeft aria-hidden />
-              Back to Settings
+              <ChevronLeft className="size-6 -translate-x-px" aria-hidden />
             </Button>
           </nav>
         )}
         <PageHeader
           titleRef={titleRef}
           title={active ? SECTION_META[active].label : "Settings"}
-          description={
-            active
-              ? SECTION_META[active].description
-              : "Appearance, updates and account security."
-          }
         />
       </div>
       {active ? (
@@ -681,7 +689,7 @@ function SettingsPage() {
                   state={{ settingsIndex: true }}
                   className="settings-nav-item"
                 >
-                  <Icon className="size-4 shrink-0" aria-hidden />
+                  <Icon aria-hidden />
                   <span className="min-w-0 flex-1">
                     <span className="block">{SECTION_META[id].label}</span>
                     <span
@@ -692,7 +700,7 @@ function SettingsPage() {
                     </span>
                   </span>
                   <ChevronRight
-                    className="size-4 text-muted-foreground"
+                    className="size-4 shrink-0 text-muted-foreground"
                     aria-hidden
                   />
                 </Link>

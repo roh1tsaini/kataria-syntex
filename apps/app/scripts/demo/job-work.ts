@@ -513,6 +513,9 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
   });
   return {
     app,
+    listSends: (companyId: string) =>
+      structuredClone(sends.filter((send) => send.companyId === companyId)),
+    listArrivals: workerArrivalsApi.listArrivals,
     advanceStockRevision,
     applyPhysicalCheck,
     applyWeightCorrection,

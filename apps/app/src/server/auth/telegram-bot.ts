@@ -12,11 +12,7 @@ import {
   readTelegramPendingAction,
   type TelegramActionInput,
 } from "../db/telegram-admin";
-import {
-  answerTelegramCallback,
-  editTelegramMessage,
-  sendTelegramMessage,
-} from "../lib/telegram";
+import { answerTelegramCallback, editTelegramMessage } from "../lib/telegram";
 import { consumeFastBudget } from "../lib/fast-budget";
 import { recordDiagnostic } from "../lib/diagnostics";
 import {

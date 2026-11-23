@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import {
-  answerTelegram,
   answerTelegramCallback,
   editTelegramMessage,
   sendOwnerMessage,
@@ -88,10 +87,10 @@ describe("Telegram inline-button transport", () => {
     expect(String(init?.body)).not.toContain("parse_mode");
   });
 
-  test("keeps the existing owner and command reply wrappers working", async () => {
-    const send = spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(Response.json({ ok: true }))
-      .mockResolvedValueOnce(Response.json({ ok: true }));
+  test("sends a message to the configured owner", async () => {
+    const send = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      Response.json({ ok: true }),
+    );
 
     expect(
       await sendOwnerMessage(
@@ -99,16 +98,13 @@ describe("Telegram inline-button transport", () => {
         "Owner notice",
       ),
     ).toBe(true);
-    expect(await answerTelegram("test-token", 12345, "Command reply")).toBe(
-      undefined,
-    );
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).toHaveBeenCalledTimes(1);
     expect(String(send.mock.calls[0]?.[0])).toBe(
       "https://api.telegram.org/bottest-token/sendMessage",
     );
-    expect(JSON.parse(String(send.mock.calls[1]?.[1]?.body))).toMatchObject({
-      chat_id: 12345,
-      text: "Command reply",
+    expect(JSON.parse(String(send.mock.calls[0]?.[1]?.body))).toMatchObject({
+      chat_id: "12345",
+      text: "Owner notice",
       link_preview_options: { is_disabled: true },
     });
   });
@@ -202,7 +198,7 @@ describe("Telegram inline-button transport", () => {
   });
 
   test("returns sanitized failures for malformed and oversized provider JSON", async () => {
-    const send = spyOn(globalThis, "fetch")
+    spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response("not-json"))
       .mockResolvedValueOnce(
         new Response(
