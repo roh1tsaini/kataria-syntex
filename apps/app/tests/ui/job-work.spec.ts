@@ -51,6 +51,25 @@ function filterSurface(page: Page) {
     : page.locator('[data-slot="popover-content"]:visible');
 }
 
+test("a send form link survives the first company load", async ({ page }) => {
+  const companies = Promise.withResolvers<void>();
+  await page.route("**/api/companies", async (route) => {
+    await companies.promise;
+    await route.fallback();
+  });
+  try {
+    await page.goto("/send-to-job-worker?task=send");
+    await expect(page.locator(".work-page-layer")).toBeVisible();
+  } finally {
+    companies.resolve();
+  }
+  const form = page.locator('[data-work-page="job-send"]');
+  await expect(
+    form.getByRole("combobox", { name: "Job worker" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/send-to-job-worker\?task=send$/);
+});
+
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: filters open in context and retain selections on return`, async ({
     page,

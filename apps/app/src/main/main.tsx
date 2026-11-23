@@ -86,7 +86,8 @@ if (!rootEl) throw new Error("Root element #root not found");
 createRoot(rootEl).render(
   <StrictMode>
     <QueryClientProvider client={appQueryClient}>
-      <BrowserRouter>
+      {/* Commit the location with shell controls. The shell defers page content itself. */}
+      <BrowserRouter useTransitions={false}>
         <App />
       </BrowserRouter>
     </QueryClientProvider>

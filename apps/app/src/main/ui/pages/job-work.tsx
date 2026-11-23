@@ -170,11 +170,14 @@ export function JobWorkPage() {
       live = false;
     };
   }, [tick, accountId]);
-  const resetScope = useRef(`${accountId}:${activeCompanyId}`);
+  const resetScope = useRef(activeCompanyId ? scope : null);
   useEffect(() => {
-    const scope = `${accountId}:${activeCompanyId}`;
-    if (resetScope.current === scope) return;
-    resetScope.current = scope;
+    const nextScope = activeCompanyId ? scope : null;
+    const previous = resetScope.current;
+    if (previous === nextScope) return;
+    resetScope.current = nextScope;
+    // The first company load belongs to the current page and its deep link.
+    if (previous === null) return;
     setData(null);
     setBalances({});
     setSearch("");
@@ -184,7 +187,7 @@ export function JobWorkPage() {
     });
     // Switching company or account discards any open task pages.
     closeLayers(0);
-  }, [activeCompanyId, accountId, closeLayers]);
+  }, [activeCompanyId, scope, closeLayers]);
   // A layer whose send vanished from the refreshed list is dropped with a toast.
   useEffect(() => {
     if (data === null) return;

@@ -246,6 +246,7 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
       });
       return;
     }
+    if (marker !== undefined && consumedIds.current.has(marker)) return;
     const previous = prevActiveMarkerRef.current;
     const active = current ? (marker ?? null) : null;
     prevActiveMarkerRef.current = active;
@@ -350,6 +351,10 @@ export function PageLauncher() {
   const displayed =
     current && currentId ? { id: currentId, request: current } : retained;
   if (!displayed) return null;
+  const finishClose = () =>
+    setRetained((previous) =>
+      previous?.id === displayed.id ? null : previous,
+    );
   if (phone)
     return (
       <RouteSearchList
@@ -358,17 +363,18 @@ export function PageLauncher() {
         close={closeChoice}
         phone
         closing={!current}
-        onCloseComplete={() => setRetained(null)}
+        onCloseComplete={finishClose}
       />
     );
   return (
     <Dialog
+      key={displayed.id}
       open={Boolean(current)}
       onOpenChange={(open) => {
         if (!open) closeChoice();
       }}
       onOpenChangeComplete={(open) => {
-        if (!open) setRetained(null);
+        if (!open) finishClose();
       }}
     >
       <DialogContent

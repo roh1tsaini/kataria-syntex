@@ -422,6 +422,7 @@ function Shell({ children, renderPage }: AppShellProps) {
         event.shiftKey
       )
         return;
+      const searchShortcut = event.key.toLowerCase() === "k";
       const businessDialog = Array.from(
         document.querySelectorAll<HTMLElement>(
           '[role="dialog"], [role="alertdialog"]',
@@ -429,10 +430,14 @@ function Shell({ children, renderPage }: AppShellProps) {
       ).some(
         (dialog) =>
           dialog.getClientRects().length > 0 &&
-          !dialog.matches(".shell-nav-drawer"),
+          !dialog.matches(".shell-nav-drawer") &&
+          !(
+            searchShortcut &&
+            dialog.matches(".page-launcher, .phone-search-overlay")
+          ),
       );
       if (businessDialog) return;
-      if (event.key.toLowerCase() === "k") {
+      if (searchShortcut) {
         if (blockWorkNavigation()) return;
         event.preventDefault();
         if (drawerOpenRef.current) {
