@@ -12,8 +12,7 @@ async function openTab(page: Page, name: string) {
 
 async function startWork(page: Page) {
   await page.goto("/raw-material");
-  // The initial company load resets the tab scope. Capture identities only
-  // after the receipt register is ready for work.
+  // Capture tab identities only after the receipt register is ready for work.
   await expect(
     page.getByRole("searchbox", { name: "Search raw material entries" }),
   ).toBeVisible();

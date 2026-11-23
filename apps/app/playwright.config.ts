@@ -1,31 +1,45 @@
 import { defineConfig } from "@playwright/test";
 
+const ci = Boolean(process.env.CI);
+const port = Number(process.env.KC_UI_TEST_PORT ?? "1422");
+if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+  throw new Error("KC_UI_TEST_PORT must be a valid TCP port.");
+}
+const baseURL = `http://127.0.0.1:${port}`;
+
 export default defineConfig({
   testDir: "./tests/ui",
   fullyParallel: true,
-  forbidOnly: Boolean(process.env.CI),
-  failOnFlakyTests: Boolean(process.env.CI),
-  retries: process.env.CI ? 1 : 0,
+  forbidOnly: ci,
+  failOnFlakyTests: ci,
+  retries: ci ? 1 : 0,
+  // Give Playwright time to write reports before the runner stops the job.
+  globalTimeout: ci ? 16 * 60_000 : 0,
   workers: 2,
   timeout: 30_000,
   reporter: [
-    [process.env.CI ? "github" : "list"],
+    ["list"],
+    ...(ci
+      ? ([
+          ["github"],
+          ["json", { outputFile: "test-results/e2e.json" }],
+        ] as const)
+      : []),
     ["html", { open: "never" }],
     ["junit", { outputFile: "test-results/e2e.xml" }],
   ],
   outputDir: "test-results/browser",
   use: {
-    baseURL: "http://127.0.0.1:1422",
+    baseURL,
     reducedMotion: "reduce",
     screenshot: "only-on-failure",
-    trace: "retain-on-failure",
+    trace: ci ? "on-first-retry" : "retain-on-failure",
     serviceWorkers: "block",
   },
   webServer: {
     env: { KC_UI_TEST: "1" },
-    command:
-      "bun --no-env-file ../../node_modules/vite/bin/vite.js --mode demo --host 127.0.0.1 --port 1422 --strictPort",
-    url: "http://127.0.0.1:1422",
+    command: `bun --no-env-file ../../node_modules/vite/bin/vite.js --mode demo --host 127.0.0.1 --port ${port} --strictPort`,
+    url: baseURL,
     reuseExistingServer: false,
   },
   projects: [

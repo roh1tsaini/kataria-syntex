@@ -1,4 +1,3 @@
-import path from "node:path";
 import { test, expect } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 
@@ -8,6 +7,7 @@ type Win = {
   __clicks?: number;
   __resolve?: (value: string) => void;
   __reject?: (reason: unknown) => void;
+  __settlePendingNotices?: () => Promise<void>;
 };
 
 /** The store is a Vite module, so the page imports it from the dev server. */
@@ -193,7 +193,10 @@ test.describe("notification stack", () => {
   test("shows each kind with its own icon and accent, and sets time by kind", async ({
     page,
   }) => {
+    await page.clock.install();
     await openApp(page);
+    // Keep the shortest notice alive while checking rendered styles.
+    await page.clock.pauseAt(new Date(Date.now() + 60_000));
     await page.evaluate(() => {
       const toast = (window as unknown as Win).__toast;
       toast.dismiss();
@@ -358,26 +361,45 @@ test.describe("notification stack", () => {
     await expect(search).toBeFocused();
   });
 
-  test("clearing account data removes every notice at once", async ({
+  test("clearing account data removes every notice and ignores pending results", async ({
     page,
   }) => {
     await openApp(page);
-    const modulePath = path
-      .resolve(process.cwd(), "../../packages/app-core/src/data-caches.ts")
-      .replaceAll("\\", "/");
     await page.evaluate(() => {
-      const toast = (window as unknown as Win).__toast;
+      const win = window as unknown as Win;
+      const toast = win.__toast;
       toast.success("One", { duration: 0 });
       toast.error("Two", { duration: 0 });
-    });
-    await expect(slots(page)).toHaveCount(2);
-    await page.evaluate(async (specifier) => {
-      const module = (await import(specifier)) as {
-        invalidateDataCaches: () => void;
+      const saving = Promise.withResolvers<void>();
+      const deleting = Promise.withResolvers<void>();
+      const messages = { success: "Finished", error: "Failed" };
+      toast.promise(saving.promise, { ...messages, loading: "Saving" });
+      toast.promise(deleting.promise, { ...messages, loading: "Deleting" });
+      win.__settlePendingNotices = async () => {
+        saving.resolve();
+        deleting.reject(new Error("Previous account request failed"));
+        await Promise.allSettled([saving.promise, deleting.promise]);
       };
+    });
+    await expect(slots(page)).toHaveCount(4);
+    await page.evaluate(async () => {
+      const url = "/tests/ui/fixtures/account-caches.ts";
+      const module = (await import(
+        url
+      )) as typeof import("./fixtures/account-caches");
       module.invalidateDataCaches();
-    }, `/@fs/${modulePath}`);
+    });
     await expect(page.locator(".toast-slot")).toHaveCount(0);
+    await expect(page.locator("[data-toast-live=polite]")).toHaveText("");
+    await expect(page.locator("[data-toast-live=assertive]")).toHaveText("");
+    await page.evaluate(async () => {
+      const settle = (window as unknown as Win).__settlePendingNotices;
+      if (!settle) throw new Error("Missing pending notices");
+      await settle();
+    });
+    await expect(page.locator(".toast-slot")).toHaveCount(0);
+    await expect(page.locator("[data-toast-live=polite]")).toHaveText("");
+    await expect(page.locator("[data-toast-live=assertive]")).toHaveText("");
   });
 
   test("announces success politely and errors assertively", async ({

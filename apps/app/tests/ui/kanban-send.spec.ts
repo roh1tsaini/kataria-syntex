@@ -166,7 +166,10 @@ test("settlement-only staff cannot move or receive a send", async ({
     }),
   );
   await page.goto("/send-to-job-worker?view=board");
-  const card = page.locator(`[data-record-id="${send.id}"]`);
+  const openSends = page.getByRole("region", { name: "Open", exact: true });
+  // A cold demo server may still be loading the board after navigation.
+  await expect(openSends).toBeVisible({ timeout: 10_000 });
+  const card = openSends.locator(`[data-record-id="${send.id}"]`);
   await expect(card).toBeVisible();
   await expect(card.getByRole("button", { name: /Move|Receive/ })).toHaveCount(
     0,

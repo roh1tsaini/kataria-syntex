@@ -76,6 +76,7 @@
 - The controlling agent divides the work, launches sub-agents and reviews results; it should not do the task's work itself. Brief sub-agents to act with full agency and carry their piece to done, rather than asking the controller at every step.
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
+- CI: use GitHub Actions freely to test and deploy. Do not limit runs, shards or reruns to save Actions minutes; if the private-repo minutes run out, the owner makes the repository public.
 - Machine: Windows 11, Node 24. Bun only; no pnpm, yarn or npm installs.
 - Provider baseline: Section 4.2. Open operations and capacity questions: `apps/app/backlog.md`.
 - Data loss and factory-PC outages concern the owner; never assume local hosting.

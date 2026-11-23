@@ -245,13 +245,12 @@ test("a held receipt lookup is discarded when the permission version changes bef
   });
 
   let gets = 0;
-  let releaseGet = () => {};
-  const holdGet = new Promise<void>((resolve) => {
-    releaseGet = resolve;
-  });
+  const lookup = Promise.withResolvers<Request>();
+  const holdGet = Promise.withResolvers<void>();
   await page.route("**/api/raw-material/operations/**", async (route) => {
     gets += 1;
-    await holdGet;
+    lookup.resolve(route.request());
+    await holdGet.promise;
     // Release the otherwise valid committed receipt for the original ref.
     const response = await demoApi.request(route.request().url());
     await route.fulfill({
@@ -261,16 +260,11 @@ test("a held receipt lookup is discarded when the permission version changes bef
     });
   });
 
-  // The lost acknowledgement reconciles automatically; register the GET watch
-  // before submitting because the POST -> abort -> GET chain can complete
-  // while the submit click is still awaiting.
-  const lookup = page.waitForRequest(
-    (request) =>
-      request.method() === "GET" &&
-      request.url().includes("/api/raw-material/operations/"),
-  );
+  // Wait until the route has actually held the GET before changing permissions.
   await form.getByRole("button", { name: "Add entry", exact: true }).click();
-  expect((await lookup).url()).toContain(
+  const heldRequest = await lookup.promise;
+  expect(heldRequest.method()).toBe("GET");
+  expect(heldRequest.url()).toContain(
     `/api/raw-material/operations/${operationId ?? ""}`,
   );
   expect(posts).toBe(1);
@@ -291,12 +285,11 @@ test("a held receipt lookup is discarded when the permission version changes bef
   await expect(form).toBeHidden();
   await settle(page);
 
-  releaseGet();
-  await page.waitForResponse(
-    (response) =>
-      response.request().method() === "GET" &&
-      response.url().includes("/api/raw-material/operations/"),
+  const lookupResponse = page.waitForResponse(
+    (response) => response.request() === heldRequest,
   );
+  holdGet.resolve();
+  await lookupResponse;
   await settle(page);
   await settle(page);
 

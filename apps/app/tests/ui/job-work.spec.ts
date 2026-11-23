@@ -323,12 +323,19 @@ test("all skins keep registers and forms readable with enlarged text", async ({
     for (const mode of ["light", "dark"] as const) {
       await page.evaluate(
         ({ skin, mode }) => {
-          localStorage.setItem("kataria-skin.v1", skin);
-          localStorage.setItem("kataria-theme", mode);
+          // Apply preferences through the same listener that syncs other tabs.
+          for (const [key, newValue] of [
+            ["kataria-skin.v1", skin],
+            ["kataria-theme", mode],
+          ]) {
+            localStorage.setItem(key, newValue);
+            window.dispatchEvent(
+              new StorageEvent("storage", { key, newValue }),
+            );
+          }
         },
         { skin, mode },
       );
-      await page.reload();
       await expect(page.locator("html")).toHaveCSS("font-size", "32px");
       await expect(page.locator("html")).toHaveAttribute("data-skin", skin);
       await expect(page.locator("html")).toHaveCSS("color-scheme", mode);

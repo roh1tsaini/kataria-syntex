@@ -224,8 +224,16 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   const phone = useFormFactor();
   const location = useLocation();
   const navigate = useNavigate();
-  const scope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}:${companyId}:${phone}`;
-  const accessScope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}:${companyId}`;
+  // The first company arriving after start is not a company change: keep the
+  // shell, its tabs and the open page instead of remounting them.
+  const [company, setCompany] = useState({ id: companyId, switches: 0 });
+  if (company.id !== companyId)
+    setCompany({
+      id: companyId,
+      switches: company.id === null ? company.switches : company.switches + 1,
+    });
+  const accessScope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}:${company.switches}`;
+  const scope = `${accessScope}:${phone}`;
   const settledScope = useRef<string | null>(null);
   useLayoutEffect(() => {
     if (inside || !loaded) return;

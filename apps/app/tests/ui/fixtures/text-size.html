@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Text size boot checks</title>
+    <script src="/theme-init.js"></script>
+    <script>
+      const root = document.documentElement;
+      root.dataset.bootSize = root.dataset.textSize;
+      root.dataset.bootScale = root.style.getPropertyValue("--text-scale");
+      root.dataset.bootLarge = String(root.hasAttribute("data-text-large"));
+      // Let the runtime store show its own result independently of boot.
+      root.removeAttribute("data-text-size");
+      root.removeAttribute("data-text-large");
+      root.style.removeProperty("--text-scale");
+    </script>
+    <script type="module">
+      import { initTheme } from "@/ui/hooks/use-theme";
+      initTheme();
+      document.documentElement.setAttribute("data-theme-ready", "");
+    </script>
+  </head>
+  <body></body>
+</html>

@@ -233,14 +233,14 @@ jobs:
           retention-days: 1
 
   browser:
-    name: "Browser journeys (${{ matrix.shard }}/2)"
+    name: "Browser journeys (${{ matrix.shard }}/${{ strategy.job-total }})"
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     steps:
       - uses: actions/checkout@v6
       - name: Setup workspace
@@ -253,8 +253,30 @@ jobs:
         run: bunx playwright install --with-deps --only-shell chromium
 
       - name: Browser journeys and responsive UI regression tests
+        id: browser-tests
         working-directory: apps/app
-        run: bun run test:e2e --shard=${{ matrix.shard }}/2
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: bun --no-env-file run test:e2e --shard="$SHARD"
+
+      - name: Summarize browser results
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          TEST_OUTCOME: ${{ steps.browser-tests.outcome }}
+        run: |
+          set -euo pipefail
+          report=apps/app/test-results/e2e.json
+          {
+            printf '### Browser journeys\n\n'
+            if [ -s "$report" ]; then
+              printf '| Passed | Failed | Flaky | Skipped | Suite time |\n| ---: | ---: | ---: | ---: | ---: |\n'
+              jq -r '.stats | "| \(.expected) | \(.unexpected) | \(.flaky) | \(.skipped) | \((.duration / 1000) | round) s |"' "$report"
+            else
+              printf 'Playwright did not write results. See the job log for details.\n'
+            fi
+            printf '\nTest step finished with **%s**.\n' "$TEST_OUTCOME"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Preserve browser reports and failure evidence
         if: ${{ !cancelled() }}
@@ -262,8 +284,9 @@ jobs:
         with:
           name: ks-app-test-results-browser-${{ matrix.shard }}
           path: |
-            apps/app/test-results
-            apps/app/playwright-report
+            apps/app/test-results/e2e.xml
+            apps/app/test-results/e2e.json
+            ${{ steps.browser-tests.outcome == 'failure' && 'apps/app/playwright-report' || '' }}
           if-no-files-found: warn
           retention-days: 1
 
@@ -807,51 +830,8 @@ jobs:
           ONLY_IF_VERSION_CHANGED: ${{ github.event_name == 'push' && '1' || '0' }}
         run: bun scripts/publish-releases.ts
 
-  cleanup-history:
-    name: "Keep the latest five Pipeline runs"
-    if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
-    needs:
-      [
-        gate,
-        deploy-web,
-        deploy-app,
-        desktop,
-        android,
-        publish-releases,
-        cleanup-artifacts,
-      ]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Delete older completed runs
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          CURRENT_RUN_ID: ${{ github.run_id }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          RUN_IDS_FILE="$RUNNER_TEMP/completed-run-ids.txt"
-          gh api --paginate "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?status=completed&per_page=100&sort=created&direction=desc" --jq '.workflow_runs[].id' > "$RUN_IDS_FILE"
-          mapfile -t completed_run_ids < "$RUN_IDS_FILE"
-
-          # Include this run even though it is not completed yet.
-          kept_count=1
-          for run_id in "${completed_run_ids[@]}"; do
-            if [ "$run_id" = "$CURRENT_RUN_ID" ]; then
-              continue
-            fi
-            if [ "$kept_count" -lt 5 ]; then
-              kept_count=$((kept_count + 1))
-              continue
-            fi
-            gh api --method DELETE "repos/$GH_REPO/actions/runs/$run_id"
-          done
-
   cleanup-artifacts:
-    name: "Delete this run's temporary artifacts"
+    name: "Clean up this run and older Pipeline runs"
     if: ${{ always() && github.event_name != 'pull_request' }}
     needs:
       [
@@ -887,3 +867,29 @@ jobs:
             [ -n "$artifact_id" ] || continue
             gh api --method DELETE "repos/$GH_REPO/actions/artifacts/$artifact_id"
           done < "$ARTIFACT_IDS_FILE"
+
+      - name: Keep the latest five Pipeline runs
+        if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUN_IDS_FILE="$RUNNER_TEMP/completed-run-ids.txt"
+          gh api --paginate "repos/$GH_REPO/actions/workflows/pipeline.yml/runs?status=completed&per_page=100&sort=created&direction=desc" --jq '.workflow_runs[].id' > "$RUN_IDS_FILE"
+          mapfile -t completed_run_ids < "$RUN_IDS_FILE"
+
+          # Include this run even though it is not completed yet.
+          kept_count=1
+          for run_id in "${completed_run_ids[@]}"; do
+            if [ "$run_id" = "$CURRENT_RUN_ID" ]; then
+              continue
+            fi
+            if [ "$kept_count" -lt 5 ]; then
+              kept_count=$((kept_count + 1))
+              continue
+            fi
+            gh api --method DELETE "repos/$GH_REPO/actions/runs/$run_id"
+          done

@@ -88,6 +88,7 @@ let state: ToastState = {
 };
 let nextId = 0;
 let nextStamp = 0;
+let accountGeneration = 0;
 const listeners = new Set<() => void>();
 const pauseReasons = new Set<PauseReason>();
 // Each running countdown remembers when it ends; paused ones keep what is left.
@@ -239,12 +240,17 @@ export function dismissNewestToast(): boolean {
 }
 
 function clearAll() {
+  accountGeneration += 1;
   running.forEach((timer) => clearTimeout(timer.handle));
   closeTimers.forEach((handle) => clearTimeout(handle));
   running.clear();
   remaining.clear();
   closeTimers.clear();
-  commit({ items: [] });
+  commit({
+    items: [],
+    polite: { ...state.polite, text: "" },
+    assertive: { ...state.assertive, text: "" },
+  });
 }
 
 function announce(notice: ToastNotice) {
@@ -379,11 +385,13 @@ function promise<T>(
   messages: PromiseMessages<T>,
   options: Omit<ToastOptions, "id" | "description"> = {},
 ): Promise<T> {
+  const generation = accountGeneration;
   const id = ++nextId;
   const [title, extra] = resolveMessage(messages.loading);
   add("loading", title, { ...options, ...extra, id });
   work.then(
     (value) => {
+      if (generation !== accountGeneration) return;
       const message =
         typeof messages.success === "function"
           ? messages.success(value)
@@ -392,6 +400,7 @@ function promise<T>(
       add("success", text, { ...options, ...content, id });
     },
     (reason: unknown) => {
+      if (generation !== accountGeneration) return;
       const message =
         typeof messages.error === "function"
           ? messages.error(reason)

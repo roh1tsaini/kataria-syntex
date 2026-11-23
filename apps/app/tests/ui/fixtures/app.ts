@@ -13,36 +13,42 @@ export const test = base.extend<{
       const testOrigin = new URL(baseURL).origin;
       page.on("pageerror", (error) => errors.push(error.message));
       // A missed mock must never send stock writes, OTPs or telemetry off-machine.
-      await context.route("**/*", async (route) => {
-        const url = new URL(route.request().url());
-        if (url.origin === testOrigin) return route.fallback();
-        errors.push(
-          `Unexpected external request: ${url.origin}${url.pathname}`,
-        );
-        await route.abort();
-      });
-      await page.route("**/api/**", async (route) => {
-        const request = route.request();
-        const requestHeaders = request.headers();
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-        };
-        const operationId = requestHeaders["x-operation-id"];
-        const operationCreatedAt = requestHeaders["x-operation-created-at"];
-        if (operationId !== undefined) headers["X-Operation-Id"] = operationId;
-        if (operationCreatedAt !== undefined)
-          headers["X-Operation-Created-At"] = operationCreatedAt;
-        const response = await demoApi.request(request.url(), {
-          method: request.method(),
-          headers,
-          body: request.postData() ?? undefined,
-        });
-        await route.fulfill({
-          status: response.status,
-          contentType: "application/json",
-          body: await response.text(),
-        });
-      });
+      await context.route(
+        (url) => url.origin !== testOrigin,
+        async (route) => {
+          const url = new URL(route.request().url());
+          errors.push(
+            `Unexpected external request: ${url.origin}${url.pathname}`,
+          );
+          await route.abort();
+        },
+      );
+      await page.route(
+        (url) => url.origin === testOrigin && url.pathname.startsWith("/api/"),
+        async (route) => {
+          const request = route.request();
+          const requestHeaders = request.headers();
+          const headers: Record<string, string> = {
+            "Content-Type": "application/json",
+          };
+          const operationId = requestHeaders["x-operation-id"];
+          const operationCreatedAt = requestHeaders["x-operation-created-at"];
+          if (operationId !== undefined)
+            headers["X-Operation-Id"] = operationId;
+          if (operationCreatedAt !== undefined)
+            headers["X-Operation-Created-At"] = operationCreatedAt;
+          const response = await demoApi.request(request.url(), {
+            method: request.method(),
+            headers,
+            body: request.postData() ?? undefined,
+          });
+          await route.fulfill({
+            status: response.status,
+            contentType: "application/json",
+            body: await response.text(),
+          });
+        },
+      );
       await use();
       expect(errors, "No uncaught browser errors or external requests").toEqual(
         [],

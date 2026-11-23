@@ -263,7 +263,8 @@ Notifications are short, calm confirmations and problems. The app-owned stack li
 **Timers, dismissal and keyboard**
 
 - All countdowns pause while the pointer is over the stack, keyboard focus is inside it, a swipe is in progress, the deck is open or the window is hidden.
-- Dismiss with the close button, **Escape** while focus is in the stack (closes the newest and moves focus to the next one, or back to where it came from), a swipe right on touch (a 72px pull or a quick flick; a shorter pull springs back), or `toast.dismiss()`. Sign-out clears every notice at once.
+- Dismiss with the close button, **Escape** while focus is in the stack (closes the newest and moves focus to the next one, or back to where it came from), a swipe right on touch (a 72px pull or a quick flick; a shorter pull springs back), or `toast.dismiss()`.
+- An account reset clears every notice and announcement at once. A notice waiting for a result stays cleared when that result arrives.
 - **F6** moves focus into the stack and back. Two live regions announce changes: polite for success, update, information and loading, assertive for errors and warnings. The kind is read before the title.
 
 **Motion**

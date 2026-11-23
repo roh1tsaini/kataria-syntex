@@ -60,27 +60,28 @@
 - Workflow: `.github/workflows/pipeline.yml`.
 - Authorized pushes to `main` deploy through the pipeline. PR runs execute gates without publishing.
 
-| Job                | Dependency                                                       | Work                                                                                        |
-| ------------------ | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `prepare`          | Checkout                                                         | Validate origin, version/floor and release target before heavy work                         |
-| `checks`           | `prepare`                                                        | Typecheck and lint through Turbo; check formatting                                          |
-| `tests`            | `prepare`                                                        | Unit, API and database contracts with coverage                                              |
-| `browser`          | `prepare`                                                        | Two concurrent Playwright shards covering all three viewports                               |
-| `build`            | `prepare`                                                        | Website build check; build shared app renderer and Electron bundles                         |
-| `gate`             | All five validation jobs                                         | Fail unless every dependency succeeds; write the validation summary                         |
-| `deploy-web`       | `gate`                                                           | Ensure inquiry DB, migrate, build Vinext with the real DB ID, deploy                        |
-| `desktop`          | Release gate                                                     | Five concurrent installer targets using the shared renderer and Electron bundles            |
-| `android`          | Release gate                                                     | Sync shared renderer, sign APK and verify its signature                                     |
-| `publish-releases` | `gate`, both native jobs                                         | Publish installers, feeds and manifest to R2                                                |
-| `deploy-app`       | `gate`, successful release publication or routine push           | Check installable version floor, set secrets, migrate TiDB, deploy Worker, register webhook |
-| Cleanup jobs       | All artifact consumers; history cleanup follows artifact cleanup | Delete temporary artifacts and retain the latest 5 Pipeline runs, including the current run |
+| Job                 | Dependency                                             | Work                                                                                        |
+| ------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+| `prepare`           | Checkout                                               | Validate origin, version/floor and release target before heavy work                         |
+| `checks`            | `prepare`                                              | Typecheck and lint through Turbo; check formatting                                          |
+| `tests`             | `prepare`                                              | Unit, API and database contracts with coverage                                              |
+| `browser`           | `prepare`                                              | Ten concurrent Playwright shards covering all three viewports                               |
+| `build`             | `prepare`                                              | Website build check; build shared app renderer and Electron bundles                         |
+| `gate`              | All validation lanes                                   | Fail unless every dependency succeeds; write the validation summary                         |
+| `deploy-web`        | `gate`                                                 | Ensure inquiry DB, migrate, build Vinext with the real DB ID, deploy                        |
+| `desktop`           | Release gate                                           | Five concurrent installer targets using the shared renderer and Electron bundles            |
+| `android`           | Release gate                                           | Sync shared renderer, sign APK and verify its signature                                     |
+| `publish-releases`  | `gate`, both native jobs                               | Publish installers, feeds and manifest to R2                                                |
+| `deploy-app`        | `gate`, successful release publication or routine push | Check installable version floor, set secrets, migrate TiDB, deploy Worker, register webhook |
+| `prune-artifacts`   | Starts alongside validation                            | Delete temporary artifacts from completed Pipeline runs                                     |
+| `cleanup-artifacts` | All artifact consumers                                 | Delete temporary artifacts and retain the latest 5 Pipeline runs, including the current run |
 
-- `checks`, `tests`, both `browser` shards and `build` run concurrently after `prepare`. Any failed, cancelled or unexpectedly skipped lane fails `gate`. Keep `gate`'s check name unchanged for branch protection.
-- Test scope and local commands: [spec.md](apps/app/spec.md) Section 14. Browser retries collect diagnostics; flaky passes still fail validation.
-- Test artifacts retain for 1 day (including failed PRs): `ks-app-test-results-unit` (coverage/JUnit) and `ks-app-test-results-browser-1` / `ks-app-test-results-browser-2` (HTML/JUnit reports, screenshots, traces). Artifact cleanup preserves the `ks-app-test-results` prefix; run-history cleanup still removes older runs.
+- `checks`, `tests`, all `browser` shards and `build` run concurrently after `prepare`. Any failed, cancelled or unexpectedly skipped lane fails `gate`. Keep `gate`'s check name unchanged for branch protection.
+- Each browser shard uses two workers and the local demo server. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Section 14 lists the test scope and local commands. [Business app specification](apps/app/spec.md)
+- Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup.
 - `.github/actions/setup-workspace/action.yml` centralizes pinned Bun setup, frozen installs (`HUSKY=0`) and package download caching by OS, architecture, lockfile and workspace. `node_modules` is never cached.
 - Validation and build lanes restore separate Turbo caches. Desktop toolchain and Gradle caches remain enabled.
-- Browser shards install only the Chromium headless shell and its system dependencies; reports stay separate per shard.
+- Browser shards install the Chromium headless shell and its system dependencies. Each shard has a 16-minute Playwright limit within the 20-minute job limit so Playwright can finish its reports. The job summary shows passing, failing, flaky and skipped counts.
 - `ks-app-renderer` is built once with the normalized API origin and reused by web, Electron and Android. `ks-app-electron` is compiled once and reused across the desktop matrix.
 - Website deployment runs alongside native packaging after `gate`. It rebuilds because the inquiry DB ID is resolved during deployment and baked into Vinext's Worker output.
 - Native packaging runs on release pushes and manual dispatch, not routine pushes or PRs. Publication downloads only `ks-biz-app-*` installer artifacts.

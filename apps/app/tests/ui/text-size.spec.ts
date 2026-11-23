@@ -111,7 +111,7 @@ test("minus, plus and the range adjust text live and persist the chosen size", a
   ).toBeNull();
 });
 
-test("text-size changes sync to other tabs and retired stored values fall back to 100", async ({
+test("text-size changes sync in both directions between tabs", async ({
   page,
   context,
 }) => {
@@ -125,33 +125,41 @@ test("text-size changes sync to other tabs and retired stored values fall back t
   await control(otherTab).focus();
   await control(otherTab).press("Home");
   await expectSize(page, 90);
-  await otherTab.close();
+});
 
-  // theme-init.js applies the boot value before first paint; useTheme reads
-  // the same key after mount. Retired aliases and out-of-range values must
-  // give the same 100% answer in both places.
-  for (const stored of ["large", "extra-large", "500", "88", "105.5", "abc"]) {
+test("saved text sizes agree before paint and after the theme store starts", async ({
+  page,
+}) => {
+  const fixture = "/tests/ui/fixtures/text-size.html";
+  await page.goto(fixture);
+  for (const [stored, expected] of [
+    ["large", 100],
+    ["extra-large", 100],
+    ["500", 100],
+    ["88", 100],
+    ["105.5", 100],
+    ["abc", 100],
+    ["125", 125],
+  ] as const) {
     await page.evaluate((value) => {
       localStorage.setItem("kataria-text-size.v1", value);
     }, stored);
     await page.reload();
-    await expectSize(page, 100);
-    const boot = await page.evaluate(() => ({
-      textSize: document.documentElement.dataset.textSize ?? null,
-      scale: document.documentElement.style.getPropertyValue("--text-scale"),
-      large: document.documentElement.hasAttribute("data-text-large"),
-    }));
-    expect(boot.textSize, `boot value after storing ${stored}`).toBe("100");
-    expect(boot.scale, `boot scale after storing ${stored}`).toBe("1");
-    expect(boot.large, `boot scale flag after storing ${stored}`).toBe(false);
+    const root = page.locator("html");
+    const size = String(expected);
+    const scale = String(expected / 100);
+    const large = String(expected > 100);
+    await expect(root, stored).toHaveAttribute("data-boot-size", size);
+    await expect(root, stored).toHaveAttribute("data-boot-scale", scale);
+    await expect(root, stored).toHaveAttribute("data-boot-large", large);
+    await expect(root).toHaveAttribute("data-theme-ready", "");
+    await expect(root, stored).toHaveAttribute("data-text-size", size);
+    await expect(root, stored).toHaveCSS("--text-scale", scale);
+    expect(
+      await root.evaluate((element) => element.hasAttribute("data-text-large")),
+      stored,
+    ).toBe(expected > 100);
   }
-
-  // A well-formed stored percentage is honoured on the next boot.
-  await page.evaluate(() => {
-    localStorage.setItem("kataria-text-size.v1", "125");
-  });
-  await page.reload();
-  await expectSize(page, 125);
 });
 
 test("the slider remains usable without horizontal overflow at 150%", async ({

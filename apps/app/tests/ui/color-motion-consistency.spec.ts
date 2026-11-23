@@ -359,12 +359,29 @@ test("shared overlays enter with the morph-open timing and leave with the exit t
   for (const duration of enterDurations)
     expect(duration).toBeCloseTo(tokens.open, 1);
 
-  await page.keyboard.press("Escape");
-  const exitDurations = await content.evaluate((el) =>
-    getComputedStyle(el)
-      .transitionDuration.split(",")
-      .map((entry) => parseFloat(entry.trim()) * 1000),
-  );
+  // Capture the exit style in the page before the surface can unmount.
+  const exitDurations = await content.evaluate((element) => {
+    const close = element.querySelector<HTMLButtonElement>(
+      '[data-slot="dialog-close"]',
+    );
+    if (!close) throw new Error("Missing dialog close button");
+    return new Promise<number[]>((resolve) => {
+      const observer = new MutationObserver(() => {
+        if (!element.hasAttribute("data-ending-style")) return;
+        observer.disconnect();
+        resolve(
+          getComputedStyle(element)
+            .transitionDuration.split(",")
+            .map((entry) => parseFloat(entry.trim()) * 1000),
+        );
+      });
+      observer.observe(element, {
+        attributes: true,
+        attributeFilter: ["data-ending-style"],
+      });
+      close.click();
+    });
+  });
   for (const duration of exitDurations)
     expect(duration).toBeCloseTo(tokens.exit, 1);
 });

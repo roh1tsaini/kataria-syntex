@@ -50,87 +50,81 @@ for (const mode of ["light", "dark"]) {
       const toggle = page.getByTestId("toggle");
       await toggle.click();
       await expect(surface).toHaveCSS("opacity", "1");
-      const samples = await surface.evaluate(async (element) => {
-        const toggle = document.querySelector<HTMLButtonElement>(
-          '[data-testid="toggle"]',
-        );
-        if (!toggle) throw new Error("Missing toggle");
-        toggle.click();
-        const values: number[] = [];
-        const end = performance.now() + 500;
-        while (
-          element.isConnected &&
-          !element.hasAttribute("hidden") &&
-          performance.now() < end
-        ) {
-          values.push(Number(getComputedStyle(element).opacity));
-          await new Promise(requestAnimationFrame);
-        }
-        return values;
-      });
-      expect(samples.length).toBeGreaterThan(2);
+      // Sample the real CSS transition at fixed positions. A busy runner may
+      // only render one or two frames during the normal 120 ms exit.
+      const checkExit = (reverse: boolean) =>
+        surface.evaluate(async (element, reverse) => {
+          const toggle = document.querySelector<HTMLButtonElement>(
+            '[data-testid="toggle"]',
+          );
+          if (!toggle) throw new Error("Missing toggle");
+          const opacity = () => Number(getComputedStyle(element).opacity);
+          const exit = await new Promise<CSSTransition>((resolve, reject) => {
+            const observer = new MutationObserver(() => {
+              if (!element.hasAttribute("data-ending-style")) return;
+              observer.disconnect();
+              const transition = element
+                .getAnimations()
+                .find(
+                  (animation): animation is CSSTransition =>
+                    animation instanceof CSSTransition &&
+                    animation.transitionProperty === "opacity",
+                );
+              if (!transition) {
+                reject(new Error("Missing opacity transition on close"));
+                return;
+              }
+              transition.pause();
+              resolve(transition);
+            });
+            observer.observe(element, {
+              attributes: true,
+              attributeFilter: ["data-ending-style"],
+            });
+            toggle.click();
+          });
+          const duration = exit.effect?.getComputedTiming().activeDuration;
+          if (typeof duration !== "number" || duration <= 0) {
+            throw new Error("Missing exit duration");
+          }
+          const samples = [0, 0.25, 0.5, 0.75, 0.9].map((fraction) => {
+            exit.currentTime = fraction * duration;
+            return opacity();
+          });
+          if (!reverse) {
+            exit.play();
+            return { samples, reversal: null };
+          }
+
+          exit.currentTime = duration * 0.25;
+          const before = opacity();
+          const after = await new Promise<number>((resolve) => {
+            const observer = new MutationObserver(() => {
+              if (!element.hasAttribute("data-open")) return;
+              observer.disconnect();
+              resolve(opacity());
+            });
+            observer.observe(element, {
+              attributes: true,
+              attributeFilter: ["data-open"],
+            });
+            toggle.click();
+          });
+          return { samples, reversal: { before, after } };
+        }, reverse);
+
+      const { samples } = await checkExit(false);
+      expect(samples[0]).toBeCloseTo(1, 2);
+      expect(samples[1]).toBeLessThan(1);
+      expect(samples.at(-1)).toBeLessThan(samples[1]);
       for (let index = 1; index < samples.length; index++)
         expect(samples[index]).toBeLessThanOrEqual(samples[index - 1] + 0.02);
       await expect(surface).toBeHidden();
 
       await toggle.click();
-      let reversal: { before: number; after: number } | null = null;
-      for (let attempt = 0; attempt < 5; attempt++) {
-        await expect(surface).toHaveCSS("opacity", "1");
-        const result = await surface.evaluate(async (element) => {
-          const toggle = document.querySelector<HTMLButtonElement>(
-            '[data-testid="toggle"]',
-          );
-          if (!toggle) throw new Error("Missing toggle");
-          await new Promise(requestAnimationFrame);
-          toggle.click();
-          const deadline = performance.now() + 500;
-          let before = 1;
-          while (
-            element.isConnected &&
-            before >= 0.95 &&
-            performance.now() < deadline
-          ) {
-            await new Promise(requestAnimationFrame);
-            before = Number(getComputedStyle(element).opacity);
-          }
-          if (!element.isConnected || before <= 0) {
-            return null;
-          }
-          const reopened = await new Promise<boolean>((resolve) => {
-            if (element.hasAttribute("data-open")) {
-              resolve(true);
-              return;
-            }
-            const finish = (ok: boolean) => {
-              clearTimeout(timer);
-              observer.disconnect();
-              resolve(ok);
-            };
-            const timer = setTimeout(() => finish(false), 2000);
-            const observer = new MutationObserver(() => {
-              if (!element.isConnected) finish(false);
-              else if (element.hasAttribute("data-open")) finish(true);
-            });
-            observer.observe(element, { attributes: true });
-            toggle.click();
-          });
-          if (!reopened) return null;
-          return { before, after: Number(getComputedStyle(element).opacity) };
-        });
-        if (result) {
-          reversal = result;
-          break;
-        }
-        if (await surface.isVisible()) {
-          await page.keyboard.press("Escape");
-        }
-        await expect(surface).toBeHidden();
-        await toggle.click();
-      }
-      if (!reversal) {
-        throw new Error("Could not interrupt closing transition");
-      }
+      await expect(surface).toHaveCSS("opacity", "1");
+      const { reversal } = await checkExit(true);
+      if (!reversal) throw new Error("Could not interrupt closing transition");
       expect(reversal.before).toBeGreaterThan(0);
       expect(reversal.before).toBeLessThan(1);
       expect(Math.abs(reversal.after - reversal.before)).toBeLessThan(0.25);
