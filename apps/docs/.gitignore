@@ -1,0 +1,3 @@
+# Generated framework and Worker types
+/next-env.d.ts
+/cloudflare-env.d.ts

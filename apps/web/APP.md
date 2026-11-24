@@ -20,7 +20,7 @@
 - **Framework and styling:** Next.js 16 App Router, React 19, Tailwind v4 and self-hosted fonts.
 - **Build:** Next.js static export (`next build` with `output: "export"` in [next.config.ts](next.config.ts)), exporting 12 public pages plus `/404` (13 static HTML routes) into `out/`, then [scripts/normalize-export-segments.ts](scripts/normalize-export-segments.ts) moves the router prefetch payloads into the flat file names a Windows build writes as directories (a no-op on Linux). Root `turbo.json` build outputs include `out/**`.
 - **Runtime:** Cloudflare Workers static assets from `out/`; [src/worker.ts](src/worker.ts) handles `/api/inquiry` and `/api/health/ready` (returning 404 for unknown `/api/*`) before asset routing (`run_worker_first`). `/api/*` only runs under the Worker (`bun run preview` via `bunx wrangler dev`), not `next dev`.
-- **Tests and types:** `bun run test` runs `bun test src scripts` (script tests in `scripts/` require a completed `out/` build). `typecheck` generates Workers runtime types (`--include-env=false`) without reading local env files; binding contracts live in `src/worker.ts` and `src/server/*`.
+- **Tests and types:** `bun run test` runs `bun test src scripts` (script tests in `scripts/` require a completed `out/` build). Both `build` and `typecheck` generate Workers runtime types (`--include-env=false`). Binding contracts live in `src/worker.ts` and `src/server/*`.
 - **Data and content:** D1 `ks-web-db` (`inquiries` table); static content in `src/content/*` and `packages/shared`.
 
 ## 3. Source map

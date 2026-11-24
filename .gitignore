@@ -49,6 +49,7 @@ apps/app/dist-electron/
 
 # Scratch / tool output (audit screenshots, throwaway profiles)
 /tmp/
+/test-results/
 apps/app/tmp/
 apps/app/test-results/
 apps/app/playwright-report/

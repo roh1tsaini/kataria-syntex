@@ -251,10 +251,10 @@ Raw values live only in `src/app/globals.css`; components use semantic tokens. T
 
 ## 8. Checks
 
-| Command             | Covers                                                |
-| ------------------- | ----------------------------------------------------- |
-| `bun run test`      | Handler, routing and static export tests (`bun test`) |
-| `bun run typecheck` | Generated Workers types then `tsc --noEmit`           |
-| `bun run lint`      | ESLint with the Next.js, React, hooks and a11y rules  |
-| `bun run build`     | Static export into `out/`, then the script hashes     |
-| `bun run preview`   | `wrangler dev`: served page plus `/api/challan`       |
+| Command             | Covers                                                  |
+| ------------------- | ------------------------------------------------------- |
+| `bun run test`      | Handler, routing and static export tests (`bun test`)   |
+| `bun run typecheck` | Generated Workers types then `tsc --noEmit`             |
+| `bun run lint`      | ESLint with the Next.js, React, hooks and a11y rules    |
+| `bun run build`     | Workers types, static export into `out/`, script hashes |
+| `bun run preview`   | `wrangler dev`: served page plus `/api/challan`         |

@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "next dev --port 3002",
-    "build": "next build && bun scripts/csp-hashes.ts",
+    "build": "bun run types:worker && next build && bun scripts/csp-hashes.ts",
     "preview": "bunx wrangler dev",
     "lint": "eslint .",
     "test": "bun test src scripts",
-    "typecheck": "bunx wrangler types cloudflare-env.d.ts --include-env=false && bunx tsc --noEmit"
+    "typecheck": "bun run types:worker && bunx tsc --noEmit",
+    "types:worker": "bunx wrangler types cloudflare-env.d.ts --include-env=false"
   },
   "dependencies": {
     "@kataria-syntex/shared": "*",
