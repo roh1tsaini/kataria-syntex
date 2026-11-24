@@ -11,6 +11,7 @@ import { HistoryError } from "../lib/history";
 import { getDb } from "../lib/db";
 import { apiError } from "../lib/api-error";
 import { readJson } from "../lib/validate";
+import { listDyeSuggestions } from "../modules/dye-catalog";
 import {
   listMasters,
   masterHistory,
@@ -22,6 +23,9 @@ import type { AuthEnv } from "./auth-shared";
 const paramsSchema = z.object({
   kind: masterKindSchema,
   id: z.string().trim().min(1).max(36),
+});
+const dyeQuerySchema = z.strictObject({
+  q: z.string().trim().max(120).default(""),
 });
 export const mastersRoute = new Hono<AuthEnv>();
 mastersRoute.use("*", requireAuth);
@@ -35,6 +39,13 @@ mastersRoute.onError((error, c) => {
   if (error instanceof MasterError)
     return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
   throw error;
+});
+mastersRoute.get("/dye-suggestions", async (c) => {
+  const query = dyeQuerySchema.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request");
+  return c.json({
+    suggestions: await listDyeSuggestions(getDb(c.env), query.data.q),
+  });
 });
 mastersRoute.get("/:kind", async (c) => {
   const kind = masterKindSchema.safeParse(c.req.param("kind"));

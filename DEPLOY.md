@@ -8,6 +8,7 @@
 - Approval and secret-file rules: [AGENTS.md](AGENTS.md) Sections 4.1 and 5.
 - App bindings and provider allowances: [spec.md](apps/app/spec.md) Section 11.
 - Website bindings: [APP.md](apps/web/APP.md) Section 8.
+- Shared document links: `docs` Worker deploy and turn-off in Section 4 and Monitoring; behavior in [spec.md](apps/app/spec.md#shared-documents).
 - Rebuild gate: confirmed rules in [spec.md](apps/app/spec.md#confirmed-rebuild-requirements) are the contract. Deployment, provisioning and live migration stay paused until authorized and unfinished owner login and Telegram admin items are reviewed.
 
 ## 1. Cloudflare access
@@ -23,6 +24,15 @@
 - CI creates the website inquiry D1 database and injects its ID on the runner; no dashboard ID needs to be copied into tracked config.
 - CI creates the R2 release bucket (`ks-releases`) when required.
 - The owner provisions the business TiDB database (see Database setup below); CI applies its Drizzle migrations.
+
+### Website inquiry security
+
+1. In the Cloudflare dashboard, open **Turnstile** and add a widget for the website origin. Copy its site key and secret key.
+2. Add the site key as repository variable `TURNSTILE_SITE_KEY` under **Settings > Secrets and variables > Actions > Variables**. Both website builds pass it to Next as `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, and `deploy-web` fails with a clear message while the variable is empty.
+3. In `apps/web`, store the secret key as a Worker secret: `bunx wrangler secret put TURNSTILE_SECRET_KEY`. The Worker rejects every inquiry until this secret exists.
+
+- The site key is public and copied into the exported HTML; the secret key stays private and never enters the build.
+- Local development runs without either key, so the form shows the security check as unavailable.
 
 ## 2. Origins
 
@@ -66,13 +76,14 @@
 | `checks`            | `prepare`                                              | Typecheck and lint through Turbo; check formatting                                          |
 | `tests`             | `prepare`                                              | Unit, API and database contracts with coverage                                              |
 | `browser`           | `prepare`                                              | Ten concurrent Playwright shards covering all three viewports                               |
-| `build`             | `prepare`                                              | Website build check; build shared app renderer and Electron bundles                         |
+| `build`             | `prepare`                                              | Website and docs build check, docs tests; build shared app renderer and Electron bundles    |
 | `gate`              | All validation lanes                                   | Fail unless every dependency succeeds; write the validation summary                         |
-| `deploy-web`        | `gate`                                                 | Ensure inquiry DB, migrate, build Vinext with the real DB ID, deploy                        |
+| `deploy-web`        | `gate`                                                 | Ensure inquiry DB, migrate, build static export into `out/`, deploy Worker                  |
 | `desktop`           | Release gate                                           | Five concurrent installer targets using the shared renderer and Electron bundles            |
 | `android`           | Release gate                                           | Sync shared renderer, sign APK and verify its signature                                     |
 | `publish-releases`  | `gate`, both native jobs                               | Publish installers, feeds and manifest to R2                                                |
 | `deploy-app`        | `gate`, successful release publication or routine push | Check installable version floor, set secrets, migrate TiDB, deploy Worker, register webhook |
+| `deploy-docs`       | `gate`, successful `deploy-app`                        | Build the docs static export into `apps/docs/out`, then deploy the `docs` Worker            |
 | `prune-artifacts`   | Starts alongside validation                            | Delete temporary artifacts from completed Pipeline runs                                     |
 | `cleanup-artifacts` | All artifact consumers                                 | Delete temporary artifacts and retain the latest 5 Pipeline runs, including the current run |
 
@@ -83,7 +94,8 @@
 - Validation and build lanes restore separate Turbo caches. Desktop toolchain and Gradle caches remain enabled.
 - Browser shards install the Chromium headless shell and its system dependencies. Each shard has a 16-minute Playwright limit within the 20-minute job limit so Playwright can finish its reports. The job summary shows passing, failing, flaky and skipped counts.
 - `ks-app-renderer` is built once with the normalized API origin and reused by web, Electron and Android. `ks-app-electron` is compiled once and reused across the desktop matrix.
-- Website deployment runs alongside native packaging after `gate`. It rebuilds because the inquiry DB ID is resolved during deployment and baked into Vinext's Worker output.
+- `deploy-web` runs alongside native packaging after `gate`, applies D1 migrations, builds the Next.js static export into `out/` and deploys the Worker with `bunx wrangler deploy`.
+- `deploy-docs` runs after `deploy-app` for the same pushes and manual all-target runs, builds the export into `apps/docs/out` and deploys the `docs` Worker with `bunx wrangler deploy`. The order matters: the Worker reaches the app Worker only through a private service binding to its `SharedDocuments` entrypoint, and a deploy fails while that target has never deployed ([Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)). It reuses `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`, needs no other secret, database or bucket and applies no migration.
 - Native packaging runs on release pushes and manual dispatch, not routine pushes or PRs. Publication downloads only `ks-biz-app-*` installer artifacts.
 - A release `deploy-app` requires successful `publish-releases`. A routine push may deploy with publication skipped. A failed native release never deploys a newer app Worker.
 - Before app migration and deployment, `deploy-app` checks that the live manifest satisfies `minAppVersion` (cache bypassed, two transient-error retries, fails on invalid or insufficient version).
@@ -124,6 +136,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 - Start empty: there is no live business data and no backward-compatibility requirement, though existing development records must not be deleted without authorization. Initial owner setup binds the primary owner explicitly; open owner-access items live in [backlog.md](apps/app/backlog.md#rebuild-requirements-discussion-active).
 - Local migration files are prepared but unapplied. The rebuild's auth/profile and Electron IPC changes require an appropriate `minAppVersion` floor at an authorized release ([AGENTS.md](AGENTS.md) Section 4.0.1).
 - History maintenance: the app Worker runs a five-minute cron (`*/5 * * * *`) with `HISTORY_PURGE_ENABLED=false` by default in `apps/app/wrangler.jsonc`. Complete migration snapshot validation and the checkpointed backfill before enabling `HISTORY_PURGE_ENABLED` during an authorized rollout; app requests never run physical purge.
+- The dye catalog refresh uses the daily trigger in `apps/app/wrangler.jsonc`. Check Worker logs for `dye_catalog_refresh_failed` and the Worker's CPU-limit errors if suggestions stop receiving updates. See [Dye suggestions for recipes](apps/app/spec.md#dye-suggestions-for-recipes).
 - Diagnostic and status D1 setup (live operation, paused until rollout is authorized):
   - Provision one capped D1 database for diagnostics and status (`DIAGNOSTICS_DB`), separate from website inquiries and TiDB ([spec.md](apps/app/spec.md) Section 7).
   - Prepared schema files in `apps/status/migrations/`: `0001_status.sql`, `0002_collector_state.sql` and `0003_diagnostics.sql` (unapplied).
@@ -143,7 +156,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 
 - MySQL DDL commits statement by statement. After a failed migration, inspect and repair the partial schema before retrying; the script never resets or drops the database.
 - App deployments apply TiDB migrations before publishing the Worker.
-- Website migration must run before the Vinext build; its DB ID is baked into the Worker.
+- Website deployments apply D1 migrations before deploying the Worker so `wrangler.jsonc` carries the real DB ID.
 
 ## Backups
 
@@ -167,5 +180,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 ## Monitoring and upgrades
 
 - Worker observability: Cloudflare dashboard > **Workers & Pages** > **app** > **Observability**. Console logs are enabled; invocation logs are disabled in `apps/app/wrangler.jsonc`.
+- Docs Worker observability: Cloudflare dashboard > **Workers & Pages** > **docs** > **Observability** (`observability.enabled` in `apps/docs/wrangler.jsonc`). Shared-link behaviour: [spec.md](apps/app/spec.md#shared-documents).
+- Emergency turn-off for shared links: disable the `docs` Worker's `workers.dev` route in Cloudflare (**Workers & Pages** > **docs** > **Settings** > **Domains & Routes**). Every shared link then stops opening for every holder, while the app, its challans and its link records stay unchanged. Because `apps/docs/wrangler.jsonc` does not set `workers_dev`, the next `docs` deploy enables that route again; setting `workers_dev` to `false` there makes the stop survive deploys, and removing the setting restores the links.
 - Liveness: `GET /api/health`. Readiness (authenticated with `STATUS_PROBE_TOKEN`): `GET /api/health/ready`. Pipeline failures: GitHub Actions.
 - Dependency policy and update checks: [AGENTS.md](AGENTS.md) Section 4. Use Bun and required verification gates for authorized dependency changes, and check official release notes before claiming a version is current.

@@ -2,15 +2,16 @@
 
 ## Workspaces
 
-| Path                | Owns                                                       | Stack                                                               |
-| ------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------- |
-| `apps/app`          | Internal stock app, web and Electron renderer              | React 19, Vite, Tailwind v4, Zustand; Hono Worker, TiDB and Drizzle |
-| `apps/android`      | Capacitor shell over the same app bundle                   | Capacitor 8; native Kotlin capability code                          |
-| `apps/web`          | Public website and inquiries                               | Next.js, React 19, Tailwind v4, Vinext Worker, inquiry D1           |
-| `apps/status`       | Public service health, sampled history and fixed probes    | Static TypeScript/Vite page; scheduled Worker and diagnostic D1     |
-| `packages/shared`   | Domain types, content, formatting and validation           | TypeScript                                                          |
-| `packages/app-core` | Shared client API, stores, reachability and cache registry | TypeScript and React                                                |
-| `packages/tsconfig` | TypeScript configuration presets                           | TypeScript                                                          |
+| Path                | Owns                                                       | Stack                                                                          |
+| ------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `apps/app`          | Internal stock app, web and Electron renderer              | React 19, Vite, Tailwind v4, Zustand; Hono Worker, TiDB and Drizzle            |
+| `apps/android`      | Capacitor shell over the same app bundle                   | Capacitor 8; native Kotlin capability code                                     |
+| `apps/web`          | Public website and inquiries                               | Next.js 16 static export, React 19, Tailwind v4, Cloudflare Worker, inquiry D1 |
+| `apps/docs`         | Shared job-work challan viewer                             | Next.js 16 static export, React 19, Tailwind v4, Cloudflare Worker             |
+| `apps/status`       | Public service health, sampled history and fixed probes    | Static TypeScript/Vite page; scheduled Worker and diagnostic D1                |
+| `packages/shared`   | Domain types, content, formatting and validation           | TypeScript                                                                     |
+| `packages/app-core` | Shared client API, stores, reachability and cache registry | TypeScript and React                                                           |
+| `packages/tsconfig` | TypeScript configuration presets                           | TypeScript                                                                     |
 
 - Routing, package-manager rules and commands: [AGENTS.md](AGENTS.md) Sections 0, 1.3 and 3.
 - Business shell contract and local UI demo: [spec.md](apps/app/spec.md) Sections 5 and 5.1.
@@ -30,9 +31,11 @@
 | [App design](apps/app/design.md)                             | Exact UI tokens, layouts, screen recipes and verification                |
 | [Backlog](apps/app/backlog.md)                               | Planned work, implementation gaps and open decisions                     |
 | [Website reference](apps/web/APP.md)                         | Pages, inquiries, content and SEO                                        |
+| [Document viewer reference](apps/docs/APP.md)                | Shared challan links, headers and the app Worker binding                 |
 | [Website design](apps/web/design.md)                         | Public-site identity and responsive rules                                |
 | [Brand and print comparison index](design-compare/README.md) | Scratch identity, visiting-card and print galleries                      |
 
+- [Complete brand studio](design-compare/brand-identity-compare.html) — offline logo, font, colour, card and website comparisons.
 - [Website design studies](apps/web/design-compare/README.md) — scratch website and yarn previews.
 - Quick links for business-app discussion: [topic guide](apps/app/spec.md#reading-guide), [OTP rules and map](apps/app/spec.md#authentication---staff-otps), [flexible processing map](apps/app/spec.md#flexible-stock-and-processing) and [open questions](apps/app/backlog.md#rebuild-requirements-discussion-active).
 - One fact, one owner: [AGENTS.md](AGENTS.md) Section 5. Scratch folders are never product references: [AGENTS.md](AGENTS.md) Section 2.

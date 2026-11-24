@@ -15,6 +15,7 @@ import {
   rawStockEvidenceRecordSchema,
   replacesKnownRawMeasurements,
   resolveRawStockSummary,
+  sharedChallanUrl,
   type RawSnapshot,
   type RawStockActionResult,
   type RawStockEvidencePage,
@@ -510,6 +511,23 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
     return send
       ? c.json({ versions: versions.get(send.id) ?? [] })
       : c.json({ error: "not_found" }, 404);
+  });
+  // One live sample link per send: reused until it is turned off.
+  const shareLinks = new Map<string, string>();
+  const newShareCode = () =>
+    Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString(
+      "base64url",
+    );
+  app.post("/sends/:id/share-link", (c) => {
+    const send = sends.find((row) => row.id === c.req.param("id"));
+    if (!send) return c.json({ error: "not_found" }, 404);
+    const code = shareLinks.get(send.id) ?? newShareCode();
+    shareLinks.set(send.id, code);
+    return c.json({ url: sharedChallanUrl(code) });
+  });
+  app.delete("/sends/:id/share-link", (c) => {
+    shareLinks.delete(c.req.param("id"));
+    return c.json({ ok: true } as const);
   });
   return {
     app,

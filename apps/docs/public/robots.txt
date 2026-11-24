@@ -1,0 +1,3 @@
+# No page here is meant for search engines: links are shared by staff.
+User-agent: *
+Disallow: /

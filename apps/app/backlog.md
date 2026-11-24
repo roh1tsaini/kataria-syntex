@@ -31,9 +31,10 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 - **Orders and Process board:** stock reservation, linking orders to job-work sends and arrivals, and sales and dispatch rules. Combined stock and order card identity, linked boards and production columns are deferred (Question 83).
 - **Online correctness:** rules for atomic concurrent allocation, duplicate-safe saves, committed saves with lost responses, reconnect checks and revoked or stale sessions.
 
-**Shared documents (deferred)** ([Shared documents](spec.md#shared-documents))
+**Shared documents** ([Shared documents](spec.md#shared-documents))
 
-- Printed-link lifetime versus expiry, revocation and reissue, edited-document snapshots, forwardability, downloadable scope and private fields, file storage and lookup design for the separate document-sharing Worker (no new paid service), and preventing leakage through logs, referrers or crawlers.
+- Sharing documents other than job-work challans, including Excel exports.
+- Implementation gap: job sends cannot be cancelled yet, so only a deleted challan's link shows "not available". Add the cancelled check when challan cancellation ships.
 
 **Deferred email and SMS delivery** ([Deferred email and SMS](spec.md#deferred-email-and-sms))
 
@@ -75,6 +76,7 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 **Brand, textures and print layouts**
 
 - **Brand identity:** pick a direction or draft a custom mix in [brand-identity-compare.html](../../design-compare/brand-identity-compare.html) (15 colour directions, 14 logo styles, 16 font pairings, 5 website layouts, cards, print proofs and stationery; `Ink blue` with `Open K` and `Manrope` is recommended, not selected). The public website is ready for a preset switch (`apps/web/src/app/brand.css` and `apps/web/src/content/brand.ts`). Final lettering, print details, physical proofs and rollout remain open.
+- Yarn cone style: Canvas winding selected. Tune fullness, thread density and thread thickness in [yarn-cone-compare.html](../../design-compare/yarn-cone-compare.html)
 - **Yarn texture presentation:** review [sol.html](../web/design-compare/sol.html) before any app or website integration; confirm unresolved trade labels against physical samples or supplier specifications before changing stock masters.
 - **Print layouts:** challan, carton sticker and sales-report comparisons have no selected direction; scratch galleries are listed in [design-compare/README.md](../../design-compare/README.md).
 
@@ -194,6 +196,9 @@ Open owner decisions and follow-ups for `apps/web`:
 - **Shade colour names:** shade names in `apps/web/src/components/shade/shade-name.ts` are colour families derived from screen hex values; confirm names and check yarn rendering against a physical shade card.
 - **Product features and specifications:** product feature claims are hidden on the site and specifications in `packages/shared/src/products.ts` are marked as defaults; confirm actual supply terms.
 - **Per-product photography:** replace the 3 shared yarn photos in `apps/web/public/images/` with real per-product photos.
-- **Turnstile site key in CI:** `NEXT_PUBLIC_TURNSTILE_SITE_KEY` is not set in the CI build (`.github/workflows/pipeline.yml`), so the inquiry form cannot send in production until it is configured.
+- **Turnstile setup:** create the widget and store its two keys ([DEPLOY.md](../../DEPLOY.md) Website inquiry security). The website build reads repository variable `TURNSTILE_SITE_KEY` and the `deploy-web` lane fails while it is empty; the Worker rejects every inquiry until secret `TURNSTILE_SECRET_KEY` exists.
+- **Copy facts to confirm:** whether to name the "RAJ" shade card publicly, whether all six yarn lines and package dyeing match actual supply, and whether a lab-dip match before bulk is offered on every job-work dyeing order (wording in `apps/web/src/content/copy.ts`).
 - **Social links:** Instagram and Facebook links are omitted until the accounts are confirmed.
+- **Favicon (`apps/web/src/app/icon.svg`):** fixed-colour gradient tile that does not follow brand presets; replace once the logo and brand direction are chosen.
+- **Owner-verified pending (website on real phones):** verify scroll-drawn thread performance, lane alignment and touch interaction on physical phones.
 - **Status page branding:** align status page branding and typography after the public-site identity is finalized ([Website design](../web/design.md) Section 8).

@@ -21,7 +21,7 @@
 
 - **Budget:** $0 upfront and ongoing, including domains. Use free hostnames with no billing setup, paid fallback, or overages. Hosting protects business operations but cannot promise uninterrupted availability.
 - **Hosting:** Cloudflare Workers Free in the same account as the public website, in separate projects sharing account allowances. Capacity and provider-limit checks remain **Open** in [backlog.md](backlog.md).
-- **Proposed technical layout:** one app Worker serves frontend assets and `/api`, with owner management inside the authenticated app. A separate restricted Worker serves explicitly shared document links. This is a design, not a live deployment.
+- **Technical layout:** one app Worker serves frontend assets and `/api`, with owner management inside the authenticated app. A separate `docs` Worker at `docs.katariasyntex.workers.dev` serves the shared-link viewer and reads challans from the app Worker only through a private service binding. Links, layout and turn-off rules: [Shared documents](#shared-documents).
 - **Business data:** one authoritative TiDB database. Operations require both Cloudflare and TiDB online; no offline stock-write queue. Handle concurrency and uncertain saves explicitly.
 - **Other data:** website inquiries live in separate D1 storage per [AGENTS.md](../../AGENTS.md) Section 4.2.
 - **Shells:** one shared app for web, Electron (office and remote PCs), and Capacitor Android (phones). Authorized work can run away from the factory. No iOS. Devices are never classified as shared or personal for sign-in.
@@ -35,15 +35,16 @@ flowchart TB
   Shells --> App["Private business app"]
   App --> Management["Owner-only management"]
   App --> Work["Staff work allowed by role; screens still being defined"]
-  Management --> API["Business API: same app Worker, proposed layout"]
+  Management --> API["Business API: same app Worker"]
   Work --> API
   API --> TiDB["One TiDB business database; online operations only"]
   API <--> Bot["Telegram: codes, administration and diagnostics"]
   Website["Separate public website: searchable"] --> D1["Separate inquiry D1"]
-  Sharing["Separate restricted document Worker: proposed layout"] --> Documents["Only explicitly shared business documents"]
+  Docs["docs Worker: shared-link viewer"] -->|"Private service binding"| API
+  Docs --> Documents["Only explicitly shared business documents"]
   Account["Same Cloudflare account; separate projects; shared allowances"] -.-> App
   Account -.-> Website
-  Account -.-> Sharing
+  Account -.-> Docs
 ```
 
 ### Page workflows and small popups
@@ -772,20 +773,50 @@ flowchart TB
 
 ### Shared documents
 
-- **Purpose:** app-generated business documents (not help or manuals). Include QR links on challans so holders can download electronic copies; Excel and other document sharing remains **Open**.
-- **Access:** unguessable, forwardable bearer links; no customer login required.
-- **Boundary:** proposed separate restricted Worker (for example, `docs.username.workers.dev`) serving only explicitly shared files—no stock or account access, and no second business system.
-- **Discovery:** mark shared responses `noindex` and exclude sensitive links from public navigation or sitemaps (`noindex` is not authorization).
-- **Open:** printed-link lifetime versus expiry, revocation and reissue, edited-document snapshots, exposed and private fields, storage, and referrer or log leakage.
+Owner decisions: job-work challans only for now (other documents may follow later), live challan data, links work until revoked, and link holders see exactly what the printed challan shows.
+
+#### What is shared
+
+- **Documents:** job-work send challans only. Excel and other documents stay **Open** in [backlog.md](backlog.md#open-decisions).
+- **Content:** exactly the printed challan, built by the same shared `jobChallanHtml` layout. Nothing beyond the paper copy is exposed: no prices, internal notes, stock lineage or job-work progress.
+- **Live data:** the link always shows the challan as it is now. Amendments appear on the next open. A cancelled or deleted challan shows "This challan is no longer available" and nothing else.
+- **Layout choice:** the link holder can switch between the summary and per-batch row layouts, the same two choices as printing.
+
+#### Links and QR codes
+
+- **One active link per challan.** It is made the first time staff print the challan or press **Copy link**, and is reused after that.
+- **Printed QR:** the printed challan carries a QR code of its link. If the link cannot be made (for example, the connection drops), the challan still prints without a QR code and a toast explains why.
+- **Lifetime:** a link works until it is turned off. There is no expiry date, so old paper copies keep working.
+- **Turn off and replace:** staff with job-work permission can turn a link off. The old link and its printed QR stop working at once; the next print or **Copy link** makes a new link.
+- **Forwarding:** anyone holding the link can open it. No customer sign-in.
+- **Link format:** `https://docs.katariasyntex.workers.dev/#` followed by a random code of at least 128 bits. The code sits after `#`, so browsers never send it to the server address, logs or other sites.
+
+#### Boundary and safety
+
+- **Separate site:** a separate document Worker (`docs.katariasyntex.workers.dev`) serves the viewer page. It holds no database password or business-app secret.
+- **One narrow door:** the document Worker asks the app Worker for one challan by link code through a Cloudflare service binding that is not reachable from the internet. The app Worker answers only with the printed challan fields, or "not available".
+- **Same answer for every failure:** an unknown, turned-off, cancelled or deleted link gives the same "not available" answer, so link codes cannot be tested for existence.
+- **Discovery:** every response is marked `noindex`, sends no referrer and is never cached. The site has no sitemap or list of documents. `noindex` is guidance for search engines, not access control.
 
 ```mermaid
 flowchart TB
-  Business["App creates business document"] --> Share["Explicitly share this document"]
-  Share --> Link["Unguessable link or QR on challan"]
-  Link --> Worker["Restricted document Worker; proposed layout"]
-  Worker --> Download["Link holder downloads this shared copy; no customer login"]
-  Link --> Forward["Link can be forwarded"]
-  Worker -.-> Open["Open: lifetime, revocation, versions, storage and exposed fields"]
+  Staff["Staff print challan or press Copy link"] --> Link["App makes or reuses the one active link"]
+  Link --> QR["QR code printed on the challan"]
+  Link --> Copy["Link copied to share"]
+  QR --> Holder["Link holder opens docs site"]
+  Copy --> Holder
+  Holder --> Docs["Document Worker: viewer page, no secrets"]
+  Docs -->|"Private service binding"| App["App Worker checks link code"]
+  App --> Live["Live printed-challan fields"]
+  App --> Gone["Not available: unknown, turned off, cancelled or deleted"]
+  Live --> View["View, switch layout, print or save as PDF"]
+```
+
+```mermaid
+flowchart LR
+  Active["Link active"] -->|"Staff turn it off"| Off["Old link and printed QR stop working"]
+  Off -->|"Next print or Copy link"| New["New link and new QR"]
+  New --> Active
 ```
 
 ### Desktop: WhatsApp sharing
@@ -848,6 +879,24 @@ flowchart TB
   Future -.-> Boundary["One adapter per service + one wiring point; shared OTP core"]
   Future -.-> Cost["No card, billing, paid fallback or overages"]
   Current -.-> Future
+```
+
+### Dye suggestions for recipes
+
+- The app Worker checks the [Colourtex catalog](https://colourtex.co.in/products/) once every 24 hours. It reads the name and published swatch color for products in the listed categories, including their ranges.
+- A run reads at most 12 categories and 1,100 product cards. If the source exceeds either limit, the Worker treats the check as incomplete.
+- The shared catalog adds new name and shade pairs and records when existing pairs were last seen. It keeps entries that disappear from Colourtex. An incomplete, empty, or failed check leaves the saved list available and records a diagnostic without source content or credentials.
+- Recipe item fields show suggestions only from the saved catalog. Each suggestion shows the dye name and shade. Selecting one fills the name. Staff can also type their own names, including salt, soda, and auxiliaries. Typing a name does not add it to the catalog.
+- The source reader lives in one server module. The scheduled Worker calls it independently of other maintenance. The saved catalog, suggestion API, and recipe fields continue to work if the source reader is removed.
+
+```mermaid
+flowchart LR
+  Daily["Daily Colourtex check"] --> Result{"Complete list?"}
+  Result -->|Yes| Catalog["Add new pairs and mark seen pairs"]
+  Result -->|No| Diagnostic["Record failure and keep saved list"]
+  Catalog --> Suggestions["Show matching names and shades"]
+  Suggestions --> Recipe["Fill recipe item name"]
+  Typed["Type a dye or chemical name"] --> Recipe
 ```
 
 ### Discussion coverage
@@ -982,6 +1031,8 @@ These sections keep the earlier specification and implementation inventory for r
 
 - Fields: name, code, party (optional), sample photo (optional), notes, dark flag. Party samples define colors; recipes live inside each color (raw yarn name, dye or chemical name, quantity per kg, time, temperature, optional steps, yarn-type tag like polyester or viscose) and scale to batch kg. Dyeing entries record the exact recipe version used. See Masters management for per-party uniqueness and versioning.
 - Data: `colors(id, name, code, party_id, photo, notes, is_dark)`, `recipes(id, color_id, version, yarn_type, time, temp, steps)`, `recipe_items(recipe_id, name, qty_per_kg)`.
+
+- Confirmed recipe-name entry and catalog rules: [Dye suggestions for recipes](#dye-suggestions-for-recipes).
 
 **Reports (Excel and PDF generated on device)**
 
@@ -1263,16 +1314,17 @@ Staff accounts, OTPs, and persistent sessions follow [Authentication - staff OTP
 
 **Provider allowances**
 
-Rechecked: Workers 8 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify before any cost claim.
+Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify before any cost claim.
 
-| Service           | Published free allowance                                                                                            | Source                                                                                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Workers           | 100,000 requests per day; 10 ms CPU per invocation; 50 external subrequests per invocation                          | [Limits](https://developers.cloudflare.com/workers/platform/limits/)                                                                                |
-| TiDB Starter Free | Per eligible MySQL instance: 5 GiB row, 5 GiB columnar, 50 million request units per month; no payment method at $0 | [Pricing](https://www.pingcap.com/tidb-cloud-starter-pricing-details/), [Setup](https://docs.pingcap.com/tidbcloud/create-tidb-cluster-serverless/) |
-| R2 Standard       | 10 GB-month storage per month; 1 million Class A and 10 million Class B requests per month; $0 egress               | [Pricing](https://developers.cloudflare.com/r2/pricing/)                                                                                            |
-| Pingram           | Advertised 100 US-equivalent SMS and 3,000 emails per month (shared-budget terms also say either channel)           | [Pricing](https://www.pingram.io/pricing)                                                                                                           |
+| Service           | Published free allowance                                                                                                                | Source                                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workers           | 100,000 requests per day; 10 ms CPU per request or cron invocation; 50 external subrequests per invocation; 5 cron triggers per account | [Limits](https://developers.cloudflare.com/workers/platform/limits/)                                                                                |
+| TiDB Starter Free | Per eligible MySQL instance: 5 GiB row, 5 GiB columnar, 50 million request units per month; no payment method at $0                     | [Pricing](https://www.pingcap.com/tidb-cloud-starter-pricing-details/), [Setup](https://docs.pingcap.com/tidbcloud/create-tidb-cluster-serverless/) |
+| R2 Standard       | 10 GB-month storage per month; 1 million Class A and 10 million Class B requests per month; $0 egress                                   | [Pricing](https://developers.cloudflare.com/r2/pricing/)                                                                                            |
+| Pingram           | Advertised 100 US-equivalent SMS and 3,000 emails per month (shared-budget terms also say either channel)                               | [Pricing](https://www.pingram.io/pricing)                                                                                                           |
 
 - Allowances are limits, not permanent free guarantees. TiDB limits apply per instance (exceeding throttles or suspends; never enable paid overages). Website D1 limits live in [../web/APP.md](../web/APP.md).
+- The `docs` Worker shares the account allowances above. Viewer files are static assets, which Cloudflare serves without running Worker code ([Static assets](https://developers.cloudflare.com/workers/static-assets/)); each link open that fetches challan data is one `docs` Worker request plus one service binding call to the app Worker, and Cloudflare counts that call toward the calling Worker's subrequest allowance and the 32 Worker invocations allowed in one request chain ([Service bindings](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)).
 - R2 usage above allowance is billable (not a hard cap). Owner reports existing R2 use—verify account usage and release budget before deploy ([SECURITY-REVIEW.md](../../SECURITY-REVIEW.md) S16, [backlog.md](backlog.md)).
 - Pingram (deferred optional SMS-only sender): owner estimates roughly 10–14 free India SMS per month (shared credit budget with destination-specific per-segment rates; other account use or multi-segment messages reduce remaining count). Use actual remaining provider free credit and verify free-only behavior without paid fallback at setup; never replace or add providers without owner approval.
 
@@ -1289,6 +1341,7 @@ Rechecked: Workers 8 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify b
 - **HTTP API and releases (`src/server/index.ts`, `lib/releases.ts`):** `/api/*` `Cache-Control: no-store`; manifests `max-age=60`; versioned artifacts `immutable`.
 - **Client caches (`packages/app-core/src/data-caches.ts`):** keyed by account, refetched on mount, and wiped on logout, 401, or account switch (`invalidateDataCaches` + `clearSessionCache`). Cached profile is display-only (never enables offline work). Every cache declares TTL, version key, or explicit wipe event.
 - **Register reads:** Masters keeps one cached result per list because master lists are shared across companies. Opening Masters prefetches the sibling lists, and confirmed changes update the register and reference picks. Raw material keeps receipt rows and their stock summaries together in the company cache and refreshes them together in the background.
+- **Dye suggestions:** in-memory search results are fresh for 15 minutes and follow the account cache wipe rules above.
 - **Store lifetimes:** Companies, parties and quality picks stay in memory across pages and clear on account reset. Job-work lists refetch on visit, company change, refresh, and save (late replies cannot cross company or account boundaries); send tare picks stay in memory per denier per account session. Selection-page history keeps at most 32 opaque transient requests per mounted scope (wiped on commit, reload, or account, permission, company, or form-factor change).
 - **TanStack Query contract:** keys include account, permission revision, company, dataset, and query and record identity. Cancel in-flight and clear private data on logout, 401, account change, or revocation; retire stale permission data on role change. Confirmed saves invalidate affected queries. Bound retained infinite pages and DOM rows while keeping scroll anchor; deduplicate reads; stop paging at end or while hidden or offline; never persist private data, queue offline mutations, or auto-retry stock writes. History cache entries expire at each change's retention deadline (revalidate restore eligibility on server).
 - **Device preferences (persist across sign-out, no account data):** `ks-history-layout.v1` (`side-by-side` or `stacked`, defaults in [design.md](design.md)) and `ks-sidebar.v1` (`open` or `closed`; default open at 1024px and above, closed from 768 to 1023px, in `src/main/store/shell.ts`).

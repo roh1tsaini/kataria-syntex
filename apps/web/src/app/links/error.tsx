@@ -1,20 +1,12 @@
 "use client";
 
-import { RouteError } from "@/components/section/RouteError";
+import { RouteError } from "@/components/shell/route-error";
 
-export default function LinksError({
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+/** The card has no shared layout, so the error screen brings its own main. */
+export default function LinksError({ reset }: { reset: () => void }) {
   return (
-    <RouteError
-      kicker="Unable to load links"
-      title="Something went wrong."
-      message="Please check your connection and try again."
-      reset={reset}
-      className="flex w-full max-w-[27rem] flex-1 flex-col justify-center px-4 py-16"
-    />
+    <main id="main" tabIndex={-1} className="flex flex-1 flex-col">
+      <RouteError reset={reset} />
+    </main>
   );
 }

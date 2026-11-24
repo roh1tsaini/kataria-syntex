@@ -113,6 +113,56 @@ function databaseReply(row?: Record<string, string | number | null>) {
 }
 
 describe("business role enforcement through actual Hono routes", () => {
+  test("dye suggestions require a session and validate the search before catalog access", async () => {
+    expect(
+      (
+        await app.request(
+          "/api/masters/dye-suggestions",
+          {
+            headers: { "X-App-Version": APP_VERSION },
+          },
+          databaseEnv,
+        )
+      ).status,
+    ).toBe(401);
+    const transport = spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      session("staff", true, JSON.stringify(["masters.manage"])),
+    );
+    const response = await app.request(
+      `/api/masters/dye-suggestions?q=${"a".repeat(121)}`,
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+    expect(transport).toHaveBeenCalledTimes(1);
+  });
+
+  test("authorized dye search returns names and shades with no shared HTTP cache", async () => {
+    const transport = spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        session("staff", true, JSON.stringify(["masters.manage"])),
+      )
+      .mockResolvedValueOnce(
+        databaseReply({ name: "Coralite Blue R-HL", shade: "#658eb4" }),
+      );
+    const response = await app.request(
+      "/api/masters/dye-suggestions?q=blue",
+      { headers },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual({
+      suggestions: [{ name: "Coralite Blue R-HL", shade: "#658eb4" }],
+    });
+    expect(transport).toHaveBeenCalledTimes(2);
+    const query = transport.mock.calls[1]?.[1]?.body?.toString() ?? "";
+    expect(query).toMatch(
+      /select .*name.*shade.*from .*dye_catalog.*blue.*limit 40/i,
+    );
+  });
+
   test.each([
     {
       permissions: ["job_work.manage"],
@@ -183,6 +233,8 @@ describe("business role enforcement through actual Hono routes", () => {
     ["PUT", "/api/job-work/arrivals/record-id"],
     ["GET", "/api/job-work/arrivals/operations/record-id"],
     ["POST", "/api/job-work/send"],
+    ["POST", "/api/job-work/sends/record-id/share-link"],
+    ["DELETE", "/api/job-work/sends/record-id/share-link"],
     ["GET", "/api/orders?company=company"],
     ["GET", "/api/orders/record"],
     [

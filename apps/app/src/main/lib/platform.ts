@@ -1158,6 +1158,40 @@ export function watchCameraAvailability(
   };
 }
 
+// ── Clipboard (used by Copy link) ───────────────────────────────────────────
+
+/**
+ * Copies text on behalf of a staff click. The async clipboard API is the
+ * normal path; the selection copy covers a window that refuses it, for
+ * example a window without focus. Throws when nothing could copy, so the
+ * caller says what failed instead of claiming success.
+ */
+export async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return;
+    } catch {
+      // Fall through to the selection copy below.
+    }
+  }
+  const field = document.createElement("textarea");
+  try {
+    field.value = text;
+    field.setAttribute("readonly", "");
+    Object.assign(field.style, {
+      position: "fixed",
+      top: "-1000px",
+      opacity: "0",
+    });
+    document.body.appendChild(field);
+    field.select();
+    if (!document.execCommand("copy")) throw new Error("copy_failed");
+  } finally {
+    field.remove();
+  }
+}
+
 // ── Electron window chrome (used by title-bar.tsx) ──────────────────────────
 
 /** Window-control surface behind the custom title bar. Null on web —

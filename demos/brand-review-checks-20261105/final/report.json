@@ -1,0 +1,2588 @@
+{
+ "url": "design-compare/brand-identity-compare.html",
+ "at": "2026-11-04T20:11:14.570Z",
+ "allow": [
+  "few-pictures",
+  "still-page",
+  "font-count",
+  "card-rows",
+  "eyebrow"
+ ],
+ "viewports": [
+  {
+   "width": 1440,
+   "height": 900,
+   "load": "load",
+   "screens": 4,
+   "filled": [
+    0.53,
+    0.84,
+    0.76,
+    0.53
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "page": {
+     "height": 3066,
+     "screens": 3.4,
+     "words": 601,
+     "img": 3,
+     "video": 0,
+     "canvas": 0,
+     "svg": 16,
+     "sections": 5,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 3,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 3,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "A clearer Kataria Syntex.",
+     "words": 4,
+     "chars": 25,
+     "lines": 1,
+     "size": 66,
+     "vw": 4.6,
+     "font": "Manrope",
+     "weight": 700,
+     "tracking": -0.045,
+     "leading": 1.05,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "left",
+     "widthRatio": 0.57,
+     "top": 113,
+     "tag": "h1",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "A clearer Kataria Syntex.",
+     "words": 4,
+     "lines": 1,
+     "size": 66,
+     "font": "Manrope"
+    },
+    "headings": [
+     {
+      "text": "A clearer Kataria Syntex.",
+      "words": 4,
+      "chars": 25,
+      "lines": 1,
+      "size": 66,
+      "vw": 4.6,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.05,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.57,
+      "top": 113,
+      "tag": "h1",
+      "kind": "heading"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 36,
+      "vw": 2.5,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.26,
+      "top": 612,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 36,
+      "vw": 2.5,
+      "font": "IBM Plex Sans",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.26,
+      "top": 612,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 36,
+      "vw": 2.5,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.03,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.26,
+      "top": 612,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 39,
+      "vw": 2.7,
+      "font": "Manrope",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.27,
+      "top": 916,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 39,
+      "vw": 2.7,
+      "font": "IBM Plex Sans",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.27,
+      "top": 916,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 39,
+      "vw": 2.7,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.27,
+      "top": 916,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 41,
+      "vw": 2.8,
+      "font": "Manrope",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.27,
+      "top": 1219,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 41,
+      "vw": 2.8,
+      "font": "IBM Plex Sans",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.27,
+      "top": 1219,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 41,
+      "vw": 2.8,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.27,
+      "top": 1219,
+      "tag": "p",
+      "kind": "statement"
+     }
+    ],
+    "headingSummary": {
+     "count": 10,
+     "maxLines": 2,
+     "over2Lines": 0,
+     "statements": 9,
+     "centered": 0,
+     "medianWords": 4,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Manrope",
+       "share": 0.91,
+       "mono": false
+      },
+      {
+       "family": "IBM Plex Sans",
+       "share": 0.07,
+       "mono": false
+      },
+      {
+       "family": "Source Serif 4",
+       "share": 0.02,
+       "mono": false
+      }
+     ],
+     "familyCount": 3,
+     "sizes": [
+      13,
+      14,
+      16,
+      18,
+      20,
+      23,
+      27,
+      36,
+      39,
+      66
+     ],
+     "sizeCount": 10,
+     "notLoaded": [],
+     "body": {
+      "font": "Manrope",
+      "size": 16,
+      "leading": 1.55,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 13.6
+     },
+     "measureChars": 73,
+     "max": {
+      "size": 66,
+      "vw": 4.6,
+      "font": "Manrope",
+      "text": "A clearer Kataria Syntex."
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0.01,
+     "centerShare": 0,
+     "smallText": 0
+    },
+    "eyebrows": [
+     {
+      "text": "One family: Manrope",
+      "above": "Aa Rg & Ks",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 18,
+      "top": 875
+     },
+     {
+      "text": "One family: IBM Plex Sans",
+      "above": "Aa Rg & Ks",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 18,
+      "top": 875
+     },
+     {
+      "text": "Source Serif 4 + Manrope",
+      "above": "Aa Rg & Ks",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 18,
+      "top": 875
+     }
+    ],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f1f2f3",
+     "bodyBgHsl": {
+      "h": 210,
+      "s": 0.08,
+      "l": 0.95
+     },
+     "dark": false,
+     "sectionBgs": [],
+     "textColors": [
+      {
+       "color": "#20262c",
+       "share": 0.56
+      },
+      {
+       "color": "#505960",
+       "share": 0.23
+      },
+      {
+       "color": "#101d35",
+       "share": 0.04
+      },
+      {
+       "color": "#123d3a",
+       "share": 0.04
+      },
+      {
+       "color": "#341a25",
+       "share": 0.04
+      }
+     ],
+     "button": {
+      "bg": "#e3e6e8",
+      "hsl": {
+       "h": 204,
+       "s": 0.1,
+       "l": 0.9
+      },
+      "fg": "#ffffff"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 4,
+     "inHero": 1,
+     "radius": 4,
+     "height": 44,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Dark view"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 0,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 0,
+     "blurred": 0,
+     "roundedBoxes": 0,
+     "boxRadius": 0,
+     "squareMedia": 3,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 1,
+     "fixed": false,
+     "height": 25,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "manrope",
+     "ibm plex sans",
+     "source serif 4"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 1440,
+     "h": 900
+    },
+    "pageH": 3066,
+    "margins": {
+     "left": 58,
+     "right": 81
+    },
+    "sections": [
+     {
+      "sel": "div.directions",
+      "tag": "div",
+      "top": 376,
+      "height": 2029,
+      "words": 339,
+      "media": 3,
+      "middle": 40,
+      "heading": {
+       "text": "Yarn trading.",
+       "size": 41,
+       "tag": "p"
+      },
+      "left": 58,
+      "right": 80,
+      "textLeft": 58,
+      "textRight": 81,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "section.closing",
+      "tag": "section",
+      "top": 2458,
+      "height": 255,
+      "words": 117,
+      "media": 0,
+      "middle": 47,
+      "heading": {
+       "text": "Keep the yarn honest.",
+       "size": 27,
+       "tag": "h2"
+      },
+      "left": 86,
+      "right": 90,
+      "textLeft": 86,
+      "textRight": 90,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "section#next-step.decision",
+      "tag": "section",
+      "top": 2745,
+      "height": 293,
+      "words": 94,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 58,
+      "right": 810,
+      "textLeft": 58,
+      "textRight": 810,
+      "fullBleed": false,
+      "footer": true,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [
+     {
+      "text": "A clearer Kataria Syntex.",
+      "size": 66,
+      "top": 113,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 58,
+      "n": 9
+     },
+     {
+      "x": 507,
+      "n": 5
+     },
+     {
+      "x": 955,
+      "n": 5
+     },
+     {
+      "x": 80,
+      "n": 4
+     },
+     {
+      "x": 736,
+      "n": 2
+     },
+     {
+      "x": 529,
+      "n": 1
+     },
+     {
+      "x": 977,
+      "n": 1
+     }
+    ],
+    "leftBlocks": 27,
+    "bodySize": 16,
+    "stage": false,
+    "explains": false,
+    "slivers": [],
+    "voidShare": 0.12,
+    "voidBox": {
+     "x": 780,
+     "y": 120,
+     "w": 660,
+     "h": 240
+    }
+   },
+   "app": null,
+   "consoleErrors": []
+  },
+  {
+   "width": 768,
+   "height": 1024,
+   "load": "load",
+   "screens": 4,
+   "filled": [
+    0.65,
+    0.79,
+    0.59,
+    0.65
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 768,
+     "h": 1024
+    },
+    "page": {
+     "height": 3312,
+     "screens": 3.2,
+     "words": 601,
+     "img": 3,
+     "video": 0,
+     "canvas": 0,
+     "svg": 16,
+     "sections": 5,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 3,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 0,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "A clearer Kataria Syntex.",
+     "words": 4,
+     "chars": 25,
+     "lines": 1,
+     "size": 36.9,
+     "vw": 4.8,
+     "font": "Manrope",
+     "weight": 700,
+     "tracking": -0.045,
+     "leading": 1.05,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "center",
+     "widthRatio": 0.94,
+     "top": 107,
+     "tag": "h1",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "A clearer Kataria Syntex.",
+     "words": 4,
+     "lines": 1,
+     "size": 36.9,
+     "font": "Manrope"
+    },
+    "headings": [
+     {
+      "text": "A clearer Kataria Syntex.",
+      "words": 4,
+      "chars": 25,
+      "lines": 1,
+      "size": 36.9,
+      "vw": 4.8,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.05,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.94,
+      "top": 107,
+      "tag": "h1",
+      "kind": "heading"
+     },
+     {
+      "text": "Ink blue",
+      "words": 2,
+      "chars": 8,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.3,
+      "top": 340,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Deep petrol",
+      "words": 2,
+      "chars": 11,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.3,
+      "top": 340,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Mulberry",
+      "words": 1,
+      "chars": 8,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.3,
+      "top": 340,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 28,
+      "vw": 3.6,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.26,
+      "top": 595,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 28,
+      "vw": 3.6,
+      "font": "IBM Plex Sans",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.26,
+      "top": 595,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 28,
+      "vw": 3.6,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.03,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.26,
+      "top": 595,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "Manrope",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.26,
+      "top": 943,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "IBM Plex Sans",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.26,
+      "top": 966,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.26,
+      "top": 966,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 28,
+      "vw": 3.6,
+      "font": "Manrope",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.26,
+      "top": 1246,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 28,
+      "vw": 3.6,
+      "font": "IBM Plex Sans",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.26,
+      "top": 1246,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 28,
+      "vw": 3.6,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.26,
+      "top": 1246,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Keep the yarn honest.",
+      "words": 4,
+      "chars": 21,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.41,
+      "top": 2638,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "What has been cut.",
+      "words": 4,
+      "chars": 18,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "right",
+      "widthRatio": 0.41,
+      "top": 2638,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Choose the direction first.",
+      "words": 4,
+      "chars": 27,
+      "lines": 1,
+      "size": 27,
+      "vw": 3.5,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.94,
+      "top": 2996,
+      "tag": "h2",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 16,
+     "maxLines": 2,
+     "over2Lines": 0,
+     "statements": 9,
+     "centered": 0,
+     "medianWords": 4,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Manrope",
+       "share": 0.91,
+       "mono": false
+      },
+      {
+       "family": "IBM Plex Sans",
+       "share": 0.07,
+       "mono": false
+      },
+      {
+       "family": "Source Serif 4",
+       "share": 0.02,
+       "mono": false
+      }
+     ],
+     "familyCount": 3,
+     "sizes": [
+      13,
+      14,
+      16,
+      18,
+      20,
+      22,
+      27,
+      28,
+      37
+     ],
+     "sizeCount": 9,
+     "notLoaded": [],
+     "body": {
+      "font": "Manrope",
+      "size": 16,
+      "leading": 1.55,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 13.6
+     },
+     "measureChars": 73,
+     "max": {
+      "size": 36.9,
+      "vw": 4.8,
+      "font": "Manrope",
+      "text": "A clearer Kataria Syntex."
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0.01,
+     "centerShare": 0,
+     "smallText": 0
+    },
+    "eyebrows": [],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f1f2f3",
+     "bodyBgHsl": {
+      "h": 210,
+      "s": 0.08,
+      "l": 0.95
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#ffffff",
+       "top": 2610,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 1
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#20262c",
+       "share": 0.56
+      },
+      {
+       "color": "#505960",
+       "share": 0.23
+      },
+      {
+       "color": "#101d35",
+       "share": 0.04
+      },
+      {
+       "color": "#123d3a",
+       "share": 0.04
+      },
+      {
+       "color": "#341a25",
+       "share": 0.04
+      }
+     ],
+     "button": {
+      "bg": "#e3e6e8",
+      "hsl": {
+       "h": 204,
+       "s": 0.1,
+       "l": 0.9
+      },
+      "fg": "#ffffff"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 4,
+     "inHero": 1,
+     "radius": 4,
+     "height": 44,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Dark view"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 0,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 0,
+     "blurred": 0,
+     "roundedBoxes": 0,
+     "boxRadius": 0,
+     "squareMedia": 0,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": [
+      {
+       "count": 3,
+       "iconTopped": false,
+       "rounded": false,
+       "top": 460
+      },
+      {
+       "count": 3,
+       "iconTopped": false,
+       "rounded": false,
+       "top": 460
+      },
+      {
+       "count": 3,
+       "iconTopped": false,
+       "rounded": false,
+       "top": 460
+      }
+     ]
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 1,
+     "fixed": false,
+     "height": 25,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "manrope",
+     "ibm plex sans",
+     "source serif 4"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 768,
+     "h": 1024
+    },
+    "pageH": 3312,
+    "margins": {
+     "left": 22,
+     "right": 35
+    },
+    "sections": [
+     {
+      "sel": "header.intro",
+      "tag": "header",
+      "top": 67,
+      "height": 273,
+      "words": 43,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "A clearer Kataria Syntex.",
+       "size": 37,
+       "tag": "h1"
+      },
+      "left": 22,
+      "right": 160,
+      "textLeft": 22,
+      "textRight": 160,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "div.directions",
+      "tag": "div",
+      "top": 340,
+      "height": 2218,
+      "words": 339,
+      "media": 3,
+      "middle": 23,
+      "heading": {
+       "text": "Kataria",
+       "size": 28,
+       "tag": "p"
+      },
+      "left": 22,
+      "right": 24,
+      "textLeft": 22,
+      "textRight": 24,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "section.closing",
+      "tag": "section",
+      "top": 2610,
+      "height": 354,
+      "words": 117,
+      "media": 0,
+      "middle": 33,
+      "heading": {
+       "text": "Keep the yarn honest.",
+       "size": 27,
+       "tag": "h2"
+      },
+      "left": 50,
+      "right": 55,
+      "textLeft": 50,
+      "textRight": 55,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "section#next-step.decision",
+      "tag": "section",
+      "top": 2996,
+      "height": 293,
+      "words": 94,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 22,
+      "right": 174,
+      "textLeft": 22,
+      "textRight": 174,
+      "fullBleed": false,
+      "footer": true,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [
+     {
+      "text": "A clearer Kataria Syntex.",
+      "size": 37,
+      "top": 107,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 22,
+      "n": 9
+     },
+     {
+      "x": 269,
+      "n": 5
+     },
+     {
+      "x": 515,
+      "n": 5
+     },
+     {
+      "x": 50,
+      "n": 3
+     },
+     {
+      "x": 400,
+      "n": 2
+     },
+     {
+      "x": 39,
+      "n": 1
+     },
+     {
+      "x": 286,
+      "n": 1
+     },
+     {
+      "x": 532,
+      "n": 1
+     }
+    ],
+    "leftBlocks": 27,
+    "bodySize": 16,
+    "stage": false,
+    "explains": false,
+    "slivers": [],
+    "voidShare": 0,
+    "voidBox": null
+   },
+   "app": null,
+   "consoleErrors": []
+  },
+  {
+   "width": 390,
+   "height": 844,
+   "load": "load",
+   "screens": 10,
+   "filled": [
+    0.64,
+    0.79,
+    0.72,
+    0.66,
+    0.86,
+    0.7,
+    0.83,
+    0.73,
+    0.81,
+    0.8
+   ],
+   "motion": {
+    "elements": 0,
+    "css": 0,
+    "transitions": 0,
+    "scripted": 0,
+    "videos": 0,
+    "playingVideos": 0
+   },
+   "metrics": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "page": {
+     "height": 7750,
+     "screens": 9.2,
+     "words": 601,
+     "img": 3,
+     "video": 0,
+     "canvas": 0,
+     "svg": 16,
+     "sections": 5,
+     "horizontalOverflow": 0,
+     "overflowCulprits": [],
+     "uiFragments": 3,
+     "uiAbuse": false,
+     "realPictures": 0,
+     "videoCount": 0,
+     "uiPictures": 3,
+     "pictureSamples": [],
+     "blendText": 0,
+     "sideScrollers": 0,
+     "brokenImages": [],
+     "emoji": [],
+     "videosNoPoster": 0
+    },
+    "hero": {
+     "text": "Kataria Syntex",
+     "words": 2,
+     "chars": 14,
+     "lines": 2,
+     "size": 36,
+     "vw": 9.2,
+     "font": "Manrope",
+     "weight": 700,
+     "tracking": -0.045,
+     "leading": 1.03,
+     "upper": false,
+     "italic": false,
+     "mono": false,
+     "align": "left",
+     "position": "center",
+     "widthRatio": 0.76,
+     "top": 652,
+     "tag": "p",
+     "kind": "heading"
+    },
+    "h1": {
+     "text": "A clearer Kataria Syntex.",
+     "words": 4,
+     "lines": 2,
+     "size": 34,
+     "font": "Manrope"
+    },
+    "headings": [
+     {
+      "text": "A clearer Kataria Syntex.",
+      "words": 4,
+      "chars": 25,
+      "lines": 2,
+      "size": 34,
+      "vw": 8.7,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.05,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 96,
+      "tag": "h1",
+      "kind": "heading"
+     },
+     {
+      "text": "Ink blue",
+      "words": 2,
+      "chars": 8,
+      "lines": 1,
+      "size": 27,
+      "vw": 6.9,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 411,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.76,
+      "top": 652,
+      "tag": "p",
+      "kind": "heading"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 38,
+      "vw": 9.7,
+      "font": "Manrope",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.78,
+      "top": 956,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 38,
+      "vw": 9.7,
+      "font": "Manrope",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.78,
+      "top": 1229,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 23,
+      "vw": 5.9,
+      "font": "Manrope",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.05,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.19,
+      "top": 1781,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Deep petrol",
+      "words": 2,
+      "chars": 11,
+      "lines": 1,
+      "size": 27,
+      "vw": 6.9,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 2523,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 36,
+      "vw": 9.2,
+      "font": "IBM Plex Sans",
+      "weight": 700,
+      "tracking": -0.045,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.76,
+      "top": 2739,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 38,
+      "vw": 9.7,
+      "font": "IBM Plex Sans",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.78,
+      "top": 3043,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 38,
+      "vw": 9.7,
+      "font": "IBM Plex Sans",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.78,
+      "top": 3316,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 23,
+      "vw": 5.9,
+      "font": "IBM Plex Sans",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.05,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.18,
+      "top": 3868,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Mulberry",
+      "words": 1,
+      "chars": 8,
+      "lines": 1,
+      "size": 27,
+      "vw": 6.9,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 4585,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 36,
+      "vw": 9.2,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.03,
+      "leading": 1.03,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.76,
+      "top": 4801,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Aa Rg & Ks",
+      "words": 4,
+      "chars": 10,
+      "lines": 1,
+      "size": 38,
+      "vw": 9.7,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.2,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.78,
+      "top": 5105,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Yarn trading. Yarn dyeing.",
+      "words": 4,
+      "chars": 26,
+      "lines": 2,
+      "size": 38,
+      "vw": 9.7,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.04,
+      "leading": 1.08,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.78,
+      "top": 5379,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Kataria Syntex",
+      "words": 2,
+      "chars": 14,
+      "lines": 2,
+      "size": 23,
+      "vw": 5.9,
+      "font": "Source Serif 4",
+      "weight": 600,
+      "tracking": -0.035,
+      "leading": 1.05,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "left",
+      "widthRatio": 0.18,
+      "top": 5930,
+      "tag": "p",
+      "kind": "statement"
+     },
+     {
+      "text": "Keep the yarn honest.",
+      "words": 4,
+      "chars": 21,
+      "lines": 1,
+      "size": 25,
+      "vw": 6.4,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.78,
+      "top": 6691,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "What has been cut.",
+      "words": 4,
+      "chars": 18,
+      "lines": 1,
+      "size": 25,
+      "vw": 6.4,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.78,
+      "top": 7019,
+      "tag": "h2",
+      "kind": "heading"
+     },
+     {
+      "text": "Choose the direction first.",
+      "words": 4,
+      "chars": 27,
+      "lines": 1,
+      "size": 25,
+      "vw": 6.4,
+      "font": "Manrope",
+      "weight": 700,
+      "tracking": -0.035,
+      "leading": 1.15,
+      "upper": false,
+      "italic": false,
+      "mono": false,
+      "align": "left",
+      "position": "center",
+      "widthRatio": 0.9,
+      "top": 7369,
+      "tag": "h2",
+      "kind": "heading"
+     }
+    ],
+    "headingSummary": {
+     "count": 19,
+     "maxLines": 2,
+     "over2Lines": 0,
+     "statements": 11,
+     "centered": 0,
+     "medianWords": 4,
+     "mixedFontHeadings": 0
+    },
+    "type": {
+     "families": [
+      {
+       "family": "Manrope",
+       "share": 0.91,
+       "mono": false
+      },
+      {
+       "family": "IBM Plex Sans",
+       "share": 0.07,
+       "mono": false
+      },
+      {
+       "family": "Source Serif 4",
+       "share": 0.02,
+       "mono": false
+      }
+     ],
+     "familyCount": 3,
+     "sizes": [
+      13,
+      14,
+      16,
+      18,
+      20,
+      23,
+      25,
+      27,
+      34,
+      36,
+      38
+     ],
+     "sizeCount": 11,
+     "notLoaded": [],
+     "body": {
+      "font": "Manrope",
+      "size": 16,
+      "leading": 1.55,
+      "weight": 400,
+      "tracking": 0,
+      "contrast": 13.6
+     },
+     "measureChars": 54,
+     "max": {
+      "size": 38,
+      "vw": 9.7,
+      "font": "Manrope",
+      "text": "Aa Rg & Ks"
+     },
+     "monoShare": 0,
+     "monoProseShare": 0,
+     "monoFamilies": [],
+     "monoSamples": [],
+     "microLabels": 0,
+     "microLabelShare": 0,
+     "microSamples": [],
+     "upperShare": 0.01,
+     "centerShare": 0,
+     "smallText": 0
+    },
+    "eyebrows": [
+     {
+      "text": "One family: Manrope",
+      "above": "Aa Rg & Ks",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 18,
+      "top": 914
+     },
+     {
+      "text": "One family: IBM Plex Sans",
+      "above": "Aa Rg & Ks",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 18,
+      "top": 3001
+     },
+     {
+      "text": "Source Serif 4 + Manrope",
+      "above": "Aa Rg & Ks",
+      "upper": false,
+      "tracked": false,
+      "mono": false,
+      "pill": false,
+      "size": 18,
+      "top": 5064
+     }
+    ],
+    "numbered": [],
+    "color": {
+     "bodyBg": "#f1f2f3",
+     "bodyBgHsl": {
+      "h": 210,
+      "s": 0.08,
+      "l": 0.95
+     },
+     "dark": false,
+     "sectionBgs": [
+      {
+       "color": "#f4f6fa",
+       "top": 1154,
+       "hsl": {
+        "h": 220,
+        "s": 0.37,
+        "l": 0.97
+       }
+      },
+      {
+       "color": "#f3f6f3",
+       "top": 3241,
+       "hsl": {
+        "h": 120,
+        "s": 0.14,
+        "l": 0.96
+       }
+      },
+      {
+       "color": "#f8f4f6",
+       "top": 5304,
+       "hsl": {
+        "h": 330,
+        "s": 0.22,
+        "l": 0.96
+       }
+      },
+      {
+       "color": "#ffffff",
+       "top": 6669,
+       "hsl": {
+        "h": 0,
+        "s": 0,
+        "l": 1
+       }
+      }
+     ],
+     "textColors": [
+      {
+       "color": "#20262c",
+       "share": 0.56
+      },
+      {
+       "color": "#505960",
+       "share": 0.23
+      },
+      {
+       "color": "#101d35",
+       "share": 0.04
+      },
+      {
+       "color": "#123d3a",
+       "share": 0.04
+      },
+      {
+       "color": "#341a25",
+       "share": 0.04
+      }
+     ],
+     "button": {
+      "bg": "#e3e6e8",
+      "hsl": {
+       "h": 204,
+       "s": 0.1,
+       "l": 0.9
+      },
+      "fg": "#ffffff"
+     },
+     "lowContrast": []
+    },
+    "buttons": {
+     "count": 4,
+     "inHero": 1,
+     "radius": 4,
+     "height": 44,
+     "withShadow": 0,
+     "withGradient": 0,
+     "mono": 0,
+     "upper": 0,
+     "heroLabels": [
+      "Dark view"
+     ]
+    },
+    "surfaces": {
+     "shadowStatic": 0,
+     "shadowOverlay": 0,
+     "shadowSamples": [],
+     "gradients": 0,
+     "scrims": 0,
+     "gradientSamples": [],
+     "gradientText": 0,
+     "hairlines": 0,
+     "hairlineSamples": [],
+     "outlinedBoxes": 0,
+     "dashed": 0,
+     "blurred": 0,
+     "roundedBoxes": 0,
+     "boxRadius": 0,
+     "squareMedia": 3,
+     "roundedMedia": 0,
+     "mediaRadius": 0,
+     "textShadow": 0,
+     "cardRows": []
+    },
+    "heroMedia": [],
+    "nav": {
+     "links": 1,
+     "fixed": false,
+     "height": 22,
+     "floatingPill": false,
+     "blur": false
+    },
+    "fontsLoaded": [
+     "manrope",
+     "ibm plex sans",
+     "source serif 4"
+    ]
+   },
+   "layout": {
+    "viewport": {
+     "w": 390,
+     "h": 844
+    },
+    "pageH": 7750,
+    "margins": {
+     "left": 20,
+     "right": 25
+    },
+    "sections": [
+     {
+      "sel": "header.intro",
+      "tag": "header",
+      "top": 64,
+      "height": 347,
+      "words": 43,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "A clearer Kataria Syntex.",
+       "size": 34,
+       "tag": "h1"
+      },
+      "left": 20,
+      "right": 27,
+      "textLeft": 20,
+      "textRight": 27,
+      "fullBleed": false,
+      "footer": false,
+      "hero": true,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "div.identity",
+      "tag": "div",
+      "top": 522,
+      "height": 230,
+      "words": 2,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Kataria",
+       "size": 36,
+       "tag": "p"
+      },
+      "left": 46,
+      "right": 230,
+      "textLeft": 46,
+      "textRight": 230,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.type-sample",
+      "tag": "div",
+      "top": 892,
+      "height": 199,
+      "words": 16,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Aa Rg & Ks",
+       "size": 38,
+       "tag": "p"
+      },
+      "left": 42,
+      "right": 162,
+      "textLeft": 42,
+      "textRight": 162,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.application",
+      "tag": "div",
+      "top": 1119,
+      "height": 574,
+      "words": 20,
+      "media": 1,
+      "middle": 0,
+      "heading": {
+       "text": "Yarn trading.",
+       "size": 38,
+       "tag": "p"
+      },
+      "left": 20,
+      "right": 42,
+      "textLeft": 20,
+      "textRight": 58,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.application",
+      "tag": "div",
+      "top": 1721,
+      "height": 422,
+      "words": 19,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Kataria",
+       "size": 23,
+       "tag": "p"
+      },
+      "left": 20,
+      "right": 180,
+      "textLeft": 20,
+      "textRight": 180,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.verdict",
+      "tag": "div",
+      "top": 2248,
+      "height": 159,
+      "words": 31,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 20,
+      "right": 36,
+      "textLeft": 20,
+      "textRight": 36,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.identity",
+      "tag": "div",
+      "top": 2609,
+      "height": 230,
+      "words": 2,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Kataria",
+       "size": 36,
+       "tag": "p"
+      },
+      "left": 46,
+      "right": 231,
+      "textLeft": 46,
+      "textRight": 231,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.type-sample",
+      "tag": "div",
+      "top": 2979,
+      "height": 199,
+      "words": 19,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Aa Rg & Ks",
+       "size": 38,
+       "tag": "p"
+      },
+      "left": 42,
+      "right": 95,
+      "textLeft": 42,
+      "textRight": 95,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.application",
+      "tag": "div",
+      "top": 3206,
+      "height": 574,
+      "words": 20,
+      "media": 1,
+      "middle": 0,
+      "heading": {
+       "text": "Yarn trading.",
+       "size": 38,
+       "tag": "p"
+      },
+      "left": 20,
+      "right": 42,
+      "textLeft": 20,
+      "textRight": 64,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.application",
+      "tag": "div",
+      "top": 3808,
+      "height": 422,
+      "words": 19,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Kataria",
+       "size": 23,
+       "tag": "p"
+      },
+      "left": 20,
+      "right": 184,
+      "textLeft": 20,
+      "textRight": 184,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.verdict",
+      "tag": "div",
+      "top": 4335,
+      "height": 134,
+      "words": 30,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 20,
+      "right": 25,
+      "textLeft": 20,
+      "textRight": 25,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.identity",
+      "tag": "div",
+      "top": 4671,
+      "height": 230,
+      "words": 2,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Kataria",
+       "size": 36,
+       "tag": "p"
+      },
+      "left": 46,
+      "right": 236,
+      "textLeft": 46,
+      "textRight": 236,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.type-sample",
+      "tag": "div",
+      "top": 5042,
+      "height": 199,
+      "words": 20,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Aa Rg & Ks",
+       "size": 38,
+       "tag": "p"
+      },
+      "left": 42,
+      "right": 104,
+      "textLeft": 42,
+      "textRight": 104,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.application",
+      "tag": "div",
+      "top": 5268,
+      "height": 574,
+      "words": 20,
+      "media": 1,
+      "middle": 0,
+      "heading": {
+       "text": "Yarn trading.",
+       "size": 38,
+       "tag": "p"
+      },
+      "left": 20,
+      "right": 42,
+      "textLeft": 20,
+      "textRight": 58,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.application",
+      "tag": "div",
+      "top": 5871,
+      "height": 422,
+      "words": 19,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Kataria",
+       "size": 23,
+       "tag": "p"
+      },
+      "left": 20,
+      "right": 180,
+      "textLeft": 20,
+      "textRight": 180,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "div.verdict",
+      "tag": "div",
+      "top": 6397,
+      "height": 159,
+      "words": 31,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 20,
+      "right": 24,
+      "textLeft": 20,
+      "textRight": 24,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": true,
+      "pinned": false
+     },
+     {
+      "sel": "section.closing",
+      "tag": "section",
+      "top": 6669,
+      "height": 669,
+      "words": 117,
+      "media": 0,
+      "middle": 0,
+      "heading": {
+       "text": "Keep the yarn honest.",
+       "size": 25,
+       "tag": "h2"
+      },
+      "left": 42,
+      "right": 47,
+      "textLeft": 42,
+      "textRight": 47,
+      "fullBleed": false,
+      "footer": false,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     },
+     {
+      "sel": "section#next-step.decision",
+      "tag": "section",
+      "top": 7369,
+      "height": 361,
+      "words": 94,
+      "media": 0,
+      "middle": 0,
+      "heading": null,
+      "left": 20,
+      "right": 25,
+      "textLeft": 20,
+      "textRight": 25,
+      "fullBleed": false,
+      "footer": true,
+      "hero": false,
+      "continues": false,
+      "pinned": false
+     }
+    ],
+    "gaps": [],
+    "h1s": [
+     {
+      "text": "A clearer Kataria Syntex.",
+      "size": 34,
+      "top": 96,
+      "firstScreen": true
+     }
+    ],
+    "edgeText": [],
+    "edges": [
+     {
+      "x": 20,
+      "n": 19
+     },
+     {
+      "x": 42,
+      "n": 8
+     }
+    ],
+    "leftBlocks": 27,
+    "bodySize": 16,
+    "stage": false,
+    "explains": false,
+    "slivers": [],
+    "voidShare": 0,
+    "voidBox": null
+   },
+   "app": null,
+   "consoleErrors": []
+  }
+ ],
+ "findings": [
+  {
+   "level": "WARN",
+   "id": "size-count",
+   "width": 1440,
+   "message": "10 different font sizes (13, 14, 16, 18, 20, 23, 27, 36, 39, 66).",
+   "fix": "A page needs about five: display, heading, lead, body, small.",
+   "alsoAt": [
+    390
+   ]
+  },
+  {
+   "level": "WARN",
+   "id": "no-footage",
+   "width": 1440,
+   "message": "No video anywhere on the page.",
+   "fix": "Look for one honest clip with scripts/assets.mjs --video (the place, the material, the process) and use it as a muted loop with a poster frame. Defend its absence only if no clip fits the subject."
+  },
+  {
+   "level": "WARN",
+   "id": "off-centre",
+   "width": 1440,
+   "message": "The margins differ: 58px on the left, 81px on the right, at 1440px.",
+   "fix": "Put the navigation and the content on one pair of margins; check for padding on one side only, a scrollbar gutter, or a header on another inset than the page."
+  }
+ ],
+ "images": [
+  {
+   "viewport": "desktop",
+   "width": 1440,
+   "fold": "E:\\code\\kataria-syntex\\.taste-skill\\brand\\final\\desktop-fold.jpg",
+   "pages": [
+    "E:\\code\\kataria-syntex\\.taste-skill\\brand\\final\\desktop-page-01.jpg"
+   ],
+   "film": []
+  },
+  {
+   "viewport": "tablet",
+   "width": 768,
+   "fold": "E:\\code\\kataria-syntex\\.taste-skill\\brand\\final\\tablet-fold.jpg",
+   "pages": [
+    "E:\\code\\kataria-syntex\\.taste-skill\\brand\\final\\tablet-page-01.jpg"
+   ],
+   "film": []
+  },
+  {
+   "viewport": "mobile",
+   "width": 390,
+   "fold": "E:\\code\\kataria-syntex\\.taste-skill\\brand\\final\\mobile-fold.jpg",
+   "pages": [
+    "E:\\code\\kataria-syntex\\.taste-skill\\brand\\final\\mobile-page-01.jpg",
+    "E:\\code\\kataria-syntex\\.taste-skill\\brand\\final\\mobile-page-02.jpg"
+   ],
+   "film": []
+  }
+ ]
+}

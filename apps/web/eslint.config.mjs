@@ -3,18 +3,31 @@ import react from "eslint-plugin-react";
 import reactHooks from "eslint-plugin-react-hooks";
 import jsxA11y from "eslint-plugin-jsx-a11y";
 import globals from "globals";
+import {
+  javascript,
+  javascriptFiles,
+  typescript,
+  typescriptFiles,
+  tsx,
+} from "../../eslint.config.mjs";
 
-// Native flat config (no eslint-config-next compat layer). Two ecosystem
-// lags keep this config minimal:
-// - typescript-eslint does not support TypeScript 7 yet — type safety is
-//   enforced by `bun run typecheck` instead of type-aware lint rules.
-// - eslint-plugin-react calls the removed context.getFilename(), so ESLint
-//   is pinned to ~9.38.0 until the plugin catches up.
 const eslintConfig = [
   {
-    ignores: [".next/", "dist/", "node_modules/", "next-env.d.ts"],
+    ignores: [
+      "design-compare/",
+      ".next/",
+      "out/",
+      ".wrangler/",
+      "node_modules/",
+      "next-env.d.ts",
+      "cloudflare-env.d.ts",
+    ],
   },
+  javascript,
+  typescript,
+  tsx,
   {
+    files: [javascriptFiles, typescriptFiles],
     plugins: {
       "@next/next": next,
       react,
@@ -23,7 +36,6 @@ const eslintConfig = [
     },
     languageOptions: {
       ecmaVersion: "latest",
-      sourceType: "module",
       globals: { ...globals.browser, ...globals.node },
       parserOptions: {
         ecmaFeatures: { jsx: true },
@@ -40,6 +52,10 @@ const eslintConfig = [
       ...jsxA11y.configs.recommended.rules,
       "react/react-in-jsx-scope": "off",
     },
+  },
+  {
+    files: [typescriptFiles],
+    rules: { "react/prop-types": "off" },
   },
 ];
 

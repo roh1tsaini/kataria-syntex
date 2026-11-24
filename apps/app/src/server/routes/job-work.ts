@@ -6,6 +6,7 @@ import {
   jobSendRequestHash,
   jobSendSchema,
   MissingCaseError,
+  sharedChallanUrl,
 } from "@kataria-syntex/shared";
 import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
@@ -35,6 +36,10 @@ import {
 } from "@kataria-syntex/shared";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { getStockOperation, OperationError } from "../lib/stock-operation";
+import {
+  getOrCreateChallanLink,
+  revokeChallanLink,
+} from "../modules/shared-documents";
 
 const querySchema = z.object({ company: z.string().trim().min(1).max(36) });
 export const jobWorkRoute = new Hono<AuthEnv>();
@@ -193,4 +198,24 @@ jobWorkRoute.get("/:id/history", async (c) => {
       parsed.data.id,
     ),
   });
+});
+
+const sendIdSchema = z.uuid().toLowerCase();
+
+jobWorkRoute.post("/sends/:id/share-link", async (c) => {
+  const sendId = sendIdSchema.safeParse(c.req.param("id"));
+  if (!sendId.success) return apiError(c, "invalid_request");
+  const code = await getOrCreateChallanLink(
+    getDb(c.env),
+    c.get("auth"),
+    sendId.data,
+  );
+  return c.json({ url: sharedChallanUrl(code) });
+});
+
+jobWorkRoute.delete("/sends/:id/share-link", async (c) => {
+  const sendId = sendIdSchema.safeParse(c.req.param("id"));
+  if (!sendId.success) return apiError(c, "invalid_request");
+  await revokeChallanLink(getDb(c.env), c.get("auth"), sendId.data);
+  return c.json({ ok: true });
 });

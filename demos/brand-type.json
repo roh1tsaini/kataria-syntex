@@ -1,0 +1,290 @@
+{
+  "fontAssets": [
+    {
+      "name": "Manrope",
+      "woff2": "manrope-latin.woff2",
+      "ofl": "manrope-OFL.txt",
+      "weights": "200 800"
+    },
+    {
+      "name": "IBM Plex Sans",
+      "woff2": "plex-sans-latin.woff2",
+      "ofl": "plex-sans-OFL.txt",
+      "weights": "100 700"
+    },
+    {
+      "name": "Source Serif 4",
+      "woff2": "source-serif-latin.woff2",
+      "ofl": "source-serif-OFL.txt",
+      "weights": "200 900"
+    },
+    {
+      "name": "DM Sans",
+      "woff2": "dm-sans-latin.woff2",
+      "ofl": "dm-sans-OFL.txt",
+      "weights": "100 1000"
+    },
+    {
+      "name": "Plus Jakarta Sans",
+      "woff2": "plus-jakarta-sans-latin.woff2",
+      "ofl": "plus-jakarta-sans-OFL.txt",
+      "weights": "200 800"
+    },
+    {
+      "name": "Sora",
+      "woff2": "sora-latin.woff2",
+      "ofl": "sora-OFL.txt",
+      "weights": "100 800"
+    },
+    {
+      "name": "Archivo",
+      "woff2": "archivo-latin.woff2",
+      "ofl": "archivo-OFL.txt",
+      "weights": "100 900"
+    },
+    {
+      "name": "Lora",
+      "woff2": "lora-latin.woff2",
+      "ofl": "lora-OFL.txt",
+      "weights": "400 700"
+    },
+    {
+      "name": "Source Sans 3",
+      "woff2": "source-sans-3-latin.woff2",
+      "ofl": "source-sans-3-OFL.txt",
+      "weights": "200 900"
+    },
+    {
+      "name": "Bricolage Grotesque",
+      "woff2": "bricolage-grotesque-latin.woff2",
+      "ofl": "bricolage-grotesque-OFL.txt",
+      "weights": "200 800"
+    },
+    {
+      "name": "Fraunces",
+      "woff2": "fraunces-latin.woff2",
+      "ofl": "fraunces-OFL.txt",
+      "weights": "100 900"
+    },
+    {
+      "name": "Space Grotesk",
+      "woff2": "space-grotesk-latin.woff2",
+      "ofl": "space-grotesk-OFL.txt",
+      "weights": "300 700"
+    },
+    {
+      "name": "Geist",
+      "woff2": "geist-latin.woff2",
+      "ofl": "geist-OFL.txt",
+      "weights": "100 900"
+    },
+    {
+      "name": "Instrument Sans",
+      "woff2": "instrument-sans-latin.woff2",
+      "ofl": "instrument-sans-OFL.txt",
+      "weights": "400 700"
+    }
+  ],
+  "logos": {
+    "open-k": {
+      "name": "Open K",
+      "face": "Manrope, custom K",
+      "note": "A narrow opening separates the stem and diagonals."
+    },
+    "lifted-k": {
+      "name": "Lifted K",
+      "face": "Manrope, custom K",
+      "note": "A small break lifts K’s upper diagonal."
+    },
+    "split-s": {
+      "name": "Split S",
+      "face": "Manrope, custom S",
+      "note": "A diagonal opening gives S the identifying detail."
+    },
+    "humanist": {
+      "name": "Humanist",
+      "face": "IBM Plex Sans",
+      "note": "A quieter option using the actual K and S from the name."
+    },
+    "serif": {
+      "name": "Serif",
+      "face": "Source Serif 4",
+      "note": "A classic full name and matching serif initials."
+    },
+    "jakarta": {
+      "name": "Jakarta",
+      "face": "Plus Jakarta Sans",
+      "note": "Geometric full-name lettering and its exact initials."
+    },
+    "sora": {
+      "name": "Sora",
+      "face": "Sora",
+      "note": "A contemporary full name with the same K and S in compact form."
+    },
+    "archivo": {
+      "name": "Archivo",
+      "face": "Archivo",
+      "note": "A stronger trade wordmark with matching initial shapes."
+    },
+    "lora": {
+      "name": "Lora",
+      "face": "Lora",
+      "note": "A restrained serif alternative with matching K and S."
+    },
+    "bricolage": {
+      "name": "Bricolage",
+      "face": "Bricolage Grotesque, mixed case",
+      "note": "Expressive mixed-case neo-grotesque wordmark with matching bold K and S."
+    },
+    "fraunces": {
+      "name": "Fraunces",
+      "face": "Fraunces, mixed case",
+      "note": "Soft-serif mixed-case lettering suited to an editorial textile identity."
+    },
+    "space-grotesk": {
+      "name": "Space Grotesk",
+      "face": "Space Grotesk, tight caps",
+      "note": "Tightly tracked geometric capitals with crisp angular K and S forms."
+    },
+    "geist": {
+      "name": "Geist",
+      "face": "Geist, mixed case",
+      "note": "Clean mixed-case neo-grotesque lettering with tight studio spacing."
+    },
+    "instrument": {
+      "name": "Instrument",
+      "face": "Instrument Sans, tracked caps",
+      "note": "Widely tracked medium-weight capitals with open spacing between letters."
+    }
+  },
+  "fonts": {
+    "clean": {
+      "name": "Manrope",
+      "display": "Manrope",
+      "body": "Manrope",
+      "weight": 750,
+      "description": "One family throughout. Direct and consistent.",
+      "label": "Manrope + Manrope"
+    },
+    "practical": {
+      "name": "IBM Plex Sans",
+      "display": "IBM Plex Sans",
+      "body": "IBM Plex Sans",
+      "weight": 600,
+      "description": "Readable, practical lettering with a softer rhythm.",
+      "label": "IBM Plex Sans + IBM Plex Sans"
+    },
+    "editorial": {
+      "name": "Source Serif 4 + Manrope",
+      "display": "Source Serif 4",
+      "body": "Manrope",
+      "weight": 600,
+      "description": "Serif headlines with clear sans-serif reading text.",
+      "label": "Source Serif 4 + Manrope"
+    },
+    "contrast": {
+      "name": "Manrope + IBM Plex Sans",
+      "display": "Manrope",
+      "body": "IBM Plex Sans",
+      "weight": 800,
+      "description": "Strong headlines, quieter everyday text.",
+      "label": "Manrope + IBM Plex Sans"
+    },
+    "jakarta": {
+      "name": "Plus Jakarta Sans + Source Sans 3",
+      "display": "Plus Jakarta Sans",
+      "body": "Source Sans 3",
+      "weight": 650,
+      "description": "Refined geometric headings with open, easy reading text.",
+      "label": "Plus Jakarta Sans + Source Sans 3"
+    },
+    "sora": {
+      "name": "Sora + DM Sans",
+      "display": "Sora",
+      "body": "DM Sans",
+      "weight": 650,
+      "description": "Contemporary, distinctive headings with a calmer body face.",
+      "label": "Sora + DM Sans"
+    },
+    "dm": {
+      "name": "DM Sans throughout",
+      "display": "DM Sans",
+      "body": "DM Sans",
+      "weight": 650,
+      "description": "A restrained modern sans family for both print and screens.",
+      "label": "DM Sans + DM Sans"
+    },
+    "archivo": {
+      "name": "Archivo + Source Sans 3",
+      "display": "Archivo",
+      "body": "Source Sans 3",
+      "weight": 650,
+      "description": "Compact trade character, paired with comfortable reading text.",
+      "label": "Archivo + Source Sans 3"
+    },
+    "lora": {
+      "name": "Lora + DM Sans",
+      "display": "Lora",
+      "body": "DM Sans",
+      "weight": 600,
+      "description": "Warm editorial headlines with a clean everyday companion.",
+      "label": "Lora + DM Sans"
+    },
+    "source": {
+      "name": "Source Sans 3 throughout",
+      "display": "Source Sans 3",
+      "body": "Source Sans 3",
+      "weight": 650,
+      "description": "Open letterforms and clear figures with minimal visual noise.",
+      "label": "Source Sans 3 + Source Sans 3"
+    },
+    "bricolage-instrument": {
+      "name": "Bricolage Grotesque + Instrument Sans",
+      "display": "Bricolage Grotesque",
+      "body": "Instrument Sans",
+      "weight": 650,
+      "description": "Expressive display headings paired with tidy, neutral reading text.",
+      "label": "Bricolage Grotesque + Instrument Sans"
+    },
+    "space-dm": {
+      "name": "Space Grotesk + DM Sans",
+      "display": "Space Grotesk",
+      "body": "DM Sans",
+      "weight": 700,
+      "description": "Crisp geometric headings with balanced, quiet body copy.",
+      "label": "Space Grotesk + DM Sans"
+    },
+    "fraunces-instrument": {
+      "name": "Fraunces + Instrument Sans",
+      "display": "Fraunces",
+      "body": "Instrument Sans",
+      "weight": 600,
+      "description": "Sculptural serif headlines anchored by clean modern sans text.",
+      "label": "Fraunces + Instrument Sans"
+    },
+    "fraunces-geist": {
+      "name": "Fraunces + Geist",
+      "display": "Fraunces",
+      "body": "Geist",
+      "weight": 600,
+      "description": "Warm editorial serif titles paired with crisp Swiss-style reading copy.",
+      "label": "Fraunces + Geist"
+    },
+    "geist": {
+      "name": "Geist throughout",
+      "display": "Geist",
+      "body": "Geist",
+      "weight": 650,
+      "description": "One clean Swiss neo-grotesque family across headings, body and figures.",
+      "label": "Geist + Geist"
+    },
+    "instrument": {
+      "name": "Instrument Sans throughout",
+      "display": "Instrument Sans",
+      "body": "Instrument Sans",
+      "weight": 650,
+      "description": "Balanced contemporary sans family with clear proportions at every size.",
+      "label": "Instrument Sans + Instrument Sans"
+    }
+  }
+}

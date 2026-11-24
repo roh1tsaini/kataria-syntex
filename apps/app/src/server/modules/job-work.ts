@@ -149,6 +149,19 @@ export async function findJobSendCreate(
   return { status: "committed", requestHash: row.requestHash, send };
 }
 
+/** One send scoped to its company, parsed from the stored record. */
+export async function readJobSend(
+  db: Db,
+  companyId: string,
+  id: string,
+): Promise<JobSend | null> {
+  const [row] = await db
+    .select({ data: jobSends.data })
+    .from(jobSends)
+    .where(and(eq(jobSends.id, id), eq(jobSends.companyId, companyId)));
+  return row ? jobSendRecordSchema.parse(JSON.parse(row.data)) : null;
+}
+
 export async function listJobSends(
   db: Db,
   companyId: string,

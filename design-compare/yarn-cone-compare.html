@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>Canvas winding | Kataria Syntex</title
+  ><style>
+    * {
+      box-sizing: border-box;
+    }
+    :root {
+      --paper: #f6f4ed;
+      --ink: #1e2a2b;
+      --line: #c9c8bf;
+      --stage: #e8e6dd;
+      --soft: #515c59;
+      --core: #bb985f;
+      --inside: #594023;
+      --size: 320px;
+      color-scheme: light;
+    }
+    html[data-dark] {
+      --paper: #202422;
+      --ink: #f3f1e7;
+      --line: #4c544f;
+      --stage: #313833;
+      --soft: #c0c9c1;
+      color-scheme: dark;
+    }
+    html[data-plastic] {
+      --core: #414248;
+      --inside: #0e0e12;
+    }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font:
+        16px/1.5 system-ui,
+        sans-serif;
+    }
+    main {
+      max-width: 1536px;
+      margin: auto;
+      padding: clamp(16px, 3vw, 48px);
+    }
+    h1,
+    h2 {
+      font-family: Georgia, serif;
+      font-weight: normal;
+      letter-spacing: -0.045em;
+      line-height: 1.08;
+    }
+    h1 {
+      font-size: clamp(40px, 5vw, 76px);
+      margin: 0 0 10px;
+    }
+    header p,
+    article p {
+      color: var(--soft);
+      margin: 0;
+    }
+    form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px 24px;
+      align-items: end;
+      border-block: 1px solid var(--line);
+      padding: 16px 0;
+      margin: 24px 0;
+    }
+    label {
+      display: grid;
+      gap: 4px;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    select,
+    input,
+    button {
+      font: inherit;
+      accent-color: var(--ink);
+    }
+    select,
+    button {
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 4px;
+      background: var(--paper);
+      color: var(--ink);
+    }
+    :is(button, select, input):hover {
+      outline: 1px solid var(--soft);
+    }
+    :focus-visible {
+      outline: 3px solid #cc7329 !important;
+      outline-offset: 3px;
+    }
+    input[type="range"] {
+      height: 34px;
+    }
+    .stage {
+      background: var(--stage);
+      display: flex;
+      align-items: end;
+      justify-content: center;
+      gap: 2%;
+      padding: 24px 4px 14px;
+      border-radius: 5px;
+    }
+    .sample {
+      display: grid;
+      justify-items: center;
+      align-items: end;
+      gap: 12px;
+      min-width: 0;
+    }
+    .cone {
+      position: relative;
+      height: var(--size);
+      aspect-ratio: 0.54;
+    }
+    .small {
+      height: 80px;
+    }
+    .cone::before {
+      content: "";
+      position: absolute;
+      inset: 95% -6% -1%;
+      background: radial-gradient(ellipse, #17181166, transparent 70%);
+      filter: blur(1px);
+    }
+    .core {
+      position: absolute;
+      inset: 2% 8% 1%;
+      background:
+        linear-gradient(90deg, #0007, transparent 29%, #fff3 62%, #0005),
+        var(--core);
+      border-radius: 0 0 50% 50% / 0 0 2% 2%;
+      clip-path: polygon(
+        29.166667% 0,
+        70.833333% 0,
+        70.833333% 8%,
+        100% 99%,
+        95% 100%,
+        5% 100%,
+        0 99%,
+        29.166667% 8%
+      );
+    }
+    .hole {
+      position: absolute;
+      inset: 0.8% 32.5% 96%;
+      border-radius: 50%;
+      background: radial-gradient(
+        ellipse,
+        var(--inside) 49%,
+        var(--core) 57%,
+        color-mix(in srgb, var(--core), white 28%) 78%,
+        var(--core) 83%
+      );
+    }
+    .cone canvas {
+      position: absolute;
+      inset: 0;
+      width: 112%;
+      left: -6%;
+      height: 100%;
+    }
+    small,
+    .weight {
+      font:
+        12px/1.4 ui-monospace,
+        monospace;
+      color: var(--soft);
+    }
+    h2 {
+      margin: 18px 0 8px;
+      font-size: 28px;
+    }
+    .weight {
+      display: block;
+      margin: 12px 0;
+    }
+    article p {
+      font-size: 14px;
+    }
+  </style>
+  <main>
+    <header>
+      <h1>Canvas winding</h1>
+      <p>See how the same winding looks up close and at 80 pixels tall.</p>
+    </header>
+    <form onsubmit="return false;">
+      <label
+        >Yarn shade<select id="shade">
+          <option value="#1565C0">88S · Cobalt</option>
+          <option value="#8BC34A">73L · Leaf</option>
+          <option value="#FFA500">57 · Orange</option>
+          <option value="#FFD700">58 · Gold</option>
+          <option value="#4DD0E1">60 · Aqua</option>
+          <option value="#E91E63">65 · Pink</option>
+          <option value="#00695C">67 · Deep teal</option>
+          <option value="#BBDEFB">84 · Ice blue</option>
+          <option value="#7B1F3A,#C2185B,#F48FB1">64R · Rose melange</option>
+        </select></label
+      ><label
+        >Core<select id="core">
+          <option>Kraft paper</option>
+          <option>Black plastic</option>
+        </select></label
+      ><label
+        >Large sample
+        <input
+          id="size"
+          type="range"
+          min="240"
+          max="360"
+          value="320"
+          step="10" /></label
+      ><label
+        >Background<select id="theme">
+          <option>Light</option>
+          <option>Dark</option>
+        </select></label
+      >
+      <label
+        ><span>Fullness: <output for="fullness">60%</output></span
+        ><input
+          id="fullness"
+          type="range"
+          min="10"
+          max="100"
+          value="60" /></label
+      ><label
+        ><span>Thread density: <output for="density">100%</output></span
+        ><input
+          id="density"
+          type="range"
+          min="20"
+          max="150"
+          value="100" /></label
+      ><label
+        ><span>Thread thickness: <output for="thickness">100%</output></span
+        ><input id="thickness" type="range" min="40" max="220" value="100"
+      /></label>
+    </form>
+    <article>
+      <div class="stage">
+        <div class="sample">
+          <div class="cone" role="img" aria-label="Canvas winding cone">
+            <i class="core"></i><i class="hole"></i
+            ><canvas class="thread"></canvas>
+          </div>
+          <small class="height">320 px</small>
+        </div>
+        <div class="sample">
+          <div class="cone small" role="img" aria-label="Canvas winding cone">
+            <i class="core"></i><i class="hole"></i
+            ><canvas class="thread"></canvas>
+          </div>
+          <small>80 px</small>
+        </div>
+      </div>
+      <h2>Adjust the winding</h2>
+      <p>
+        Fullness changes how much yarn covers the tube. Thread density changes
+        the spacing between strands. Thread thickness changes the width of each
+        strand.
+      </p>
+      <span class="weight"
+        >Estimated drawing code weight: about 4 kB uncompressed.</span
+      >
+    </article>
+  </main>
+  <script>
+    function drawThreads(canvas, colors, fullness, density, thickness) {
+      const ctx = canvas.getContext("2d");
+      const scale = 2;
+      canvas.width = 385;
+      canvas.height = 640;
+      ctx.scale(scale, scale);
+      ctx.translate(10.32, 0);
+      // At the default fullness the outline and crown use their original coordinates.
+      const fill = (fullness - 60) / 50;
+      const shoulder = 18 * fill;
+      const base = 10 * fill;
+      const top = -5 * fill;
+      const bottom = 9 * fill;
+      const outline = new Path2D();
+      outline.moveTo(3 - base, 289 + bottom);
+      outline.quadraticCurveTo(2 - base, 287 + bottom, 3 - base, 282 + bottom);
+      outline.lineTo(31 - shoulder, 35 + top);
+      outline.quadraticCurveTo(32 - shoulder, 20 + top, 84, 19 + top);
+      outline.quadraticCurveTo(
+        137 + shoulder,
+        19 + top,
+        139 + shoulder,
+        35 + top,
+      );
+      outline.lineTo(168 + base, 282 + bottom);
+      outline.quadraticCurveTo(
+        170 + base,
+        290 + bottom,
+        164 + base,
+        293 + bottom,
+      );
+      outline.bezierCurveTo(
+        135 + base,
+        304 + bottom,
+        32 - base,
+        305 + bottom,
+        7 - base,
+        293 + bottom,
+      );
+      outline.closePath();
+      ctx.save();
+      ctx.clip(outline);
+      ctx.fillStyle = colors[0];
+      ctx.fill(outline);
+      let seed = 451;
+      function random() {
+        seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+        return seed / 4294967296;
+      }
+      for (let layer = 0; layer < 6; layer++) {
+        const sign = layer % 2 ? 1 : -1;
+        for (let y = -25; y < 340; y += (1.35 + random() * 0.9) / density) {
+          const pitch = (13 + random() * 5) * sign;
+          const radius =
+            51 + shoulder + (y - 24 - top) * (0.119 + (base - shoulder) / 258);
+          ctx.strokeStyle = colors[Math.floor(random() * colors.length)];
+          ctx.globalAlpha = 0.72;
+          ctx.lineWidth = 0.85 * thickness;
+          const path = new Path2D();
+          for (let i = 0; i <= 28; i++) {
+            const a = (i / 28 - 0.5) * Math.PI;
+            const x = 85 + radius * Math.sin(a),
+              h = y + pitch * a + 7 * Math.cos(a);
+            if (i) path.lineTo(x, h);
+            else path.moveTo(x, h);
+          }
+          ctx.stroke(path);
+          ctx.translate(0, -0.44 * thickness);
+          ctx.globalAlpha = 0.11 + random() * 0.26;
+          ctx.lineWidth = 0.5 * thickness;
+          ctx.strokeStyle = random() > 0.25 ? "white" : "black";
+          ctx.stroke(path);
+          ctx.translate(0, 0.44 * thickness);
+        }
+      }
+      ctx.globalAlpha = 1;
+      const light = ctx.createLinearGradient(3, 260, 168, 245);
+      for (const [pos, color] of [
+        [0, "#120f2259"],
+        [0.22, "#ffffff1c"],
+        [0.34, "#ffffff52"],
+        [0.54, "#0000000a"],
+        [0.79, "#0c112448"],
+        [1, "#ffffff1a"],
+      ])
+        light.addColorStop(pos, color);
+      ctx.fillStyle = light;
+      ctx.fill(outline);
+      // Match the CSS tube's straight neck (35% of the cone width).
+      const cx = 86;
+      const neck = 172 * 0.175;
+      const outer = 54 + shoulder;
+      const crown = new Path2D();
+      crown.ellipse(cx, 28 + top, outer, 10.4, 0, 0, 2 * Math.PI);
+      ctx.clip(crown);
+      ctx.fillStyle = colors[0];
+      ctx.fill(crown);
+      // Larger turns roll down onto the front shoulder.
+      for (let r = neck - 1; r < outer + 2; r += 0.58 / density) {
+        const t = Math.max(0, (r - neck) / (outer - neck));
+        const cy = 24 + top + 4 * t * t;
+        const ry = 4.6 + 5.8 * t;
+        let a = random() * Math.PI * 2;
+        const end = a + Math.PI * 2;
+        while (a < end) {
+          const next = Math.min(end, a + 0.38 + random() * 0.9);
+          ctx.beginPath();
+          ctx.ellipse(cx, cy + (random() - 0.5) * 0.24, r, ry, 0, a, next);
+          ctx.lineWidth = 0.92 * thickness;
+          ctx.strokeStyle = colors[Math.floor(random() * colors.length)];
+          ctx.stroke();
+          ctx.translate(0, -0.28 * thickness);
+          ctx.lineWidth = 0.42 * thickness;
+          ctx.strokeStyle = random() < 0.35 ? "#00000024" : "#ffffff35";
+          ctx.stroke();
+          ctx.translate(0, 0.28 * thickness);
+          a = next;
+        }
+      }
+      ctx.fillStyle = light;
+      ctx.fill(crown);
+      ctx.save();
+      ctx.translate(cx, 24 + top);
+      ctx.scale(1, 4.6 / neck);
+      const contact = ctx.createRadialGradient(0, 0, neck, 0, 0, neck + 10);
+      contact.addColorStop(0, "#19131c90");
+      contact.addColorStop(0.4, "#19131c38");
+      contact.addColorStop(1, "transparent");
+      ctx.fillStyle = contact;
+      ctx.fillRect(-55, -65, 110, 130);
+      ctx.restore();
+
+      // Reveal the CSS tube through its front contact arc and occlude the
+      // winding behind the upright neck. Both samples scale this same opening.
+      ctx.restore();
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.fillStyle = "#000";
+      ctx.beginPath();
+      ctx.ellipse(cx, 24 + top, neck, 4.6, 0, 0, Math.PI);
+      ctx.lineTo(cx - neck, 0);
+      ctx.lineTo(cx + neck, 0);
+      ctx.fill();
+    }
+    const root = document.documentElement;
+    const get = (id) => document.getElementById(id);
+    const [large, small] = document.querySelectorAll(".thread");
+    small.width = 48;
+    small.height = 80;
+    function redraw() {
+      drawThreads(
+        large,
+        get("shade").value.split(","),
+        +get("fullness").value,
+        get("density").value / 100,
+        get("thickness").value / 100,
+      );
+      const ctx = small.getContext("2d");
+      ctx.clearRect(0, 0, small.width, small.height);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(large, 0, 0, small.width, small.height);
+    }
+    let frame = 0;
+    function scheduleDraw() {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        redraw();
+      });
+    }
+    for (const id of ["fullness", "density", "thickness"]) {
+      get(id).oninput = () => {
+        document.querySelector('output[for="' + id + '"]').value =
+          get(id).value + "%";
+        scheduleDraw();
+      };
+    }
+    get("shade").onchange = scheduleDraw;
+    get("core").onchange = (e) =>
+      root.toggleAttribute("data-plastic", !!e.target.selectedIndex);
+    get("theme").onchange = (e) =>
+      root.toggleAttribute("data-dark", !!e.target.selectedIndex);
+    get("size").oninput = (e) => {
+      root.style.setProperty("--size", e.target.value + "px");
+      document
+        .querySelectorAll(".height")
+        .forEach((n) => (n.textContent = e.target.value + " px"));
+    };
+    redraw();
+  </script>
+</html>

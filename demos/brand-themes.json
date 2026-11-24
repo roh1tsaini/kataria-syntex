@@ -1,0 +1,307 @@
+{
+  "categories": ["Trade", "Editorial", "Heritage", "Contemporary"],
+  "palettes": {
+    "blue": {
+      "name": "Ink blue",
+      "ink": "#101D35",
+      "action": "#1746D1",
+      "actionInk": "#FFFFFF",
+      "tint": "#D8E5FF",
+      "paper": "#F4F6FA"
+    },
+    "forest": {
+      "name": "Forest & stone",
+      "ink": "#183A30",
+      "action": "#2C6851",
+      "actionInk": "#FFFFFF",
+      "tint": "#DCE5DC",
+      "paper": "#F6F7F4"
+    },
+    "vermilion": {
+      "name": "Vermilion",
+      "ink": "#302222",
+      "action": "#AE2D26",
+      "actionInk": "#FFFFFF",
+      "tint": "#F5D8D3",
+      "paper": "#FAF6F5"
+    },
+    "monochrome": {
+      "name": "Black & paper",
+      "ink": "#202326",
+      "action": "#202326",
+      "actionInk": "#FFFFFF",
+      "tint": "#E2E4E6",
+      "paper": "#F8F8F6"
+    },
+    "mulberry": {
+      "name": "Mulberry",
+      "ink": "#341A25",
+      "action": "#79263E",
+      "actionInk": "#FFFFFF",
+      "tint": "#EFD7DF",
+      "paper": "#F8F4F6"
+    },
+    "brass": {
+      "name": "Navy & brass",
+      "ink": "#14283F",
+      "action": "#886119",
+      "actionInk": "#FFFFFF",
+      "tint": "#E9DFBD",
+      "paper": "#F7F8F6"
+    },
+    "indigo": {
+      "name": "Indigo & saffron",
+      "ink": "#171D42",
+      "action": "#EEA020",
+      "actionInk": "#171D42",
+      "tint": "#F4E1B6",
+      "paper": "#FAF6EC"
+    },
+    "terracotta": {
+      "name": "Terracotta & ecru",
+      "ink": "#2E1E17",
+      "action": "#A94521",
+      "actionInk": "#FFFFFF",
+      "tint": "#EBD9C4",
+      "paper": "#FAF5EE"
+    },
+    "rani": {
+      "name": "Rani & navy",
+      "ink": "#141F3B",
+      "action": "#BE186A",
+      "actionInk": "#FFFFFF",
+      "tint": "#F8D8E8",
+      "paper": "#FBF8F6"
+    },
+    "lime": {
+      "name": "Charcoal & lime",
+      "ink": "#232A25",
+      "action": "#D7EF79",
+      "actionInk": "#232A25",
+      "tint": "#E8EEDB",
+      "paper": "#F4F6F1"
+    },
+    "cobalt": {
+      "name": "Cobalt & citron",
+      "ink": "#14264C",
+      "action": "#214AE0",
+      "actionInk": "#FFFFFF",
+      "tint": "#E4EEA0",
+      "paper": "#F5F7FB"
+    },
+    "aqua": {
+      "name": "Teal & aqua",
+      "ink": "#123D46",
+      "action": "#176D78",
+      "actionInk": "#FFFFFF",
+      "tint": "#BFE8E5",
+      "paper": "#F3F8F7"
+    },
+    "signal": {
+      "name": "Signal orange & carbon",
+      "ink": "#15181C",
+      "action": "#FF6E1A",
+      "actionInk": "#15181C",
+      "tint": "#DDE1E6",
+      "paper": "#F6F7F8"
+    },
+    "mint": {
+      "name": "Midnight & mint",
+      "ink": "#0C2326",
+      "action": "#38D9A9",
+      "actionInk": "#0C2326",
+      "tint": "#CEEFE6",
+      "paper": "#F4F9F8"
+    },
+    "ultraviolet": {
+      "name": "Ultraviolet & peach",
+      "ink": "#1F1436",
+      "action": "#632CE5",
+      "actionInk": "#FFFFFF",
+      "tint": "#FBD8C4",
+      "paper": "#F6F5FA"
+    }
+  },
+  "directions": [
+    {
+      "id": "blue",
+      "title": "Ink blue",
+      "note": "Recommended starting point: clear, direct and easy to use across trade materials.",
+      "palette": "blue",
+      "font": "clean",
+      "logo": "open-k",
+      "card": "wordmark",
+      "layout": "split",
+      "photo": "dyed",
+      "category": "Trade"
+    },
+    {
+      "id": "forest",
+      "title": "Forest & stone",
+      "note": "Established and grounded, with compact trade lettering and quiet stone surfaces.",
+      "palette": "forest",
+      "font": "archivo",
+      "logo": "archivo",
+      "card": "accent",
+      "layout": "trade",
+      "photo": "cotton",
+      "category": "Trade"
+    },
+    {
+      "id": "vermilion",
+      "title": "Vermilion",
+      "note": "A warmer red accent on clean paper, paired with a catalogue layout and a split S detail.",
+      "palette": "vermilion",
+      "font": "contrast",
+      "logo": "split-s",
+      "card": "light",
+      "layout": "catalogue",
+      "photo": "dyed",
+      "category": "Trade"
+    },
+    {
+      "id": "monochrome",
+      "title": "Black & paper",
+      "note": "The most understated option, built to print cleanly in a single ink.",
+      "palette": "monochrome",
+      "font": "instrument",
+      "logo": "instrument",
+      "card": "light",
+      "layout": "catalogue",
+      "photo": "cotton",
+      "category": "Trade"
+    },
+    {
+      "id": "mulberry",
+      "title": "Mulberry",
+      "note": "An editorial textile direction combining serif lettering with restrained mulberry colour.",
+      "palette": "mulberry",
+      "font": "editorial",
+      "logo": "serif",
+      "card": "wordmark",
+      "layout": "editorial",
+      "photo": "cotton",
+      "category": "Editorial"
+    },
+    {
+      "id": "brass",
+      "title": "Navy & brass",
+      "note": "A formal trade identity using flat ochre-brass colour, with no metallic or foil finishes.",
+      "palette": "brass",
+      "font": "lora",
+      "logo": "lora",
+      "card": "centred",
+      "layout": "editorial",
+      "photo": "cotton",
+      "category": "Editorial"
+    },
+    {
+      "id": "indigo",
+      "title": "Indigo & saffron",
+      "note": "Deep indigo ink paired with saffron accents and warm cotton paper, drawing on traditional textile dyeing.",
+      "palette": "indigo",
+      "font": "fraunces-instrument",
+      "logo": "fraunces",
+      "card": "centred",
+      "layout": "editorial",
+      "photo": "dyed",
+      "category": "Heritage"
+    },
+    {
+      "id": "terracotta",
+      "title": "Terracotta & ecru",
+      "note": "Kiln terracotta and raw ecru tones with strong earth ink and a structured trade-sheet layout.",
+      "palette": "terracotta",
+      "font": "fraunces-geist",
+      "logo": "fraunces",
+      "card": "accent",
+      "layout": "trade",
+      "photo": "cotton",
+      "category": "Heritage"
+    },
+    {
+      "id": "rani",
+      "title": "Rani & navy",
+      "note": "Deep textile navy and vibrant rani magenta with expressive display lettering and a bold poster hero.",
+      "palette": "rani",
+      "font": "bricolage-instrument",
+      "logo": "bricolage",
+      "card": "wordmark",
+      "layout": "poster",
+      "photo": "dyed",
+      "category": "Heritage"
+    },
+    {
+      "id": "lime",
+      "title": "Charcoal & lime",
+      "note": "Dark charcoal ink paired with a sharp lime accent and crisp geometric lettering.",
+      "palette": "lime",
+      "font": "space-dm",
+      "logo": "lifted-k",
+      "card": "initials",
+      "layout": "split",
+      "photo": "polyester",
+      "category": "Contemporary"
+    },
+    {
+      "id": "cobalt",
+      "title": "Cobalt & citron",
+      "note": "Contemporary and controlled, using a bright cobalt action with a pale citron print tint.",
+      "palette": "cobalt",
+      "font": "jakarta",
+      "logo": "jakarta",
+      "card": "accent",
+      "layout": "poster",
+      "photo": "dyed",
+      "category": "Contemporary"
+    },
+    {
+      "id": "aqua",
+      "title": "Teal & aqua",
+      "note": "Fresh, readable teal and aqua tones with restrained humanist lettering and open product rows.",
+      "palette": "aqua",
+      "font": "dm",
+      "logo": "humanist",
+      "card": "light",
+      "layout": "trade",
+      "photo": "polyester",
+      "category": "Contemporary"
+    },
+    {
+      "id": "signal",
+      "title": "Signal orange & carbon",
+      "note": "High-contrast carbon ink and industrial signal orange on cool concrete and gallery paper.",
+      "palette": "signal",
+      "font": "space-dm",
+      "logo": "space-grotesk",
+      "card": "accent",
+      "layout": "split",
+      "photo": "polyester",
+      "category": "Contemporary"
+    },
+    {
+      "id": "mint",
+      "title": "Midnight & mint",
+      "note": "Deep obsidian-teal surfaces paired with electric mint accents and crisp modern sans-serif type.",
+      "palette": "mint",
+      "font": "geist",
+      "logo": "geist",
+      "card": "initials",
+      "layout": "trade",
+      "photo": "polyester",
+      "category": "Contemporary"
+    },
+    {
+      "id": "ultraviolet",
+      "title": "Ultraviolet & peach",
+      "note": "Electric violet actions and deep plum-violet ink balanced by a soft warm peach print tint.",
+      "palette": "ultraviolet",
+      "font": "sora",
+      "logo": "sora",
+      "card": "centred",
+      "layout": "poster",
+      "photo": "dyed",
+      "category": "Contemporary"
+    }
+  ]
+}

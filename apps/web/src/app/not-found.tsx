@@ -1,58 +1,76 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
-import { SiteFooter } from "@/components/layout/SiteFooter";
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { Button } from "@/components/ui/button";
+import { ArrowRight } from "lucide-react";
+import { SiteFooter } from "@/components/shell/site-footer";
+import { SiteHeader } from "@/components/shell/site-header";
+import { navItems } from "@/components/shell/nav-items";
+import { ThreadSnap } from "@/components/thread/thread-snap";
+import { ButtonLink } from "@/components/ui/button";
+import { Container } from "@/components/ui/container";
+import { copy } from "@/content/copy";
 
+export const metadata: Metadata = {
+  title: copy.meta.notFound.title,
+  description: copy.meta.notFound.description,
+  robots: { index: false },
+};
+
+/**
+ * Not-found page: the site thread snapped in two across the page, a short
+ * explanation and the main pages to pick the thread up again.
+ */
 export default function NotFound() {
+  const { notFound } = copy;
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
+    <>
       <SiteHeader />
       <main
         id="main"
-        className="relative flex flex-1 place-items-center overflow-hidden ks-aurora-light px-6 py-16"
+        tabIndex={-1}
+        className="flex flex-1 flex-col overflow-x-clip pt-12 pb-20 md:pt-20 md:pb-28"
       >
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 ks-grid-blue [mask-image:radial-gradient(70%_80%_at_50%_40%,black,transparent)]"
-        />
-        <div className="relative mx-auto max-w-md text-center">
-          <p className="font-body text-xs font-bold tracking-[0.12em] text-royal">
-            404 — NOT FOUND
-          </p>
-          <h1 className="mt-3 font-display text-[28px] font-bold tracking-[-0.02em] text-navy">
-            This page doesn&apos;t exist.
-          </h1>
-          <p className="mt-3 font-body text-sm leading-6 text-navy/70">
-            The link may be old or mistyped. Try the yarn index or the shade
-            card instead.
-          </p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <Button
-              render={<Link href="/" />}
-              nativeButton={false}
-              variant="primary"
-            >
-              <ArrowLeft /> Back to front desk
-            </Button>
-            <Button
-              render={<Link href="/products" />}
-              nativeButton={false}
-              variant="ghost"
-            >
-              Yarn index
-            </Button>
-            <Button
-              render={<Link href="/shade-card" />}
-              nativeButton={false}
-              variant="ghost"
-            >
-              Shade card
-            </Button>
+        <Container wide>
+          <p className="font-mono text-sm text-ink-soft">{notFound.code}</p>
+          <h1 className="mt-4 max-w-5xl type-display-1">{notFound.heading}</h1>
+        </Container>
+        <ThreadSnap className="my-6 md:my-10" />
+        <Container
+          wide
+          className="grid gap-10 lg:grid-cols-12 lg:items-start lg:gap-x-8"
+        >
+          <div className="lg:col-span-5">
+            <p className="max-w-xl type-lede text-ink-soft">{notFound.body}</p>
+            <ButtonLink href="/" size="lg" className="mt-8">
+              {notFound.cta}
+            </ButtonLink>
           </div>
-        </div>
+          <nav
+            aria-labelledby="not-found-pages"
+            className="lg:col-span-6 lg:col-start-7"
+          >
+            <h2 id="not-found-pages" className="type-label text-ink-soft">
+              {notFound.linksLabel}
+            </h2>
+            <ul className="mt-3 border-t-2 border-ink">
+              {navItems.map((item) => (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    className="group flex min-h-16 items-center justify-between gap-6 border-b border-line type-display-3 transition-colors duration-200 hover:text-accent"
+                  >
+                    {item.label}
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-6 shrink-0 transition-transform duration-200 ease-out group-hover:translate-x-1"
+                    />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </Container>
       </main>
       <SiteFooter />
-    </div>
+    </>
   );
 }

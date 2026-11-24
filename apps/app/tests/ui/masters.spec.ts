@@ -85,6 +85,52 @@ async function choose(page: Page, field: string, option: string) {
   await page.getByRole("option", { name: option, exact: true }).click();
 }
 
+test("recipe dye suggestions show shades and allow typing an unlisted chemical", async ({
+  page,
+}, testInfo) => {
+  if (testInfo.project.name === "narrow-phone")
+    await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/masters?list=color");
+  await page.getByRole("button", { name: "Add color", exact: true }).click();
+  const form = page.locator('[data-work-page="master-form"]');
+  await form
+    .getByLabel("Name", { exact: true })
+    .fill("Recipe suggestions test");
+  await form.getByRole("button", { name: "Add recipe" }).click();
+  await form.getByLabel("Yarn / raw material").fill("Polyester yarn");
+  const dye = form.getByRole("combobox", { name: "Dye / chemical 1" });
+  await dye.fill("coralite bl");
+  const option = page.getByRole("option", {
+    name: /Coralite Blue R-HL.*#658eb4/,
+  });
+  await expect(option).toBeVisible();
+  if (testInfo.project.name === "wide") {
+    await dye.press("ArrowDown");
+    await dye.press("Enter");
+  } else {
+    await option.tap();
+  }
+  await expect(dye).toHaveValue("Coralite Blue R-HL");
+  await form.getByLabel("Quantity (g per kg)").fill("5");
+
+  await form.getByRole("button", { name: "Add chemical" }).click();
+  const chemical = form.getByRole("combobox", { name: "Dye / chemical 2" });
+  await chemical.fill("Salt");
+  await expect(page.getByText("No matching dyes.")).toBeVisible();
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await form.getByLabel("Quantity (g per kg)").nth(1).fill("12");
+  await fits(page);
+  await form.getByRole("button", { name: "Add record", exact: true }).click();
+  await expect(form).toBeHidden();
+  await page
+    .getByRole("button", { name: "Edit Recipe suggestions test" })
+    .click();
+  await expect(form.getByLabel("Dye / chemical 1")).toHaveValue(
+    "Coralite Blue R-HL",
+  );
+  await expect(form.getByLabel("Dye / chemical 2")).toHaveValue("Salt");
+});
+
 async function fits(page: Page) {
   const overflow = await page
     .locator(
@@ -280,7 +326,9 @@ test("color recipes retain revisions and party shades can share a name", async (
   await form.getByLabel("Yarn type", { exact: true }).fill("Polyester");
   await form.getByRole("spinbutton", { name: "Time (minutes)" }).fill("45");
   await form.getByRole("spinbutton", { name: "Temperature (°C)" }).fill("130");
-  await form.getByLabel("Dye / chemical 1", { exact: true }).fill("Red dye");
+  const dye = form.getByRole("combobox", { name: "Dye / chemical 1" });
+  await dye.fill("Red dye");
+  await dye.press("Tab");
   await form
     .getByRole("spinbutton", { name: "Quantity (g per kg)" })
     .fill("15");

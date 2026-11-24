@@ -1,17 +1,23 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  canWork,
   fmtDay,
   fmtKg,
   type JobSend,
   type JobVersion,
   type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
-import { friendlyError } from "@kataria-syntex/app-core";
-import { fetchJobHistory } from "@/lib/business-api";
+import { friendlyError, useAuth } from "@kataria-syntex/app-core";
+import {
+  createJobChallanLink,
+  fetchJobHistory,
+  revokeJobChallanLink,
+} from "@/lib/business-api";
 import { printJobChallan, shareJobChallan } from "@/lib/job-challan";
-import { whatsAppShare } from "@/lib/platform";
+import { copyText, whatsAppShare } from "@/lib/platform";
 import { toast } from "@/ui/components/toast";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";
 import { ScreenNotice } from "./screen-notice";
@@ -43,8 +49,15 @@ export function JobWorkDetails({
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [sharing, setSharing] = useState(false);
+  const [copyingLink, setCopyingLink] = useState(false);
+  const [confirmingLink, setConfirmingLink] = useState(false);
   // Desktop only; the adapter returns null where WhatsApp sharing is absent.
   const shareOnWhatsApp = useMemo(() => whatsAppShare(), []);
+  // The link and its printed QR are the job-work manager's to hand out and to
+  // withdraw; everyone who may open this page sees the challan and prints it.
+  const user = useAuth((state) => state.user);
+  const canShareChallanLink = canWork(user, "job_work.manage");
+  const { confirm, dialog } = useConfirm();
   const [completionPending, setCompletionPending] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
   const [printRows, setPrintRows] = useState("summary");
@@ -60,11 +73,61 @@ export function JobWorkDetails({
     setPrinting(true);
     setPrintError(null);
     try {
-      await printJobChallan(send, printRows === "batches");
+      const { withQr } = await printJobChallan(send, printRows === "batches");
+      if (!withQr)
+        toast.warning("Challan printed without QR code", {
+          description:
+            "Could not make the share link. Print again to add a QR code.",
+        });
     } catch (error) {
       setPrintError(friendlyError(error));
     } finally {
       setPrinting(false);
+    }
+  };
+  const copyLink = async () => {
+    if (copyingLink) return;
+    setCopyingLink(true);
+    try {
+      const url = await createJobChallanLink(send.id);
+      await copyText(url);
+      toast.success("Link copied");
+    } catch (error) {
+      toast.error("Could not copy the link", {
+        description: friendlyError(error, "Try again in a moment."),
+      });
+    } finally {
+      setCopyingLink(false);
+    }
+  };
+  const turnOffLink = async () => {
+    // One confirmation at a time: a second click would queue another dialog.
+    if (confirmingLink) return;
+    setConfirmingLink(true);
+    try {
+      await confirm({
+        title: "Turn off this challan link?",
+        description:
+          "The shared link and every printed QR code for this challan stop working at once. Anyone holding the old link sees that it is no longer available. The next print or Copy link makes a new link.",
+        confirmLabel: "Turn off link",
+        destructive: true,
+        onConfirm: async () => {
+          try {
+            await revokeJobChallanLink(send.id);
+          } catch (error) {
+            toast.error("Could not turn off the link", {
+              description: friendlyError(error, "Try again in a moment."),
+            });
+            throw error;
+          }
+          toast.success("Link turned off", {
+            description:
+              "Old links and their printed QR codes no longer work. The next print or Copy link makes a new link.",
+          });
+        },
+      });
+    } finally {
+      setConfirmingLink(false);
     }
   };
   const share = async () => {
@@ -75,10 +138,12 @@ export function JobWorkDetails({
         shareJobChallan(shareOnWhatsApp, send, printRows === "batches"),
         {
           loading: "Preparing challan PDF",
-          success: {
+          success: (challan) => ({
             title: "Challan ready in WhatsApp",
-            description: "Open a chat, then press Attach PDF.",
-          },
+            description: challan.withQr
+              ? "Open a chat, then press Attach PDF."
+              : "Open a chat, then press Attach PDF. No QR code: the share link could not be made.",
+          }),
           error: (error) => ({
             title: "Could not share on WhatsApp",
             description: friendlyError(
@@ -256,8 +321,36 @@ export function JobWorkDetails({
               Share on WhatsApp
             </LoadingButton>
           )}
+          {canShareChallanLink && (
+            <LoadingButton
+              loading={copyingLink}
+              variant="outline"
+              onClick={() => {
+                void copyLink();
+              }}
+            >
+              Copy link
+            </LoadingButton>
+          )}
+          {canShareChallanLink && (
+            <Button
+              variant="destructive"
+              disabled={confirmingLink}
+              onClick={() => {
+                void turnOffLink();
+              }}
+            >
+              Turn off link
+            </Button>
+          )}
         </div>
         {printError && <ScreenNotice tone="error">{printError}</ScreenNotice>}
+        {canShareChallanLink && (
+          <p className="text-sm text-muted-foreground">
+            Copy link shares a web page of this challan that always shows its
+            latest saved details. The printed QR code opens the same page.
+          </p>
+        )}
       </section>
       <section className="job-section">
         <h2 className="form-section-title">Entry history</h2>
@@ -329,6 +422,7 @@ export function JobWorkDetails({
           )}
         </div>
       )}
+      {dialog}
     </WorkPage>
   );
 }

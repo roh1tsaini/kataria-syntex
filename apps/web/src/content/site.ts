@@ -1,5 +1,4 @@
 import { COMPANY_DETAILS } from "@kataria-syntex/shared";
-import { exportCountries, indianStates } from "./markets";
 
 // The core identity (name, tagline, established year, location, phone,
 // email) comes from packages/shared — the single source of truth for
@@ -21,8 +20,6 @@ export const site = {
   establishedYear: COMPANY_DETAILS.established,
   base: COMPANY_DETAILS.location,
   city: COMPANY_DETAILS.location.split(",")[0],
-  overview:
-    "Kataria Syntex is a B2B yarn dealer and sourcing partner for textile businesses that need dependable supply, practical communication, and commercially clear decisions.",
   contact: {
     phone: COMPANY_DETAILS.phone,
     phoneHref: `+${phoneDigits}`,
@@ -37,8 +34,8 @@ export const site = {
     coords: "21.17°N 72.83°E",
   },
   hours: [
-    { days: "Monday – Friday", time: "9:00 AM – 7:00 PM" },
-    { days: "Saturday", time: "9:00 AM – 5:00 PM" },
+    { days: "Monday to Friday", time: "9:00 AM to 7:00 PM" },
+    { days: "Saturday", time: "9:00 AM to 5:00 PM" },
     { days: "Sunday", time: "Closed" },
   ],
   /**
@@ -55,111 +52,4 @@ export const site = {
     { open: "09:00", close: "19:00" },
     { open: "09:00", close: "17:00" },
   ] as const,
-  socials: {
-    instagram: "https://www.instagram.com/katariasyntex",
-    facebook: "https://www.facebook.com/katariasyntex",
-  },
 } as const;
-
-export function yearsOfExperience(): number {
-  return new Date().getFullYear() - site.establishedYear;
-}
-
-const highDemandStates = indianStates.filter((s) => s.demand === "high").length;
-
-export const trustMetrics = [
-  { value: `${yearsOfExperience()}+`, label: "years in the yarn trade" },
-  { value: `${exportCountries.length}+`, label: "export countries served" },
-  { value: `${highDemandStates}+`, label: "high-demand Indian states" },
-  { value: "01", label: "point of contact, start to dispatch" },
-] as const;
-
-export const processSteps = [
-  {
-    step: "01",
-    title: "Share your requirement",
-    description:
-      "Send yarn type, quantity, end use, and destination through the inquiry form or WhatsApp.",
-  },
-  {
-    step: "02",
-    title: "Shortlist the right option",
-    description:
-      "We narrow the selection on availability, application, and commercial fit — not a generic price list.",
-  },
-  {
-    step: "03",
-    title: "Confirm and move to dispatch",
-    description:
-      "Once aligned, we coordinate supply and delivery with clear communication at every step.",
-  },
-] as const;
-
-export const servicePillars = [
-  {
-    title: "Commercially clear quotes",
-    description:
-      "Share the yarn type, quantity, and destination. We respond with options that fit the requirement instead of generic pricing.",
-  },
-  {
-    title: "Quality-minded sourcing",
-    description:
-      "The focus stays on yarn suitability, repeatability, and the downstream performance textile teams care about.",
-  },
-  {
-    title: "Domestic and export-ready supply",
-    description:
-      "From Surat dispatch coordination to export documentation, the supply process stays practical and visible.",
-  },
-  {
-    title: "Long-term partner mindset",
-    description:
-      "The goal is steady business and dependable reordering, not one-time transactions with weak after-sales support.",
-  },
-] as const;
-
-export const buyerSegments = [
-  {
-    title: "Weaving & knitting units",
-    description:
-      "Yarn options that support repeat production cycles, lot consistency, and commercial clarity.",
-  },
-  {
-    title: "Fabric exporters",
-    description:
-      "Sourcing support for buyers who need dispatch planning and clear communication from Surat.",
-  },
-  {
-    title: "Garment & hosiery teams",
-    description:
-      "Reliable cotton, polyester, and dyed yarn selected around fabric use and finish expectations.",
-  },
-  {
-    title: "Trading & procurement desks",
-    description:
-      "Direct conversations around counts, colors, quantities, and replenishment instead of catalog-only selling.",
-  },
-] as const;
-
-export const faqs = [
-  {
-    question: "Is this an ecommerce website?",
-    answer:
-      "No. Kataria Syntex uses this website as a B2B showcase. Quotes, pricing, and final order discussions happen directly with the team.",
-  },
-  {
-    question: "Do you handle bulk and repeat orders?",
-    answer:
-      "Yes. The business is structured around wholesale and ongoing supply needs for textile businesses, traders, and manufacturers.",
-  },
-  {
-    question: "Do you serve buyers outside India?",
-    answer:
-      "Yes. Kataria Syntex supplies across India and works with international buyers from multiple export markets.",
-  },
-  {
-    question: "What should I share to get a faster quote?",
-    answer:
-      "The most useful inputs are yarn type, quantity, color or finish preference, and your delivery location.",
-  },
-] as const;

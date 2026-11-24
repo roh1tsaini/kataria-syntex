@@ -8,6 +8,7 @@
 | --------------------------------------------------- | ------------------------------------- |
 | Business app, screens, API, auth, Electron, Android | `apps/app` plus `apps/android` parity |
 | Public website, SEO, inquiries                      | `apps/web`                            |
+| Shared document links site                          | `apps/docs`                           |
 | Docs or tooling                                     | Repo root                             |
 | Unclear target                                      | `apps/app`                            |
 
@@ -156,6 +157,7 @@
 | Root           | `bun install`                                                           | Install and refresh lockfile                    |
 | Root           | `bun run dev`                                                           | All dev servers                                 |
 | Root           | `bun run dev:web` / `bun run dev:app`                                   | Targeted dev server                             |
+| Root           | `bun run dev:docs` / `bun run build:docs`                               | Shared-document site dev server / build         |
 | Root           | `bun run dev:demo`                                                      | Local app UI demo without sign-in               |
 | Root           | `bun run build`                                                         | Production build gate                           |
 | Root           | `bun run build:web` / `bun run build:app`                               | Targeted build                                  |
@@ -262,6 +264,7 @@
 | `apps/app/backlog.md` | Planned work and open decisions               |
 | `apps/web/APP.md`     | Website routes, content, inquiry flow and SEO |
 | `apps/web/design.md`  | Website UI values and identity                |
+| `apps/docs/APP.md`    | Shared-document site routes and headers       |
 | `DEPLOY.md`           | Operations, CI, secrets setup and backups     |
 
 - Finish each task before starting dependent work. Keep docs and behavior aligned.

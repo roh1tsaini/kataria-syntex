@@ -5,6 +5,8 @@
  */
 import { api } from "@kataria-syntex/app-core";
 import {
+  SHARED_DOCS_ORIGIN,
+  SHARED_LINK_CODE_PATTERN,
   searchResponseSchema,
   type ServerSearchCategory,
   orderPageSchema,
@@ -39,6 +41,7 @@ import type {
   MasterKind,
   MasterRecord,
   MasterVersion,
+  DyeSuggestion,
   Party,
   Quality,
   RawEntry,
@@ -46,6 +49,15 @@ import type {
   JobVersion,
   RawEntryInput,
 } from "@kataria-syntex/shared";
+
+export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
+  const search = new URLSearchParams({ q: query });
+  const { suggestions } = await api<{ suggestions: DyeSuggestion[] }>(
+    `/masters/dye-suggestions?${search}`,
+    { signal },
+  );
+  return suggestions;
+}
 
 export async function listJobWork(companyId: string) {
   return jobWorkDataSchema.parse(
@@ -124,6 +136,43 @@ export async function fetchWorkerArrival(companyId: string, id: string) {
 export function fetchJobHistory(companyId: string, id: string) {
   return api<{ versions: JobVersion[] }>(
     `/job-work/${encodeURIComponent(id)}/history?company=${encodeURIComponent(companyId)}`,
+  );
+}
+
+/**
+ * Checks the answer a link call must carry: our document site, with the link
+ * code after `#`. Anything else is refused, so a wrong answer reaches neither
+ * the clipboard nor the printed challan.
+ */
+export function verifyChallanLink(url: string): string {
+  const code = url.startsWith(SHARED_DOCS_ORIGIN + "/#")
+    ? url.slice(SHARED_DOCS_ORIGIN.length + 2)
+    : "";
+  if (!SHARED_LINK_CODE_PATTERN.test(code))
+    throw new Error("The challan link answer could not be checked.");
+  return url;
+}
+
+/** The one active challan link: made on first use, then reused as it is. */
+export async function createJobChallanLink(sendId: string): Promise<string> {
+  const { url } = z
+    .strictObject({ url: z.string() })
+    .parse(
+      await api<unknown>(
+        `/job-work/sends/${encodeURIComponent(sendId)}/share-link`,
+        { method: "POST" },
+      ),
+    );
+  return verifyChallanLink(url);
+}
+
+/** Turns the link off: the old link and every printed QR code stop working. */
+export async function revokeJobChallanLink(sendId: string): Promise<void> {
+  z.strictObject({ ok: z.literal(true) }).parse(
+    await api<unknown>(
+      `/job-work/sends/${encodeURIComponent(sendId)}/share-link`,
+      { method: "DELETE" },
+    ),
   );
 }
 

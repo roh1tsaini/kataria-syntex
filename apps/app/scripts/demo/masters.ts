@@ -11,6 +11,14 @@ import {
 } from "@kataria-syntex/shared/masters";
 import { versionRecipes } from "../../src/server/modules/master-recipes.ts";
 import type { createDemoRecords } from "./content/records.ts";
+import type { DyeSuggestion } from "@kataria-syntex/shared";
+
+const demoDyeSuggestions: DyeSuggestion[] = [
+  { name: "Coralite Blue R-HL", shade: "#658eb4" },
+  { name: "Coralite Olive R-HL", shade: "#807f68" },
+  { name: "Coralite Red R-HL", shade: "#c86e96" },
+  { name: "Coralite Yellow R-HL", shade: "#ffb847" },
+];
 
 export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
   const app = new Hono();
@@ -109,6 +117,15 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
         !input.jobWorker)
     );
   };
+  app.get("/masters/dye-suggestions", (c) => {
+    const query = (c.req.query("q") ?? "").trim().toLowerCase();
+    return c.json({
+      suggestions: demoDyeSuggestions.filter(
+        ({ name, shade }) =>
+          name.toLowerCase().includes(query) || shade.includes(query),
+      ),
+    });
+  });
   app.get("/masters/:kind", (c) => {
     const kind = masterKindSchema.safeParse(c.req.param("kind"));
     if (!kind.success) return c.json({ error: "invalid_request" }, 400);

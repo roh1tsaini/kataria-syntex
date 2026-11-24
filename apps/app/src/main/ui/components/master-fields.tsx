@@ -17,6 +17,7 @@ import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { PickerField } from "@/ui/components/ui/picker";
 import { RegisterFilterField } from "@/ui/components/register-controls";
+import { DyeSuggestionField } from "@/ui/components/dye-suggestion-field";
 import { WeightInput } from "@/ui/components/weight-input";
 import { cn } from "@/ui/lib/cn";
 
@@ -319,7 +320,7 @@ function RecipeFields({
       </div>
       {recipe.items.map((item, itemIndex) => (
         <div key={itemIndex} className="master-ingredient">
-          <TextField
+          <DyeSuggestionField
             label={`Dye / chemical ${itemIndex + 1}`}
             value={item.name}
             onChange={(name) =>
@@ -330,7 +331,6 @@ function RecipeFields({
                 ),
               })
             }
-            maxLength={120}
             error={error(`items.${itemIndex}.name`)}
           />
           <NumberField

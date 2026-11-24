@@ -8,7 +8,7 @@
     "NEXT_PUBLIC_SITE_URL": "https://web.katariasyntex.workers.dev",
   },
   "assets": {
-    "directory": "dist/client",
+    "directory": "out",
     "not_found_handling": "404-page",
     "binding": "ASSETS",
     "run_worker_first": ["/api", "/api/*"],
@@ -19,7 +19,7 @@
       "database_name": "ks-web-db",
       // CI auto-provisions the database and injects the real id on deploy
       // (.github/workflows/pipeline.yml). Local dev reads bindings from this
-      // file through the Cloudflare Vite plugin.
+      // file through `wrangler dev`.
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "drizzle",
       "migrations_table": "d1_migrations",

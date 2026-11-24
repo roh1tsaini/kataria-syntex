@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { products } from "@kataria-syntex/shared";
 import { site } from "@/content/site";
 
+export const dynamic = "force-static";
+
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticRoutes = [
     "",

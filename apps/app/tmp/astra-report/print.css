@@ -1,0 +1,78 @@
+.paper {
+  display:flex; flex-direction:column; gap:0; position:relative; padding:9mm 11mm 7mm;
+  background:#fff; color:#141414; color-scheme:light;
+  font:9pt/1.3 Inter,Arial,sans-serif; font-variant-numeric:tabular-nums lining-nums;
+}
+.paper h2,.paper h3,.paper p,.paper dl,.paper dd {margin:0}
+.paper > * {flex-shrink:0}
+.report.landscape {width:297mm;height:210mm}
+.report.portrait {width:210mm;height:297mm}
+.imprint,.folio,.section-cap,.statement-context,.statement-hero,.registry-head,.register-body {display:flex;justify-content:space-between}
+.imprint {align-items:flex-start;border-top:1.1mm solid currentColor;padding-top:2.1mm}
+.brandline {font-size:12pt;font-weight:750;letter-spacing:-.055em}
+.address,.issued {font-size:7pt;color:#444;line-height:1.4}
+.issued {text-align:right}
+.issued strong {display:block;font-size:8pt;color:#171717}
+.folio {margin-top:auto;border-top:.3mm solid #222;padding-top:1.6mm;align-items:baseline;font-size:7pt;color:#393939}
+.folio b {color:#111}
+.key,.section-cap,.data-grid th {font-size:7pt;line-height:1.2;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+.key {display:block;color:#444}
+.statement-hero {align-items:center;gap:9mm;padding:5.5mm 0 4mm}
+.statement-hero h2 {font:normal 34pt/.98 Georgia,"Times New Roman",serif;letter-spacing:-.06em}
+.hero-net {text-align:right}
+.hero-net strong {font:normal 30pt/1 Georgia,"Times New Roman",serif;letter-spacing:-.055em}
+.hero-net small {font-size:11pt;margin-left:1.1mm}
+.hero-net .key {margin-bottom:.7mm}
+.statement-context {gap:6mm;align-items:flex-start;padding:2.5mm 0;border-top:.25mm solid #999;border-bottom:.25mm solid #999}
+.statement-context .key {margin-bottom:1.2mm}
+.statement-context b {font-size:9.5pt;font-weight:650}
+.statement-context > :first-child {flex:1}
+.statement-context > :last-child {text-align:right}
+.section-cap {align-items:baseline;margin:3.5mm 0 1.8mm;gap:3mm}
+.section-cap span {font-weight:450;text-transform:none;letter-spacing:0}
+.data-grid {border-collapse:collapse;table-layout:fixed;width:100%;font-size:9pt}
+.data-grid th,.data-grid td {text-align:left;vertical-align:middle;padding:1.05mm 1.2mm;overflow-wrap:anywhere}
+.data-grid th {color:#373737;letter-spacing:.045em;border-top:.45mm solid #222;border-bottom:.25mm solid #555}
+.data-grid td {line-height:1.23;border-bottom:.18mm solid #b1b1b1}
+.data-grid th:first-child,.data-grid td:first-child {padding-left:0}
+.data-grid th:last-child,.data-grid td:last-child {padding-right:0}
+.data-grid .weight {white-space:nowrap;text-align:right}
+.carton,.net {font-weight:680}
+.row-note {display:block;margin-top:.4mm;font:italic 7.6pt/1.25 Georgia,"Times New Roman",serif;color:#373737}
+.statement-totals {display:flex;gap:4mm;justify-content:flex-end;align-items:baseline;margin:2.1mm 0 2.5mm}
+.statement-totals b {font-size:9pt}
+.statement-totals span {font-size:8pt}
+.statement-totals .total-name {margin-right:auto}
+.statement.portrait .statement-hero {padding:10mm 0 7mm}
+.statement.portrait .data-grid td {padding-top:2mm;padding-bottom:2mm}
+.statement.portrait .statement-hero h2 {font-size:29pt}
+.statement.portrait .hero-net strong {font-size:24pt}
+.registry-head {align-items:flex-end;gap:6mm;padding-bottom:4mm;border-bottom:1.1mm solid currentColor}
+.registry-head h2 {font-size:27pt;line-height:1;font-weight:750;letter-spacing:-.065em}
+.registry-head .brandline {font-size:9pt;letter-spacing:-.02em;margin-bottom:2.2mm}
+.registry-head .issued {max-width:66mm}
+.register-body {gap:7mm;align-items:flex-start;padding-top:4.5mm}
+.register-rail {flex:0 0 25%;min-width:0}
+.register-rail .party {margin-top:1.5mm;font-size:15pt;letter-spacing:-.045em;line-height:1.04;font-weight:680;overflow-wrap:anywhere}
+.register-rail .key {margin-bottom:1mm}
+.rail-field {margin-top:3mm;padding-top:2.2mm;border-top:.22mm solid #888;overflow-wrap:anywhere}
+.rail-field b {font-size:9pt}
+.rail-field p {font-size:8pt;margin-top:.9mm}
+.register-detail {flex:1;min-width:0}
+.register-detail .section-cap {font-size:11pt;letter-spacing:-.03em;text-transform:none;margin:0 0 2.3mm}
+.register-detail .section-cap span {font-size:8pt}
+.register .data-grid {font-family:"Courier New",monospace;font-size:10pt}
+.register .data-grid th {font-family:Inter,Arial,sans-serif}
+.register .data-grid td {padding:1.2mm 1.4mm;border-bottom:.18mm solid #aaa}
+.register .data-grid th:first-child,.register .data-grid td:first-child {padding-left:0}
+.register .data-grid .net {border-left:.28mm solid #999}
+.register .data-grid th:last-child,.register .data-grid td:last-child {padding-right:0}
+.register .page-weight {border-top:.5mm solid #161616;border-bottom:.6mm double #161616}
+.register .data-grid tfoot th,.register .data-grid tfoot td {color:#111;font-weight:bold;vertical-align:middle;font-size:8.4pt;padding-top:2mm;padding-bottom:2mm;border-bottom:none}
+.register .data-grid tfoot td {font-size:10pt}
+.register .paper-foot,.statement .paper-foot {padding-top:3mm}
+.register.portrait .register-body {gap:5mm}
+.register.portrait .register-rail {flex-basis:24%}
+.register.portrait .register-rail .party {font-size:12pt}
+.register.portrait .register-detail .section-cap {font-size:10pt}
+.register.portrait .data-grid td {padding-top:2mm;padding-bottom:2mm}

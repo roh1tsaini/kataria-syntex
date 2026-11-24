@@ -1,5 +1,5 @@
-import { handleInquiry } from "./app/api/inquiry/route";
-import { handleReady } from "./app/api/health/ready/route";
+import { handleInquiry } from "./server/inquiry";
+import { handleReady } from "./server/health";
 
 type Bindings = {
   INQUIRY_DB?: D1Database;

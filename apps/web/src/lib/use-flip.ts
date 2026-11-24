@@ -21,6 +21,11 @@ export function useFlip<T extends HTMLElement>(deps: readonly unknown[]) {
     const grid = ref.current;
     if (!grid) return;
 
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      positions.current.clear();
+      return;
+    }
+
     const prev = positions.current;
     const next = new Map<string, DOMRect>();
     const kids = Array.from(grid.children) as HTMLElement[];
@@ -30,9 +35,7 @@ export function useFlip<T extends HTMLElement>(deps: readonly unknown[]) {
     }
 
     const animate =
-      document.documentElement.classList.contains("js") &&
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches &&
-      prev.size > 0;
+      document.documentElement.classList.contains("js") && prev.size > 0;
 
     if (animate) {
       const duration = 600;
@@ -45,7 +48,14 @@ export function useFlip<T extends HTMLElement>(deps: readonly unknown[]) {
         if (!id) continue;
         const before = prev.get(id);
         const after = next.get(id);
-        if (!after) continue;
+        if (
+          !after ||
+          after.bottom <= 0 ||
+          after.right <= 0 ||
+          after.top >= window.innerHeight ||
+          after.left >= window.innerWidth
+        )
+          continue;
 
         if (!before) {
           child.animate(

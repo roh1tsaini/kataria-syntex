@@ -1,8 +1,27 @@
 import type { ExportedHandler } from "@cloudflare/workers-types";
+import { WorkerEntrypoint } from "cloudflare:workers";
+import type { SharedChallan } from "@kataria-syntex/shared";
 import type { Env } from "./env";
 import { app } from "./index";
 import { serveReleases } from "./lib/releases";
 import { runScheduledMaintenance } from "./lib/maintenance";
+import { getDb } from "./lib/db";
+import { readColourtexCatalog } from "./modules/colourtex-scraper";
+import { upsertDyeCatalog } from "./modules/dye-catalog";
+import { readSharedChallan } from "./modules/shared-documents";
+
+/**
+ * Private entrypoint for the document Worker's service binding
+ * (`{ service: "app", entrypoint: "SharedDocuments" }`); it is never routable
+ * from the internet. One challan, or null for every kind of "not available".
+ * Link codes stay out of logs — nothing here reports the argument or the result.
+ */
+export class SharedDocuments extends WorkerEntrypoint<Env> {
+  async readChallan(code: string): Promise<SharedChallan | null> {
+    if (typeof code !== "string") return null;
+    return readSharedChallan(getDb(this.env), code);
+  }
+}
 
 // Worker entry: every /api/* request hits the Hono app — unknown API paths
 // answer JSON not_found from the app itself, never the SPA. /releases/*
@@ -17,7 +36,23 @@ type FetchHandler = NonNullable<ExportedHandler<Env>["fetch"]>;
 type FetchResult = ReturnType<FetchHandler>;
 
 export default {
-  scheduled: (_controller, env, ctx) => {
+  scheduled: (controller, env, ctx) => {
+    if (controller.cron === "17 20 * * *") {
+      ctx.waitUntil(
+        readColourtexCatalog()
+          .then((entries) =>
+            upsertDyeCatalog(
+              getDb(env),
+              entries,
+              new Date(controller.scheduledTime).toISOString(),
+            ),
+          )
+          .catch(() => {
+            console.error("dye_catalog_refresh_failed");
+          }),
+      );
+      return;
+    }
     ctx.waitUntil(runScheduledMaintenance(env));
   },
   fetch: (request, env, ctx): FetchResult => {

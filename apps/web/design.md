@@ -1,219 +1,249 @@
-**design.md - apps/web design system (single source of truth)**
+# Website design system (`apps/web`)
 
-**Scope**
+## Scope
 
-- One brand, two surfaces: a light, airy showcase site and a navy print identity
-- Every page must look like the same product built by one hand, and the same blue family that goes on the visiting card
-- Add a missing value to this document within its ladders, then add the shared token; no approval needed
-- Applies to `apps/web` and the separate planned public status surface in Section 8; `apps/app` keeps its own identity
-- Tokens live in `src/app/globals.css`; code never hardcodes what a token already provides
-- Brand blues are owner-locked (navy + royal + sky + ice)
-- Where files live: `APP.md` Section 3
-- Startup, scope and decision authority: `../../AGENTS.md` Sections 0 and 4.1
-- Choose and build within these rules; never create comparison work without an owner request
+- Visual identity for `apps/web` ("Thread story"): one yarn thread runs down story pages and ties sections together, with large display type, wound-yarn swatches as the primary artwork and the shade card as a centrepiece. This identity also guides the planned public status page (Section 8), full-name/KS logos and visiting cards. `apps/app` keeps its own identity.
+- Semantic tokens live in [globals.css](src/app/globals.css) and map to raw brand presets in [brand.css](src/app/brand.css) (selected via `ACTIVE_BRAND` in [brand.ts](src/content/brand.ts)). Components use only semantic tokens and never hardcode raw brand values.
+- **Pending brand choice:** Brand colours and fonts remain undecided. Values in the `baseline` preset document the current implementation, not a final selection. Pending brand and logo decisions live in [backlog.md](../app/backlog.md#open-decisions).
+- **Logo direction:** Text-only: the full **Kataria Syntex** wordmark or short **KS**, with no pictorial symbol. Prefer the full name on the website and visiting card; use KS for tight spaces. Derive KS from the wordmark's actual K and S (preserving weight, angles, terminals and deliberate spacing, with no forced join, no unrelated monogram and no traced reference letterforms).
+- **Real yarn shades:** Dyed yarn colours come from [shades.ts](../../packages/shared/src/shades.ts) (picked in [home-shades.ts](src/content/home-shades.ts) and [story-shades.ts](src/content/story-shades.ts)). They are product content, not brand chrome, and stay true across brand presets.
+- File map: [APP.md](APP.md) Section 3. Startup, comparison-file and authority rules: [AGENTS.md](../../AGENTS.md) Sections 0, 2.2 and 4.1.
 
-**1. Principles**
+## 1. Principles
 
-- Use one clear primary action and a readable content hierarchy per section.
-- Shared controls keep the same shape, size, spacing and behavior across pages.
-- **Two surfaces, one family.** Light bands (canvas, canvas-deep) and dark bands (navy) alternate with intent; both use the same blue ramp. White is reserved for cards and controls. The page itself is always blue: the site never sits on white.
-- **Atmosphere, not flatness.** Light bands carry a brand-blue aurora wash (`ks-aurora-light`), a fine blueprint grid (`ks-grid-blue`, radially masked), and a fiber-grain overlay (`ks-noise`); navy bands and panels carry `ks-aurora-dark` + grain. All static — no looping backgrounds.
-- Hierarchy uses weight, size and semantic ink; no text gradients except the footer ghost wordmark fade.
-- **Print-twin.** The brand must survive CMYK: navy carries ink-heavy surfaces, sky is the single spot accent. What prints is what ships.
-- **Respectful.** Reduced motion, high contrast, 44px touch targets — always on, never opt-in.
+- Lead with yarn trading and job-work dyeing using clear reading hierarchy, large display type and one clear primary action per section.
+- Let wound-yarn swatches, the continuous thread and real yarn photos carry the visual story on solid paper and dark ink surfaces.
+- Use solid surfaces with crisp ink rules. No decorative aurora washes, blueprint grids, glass headers, glow shadows, gradient text or fading ghost wordmarks. Wound-yarn texture belongs only to product shade content (Section 2.7).
+- Shared controls keep consistent shape, size, spacing and behaviour across pages.
+- Show materials honestly; publish only verified claims and never imply unverified in-house facilities through imagery.
+- The logo must work in single-colour ink, reversed white and at small sizes.
+- Accessibility (Section 5) and reduced motion (Section 4) are non-negotiable.
 
-**2. Foundations**
+## 2. Foundations
 
-**2.1 Brand color (owner-locked)**
+### 2.1 Semantic colour tokens and active preset
 
-- `--navy` `#0A2540` — C85 M42 Y0 K75 — ink on light; dark surfaces (bands, panels, footer, card front)
-- `--royal` `#1E3A8A` — C78 M58 Y0 K46 — primary action on light (buttons, links, kickers); duotone art field
-- `--sky` `#7DD3FC` — C50 M16 Y0 K1 — accent on dark (numbers, tags, buttons on navy)
-- `--ice` `#B8D8F5` — C25 M12 Y0 K4 — accent surface (chips, tags, card back)
-- `--cornflower` `#93C5FD` — C42 M22 Y0 K1 — links/secondary accent on dark
-- Ramp (gradients, tints, charts) — one family, use in order, never interpolate outside it: `#0A2540 → #1E3A8A → #3C5DA7 → #5980C4 → #76A2E0 → #93C5FD`
+Components consume only semantic `@theme inline static` tokens from [globals.css](src/app/globals.css) (emitted on `:root` so plain CSS and inline SVG can read them with `var()`). Raw brand values live in `:root[data-brand="..."]` blocks in [brand.css](src/app/brand.css); only `baseline` ships.
 
-**Neutrals (blue-tinted, never warm)**
+| Semantic token           | Preset variable          | `baseline` value          | Role                                                               |
+| ------------------------ | ------------------------ | ------------------------- | ------------------------------------------------------------------ |
+| `--color-bg`             | `--brand-bg`             | `#f3efe6`                 | Unbleached-cotton paper page ground and sticky header              |
+| `--color-surface`        | `--brand-surface`        | `#fbf9f4`                 | Label stock: cards, panels, requirement slip, swing tag, footer    |
+| `--color-surface-sunken` | `--brand-surface-sunken` | `#e7e1d3`                 | Deeper fold: recessed bands, slip legends, paper cone tube         |
+| `--color-ink`            | `--brand-ink`            | `#0a2540`                 | Primary text, headings, heavy `2px` borders and hank rails         |
+| `--color-ink-soft`       | `--brand-ink-soft`       | `#4a5566`                 | Secondary and body copy on light surfaces                          |
+| `--color-line`           | `--brand-line`           | `rgb(10 37 64 / 0.14)`    | Hairline borders and ruled lines on light surfaces                 |
+| `--color-accent`         | `--brand-accent`         | `#1e3a8a`                 | Primary actions, links and focus rings on light surfaces           |
+| `--color-accent-hover`   | `--brand-accent-hover`   | `#0a2540`                 | Primary action and link hover state on light surfaces              |
+| `--color-on-accent`      | `--brand-on-accent`      | `#ffffff`                 | Text and icons on `--color-accent` fills                           |
+| `--color-accent-soft`    | `--brand-accent-soft`    | `#c9d6ee`                 | Soft accent surfaces (text selection highlight)                    |
+| `--color-dark`           | `--brand-dark`           | `#0a2540`                 | Dark ink fields (shade card, shade centrepiece, dyeing, dark CTAs) |
+| `--color-on-dark`        | `--brand-on-dark`        | `#ffffff`                 | Primary text and headings on dark surfaces                         |
+| `--color-on-dark-soft`   | `--brand-on-dark-soft`   | `rgb(214 225 240 / 0.76)` | Secondary copy on dark surfaces                                    |
+| `--color-dark-line`      | `--brand-dark-line`      | `rgb(214 225 240 / 0.16)` | Hairline borders on dark surfaces                                  |
+| `--color-dark-accent`    | `--brand-dark-accent`    | `#9ec5f5`                 | Primary action fill, links and focus rings on dark surfaces        |
+| `--color-danger`         | `--brand-danger`         | `#c10328`                 | Error and closed semantic status                                   |
+| `--color-success`        | `--brand-success`        | `#286e44`                 | Success and open semantic status                                   |
 
-- `--paper` `#FFFFFF` — cards, panels, controls (never the page bg)
-- `--canvas` `#E6F0FB` — page background — every page, always
-- `--canvas-deep` `#D4E7F7` — recessed light band background
-- `--ink-soft` `#46586E` — body copy on light
-- `--line` `rgb(10 37 64 / 0.12)` — hairline borders on light
-- `--line-dark` `rgb(125 211 252 / 0.15)` — hairline borders on navy
-- `--ice-soft` `rgb(184 216 245 / 0.72)` — body copy on navy
+- On light surfaces: headings use `--color-ink`, body uses `--color-ink-soft` and primary actions use `--color-accent` with `--color-on-accent` text. Never use `--color-dark-accent` as text on light surfaces.
+- On dark surfaces (`data-surface="dark"`): headings use `--color-on-dark`, secondary copy uses `--color-on-dark-soft`, primary actions use `--color-dark-accent` with `--color-dark` text, and inline links use `--color-dark-accent`.
+- Status colours (`--color-danger`, `--color-success`) stay separate from brand colours.
 
-**Rules**
+#### Changing the brand
 
-- Semantic tokens only in components; never raw hex outside `globals.css`
-- Atmosphere utilities are named with the `ks-` prefix (`ks-aurora-light`, `ks-aurora-dark`, `ks-grid-blue`, `ks-noise`) — never a `bg-` name, so `tailwind-merge` cannot mistake them for background-color classes and drop `bg-navy` from the same className
-- On light: headings navy, body ink-soft, actions royal, kicker royal
-- On navy: headings white, body ice-soft, actions sky (navy text), links cornflower, kickers/numbers sky
-- Sky on light is decoration only (chips, highlights) — never text on white
-- Status/semantic colors (error etc.) stay separate from brand blues
+Raw colours, font stacks, display tuning (`--brand-display-weight`, `--brand-display-tracking`, `--brand-display-leading`), radii and `--brand-shadow-float` live in `:root[data-brand="..."]` blocks in [brand.css](src/app/brand.css). `ACTIVE_BRAND` in [brand.ts](src/content/brand.ts) applies `data-brand` on `<html>` and supplies `<meta name="theme-color">`. To switch brands, follow the four-step comment at the top of [brand.css](src/app/brand.css): add self-hosted `latin` and `latin-ext` WOFF2 font files and `@font-face` rules, define the new preset block, register its `themeColor` and set `ACTIVE_BRAND` in [brand.ts](src/content/brand.ts), then remove unused presets and font files.
 
-**2.2 Spacing grid - 4px base**
+### 2.2 Spacing grid and containers
 
-- Inline gaps: icon/text 8px; grouped text actions 12px
-- Card padding: compact 20px; standard 24px
-- Card grid gap: 24px
-- Section padding-y: 56px below 768px; 84px from 768px
-- Page gutter: 16px below 640px; 24px from 640px; 32px from 1024px
-- Content max width: 1180px
+Base unit: `4px`. Implemented by [container.tsx](src/components/ui/container.tsx) and [section.tsx](src/components/ui/section.tsx).
 
-**2.3 Radius ladder**
+| Role                | Token / utility             | Value                                                                                  |
+| ------------------- | --------------------------- | -------------------------------------------------------------------------------------- |
+| Wide container      | `--container-wide`          | `1360px` (`Container wide`; used across editorial and main pages)                      |
+| Standard container  | `--container-content`       | `1180px` (default `Container`; used for compact bars and heads)                        |
+| Page gutter         | `px-4 sm:px-6 lg:px-8`      | `16px` below `640px`; `24px` from `640px`; `32px` from `1024px`                        |
+| Phone thread lane   | `--thread-lane` / `pl-lane` | `14px` (`0.875rem`) lane offset; `40px` left padding below `1024px` when `lane` is set |
+| Section rhythm `md` | `Section space="md"`        | `56px` vertical below `768px`; `84px` from `768px`                                     |
+| Section rhythm `lg` | `Section space="lg"`        | `80px` below `768px`; `112px` from `768px`; `144px` from `1024px`                      |
+| Inline gaps         | `gap-2` / `gap-3`           | `8px` icon and text; `12px` grouped actions                                            |
 
-- 8px — shade chips, small chips, code blocks
-- 11px — buttons, inputs
-- 16px — cards, panels
-- 18px — feature panels
-- 24px — hero panels, stat tiles, CTA tiles (`rounded-hero`)
-- pill — tags/eyebrow badges, nav links, search field
-- A control's radius never depends on its page
+### 2.3 Radius ladder
 
-**2.4 Control heights**
+Values come from `--brand-radius-*` in [brand.css](src/app/brand.css) and map to semantic tokens in [globals.css](src/app/globals.css).
 
-- Nav bar: 64px
-- Buttons/inputs: 44px desktop, 48px primary CTA
-- Touch targets: min 44×44px
-- Small nav button: 36px visual height, at least 44px hit area
+| Radius | Token / utility    | Use                                                 |
+| ------ | ------------------ | --------------------------------------------------- |
+| `8px`  | `--radius-chip`    | Wound-yarn swatches, small chips, sample frames     |
+| `11px` | `--radius-control` | Buttons and standard controls                       |
+| `16px` | `--radius-card`    | Label cards, requirement slip, photo frames, footer |
+| `18px` | `--radius-panel`   | Feature panels and the product spec swing tag       |
+| Pill   | `rounded-full`     | Filter chips, status badges, search field, beads    |
 
-**2.5 Type (self-hosted, zero CDN)**
+### 2.4 Control heights
 
-- Display: Space Grotesk Variable — headings, wordmark, ghost wordmark
-- Body: Inter Variable — everything else
-- Mono: IBM Plex Mono — shade codes, labels, fine print and data
-- Display (hero): clamp(44→68px) · Grotesk 700 · −0.03em · 1.01
-- Page head: clamp(36→52px) · Grotesk 700 · −0.02em · 1.04
-- Section head: clamp(30→42px) · Grotesk 700 · −0.02em · 1.06
-- Card title: 17px standard, 24px feature · Grotesk/Inter 700 · −0.01em · 1.3
-- Body: fluid from 15px to 17px · Inter 400 · −0.011em · 1.6
-- Eyebrow/kicker: 11px uppercase · Inter 700 · +0.07em · 1
-- Data/mono: 12px metadata, 13px data · Plex Mono 400/500 · 0 · 1.5
-- Hierarchy is weight + size + color; display heads use `text-balance`, ledes use `text-pretty`; no italic display, no text-transform on body copy
+- Sticky header: `64px` (`--spacing-header`)
+- Buttons (`Button`, `ButtonLink`): `44px` (`md`), `48px` (`lg`, primary CTA)
+- Touch targets: `44x44px` minimum on every interactive control (`min-h-11` on links, filter chips, inputs and buttons)
 
-**2.6 Shadows, materials & header**
+### 2.5 Type scale
 
-- `--shadow-xs` — `0 1px 2px` @ 6% — inputs, resting chips
-- `--shadow-card` — `0 1px 2px` + `0 10px 28px −8px` — resting cards
-- `--shadow-float` — `0 2px 6px` + `0 28px 56px −16px` @ 22% — hero panel, stat/CTA tiles, hover
-- `--shadow-button` — `0 8px 20px −8px` royal @ 55% — primary / on-dark buttons
+Eight self-hosted WOFF2 font files live in `src/app/fonts/` (`latin` and `latin-ext` subsets, zero CDN requests) and are declared with `@font-face` in [brand.css](src/app/brand.css). Display weight (`700`), tracking (`-0.045em`) and line height (`0.92`) come from the active brand preset (`--display-weight`, `--tracking-display`, `--leading-display`); sizes live in [globals.css](src/app/globals.css).
 
-**Materials**
+- **Display (`--font-display`):** Space Grotesk Variable for display headings, wordmark and large values.
+- **Body (`--font-body`):** Inter Variable for body copy, UI controls and short functional labels.
+- **Mono (`--font-mono`):** IBM Plex Mono (400 and 500) for shade codes, product and catalogue codes, years and map coordinates; never prose.
 
-- Cards rest on a hairline (`--line`) with `card-sheen` — a 1px sky catch-light along the top edge so white surfaces pick up the ambient light; interactive cards lift −4px + `shadow-float` over 300ms
-- Sticky header: canvas at 50% opacity at rest, 85% when scrolled; one blur pass, no saturation filter
-- Header and fixed modal backdrop may blur; scrolling content and panels stay solid
-- Scrolled header adds the hairline and `shadow-xs`
-- Floating panels (shade-card miniature, stat tile, CTA tile) are `rounded-hero` with `shadow-float`; navy ones add `ks-aurora-dark`, a sky hairline across the top edge, and grain
-- Forms: focus = royal border + `0 0 0 3px rgb(30 58 138 / 0.12)` ring
+| Utility           | Size                                            | Family and weight      | Tracking                         | Line height                      | Use                                                                                                                |
+| ----------------- | ----------------------------------------------- | ---------------------- | -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `type-display-1`  | `clamp(3.25rem, 1.6rem + 7vw, 8rem)`            | Display preset (`700`) | `--tracking-display`             | `--leading-display`              | Primary hero `h1` (`/`, `/about`, `/products`, `[slug]`, `/shade-card`, `/404`)                                    |
+| `type-display-2`  | `clamp(2.375rem, 1.35rem + 4.4vw, 5.75rem)`     | Display preset (`700`) | `--tracking-display`             | `calc(--leading-display + 0.04)` | Editorial section heads (`SectionHeading size="display"`), `/contact` and error `h1`, footer and `/links` wordmark |
+| `type-display-3`  | `clamp(1.625rem, 1.15rem + 1.6vw, 2.5rem)`      | Display preset (`700`) | `calc(--tracking-display * 0.6)` | `calc(--leading-display + 0.12)` | Section sub-heads (yarn groups, steps, slip title, index rows, 404 links)                                          |
+| `heading-section` | `clamp(2rem, 1.45rem + 2.2vw, 3.25rem)`         | Display preset (`700`) | `calc(--tracking-display * 0.8)` | `calc(--leading-display + 0.08)` | Default `SectionHeading`                                                                                           |
+| `heading-card`    | `1.25rem` (`20px`)                              | Display `700`          | `-0.015em`                       | `1.25`                           | Cards, desk panel and compact list titles                                                                          |
+| `type-lede`       | `clamp(1.0625rem, 0.95rem + 0.5vw, 1.375rem)`   | Body `400`             | `-0.015em`                       | `1.45`                           | Supporting sentence under a display heading                                                                        |
+| Body (`body`)     | `clamp(0.9375rem, 0.89rem + 0.22vw, 1.0625rem)` | Body `400`             | `-0.011em`                       | `1.6`                            | Default body copy (`15px` to `17px`)                                                                               |
+| `type-label`      | `0.75rem` (`12px`)                              | Body `600`             | `0.08em`                         | `1.3`                            | Short uppercase functional field labels only                                                                       |
 
-**2.7 Wound-yarn swatch texture (product content only)**
+- Display headings use `text-wrap: balance`; ledes use `text-wrap: pretty`. Use `tnum` (`tabular-nums lining-nums`) for phone numbers, years, counts and hours.
+- **Uppercase short-label rule:** `type-label` (`text-transform: uppercase`) is reserved for short functional field labels (footer cells, spec-tag labels, slip legends, shade readouts, desk labels). Never use uppercase transforms on body copy or add decorative marketing kickers.
+- Keep at most two font families (plus mono for codes if needed) in any chosen future brand identity, retain licences and self-host production files.
 
-- Shade texture: `src/components/shade/woven.ts` and `YarnSwatch.tsx` reproduce edge-to-edge wound yarn.
-- Product swatches use yarn texture rather than flat color boxes.
+### 2.6 Shadows, materials, header and forms
 
-- Strands: each row is a cylinder lit from above — highlight crown, body, press-shadow where the next strand squeezes against it
-- Overlays: fine ply-twist hairlines (96deg), a long-period luminance drift so rows never repeat machine-perfectly, and a shared SVG feTurbulence grain blended `overlay` for fiber fuzz
-- Melange: multi-color yarns cycle their palette one strand per row (1, 2, 3, … N, 1, …) — matching the wrapped thread on the physical card
-- Wrap: rounded corners + inset shadows (top catch of light, side and bottom press-shadow) make the band read as raised yarn on a card
-- `rowHeight` scales with swatch size (6px hero chips → 13px detail)
-- Texture is for product shade content ONLY — brand blues (navy/royal/sky/ice) never get yarn texture; codes print beneath the swatch in Plex Mono, like the printed card
+- Keep the sticky header (`bg-bg`, `border-b border-line`) and resting cards solid and flat; separate content with spacing, surface tone and `1px` `--color-line` or `2px` `--color-ink` rules.
+- Reserve `--shadow-float` for floating overlays and sticky mobile bars (such as the phone shade-selection bar and mobile menu). No resting card shadows, glowing buttons or backdrop blur.
+- **Forms and focus:**
+  - Global `:focus-visible`: `2px solid var(--color-accent)` (`2px` offset) on light surfaces and `--color-dark-accent` on `[data-surface="dark"]`.
+  - Requirement slip (`InquiryForm`): inputs sit inside ruled cells with dashed bottom write-on lines (`border-dashed border-ink/30`). Focusing any control highlights the whole cell with `bg-bg` and an inset `2px` `--color-accent` outline (`has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-accent`), and turns its bottom border solid `--color-accent`. Invalid fields set `aria-invalid="true"`, turn the bottom rule solid `--color-danger`, mark the cell's left edge with an inset `4px` `--color-danger` bar, and show inline error text in `--color-danger`.
+  - Shade search input (`ShadeExplorer`): pill input on the dark surface with `focus-visible:border-dark-accent` and a `3px` soft `ring-dark-accent/25` ring.
 
-**2.8 Product art - duotone (art-duotone / art-duotone-img)**
+### 2.7 Wound-yarn swatch texture (product content only)
 
-- Product photography is unified into the blue family: the art container is royal (`art-duotone`) and the photo is grayscale, slightly brightened, and `mix-blend-mode: multiply` (`art-duotone-img`)
-- White product-shot backgrounds therefore read as royal fields, and every card and product page carries the same editorial treatment
-- Hover on card art: `scale(1.04)` over 500ms; art never gets text overlays
+Implemented by [woven.ts](src/components/shade/woven.ts), [thread.ts](src/components/shade/thread.ts), [YarnSwatch.tsx](src/components/shade/YarnSwatch.tsx), [swatch-wall.tsx](src/components/shade/swatch-wall.tsx) and `.yarn-swatch*` in [globals.css](src/app/globals.css).
 
-**2.9 Buttons**
+- **Strands:** Each row renders as a top-lit cylinder (highlight crown, body, press-shadow groove against the next strand) with deterministic 8-row luminance jitter.
+- **Overlays:** Fine ply-twist hairlines (`171deg`), long-period luminance drift (`178deg`) and a shared CSS `feTurbulence` grain blended `overlay` for fibre fuzz, plus inset top, side and bottom shadows so swatches read as raised wound yarn.
+- **Texture modes:** `.yarn-swatch-solid` for single-colour `YarnSwatch` instances; `.yarn-swatch-melange` for multi-colour yarns walking a continuous seeded thread across rows via `threadRows` (repeating vertically on tall hanks); `.yarn-swatch-tint` for dense walls and fringes where single dyes use only an inline `backgroundColor` with shared CSS cylinder shading.
+- **Strand sizes (`rowHeight` / `--yarn-row-height`) by context:**
+  - `4px`: `ShadeWarp` on `/shade-card` and the foot shade band on `/links`
+  - `5px`: `SwatchWall` tiles (home and `/shade-card`), `DyeSteps` lab-dip swatch and single-dye `YearRail` hanks on `/about`
+  - `6px`: `ShadeSample` on `/contact`, `HankStrip` on `/products` and `/products/[slug]`, phone selection bar on `/shade-card`, melange `YearRail` hanks on `/about` (and `.yarn-swatch-tint` default)
+  - `7px`: `Services` lab-dip trio on `/`
+  - `8px`: `ShadeCentrepiece` readout on `/`, wide `ShadeExplorer` readout hank on `/shade-card` and `DyeSteps` bulk hank on `/about`
+  - `9px`: `HankRail` hero hanks on `/`
+- Product shade content only; never apply yarn texture to brand chrome. Print shade codes in IBM Plex Mono.
 
-- primary: royal fill, white text, `shadow-button` — one per section on light
-- on-dark: sky fill, navy text, sky glow shadow — one per section on navy
-- ghost: 1.5px currentColor border, transparent — secondary
-- link: royal (light) / cornflower (dark), 600 — inline actions
-- Press: `scale(0.97)` on `:active`; radius 11px, height per Section 2.4; primary hover deepens to navy with a stronger shadow; transitions 200ms
+### 2.8 Product imagery
 
-**3. Section grammar (page anatomy)**
+- Keep yarn photos in their original colour; brand colour belongs around the product, never over it.
+- Never place text overlays on product photos, and never present illustrative photos as colour-accurate samples or evidence of in-house facilities.
+- [product-image.tsx](src/components/products/product-image.tsx) renders plain `<img>` elements with intrinsic dimensions and `srcSet` from [product-images.ts](src/content/product-images.ts) (`contain` for white-backdrop photos like `dyed-yarn.webp`; `anchorBottom` where wide crops should favour the yarn).
+- Pass `priority` only on the leading above-the-fold photo of a page; all other photos lazy-load. Photos sit cleanly inside `rounded-card` frames with no card-image hover zoom.
 
-- Pages follow the band order below when the sections are present.
+### 2.9 Buttons and links
 
-- Hero (light, home only): `ks-aurora-light` + masked grid + grain; tinted eyebrow pill, display head (navy, one royal emphasis line max), lede ink-soft, primary + ghost, mono fine-print line; solid floating panel on the right (shade-card miniature) with a small lot-note chip
-- Stats tile (navy, home only): `rounded-hero` navy panel pulled up over the hero's lower edge (`-mt`), `ks-aurora-dark` + top sky hairline; 2×2 mobile / 4-across desktop mono-labeled stats; numbers sky 28px on phone, 30px on wide, Grotesk; cells lighten on hover
-- Index/cards (light, canvas-deep bg allowed): kicker (hairline + royal text), section head, equal-height card grid via the shared `ProductCard` (duotone art, family chip row, spec ledger, hover lift)
-- Process (navy full-bleed): kicker sky, rows lift to `white/[0.04]` on hover with numbers waking from sky/50 to sky; 3 steps max per row
-- CTA tile: `CtaPanel` — `rounded-hero` navy tile on canvas with aurora, grain, top sky hairline; left or centered; sky primary + cornflower ghost
-- Footer (navy): compact 4-column grid — brand + trade summary + social glyphs, contact, desk hours, page index — ice-soft text, cornflower→sky links, mono © line, gradient ghost wordmark at the very bottom; contact stays reachable from every page (business requirement)
-- Interior pages open with `PageHead`: the aurora band (masked grid) carrying kicker, `h1` display, and lede; content continues in a plain `Section` below
-- Rules: never two dark bands adjacent; never more than one primary button per band; product data (yarn specs, shades) comes from `src/content/*`, never hardcoded in components
+Implemented in [button.tsx](src/components/ui/button.tsx) and [text-link.tsx](src/components/ui/text-link.tsx).
 
-**4. Motion grammar**
+- **`primary`:** solid `--color-accent` fill, `--color-on-accent` text (one per section on light); hover shifts to `--color-accent-hover`.
+- **`on-dark`:** solid `--color-dark-accent` fill, `--color-dark` text (one per section on dark); hover shifts to `--color-on-dark`.
+- **`ghost`:** `1.5px` `currentColor` border, transparent fill (secondary action).
+- **`TextLink`:** `--color-accent` on light, `--color-dark-accent` on dark, weight `600`, with a trailing arrow that nudges `2px` on hover.
+- Press feedback: `scale(0.97)` on `:active`. Radius `--radius-control` (`11px`), heights per Section 2.4, `200ms` `--ease-out` transitions with no glow or resting shadow.
 
-- Motion presets: `src/components/motion/*`; motion tokens: `globals.css`.
-- Import presets and tokens; never derive per-page curves.
+### 2.10 Thread and lanes
 
-- Eases: `--ease-out = cubic-bezier(0.22,1,0.36,1)`, `--ease-spring = cubic-bezier(0.34,1.45,0.5,1)` for small arrow/checkbox kicks, and the cinematic pair `--ease-cinema` (600ms spring curve, sampled `linear()`) + `--dur-cinema` for morphs and scroll entrances
-- Enter = fade + 14px rise on `--ease-cinema` at `--dur-cinema`; siblings stagger 60–80ms, max 5
-- Scroll reveals fire once when content enters view; content stays visible without JavaScript
-- Load-in: above-the-fold hero content enters once on page load with the same fade + rise (`ks-enter`, 760ms); siblings stagger 50–70ms; pure CSS, runs before hydration, collapses under reduced motion
-- Animate transform, translate, opacity, and shadow only; never animate `filter` (e.g. blur crossfades) — it repaints per frame
-- Hover language: cards −4px lift + `shadow-float` (300ms); art `scale(1.04)` (500ms); arrows translate 0.5–4px; nav links get a soft pill (`bg-navy/[0.04–0.07]`); active nav link is a royal-tinted pill
-- No parallax, no looping backgrounds, no hover scale >1.04, no spinners — skeletons for async content
-- `prefers-reduced-motion`: everything collapses to opacity ≤200ms
+Implemented in `src/components/thread/*` and [globals.css](src/app/globals.css).
 
-**4.1 Scrolling rules**
+- **Appearance:** One SVG strand rendered by `strandLayers` ([thread-strand.tsx](src/components/thread/thread-strand.tsx)) as three offset strokes (deep `5.5px`, mid `3.4px`, light `1.3px`) with rounded caps and joins, giving a twisted-ply look without blur or glow. Colours come from luminance-sorted tones (`threadTones` in [tones.ts](src/components/thread/tones.ts)) of the three-colour space-dyed shade `102DL` (`threadShade` in [home-shades.ts](src/content/home-shades.ts)).
+- **Anchors and routing:** `ThreadStory` ([thread-story.tsx](src/components/thread/thread-story.tsx)) wraps story pages (`/` and `/about`), queries every visible `[data-thread-anchor]` element (`ThreadAnchor` or `ThreadBead`) in document order, and joins them with a centripetal Catmull-Rom curve converted to cubic Bezier segments (`smoothPath` in [route.ts](src/components/thread/route.ts)) so uneven anchor distances never loop or kink. Anchors hidden with `display: none` are skipped, letting phone and wide layouts follow distinct paths. Routes rebuild on `ResizeObserver` changes and when `document.fonts.ready` resolves.
+- **Lanes:** `--thread-lane` (`0.875rem`, `14px`), `lane-start` and `lane-end` place anchors near the edges of `--container-wide` (or the viewport edge on narrow screens). Story sections pass `lane` to `Container` and `Section` (`max-lg:pl-lane`) so phone copy clears the left thread lane.
+- **Scroll draw, reduced motion and no-JS:** One passive scroll listener throttled to `requestAnimationFrame` updates `stroke-dashoffset` toward `80%` of viewport height (`DRAW_LINE = 0.8`), easing `12%` of the remaining distance per frame (`EASE = 0.12`) via a monotonic depth table (`buildDepthTable` and `lengthAtDepth` sampled every `6px` so rising bends never run backwards). Reaching the bottom completes the strand and sets `data-thread-done="true"`. Under `prefers-reduced-motion: reduce`, the routed strand draws complete immediately with no animation. Without JavaScript, `.ks-thread-fallback` draws a static straight strand down the `14px` phone lane (`x1="14"`).
+- **Non-blocking:** `.ks-thread` and all static thread SVGs set `pointer-events: none` and `aria-hidden="true"`, so they never intercept clicks or appear to assistive tech.
+- **Thread pieces:**
+  - **Bead (`ThreadBead`):** Circular numbered marker (`size-8` phone, `lg:size-12` wide, `border-2 border-ink bg-bg`, `z-20`) that is itself a `data-thread-anchor`, marking ordered steps on `/` and chapters on `/about`.
+  - **Cone (`YarnCone`):** Precision-wound SVG yarn cone holding the thread's final anchor at the bottom of `/` and `/about`; its body (`.ks-cone-body`) fills from `scale(1, 0.9)` to `scale(1, 1)` once `data-thread-done` becomes `true`.
+  - **Rule (`ThreadRule`):** Static full-width wavy strand (`h-6`) under interior page heads (`/products`, `/products/[slug]`, `/contact`), between fibre groups in `ProductIndex` and across `ShadeWarp`.
+  - **Snap (`ThreadSnap`):** Two sagging lengths ending in frayed fibres, used on `/404`.
+  - **Knot (`ThreadKnot`):** Looped tangle across the width, used on route error screens (`RouteError`).
+  - **Static strand (`StrandPaths`):** Shared three-ply path helper used by `ThreadRule`, `ThreadSnap`, `ThreadKnot`, the `YarnLabel` swing-tag string, the `ShadeSample` tie, the `VisitingCard` hanging loop and the struck-out words on `/about`.
 
-- Scrolling is native; no JavaScript scroll animator.
-- CSS `scroll-behavior: smooth` covers anchor jumps and becomes instant under reduced motion.
+## 3. Page anatomy
 
-- Never mount a library that drives scroll per rAF frame (Lenis-style smooth scroll): it moves the page through fractional pixel offsets, which resamples text and images at subpixel positions every frame and reads as glitch/tearing on dpr-1 displays
-- Blur placement follows Section 2.6; never add a filter to scrolling content
-- Verify scroll performance in the browser; do not claim a frame budget without measurement
-- Never gate scrolling content with unverified `content-visibility` size estimates
+- **Shell (`SiteHeader`, `SiteFooter`):** Sticky `64px` paper header (`wide` container) with wordmark, desktop nav links with an animated `2px` ink underline on hover and current page, one primary inquiry button and `PhoneMenu` on mobile. Footer is a cone-end label card (`rounded-card border-2 border-ink bg-surface`) carrying the display wordmark, trade summary, ruled fields for trade, base, contact, desk hours, page links (including `/links`) and established year.
+- **Home (`/`):** Wrapped in `ThreadStory` (`wide`, `lane`):
+  1. `Hero`: Surat location and years-in-trade line, `type-display-1` heading, lede, primary and ghost CTAs, and `HankRail` (8 wound-yarn hanks hanging from an ink rail; the thread starts at `102DL`).
+  2. `Services`: two staggered columns separated by the wide thread lane, pairing trading fibre links with a 3-swatch dyeing lab-dip trio.
+  3. `RangePreview`: alternating photo and yarn-link index rows by fibre group (Cotton, Polyester, Dyed).
+  4. `HowItWorks`: three steps strung on `ThreadBead`s on `tone="surface"`, stepping down across wide screens.
+  5. `ShadeTeaser` and `ShadeCentrepiece`: dark ink band pairing an interactive 78-shade `SwatchWall` with a live preview/selection readout (`YarnSwatch`, large mono code, page number) and inquiry/shade-card links.
+  6. `ClosingCta`: inquiry CTA, large phone and WhatsApp links, and the closing `YarnCone`.
+- **About (`/about`):** Wrapped in `ThreadStory`: hero with `YearRail` (one hank per year in trade, ending on `102DL`), three `ThreadBead` chapters (trade range, dark dyeing band with `DyeSteps` showing code, lab dip and bulk hank, and direct-quoting chapter with thread-struck-out words), an ink-ruled company facts card, and a closing CTA with `YarnCone`.
+- **Yarn range (`/products`) and product sheet (`/products/[slug]`):**
+  - `/products` opens with a `wide` display head and `ProductFilter` (contents-style filter table synced to `?type=`) above a `ThreadRule`, followed by `ProductIndex` fibre-group blocks separated by `ThreadRule`s (with `HankStrip` under Dyed) and a dark closing CTA.
+  - `/products/[slug]` opens with a back link, code/category line, `type-display-1` title, CTAs, `ProductImage` and `ThreadRule`. Below sit `YarnLabel` (a swing-tag spec card with `border-2 border-ink`, large mono code, ruled spec cells, punched hole and a `StrandPaths` string rising to the `ThreadRule`), numbered applications, a dark `HankStrip` band for dyed yarns, other-yarns grid and a closing CTA.
+- **Shade card (`/shade-card`):** Full-page dark ink field (`data-surface="dark"`) with a display head, `ShadeWarp` (every shade as a vertical strand crossed by `ThreadRule`), and `ShadeExplorer`: a sticky wide `Readout` (hanging hank, mono code, facts, inquiry button), search field and dark `FilterChip` page filters, `SwatchWall` (`codes="always"`, roving tabindex with arrow/Home/End navigation) and a fixed bottom phone selection bar (`shadow-float`).
+- **Contact (`/contact`):** `wide` display head with `ThreadRule`, followed by `InquiryForm` as an ink-bordered requirement slip (`rounded-card border-2 border-ink bg-surface`) with a live `ShadeSample` tied by a short `StrandPaths` string in the header, two-column ruled `Field` cells, ruled-line message textarea, Turnstile check (`compact` size when its slot is narrower than 300 pixels, with a retry when the script fails) and submit bar, beside a sticky ink-bordered desk card with `OpenStatusBadge`, direct contact links, hours and embedded map.
+- **Visiting card (`/links`):** Standalone route without site header or footer. `VisitingCard` renders as a corner-cut shipping swing tag (`.ks-tag`) hung from a two-strand thread loop at the top edge, settling once on load. Stacks front over back on phones and opens side by side on wide screens, with live `OpenStatusBadge`, direct actions, desk hours, vCard download (`kataria-syntex.vcf`) and a 16-shade band along the foot.
+- **Not found (`/404`) and route errors (`RouteError`):** `/404` pairs `type-display-1` with `ThreadSnap` (snapped frayed thread), home CTA and a ruled list of main pages. `RouteError` pairs `type-display-2` with `ThreadKnot` (tangled thread), retry button and home CTA.
 
-**4.2 Morph - pill ⇄ card**
+## 4. Motion grammar
 
-- A disclosure morphs the same surface between its row and expanded card.
-- Use the shared curve rather than a close-then-open swap.
+Import `Reveal` from [reveal.tsx](src/components/ui/reveal.tsx) and tokens from [globals.css](src/app/globals.css); never invent per-page curves.
 
-- FAQ accordion (`ui/accordion.tsx`): a closed item is a quiet row; open, it lifts into a card (radius chip→card, line border, white fill, shadow-xs); surface, height keyframes and the rotating plus all ride `--ease-cinema` at `--dur-cinema`
-- Filterable grids (product index, shade explorer) glide via `src/lib/use-flip.ts` — survivors translate from their current slot, entering items fade+rise 14px; no exit ghosts; transform/opacity only; no-JS and reduced motion never animate
-- Modal (mobile nav) slides and fades on the same curve
-- Small feedback (form success/error, hovers, arrows) keeps `--ease-out` — not everything is cinematic, only size and presence changes
+- **Tokens:** `--ease-out` (`cubic-bezier(0.22, 1, 0.36, 1)`), `--ease-spring` (`cubic-bezier(0.34, 1.45, 0.5, 1)`), `--ease-cinema` (600ms sampled `linear()` spring) and `--dur-cinema` (`600ms`).
+- **Hero load-in (`.ks-enter`):** Pre-hydration CSS fade + `16px` rise (`760ms` `--ease-cinema`, `60ms` stagger).
+- **Hank drop (`.ks-hang`):** Pre-hydration CSS drop from the rail (`900ms` `--ease-cinema`, `opacity: 0` and `scale: 1 0.82` from `transform-origin: 50% 0`), staggered on `HankRail` and `YearRail`.
+- **Thread draw and cone fill:** Scroll-driven `stroke-dashoffset` in `ThreadStory` (Section 2.10); `.ks-cone-body` scales from `1 0.9` to `1 1` over `900ms` `--ease-cinema` when the thread reaches the cone.
+- **Tag settle (`.ks-swing`):** One-time pendulum settle on `/links` (`1400ms` `--ease-out`, `2.5deg` to `-1deg` to `0deg` from `50% 0`); never loops.
+- **Scroll reveals (`Reveal` / `.ks-reveal`):** Fade + `14px` rise on `--ease-cinema` / `--dur-cinema`, firing once on enter (`60` to `80ms` stagger, at most 5 siblings). Hidden state applies only under `html.js`, so content stays visible without JavaScript.
+- **Swatch tile hover:** `SwatchWall` tiles scale on hover (`scale(1.08)` on the home wall, `scale(1.06)` on the shade card with `codes="always"`, `200ms` `--ease-out`). No decorative card lift, hover glow, parallax, looping backgrounds or spinners.
+- **`prefers-reduced-motion`:** Collapses animations to `0.01ms`, limits transitions to `opacity`, `color`, `background-color` and `border-color` within `200ms`, disables `.ks-swing`, keeps `.ks-hang` and `.ks-cone-body` at `scale(1, 1)`, draws `ThreadStory` complete without animating and sets `scroll-behavior: auto`.
 
-**5. Accessibility floor (non-negotiable)**
+### 4.1 Scrolling rules
 
-- 44×44px touch targets; visible focus ring (2px royal on light, 2px sky on dark, 2px offset)
-- Verify contrast: at least 4.5:1 body and 3:1 large text; sky is never body text on light
-- Labels on every input; `aria-invalid` + inline error text; semantic heading order per band
+- Use native scrolling only (`scroll-behavior: smooth` for anchor jumps, `auto` under reduced motion).
+- Never add a rAF smooth-scroll library (such as Lenis): fractional pixel offsets resample text and images every frame and cause tearing on `dpr-1` screens.
+- Keep scrolling content free of CSS filters/blur (Section 2.6) and unverified `content-visibility` size estimates.
+- Verify scroll performance in the browser; never claim a frame budget without measurement.
 
-**6. Print (visiting card + shade card)**
+### 4.2 Layout and overlay motion
 
-- Card front: navy field, white name, sky role line + sky logo dot; navy = C85 M42 Y0 K75, sky = C50 M16 Y0 K1 (one solid + one spot)
-- Card back: ice field, navy mono text; ice = C25 M12 Y0 K4
-- Hex values define the screen palette; validate CMYK with a physical proof before a print run
-- The online shade card shows real dyed shades from `packages/shared/src/shades.ts`; brand blues are chrome, never substituted for product shades
+- **Filterable grids (`ProductIndex`, `ShadeExplorer` `SwatchWall`):** Glide via [use-flip.ts](src/lib/use-flip.ts): surviving items translate from old slots, entering items fade + rise `14px`, no exit ghosts, `transform`/`opacity` only; skipped without JS or under reduced motion.
+- **Mobile navigation modal:** Native `<dialog>` (`.ks-menu`) slides in from the right and fades on `--ease-cinema` / `--dur-cinema`.
+- **Micro-feedback:** Form states, link underlines, hovers and arrows stay on `--ease-out`.
 
-**7. Agent checklist (before any UI change ships)**
+## 5. Accessibility floor (non-negotiable)
 
-- [ ] Colors are tokens from Section 2.1 — no raw hex in components.
-- [ ] Band order and anatomy match Section 3; one primary action per band.
-- [ ] Radii/heights/spacing match Sections 2.2–2.4 — no new magic numbers.
-- [ ] Type roles match Section 2.5; Grotesk only for headings, Plex Mono only for data.
-- [ ] Motion per Section 4, reduced-motion honored, no spinners.
-- [ ] Keep atmosphere names under `ks-*`, outside the `bg-*` color class group.
-- [ ] 44px targets + focus rings + contrast verified at mobile width.
-- [ ] Would it print on the card without breaking Section 6? If not, rethink.
-- [ ] Primary action, heading order, spacing and control geometry match these rules.
-- [ ] Verify 360x800, 390x844, 768x1024, 1440x900 and 1920x1080; no horizontal overflow.
-- [ ] Phone uses one column; wide uses readable grids; forms retain labels and numeric keyboards.
-- [ ] Navigation and inquiry actions work by keyboard and touch; hover is never the only path.
+- `44x44px` minimum touch targets; visible focus ring (`2px` `--color-accent` on light, `2px` `--color-dark-accent` on dark, `2px` offset; inset cell outline on the requirement slip).
+- Contrast at least `4.5:1` for body text and `3:1` for large text (`--color-dark-accent` is never body text on light).
+- Explicit labels on every input, `aria-invalid` with inline error text, sequential semantic heading order per section, and `aria-hidden="true"` on all decorative thread and swatch artwork.
+- `SwatchWall` uses `role="radiogroup"` with roving `tabIndex`, arrow-key/Home/End navigation and `aria-live="polite"` selection announcements.
 
-**8. Public status page**
+## 6. Print (visiting card and shade card)
 
-- Behavior, public access and monitored services: [business spec](../app/spec.md) Section 7. The approved implementation lives in `../status`; deployment and provider verification remain pending.
-- Use Kataria Syntex branding and the existing brand/type tokens. The owner supplied Claude Status and Better Stack screenshots as layout references: choose the quiet grouped service panels from Better Stack with the clear service labels and 90-day bars shown in both examples. These are visual references, not selected providers or integrations.
-- Show a compact brand header, overall operational/degraded/down/unknown summary, actual last-check time with timezone, service rows and sampled-uptime bars, followed by a sanitized incident timeline on the same page. Include the public website and business app; distinguish backend readiness where it differs from page reachability. Use visitor-facing service names, not repository paths.
-- This is a status surface: no contact, Get in touch, subscribe, sign-in, marketing, extra navigation tabs or action buttons. The showcase site's primary-action and alternating marketing-band recipes do not apply here. Keep the page focused on branding and operational information.
-- Use a quiet canvas, readable panels, light separators and semantic status colors separate from brand blues. Daily bars need readable date/status details by keyboard and touch, with text and state indicators alongside color. Keep phone and wide layouts readable without horizontal overflow.
-- The 90-day bar window must show unknown/unmonitored days where observations are absent; do not seed green bars, invented incidents or a 100% claim. Display the measurement period and coverage. History retention and query/storage budgets are owned by the [backlog status plan](../app/backlog.md#security-review-approved-implementation), separately from the visual window.
+- **Visiting card:** Full-name wordmark on front, readable contact details on back, with KS available for compact use. Dimensions, stock, final copy and print layout remain open in [backlog.md](../app/backlog.md).
+- Avoid foil-dependent effects, gradient inks, decorative logo dots and tiny tracked text. Keep a one-colour version usable on plain documents and labels.
+- Screen hex values are not print specs; validate CMYK on a physical proof before printing.
+- The online shade card shows real dyed shades from [shades.ts](../../packages/shared/src/shades.ts); brand colours are chrome only and never replace product shades.
+
+## 7. Agent checklist (before any UI change ships)
+
+- [ ] All brand colours use semantic tokens from Section 2.1, with no raw brand hex in components.
+- [ ] Hierarchy, single primary action per section and page anatomy match Section 3.
+- [ ] Spacing, containers, radii and control heights match Sections 2.2 to 2.4.
+- [ ] Typography uses Section 2.5 roles and the active preset until a new identity is chosen.
+- [ ] Thread routing, lanes and static thread pieces follow Section 2.10, never block clicks and degrade cleanly under reduced motion and without JavaScript.
+- [ ] Motion follows Section 4, honours `prefers-reduced-motion` and uses no spinners or loops.
+- [ ] No decorative washes, grids, glass headers, glow shadows or gradient text.
+- [ ] Touch targets (at least `44px`), focus rings, contrast and phone/wide layouts verified at `360x800`, `390x844`, `768x1024`, `1440x900` and `1920x1080` with zero horizontal overflow.
+- [ ] Forms keep visible labels and appropriate input keyboards; navigation, shade picking and inquiry paths work by keyboard and touch without hover.
+- [ ] Print-safe under Section 6.
+
+## 8. Public status page
+
+- Behavior, public access and monitored services are owned by [spec.md](../app/spec.md) Section 7. The implementation lives in [apps/status](../status); deployment and provider verification remain pending.
+- Use Kataria Syntex branding and the shared brand/type tokens: quiet grouped service panels with clear visitor-facing service names (never repo paths) and 90-day uptime bars. Do not add external status SaaS providers or integrations.
+- Show a compact brand header, overall state (`operational`, `degraded`, `down` or `unknown`), actual last-check timestamp with timezone, service rows with sampled-uptime bars and a sanitized incident timeline on the same page. Cover both the public website and business app, separating backend readiness from page reachability.
+- Operational status only: no contact links, Get in touch, subscribe, sign-in, marketing copy, extra nav tabs or showcase primary-action buttons.
+- Use a quiet canvas, readable panels, light separators and semantic status colours separate from brand colours. Daily bars must expose date and status details by keyboard and touch with text/state indicators alongside colour, with no horizontal overflow on phone or wide layouts.
+- Unmonitored/missing days in the 90-day window must show as unknown; never seed green bars, invent incidents or claim 100% uptime. Display the measurement period and coverage. History retention and D1 query/storage budgets are owned by [backlog.md](../app/backlog.md).

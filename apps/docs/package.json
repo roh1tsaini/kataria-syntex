@@ -1,0 +1,40 @@
+{
+  "name": "@kataria-syntex/docs",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev --port 3002",
+    "build": "next build && bun scripts/csp-hashes.ts",
+    "preview": "bunx wrangler dev",
+    "lint": "eslint .",
+    "test": "bun test src scripts",
+    "typecheck": "bunx wrangler types cloudflare-env.d.ts --include-env=false && bunx tsc --noEmit"
+  },
+  "dependencies": {
+    "@kataria-syntex/shared": "*",
+    "lucide-react": "^1.41.0",
+    "next": "^16.3.4",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "zod": "^4.4.3"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20260830.1",
+    "@kataria-syntex/tsconfig": "*",
+    "@next/eslint-plugin-next": "^16.3.4",
+    "@tailwindcss/postcss": "^4.3.3",
+    "@types/bun": "^1.4.2",
+    "@types/node": "^24",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.7",
+    "eslint": "~9.38.0",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.12.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.129.0"
+  }
+}

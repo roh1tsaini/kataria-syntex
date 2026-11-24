@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "docs",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-08-30",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "out",
+    "not_found_handling": "404-page",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api", "/api/*"],
+  },
+  // The viewer asks the app Worker for one challan per link code. The binding
+  // is a private Cloudflare service call, unreachable from the internet, and
+  // this Worker holds no database credentials or business-app secrets.
+  "services": [
+    { "binding": "APP", "service": "app", "entrypoint": "SharedDocuments" },
+  ],
+  // The site lives only on its workers.dev hostname. To take it offline in an
+  // emergency, set `workers_dev` to false and deploy: every link stops at once.
+  // Version preview URLs stay off so no second hostname serves the viewer.
+  "workers_dev": true,
+  "preview_urls": false,
+  // Errors and console output are kept; the per-request invocation log is off
+  // so link holders' addresses and request details are not stored. The link
+  // code never reaches a log line either way: it travels in the request body.
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "invocation_logs": false,
+    },
+  },
+}

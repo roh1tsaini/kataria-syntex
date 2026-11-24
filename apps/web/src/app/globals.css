@@ -1,147 +1,58 @@
 @import "tailwindcss";
-
-/* Self-hosted fonts — zero CDN, zero Google. WOFF2 in ./fonts/ committed to git. */
-@font-face {
-  font-family: "Inter Variable";
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("./fonts/inter-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
-    U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Inter Variable";
-  font-style: normal;
-  font-weight: 100 900;
-  font-display: swap;
-  src: url("./fonts/inter-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Space Grotesk Variable";
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url("./fonts/space-grotesk-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
-    U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Space Grotesk Variable";
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url("./fonts/space-grotesk-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("./fonts/ibm-plex-mono-400-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
-    U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("./fonts/ibm-plex-mono-400-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("./fonts/ibm-plex-mono-500-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
-    U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "IBM Plex Mono";
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url("./fonts/ibm-plex-mono-500-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-:root {
-  --font-space-grotesk:
-    "Space Grotesk Variable", "Avenir Next", "Segoe UI", sans-serif;
-  --font-inter: "Inter Variable", "Avenir Next", "Segoe UI", sans-serif;
-  --font-ibm-plex-mono:
-    "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-}
+@import "./brand.css";
 
 /*
- * Design tokens — blue brand system (owner-locked 2026-09-01, see design.md).
- * Navy carries ink and dark surfaces, royal is the action color, sky the
- * accent on dark, ice the light surface. Status colors stay separate.
+ * Semantic tokens (design.md Section 2). Values come from the active brand
+ * preset in brand.css; components use only these names through Tailwind
+ * utilities such as `bg-surface`, `text-ink-soft`, `border-line`,
+ * `rounded-control` and `font-display`. `static` emits every token on :root,
+ * so plain CSS and inline SVG can read any of them with var().
  */
-@theme inline {
-  --font-display:
-    var(--font-space-grotesk), "Avenir Next", "Segoe UI", sans-serif;
-  --font-body: var(--font-inter), "Avenir Next", "Segoe UI", sans-serif;
-  --font-mono:
-    var(--font-ibm-plex-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+@theme inline static {
+  --color-bg: var(--brand-bg);
+  --color-surface: var(--brand-surface);
+  --color-surface-sunken: var(--brand-surface-sunken);
+  --color-ink: var(--brand-ink);
+  --color-ink-soft: var(--brand-ink-soft);
+  --color-line: var(--brand-line);
+  --color-accent: var(--brand-accent);
+  --color-accent-hover: var(--brand-accent-hover);
+  --color-on-accent: var(--brand-on-accent);
+  --color-accent-soft: var(--brand-accent-soft);
+  --color-dark: var(--brand-dark);
+  --color-on-dark: var(--brand-on-dark);
+  --color-on-dark-soft: var(--brand-on-dark-soft);
+  --color-dark-line: var(--brand-dark-line);
+  --color-dark-accent: var(--brand-dark-accent);
+  --color-danger: var(--brand-danger);
+  --color-success: var(--brand-success);
 
-  --color-navy: #0a2540;
-  --color-royal: #1e3a8a;
-  --color-sky: #7dd3fc;
-  --color-ice: #b8d8f5;
-  --color-cornflower: #93c5fd;
-  --color-canvas: #e6f0fb;
-  --color-canvas-deep: #d4e7f7;
-  --color-paper: #ffffff;
-  --color-ink-soft: #46586e;
-  --color-line: rgb(10 37 64 / 0.12);
-  --color-line-dark: rgb(125 211 252 / 0.15);
-  --color-ice-soft: rgb(184 216 245 / 0.72);
-  --color-danger: #c10328;
-  --color-success: #286e44;
+  --font-display: var(--brand-font-display);
+  --font-body: var(--brand-font-body);
+  --font-mono: var(--brand-font-mono);
 
-  --radius-chip: 8px;
-  --radius-control: 11px;
-  --radius-card: 16px;
-  --radius-panel: 18px;
-  --radius-hero: 24px;
+  /* Display tuning from the preset: `tracking-display`, `leading-display`. */
+  --tracking-display: var(--brand-display-tracking);
+  --leading-display: var(--brand-display-leading);
 
-  /* Layered depth: a tight contact shadow plus a wide ambient one. */
-  --shadow-xs: 0 1px 2px rgb(10 37 64 / 0.06);
-  --shadow-card:
-    0 1px 2px rgb(10 37 64 / 0.05), 0 10px 28px -8px rgb(10 37 64 / 0.1);
-  --shadow-float:
-    0 2px 6px rgb(10 37 64 / 0.06), 0 28px 56px -16px rgb(10 37 64 / 0.22);
-  --shadow-button: 0 8px 20px -8px rgb(30 58 138 / 0.55);
+  --radius-chip: var(--brand-radius-chip);
+  --radius-control: var(--brand-radius-control);
+  --radius-card: var(--brand-radius-card);
+  --radius-panel: var(--brand-radius-panel);
 
+  --shadow-float: var(--brand-shadow-float);
+
+  /* Layout (design.md Sections 2.2 and 2.4). */
+  --container-content: 1180px;
+  /* Editorial pages (home): wider measure for display type and artwork. */
+  --container-wide: 1360px;
+  --spacing-header: 64px;
+  --breakpoint-xs: 30rem;
+
+  /* Motion (design.md Section 4). */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-spring: cubic-bezier(0.34, 1.45, 0.5, 1);
-  /* Cinematic feel (design.md Section 4): 600ms with a soft settle — the same
-     spring the app compare page shipped as "Cinema", sampled once. */
+  /* 600ms spring with a soft settle, sampled once. */
   --ease-cinema: linear(
     0,
     0.0046,
@@ -207,52 +118,124 @@
     1
   );
   --dur-cinema: 600ms;
-
-  --breakpoint-xs: 30rem;
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
-    /* Native scrolling only — smooth for anchor jumps, never a JS
-       scroll animator: fractional-offset scrolling resamples text and
-       images at subpixel positions, which reads as glitch/tear on
-       dpr-1 displays. */
+    /* Native scrolling only (design.md Section 4.1). */
     scroll-behavior: smooth;
+    scroll-padding-top: calc(var(--spacing-header) + 16px);
+  }
+
+  :root {
+    --display-weight: var(--brand-display-weight);
+    /* Distance of the thread from the page or wide-container edge. */
+    --thread-lane: 0.875rem;
   }
 
   body {
-    @apply bg-canvas text-navy font-body antialiased;
-    text-rendering: optimizeLegibility;
+    @apply bg-bg font-body text-ink antialiased;
+    font-size: clamp(0.9375rem, 0.89rem + 0.22vw, 1.0625rem);
+    line-height: 1.6;
+    letter-spacing: -0.011em;
   }
 
   ::selection {
-    background: var(--color-sky);
-    color: var(--color-navy);
+    background: var(--color-accent-soft);
+    color: var(--color-ink);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-royal);
+    outline: 2px solid var(--color-accent);
     outline-offset: 2px;
   }
 
-  .bg-navy :focus-visible {
-    outline-color: var(--color-sky);
+  [data-surface="dark"] :focus-visible {
+    outline-color: var(--color-dark-accent);
   }
+}
 
-  /* Thin, low-contrast scrollbar that stays out of the way. */
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: rgb(10 37 64 / 0.3);
-    border: 3px solid var(--color-canvas);
-    border-radius: 8px;
-  }
-  ::-webkit-scrollbar-track {
-    background: transparent;
-  }
+/*
+ * Type scale (design.md Section 2.5). Every page uses these roles, so a
+ * heading of the same rank looks the same everywhere. Display roles take
+ * weight, tracking and line height from the brand preset.
+ *
+ * type-display-1  the one home h1 (52px phone, 128px from about 1480px)
+ * type-display-2  editorial section heads and interior page titles
+ * type-display-3  sub-heads inside a section (yarn groups, closing lines)
+ * type-lede       the sentence under a display head
+ * type-label      short functional field labels (footer label, readouts)
+ */
+@utility type-display-1 {
+  font-family: var(--font-display);
+  font-size: clamp(3.25rem, 1.6rem + 7vw, 8rem);
+  font-weight: var(--display-weight);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+@utility type-display-2 {
+  font-family: var(--font-display);
+  font-size: clamp(2.375rem, 1.35rem + 4.4vw, 5.75rem);
+  font-weight: var(--display-weight);
+  line-height: calc(var(--leading-display) + 0.04);
+  letter-spacing: var(--tracking-display);
+  text-wrap: balance;
+}
+@utility type-display-3 {
+  font-family: var(--font-display);
+  font-size: clamp(1.625rem, 1.15rem + 1.6vw, 2.5rem);
+  font-weight: var(--display-weight);
+  line-height: calc(var(--leading-display) + 0.12);
+  letter-spacing: calc(var(--tracking-display) * 0.6);
+  text-wrap: balance;
+}
+@utility type-lede {
+  font-size: clamp(1.0625rem, 0.95rem + 0.5vw, 1.375rem);
+  line-height: 1.45;
+  letter-spacing: -0.015em;
+  text-wrap: pretty;
+}
+@utility type-label {
+  font-family: var(--font-body);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@utility heading-section {
+  font-family: var(--font-display);
+  font-size: clamp(2rem, 1.45rem + 2.2vw, 3.25rem);
+  font-weight: var(--display-weight);
+  line-height: calc(var(--leading-display) + 0.08);
+  letter-spacing: calc(var(--tracking-display) * 0.8);
+  text-wrap: balance;
+}
+/* Cards, list items and side panels. */
+@utility heading-card {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+/*
+ * Thread lanes (design.md Section 2.10): the x positions where the home
+ * thread runs beside content. Phone sections reserve the left lane with
+ * `pl-lane`; wide screens use the margins of the wide container.
+ */
+@utility lane-start {
+  left: calc(50% - min(50%, var(--container-wide) / 2) + var(--thread-lane));
+}
+@utility lane-end {
+  left: calc(50% + min(50%, var(--container-wide) / 2) - var(--thread-lane));
+}
+@utility pl-lane {
+  padding-left: calc(var(--thread-lane) * 2 + 0.75rem);
 }
 
 @utility tnum {
@@ -263,109 +246,8 @@
 }
 
 /*
- * Atmosphere — brand-blue aurora washes that give light and navy bands
- * depth without photography. Static by design (no looping backgrounds).
- */
-@utility ks-aurora-light {
-  background-image:
-    radial-gradient(
-      52rem 30rem at 10% -8%,
-      rgb(125 211 252 / 0.34),
-      transparent 62%
-    ),
-    radial-gradient(
-      44rem 30rem at 94% 2%,
-      rgb(147 197 253 / 0.32),
-      transparent 60%
-    ),
-    radial-gradient(
-      64rem 40rem at 50% 122%,
-      rgb(30 58 138 / 0.1),
-      transparent 64%
-    );
-}
-
-@utility ks-aurora-dark {
-  background-image:
-    radial-gradient(
-      50rem 26rem at 14% -12%,
-      rgb(125 211 252 / 0.14),
-      transparent 60%
-    ),
-    radial-gradient(
-      46rem 32rem at 96% -4%,
-      rgb(30 58 138 / 0.55),
-      transparent 62%
-    ),
-    radial-gradient(
-      72rem 36rem at 50% 128%,
-      rgb(125 211 252 / 0.07),
-      transparent 60%
-    );
-}
-
-/* Fine blueprint grid, faded radially via mask where it is used. */
-@utility ks-grid-blue {
-  background-image:
-    linear-gradient(to right, rgb(10 37 64 / 0.05) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(10 37 64 / 0.05) 1px, transparent 1px);
-  background-size: 54px 54px;
-}
-
-/* Fiber-grain overlay (feTurbulence) — sit it absolutely with mix-blend. */
-@utility ks-noise {
-  background-image: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20width%3D%27160%27%20height%3D%27160%27%3E%3Cfilter%20id%3D%27n%27%3E%3CfeTurbulence%20type%3D%27fractalNoise%27%20baseFrequency%3D%270.9%27%20numOctaves%3D%272%27%20stitchTiles%3D%27stitch%27%2F%3E%3CfeColorMatrix%20type%3D%27saturate%27%20values%3D%270%27%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%27100%25%27%20height%3D%27100%25%27%20filter%3D%27url(%23n)%27%20opacity%3D%270.55%27%2F%3E%3C%2Fsvg%3E");
-}
-
-/*
- * Card sheen — a 1px sky catch-light along a card's top edge so white
- * surfaces pick up the ambient light instead of sitting flat.
- */
-@utility card-sheen {
-  position: relative;
-
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0 0 auto 0;
-    height: 1px;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgb(125 211 252 / 0.55),
-      transparent
-    );
-    pointer-events: none;
-  }
-}
-
-/*
- * Duotone product art — photos are grayscale and multiplied over royal so
- * every image sits inside the blue family (white backgrounds read as royal
- * fields). The treatment is applied in ProductCard / product pages.
- */
-@utility art-duotone {
-  background-color: var(--color-royal);
-}
-
-@utility art-duotone-img {
-  filter: grayscale(1) brightness(1.16) contrast(0.98);
-  mix-blend-mode: multiply;
-}
-
-/*
- * Paper card that lifts on hover — shared across product cards, shade strip,
- * and market panels.
- */
-@utility card-lift {
-  @apply card-sheen relative rounded-card border border-line bg-paper shadow-card transition-[translate,box-shadow] duration-300 ease-[var(--ease-out)] hover:-translate-y-1 hover:shadow-float;
-}
-
-/*
- * Load-in — one-time entrance for above-the-fold content (hero column,
- * floating panel). Pure CSS so it runs before hydration; delays are set
- * inline per element. Uses the `translate` property so it never fights
- * transforms. The global reduced-motion block collapses it to a fade.
+ * Hero load-in: one-time CSS entrance that runs before hydration. Delays are
+ * set inline per element.
  */
 @keyframes ks-enter {
   from {
@@ -382,13 +264,10 @@
 }
 
 /*
- * Reveal — crossfade with a soft rise. Hidden state only applies when
- * JS is active (html.js), so server-rendered and no-JS pages stay fully
- * visible. Uses the `translate` property so it never fights transforms.
+ * Reveal: fade and 14px rise, once. The hidden state applies only when
+ * JavaScript is running (html.js), so pages stay visible without it.
  */
 .ks-reveal {
-  opacity: 1;
-  translate: 0 0;
   transition:
     opacity var(--dur-cinema) var(--ease-cinema),
     translate var(--dur-cinema) var(--ease-cinema);
@@ -396,6 +275,49 @@
 html.js .ks-reveal[data-shown="false"] {
   opacity: 0;
   translate: 0 14px;
+}
+
+/*
+ * Phone menu: a native modal <dialog> that slides in from the right on the
+ * cinema curve and slides out on close.
+ */
+.ks-menu {
+  translate: 100% 0;
+  opacity: 0;
+  transition:
+    translate var(--dur-cinema) var(--ease-cinema),
+    opacity var(--dur-cinema) var(--ease-cinema),
+    overlay var(--dur-cinema) allow-discrete,
+    display var(--dur-cinema) allow-discrete;
+}
+.ks-menu[open] {
+  translate: 0 0;
+  opacity: 1;
+}
+@starting-style {
+  .ks-menu[open] {
+    translate: 100% 0;
+    opacity: 0;
+  }
+}
+.ks-menu::backdrop {
+  background: color-mix(in srgb, var(--color-dark) 45%, transparent);
+  opacity: 0;
+  transition:
+    opacity var(--dur-cinema) var(--ease-out),
+    overlay var(--dur-cinema) allow-discrete,
+    display var(--dur-cinema) allow-discrete;
+}
+.ks-menu[open]::backdrop {
+  opacity: 1;
+}
+@starting-style {
+  .ks-menu[open]::backdrop {
+    opacity: 0;
+  }
+}
+html:has(.ks-menu[open]) {
+  overflow: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -409,36 +331,229 @@ html.js .ks-reveal[data-shown="false"] {
       opacity, color, background-color, border-color !important;
     scroll-behavior: auto !important;
   }
-  .ks-reveal {
-    transition-duration: 200ms !important;
+  html.js .ks-reveal[data-shown="false"],
+  .ks-menu,
+  .ks-enter {
     translate: 0 0 !important;
+  }
+  @starting-style {
+    .ks-menu[open] {
+      translate: 0 0;
+    }
   }
 }
 
-/* Form micro-animations */
-@keyframes fade-slide-in {
+/* Wound-yarn swatch texture: product content only (design.md Section 2.7). */
+.yarn-swatch {
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.2),
+    inset 0 -1px 2px rgb(10 25 40 / 0.28),
+    inset 3px 0 5px -2px rgb(0 0 0 / 0.24),
+    inset -3px 0 5px -2px rgb(0 0 0 / 0.24);
+  --yarn-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='0.55'/%3E%3C/svg%3E");
+  --yarn-drift: repeating-linear-gradient(
+    178deg,
+    rgba(255, 255, 255, 0.05) 0px,
+    rgba(0, 0, 0, 0) 30px,
+    rgba(0, 0, 0, 0.05) 64px,
+    rgba(0, 0, 0, 0) 92px,
+    rgba(255, 255, 255, 0.05) 120px
+  );
+  --yarn-twist: repeating-linear-gradient(
+    171deg,
+    rgba(255, 255, 255, 0.05) 0px,
+    rgba(255, 255, 255, 0.05) 1px,
+    rgba(0, 0, 0, 0.04) 2px,
+    rgba(0, 0, 0, 0.04) 3px,
+    rgba(255, 255, 255, 0) 4px,
+    rgba(255, 255, 255, 0) 7px
+  );
+  --yarn-melange-shade: repeating-linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.33) calc(var(--yarn-row-height) * 0),
+    rgb(255 255 255 / 0.25) calc(var(--yarn-row-height) * 0.1),
+    rgb(255 255 255 / 0.03) calc(var(--yarn-row-height) * 0.36),
+    rgb(0 0 0 / 0.07) calc(var(--yarn-row-height) * 0.62),
+    rgb(0 0 0 / 0.23) calc(var(--yarn-row-height) * 0.85),
+    rgb(0 0 0 / 0.35) calc(var(--yarn-row-height) * 1),
+    rgb(255 255 255 / 0.282) calc(var(--yarn-row-height) * 1),
+    rgb(255 255 255 / 0.202) calc(var(--yarn-row-height) * 1.1),
+    rgb(0 0 0 / 0.018) calc(var(--yarn-row-height) * 1.36),
+    rgb(0 0 0 / 0.118) calc(var(--yarn-row-height) * 1.62),
+    rgb(0 0 0 / 0.278) calc(var(--yarn-row-height) * 1.85),
+    rgb(0 0 0 / 0.398) calc(var(--yarn-row-height) * 2),
+    rgb(255 255 255 / 0.309) calc(var(--yarn-row-height) * 2),
+    rgb(255 255 255 / 0.229) calc(var(--yarn-row-height) * 2.1),
+    rgb(255 255 255 / 0.009) calc(var(--yarn-row-height) * 2.36),
+    rgb(0 0 0 / 0.091) calc(var(--yarn-row-height) * 2.62),
+    rgb(0 0 0 / 0.251) calc(var(--yarn-row-height) * 2.85),
+    rgb(0 0 0 / 0.371) calc(var(--yarn-row-height) * 3),
+    rgb(255 255 255 / 0.267) calc(var(--yarn-row-height) * 3),
+    rgb(255 255 255 / 0.187) calc(var(--yarn-row-height) * 3.1),
+    rgb(0 0 0 / 0.033) calc(var(--yarn-row-height) * 3.36),
+    rgb(0 0 0 / 0.133) calc(var(--yarn-row-height) * 3.62),
+    rgb(0 0 0 / 0.293) calc(var(--yarn-row-height) * 3.85),
+    rgb(0 0 0 / 0.413) calc(var(--yarn-row-height) * 4),
+    rgb(255 255 255 / 0.318) calc(var(--yarn-row-height) * 4),
+    rgb(255 255 255 / 0.238) calc(var(--yarn-row-height) * 4.1),
+    rgb(255 255 255 / 0.018) calc(var(--yarn-row-height) * 4.36),
+    rgb(0 0 0 / 0.082) calc(var(--yarn-row-height) * 4.62),
+    rgb(0 0 0 / 0.242) calc(var(--yarn-row-height) * 4.85),
+    rgb(0 0 0 / 0.362) calc(var(--yarn-row-height) * 5),
+    rgb(255 255 255 / 0.288) calc(var(--yarn-row-height) * 5),
+    rgb(255 255 255 / 0.208) calc(var(--yarn-row-height) * 5.1),
+    rgb(0 0 0 / 0.012) calc(var(--yarn-row-height) * 5.36),
+    rgb(0 0 0 / 0.112) calc(var(--yarn-row-height) * 5.62),
+    rgb(0 0 0 / 0.272) calc(var(--yarn-row-height) * 5.85),
+    rgb(0 0 0 / 0.392) calc(var(--yarn-row-height) * 6),
+    rgb(255 255 255 / 0.324) calc(var(--yarn-row-height) * 6),
+    rgb(255 255 255 / 0.244) calc(var(--yarn-row-height) * 6.1),
+    rgb(255 255 255 / 0.024) calc(var(--yarn-row-height) * 6.36),
+    rgb(0 0 0 / 0.076) calc(var(--yarn-row-height) * 6.62),
+    rgb(0 0 0 / 0.236) calc(var(--yarn-row-height) * 6.85),
+    rgb(0 0 0 / 0.356) calc(var(--yarn-row-height) * 7),
+    rgb(255 255 255 / 0.291) calc(var(--yarn-row-height) * 7),
+    rgb(255 255 255 / 0.211) calc(var(--yarn-row-height) * 7.1),
+    rgb(0 0 0 / 0.009) calc(var(--yarn-row-height) * 7.36),
+    rgb(0 0 0 / 0.109) calc(var(--yarn-row-height) * 7.62),
+    rgb(0 0 0 / 0.269) calc(var(--yarn-row-height) * 7.85),
+    rgb(0 0 0 / 0.389) calc(var(--yarn-row-height) * 8)
+  );
+  background-blend-mode: overlay, normal, normal, normal;
+}
+.yarn-swatch-solid {
+  background-image:
+    var(--yarn-grain), var(--yarn-drift), var(--yarn-twist), var(--yarn-strands);
+}
+/*
+ * Light swatch for large walls: the shade is only a background colour and
+ * the strand shading is shared CSS, so each tile adds no inline gradient.
+ */
+.yarn-swatch-tint {
+  --yarn-row-height: 6px;
+  background-image:
+    var(--yarn-grain), var(--yarn-drift), var(--yarn-twist),
+    var(--yarn-melange-shade);
+  background-blend-mode: overlay, normal, normal, normal;
+}
+.yarn-swatch-melange {
+  background-image:
+    var(--yarn-grain), var(--yarn-drift), var(--yarn-twist),
+    var(--yarn-melange-shade), var(--yarn-tile);
+  background-blend-mode: overlay, normal, normal, normal, normal;
+  /* The thread tile repeats down tall swatches such as the hero hanks. */
+  background-repeat: repeat, repeat, repeat, repeat, repeat-y;
+}
+
+/*
+ * Home thread (thread-story.tsx, design.md Section 2.10). One SVG over the
+ * story, never in the way of clicks. Without JavaScript a straight strand
+ * runs down the phone lane; with it, the routed strand draws as the page
+ * scrolls and stays complete under reduced motion.
+ */
+.ks-thread {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.ks-thread-route {
+  opacity: 0;
+}
+html.js .ks-thread-fallback,
+[data-thread="ready"] .ks-thread-fallback {
+  display: none;
+}
+[data-thread="ready"] .ks-thread-route {
+  opacity: 1;
+}
+
+/* Hero hanks drop from the rail once, before hydration. */
+@keyframes ks-hang {
   from {
     opacity: 0;
-    transform: translateY(4px);
+    scale: 1 0.82;
   }
   to {
     opacity: 1;
-    transform: none;
+    scale: 1 1;
   }
 }
-@keyframes fade-zoom-in {
+.ks-hang {
+  transform-origin: 50% 0;
+  animation: ks-hang 900ms var(--ease-cinema) both;
+}
+
+/* The closing cone fills once the thread reaches it. */
+.ks-cone-body {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transition: scale 900ms var(--ease-cinema);
+}
+[data-thread-done="false"] .ks-cone-body {
+  scale: 1 0.9;
+}
+.ks-cone-light {
+  stop-color: rgb(255 255 255 / 0.34);
+}
+.ks-cone-clear {
+  stop-color: rgb(255 255 255 / 0);
+}
+.ks-cone-dark {
+  stop-color: rgb(0 0 0 / 0.32);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-hang {
+    scale: 1 1 !important;
+  }
+  [data-thread-done="false"] .ks-cone-body {
+    scale: 1 1;
+  }
+}
+
+/*
+ * Visiting card swing tag (/links): the top corners are cut like a shipping
+ * tag. The ink layer and the paper layer share the shape, inset by the 2px
+ * border, so the cut edges keep their rule.
+ */
+.ks-tag {
+  --tag-cut: 2.25rem;
+  clip-path: polygon(
+    var(--tag-cut) 0,
+    calc(100% - var(--tag-cut)) 0,
+    100% var(--tag-cut),
+    100% 100%,
+    0 100%,
+    0 var(--tag-cut)
+  );
+}
+.ks-tag > .ks-tag {
+  --tag-cut: calc(2.25rem - 0.83px);
+}
+
+/* The tag settles once on its thread after load; never loops. */
+@keyframes ks-swing {
   from {
-    opacity: 0;
-    transform: scale(0.95);
+    rotate: 2.5deg;
+  }
+  45% {
+    rotate: -1deg;
   }
   to {
-    opacity: 1;
-    transform: none;
+    rotate: 0deg;
   }
 }
-.animate-fade-slide-in {
-  animation: fade-slide-in 150ms var(--ease-out);
+.ks-swing {
+  transform-origin: 50% 0;
+  animation: ks-swing 1400ms var(--ease-out) both;
 }
-.animate-fade-zoom-in {
-  animation: fade-zoom-in 300ms var(--ease-out);
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-swing {
+    animation: none;
+  }
 }

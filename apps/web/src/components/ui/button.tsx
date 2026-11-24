@@ -1,50 +1,64 @@
-/**
- * WEB ONLY — blue brand design system (navy/royal/sky/ice, see design.md).
- * Do NOT copy to apps/app — app uses the Luma system (oklch accents).
- */
-import * as React from "react";
-import { Button as ButtonPrimitive } from "@base-ui/react/button";
-import { cva, type VariantProps } from "class-variance-authority";
+import Link from "next/link";
+import type { ComponentProps } from "react";
 import { cn } from "@kataria-syntex/shared";
 
-const buttonVariants = cva(
-  "inline-flex cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-control font-body text-sm font-semibold transition-[background-color,color,border-color,box-shadow,transform] duration-200 ease-[var(--ease-out)] active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0",
-  {
-    variants: {
-      variant: {
-        primary:
-          "bg-royal text-white shadow-button hover:bg-navy hover:shadow-[0_10px_24px_-8px_rgb(10_37_64/0.6)]",
-        "on-dark":
-          "bg-sky text-navy shadow-[0_8px_20px_-8px_rgb(125_211_252/0.45)] hover:bg-white",
-        ghost: "border-[1.5px] border-current bg-transparent",
-      },
-      size: {
-        sm: "h-9 px-4 text-[13px]",
-        md: "h-11 px-5",
-        lg: "h-12 px-6",
-      },
-    },
-    defaultVariants: {
-      variant: "ghost",
-      size: "md",
-    },
-  },
-);
+export type ButtonVariant = "primary" | "on-dark" | "ghost";
+export type ButtonSize = "md" | "lg";
 
-type ButtonProps = Omit<
-  React.ComponentProps<typeof ButtonPrimitive>,
-  "className"
-> &
-  VariantProps<typeof buttonVariants> & { className?: string };
+const base =
+  "inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-control font-body font-semibold transition-[color,background-color,border-color,scale] duration-200 ease-out select-none active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4 [&_svg]:shrink-0";
 
-function Button({ className, variant, size, ...props }: ButtonProps) {
+const variants: Record<ButtonVariant, string> = {
+  primary: "bg-accent text-on-accent hover:bg-accent-hover",
+  "on-dark": "bg-dark-accent text-dark hover:bg-on-dark",
+  ghost:
+    "border-[1.5px] border-current bg-transparent hover:bg-[color-mix(in_srgb,currentColor_8%,transparent)]",
+};
+
+const sizes: Record<ButtonSize, string> = {
+  md: "h-11 px-5 text-[0.9375rem]",
+  lg: "h-12 px-6 text-base",
+};
+
+/** Class string for anything that should look like a button (design.md Section 2.9). */
+export function buttonClasses({
+  variant = "primary",
+  size = "md",
+  className,
+}: {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  className?: string;
+} = {}) {
+  return cn(base, variants[variant], sizes[size], className);
+}
+
+type StyleProps = { variant?: ButtonVariant; size?: ButtonSize };
+
+export function Button({
+  variant,
+  size,
+  className,
+  type = "button",
+  ...props
+}: ComponentProps<"button"> & StyleProps) {
   return (
-    <ButtonPrimitive
+    <button
+      type={type}
+      className={buttonClasses({ variant, size, className })}
       {...props}
-      data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
     />
   );
 }
 
-export { Button };
+/** A link styled as a button; use for navigation, `Button` for actions. */
+export function ButtonLink({
+  variant,
+  size,
+  className,
+  ...props
+}: ComponentProps<typeof Link> & StyleProps) {
+  return (
+    <Link className={buttonClasses({ variant, size, className })} {...props} />
+  );
+}

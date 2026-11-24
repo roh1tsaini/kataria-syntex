@@ -2,10 +2,11 @@ name: Pipeline
 
 # prepare -> [checks, tests, browser shards, build] -> gate
 # gate -> [deploy-web, desktop matrix, android]
-# [desktop, android] -> publish-releases -> deploy-app
+# [desktop, android] -> publish-releases -> deploy-app -> deploy-docs
 # Routine pushes deploy the app without native publication. Release pushes
-# require successful publication before deploying it. Housekeeping stays
-# outside the validation and deployment paths. See DEPLOY.md Section 4.
+# require successful publication before deploying it. The docs Worker deploys
+# last because its private service binding targets the app Worker. Housekeeping
+# stays outside the validation and deployment paths. See DEPLOY.md Section 4.
 
 on:
   workflow_dispatch:
@@ -291,7 +292,7 @@ jobs:
           retention-days: 1
 
   build:
-    name: "Build website and shared app bundles"
+    name: "Build website, docs and shared app bundles"
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -309,10 +310,17 @@ jobs:
             turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
             turbo-build-${{ runner.os }}-${{ runner.arch }}-
 
+      # This lane installs the whole workspace, so docs tests run here; the
+      # tests lane installs only the app workspace.
+      - name: Docs site tests
+        working-directory: apps/docs
+        run: bun run test
+
       - name: Production builds
         env:
           VITE_API_URL: ${{ needs.prepare.outputs.app_origin }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || vars.SITE_URL || 'https://web.katariasyntex.workers.dev' }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: bun run build
 
       - name: Build Electron main and preload
@@ -373,9 +381,21 @@ jobs:
         with:
           workspace: "@kataria-syntex/web"
 
-      # D1 steps run before the build: vinext bakes a resolved copy of
-      # wrangler.jsonc into dist/server at build time, so the real database id
-      # must already be injected when the build happens.
+      # The public Turnstile site key is baked into the static export. Without
+      # it the contact form cannot render the challenge and every inquiry the
+      # Worker sees is rejected, so stop before publishing a broken form.
+      - name: Check the website Turnstile site key
+        env:
+          TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TURNSTILE_SITE_KEY" ]; then
+            echo "::error::Set the repository variable TURNSTILE_SITE_KEY to the Turnstile site key before deploying the website. The inquiry form cannot send without it. Setup: DEPLOY.md section 1."
+            exit 1
+          fi
+
+      # D1 steps run before deploy so wrangler.jsonc carries the real database
+      # id and migrations are applied before the new worker serves inquiries.
       - name: Ensure website D1 database exists (inquiry DB)
         working-directory: apps/web
         env:
@@ -390,10 +410,11 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler d1 migrations apply ks-web-db --remote
 
-      - name: Build Vinext worker
+      - name: Build static website export
         working-directory: apps/web
         env:
           NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || vars.SITE_URL || 'https://web.katariasyntex.workers.dev' }}
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: bun run build
 
       - name: Deploy website worker
@@ -401,7 +422,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx vinext-cloudflare deploy --skip-build
+        run: bunx wrangler deploy
 
   deploy-app:
     name: "Deploy app to Cloudflare"
@@ -580,6 +601,40 @@ jobs:
             -H 'Content-Type: application/json' \
             --data "$(jq -n --arg url "$WEBHOOK_URL" --arg secret "$TELEGRAM_WEBHOOK_SECRET" '{url:$url,secret_token:$secret}')")
           echo "$RESPONSE" | jq -e '.ok == true' >/dev/null
+
+  deploy-docs:
+    name: "Deploy docs site to Cloudflare"
+    # The docs Worker reaches the app Worker through a service binding that
+    # names its SharedDocuments entrypoint, and Cloudflare rejects a deploy
+    # whose binding target is missing. Deploying after deploy-app also keeps
+    # the viewer on the same release as the app it reads from. Triggers match
+    # the app deploy: routine pushes and manual all-target runs, never PRs.
+    if: ${{ !cancelled() && needs['deploy-app'].result == 'success' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.targets == 'all')) }}
+    needs: deploy-app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup workspace
+        uses: ./.github/actions/setup-workspace
+        with:
+          workspace: "@kataria-syntex/docs"
+
+      # The export must exist as apps/docs/out before wrangler uploads the
+      # assets directory that wrangler.jsonc names.
+      - name: Build static docs export
+        working-directory: apps/docs
+        run: bun run build
+
+      # No secrets: the Worker has no database, R2 bucket or Telegram binding,
+      # and the service binding needs no credential of its own.
+      - name: Deploy docs worker
+        working-directory: apps/docs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler deploy
 
   desktop:
     name: "Desktop (${{ matrix.name }})"
@@ -844,6 +899,7 @@ jobs:
         gate,
         deploy-web,
         deploy-app,
+        deploy-docs,
         desktop,
         android,
         publish-releases,

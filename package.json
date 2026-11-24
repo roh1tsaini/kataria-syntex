@@ -11,10 +11,12 @@
   "scripts": {
     "dev": "turbo dev",
     "dev:web": "turbo dev --filter=@kataria-syntex/web",
+    "dev:docs": "turbo dev --filter=@kataria-syntex/docs",
     "dev:app": "turbo dev --filter=@kataria-syntex/biz-app",
     "dev:demo": "bun run --cwd apps/app dev:demo",
     "build": "turbo build",
     "build:web": "turbo build --filter=@kataria-syntex/web",
+    "build:docs": "turbo build --filter=@kataria-syntex/docs",
     "build:app": "turbo build --filter=@kataria-syntex/biz-app",
     "typecheck": "turbo typecheck",
     "lint": "turbo lint && eslint packages",

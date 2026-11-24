@@ -1,13 +1,23 @@
+import { copy } from "@/content/copy";
 import { site } from "@/content/site";
 
 /**
  * Whether the desk is open right now, in Asia/Kolkata, from the
- * machine-readable site.schedule. Returns a short label for the status
- * dot on the /links card.
+ * machine-readable site.schedule. Returns a short label for the open or
+ * closed status on the contact page and the /links card.
  */
 export type OpenStatus = { open: boolean; label: string };
 
 const DAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
+const DAY_LONG = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
 
 function kolkataMinutes(now: Date): { dayIndex: number; minutes: number } {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -50,23 +60,25 @@ export function openStatus(now: Date = new Date()): OpenStatus {
   const today = site.schedule[dayIndex];
   if (today) {
     if (minutes >= toMinutes(today.open) && minutes < toMinutes(today.close)) {
-      return { open: true, label: `Open now · till ${toLabel(today.close)}` };
+      return { open: true, label: copy.hours.openUntil(toLabel(today.close)) };
     }
     if (minutes < toMinutes(today.open)) {
-      return { open: false, label: `Closed · opens ${toLabel(today.open)}` };
+      return { open: false, label: copy.hours.opensToday(toLabel(today.open)) };
     }
   }
 
   for (let offset = 1; offset <= 7; offset += 1) {
-    const next = site.schedule[(dayIndex + offset) % 7];
+    const nextIndex = (dayIndex + offset) % 7;
+    const next = site.schedule[nextIndex];
     if (!next) continue;
-    const dayLabel =
-      offset === 1 ? "tomorrow" : DAY_SHORT[(dayIndex + offset) % 7];
     return {
       open: false,
-      label: `Closed · opens ${dayLabel} ${toLabel(next.open)}`,
+      label:
+        offset === 1
+          ? copy.hours.opensTomorrow(toLabel(next.open))
+          : copy.hours.opensOn(DAY_LONG[nextIndex], toLabel(next.open)),
     };
   }
 
-  return { open: false, label: "Closed" };
+  return { open: false, label: copy.hours.closed };
 }

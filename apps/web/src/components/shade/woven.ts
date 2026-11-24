@@ -14,20 +14,6 @@ import { threadRows } from "@/components/shade/thread";
  * thread the cone winds, seeded stable per shade.
  */
 
-/** Shared fiber-grain tile: desaturated fractal noise, blended as overlay. */
-const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23g)' opacity='0.55'/%3E%3C/svg%3E")`;
-
-/** Ply twist — fine near-horizontal hairlines where the plies spiral. */
-const TWIST =
-  "repeating-linear-gradient(171deg, rgba(255,255,255,0.05) 0px, rgba(255,255,255,0.05) 1px, rgba(0,0,0,0.04) 2px, rgba(0,0,0,0.04) 3px, rgba(255,255,255,0) 4px, rgba(255,255,255,0) 7px)";
-
-/**
- * Long-period luminance drift, so rows don't repeat with machine-perfect
- * regularity the way paint would — real wound yarn catches light unevenly.
- */
-const DRIFT =
-  "repeating-linear-gradient(178deg, rgba(255,255,255,0.05) 0px, rgba(0,0,0,0) 30px, rgba(0,0,0,0.05) 64px, rgba(0,0,0,0) 92px, rgba(255,255,255,0.05) 120px)";
-
 function parseHex(hex: string): [number, number, number] {
   const raw = hex.replace("#", "").trim();
   const full =
@@ -81,11 +67,18 @@ const PROFILE: Array<[number, number]> = [
 const TILE_W = 240;
 const TILE_ROWS = 28;
 
+const cache = new Map<string, CSSProperties>();
+
+const format = (value: number) => String(Number(value.toFixed(2)));
+
 export function yarnBackground(
   colors: string[],
-  rowHeight = 9,
-  seed?: string | number,
+  rowHeight: number,
+  seed: string | number,
 ): CSSProperties {
+  const key = JSON.stringify([colors, rowHeight, seed]);
+  const cached = cache.get(key);
+  if (cached) return cached;
   const list = colors.length ? colors : ["#ffffff"];
 
   // Single-color shades: one strand of baked cylinder shading per row,
@@ -96,18 +89,21 @@ export function yarnBackground(
     const stops: string[] = [];
     rows.forEach(({ color, jitter }, row) => {
       const at = (fraction: number) =>
-        `${(row * rowHeight + fraction * rowHeight).toFixed(2)}px`;
+        row * rowHeight + fraction * rowHeight === 0
+          ? "0"
+          : `${format(row * rowHeight + fraction * rowHeight)}px`;
       PROFILE.forEach(([fraction, amount]) => {
         stops.push(`${shift(color, amount + jitter)} ${at(fraction)}`);
       });
     });
     const strands = `repeating-linear-gradient(180deg, ${stops.join(", ")})`;
 
-    return {
+    const result = {
       backgroundColor: list[0],
-      backgroundImage: `${GRAIN}, ${DRIFT}, ${TWIST}, ${strands}`,
-      backgroundBlendMode: "overlay, normal, normal, normal",
-    };
+      "--yarn-strands": strands,
+    } as CSSProperties;
+    cache.set(key, result);
+    return result;
   }
 
   // Melange: one continuous thread walked across every row (thread.ts) —
@@ -118,46 +114,35 @@ export function yarnBackground(
     paletteLength: list.length,
     rowWidths: Array.from({ length: TILE_ROWS }, () => TILE_W),
     baseLen: 6 * rowHeight,
-    seed: seed ?? list.join("|"),
+    seed,
   });
   const tileH = TILE_ROWS * rowHeight;
-  const rects: string[] = [];
+  const paths = list.map(() => "");
   rows.forEach((segments, row) => {
-    const y = (row * rowHeight).toFixed(2);
-    const h = (rowHeight + 0.5).toFixed(2);
+    const y = format(row * rowHeight);
+    const h = format(rowHeight + 0.5);
     segments.forEach((segment) => {
-      rects.push(
-        `<rect x='${segment.x0.toFixed(2)}' y='${y}' width='${(segment.x1 - segment.x0 + 0.5).toFixed(2)}' height='${h}' fill='${list[segment.colorIndex % list.length]}'/>`,
-      );
+      const w = format(segment.x1 - segment.x0 + 0.5);
+      paths[segment.colorIndex] +=
+        `M${format(segment.x0)} ${y}h${w}v${h}h-${w}Z`;
     });
   });
   const svg =
-    `<svg xmlns='http://www.w3.org/2000/svg' width='${TILE_W}' height='${tileH.toFixed(2)}'>` +
-    `${rects.join("")}</svg>`;
+    `<svg xmlns='http://www.w3.org/2000/svg' width='${TILE_W}' height='${format(tileH)}'>` +
+    paths
+      .map((path, index) => `<path fill='${list[index]}' d='${path}'/>`)
+      .join("") +
+    "</svg>";
   const tile = `url("data:image/svg+xml,${svg
     .replace(/</g, "%3C")
     .replace(/>/g, "%3E")
     .replace(/#/g, "%23")}")`;
 
-  // Strand shading overlay — the same profile + damped jitter the cone
-  // uses, as repeating white/black light over the flat thread colors.
-  const shadeStops: string[] = [];
-  for (let row = 0; row < ROW_JITTER.length; row += 1) {
-    const jitter = ROW_JITTER[row] * 0.6;
-    PROFILE.forEach(([fraction, amount]) => {
-      const v = amount + jitter;
-      const light = v >= 0 ? "255 255 255" : "0 0 0";
-      shadeStops.push(
-        `rgb(${light} / ${Math.abs(v).toFixed(3)}) ${(row * rowHeight + fraction * rowHeight).toFixed(2)}px`,
-      );
-    });
-  }
-  const shading = `repeating-linear-gradient(180deg, ${shadeStops.join(", ")})`;
-
-  return {
+  const result = {
     backgroundColor: list[0],
-    backgroundImage: `${GRAIN}, ${DRIFT}, ${TWIST}, ${shading}, ${tile}`,
-    backgroundBlendMode: "overlay, normal, normal, normal, normal",
-    backgroundRepeat: "repeat, repeat, repeat, repeat, no-repeat",
-  };
+    "--yarn-tile": tile,
+    "--yarn-row-height": `${rowHeight}px`,
+  } as CSSProperties;
+  cache.set(key, result);
+  return result;
 }

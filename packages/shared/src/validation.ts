@@ -1,5 +1,12 @@
 import { z } from "zod";
 
+/**
+ * Largest inquiry request body the API accepts. The form checks its encoded
+ * payload against this before sending, so a long paste fails with a clear
+ * message instead of a rejected request.
+ */
+export const INQUIRY_MAX_BYTES = 16 * 1024;
+
 /** Shared between the inquiry form (client) and the API route (server). */
 export const inquirySchema = z.object({
   name: z.string().trim().min(2, "Please share your name.").max(120),

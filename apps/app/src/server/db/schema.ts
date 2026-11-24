@@ -10,6 +10,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
 import { workRoles } from "./work-roles";
+export { dyeCatalog } from "./dye-catalog";
 export { orderSequences, orders, orderLines } from "./orders";
 export { stockOperations } from "./stock-operations";
 export { staffLogins } from "./staff-logins";
@@ -345,6 +346,36 @@ export const jobSends = mysqlTable(
     index("idx_job_company_date").on(t.companyId, t.date),
     index("idx_job_source").on(t.sourceBatchId),
     index("idx_job_worker").on(t.workerId),
+  ],
+);
+
+// ── Business: shared document links ────────────────────────────────────────
+
+/**
+ * One row per link ever made for a send. The link code travels in the document
+ * URL fragment, so it stays out of server logs; a row is dead once revoked.
+ * At most one active (not revoked) link per send is enforced by the module.
+ */
+export const sharedDocumentLinks = mysqlTable(
+  "shared_document_links",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    companyId: varchar("company_id", { length: 36 })
+      .notNull()
+      .references(() => companies.id),
+    jobSendId: varchar("job_send_id", { length: 36 })
+      .notNull()
+      .references(() => jobSends.id),
+    // 32 random bytes as base64url: 43 characters.
+    code: varchar("code", { length: 43 }).notNull(),
+    createdBy: varchar("created_by", { length: 36 }).notNull(),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    revokedAt: varchar("revoked_at", { length: 24 }),
+    revokedBy: varchar("revoked_by", { length: 36 }),
+  },
+  (t) => [
+    uniqueIndex("uq_shared_document_links_code").on(t.code),
+    index("idx_shared_document_links_send").on(t.jobSendId),
   ],
 );
 

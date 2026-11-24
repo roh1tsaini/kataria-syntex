@@ -1,19 +1,21 @@
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { SiteFooter } from "@/components/layout/SiteFooter";
+import { Suspense } from "react";
+import { SiteFooter } from "@/components/shell/site-footer";
+import { SiteHeader } from "@/components/shell/site-header";
+import { QueryParamSync } from "@/lib/query-param-sync";
 
-/**
- * Layout for the main website pages (everything except standalone
- * surfaces like the /links card). Owns the site chrome: header and
- * footer. Scrolling is native — CSS `scroll-behavior: smooth` covers
- * anchor navigation.
- */
+/** Shared chrome for every page except the standalone /links card. */
 export default function MainLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <>
       <SiteHeader />
-      <main id="main" className="flex-1">
+      {/* Search params suspend during the static export; the fallback is empty,
+          so the exported HTML keeps everything each page renders itself. */}
+      <Suspense fallback={null}>
+        <QueryParamSync />
+      </Suspense>
+      <main id="main" tabIndex={-1} className="flex flex-1 flex-col">
         {children}
       </main>
       <SiteFooter />

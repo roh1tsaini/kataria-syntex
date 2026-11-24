@@ -1,14 +1,16 @@
 import type { Metadata, Viewport } from "next";
+import { ACTIVE_BRAND, brands } from "@/content/brand";
+import { copy } from "@/content/copy";
 import { site } from "@/content/site";
 import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: {
-    default: `${site.name} — Yarn sourcing from Surat`,
-    template: `%s — ${site.name}`,
+    default: copy.meta.home.title,
+    template: `%s | ${site.name}`,
   },
-  description: site.overview,
+  description: copy.meta.siteDescription,
   alternates: {
     canonical: "/",
   },
@@ -17,8 +19,8 @@ export const metadata: Metadata = {
     type: "website",
     locale: "en_IN",
     url: site.url,
-    title: `${site.name} — Yarn sourcing from Surat`,
-    description: site.overview,
+    title: copy.meta.home.title,
+    description: copy.meta.siteDescription,
     images: [
       {
         url: "/icon.svg",
@@ -30,14 +32,14 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary",
-    title: `${site.name} — Yarn sourcing from Surat`,
-    description: site.overview,
+    title: copy.meta.home.title,
+    description: copy.meta.siteDescription,
     images: ["/icon.svg"],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0A2540",
+  themeColor: brands[ACTIVE_BRAND].themeColor,
   width: "device-width",
   initialScale: 1,
 };
@@ -46,7 +48,7 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" data-brand={ACTIVE_BRAND} suppressHydrationWarning>
       <body className="flex min-h-svh flex-col">
         <script
           dangerouslySetInnerHTML={{
@@ -55,9 +57,9 @@ export default function RootLayout({
         />
         <a
           href="#main"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:bg-navy focus:px-4 focus:py-2 focus:font-mono focus:text-xs focus:text-white"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-control focus:bg-accent focus:px-4 focus:font-semibold focus:text-on-accent"
         >
-          Skip to content
+          {copy.nav.skipLink}
         </a>
         {children}
       </body>
