@@ -18,6 +18,7 @@ type Demo = ReturnType<typeof createDemoApi>;
 async function seedProcess(
   api: Demo,
   qcStatus: "failed" | "unchecked" = "failed",
+  matchingStatus: "matched" | "needs_matching" = "needs_matching",
 ) {
   const date = new Date().toISOString().slice(0, 10);
   const sendResponse = await api.request("/api/job-work/send", {
@@ -64,7 +65,7 @@ async function seedProcess(
       outputs: [
         {
           id: crypto.randomUUID(),
-          matchingStatus: "matched",
+          matchingStatus,
           measurements,
           recovered: false,
           qcStatus,
@@ -73,14 +74,17 @@ async function seedProcess(
           colorId: null,
           bags: null,
           cones: null,
-          sourceLinks: [
-            {
-              sendId: send.id,
-              netKg: null,
-              cones: null,
-              coneRelation: "unknown",
-            },
-          ],
+          sourceLinks:
+            matchingStatus === "matched"
+              ? [
+                  {
+                    sendId: send.id,
+                    netKg: null,
+                    cones: null,
+                    coneRelation: "unknown",
+                  },
+                ]
+              : [],
         },
       ],
     }),
@@ -93,40 +97,71 @@ async function seedProcess(
   };
 }
 
+async function openColumn(
+  page: import("@playwright/test").Page,
+  isMobile: boolean,
+  name: string,
+) {
+  const board = page.getByRole("region", { name: "Company process board" });
+  if (isMobile) {
+    await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
+    return board.getByRole("tabpanel", { name, exact: true });
+  }
+  return board.getByRole("region", { name, exact: true });
+}
+
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: Home combines the sources and keeps criteria in Board and List`, async ({
     page,
     demoApi,
+    isMobile,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
-    const { send, arrival } = await seedProcess(demoApi);
+    const { send, arrival } = await seedProcess(
+      demoApi,
+      "failed",
+      "needs_matching",
+    );
     await page.goto("/?extra=keep");
     const board = page.getByRole("region", { name: "Company process board" });
     await expect(board).toBeVisible();
+    const stockCol = await openColumn(page, isMobile, "Factory stock");
+    await expect(stockCol).toContainText("Available:");
     await expect(
-      board.getByRole("region", { name: "Factory stock" }),
-    ).toContainText("Available:");
-    const sendCard = board.locator(`[data-record-id="send:${send.id}"]`);
-    const returnCard = board.locator(
+      stockCol.getByRole("link", {
+        name: "See all factory stock",
+        exact: true,
+      }),
+    ).toBeVisible();
+    const jobCol = await openColumn(page, isMobile, "Job work");
+    const sendCard = jobCol.locator(`[data-record-id="send:${send.id}"]`);
+    await expect(sendCard).toContainText("Surat Dye Works");
+    await expect(sendCard).toContainText("Pending: 100 kg");
+    const returnsCol = await openColumn(page, isMobile, "Returns");
+    const returnCard = returnsCol.locator(
       `[data-record-id="arrival:${arrival.arrival.id}"]`,
     );
-    await expect(sendCard).toContainText("Surat Dye Works");
-    await expect(sendCard).toContainText("Pending: 60 kg");
     await expect(returnCard).toContainText("OVERVIEW-RETURN");
     await expect(returnCard).toContainText("1 failed portion");
+    await page.getByRole("button", { name: "Why?", exact: true }).click();
     await expect(
       page.getByText(
-        "Sales / dispatch are not recorded yet. Orders do not reserve or deduct stock yet.",
+        /Sales and dispatch are not recorded yet, and orders do not reserve or deduct stock yet\./,
       ),
     ).toBeVisible();
+    await page.keyboard.press("Escape");
     const search = page.getByRole("searchbox", {
       name: "Search process overview",
     });
     await search.fill("Surat Dye Works");
-    await expect(sendCard).toBeVisible();
-    await expect(returnCard).toBeVisible();
+    await expect(await openColumn(page, isMobile, "Job work")).toContainText(
+      send.number,
+    );
+    await expect(await openColumn(page, isMobile, "Returns")).toContainText(
+      "OVERVIEW-RETURN",
+    );
     await expect(
-      board.getByRole("region", { name: "Factory stock" }),
+      await openColumn(page, isMobile, "Factory stock"),
     ).not.toContainText("Available:");
     await page.getByRole("button", { name: "List", exact: true }).click();
     await expect(page).toHaveURL(/view=list/);
@@ -135,8 +170,12 @@ for (const theme of ["light", "dark"] as const) {
     await expect(list).toContainText(send.number);
     await expect(list).toContainText("OVERVIEW-RETURN");
     await page.getByRole("button", { name: "Board", exact: true }).click();
-    await expect(sendCard).toBeVisible();
-    await expect(returnCard).toBeVisible();
+    await expect(await openColumn(page, isMobile, "Job work")).toContainText(
+      send.number,
+    );
+    await expect(await openColumn(page, isMobile, "Returns")).toContainText(
+      "OVERVIEW-RETURN",
+    );
     await expect(page).toHaveURL(/extra=keep/);
     expect(
       await page.evaluate(
@@ -146,18 +185,28 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-test("a matched return awaiting QC keeps its independent pending reason in both views", async ({
+test("an actionable return awaiting QC keeps its independent pending reason while matched returns stay under See all", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
-  const { arrival } = await seedProcess(demoApi, "unchecked");
+  const { arrival } = await seedProcess(demoApi, "unchecked", "needs_matching");
+  const { arrival: matched } = await seedProcess(
+    demoApi,
+    "unchecked",
+    "matched",
+  );
   await page.goto("/");
-  const card = page
-    .getByRole("region", { name: "Company process board" })
-    .locator(`[data-record-id="arrival:${arrival.arrival.id}"]`);
-  await expect(card).toContainText("Matched");
+  const returnsCol = await openColumn(page, isMobile, "Returns");
+  const card = returnsCol.locator(
+    `[data-record-id="arrival:${arrival.arrival.id}"]`,
+  );
+  await expect(card).toContainText("Needs matching");
   await expect(card).toContainText("1 portion awaiting QC");
   await expect(card).not.toContainText("failed portion");
+  await expect(
+    returnsCol.locator(`[data-record-id="arrival:${matched.arrival.id}"]`),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: "List", exact: true }).click();
   const list = page.getByRole("region", { name: "Company process list" });
   await page
@@ -171,6 +220,7 @@ test("a matched return awaiting QC keeps its independent pending reason in both 
 test("a partial send uses the receipt's actual batch, survives reload and returns to the retained overview", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const receipt = await newReceipt(page, "OVERVIEW-SEND");
   await receipt.getByLabel("Net weight", { exact: false }).fill("100");
@@ -224,9 +274,10 @@ test("a partial send uses the receipt's actual batch, survives reload and return
     name: "Search process overview",
   });
   await search.fill("OVERVIEW-SEND");
+  await openColumn(page, isMobile, "Factory stock");
   const card = page.locator(`[data-record-id="raw:${entry.id}"]`);
   await expect(card).toContainText("Available: 100 kg");
-  await card.getByRole("button", { name: /^Move / }).click();
+  await card.getByRole("button", { name: /^Send / }).click();
   let form = page.locator('[data-work-page="job-send"]');
   await expect(form.getByRole("combobox", { name: "Source yarn" })).toHaveValue(
     /OVERVIEW-SEND/,
@@ -237,7 +288,8 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(search).toHaveValue("OVERVIEW-SEND");
   expect(sends).toBe(0);
-  await card.getByRole("button", { name: /^Move / }).click();
+  await openColumn(page, isMobile, "Factory stock");
+  await card.getByRole("button", { name: /^Send / }).click();
   await page.reload();
   form = page.locator('[data-work-page="job-send"]');
   await expect(form.getByRole("combobox", { name: "Source yarn" })).toHaveValue(
@@ -246,7 +298,8 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(sends).toBe(0);
   await search.fill("OVERVIEW-SEND");
-  await card.getByRole("button", { name: /^Move / }).click();
+  await openColumn(page, isMobile, "Factory stock");
+  await card.getByRole("button", { name: /^Send / }).click();
   await form.getByRole("combobox", { name: "Job worker" }).click();
   await page
     .getByRole("option", { name: "Surat Dye Works", exact: true })
@@ -262,8 +315,9 @@ test("a partial send uses the receipt's actual batch, survives reload and return
     .click();
   await expect(form).toBeHidden();
   await expect(search).toHaveValue("OVERVIEW-SEND");
+  await openColumn(page, isMobile, "Factory stock");
   await expect(card).toContainText("Available: 60 kg");
-  await expect(page.getByRole("region", { name: "Job work" })).toContainText(
+  await expect(await openColumn(page, isMobile, "Job work")).toContainText(
     "Pending: 40 kg",
   );
   expect(sends).toBe(1);
@@ -303,8 +357,9 @@ test("dragging to job work opens the same send form and cancel makes no write", 
 test("settlement access loads only authorized sources and has no mutation actions", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
-  const { send } = await seedProcess(demoApi);
+  const { send } = await seedProcess(demoApi, "failed", "matched");
   const { user } = (await (await demoApi.request("/api/auth/me")).json()) as {
     user: Record<string, unknown>;
   };
@@ -339,19 +394,23 @@ test("settlement access loads only authorized sources and has no mutation action
       "Receipts and factory stock are unavailable with your access.",
     ),
   ).toBeVisible();
-  const card = page.locator(`[data-record-id="send:${send.id}"]`);
+  const jobCol = await openColumn(page, isMobile, "Job work");
+  const card = jobCol.locator(`[data-record-id="send:${send.id}"]`);
   await expect(card).toContainText("Pending: 60 kg");
-  await expect(page.getByRole("button", { name: /^Move |^Drag / })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("button", {
+      name: /^Move |^Drag |^Send |^Receive |^Review |^Match |^Change status /,
+    }),
+  ).toHaveCount(0);
   expect(rawReads).toBe(0);
 });
 
 test("receiving from an open send opens the ordinary seeded form without a write on Back", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
-  const { send } = await seedProcess(demoApi);
+  const { send } = await seedProcess(demoApi, "failed", "matched");
   let writes = 0;
   page.on("request", (request) => {
     if (
@@ -365,9 +424,9 @@ test("receiving from an open send opens the ordinary seeded form without a write
     name: "Search process overview",
   });
   await search.fill(send.number);
-  const card = page.locator(`[data-record-id="send:${send.id}"]`);
-  await card.getByRole("button", { name: /^Move / }).click();
-  await page.getByRole("button", { name: "Receive yarn", exact: true }).click();
+  const jobCol = await openColumn(page, isMobile, "Job work");
+  const card = jobCol.locator(`[data-record-id="send:${send.id}"]`);
+  await card.getByRole("button", { name: /^Receive / }).click();
   const form = page.locator('[data-work-page="worker-arrival"]');
   await expect(form).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -377,19 +436,26 @@ test("receiving from an open send opens the ordinary seeded form without a write
   );
   await page.reload();
   await expect(form).toBeVisible();
-  await expect(
-    form.getByRole("combobox", { name: "Portion 1 original send 1" }),
-  ).toHaveValue(new RegExp(send.number));
+  if (isMobile)
+    await expect(
+      form.getByRole("region", { name: "Arrival portion 1" }),
+    ).toContainText(`From ${send.number}`);
+  else
+    await expect(
+      form.getByRole("combobox", { name: "Original send" }),
+    ).toHaveValue(new RegExp(send.number));
   await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(writes).toBe(0);
+  await openColumn(page, isMobile, "Job work");
   await expect(card).toContainText("Pending: 60 kg");
 });
 
-test("confirmed completion returns to the overview with the recorded closed responsibility", async ({
+test("confirmed completion removes the closed send from Home while keeping it closed in the register", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
-  const { send } = await seedProcess(demoApi);
+  const { send } = await seedProcess(demoApi, "failed", "matched");
   let writes = 0;
   page.on("request", (request) => {
     if (
@@ -403,27 +469,26 @@ test("confirmed completion returns to the overview with the recorded closed resp
     name: "Search process overview",
   });
   await search.fill(send.number);
-  const card = page.locator(`[data-record-id="send:${send.id}"]`);
+  const jobCol = await openColumn(page, isMobile, "Job work");
+  const card = jobCol.locator(`[data-record-id="send:${send.id}"]`);
   await expect(card).toContainText("Pending: 60 kg");
-  await card.getByRole("button", { name: /^Move / }).click();
-  await page
-    .getByRole("button", { name: "Review completion", exact: true })
-    .click();
+  await card.getByRole("button", { name: /^More actions for / }).click();
+  await page.getByRole("button", { name: /^Review completion for / }).click();
   const review = page.locator('[data-work-page="job-send-details"]');
   await review
-    .getByRole("button", { name: "Confirm all returned", exact: true })
+    .getByRole("button", { name: "Mark fully returned", exact: true })
     .click();
   await expect(review).toHaveCount(0);
   await expect(search).toHaveValue(send.number);
-  await expect(card).toContainText("Responsibility closed");
-  await expect(card).toContainText("Pending: 0 kg");
-  await expect(card.getByRole("button", { name: /^Move / })).toHaveCount(0);
+  await openColumn(page, isMobile, "Job work");
+  await expect(card).toHaveCount(0);
   expect(writes).toBe(1);
 });
 
 test("held and unknown stock remain distinct from empty stock", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const raw = (await (
     await demoApi.request("/api/raw-material?company=demo-company")
@@ -457,8 +522,9 @@ test("held and unknown stock remain distinct from empty stock", async ({
     }),
   );
   await page.goto("/");
-  const held = page.locator('[data-record-id="raw:overview-HELD"]');
-  const unknown = page.locator('[data-record-id="raw:overview-UNKNOWN"]');
+  const stockCol = await openColumn(page, isMobile, "Factory stock");
+  const held = stockCol.locator('[data-record-id="raw:overview-HELD"]');
+  const unknown = stockCol.locator('[data-record-id="raw:overview-UNKNOWN"]');
   await expect(held).toContainText("Check stock before moving");
   await expect(held).not.toContainText("Available: 0 kg");
   await expect(unknown).toContainText("Available: Unknown");
@@ -467,6 +533,7 @@ test("held and unknown stock remain distinct from empty stock", async ({
 test("an invalid stock response reports failure and retries without displaying zero stock", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const raw = (await (
     await demoApi.request("/api/raw-material?company=demo-company")
@@ -481,14 +548,18 @@ test("an invalid stock response reports failure and retries without displaying z
   await expect(
     page.getByText(/Receipts and stock: Could not load/),
   ).toBeVisible();
-  await expect(page.getByRole("region", { name: "Factory stock" })).toHaveCount(
-    0,
-  );
+  if (isMobile) {
+    await expect(
+      page.getByRole("tab", { name: /^Factory stock\b/ }),
+    ).toHaveCount(0);
+  } else {
+    await expect(
+      page.getByRole("region", { name: "Factory stock" }),
+    ).toHaveCount(0);
+  }
   fail = false;
   await page.getByRole("button", { name: "Try again" }).click();
-  await expect(
-    page.getByRole("region", { name: "Factory stock" }),
-  ).toBeVisible();
+  await expect(await openColumn(page, isMobile, "Factory stock")).toBeVisible();
 });
 
 test("a stale or held receipt never falls back to a blank send", async ({
@@ -521,8 +592,9 @@ test("a stale or held receipt never falls back to a blank send", async ({
 test("arrival batches retain loaded rows on failure and retry without a false total", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
-  await seedProcess(demoApi);
+  await seedProcess(demoApi, "failed", "needs_matching");
   const first = (await (
     await demoApi.request("/api/job-work/arrivals?company=demo-company")
   ).json()) as WorkerArrivalPage;
@@ -531,11 +603,13 @@ test("arrival batches retain loaded rows on failure and retry without a false to
     ...source,
     id: crypto.randomUUID(),
     challanNo: `LOADED-${index}`,
+    matchingStatus: "needs_matching" as const,
   }));
   const later = {
     ...source,
     id: crypto.randomUUID(),
     challanNo: "RETRY-ARRIVAL",
+    matchingStatus: "needs_matching" as const,
   };
   let nextRequests = 0;
   await page.route("**/api/job-work/arrivals?**", async (route) => {
@@ -552,11 +626,13 @@ test("arrival batches retain loaded rows on failure and retry without a false to
     return route.fulfill({ json: { arrivals: [later], nextCursor: null } });
   });
   await page.goto("/");
-  const lane = page.getByRole("region", { name: "Returns", exact: true });
+  const lane = await openColumn(page, isMobile, "Returns");
   await expect(lane.getByLabel("50 records")).toBeVisible();
+  await page.getByRole("button", { name: "Why?", exact: true }).click();
   await expect(
     page.getByText(/more orders or arrivals load as you scroll/),
   ).toBeVisible();
+  await page.keyboard.press("Escape");
   expect(await lane.locator("[data-record-id]").count()).toBeLessThan(50);
   await page
     .locator(".shell-scroll:visible")

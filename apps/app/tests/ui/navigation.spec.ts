@@ -155,10 +155,11 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
   });
 }
 
-test("page navigation crossfades without a blank frame", async ({
+test("page navigation runs a sequenced fade without overlapping text", async ({
   page,
   isMobile,
 }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
   const scroll = page.locator(".shell-scroll");
   await scroll.evaluate((element) => {
     element.scrollTop = 200;
@@ -173,53 +174,49 @@ test("page navigation crossfades without a blank frame", async ({
         throw new Error("Missing route link");
       const stage = document.querySelector(".shell-page-stage");
       if (!stage) throw new Error("Missing page stage");
-      let overlapped = false;
-      const observer = new MutationObserver(() => {
-        if (stage.querySelectorAll(".shell-page-frame").length === 2) {
-          overlapped = true;
-        }
-      });
-      observer.observe(stage, { childList: true, subtree: true });
-      const sample = () => {
-        const frames = Array.from(
-          stage.querySelectorAll<HTMLElement>(".shell-page-frame"),
+      let sawExitGhost = false;
+      let doubleExposed = false;
+      const checkOverlap = () => {
+        const ghost = stage.querySelector<HTMLElement>(
+          ".shell-transition-ghost",
         );
-        return {
-          count: frames.length,
-          heading: frames[0]?.querySelector("h1")?.textContent,
-          visible: frames.some(
-            (frame) =>
-              frame.getBoundingClientRect().height > 0 &&
-              Number(getComputedStyle(frame).opacity) > 0.01,
-          ),
-        };
+        const live = stage.querySelector<HTMLElement>(
+          ".shell-page-frame:not(.shell-page-exit)",
+        );
+        if (ghost) sawExitGhost = true;
+        if (ghost && live) {
+          const ghostOpacity = Number(getComputedStyle(ghost).opacity);
+          const liveOpacity = Number(getComputedStyle(live).opacity);
+          if (ghostOpacity > 0.1 && liveOpacity > 0.1) doubleExposed = true;
+        }
       };
-      const result = [sample()];
+      const observer = new MutationObserver(checkOverlap);
+      observer.observe(stage, { childList: true, subtree: true });
       element.click();
       const deadline = performance.now() + 5_000;
       let newPageAt: number | null = null;
       while (performance.now() < deadline) {
         await new Promise(requestAnimationFrame);
-        result.push(sample());
+        checkOverlap();
         if (
-          stage.querySelector(".shell-page-frame h1")?.textContent === "Masters"
+          stage.querySelector(".shell-page-frame:not(.shell-page-exit) h1")
+            ?.textContent === "Masters"
         ) {
           newPageAt ??= performance.now();
-          if (performance.now() - newPageAt >= 250) break;
+          if (performance.now() - newPageAt >= 350) break;
         }
       }
       observer.disconnect();
       return {
-        samples: result,
-        overlapped,
+        sawExitGhost,
+        doubleExposed,
         reachedDestination: newPageAt !== null,
       };
     });
 
   expect(transition.reachedDestination).toBe(true);
-  // Phone navigation crossfades; wide work tabs retain the inactive page instead.
-  expect(transition.overlapped).toBe(isMobile);
-  expect(transition.samples.every((frame) => frame.visible)).toBe(true);
+  expect(transition.sawExitGhost).toBe(true);
+  expect(transition.doubleExposed).toBe(false);
   await expect(
     page.getByRole("heading", { name: "Masters", exact: true }),
   ).toBeVisible();

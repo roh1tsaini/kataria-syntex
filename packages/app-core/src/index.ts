@@ -20,6 +20,13 @@ export { ApiError, api, apiOrigin, setUpdateRequiredHandler } from "./api";
 
 export { friendlyError } from "./errors";
 export {
+  fmtDateTime,
+  fmtDay,
+  fmtRelativeTime,
+  fmtTime,
+  type RelativeTime,
+} from "./format-date";
+export {
   formatReceiptWeight,
   formatReceiptCounts,
   summarizeReceiptWeights,

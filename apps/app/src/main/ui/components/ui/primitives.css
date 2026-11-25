@@ -279,11 +279,15 @@
   );
   inset-inline: max(var(--sheet-island-gap), var(--safe-area-inset-left))
     max(var(--sheet-island-gap), var(--safe-area-inset-right));
-  bottom: max(var(--sheet-island-gap), var(--safe-area-inset-bottom));
+  bottom: calc(
+    max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) +
+      var(--sheet-keyboard-inset, 0px)
+  );
   max-height: calc(
     100dvh - var(--sheet-top-gap) - var(--sheet-island-gap) -
       max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
-      max(var(--sheet-island-gap), var(--safe-area-inset-bottom))
+      max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) -
+      var(--sheet-keyboard-inset, 0px)
   );
   border-radius: var(--radius-overlay);
   transform-origin: center bottom;
@@ -406,21 +410,36 @@
 .ui-form-sheet-choice[hidden] {
   display: none;
 }
+/* A field choice shown inside a phone form island. Options sit one island
+   padding in from the edge, so their corners follow the island's curve. */
 .ui-form-sheet-choice {
+  --menu-padding: var(--overlay-padding);
+  --radius-menu-item: max(
+    0px,
+    calc(var(--radius-overlay) - var(--menu-padding))
+  );
   display: flex;
   min-height: 0;
   flex-direction: column;
 }
+/* The divider runs edge to edge, like a standalone choice island. */
 .ui-form-sheet-choice-header {
+  margin-inline: calc(-1 * var(--overlay-padding));
+  padding-inline: var(--overlay-padding);
   padding-block-end: var(--space-grid);
 }
 .ui-form-sheet-choice-scroll {
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* Scroll edge to edge so focus outlines and the scrollbar are never cut. */
+  margin-inline: calc(-1 * var(--overlay-padding));
+  padding-inline: var(--overlay-padding);
 }
+/* The island's own padding already closes the bottom edge. */
 .ui-form-sheet-choice .ui-field-sheet-body {
   padding-inline: 0;
+  padding-bottom: 0;
 }
 
 .date-picker-popover.ui-popover {
@@ -464,7 +483,7 @@
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: -0.025em;
+  letter-spacing: var(--tracking-heading);
   text-align: center;
 }
 
@@ -504,7 +523,7 @@
   aspect-ratio: 1;
   color: var(--foreground);
   font-size: var(--text-body);
-  font-weight: 450;
+  font-weight: 400;
 }
 
 .ui-calendar .calendar-day[data-outside] {
@@ -602,6 +621,55 @@
   content: "";
 }
 
+/* Inside a phone island a searchable list fills the island: the search stays
+   put while only the options scroll, down to the island's bottom edge. */
+:is(.ui-form-sheet-choice-scroll, .ui-field-sheet-scroll):has(.picker-sheet) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+:is(.ui-form-sheet-choice-scroll, .ui-field-sheet-scroll):has(.picker-sheet)
+  :is(div, .ui-field-sheet-body, .ring-room):not([hidden]):has(.picker-sheet) {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.picker-sheet {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-inline);
+}
+
+.picker-sheet-search {
+  display: grid;
+  flex-shrink: 0;
+  gap: var(--space-stack);
+}
+
+.picker-sheet .picker-sheet-list {
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 auto;
+  /* Room for the selected row's focus outline at the list edges. */
+  margin: calc(-1 * var(--focus-room));
+  padding: var(--focus-room);
+}
+
+.picker-sheet .picker-sheet-empty {
+  display: block;
+  padding: var(--surface-padding) 0;
+  text-align: start;
+}
+
+.picker-sheet .picker-sheet-empty:empty {
+  display: none;
+}
+
 .picker-dropdown [data-slot="combobox-empty"] {
   padding: var(--surface-padding);
   text-align: left;
@@ -619,14 +687,18 @@
     top: auto;
     right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
     left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
-    bottom: max(var(--sheet-island-gap), var(--safe-area-inset-bottom));
+    bottom: calc(
+      max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) +
+        var(--sheet-keyboard-inset, 0px)
+    );
     width: auto;
     translate: none;
     border-radius: var(--radius-overlay);
     max-height: calc(
       100dvh - var(--sheet-top-gap) -
         max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
-        max(var(--sheet-island-gap), var(--safe-area-inset-bottom))
+        max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) -
+        var(--sheet-keyboard-inset, 0px)
     );
     transform-origin: center bottom;
   }
@@ -650,6 +722,147 @@
   }
 }
 
+/* Row entry island: a pinned title and actions around a scrolling body. */
+.row-sheet {
+  --row-sheet-scroll-room: var(--overlay-padding);
+}
+
+.row-sheet-header {
+  flex-shrink: 0;
+  /* Center a one-line title on the close button beside it. */
+  min-block-size: var(--control-h-sm);
+  justify-content: center;
+}
+
+.row-sheet-body {
+  /* At least about two fields stay in view, even at 320px with large text
+     and the keyboard up; past that the whole island scrolls instead. */
+  min-height: min(calc(var(--control-h) * 2.5), 40dvh);
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Scroll edge to edge so focus outlines and the scrollbar are never cut. */
+  margin-inline: calc(-1 * var(--row-sheet-scroll-room));
+  padding-inline: var(--row-sheet-scroll-room);
+  border-block: var(--border-w) solid transparent;
+  scroll-padding-block: var(--space-grid);
+}
+
+@media (max-height: 640px) {
+  .ui-form-dialog.row-sheet {
+    overflow-y: auto;
+  }
+}
+
+/* A hairline shows above or below the fields only while more of a tall form
+   is hidden that way. */
+.row-sheet-body[data-more-above] {
+  border-block-start-color: var(--border);
+}
+
+.row-sheet-body[data-more-below] {
+  border-block-end-color: var(--border);
+}
+
+.row-sheet-fields {
+  display: grid;
+  gap: var(--space-grid);
+}
+
+/* A standalone action such as Add chemical keeps its own width. */
+.row-sheet-fields :is(> [data-slot="button"], > * > [data-slot="button"]) {
+  justify-self: start;
+}
+
+.row-sheet-footer {
+  flex-shrink: 0;
+  /* Stacked buttons keep the primary action on top. */
+  flex-wrap: wrap-reverse;
+}
+
+@media (width < 768px) {
+  .row-sheet-footer > [data-slot="button"] {
+    min-inline-size: fit-content;
+    flex: 1 1 0;
+  }
+}
+
+@media (width <= 360px) {
+  .row-sheet-footer > [data-slot="button"] {
+    flex-basis: 100%;
+  }
+}
+
+/* A committed row on a phone work form. */
+.row-summary {
+  display: grid;
+  gap: var(--space-unit);
+  overflow-wrap: anywhere;
+}
+
+.row-summary[data-invalid] {
+  border-color: var(--destructive);
+}
+
+.row-summary-head {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-inline);
+}
+
+.row-summary-title {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.row-summary-quantity {
+  flex-shrink: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.row-summary-unit {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 400;
+}
+
+.row-summary-facts {
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.row-summary-error {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  color: var(--destructive);
+  font-size: var(--text-meta);
+}
+
+.row-summary-error > svg {
+  flex-shrink: 0;
+  inline-size: 1lh;
+  block-size: 1lh;
+  padding: 0.15lh;
+}
+
+.row-summary-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-inline);
+  padding-top: var(--space-inline);
+}
+
 .ui-select-search {
   margin-bottom: var(--space-inline);
 }
@@ -667,4 +880,188 @@
   padding-top: var(--menu-padding);
   padding-bottom: var(--space-inline);
   background: var(--popover);
+}
+
+/* App-owned checkbox and radio: a drawn box under a transparent native input
+   that still receives clicks, keyboard focus and form state. */
+.ui-check {
+  position: relative;
+  display: inline-grid;
+  flex-shrink: 0;
+  width: var(--check-size);
+  height: var(--check-size);
+  vertical-align: middle;
+}
+
+.ui-check .ui-check-input[type] {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.ui-check .ui-check-input[type]:disabled {
+  cursor: default;
+}
+
+.ui-check-box {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border: var(--check-border-w) solid var(--input-hover);
+  border-radius: var(--shape-sm);
+  background: var(--card);
+  color: var(--primary-foreground);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+
+[data-slot="radio"] > .ui-check-box {
+  border-radius: var(--radius-full);
+}
+
+:is(label:hover, .ui-check:hover)
+  .ui-check-input:not(:disabled, :checked)
+  + .ui-check-box {
+  border-color: color-mix(in srgb, var(--input-hover), var(--foreground) 20%);
+}
+
+.ui-check-input:checked + .ui-check-box {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+:is(label:hover, .ui-check:hover)
+  .ui-check-input:checked:not(:disabled)
+  + .ui-check-box {
+  border-color: var(--primary-hover);
+  background: var(--primary-hover);
+}
+
+.ui-check-input[aria-invalid="true"]:not(:checked) + .ui-check-box {
+  border-color: var(--destructive);
+}
+
+.ui-check-input:focus-visible + .ui-check-box {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--space-0-5);
+}
+
+.ui-check-input:disabled + .ui-check-box {
+  opacity: 0.45;
+}
+
+.ui-check-mark {
+  width: 75%;
+  height: 75%;
+}
+
+.ui-check-mark path {
+  stroke: currentColor;
+  stroke-width: 2.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset var(--duration-morph-exit) var(--ease-out);
+}
+
+.ui-check-input:checked + .ui-check-box .ui-check-mark path {
+  stroke-dashoffset: 0;
+  transition-duration: var(--duration-morph-open);
+}
+
+.ui-radio-dot {
+  width: 40%;
+  height: 40%;
+  border-radius: var(--radius-full);
+  background: var(--primary-foreground);
+  transform: scale(0);
+  transition: transform var(--duration-morph-exit) var(--ease-out);
+}
+
+.ui-check-input:checked + .ui-check-box .ui-radio-dot {
+  transform: scale(1);
+  transition-duration: var(--duration-morph-open);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-check-input:active:not(:disabled) + .ui-check-box {
+    transform: scale(0.9);
+  }
+}
+
+@media (forced-colors: active) {
+  .ui-check-input:checked + .ui-check-box {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* Shared List/Board crossfade-with-scale and expand/collapse helpers. */
+.ui-view-switch {
+  position: relative;
+  min-width: 0;
+}
+
+.ui-view-switch-content {
+  min-width: 0;
+  transform-origin: center top;
+}
+
+.ui-view-switch-ghost {
+  position: absolute;
+  inset: 0 0 auto;
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: center top;
+}
+
+@keyframes ui-view-switch-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-view-switch-enter {
+    transform-origin: center top;
+    animation: ui-view-switch-enter var(--duration-morph-open) var(--ease-morph)
+      both;
+  }
+}
+
+.ui-expand {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--duration-morph-exit) var(--ease-morph),
+    opacity var(--duration-morph-exit) var(--ease-morph);
+}
+
+.ui-expand[data-open="true"] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition-duration: var(--duration-morph-open);
+}
+
+.ui-expand-inner {
+  min-height: 0;
+  overflow: hidden;
 }

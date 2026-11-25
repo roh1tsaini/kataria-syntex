@@ -53,7 +53,10 @@ export function useSheetChoiceHost(open: boolean) {
   return { choice, slot, context };
 }
 
-/** Refit an open sheet before a change to its content can paint at a new size. */
+/**
+ * Refit an open sheet before a change to its content can paint at a new size,
+ * and keep it above a soft keyboard through `--sheet-keyboard-inset`.
+ */
 export function useSheetResizeMotion(enabled: boolean) {
   const [element, setElement] = useState<HTMLDivElement | null>(null);
 
@@ -122,11 +125,37 @@ export function useSheetResizeMotion(enabled: boolean) {
     window.addEventListener("resize", reset);
     reducedMotion.addEventListener("change", reset);
 
+    // A soft keyboard that overlays the page shrinks only the visual
+    // viewport. Lift the island above it so the focused field stays visible.
+    const viewport = window.visualViewport;
+    const liftAboveKeyboard = () => {
+      if (!viewport) return;
+      // Pinch zoom also shrinks the visual viewport; only a keyboard counts.
+      const covered =
+        viewport.scale > 1.01
+          ? 0
+          : Math.max(
+              0,
+              Math.round(
+                window.innerHeight - viewport.height - viewport.offsetTop,
+              ),
+            );
+      if (covered > 0)
+        element.style.setProperty("--sheet-keyboard-inset", `${covered}px`);
+      else element.style.removeProperty("--sheet-keyboard-inset");
+    };
+    liftAboveKeyboard();
+    viewport?.addEventListener("resize", liftAboveKeyboard);
+    viewport?.addEventListener("scroll", liftAboveKeyboard);
+
     return () => {
       content.disconnect();
       size.disconnect();
       window.removeEventListener("resize", reset);
       reducedMotion.removeEventListener("change", reset);
+      viewport?.removeEventListener("resize", liftAboveKeyboard);
+      viewport?.removeEventListener("scroll", liftAboveKeyboard);
+      element.style.removeProperty("--sheet-keyboard-inset");
       animation?.cancel();
     };
   }, [enabled, element]);

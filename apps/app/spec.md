@@ -12,9 +12,8 @@
 
 - **Confirmed:** agreed requirement. **Open:** unresolved decision or detail. **Deferred:** revisit later. **Current code:** verified implementation, which may differ from approved intent.
 - Each topic pairs its rules and limits with a Mermaid map; update both together when a rule changes.
-- **Offline browser view:** open [spec.html](spec.html) directly. Regeneration and freshness checks live in the [repo README](../../README.md#business-app-documentation).
 - Maps cover decisions agreed so far; screen names, exact stock math, and the full flow are still under discussion. A map does not mean a feature is implemented.
-- Jump to: [app structure](#app-structure-and-hosting), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [stock journeys](#flexible-stock-and-processing), [raw yarn and PVC cones](#raw-yarn-pvc-cones-and-dyeing), [weight scanning](#weight-scanning), [worker balances](#worker-return-balances), [physical stock checks](#physical-stock-checks-and-retained-evidence), [QC and redyeing](#qc-failed-yarn-and-redyeing), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [staff accounts](#staff-accounts-and-work-permissions), [OTP sign-in](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
+- Jump to: [app structure](#app-structure-and-hosting), [Android permissions](#android-device-permissions), [page workflows](#page-workflows-and-small-popups), [work tabs](#work-tabs-on-wide-layouts), [business scope](#business-scope-and-firms), [stock journeys](#flexible-stock-and-processing), [raw yarn and PVC cones](#raw-yarn-pvc-cones-and-dyeing), [weight scanning](#weight-scanning), [worker balances](#worker-return-balances), [physical stock checks](#physical-stock-checks-and-retained-evidence), [QC and redyeing](#qc-failed-yarn-and-redyeing), [Kanban and lists](#kanban-lists-and-orders), [Orders](#orders), [masters and change history](#masters-and-change-history), [staff accounts](#staff-accounts-and-work-permissions), [OTP sign-in](#authentication---staff-otps), [staying signed in](#staying-signed-in-and-staff-access), [owner access](#owner-access-and-recovery), [Telegram](#telegram), [shared documents](#shared-documents), [WhatsApp sharing](#desktop-whatsapp-sharing), [deferred delivery](#deferred-email-and-sms).
 - Open questions and gaps: [backlog](backlog.md#rebuild-requirements-discussion-active). UI values: [design](design.md). Operations and secrets: [deployment guide](../../DEPLOY.md).
 
 ### App structure and hosting
@@ -47,10 +46,40 @@ flowchart TB
   Account -.-> Docs
 ```
 
+### Android: device permissions
+
+Visual layout, badges and motion rules live in [design.md](design.md#android-permissions).
+
+- **Permissions managed:** **Camera** (`camera`, for weighing-scale and device sign-in QR scans) first, then **Install app updates** (`install_packages`, for installing Kataria Syntex releases directly on the device). Statuses are read on entry and on every return to the foreground (`PermissionsPlugin.kt` via `devicePermissions()` in `platform.ts`).
+- **Automatic first-run setup and boot completion:** setup completion is stored per device in `ks-permissions-setup.v1` (with an in-memory fallback if storage is blocked). After sign-in on Android, guided setup opens automatically only when setup has not been completed and at least one required permission is available and not yet granted. First run steps through only missing required permissions, stays open through the summary step once started, and records completion whether staff finish or choose **Skip setup**. If the first status check on boot finds every required permission already granted or unavailable, completion is recorded automatically so a later permission revocation in Android settings never interrupts active work. Initial status-check failures never block work and offer **Retry** and **Continue**.
+- **Settings > Permissions and manual guided setup:** Android adds a **Permissions** section (`/settings?section=permissions`, also indexed in universal search) showing live statuses, guidance, direct actions and a **Guided setup** button opening `/permissions/setup`. Launching guided setup manually walks through every permission and records completion only when every required permission is granted or unavailable.
+- **Camera behavior and scanners:** `PermissionsPlugin.kt` reports `"unavailable"` when the device lacks camera hardware (`FEATURE_CAMERA_ANY`), skipping camera setup and hiding weight-field **Scan** buttons (`watchCameraAvailability`). While Android's runtime prompt is available (`"prompt"`), the app requests camera access natively; once the prompt is disabled (`"denied"`), it opens the app's Android settings. Tapping **Scan** on a weight field while camera access is `"prompt"` or `"denied"` opens `PermissionPromptSheet` (with **Type instead** returning focus to the weight input) and opens the scanner automatically once granted. Both `WeightScanDialog` and `QrScannerDialog` wait for native camera access before calling `getUserMedia`, show a single camera-access panel until ready, and automatically retry once camera access is granted or staff return from Android settings.
+- **Install app updates behavior:** on Android 8 and newer, `install_packages` reports `"prompt"` on a fresh install until Android's Unknown App Sources screen (`ACTION_MANAGE_UNKNOWN_APP_SOURCES`) has been opened at least once (recorded in native `SharedPreferences` `ks_permissions_prefs` under `install_packages_asked`), then `"denied"` while still off and `"granted"` once enabled (devices below Android 8 report `"granted"`). If the per-source settings page cannot open or is restricted, the plugin falls back to the app's Android details settings; returning without granting leaves the settings action available. In **Settings > Updates**, tapping the update action while install access is `"prompt"` or `"denied"` opens `PermissionPromptSheet` before installing (starting the install automatically once granted) alongside an inline **Allow app updates** guidance row whenever an update is ready or previously `install_blocked`. The blocking `UpdateDialog` also requires install access before applying an update, showing inline settings guidance and clearing stale `install_blocked` copy once allowed.
+- **Web and Desktop:** Web uses the browser's camera permission; Desktop uses the Electron app's camera access. Android device permissions appear in a browser only in local `demo` mode when explicitly enabled (`?androidPermissions=1`, remembered for the browser session in `ks-preview-android-permissions`).
+
+```mermaid
+flowchart TB
+  Boot["Android: sign in or return to foreground"] --> Check["Read Camera and Install app updates status"]
+  Check -->|"First boot check: all required granted or unavailable"| AutoDone["Record setup completed; do not interrupt work"]
+  Check -->|"First run: setup incomplete and required access missing"| Guided["Guided setup: missing required steps, then summary"]
+  Guided -->|"Finish or Skip setup"| Done["Record setup completed and enter app"]
+  Settings["Settings > Permissions (/settings?section=permissions)"] -->|"Guided setup (/permissions/setup)"| Manual["Manual guided setup: all permissions"]
+  Manual -->|"All required granted or unavailable"| Done
+  Scan["Tap Scan or open QR scanner"] --> CamReady{"Native camera granted?"}
+  CamReady -->|No| CamPrompt["Explain and ask (runtime prompt or Android settings) before getUserMedia"]
+  CamReady -->|Yes| Stream["Start camera stream; auto-retry after returning from Android settings"]
+  CamPrompt -->|Granted| Stream
+  Update["Settings > Updates or UpdateDialog"] --> InstReady{"Install app updates allowed?"}
+  InstReady -->|No| InstSettings["Open Unknown App Sources (mark asked in SharedPreferences; fallback to App details)"]
+  InstReady -->|Yes| Install["Run Android package installer"]
+  InstSettings -->|"Return to app"| Check
+```
+
 ### Page workflows and small popups
 
 - **Dedicated work pages:** receipts, stock checks and corrections, job-work sends and arrivals, record details and history, reference-record edits, and staff and role edits open as dedicated pages inside the shell when they hold substantial data or controls. Replace the previous page's content without a fullscreen modal, scrim, or focus trap. Keep related sections together without repeating fields or stacking boxes.
 - **Quick controls:** keep register filters, sorting, company switching, page search, calendars, date presets, and ordinary choices in context. Filters apply immediately while the register stays mounted. Long lists scroll and support text search. Dismissing a popup returns focus to its trigger.
+- **Phone row sheet:** on phone layouts (below 768 pixels), adding or editing repeating rows inside a work form (order items, worker-arrival portions, party delivery locations, color dye recipes, and draft packing boxes, challan rows, and recipe ingredients) opens a floating bottom sheet island while committed rows show as compact summary cards on the work page. **Cancel**, Close, or Escape discards an unsaved row draft without altering the work page; **Add** or **Save changes** validates that row before committing it to the work page (keeping the sheet open and focusing the first invalid field when validation fails). Wide layouts keep repeating rows inline.
 - **Navigation:** every work page shows a clear heading and Back action. Browser and Android Back step back through the current task before leaving its register, preserving search, filters, and scroll while the register remains mounted. Stay in the same shell and wide tab without opening a new tab. A nested page returns to its immediate parent with its draft intact.
 - **Save safety:** validation errors and failed requests keep the draft. Pending and uncertain stock saves keep their reconciliation controls and block Back, tab close, company change, and other navigation until resolved. Resizing reflows fields without unmounting the form or controller; a layout change never resubmits a write.
 - **Settings exception:** `/settings` opens a large floating window on wide layouts and a full-screen view on phone, sharing saved values and URL navigation. Closing the wide window returns to the retained workspace; direct visits fall back to a permitted page. Detailed staff and role management still opens dedicated work pages outside the window, with Back returning to the retained Settings section and full save-safety protection.
@@ -67,6 +96,8 @@ flowchart TD
   Size -->|No| Popup["Show the quick action or scrollable list in context"]
   Popup --> Dismiss["Dismiss the active layer and return focus"]
   Page --> Edit["Work with labelled fields and one primary action"]
+  Edit -->|"Phone repeating row"| RowSheet["Bottom sheet island: Cancel discards draft; Add or Save validates before committing"]
+  RowSheet --> Edit
   Edit --> Save{"Save outcome"}
   Save -->|Confirmed| Return["Return to parent; refresh affected records"]
   Save -->|Rejected| Draft["Keep draft and inline errors"]
@@ -82,33 +113,37 @@ flowchart TD
 - **Title bar and sidebar:** tabs sit in the content title bar, never above the sidebar. When the sidebar is closed, **Open sidebar** leads the bar before the tabs. Company selection lives at the top of the open sidebar (full name beside **Close sidebar**), never duplicated in the content title bar or a breadcrumb prefix. The sidebar is either fully open or fully closed—no compact rail. Page switching stays available via `+` and sidebar search; the full page heading remains below the title bar. Do not copy browser navigation or address controls.
 - **Single-page workspace:** split view is removed. Keep one tab row and one visible page with no split actions, grouped tabs, second pane, or resize divider. Stock and processing split operations elsewhere are unaffected.
 - **Navigation in a tab:** sidebar links, ordinary page search, and browser Back and Forward replace the current tab's page in place without creating another tab or changing other tabs. Each tab has its own identity; opening a page already open in another tab still loads it in the current tab.
-- **New tabs and closing:** `+` opens a menu of permitted work pages, excluding popup-only pages like Settings. Picking a page opens a new tab (duplicates allowed); cancelling creates nothing. Tabs can be selected, closed, and reordered. Closing the active tab activates its right neighbour, then its left; closing the last tab opens the first permitted work page. Reopening a closed page starts fresh local state. Settings stays outside the tab strip per [Page workflows and small popups](#page-workflows-and-small-popups).
+- **New tabs and closing:** `+` opens a menu of permitted work pages, excluding popup-only pages like Settings and Desktop-only WhatsApp. Picking a page opens a new tab (duplicates allowed); cancelling creates nothing. The number of open tabs is limited by window width: once every tab is at its minimum width, `+` is disabled and says to close a tab first. On Desktop, an explicit **Share on WhatsApp** action may still open the single dedicated **WhatsApp** tab even when `+` is disabled at that limit (see [Desktop: WhatsApp sharing](#desktop-whatsapp-sharing)). Widening the window or closing the sidebar or a tab makes room again. Shrinking the window never closes open tabs. Tabs can be selected, closed, and reordered. Closing the active tab activates its right neighbour, then its left; closing the last tab opens the first permitted work page. Reopening a closed page starts fresh local state. Settings stays outside the tab strip per [Page workflows and small popups](#page-workflows-and-small-popups).
 - **Pointer reordering:** Drag a tab along the strip to preview its new position. Release to apply the order or press Escape to restore the original order. The current page stays selected during reordering.
-- **Retained work:** each open tab keeps its local page state, search and filters, and scroll position while inactive. Replacing a tab's page resets only that destination's state. Dedicated task pages follow [Page workflows and small popups](#page-workflows-and-small-popups). A visible confirmation must finish or close before switching pages or changing or closing tabs, preserving uncertain-save protections. Tab navigation never auto-saves.
-- **Lifetime and access:** tabs are in-memory UI state, not browser tabs or windows. Reloading or switching between phone and wide restarts from the current URL. Signing out or changing account, firm, or work permissions clears the workspace. Tabs never exceed current role permissions. Background tab effects pause and refresh data when resumed.
-- **Keyboard:** each tab has a labelled close action. Arrow keys, Home, and End move across the strip; Enter or Space activates; Delete closes the focused tab; Alt+Shift+Left and Right reorder it. Browser Ctrl+T and Ctrl+W stay browser shortcuts. Long strips scroll horizontally without widening the page. Company selection and the `+` page picker are keyboard accessible.
+- **Retained work:** each open tab keeps its local page state, search and filters, and scroll position while inactive (an open Desktop WhatsApp tab also keeps its WhatsApp session and waiting share files while inactive). Replacing a tab's page resets only that destination's state. Dedicated task pages follow [Page workflows and small popups](#page-workflows-and-small-popups). Because switching, opening, closing, or reordering tabs does not replace the visible page, read-only detail pages (such as send details) allow tab changes; visible dialogs, pending or uncertain saves, or open entry forms block tab changes until finished or closed to protect drafts and unresolved saves. Tab navigation never auto-saves.
+- **Lifetime and access:** tabs are in-memory UI state, not browser tabs or windows. Reloading or switching between phone and wide resets the workspace (closing any open Desktop WhatsApp tab and cleaning up its waiting files) and restarts from the current URL (returning to the first permitted work page if the WhatsApp tab was active). Signing out or changing account, firm, or work permissions clears the workspace, including closing an open Desktop WhatsApp tab and cleaning up its waiting files. Tabs never exceed current role permissions. Background tab effects pause and refresh data when resumed.
+- **Keyboard:** each tab has a labelled close action. Arrow keys, Home, and End move across the strip; Enter or Space activates; Delete closes the focused tab; Alt+Shift+Left and Right reorder it. Browser Ctrl+T and Ctrl+W stay browser shortcuts. If the window shrinks below the open tabs' minimum widths, the strip scrolls horizontally without widening the page. Company selection and the `+` page picker are keyboard accessible.
 
 ```mermaid
 flowchart TB
   Layout{"Wide PC or web layout?"} -->|No| Single["Current single-page navigation; no work tabs"]
   Layout -->|Yes| Open{"Navigation action"}
   Open -->|Sidebar, ordinary search or Back and Forward| Current["Replace the current tab's page; retain other tabs"]
-  Open -->|+ menu: permitted work pages only| New["Create another tab; cancel creates nothing"]
+  Open -->|+ menu: permitted work pages only| Room{"Room for another tab at minimum width?"}
+  Open -->|"Desktop: Share on WhatsApp"| WaTab["Open or select the single WhatsApp tab even if + is full; keep originating tab"]
+  Room -->|No| Full["+ disabled: close a tab first"]
+  Room -->|Yes| New["Create another tab; cancel creates nothing"]
   Current --> Allowed{"Page permitted by current role?"}
   New --> Allowed
   Allowed -->|Yes| Select["Show the selected tab's page"]
   Allowed -->|No| Denied["Keep permitted workspace"]
+  WaTab --> Select
   Select --> Work["One tab row; detached capsules and + beside last tab"]
-  Work --> Keep["Retain per-tab page state and scroll; no split UI"]
-  Work --> Dialog{"Visible dialog still open?"}
-  Dialog -->|Yes| Finish["Finish or dismiss dialog before tab changes"]
-  Dialog -->|No| Change["Switch, close or reorder tabs"]
+  Work --> Keep["Retain per-tab page state, scroll and waiting WhatsApp files; no split UI"]
+  Work --> Blocked{"Visible dialog, unresolved save or open entry form?"}
+  Blocked -->|Yes| Finish["Finish or close it before tab changes"]
+  Blocked -->|No| Change["Switch, open, close or reorder tabs; read-only detail pages allow this"]
   Change --> Work
   Change -->|Pointer drag| Preview["Preview the new position"]
   Preview -->|Release| Apply["Apply the order without switching pages"]
   Preview -->|Escape| Work
   Apply --> Work
-  Reset["Reload, phone and wide switch, sign out, account, firm or permission change"] --> Clear["Clear retained workspace; recheck access"]
+  Reset["Reload, phone and wide switch, sign out, account, firm or permission change"] --> Clear["Clear retained workspace and WhatsApp tab; recheck access"]
 ```
 
 ### Business scope and firms
@@ -181,7 +216,7 @@ The business buys its own raw yarn or receives party-owned yarn for job work. Th
 - **Sender meaning:** picking a sender does not change yarn ownership or classify that party as a commercial supplier. A customer, worker, or other party may send yarn; preserve the actual relationship.
 - **Incoming measurements:** accept the supplier or customer document weight or our own weighing; never force reweighing at receipt or invent a weight basis.
 - **Receipt counts:** bags and cones are optional whole-number observations (zero is recorded; blank means unknown). Never convert counts to kg or treat original receipt counts as remaining counts after a weighed send.
-- **Weight entry and field order:** show Gross → Tare → Net in that visual and keyboard order wherever all three are available (new and edit receipts, corrections, worker-arrival portions, combined arrival measurements; send forms put gross before tare inputs and resulting net). Gross and tare are optional; when both are entered, net = gross − tare. Net-only entry leaves gross and tare blank without back-calculating. Zero tare is a present value. A known net must be positive; reject impossible combinations. Net-only actions stay net-only.
+- **Weight entry and field order:** show Net first, then Gross and Tare, in that visual and keyboard order on receipt entry, edit and weight correction. Worker-arrival portions and combined arrival measurements show Gross, Tare and then Net. Send forms show gross before tare inputs and resulting net. Gross and tare are optional. When both are entered, net equals gross minus tare. Net-only entry leaves gross and tare blank without back-calculating. Zero tare is a present value. A known net must be positive. Reject impossible combinations. Net-only actions stay net-only.
 - **Technical receipt bounds:** weights accept up to 3 decimals in kg and compute net in integer grams. Entered net and gross: 0.001–100,000,000 kg; tare: 0–100,000,000 kg. Counts: nonnegative safe integers up to 9,007,199,254,740,991. These are validation bounds, not typical factory quantities.
 - **Unweighed arrivals:** allow saving a receipt before weight is known, keeping known bags and cones and references. Show kg as unknown or unweighed—never zero or an estimate. Ask for actual weight when moving a portion without inventing the remainder's weight or demanding the whole receipt be weighed first. Keep the remainder weight unknown until the operator marks **All material moved** on the final movement. Totals must separate known kg from unweighed stock.
 - **Sending weight:** gross can include yarn, PVC tubes, and bags or sacks; tare covers applicable tubes and bags or sacks. Subtract entered tare to get net. Support both entered total tare and component calculations without a compulsory mode switch; never assume missing tare components are zero.
@@ -209,7 +244,7 @@ Receipt measurements and measured movements are separate from that physical exam
 
 ```mermaid
 flowchart TB
-  Docs["Document weights accepted; own weighing when performed"] --> Fields["Entry order: Gross → Tare → Net; optional fields stay optional"]
+  Docs["Document weights accepted; own weighing when performed"] --> Fields["Receipt or correction: Net, then optional Gross and Tare"]
   Fields --> Weight{"Gross and tare both entered?"}
   Weight -->|Yes| Calculate["Net = gross minus tare"]
   Weight -->|No| Net["Enter net if known; unentered gross and tare remain blank"]
@@ -241,9 +276,9 @@ Staff weigh cartons and yarn on digital platform scales with green or red seven-
 
   | Screen                    | Fields with Scan                                                   |
   | ------------------------- | ------------------------------------------------------------------ |
-  | New and edit receipt      | Gross, Tare, Net (kg or g, as the form's unit)                     |
+  | New and edit receipt      | Net, Gross, Tare (kg or g, as the form's unit)                     |
   | Receipt stock check       | Remaining net weight                                               |
-  | Receipt weight correction | Gross, Tare, Net                                                   |
+  | Receipt weight correction | Net, Gross, Tare                                                   |
   | Send to job worker        | Gross and manual Less (kg or g)                                    |
   | Receive from job worker   | Gross, Tare and Net for each portion and for combined measurements |
   | Tare items (Masters)      | Weight per piece and Total measured weight (kg or g)               |
@@ -255,7 +290,7 @@ Staff weigh cartons and yarn on digital platform scales with green or red seven-
 - **After Use or Type instead:** the scanner closes and focus returns to the same weight field, so the next field follows as before.
 - **Failures:** the scanner says when the reader is still starting; after 4 seconds with no reading it shows **Can't read the display** with tips (move closer, avoid glare, hold steady) and **Type instead**. Blocked, missing, busy or paused cameras and a reader that fails to start each get a plain explanation and a retry where one can help. **Type instead** and Back are always available. The camera stops when the scanner closes, a weight is used, or the app goes to the background.
 - **Torch:** offered only when the camera supports it, and off by default because LED displays glare.
-- **Shells:** one shared scanner in every shell. Android: uses the existing `CAMERA` permission, and phones always show **Scan**. Web and Desktop: **Scan** shows only when the computer has a camera, so office PCs without one see plain fields. Web needs the secure app address; Desktop allows the camera only for the app's own pages. Accuracy on real scales and phones is `owner-verified pending`.
+- **Shells:** one shared scanner in every shell. Android: uses the existing `CAMERA` permission, hides **Scan** on devices without camera hardware, and asks for camera access before starting the stream (see [Android: device permissions](#android-device-permissions)). Web and Desktop: **Scan** shows only when the computer has a camera, so office PCs without one see plain fields. Web needs the secure app address; Desktop allows the camera only for the app's own pages. Accuracy on real scales and phones is `user-verified pending`.
 - **Not included:** no vibration on lock, because the app has no haptics plugin.
 
 ```mermaid
@@ -445,7 +480,7 @@ flowchart LR
 - **Availability math:** a check stores remaining kg and cumulative moved kg at that revision; later movements subtract from it (20 kg checked − 5 kg moved = 15 kg available). Paper edits and restores never recalculate physical stock from the document. A positive check can reopen a source marked fully moved; a zero check releases nothing. In the 80/90/20 example: paper balance = -10 kg, available = 20 kg, physical-versus-paper difference = +30 kg; after 5 kg more moves: available = 15 kg, paper balance = -15 kg, difference stays +30 kg. Negative paper balance is a discrepancy, not negative stock.
 - **Unknown and cleared weights:** without a valid check, an unweighed source stays unknown, while a used known weight cleared to unknown (or a backwards allocation counter) holds for checking. Valid checks keep their physical basis if paper measurements change.
 - **Permissions and stock view:** the same availability resolver backs receipt summaries, source lists, and locked send allocation. `receipts.manage` authorizes checks and corrections; stock viewers see read-only figures and evidence. The register's **Stock** action and receipt form's stock link open the same work page showing receipt net, moved kg, paper balance, availability, last check, difference, and evidence history.
-- **Check and correction forms:** checks load fresh stock, start remaining net kg blank, and accept zero; stale saves clear the entered weight and require reload and re-entry. Corrections load fresh measurements, follow Gross → Tare → Net rules, and require a reason whenever replacing a used or checked known weight (ordinary edits and history restores cannot bypass this; first recording a missing measurement stays allowed).
+- **Check and correction forms:** checks load fresh stock, start remaining net kg blank, and accept zero. Stale saves clear the entered weight and require reload and re-entry. Corrections load fresh measurements, follow the [receipt weight-entry rules](#raw-yarn-pvc-cones-and-dyeing), and require a reason whenever replacing a used or checked known weight (ordinary edits and history restores cannot bypass this; first recording a missing measurement stays allowed).
 - **Concurrency and uncertain saves:** requests carry the source revision and an immutable operation reference. Server locks the source and rejects stale revisions without writes; exact retries return the original proof and reload live stock. Uncertain saves lock the form with **Check save status** and **Retry original save** (conflicts and expiry block POST retries; account, firm, or permission changes invalidate the form).
 - **Configured limits:** remaining kg 0–100,000,000 kg (3 decimals); corrected net and gross positive, tare at least 0; correction reason 1–1,000 trimmed characters; new operation references valid for 24 hours (at most 60 seconds of clock lead), replay retained 30 days, stock evidence durable.
 - **Current code:** shared model, evidence storage, revision-checked mutations, edit and restore guards, send allocation, UI, and local demo are implemented. Migration is unapplied; live TiDB and packaged-device acceptance remain pending.
@@ -519,37 +554,43 @@ flowchart TB
 
 ### Kanban, lists and orders
 
-- **Whole-app overview:** Home provides one company-wide process overview with matching Kanban Board and List views covering orders, stock, job work, returns, and sales and dispatch. Both views share the same authoritative records, permissions, and filters, surfacing pending work, reasons, and responsible workers in one place. Focused registers provide detailed work without replacing the overview.
-- **Current record coverage:** shows confirmed orders, receipts and stock, sends and balances, and arrivals with real source links and no compulsory pipeline. Order stock reservation and sales and dispatch remain unavailable—show them honestly with no fake totals, cards, or actions. Never claim a partially loaded list is complete.
-- **Recorded grouping:**
+- **Whole-app overview:** Home provides one company-wide process overview with matching Kanban Board and List views covering orders, stock, job work, returns, and sales and dispatch. Both views share the same authoritative records, permissions, and filters, surfacing items that need action, reasons, and responsible workers in one place. Focused registers provide detailed work and full history without replacing the overview.
+- **Home shows only items needing action:** finished records do not appear on Home. Both Home Board and List views apply the same inclusion rules below, and each Home column (`Orders`, `Factory stock`, `Job work`, `Returns`) has a **See all** link to its owning register:
+  - **Orders** (`/orders`): include orders whose `status` is `open` or `in_progress` (which includes overdue orders—`open` or `in_progress` orders whose `dueDate` is before today). Exclude `completed` and `cancelled` orders.
+  - **Factory stock** (`/raw-material`): include raw receipts that need a physical stock check (`requiresCheck` is true) or are available to send (`requiresCheck` is false, `allMaterialMoved` is false, and `availableKg` is above zero or unknown (`null` for unweighed receipts)). Exclude receipts that do not need a check and have nothing left (`allMaterialMoved` is true or `availableKg` is `0`). If a receipt's stock summary failed to load, keep it visible until refreshed rather than hiding it as finished.
+  - **Job work** (`/send-to-job-worker`): include job-work sends with open worker responsibility (`balance.quantities.closed` is false). Exclude sends with closed worker responsibility (`balance.quantities.closed` is true). If a send's worker balance failed to load, keep it visible until refreshed rather than hiding it as closed.
+  - **Returns** (`/receive-from-job-worker`): include worker arrivals that are not fully matched (`matchingStatus` is `needs_matching` or `partially_matched`). Exclude `matched` arrivals (which remain in Receive from job worker via **See all**, including any with unchecked QC, failed quality, or pending recovery allocation).
+- **Current record coverage:** shows confirmed orders, receipts and stock, sends and balances, and arrivals with real source links and no compulsory pipeline. Order stock reservation and sales and dispatch remain unavailable—show them honestly with no fake totals, cards, or actions. Never claim a partially loaded list is complete. **Current code:** `src/main/ui/components/process-overview.tsx` currently shows all loaded records without filtering out finished items or adding **See all** links; this gap is tracked in [backlog.md](backlog.md#planned-implementation).
+- **Focused-register grouping:**
   - **Raw material:** stock needing a physical check groups first (unknown stays unknown; a protective zero during a required check is never labelled empty); remaining receipts split into available versus no remaining stock.
   - **Send:** open versus closed worker responsibility from the authoritative balance (never label closed responsibility as fully received when missing yarn was settled).
   - **Receive:** **Needs matching**, **Partly matched**, and **Matched** from the matching summary.
   - **Independent holds:** show unchecked-QC, failed-quality, and pending recovery-allocation counts separately; matching never implies QC is done.
 - **Supported actions and context:** Raw material opens a stock check or eligible Send form; Send opens a seeded arrival or completion review; unmatched and partly matched arrivals open matching. Drag targets expose only supported actions; partial or review saves refresh actual state rather than forcing a column move. Preselected receipt and send references survive reload and browser Forward via explicit server links (receipt and batch IDs are not interchangeable).
-- **Drag, Move, save, and partial moves:** dragging a card—or using the accessible **Move** action on phone and keyboard across all shells—opens the relevant prefilled form when details are needed (never mutate stock via a status label alone). Saving commits through normal server rules; cancelling makes no change; uncertain saves stay unresolved without duplicates or an offline queue. Forms allow partial moves (100 kg with 40 kg moved leaves 60 kg at source; never move the full quantity by default or invent unweighed kg). The owner's example of moving worker-received yarn toward sales illustrates form-on-move only, not final columns or dispatch fields.
+- **Drag, Move, save, and partial moves:** dragging a card—or using the accessible **Move** action on phone and keyboard across all shells—opens the relevant prefilled form when details are needed (never mutate stock via a status label alone). Orders board drag-and-drop status changes follow [Orders](#orders). Saving commits through normal server rules; cancelling makes no change; uncertain saves stay unresolved without duplicates or an offline queue. Forms allow partial moves (100 kg with 40 kg moved leaves 60 kg at source; never move the full quantity by default or invent unweighed kg). The owner's example of moving worker-received yarn toward sales illustrates form-on-move only, not final columns or dispatch fields.
 - **Deferred:** combined stock and order card identity, linked boards, production columns, stock reservation, and dispatch rules.
 
 ```mermaid
 flowchart TB
-  Scope["One company-wide overview: orders through sales, with pending work visible"] --> Coverage["Confirmed coverage: orders, stock, job work and returns; reservation and sales remain unavailable"]
-  Coverage --> Records["Same authorized order, receipt, send, and arrival records and criteria"]
-  Records --> Kanban["Whole-app Board: recorded location, availability, responsibility and matching"]
-  Records --> List["List view: same data and filters"]
-  Records --> Holds["Independent recorded holds: matching, unchecked QC, failed quality and recovery allocation"]
-  Kanban --> Detail["Focused registers and existing record details"]
-  List --> Detail
-  Kanban --> Drag["Drag a card to request an action"]
-  List --> Move["Move action; also available without dragging"]
-  Drag --> Form["Open relevant form when details are required; source preselected"]
-  Move --> Form
-  Form --> Seed["Keep actual source reference through reload and Forward"]
-  Seed -->|Cancel| Same["No record or stock change"]
-  Seed -->|Save| Check["Normal server validation, permissions and stock rules"]
-  Check -->|Saved| Refresh["Both views update from authoritative records"]
+  Scope["Home: company-wide overview of items needing action"] --> Filter["Include only actionable records; exclude finished records"]
+  Filter --> OrdersCol["Orders: open or in progress, including overdue"]
+  Filter --> StockCol["Factory stock: needs stock check or available to send"]
+  Filter --> JobCol["Job work: open worker responsibility"]
+  Filter --> ReturnCol["Returns: needs matching or partly matched"]
+  OrdersCol --> SeeAll["Each Home column links via See all to its owning register"]
+  StockCol --> SeeAll
+  JobCol --> SeeAll
+  ReturnCol --> SeeAll
+  Filter --> Views["Board and List share the same filtered records, permissions and search"]
+  Views --> Holds["Independent holds: matching, unchecked QC, failed quality and recovery allocation"]
+  Views --> Drag["Drag a card or use Move to start a supported action"]
+  Drag --> Form["Open prefilled form when details are required; keep source link"]
+  Form -->|Cancel| Same["No record or stock change"]
+  Form -->|Save| Check["Normal server validation, permissions and stock rules"]
+  Check -->|Saved| Refresh["Both views refresh from authoritative records"]
   Refresh --> Partial["Partial example: 40 kg moved; 60 kg remains at source"]
-  Check -->|Uncertain| Resolve["Show pending result; reconcile without duplicate movement"]
-  Cards["Deferred: combined stock and order model, production columns, reservation and dispatch"] -.-> Records
+  Check -->|Uncertain| Resolve["Keep pending result; reconcile without duplicate movement"]
+  Coverage["Reservation and sales remain unavailable; combined cards and production columns deferred"] -.-> Scope
 ```
 
 ### Orders
@@ -562,6 +603,15 @@ flowchart TB
 - **Numbering and duplicate warning:** atomic company sequence assigns `ORD-1`, `ORD-2`, … (never reused on cancel or delete). Warn without blocking when another active non-deleted `open` or `in_progress` order in the same company, party, and order date matches a line's denier and color (including two blank colors), naming that order.
 - **Stock boundary:** no stock reservation or deduction yet; stock matching, reservations, job-work linking, and dispatch remain **Open**.
 - **Line lifecycle and overall status:** lines move between `Open`, `In progress`, `Completed`, and `Cancelled` with a status timestamp and optional reason (at most 1,000 characters, for example short or overweight closure like 97 kg versus a 100 kg target). Individual lines and whole orders support **Mark in progress**, **Complete**, **Cancel**, and **Reopen**; when some lines are already completed, distinguish cancelling remaining lines from cancelling the whole order. Overall status: `Cancelled` if all lines cancelled; `Completed` if none open or in progress and at least 1 completed; `In progress` if any in-progress or open and closed mixed; `Open` if all open.
+- **Orders board drag-and-drop status changes:** on the Orders board (`Open`, `In progress`, `Completed`, `Cancelled`), dropping an order card on another status column changes the order's status using the existing order-level status change (`changeOrderStatus` with `target: "order"` in `src/server/modules/orders-actions.ts`), requiring `orders.manage` and the order's current `revision`:
+  - **Confirmation versus direct moves:** moving to `Completed` or `Cancelled` asks for a short confirmation first; cancelling the confirmation leaves the order unchanged. Other allowed moves apply directly without confirmation.
+  - **Existing allowed transitions (no new transitions):**
+    - To `In progress` (`in_progress`): moves `open` lines to `in_progress`; allowed only when at least one line is `open` (so `Completed` or `Cancelled` orders cannot move directly to `In progress`).
+    - To `Completed` (`completed`): moves `open` and `in_progress` lines to `completed`; allowed only when at least one line is `open` or `in_progress` (so `Cancelled` orders cannot move directly to `Completed`).
+    - To `Cancelled` (`cancelled`): cancels non-cancelled lines; allowed whenever at least one line is not `cancelled`. When any line is already `completed`, the server requires an explicit `cancelScope`: cancelling remaining open and in-progress lines (`remaining`, leaving the order `Completed`) versus cancelling the entire order (`all`, moving the order to `Cancelled`); for an already `Completed` order, confirmation cancels the entire order (`all`).
+    - To `Open` (`open`, reopen): moves `completed` and `cancelled` lines back to `open` without changing `in_progress` lines; allowed only when at least one line is `completed` or `cancelled` (so an `In progress` order with no closed lines cannot move directly back to `Open`). If an `In progress` order still has an `in_progress` line after reopening its closed lines, its derived status stays `In progress` and the board reflects the authoritative status.
+  - **Disallowed drops and conflicts:** if a drop targets a status the rules do not allow (for example `invalid_order_transition`) or fails a revision or permission check (for example `order_revision_conflict`), the card returns to its original column and a short message explains why.
+  - **Current code:** `src/main/ui/pages/orders.tsx` currently opens order details on drag instead of applying status changes; this gap is tracked in [backlog.md](backlog.md#planned-implementation).
 - **Concurrency and recovery:** optimistic revision checks on edits, status changes, and deletes; immutable `X-Operation-Id` uncertain-save protocol on create (no offline queue). Retain 30-day change history with before-and-after comparison (**Restore** requires `orders.manage` + `history.restore`) and 30-day soft-delete in the shared Recycle bin (restore keeps original company and `ORD` number).
 - **Access:** `orders.view` and `orders.manage` (**Add and edit orders**; includes view) are reusable work permissions included in **All work permissions**. Owner always has full access; `stock.view` alone does not grant order access.
 
@@ -578,11 +628,39 @@ flowchart TB
   Register --> Lifecycle["Line and whole-order actions: progress, complete, cancel, reopen"]
   Lifecycle --> Status["All open: Open; any in progress or mixed open and closed: In progress"]
   Status --> Closed["All cancelled: Cancelled; no open or in-progress and some completed: Completed"]
+  Register --> BoardDrop["Orders board: drop card on another status column"]
+  BoardDrop --> Allowed{"orders.manage + existing transition allowed?"}
+  Allowed -->|No| Reject["Return card to original column and show short explanation"]
+  Allowed -->|Yes| Target{"Target Completed or Cancelled?"}
+  Target -->|Yes| Confirm["Ask short confirmation first; keep cancelScope when completed lines exist"]
+  Confirm -->|Cancel| Reject
+  Confirm -->|Confirm| Apply["Apply existing order status change with revision check"]
+  Target -->|No| Apply
+  Apply --> Status
   Lifecycle --> Reason["Optional completion or cancellation reason and line status timestamp"]
   Lifecycle --> Revision["Revision checks; 30-day history and recycle bin"]
   Revision --> Restore["Authorized restore retains company and order number"]
   Register -.-> Future["Future: stock matching and reservation, job-work linking, dispatch"]
   Access["Owner or granted order permissions; manage includes view"] --> Register
+```
+
+### Masters and change history
+
+- **Scope:** applies to all master records managed in `/masters`—Companies (`company`), Parties (`party`), Color book (`color`), Denier / quality (`quality`), and Tare items (`tare_item`). Unreviewed master-field details remain under [Unreviewed implementation inventory](#unreviewed-implementation-inventory); color-recipe dye suggestions live in [Dye suggestions for recipes](#dye-suggestions-for-recipes).
+- **No-change saves disallowed:** saving an existing master record with no field changes is not allowed.
+  - **Form rule:** on the master edit form (`src/main/ui/components/master-form.tsx`), **Save changes** stays disabled until at least one normalized field value differs from the loaded record. Adding a new record stays enabled as usual.
+  - **Server rule:** on `PUT /api/masters/:kind/:id` (`saveMaster` in `src/server/modules/masters.ts`), after checking `masters.manage`, validating and normalizing the submitted fields (including party job-worker tag normalization and comparing color recipe content), if nothing differs from the locked current record, the server ignores the save: it makes no database write, creates no new history version, advances no recipe version, and returns the current record.
+  - **Real changes:** when at least one normalized field changes, the server updates the record, advances versions only for changed color recipes, appends one new `edit` history version with before-and-after snapshots, and returns the updated record.
+
+```mermaid
+flowchart TB
+  Open["Open existing master record: company, party, color, denier/quality or tare item"] --> Dirty{"Any normalized field changed?"}
+  Dirty -->|No| Disabled["Save changes stays disabled"]
+  Dirty -->|Yes| Enabled["Save changes enabled; submit to server"]
+  Enabled --> Server["Check masters.manage, validate, normalize and lock current record"]
+  Server --> Diff{"Any field differs from current record?"}
+  Diff -->|No| Ignore["Ignore save: no write, no new history version, return current record"]
+  Diff -->|Yes| Commit["Update record, version changed recipes, append history version and return updated record"]
 ```
 
 ### Staff accounts and work permissions
@@ -821,22 +899,35 @@ flowchart LR
 
 ### Desktop: WhatsApp sharing
 
-- **Scope:** Desktop only (Electron on Windows, macOS and Linux), by the owner's decision. Web and Android show no WhatsApp action. Pages ask the platform adapter for the capability and never detect the shell.
-- **What it does:** **Share on WhatsApp** beside **Print challan** on a job-work send turns that challan into an A5 PDF and opens the app's WhatsApp window. Staff pick a chat as they normally would in WhatsApp Web, then press the floating **Attach PDF** control. WhatsApp opens its own preview; staff add a caption and press Send themselves.
-- **Never automatic:** the app never presses Send, never picks a chat and never messages anyone. Each attach starts from a staff click.
-- **Official client only:** the window shows the official WhatsApp Web site, unmodified, with no script injected into it. Unofficial WhatsApp libraries, the paid WhatsApp Business API and `wa.me` links are rejected.
-- **Session stays on this PC:** the WhatsApp sign-in lives in the app's own storage on this computer, separate from the business app's sign-in, cookies and storage. Nothing about it reaches the business server.
-- **One account:** the first open shows WhatsApp's QR code. **Switch account** in the WhatsApp window asks for confirmation, then forgets the account on this PC (all WhatsApp storage and cache) and shows a fresh QR code. The phone may still list this PC under Linked devices until it is removed there. **Assumption:** one linked account at a time; several saved accounts remain **Open** in [backlog.md](backlog.md#open-decisions).
+- **Scope:** Desktop wide layouts only (Electron on Windows, macOS and Linux), by the owner's decision. Web, Android, and desktop windows narrowed to phone layout (where work tabs do not exist) show no **Share on WhatsApp** action and never show a WhatsApp tab. Pages ask the platform adapter for the capability and never detect the shell.
+- **Dedicated work tab:** **Share on WhatsApp** beside **Print challan** on a job-work send turns that challan into an A5 PDF and opens or selects a single dedicated **WhatsApp** tab in the main Electron window's work-tab strip, keeping the originating work tab intact. Later shares reuse that same WhatsApp tab without creating duplicates. An explicit share opens the WhatsApp tab even when the `+` picker is disabled at its width limit; WhatsApp never appears in the `+` picker. The tab supports regular switching, closing, and reordering in the strip; switching to another tab (or opening Settings, Search, or an app menu or dialog) leaves the WhatsApp sessions and queued files waiting until staff return. Its in-tab toolbar below the tab strip holds the saved-account switcher pill (with an active-account status indicator), a waiting-challan indicator when files wait on another account, and **Reload** (presentation in [design.md](design.md#whatsapp-tab)). While WhatsApp has focus, `Ctrl/Cmd K` (search) and `Ctrl/Cmd ,` (Settings) forward to the business app while WhatsApp keeps `Ctrl/Cmd B` for bold text.
+- **Waiting, cancelled, and superseded shares:** if a confirmation dialog or a pending or uncertain save is open when PDF preparation finishes, the WhatsApp tab is added in the background without stealing focus or leaving the current page, and the notice tells staff to switch to the WhatsApp tab when ready. If a newer share starts before an earlier one finishes, or if the workspace resets during preparation (sign-out, account, firm, permission, or form-factor change), the earlier share is cancelled cleanly: its temporary files are discarded, tabs in the newer workspace stay untouched, and its loading notice dismisses quietly with no stale error. If preparation fails in the active workspace, staff stay on the originating tab with an error notice.
+- **Manual sending:** inside the WhatsApp tab, staff pick a chat as they normally would in WhatsApp Web, then press the floating **Attach PDF** control. WhatsApp opens its own preview; staff add a caption and press Send themselves. The app never presses Send, never picks a chat, and never messages anyone; each attach starts from a staff click.
+- **Official client only:** the tab shows the official WhatsApp Web site, unmodified, with no script injected into it. Unofficial WhatsApp libraries, the paid WhatsApp Business API, and `wa.me` links are rejected.
+- **Saved accounts on this PC:** up to **8** WhatsApp accounts can stay saved on this PC in `whatsapp-accounts.json` inside Electron's `userData` folder, completely separate from the business app's sign-in, cookies, and storage. Nothing about the WhatsApp sessions or account labels reaches the business server.
+  - **Partitions and live views:** Account 1 (primary ID `default`) permanently maps to `persist:whatsapp` so an existing sign-in stays untouched. Added accounts use isolated `persist:whatsapp-<uuid>` partitions. Visited account views stay alive while the WhatsApp tab is open, so an unsent preview survives switching accounts back and forth.
+  - **Account actions:** account names are plain PC-local labels of **1 to 40 characters** (**Account 1**, **Account 2**, and so on by default). From the account menu, staff can pick a saved account, choose **Add WhatsApp account** (disabled at the 8-account limit), **Rename** the active account, **Forget sign-in** for Account 1 (asks for confirmation, clears `persist:whatsapp` storage, auth cache, and code caches, and shows a fresh QR code while keeping Account 1 in the list), or **Remove account** for an added account (asks for confirmation, clears its partition storage and caches, removes it from the list, and switches back to Account 1 if it was active). Both forget and remove remind staff that the phone may still list this PC under Linked devices until unlinked there.
+  - **Waiting files per account:** prepared challan PDFs stay bound to the account that was active when sharing started. Switching to another saved account hides the attach card and shows a waiting indicator in the toolbar (with a **Switch** button) plus a **Waiting** badge on that account in the menu; returning to the bound account restores the attach card once signed in. Forgetting or removing the account that owns waiting files (or an in-progress share for it) cancels and discards those files.
+  - **Busy guard:** switching, adding, reloading, forgetting, or removing an account waits while an attach or sign-out clear is running.
 - **Files:** PDF only for now. One share holds at most 10 files of at most 20 MB each. The app makes the files itself from its own challan layout; the business screens never hand over file paths.
-- **Cleanup:** files sit in a private temporary folder for each share, with readable names such as `Challan JW1-12.pdf`. They are deleted 10 minutes after attaching (WhatsApp may still be reading them while it uploads), when staff dismiss the files, when a new share replaces them, when the WhatsApp window closes, when the app quits, and at the next app start.
-- **When attaching fails:** with no chat open, the control says **Open a chat first**. If WhatsApp does not accept the file, the control says so and offers **Show file** so staff can drag it in by hand.
-- **Links and downloads in WhatsApp:** only WhatsApp's own pages open inside the window; other links open in the default browser. Downloads offer the normal save dialog in the Downloads folder.
+- **Cleanup:** files sit in a private temporary folder for each share, with readable names such as `Challan JW1-12.pdf`. Switching away to another work tab or another saved WhatsApp account keeps waiting files intact (bound to their original account). Files are deleted 10 minutes after attaching (WhatsApp may still be reading them while it uploads), when staff dismiss the files, when a new share replaces them, when the bound account is forgotten or removed, when the WhatsApp tab closes, when the workspace resets (reload, sign-out, account, firm, permission, or form-factor change), when the app quits, and at the next app start.
+- **When attaching fails:** with no chat open, the control says **Open a chat first**. If WhatsApp already shows a preview, the control asks staff to send or close it first. If WhatsApp does not accept the file, the control says so and offers **Show file** so staff can drag it in by hand.
+- **Links and downloads in WhatsApp:** only WhatsApp's own pages open inside the tab; other links open in the default browser. Downloads offer the normal save dialog in the Downloads folder.
 
 ```mermaid
 flowchart TB
-  Challan["Job-work send: Share on WhatsApp (Desktop only)"] --> Make["App makes the challan PDF in a private temporary folder"]
-  Make --> Window["Open or focus the WhatsApp window"]
-  Window --> Signed{"Signed in to WhatsApp on this PC?"}
+  Challan["Job-work send: Share on WhatsApp (Desktop wide layout only)"] --> Make["App makes the challan PDF bound to the active WhatsApp account"]
+  Make --> Outcome{"When PDF preparation finishes"}
+  Outcome -->|Superseded, workspace reset or bound account cleared| Cancel["Discard files, dismiss loading notice quietly and leave tabs unchanged"]
+  Outcome -->|Dialog or pending save open| Wait["Add WhatsApp tab in background without stealing focus; notify staff to switch when ready"]
+  Outcome -->|Workspace ready| Tab["Open or select the single WhatsApp work tab (keeps originating tab; bypasses + width limit)"]
+  Wait -->|Staff switch when ready| Tab
+  Tab --> Away["Switch to another work tab: WhatsApp sessions and queued files wait"]
+  Away --> Tab
+  Tab --> Account{"On the account the files were prepared for?"}
+  Account -->|No| Banner["Toolbar shows waiting indicator + Switch; menu shows Waiting badge"]
+  Banner -->|Switch| Account
+  Account -->|Yes| Signed{"Signed in on this account?"}
   Signed -->|No| QR["WhatsApp's own QR code; files wait"]
   QR --> Signed
   Signed -->|Yes| Float["Floating control: file names, Attach PDF, dismiss"]
@@ -847,17 +938,22 @@ flowchart TB
   OpenFirst --> Pick
   Chat -->|Yes| Preview["WhatsApp's preview: staff add a caption and press Send"]
   Attach -->|WhatsApp refuses the file| Manual["Show file so staff can drag it in"]
-  Preview --> Clean["Files deleted after attaching, dismissing, closing or restarting"]
+  Preview --> Clean["Files deleted after attaching, dismissing, replacing, account clear, tab close, workspace reset or app restart"]
   Float -->|Dismiss| Clean
+  Tab -->|Close tab or reset workspace| Clean
 ```
 
 ```mermaid
-flowchart LR
-  Switch["Switch account"] --> Confirm{"Confirm?"}
-  Confirm -->|Cancel| Keep["Keep the current account"]
-  Confirm -->|Switch| Forget["Delete WhatsApp storage and cache on this PC"]
-  Forget --> Fresh["Fresh QR code for the next account"]
-  Forget -.-> Phone["Remove the old PC from the phone's Linked devices"]
+flowchart TB
+  Menu["WhatsApp account menu (up to 8 accounts in whatsapp-accounts.json)"] --> Select["Select saved account: switch partition; visited views stay alive"]
+  Menu --> Add["Add WhatsApp account: new persist:whatsapp-uuid partition + QR code"]
+  Menu --> Rename["Rename active account: 1 to 40 characters locally"]
+  Menu --> Clear{"Account 1 or added account?"}
+  Clear -->|"Account 1 (persist:whatsapp)"| Forget["Forget sign-in: confirm, discard its waiting files, clear storage and caches, show fresh QR code"]
+  Clear -->|"Added account"| Remove["Remove account: confirm, discard its waiting files, clear partition and caches, remove from list"]
+  Forget -.-> Phone["Remove this PC from the phone's Linked devices if needed"]
+  Remove -.-> Phone
+  Busy["Attach or clear running: account switch, add, reload and removal wait"] -.-> Menu
 ```
 
 ### Deferred email and SMS
@@ -931,6 +1027,7 @@ These sections keep the earlier specification and implementation inventory for r
 
 **Masters management**
 
+- Confirmed no-change save rule: [Masters and change history](#masters-and-change-history).
 - `/masters` manages Companies, Parties, Color book, Denier/quality, and Tare items with search, alphabetical sort, auto-loading on scroll, create and edit, and retained version history with restore.
 - Company details: address, GSTIN, PAN, mobile, terms (challan series live in the challan flow).
 - Party details: tags, delivery locations (one default when any exist), optional job-worker capacity and alert days. Built-in `in-house` keeps its identity and job-worker tag.
@@ -949,6 +1046,7 @@ These sections keep the earlier specification and implementation inventory for r
 
 **History and recycle bin**
 
+- Confirmed no-change master-save rule: [Masters and change history](#masters-and-change-history).
 - Every change appends a version; snapshots and comparison evidence expire after a rolling 30 days and are permanently deleted. Expired versions are hidden from UI and API immediately even before physical cleanup; no archive retains expired baselines.
 - **History** shows who changed what and when with before-and-after comparison ([design.md](design.md) Section 4). Restoring requires current permissions and stock validation and creates a new higher version (version numbers never reset or reuse).
 - Expiry applies only to change snapshots—never to current records, stock entries, completed transactions, movement lineage, current recipes, or retained stock or responsibility evidence ([Physical stock checks and retained evidence](#physical-stock-checks-and-retained-evidence)).
@@ -993,7 +1091,7 @@ These sections keep the earlier specification and implementation inventory for r
 **Job-work implementation inventory**
 
 - Confirmed worker-return and stock-check rules live in [Worker-return balances](#worker-return-balances) and [Physical stock checks and retained evidence](#physical-stock-checks-and-retained-evidence).
-- **Current code:** company-scoped `JW1-<integer>` numbering (at most 16 characters), committing number, source allocation, issued snapshot, and history atomically (exact retries return the same send). Print output provides A5 Original and Duplicate copies via the host dialog (whole-send weights, optional cone and colour plan, firm and worker references, terms, receiver signature; physical printing owner-verified pending). Final numbering, statutory copies, and wider processing gaps live in [backlog.md](backlog.md).
+- **Current code:** company-scoped `JW1-<integer>` numbering (at most 16 characters), committing number, source allocation, issued snapshot, and history atomically (exact retries return the same send). Print output provides A5 Original and Duplicate copies via the host dialog (whole-send weights, optional cone and colour plan, firm and worker references, terms, receiver signature; physical printing user-verified pending). Final numbering, statutory copies, and wider processing gaps live in [backlog.md](backlog.md).
 
 **In-house dyeing**
 
@@ -1008,6 +1106,7 @@ These sections keep the earlier specification and implementation inventory for r
 - Header: date (auto), lot, color, denier (from batch), tube type, box type (last used remembered). Rows: box no (auto), gross, box tare, cones; less and nett auto-calculated.
 - Entries wait as `"packed, waiting for challan"`. Partial boxes and mixing leftovers across lots are valid (no fixed box capacity; about 30 cones example). Two lots in one box share the box no across two lines. Packing rejects keep source links in reject stock.
 - Data: `boxes(id, box_no, company_id, batch_id, lot_no, gross, tare, cones, nett, packed_by, packed_at, challan_id, status)`.
+- **Current code:** `/packing` provides a session-only fields-and-UI draft workspace (`useDraftWorkspaces`) with live totals; server persistence, stock updates, and carton sticker layouts remain **Open** in [backlog.md](backlog.md#planned-implementation).
 
 **Tare items**
 
@@ -1021,6 +1120,7 @@ These sections keep the earlier specification and implementation inventory for r
 - Printed yarn columns: box no, cheese, gross weight, less weight, nett weight, denier, color (`name-code`, for example `maroon-8016`), lot no. Footer: remarks, totals, terms, receiver signature. Print copies: Original and Duplicate (statutory copies **Open**); sizes under Printing below; share as PDF.
 - Local deliveries use the delivery challan; out-of-state attaches the party report to the e-way bill.
 - Data: `challan_types(id, heading, series, direction, columns, stock_effect)`, `challans(id, company_id, type_id, number, date, party_id, location_id, vehicle, driver, remarks, eway_no, status)`, `challan_rows(id, challan_id, box_id, lot_no, denier, color_id, cones, gross, less, nett, bags)`.
+- **Current code:** `/challans` provides a session-only fields-and-UI draft workspace (`useDraftWorkspaces`) with series number preview and live totals; server persistence, stock effects, and PDF or print layouts remain **Open** in [backlog.md](backlog.md#planned-implementation).
 
 **Orders and kanban**
 
@@ -1031,8 +1131,8 @@ These sections keep the earlier specification and implementation inventory for r
 
 - Fields: name, code, party (optional), sample photo (optional), notes, dark flag. Party samples define colors; recipes live inside each color (raw yarn name, dye or chemical name, quantity per kg, time, temperature, optional steps, yarn-type tag like polyester or viscose) and scale to batch kg. Dyeing entries record the exact recipe version used. See Masters management for per-party uniqueness and versioning.
 - Data: `colors(id, name, code, party_id, photo, notes, is_dark)`, `recipes(id, color_id, version, yarn_type, time, temp, steps)`, `recipe_items(recipe_id, name, qty_per_kg)`.
-
 - Confirmed recipe-name entry and catalog rules: [Dye suggestions for recipes](#dye-suggestions-for-recipes).
+- **Current code:** `/color-recipes` provides a session-only fields-and-UI draft workspace (`useDraftWorkspaces`) with batch-weight scaling and read access to saved Color book shades; recipe persistence stays in Masters Color book, and final workflow rules remain **Open** in [backlog.md](backlog.md#planned-implementation).
 
 **Reports (Excel and PDF generated on device)**
 
@@ -1194,7 +1294,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 
 **Local UI demo**
 
-- Web command (`AGENTS.md` Section 3) opens `/raw-material` on `localhost:1421` signed into a sample account with a sample-data notice.
+- Web command (`AGENTS.md` Section 3) opens `/raw-material` on `localhost:1421` signed into a sample account.
 - Vite `demo` mode runs an in-memory API (`scripts/demo`) with fixtures (`scripts/demo/content`) supporting company switching, Masters editing and restore, receipts, history, recycle bin, and devices; restarting resets state. Device approval accepts only the sample request in `scripts/demo/content/records.ts`; security actions stay blocked.
 - Loads no environment files, proxies no real server, fails unknown endpoints locally, and is rejected for production builds and previews.
 
@@ -1204,7 +1304,7 @@ Owner-required behavior takes precedence over this technical inventory; implemen
 - `app/build.gradle` derives `versionName` from `apps/app/package.json` and `versionCode = major*1000000 + minor*1000` (two parts, `minor < 1000`, result 1–2,100,000,000). ARM-only: `abiFilters 'armeabi-v7a', 'arm64-v8a'`.
 - `manifestPlaceholders.APP_HOST` (from `-PAPP_HOST`, default `localhost`) also sets the `buildConfigField` pinning installer downloads. Release artifact: `Kataria-Syntex-Biz-App-<version>.apk` at a versioned URL.
 - `AndroidManifest.xml` sets `allowBackup="false"` and requests `INTERNET`, `CAMERA` (QR and [weight scanning](#weight-scanning)), and `REQUEST_INSTALL_PACKAGES` (self-update). Sideloading may prompt an Android or Play Protect scan. Release signing: [DEPLOY.md](../../DEPLOY.md) Section 5.
-- Local Kotlin plugins: `InstallerPlugin.kt` (free-space check, size + SHA-256 check on download and install, copies into `PackageInstaller` session with no `FileProvider` URI grant) and `DocumentPrintPlugin.kt` (Android print service via isolated WebView with scripts, network, and file access disabled; shared adapter maps browser print dialog and Electron isolated print window to the same action).
+- Local Kotlin plugins: `InstallerPlugin.kt` (free-space check, size + SHA-256 check on download and install, copies into `PackageInstaller` session with no `FileProvider` URI grant), `DocumentPrintPlugin.kt` (Android print service via isolated WebView with scripts, network, and file access disabled; shared adapter maps browser print dialog and Electron isolated print window to the same action), and `PermissionsPlugin.kt` (camera and install-source checks, runtime request, and Android settings handoff; see [Android: device permissions](#android-device-permissions)).
 
 **5.3 Update mechanisms**
 
@@ -1344,7 +1444,7 @@ Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify 
 - **Dye suggestions:** in-memory search results are fresh for 15 minutes and follow the account cache wipe rules above.
 - **Store lifetimes:** Companies, parties and quality picks stay in memory across pages and clear on account reset. Job-work lists refetch on visit, company change, refresh, and save (late replies cannot cross company or account boundaries); send tare picks stay in memory per denier per account session. Selection-page history keeps at most 32 opaque transient requests per mounted scope (wiped on commit, reload, or account, permission, company, or form-factor change).
 - **TanStack Query contract:** keys include account, permission revision, company, dataset, and query and record identity. Cancel in-flight and clear private data on logout, 401, account change, or revocation; retire stale permission data on role change. Confirmed saves invalidate affected queries. Bound retained infinite pages and DOM rows while keeping scroll anchor; deduplicate reads; stop paging at end or while hidden or offline; never persist private data, queue offline mutations, or auto-retry stock writes. History cache entries expire at each change's retention deadline (revalidate restore eligibility on server).
-- **Device preferences (persist across sign-out, no account data):** `ks-history-layout.v1` (`side-by-side` or `stacked`, defaults in [design.md](design.md)) and `ks-sidebar.v1` (`open` or `closed`; default open at 1024px and above, closed from 768 to 1023px, in `src/main/store/shell.ts`).
+- **Device preference (persists across sign-out, no account data):** `ks-sidebar.v1` stores `open` or `closed` in `src/main/store/shell.ts`. Default behavior is in [design.md](design.md#20-two-presentations).
 
 **14. Dev & test**
 
@@ -1359,4 +1459,4 @@ Rechecked: Workers 23 Nov 2026; TiDB 28 Oct 2026; others 27 Oct 2026. Re-verify 
 
 - Browser tests run against secret-free local demo mode with isolated sample API instances per journey, rejecting external requests and uncaught errors (synthetic OTPs, no real messages). Playwright sets `KC_UI_TEST=1` to disable development watch and HMR during runs and sets enlarged-text size before boot.
 - CI forbids focused tests, allows 1 diagnostic retry (flaky passes still fail), and saves screenshots, traces, and HTML and JUnit reports ([DEPLOY.md](../../DEPLOY.md) Section 4). Bun coverage reflects loaded modules only—never a substitute for business assertions.
-- Live TiDB and native acceptance live in [backlog.md](backlog.md); physical Android layout, camera, install, motion, and printing remain `owner-verified pending`. Local `workerd` checks `/api/health`, SPA serving, JSON 404s, and migrations. Auth tests follow Section 8 limits (no app daily or monthly SMS quota). Owner QR login requires a second signed-in device entering the waiting screen's last 4 code characters. Development logs (`api*.log`) are gitignored.
+- Live TiDB and native acceptance live in [backlog.md](backlog.md); physical Android layout, camera, install, motion, and printing remain `user-verified pending`. Local `workerd` checks `/api/health`, SPA serving, JSON 404s, and migrations. Auth tests follow Section 8 limits (no app daily or monthly SMS quota). Owner QR login requires a second signed-in device entering the waiting screen's last 4 code characters. Development logs (`api*.log`) are gitignored.

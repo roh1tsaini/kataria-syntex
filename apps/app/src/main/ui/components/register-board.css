@@ -4,6 +4,10 @@
   justify-content: flex-end;
 }
 
+.register-view-panel {
+  min-width: 0;
+}
+
 /* Boards sit directly on the page background so columns avoid card-in-card chrome. */
 .ui-register:has(.register-board, .register-loading-board) {
   overflow: clip;
@@ -33,9 +37,73 @@
   --board-drop-line: color-mix(in srgb, var(--primary) 45%, transparent);
   --board-drop-tint: color-mix(in srgb, var(--primary) 7%, transparent);
   --board-drop-tint-strong: color-mix(in srgb, var(--primary) 13%, transparent);
-  --board-lift-shadow:
-    0 6px 14px -8px color-mix(in srgb, var(--foreground) 30%, transparent),
-    var(--shadow-control);
+}
+
+/* Phone column tabs: one shared chip style (outlined at rest, accent fill
+ * with primary border and text when selected), 44px touch target. */
+.register-board-tabs {
+  display: flex;
+  gap: var(--space-inline);
+  overflow-x: auto;
+  overscroll-behavior-inline: contain;
+  margin-bottom: var(--surface-padding);
+  padding: 2px;
+  scrollbar-width: none;
+}
+
+.register-board-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.register-board-tab {
+  display: inline-flex;
+  min-height: var(--touch-min);
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--text-dense);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.register-board-tab[data-selected] {
+  border-color: var(--primary);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.register-board-tab:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: 2px;
+}
+
+.register-board-tab-count {
+  display: inline-flex;
+  min-width: calc(1.25rem * var(--text-scale));
+  align-items: center;
+  justify-content: center;
+  padding: 1px var(--space-1-5);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.register-board-tab[data-selected] .register-board-tab-count {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--accent-foreground);
 }
 
 .register-board-scroll {
@@ -45,6 +113,10 @@
   border-radius: var(--radius-surface);
 }
 
+.register-board-scroll[data-phone] {
+  overflow-x: visible;
+}
+
 .register-board-scroll:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: -2px;
@@ -52,7 +124,7 @@
 
 .register-board {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   gap: var(--space-inline);
   min-width: 100%;
   padding: 0;
@@ -65,11 +137,22 @@
   min-width: 0;
   border-radius: var(--radius-surface);
   background: var(--board-column-surface);
+  /* Strong borders and higher contrast give resting columns a visible edge;
+     the outline stays free for drop feedback. */
+  box-shadow: inset 0 0 0 var(--resting-outline-w) var(--border);
   outline: calc(var(--border-w) * 1.5) dashed transparent;
   outline-offset: calc(var(--border-w) * -1);
   transition:
     outline-color var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out);
+}
+
+/* Wide board: empty columns shrink to header plus a short note. */
+@media (width >= 768px) {
+  .register-board-column[data-empty] {
+    flex: 0.65 1 11.5rem;
+    align-self: flex-start;
+  }
 }
 
 .register-board-column[data-drop-available] {
@@ -95,6 +178,7 @@
 .register-board-heading {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-inline);
   min-height: var(--space-8);
   padding: var(--space-inline) var(--space-3) var(--space-unit);
@@ -103,6 +187,13 @@
   font-weight: 600;
   line-height: var(--leading-body);
   overflow-wrap: anywhere;
+}
+
+.register-board-heading-main {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-inline);
 }
 
 .register-board-title {
@@ -126,12 +217,37 @@
   line-height: var(--leading-body);
 }
 
+.register-board-see-all {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: var(--shape-sm);
+  color: var(--primary);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.register-board-see-all::after {
+  position: absolute;
+  inset: calc((1lh - var(--touch-min)) / 2) calc(-1 * var(--space-inline));
+  content: "";
+}
+
+.register-board-see-all:hover {
+  text-decoration: underline;
+}
+
+.register-board-see-all:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* An empty column is one calm centred line; dashes belong to the drag source. */
 .register-board-empty {
-  margin: 0 var(--board-column-padding) var(--board-column-padding);
-  padding: var(--space-5) var(--space-3);
-  border: var(--border-w) dashed
-    color-mix(in srgb, var(--border) 80%, transparent);
-  border-radius: var(--board-card-radius);
+  margin: 0;
+  padding: var(--space-3) var(--space-3) var(--space-4);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   text-align: center;
@@ -141,9 +257,7 @@
   padding: 0 var(--board-column-padding) var(--board-column-padding);
 }
 
-/* A card reads top to bottom: name, one muted line, the recorded quantity and
- * a foot row. The card stays one tight block; the foot row carries status,
- * quieter facts and actions together instead of a separate footer. */
+/* Board cards rest flat; hover changes only border. */
 .register-board-card {
   position: relative;
   min-width: 0;
@@ -151,19 +265,14 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--board-card-radius);
   background: var(--card);
-  box-shadow: var(--shadow-control);
+  box-shadow: none;
   overflow-wrap: anywhere;
-  transition:
-    border-color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out),
-    translate var(--duration-fast) var(--ease-out);
+  transition: border-color var(--duration-fast) var(--ease-out);
 }
 
 @media (hover: hover) {
   .register-board-card:hover {
     border-color: var(--input-hover);
-    box-shadow: var(--board-lift-shadow);
-    translate: 0 -1px;
   }
 }
 
@@ -175,17 +284,19 @@
   cursor: grab;
 }
 
+.register-board-card[data-tappable] {
+  cursor: pointer;
+}
+
 .register-board-card[data-drag-source] {
   border-color: var(--board-drop-line);
   border-style: dashed;
   box-shadow: none;
   opacity: 0.5;
   cursor: grabbing;
-  translate: none;
 }
 
 .register-board-drag-preview {
-  --board-drag-rotation: 1.5deg;
   position: fixed;
   z-index: 110;
   top: 0;
@@ -193,7 +304,6 @@
   border-color: color-mix(in srgb, var(--primary) 40%, var(--border));
   box-shadow: var(--shadow-drag);
   pointer-events: none;
-  translate: none;
   transition: none;
 }
 
@@ -216,16 +326,20 @@
   height: var(--icon-size);
 }
 
-/* The grip appears when a card is hovered or focused, and stays on the drag
- * preview. Touch screens cannot hover, so it stays faintly visible there. */
+/* The grip appears on fine pointers when hovered or focused, and stays hidden
+ * on touch screens. */
 .register-board-card:is(:hover, :focus-within) .register-board-grip,
 .register-board-drag-preview .register-board-grip {
   opacity: 0.8;
 }
 
-@media (hover: none) {
+@media (hover: none), (pointer: coarse) {
   .register-board-grip {
-    opacity: 0.5;
+    display: none;
+  }
+
+  .register-board-name {
+    padding-inline-end: 0;
   }
 }
 
@@ -238,8 +352,7 @@
   line-height: 1.35;
 }
 
-/* The name stays on one line; the full text is in its title. Links keep their
- * full touch height through padding inside the link itself. */
+/* Card titles may wrap to two lines; the full text is in title. */
 .register-board-name {
   min-width: 0;
   padding-inline-end: var(--space-5);
@@ -249,14 +362,12 @@
 
 .register-board-name .record-link,
 .register-board-name-text {
+  display: -webkit-box;
   overflow: hidden;
   font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.register-board-name-text {
-  display: block;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .register-board-meta,
@@ -270,13 +381,14 @@
   white-space: nowrap;
 }
 
-/* The quantity and a short owner or detail line share a row when they fit; a
- * long detail line wraps beneath the quantity. */
+/* Quantity and detail share a row when they fit; when the detail line wraps
+ * onto the next line it stays left-aligned. */
 .register-board-figures {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
   align-items: baseline;
+  justify-content: space-between;
   gap: 0 var(--space-inline);
   margin-block-start: var(--space-unit);
 }
@@ -297,7 +409,6 @@
 .register-board-detail {
   min-width: 0;
   max-width: 100%;
-  margin-inline-start: auto;
 }
 
 .register-board-foot {
@@ -325,9 +436,13 @@
 }
 
 .register-board-status [data-slot="badge"] {
-  display: block;
+  display: inline-flex;
   max-width: 100%;
   overflow: hidden;
+  border-radius: var(--shape-sm);
+  padding: 2px var(--space-1-5);
+  font-size: var(--text-meta);
+  font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -372,14 +487,6 @@
   content: "";
 }
 
-/* Only Move keeps an icon, so the row stays short enough for a narrow column. */
-.register-board-card
-  .register-board-actions
-  > .ui-button:not(:first-child)
-  > svg {
-  display: none;
-}
-
 .register-board-card:is(:hover, :focus-within)
   .register-board-actions
   > .ui-button {
@@ -393,35 +500,48 @@
   color: var(--accent-foreground);
 }
 
-.register-move-options {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-inline);
-}
-
 @media (width < 768px) {
   .register-board-column {
-    flex-basis: min(82vw, 20rem);
+    flex: 1 1 100%;
   }
 
-  .register-board-record {
-    font-size: calc(15px * var(--text-scale));
+  /* Tapping anywhere on a phone board card activates its title link/button;
+   * card actions sit above the stretched overlay. */
+  .register-board-card .register-board-name .record-link {
+    position: static;
+  }
+
+  .register-board-card .register-board-name .record-link::after {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    content: "";
+  }
+
+  .register-board-card .register-board-actions {
+    position: relative;
+    z-index: 2;
+    margin-inline-end: 0;
+    gap: var(--space-1-5);
+  }
+
+  .register-board-card .register-board-actions > .ui-button {
+    min-height: var(--touch-min);
+    height: auto;
+    padding: var(--space-1-5) var(--space-2-5);
+    background: var(--muted);
+    color: var(--foreground);
+    font-size: var(--text-meta);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .register-board-tab,
   .register-board-column,
   .register-board-card,
   .register-board-grip,
+  .register-board-see-all,
   .register-board-card .register-board-actions > .ui-button {
     transition: none;
-  }
-
-  .register-board-card:hover {
-    translate: none;
-  }
-
-  .register-board-drag-preview {
-    --board-drag-rotation: 0deg;
   }
 }

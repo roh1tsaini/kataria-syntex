@@ -50,11 +50,11 @@ export function DialogIconButton({ className, ...props }: IconButtonProps) {
     <DialogClose
       render={
         <IconButton
-          variant="outline"
+          variant="secondary"
           size="icon-sm"
           shape="circle"
           className={cn(
-            "absolute top-(--overlay-padding) right-(--overlay-padding) text-foreground hover:bg-(--surface-hover)",
+            "absolute top-(--overlay-padding) right-(--overlay-padding)",
             className,
           )}
           {...props}

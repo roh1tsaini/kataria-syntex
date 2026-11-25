@@ -3,6 +3,8 @@
  *
  * Sandboxed (no Node), exposes via contextBridge:
  * - printDocument / shareOnWhatsApp: app-generated documents only
+ * - setWhatsAppTab / focusWhatsAppTab / WhatsApp account and state calls:
+ *   host WhatsApp in the work pane
  * - getToken / setToken: encrypted session token in the OS keychain
  * - api: same-shape fetch that runs in the main process (no CORS)
  * - setThemeBackground: persists the resolved theme background for the shell
@@ -13,7 +15,15 @@
  */
 import { contextBridge, ipcRenderer } from "electron";
 import type { UpdateRestartResult, UpdateStatus } from "./updater";
-import type { WhatsAppShareRequest } from "./whatsapp/types";
+import type {
+  WhatsAppAccountResult,
+  WhatsAppCommand,
+  WhatsAppFocusTarget,
+  WhatsAppShareRequest,
+  WhatsAppShareResult,
+  WhatsAppState,
+  WhatsAppTabPresentation,
+} from "./whatsapp/types";
 
 type DesktopApiInit = {
   method?: string;
@@ -31,11 +41,78 @@ type DesktopApiResponse = {
 const desktop = {
   printDocument: (html: string, title: string): Promise<void> =>
     ipcRenderer.invoke("kc:print", { html, title }),
-  /** Generates the documents in main, queues them and opens the WhatsApp
-   *  window. Documents only; the renderer never passes file paths. */
+  /** Generates and queues documents in main. The renderer never passes paths. */
   shareOnWhatsApp: (
     request: WhatsAppShareRequest,
-  ): Promise<{ queued: number }> => ipcRenderer.invoke("kc:wa:share", request),
+  ): Promise<WhatsAppShareResult> => ipcRenderer.invoke("kc:wa:share", request),
+  setWhatsAppTab: (presentation: WhatsAppTabPresentation): Promise<void> =>
+    ipcRenderer.invoke("kc:wa:tab", presentation),
+  /** Moves keyboard focus into WhatsApp or its attach card; false while
+   *  WhatsApp is not on screen. */
+  focusWhatsAppTab: (
+    id: string,
+    target: "whatsapp" | "card" = "whatsapp",
+  ): Promise<boolean> => ipcRenderer.invoke("kc:wa:tab-focus", id, target),
+  resetWhatsAppWorkspace: (): Promise<void> =>
+    ipcRenderer.invoke("kc:wa:reset-workspace"),
+  onWhatsAppFocusReturn: (
+    cb: (target: WhatsAppFocusTarget) => void,
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      target: WhatsAppFocusTarget,
+    ) => cb(target);
+    ipcRenderer.on("kc:wa:tab-focus-return", listener);
+    return () => {
+      ipcRenderer.removeListener("kc:wa:tab-focus-return", listener);
+    };
+  },
+  getWhatsAppState: (): Promise<WhatsAppState | null> =>
+    ipcRenderer.invoke("kc:wa:state"),
+  onWhatsAppState: (cb: (state: WhatsAppState) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, s: WhatsAppState) =>
+      cb(s);
+    ipcRenderer.on("kc:wa:state", listener);
+    return () => {
+      ipcRenderer.removeListener("kc:wa:state", listener);
+    };
+  },
+  /** Search and settings shortcuts from either view; sidebar from the card. */
+  onWhatsAppCommand: (cb: (command: WhatsAppCommand) => void): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      command: WhatsAppCommand,
+    ) => cb(command);
+    ipcRenderer.on("kc:wa:command", listener);
+    return () => {
+      ipcRenderer.removeListener("kc:wa:command", listener);
+    };
+  },
+  reloadWhatsApp: (tabId: string): Promise<WhatsAppAccountResult> =>
+    ipcRenderer.invoke("kc:wa:reload", tabId),
+  selectWhatsAppAccount: (
+    tabId: string,
+    accountId: string,
+  ): Promise<WhatsAppAccountResult> =>
+    ipcRenderer.invoke("kc:wa:account:select", tabId, accountId),
+  addWhatsAppAccount: (tabId: string): Promise<WhatsAppAccountResult> =>
+    ipcRenderer.invoke("kc:wa:account:add", tabId),
+  renameWhatsAppAccount: (
+    tabId: string,
+    accountId: string,
+    label: string,
+  ): Promise<WhatsAppAccountResult> =>
+    ipcRenderer.invoke("kc:wa:account:rename", tabId, accountId, label),
+  removeWhatsAppAccount: (
+    tabId: string,
+    accountId: string,
+  ): Promise<WhatsAppAccountResult> =>
+    ipcRenderer.invoke("kc:wa:account:remove", tabId, accountId),
+  forgetWhatsAppAccount: (
+    tabId: string,
+    accountId: string,
+  ): Promise<WhatsAppAccountResult> =>
+    ipcRenderer.invoke("kc:wa:account:forget", tabId, accountId),
   getToken: (): Promise<string | null> => ipcRenderer.invoke("kc:get-token"),
   setToken: (token: string | null): Promise<void> =>
     ipcRenderer.invoke("kc:set-token", token),
@@ -75,8 +152,8 @@ const desktop = {
     ipcRenderer.invoke("kc:open-external", url),
   /** Reports the resolved theme background so the next launch paints in the
    *  user's theme instead of flashing the built-in default. */
-  setThemeBackground: (background: string): Promise<void> =>
-    ipcRenderer.invoke("kc:theme", background),
+  setThemeBackground: (background: string, card?: string): Promise<void> =>
+    ipcRenderer.invoke("kc:theme", background, card),
 };
 
 export type DesktopBridge = typeof desktop;

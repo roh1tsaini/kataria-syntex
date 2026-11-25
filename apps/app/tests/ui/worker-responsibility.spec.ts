@@ -76,6 +76,23 @@ async function seed(api: Demo) {
   expect(returned.status).toBe(201);
   return send;
 }
+async function chooseMore(
+  page: Page,
+  details: ReturnType<Page["locator"]>,
+  label: string,
+) {
+  await details
+    .getByRole("button", { name: "More actions", exact: true })
+    .click();
+  const isPhone = (page.viewportSize()?.width ?? 1440) < 768;
+  await (
+    isPhone
+      ? page
+          .getByRole("dialog", { name: "More actions" })
+          .getByRole("button", { name: label, exact: true })
+      : page.getByRole("menuitem", { name: label, exact: true })
+  ).click();
+}
 async function open(page: Page, number: string) {
   await page.goto("/send-to-job-worker");
   await page
@@ -83,7 +100,7 @@ async function open(page: Page, number: string) {
     .click();
   const details = page.locator('[data-work-page="job-send-details"]');
   const panel = details.getByRole("region", {
-    name: "Worker responsibility",
+    name: "Missing yarn",
     exact: true,
   });
   await expect(
@@ -102,13 +119,11 @@ async function declare(
   await panel
     .getByRole("button", { name: "Record missing yarn", exact: true })
     .click();
-  await panel.getByLabel("Missing net kg (optional)", { exact: true }).fill(kg);
+  await panel.getByLabel("Missing net kg", { exact: true }).fill(kg);
   if (cones)
-    await panel
-      .getByLabel("Missing cones (optional)", { exact: true })
-      .fill(cones);
+    await panel.getByLabel("Missing cones", { exact: true }).fill(cones);
   await panel
-    .getByLabel("Reason / notes (optional)", { exact: true })
+    .getByLabel("Reason / notes", { exact: true })
     .fill("Worker confirmed a short return.");
   await panel
     .getByRole("button", { name: "Record missing yarn", exact: true })
@@ -143,25 +158,21 @@ for (const theme of ["light", "dark"] as const) {
     const { details, panel } = await open(page, send.number);
     await declare(panel, "20");
     await expect(
-      details.getByRole("button", { name: "Mark all returned", exact: true }),
+      details.getByRole("button", { name: "Mark fully returned", exact: true }),
     ).toHaveCount(0);
-    await panel
-      .getByRole("button", { name: "Nothing remains there", exact: true })
-      .click();
+    await chooseMore(page, details, "Nothing remains there");
     await panel
       .getByRole("button", { name: "Nothing remains there", exact: true })
       .click();
     await expect(
-      panel.getByText(
-        /Nothing physically remains.*Missing responsibility remains open/,
-      ),
+      panel.locator('[data-slot="badge"]', {
+        hasText: "Nothing remains there",
+      }),
     ).toBeVisible();
     await panel
       .getByRole("button", { name: "Settle this case", exact: true })
       .click();
-    await panel
-      .getByLabel("Missing net kg (optional)", { exact: true })
-      .fill("10");
+    await panel.getByLabel("Missing net kg", { exact: true }).fill("10");
     await fits(page);
     await page.screenshot({
       path: `../../tmp/worker-responsibility-${info.project.name}-${theme}.png`,
@@ -190,23 +201,17 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await expect(details.getByText("Closed", { exact: true })).toBeVisible();
     await expect(
-      details.getByText("Actual received net", { exact: true }).locator(".."),
+      details.getByText("Received net", { exact: true }).locator(".."),
     ).toContainText("80 kg");
     await expect(
-      details
-        .getByText("Actual return difference", { exact: true })
-        .locator(".."),
+      details.getByText("Return difference", { exact: true }).locator(".."),
     ).toContainText("-20 kg");
-    await panel
-      .getByRole("button", { name: "View responsibility history", exact: true })
-      .click();
-    await expect(panel.locator("details")).toHaveCount(4);
+    await chooseMore(page, details, "Responsibility history");
+    await expect(panel.locator(".disclosure-row")).toHaveCount(4);
     await panel
       .getByRole("button", { name: "Reopen part of this case", exact: true })
       .click();
-    await panel
-      .getByLabel("Missing net kg (optional)", { exact: true })
-      .fill("5");
+    await panel.getByLabel("Missing net kg", { exact: true }).fill("5");
     await panel
       .getByRole("button", {
         name: "Reopen missing responsibility",
@@ -220,7 +225,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       currentCase.getByText("Still settled", { exact: true }).locator(".."),
     ).toContainText("15 kg");
-    await expect(panel.getByText(/Nothing physically remains/)).toBeVisible();
+    await expect(
+      panel.locator('[data-slot="badge"]', {
+        hasText: "Nothing remains there",
+      }),
+    ).toBeVisible();
     await fits(page);
   });
 }
@@ -235,7 +244,7 @@ test("cone-only partial and whole settlements preserve unknown kg", async ({
   await panel
     .getByRole("button", { name: "Settle this case", exact: true })
     .click();
-  await panel.getByLabel("Missing cones (optional)", { exact: true }).fill("4");
+  await panel.getByLabel("Missing cones", { exact: true }).fill("4");
   await panel
     .getByRole("button", { name: "Settle missing yarn", exact: true })
     .click();
@@ -245,10 +254,10 @@ test("cone-only partial and whole settlements preserve unknown kg", async ({
   });
   await expect(
     currentCase.getByText("Still open", { exact: true }).locator(".."),
-  ).toContainText("kg unknown · 6 cones");
+  ).toContainText("Unknown kg · 6 cones");
   await expect(
     currentCase.getByText("Still settled", { exact: true }).locator(".."),
-  ).toContainText("kg unknown · 4 cones");
+  ).toContainText("Unknown kg · 4 cones");
   await panel
     .getByRole("button", { name: "Settle this case", exact: true })
     .click();
@@ -260,7 +269,7 @@ test("cone-only partial and whole settlements preserve unknown kg", async ({
     .click();
   await expect(
     currentCase.getByText("Still settled", { exact: true }).locator(".."),
-  ).toContainText("kg unknown · 10 cones");
+  ).toContainText("Unknown kg · 10 cones");
 });
 
 test("a committed declaration with a lost reply retains its fields and cannot be dismissed or duplicated", async ({
@@ -272,9 +281,7 @@ test("a committed declaration with a lost reply retains its fields and cannot be
   await panel
     .getByRole("button", { name: "Record missing yarn", exact: true })
     .click();
-  await panel
-    .getByLabel("Missing net kg (optional)", { exact: true })
-    .fill("20");
+  await panel.getByLabel("Missing net kg", { exact: true }).fill("20");
   const writes: { body: string | null; reference: string | undefined }[] = [];
   await page.route(
     "**/api/job-work/responsibility",
@@ -304,9 +311,9 @@ test("a committed declaration with a lost reply retains its fields and cannot be
   await expect(
     page.getByRole("button", { name: "Back", exact: true }),
   ).toBeDisabled();
-  await expect(
-    panel.getByLabel("Missing net kg (optional)", { exact: true }),
-  ).toHaveValue("20");
+  await expect(panel.getByLabel("Missing net kg", { exact: true })).toHaveValue(
+    "20",
+  );
   await page.keyboard.press("Escape");
   await expect(details).toBeVisible();
   await panel
@@ -378,7 +385,7 @@ test("a settle-only role sees settlement controls without send or physical-compl
     .getByRole("button", { name: "Details " + send.number, exact: true })
     .click();
   const panel = page.getByRole("region", {
-    name: "Worker responsibility",
+    name: "Missing yarn",
     exact: true,
   });
   await expect(

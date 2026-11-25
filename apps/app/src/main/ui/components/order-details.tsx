@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ApiError, friendlyError } from "@kataria-syntex/app-core";
+import { ApiError, fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
   fmtDay,
   fmtKg,
@@ -14,6 +14,7 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
 import { ScreenNotice } from "./screen-notice";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Field, FieldLabel } from "./ui/field";
 import { Textarea } from "./ui/textarea";
@@ -42,6 +43,18 @@ export function orderStatusLabel(status: OrderStatus): string {
 export function orderTypeLabel(type: OrderYarnType): string {
   return type === "own_yarn" ? "Our yarn" : "Party's yarn";
 }
+function statusBadgeVariant(status: OrderStatus) {
+  switch (status) {
+    case "completed":
+      return "success" as const;
+    case "cancelled":
+      return "destructive" as const;
+    case "in_progress":
+      return "default" as const;
+    default:
+      return "secondary" as const;
+  }
+}
 type PendingAction =
   | {
       label: string;
@@ -66,17 +79,17 @@ function Status({
 }) {
   return (
     <>
-      <span className="inline-flex rounded-full bg-muted px-2 py-1 text-xs font-medium">
+      <Badge variant={statusBadgeVariant(status)}>
         {orderStatusLabel(status)}
-      </span>
+      </Badge>
       {reason && (
-        <p className="mt-1 text-sm whitespace-pre-wrap wrap-anywhere">
+        <p className="mt-1 text-(length:--text-body) whitespace-pre-wrap wrap-anywhere">
           {reason}
         </p>
       )}
       {at && (
-        <p className="mt-1 text-xs text-muted-foreground">
-          Changed {new Date(at).toLocaleString("en-IN")}
+        <p className="mt-1 text-(length:--text-meta) text-muted-foreground">
+          Changed <time dateTime={at}>{fmtDateTime(at)}</time>
         </p>
       )}
     </>
@@ -189,10 +202,21 @@ export function OrderDetailsPage({
     }
   };
   const lines = [...order.lines].sort((a, b) => a.position - b.position);
+  const hasOpen = lines.some((line) => line.status === "open");
   const active = lines.some(
     (line) => line.status === "open" || line.status === "in_progress",
   );
   const completed = lines.some((line) => line.status === "completed");
+  const canReopen = lines.some(
+    (line) => line.status === "completed" || line.status === "cancelled",
+  );
+  const primaryAction = hasOpen
+    ? "in_progress"
+    : active
+      ? "completed"
+      : canReopen
+        ? "reopen"
+        : null;
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   const overdue =
@@ -200,10 +224,11 @@ export function OrderDetailsPage({
     order.dueDate < today &&
     (order.status === "open" || order.status === "in_progress");
   const disabled = busy || conflict;
+  const multiLine = lines.length > 1;
   return (
     <WorkPage
       id="order-details"
-      width="standard"
+      width="compact"
       title={`${formatOrderNumber(order.number)} · ${order.partyName}`}
       onBack={onBack}
       backDisabled={busy}
@@ -289,8 +314,55 @@ export function OrderDetailsPage({
         )}
       </dl>
       <section className="job-section">
-        <h2 className="form-section-title">Order actions</h2>
+        <h2 className="job-detail-title">Order actions</h2>
         <div className="flex flex-wrap gap-2">
+          {canManage && hasOpen && (
+            <Button
+              variant={primaryAction === "in_progress" ? "default" : "outline"}
+              disabled={disabled}
+              onClick={() =>
+                void change({
+                  target: "order",
+                  status: "in_progress",
+                  reason: null,
+                  revision: order.revision,
+                })
+              }
+            >
+              Mark in progress
+            </Button>
+          )}
+          {canManage && active && (
+            <Button
+              variant={primaryAction === "completed" ? "default" : "outline"}
+              disabled={disabled}
+              onClick={() =>
+                start({
+                  label: "Complete order",
+                  target: "order",
+                  status: "completed",
+                })
+              }
+            >
+              Complete order
+            </Button>
+          )}
+          {canManage && canReopen && (
+            <Button
+              variant={primaryAction === "reopen" ? "default" : "outline"}
+              disabled={disabled}
+              onClick={() =>
+                void change({
+                  target: "order",
+                  status: "open",
+                  reason: null,
+                  revision: order.revision,
+                })
+              }
+            >
+              Reopen order
+            </Button>
+          )}
           {canManage && (
             <Button variant="outline" disabled={disabled} onClick={onEdit}>
               Edit order
@@ -299,152 +371,102 @@ export function OrderDetailsPage({
           <Button variant="outline" disabled={busy} onClick={onHistory}>
             History
           </Button>
-          {canManage && (
-            <>
-              {lines.some((line) => line.status === "open") && (
-                <Button
-                  variant="outline"
-                  disabled={disabled}
-                  onClick={() =>
-                    void change({
-                      target: "order",
-                      status: "in_progress",
-                      reason: null,
-                      revision: order.revision,
-                    })
-                  }
-                >
-                  Mark in progress
-                </Button>
-              )}
-              {active && (
+          {canManage &&
+            lines.some((line) => line.status !== "cancelled") &&
+            (completed && active ? (
+              <>
                 <Button
                   variant="outline"
                   disabled={disabled}
                   onClick={() =>
                     start({
-                      label: "Complete order",
+                      label: "Cancel remaining lines",
                       target: "order",
-                      status: "completed",
+                      status: "cancelled",
+                      cancelScope: "remaining",
                     })
                   }
                 >
-                  Complete order
+                  Cancel remaining lines
                 </Button>
-              )}
-              {lines.some((line) => line.status !== "cancelled") &&
-                (completed && active ? (
-                  <>
-                    <Button
-                      variant="outline"
-                      disabled={disabled}
-                      onClick={() =>
-                        start({
-                          label: "Cancel remaining lines",
-                          target: "order",
-                          status: "cancelled",
-                          cancelScope: "remaining",
-                        })
-                      }
-                    >
-                      Cancel remaining lines
-                    </Button>
-                    <Button
-                      variant="outline"
-                      disabled={disabled}
-                      onClick={() =>
-                        start({
-                          label: "Cancel entire order",
-                          target: "order",
-                          status: "cancelled",
-                          cancelScope: "all",
-                        })
-                      }
-                    >
-                      Cancel entire order
-                    </Button>
-                  </>
-                ) : (
-                  <Button
-                    variant="outline"
-                    disabled={disabled}
-                    onClick={() =>
-                      start({
-                        label: "Cancel order",
-                        target: "order",
-                        status: "cancelled",
-                        cancelScope: "all",
-                      })
-                    }
-                  >
-                    Cancel order
-                  </Button>
-                ))}
-              {lines.some(
-                (line) =>
-                  line.status === "completed" || line.status === "cancelled",
-              ) && (
                 <Button
                   variant="outline"
                   disabled={disabled}
                   onClick={() =>
-                    void change({
+                    start({
+                      label: "Cancel entire order",
                       target: "order",
-                      status: "open",
-                      reason: null,
-                      revision: order.revision,
+                      status: "cancelled",
+                      cancelScope: "all",
                     })
                   }
                 >
-                  Reopen order
+                  Cancel entire order
                 </Button>
-              )}
+              </>
+            ) : (
               <Button
-                variant="destructive"
+                variant="outline"
                 disabled={disabled}
-                onClick={() => void remove()}
+                onClick={() =>
+                  start({
+                    label: "Cancel order",
+                    target: "order",
+                    status: "cancelled",
+                    cancelScope: "all",
+                  })
+                }
               >
-                Delete order
+                Cancel order
               </Button>
-            </>
+            ))}
+          {canManage && (
+            <Button
+              variant="destructive"
+              disabled={disabled}
+              onClick={() => void remove()}
+            >
+              Delete order
+            </Button>
           )}
         </div>
       </section>
       {pending && canManage && (
-        <section className="job-section" aria-label={pending.label}>
-          <h2 className="form-section-title">{pending.label}</h2>
+        <section
+          className="ui-surface job-detail-section"
+          aria-label={pending.label}
+        >
+          <h2 className="job-detail-title">{pending.label}</h2>
           <Field>
-            <FieldLabel htmlFor="order-status-reason">
-              Reason (optional)
-            </FieldLabel>
+            <FieldLabel htmlFor="order-status-reason">Reason</FieldLabel>
             <Textarea
               id="order-status-reason"
               maxLength={1000}
               value={reason}
               disabled={busy}
               onChange={(event) => setReason(event.target.value)}
-              placeholder="Optional note, e.g. delivered 97 kg and party closed order"
+              placeholder="e.g. delivered 97 kg and party closed order"
             />
           </Field>
-          <div className="flex flex-wrap gap-2">
-            <LoadingButton loading={busy} disabled={conflict} onClick={submit}>
-              {pending.label}
-            </LoadingButton>
+          <div className="job-inline-actions">
             <Button
               variant="outline"
               disabled={busy}
               onClick={() => setPending(null)}
             >
-              Back
+              Cancel
             </Button>
+            <LoadingButton loading={busy} disabled={conflict} onClick={submit}>
+              {pending.label}
+            </LoadingButton>
           </div>
         </section>
       )}
       <section className="job-section">
-        <h2 className="form-section-title">Order lines</h2>
+        <h2 className="job-detail-title">Items</h2>
         {lines.map((line, index) => (
           <div className="job-batch" key={line.id}>
-            <h3 className="font-medium">Item {index + 1}</h3>
+            <h3 className="form-section-title">Item {index + 1}</h3>
             <dl className="job-facts">
               <div>
                 <dt>Denier</dt>
@@ -485,7 +507,7 @@ export function OrderDetailsPage({
               </div>
               {line.notes && (
                 <div>
-                  <dt>Line note</dt>
+                  <dt>Item note</dt>
                   <dd className="whitespace-pre-wrap wrap-anywhere">
                     {line.notes}
                   </dd>
@@ -502,7 +524,7 @@ export function OrderDetailsPage({
                 </dd>
               </div>
             </dl>
-            {canManage && (
+            {canManage && multiLine && (
               <div className="flex flex-wrap gap-2">
                 {line.status === "open" && (
                   <Button

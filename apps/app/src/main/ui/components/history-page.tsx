@@ -1,18 +1,9 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
-import { History, RotateCcw } from "lucide-react";
+import { History } from "lucide-react";
 import {
   canWork,
-  fmtRelative,
-  type HistoryKind,
   type HistoryPayload,
-  type HistoryVersion,
   type RawEntry,
 } from "@kataria-syntex/shared";
 import {
@@ -23,20 +14,17 @@ import {
   useAuth,
 } from "@kataria-syntex/app-core";
 
-import { HistoryComparison } from "./history-comparison";
 import { rawFields } from "./history-diff";
+import { HistoryVersionCard } from "./history-version-card";
 
 import { fetchHistory, restoreVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { WorkPage } from "@/ui/components/work-page";
 import { Skeleton } from "@/ui/components/motion";
-import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -49,87 +37,6 @@ import {
  * stays complete. Nested above the receipt page it returns with the
  * draft intact.
  */
-
-const KIND_LABEL: Record<HistoryKind, string> = {
-  create: "Created",
-  edit: "Edited",
-  delete: "Deleted",
-  restore: "Restored",
-};
-
-const KIND_BADGE = {
-  create: "success",
-  edit: "outline",
-  delete: "destructive",
-  restore: "default",
-} satisfies Record<HistoryKind, ComponentProps<typeof Badge>["variant"]>;
-
-function VersionCard({
-  version,
-  payload,
-  isCurrent,
-  restoring,
-  mutationPending,
-  canRestore,
-  onRestore,
-}: {
-  version: HistoryVersion;
-  payload: HistoryPayload;
-  isCurrent: boolean;
-  /** This version is the one in flight. */
-  restoring: boolean;
-  /** Any restore in this list is in flight. */
-  mutationPending: boolean;
-  canRestore: boolean;
-  onRestore: () => void;
-}) {
-  return (
-    <li className="history-version">
-      <div className="flex flex-wrap items-center gap-(--space-inline)">
-        <span className="text-sm font-semibold text-foreground">
-          Version {version.version}
-        </span>
-        <Badge variant={KIND_BADGE[version.kind]}>
-          {KIND_LABEL[version.kind]}
-        </Badge>
-        {isCurrent && <Badge>Current</Badge>}
-        <span className="ml-auto text-(length:--text-meta) text-muted-foreground">
-          {fmtRelative(version.at, { freshLabel: "just now" })}
-        </span>
-      </div>
-      <p className="mt-(--space-unit) text-(length:--text-meta) wrap-anywhere text-muted-foreground">
-        {version.byName}
-      </p>
-
-      <HistoryComparison
-        before={
-          version.before == null
-            ? version.before
-            : rawFields(version.before, payload)
-        }
-        after={rawFields(version.data, payload)}
-        created={version.kind === "create"}
-      />
-
-      {!isCurrent && canRestore && (
-        <div className="mt-(--surface-padding) flex justify-end border-t border-border pt-(--surface-padding)">
-          <LoadingButton
-            variant="outline"
-            size="sm"
-            onClick={onRestore}
-            disabled={mutationPending}
-            loading={restoring}
-            aria-label={`Restore version ${version.version}`}
-          >
-            <RotateCcw aria-hidden />
-            <span>Restore</span>
-          </LoadingButton>
-        </div>
-      )}
-    </li>
-  );
-}
-
 export function HistoryPage({
   entry,
   onBack,
@@ -178,7 +85,7 @@ export function HistoryPage({
     const approved = await confirm({
       title: `Restore version ${version}?`,
       description: "The saved details will become a new change.",
-      confirmLabel: "Restore version",
+      confirmLabel: "Restore",
     });
     if (!approved) {
       restorePending.current = false;
@@ -211,7 +118,7 @@ export function HistoryPage({
       onBack={onBack}
     >
       <div className="history-page-body">
-        <p className="mb-3 text-xs text-muted-foreground">
+        <p className="mb-3 text-(length:--text-meta) text-muted-foreground">
           Changes are retained for 30 days.
         </p>
         {loadError ? (
@@ -258,11 +165,19 @@ export function HistoryPage({
         ) : (
           <ol className="flex flex-col gap-3">
             {payload.versions.map((version, index) => (
-              <VersionCard
+              <HistoryVersionCard
                 key={version.version}
-                version={version}
-                payload={payload}
+                version={version.version}
+                kind={version.kind}
+                at={version.at}
+                byName={version.byName}
                 isCurrent={index === 0}
+                before={
+                  version.before == null
+                    ? version.before
+                    : rawFields(version.before, payload)
+                }
+                after={rawFields(version.data, payload)}
                 restoring={restoring === version.version}
                 mutationPending={restoring !== null}
                 canRestore={canRestore}

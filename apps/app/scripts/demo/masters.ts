@@ -10,6 +10,7 @@ import {
   type MasterVersion,
 } from "@kataria-syntex/shared/masters";
 import { versionRecipes } from "../../src/server/modules/master-recipes.ts";
+import { masterInputsEqual } from "../../src/server/modules/master-equality.ts";
 import type { createDemoRecords } from "./content/records.ts";
 import type { DyeSuggestion } from "@kataria-syntex/shared";
 
@@ -45,6 +46,15 @@ export function demoMastersApi(data: ReturnType<typeof createDemoRecords>) {
     restoring = false,
   ): MasterRecord {
     const current = records.find((row) => row.id === id);
+    if (!restoring) {
+      input = masterInputSchema.parse(input);
+      if (input.kind === "party" && input.jobWorker) {
+        input = { ...input, tags: [...new Set([...input.tags, "job worker"])] };
+      }
+      if (current && masterInputsEqual(input, current)) {
+        return current;
+      }
+    }
     const history = versions.get(id) ?? [];
     const maximums = recipeCounters.get(id) ?? new Map<string, number>();
     if (current?.kind === "color") {

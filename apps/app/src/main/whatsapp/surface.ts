@@ -1,56 +1,85 @@
 /**
- * App-owned surfaces of the desktop WhatsApp window (whatsapp.html):
- * - `#chrome`: the title bar (window controls, Reload, Switch account)
- * - `#overlay`: the floating card that attaches waiting files to the open chat
+ * The floating attach card of the desktop WhatsApp tab (whatsapp.html): it
+ * attaches waiting files to the chat open in WhatsApp.
  *
- * Plain DOM, no React, so the window opens fast. Each surface talks only to
- * its own narrow preload bridge (electron/whatsapp/*-preload.ts). Rules live
- * in spec.md "Desktop: WhatsApp sharing"; values in design.md "WhatsApp
- * window".
+ * Plain DOM, no React, so the card opens fast. It talks only to its own
+ * narrow preload bridge (electron/whatsapp/overlay-preload.ts). Rules live in
+ * spec.md "Desktop: WhatsApp sharing"; values in design.md "WhatsApp tab".
  */
-import type { WhatsAppChromeBridge } from "../../../electron/whatsapp/chrome-preload";
 import type { WhatsAppOverlayBridge } from "../../../electron/whatsapp/overlay-preload";
 import type { OverlayState } from "../../../electron/whatsapp/types";
+import {
+  APPEARANCE_KEYS,
+  applyAppearance,
+  parseBorderContrast,
+  parseContrast,
+  parseContrastColor,
+  parseSkin,
+  parseSolidSurfaces,
+  parseTextSize,
+  parseThemePreference,
+  resolveTheme,
+} from "@/ui/lib/appearance";
 import { attachLabel, overlayMessage } from "./overlay-copy";
 import "@/ui/globals.css";
 import "./surface.css";
 
-type SurfaceWindow = Window & {
-  whatsappChrome?: WhatsAppChromeBridge;
-  whatsappOverlay?: WhatsAppOverlayBridge;
-};
+type SurfaceWindow = Window & { whatsappOverlay?: WhatsAppOverlayBridge };
 
 const surfaceWindow = window as SurfaceWindow;
 const root = document.documentElement;
 const mount = document.getElementById("surface");
 
-// ── Theme: follow the business app's saved mode, skin and System changes ───
+// ── Theme: follow the business app's saved mode, skin, text size, contrast
+// and System changes ─────────────────────────────────────────────────────────
 
-const THEME_KEYS = new Set([
-  "kataria-theme",
-  "kataria-skin.v1",
-  "kataria-text-size.v1",
-]);
+const THEME_KEYS = new Set<string>(Object.values(APPEARANCE_KEYS));
 
-function savedMode(): string | null {
+function readStorage(key: string): string | null {
   try {
-    return localStorage.getItem("kataria-theme");
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+/** Runs after every appearance change; text size and contrast can change
+ *  the card's height without any state change. */
+const appearanceListeners = new Set<() => void>();
+
+function syncAppearance() {
+  const preference = parseThemePreference(readStorage(APPEARANCE_KEYS.theme));
+  applyAppearance(root, {
+    theme: resolveTheme(preference, systemDark.matches),
+    skin: parseSkin(readStorage(APPEARANCE_KEYS.skin)),
+    textSize: parseTextSize(readStorage(APPEARANCE_KEYS.textSize)),
+    contrast: parseContrast(readStorage(APPEARANCE_KEYS.contrast)),
+    borderContrast: parseBorderContrast(
+      readStorage(APPEARANCE_KEYS.borderContrast),
+    ),
+    contrastColor: parseContrastColor(
+      readStorage(APPEARANCE_KEYS.contrastColor),
+    ),
+    solidSurfaces: parseSolidSurfaces(
+      readStorage(APPEARANCE_KEYS.solidSurfaces),
+    ),
+  });
+  // The card's view must stay see-through around the card.
+  root.style.backgroundColor = "transparent";
+  for (const listener of appearanceListeners) listener();
+}
+
 systemDark.addEventListener("change", () => {
-  const mode = savedMode();
+  const mode = readStorage(APPEARANCE_KEYS.theme);
   if (mode === "light" || mode === "dark") return;
-  root.classList.toggle("dark", systemDark.matches);
-  root.style.colorScheme = systemDark.matches ? "dark" : "light";
+  syncAppearance();
 });
-// Appearance changed in the business app (same origin): theme-init.js
-// re-applies everything on a fresh load; both surfaces re-read their state.
+// Appearance changed in the business app (same origin): apply directly in
+// place so dragging text size or switching contrast never reloads the card.
 window.addEventListener("storage", (event) => {
-  if (event.key === null || THEME_KEYS.has(event.key)) location.reload();
+  if (event.key === null || THEME_KEYS.has(event.key)) syncAppearance();
 });
 
 // ── Small DOM helpers ───────────────────────────────────────────────────────
@@ -71,13 +100,13 @@ function el<K extends keyof HTMLElementTagNameMap>(
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
-/** 16px line glyph; `paths` are SVG path data strings. */
-function glyph(paths: string[], strokeWidth = "1.75"): SVGSVGElement {
+/** 16-unit line glyph, sized by `--icon-size`; `paths` are SVG path data. */
+function glyph(paths: readonly string[]): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("viewBox", "0 0 16 16");
   svg.setAttribute("fill", "none");
   svg.setAttribute("stroke", "currentColor");
-  svg.setAttribute("stroke-width", strokeWidth);
+  svg.setAttribute("stroke-width", "1.75");
   svg.setAttribute("stroke-linecap", "round");
   svg.setAttribute("stroke-linejoin", "round");
   svg.setAttribute("aria-hidden", "true");
@@ -90,121 +119,32 @@ function glyph(paths: string[], strokeWidth = "1.75"): SVGSVGElement {
 }
 
 const GLYPHS = {
-  reload: ["M13 8a5 5 0 1 1-1.5-3.6", "M13 2.5V5h-2.5"],
-  minimize: ["M3 8.5h10"],
-  maximize: ["M3.5 3.5h9v9h-9z"],
-  restore: ["M5.5 2.5h8v8", "M2.5 5.5h8v8h-8z"],
-  close: ["M3.5 3.5l9 9", "M12.5 3.5l-9 9"],
   file: [
     "M9 1.5H4.5a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5Z",
     "M9 1.5V5h3.5",
   ],
   dismiss: ["M4.5 4.5l7 7", "M11.5 4.5l-7 7"],
-};
-
-function iconButton(
-  label: string,
-  paths: string[],
-  className: string,
-  onClick: () => void,
-): HTMLButtonElement {
-  const button = el("button", {
-    type: "button",
-    class: className,
-    "aria-label": label,
-    title: label,
-  });
-  button.append(glyph(paths, className.includes("caption") ? "1" : "1.75"));
-  button.addEventListener("click", onClick);
-  return button;
-}
-
-// ── Title bar ───────────────────────────────────────────────────────────────
-
-async function mountChrome(bridge: WhatsAppChromeBridge, host: HTMLElement) {
-  const bar = el("header", { class: "wa-chrome" });
-  const title = el("span", { class: "wa-chrome-title" }, "WhatsApp");
-  const actions = el("div", { class: "wa-chrome-actions" });
-  const switchButton = el(
-    "button",
-    { type: "button", class: "wa-chrome-text-button" },
-    "Switch account",
-  );
-  let switching = false;
-  switchButton.addEventListener("click", () => {
-    if (switching) return;
-    switching = true;
-    switchButton.setAttribute("aria-busy", "true");
-    void bridge
-      .switchAccount()
-      .catch(() => false)
-      .finally(() => {
-        switching = false;
-        switchButton.removeAttribute("aria-busy");
-      });
-  });
-  actions.append(
-    switchButton,
-    iconButton(
-      "Reload WhatsApp",
-      GLYPHS.reload,
-      "wa-chrome-icon-button",
-      () => {
-        void bridge.reload().catch(() => {});
-      },
-    ),
-  );
-  bar.append(title, actions);
-  host.append(bar);
-
-  const info = await bridge.info().catch(() => null);
-  if (!info) return;
-  root.dataset.platform = info.platform;
-  if (info.platform === "darwin") return; // Native traffic lights.
-
-  const controls = el("div", { class: "wa-chrome-captions" });
-  const maximize = iconButton("Maximize", GLYPHS.maximize, "wa-caption", () => {
-    void bridge.toggleMaximize().then(setMaximized, () => {});
-  });
-  const setMaximized = (value: boolean) => {
-    const label = value ? "Restore" : "Maximize";
-    maximize.setAttribute("aria-label", label);
-    maximize.title = label;
-    maximize.replaceChildren(
-      glyph(value ? GLYPHS.restore : GLYPHS.maximize, "1"),
-    );
-  };
-  setMaximized(info.maximized);
-  bridge.onMaximizedChange(setMaximized);
-  controls.append(
-    iconButton("Minimize", GLYPHS.minimize, "wa-caption", () => {
-      void bridge.minimize().catch(() => {});
-    }),
-    maximize,
-    iconButton("Close", GLYPHS.close, "wa-caption wa-caption-close", () => {
-      void bridge.close().catch(() => {});
-    }),
-  );
-  bar.append(controls);
-}
+} as const;
 
 // ── Floating attach card ────────────────────────────────────────────────────
 
 function mountOverlay(bridge: WhatsAppOverlayBridge, host: HTMLElement) {
-  root.style.backgroundColor = "transparent";
+  const heading = el(
+    "h1",
+    { class: "wa-card-title", id: "wa-card-title", tabindex: "-1" },
+    "Ready to attach",
+  );
   const card = el("section", {
     class: "wa-card",
-    "aria-label": "Files to attach",
+    "aria-labelledby": heading.id,
   });
-  const heading = el("h1", { class: "wa-card-title" }, "Ready to attach");
-  const dismiss = iconButton(
-    "Dismiss files",
-    GLYPHS.dismiss,
-    "wa-card-dismiss",
-    () => {
-      void bridge.dismiss().catch(() => {});
-    },
-  );
+  const dismiss = el("button", {
+    type: "button",
+    class: "wa-card-dismiss",
+    "aria-label": "Dismiss files",
+    title: "Dismiss files",
+  });
+  dismiss.append(glyph(GLYPHS.dismiss));
   const files = el("ul", { class: "wa-card-files" });
   const message = el("p", {
     class: "wa-card-message",
@@ -217,6 +157,7 @@ function mountOverlay(bridge: WhatsAppOverlayBridge, host: HTMLElement) {
     { type: "button", class: "wa-card-secondary" },
     "Show file",
   );
+  reveal.hidden = true;
   const actions = el("div", { class: "wa-card-actions" }, reveal, attach);
   card.append(
     el("div", { class: "wa-card-header" }, heading, dismiss),
@@ -226,20 +167,98 @@ function mountOverlay(bridge: WhatsAppOverlayBridge, host: HTMLElement) {
   );
   host.append(card);
 
-  attach.addEventListener("click", () => {
-    void bridge.attach().catch(() => {});
-  });
-  reveal.addEventListener("click", () => {
-    void bridge.reveal().catch(() => {});
-  });
+  let queueRevision = 0;
+  for (const [button, action] of [
+    [dismiss, bridge.dismiss],
+    [attach, bridge.attach],
+    [reveal, bridge.reveal],
+  ] as const) {
+    let pressedRevision: number | undefined;
+    button.addEventListener("pointerdown", () => {
+      pressedRevision = queueRevision;
+    });
+    button.addEventListener("click", (event) => {
+      const revision = event.detail ? pressedRevision : queueRevision;
+      pressedRevision = undefined;
+      if (revision !== undefined) void action(revision).catch(() => {});
+    });
+  }
+
+  /** The first control that can act now: Attach, Show file, Dismiss, then
+   *  the heading so focus always lands inside the card. */
+  const focusFirst = () => {
+    const target = [attach, reveal, dismiss].find(
+      (button) =>
+        !button.disabled && !button.hidden && button.getClientRects().length,
+    );
+    (target ?? heading).focus();
+  };
+
+  // The card is its own page, so focus leaves at its edges: Escape, or
+  // Shift+Tab before the first button, goes back into WhatsApp; F6, or Tab
+  // past the last button, returns to the app. The host handles F6 first;
+  // this keeps the same order if it lets one through.
   card.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" && event.key !== "F6") return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    let target: "app" | "whatsapp" | null = null;
+    if (event.key === "Escape") target = "whatsapp";
+    else if (event.key === "F6") target = event.shiftKey ? "whatsapp" : "app";
+    else if (event.key === "Tab") {
+      // Show file can be hidden and Attach PDF disabled, so read them now.
+      const controls = Array.from(
+        card.querySelectorAll<HTMLButtonElement>("button"),
+      ).filter(
+        (button) => !button.disabled && button.getClientRects().length > 0,
+      );
+      const edge = event.shiftKey ? controls[0] : controls.at(-1);
+      if (event.target === edge || event.target === heading)
+        target = event.shiftKey ? "whatsapp" : "app";
+      if (event.target === heading && !event.shiftKey) {
+        event.preventDefault();
+        focusFirst();
+        return;
+      }
+    }
+    if (!target) return;
     event.preventDefault();
-    void bridge.returnFocus().catch(() => {});
+    void bridge.moveFocus(target).catch(() => {});
   });
 
+  // Main sizes the view to the card; every other pixel stays WhatsApp's.
+  // Each report names the state it measured, so main shows the card only
+  // once it knows the height for the current files.
+  let seq = 0;
+  let reported = "";
+  const report = () => {
+    const height = Math.ceil(host.getBoundingClientRect().height);
+    const key = `${height}:${seq}`;
+    if (height <= 0 || key === reported) return;
+    reported = key;
+    void bridge.setHeight(height, seq).catch(() => {
+      reported = "";
+    });
+  };
+  new ResizeObserver(report).observe(host);
+  appearanceListeners.add(report);
+
+  // Fade in only when files start waiting, never on routine status updates.
+  // Reduced motion removes it in CSS.
+  let hadFiles = false;
+  const enter = () => {
+    card.classList.remove("wa-card-enter");
+    void card.offsetWidth;
+    card.classList.add("wa-card-enter");
+  };
+
   const render = (state: OverlayState | null) => {
-    if (!state) return;
+    if (!state || state.seq < seq) return;
+    seq = state.seq;
+    queueRevision = state.revision;
+    // The canvas decides how tall the card may grow; the file list scrolls
+    // inside that, so the buttons never clip.
+    if (state.maxHeight > 0)
+      root.style.setProperty("--wa-surface-max", `${state.maxHeight}px`);
+    else root.style.removeProperty("--wa-surface-max");
     files.replaceChildren(
       ...state.files.map((name) =>
         el(
@@ -250,37 +269,38 @@ function mountOverlay(bridge: WhatsAppOverlayBridge, host: HTMLElement) {
         ),
       ),
     );
-    message.textContent = overlayMessage(state);
+    const text = overlayMessage(state);
+    if (message.textContent !== text) message.textContent = text;
     message.dataset.tone =
-      state.status === "failed" || state.status === "no-chat"
+      state.status === "failed" ||
+      state.status === "no-chat" ||
+      state.status === "preview-open"
         ? "warning"
         : "neutral";
     const busy = state.status === "attaching";
+    const hadFocus = document.activeElement === attach;
     attach.textContent = busy ? "Attaching" : attachLabel(state.files.length);
     attach.disabled = busy || state.files.length === 0;
     attach.setAttribute("aria-busy", String(busy));
     reveal.hidden = state.status !== "failed";
-  };
+    // A disabled button drops focus to the page; keep it inside the card.
+    if (hadFocus && attach.disabled) focusFirst();
 
-  // Main sizes the view to the card; every other pixel stays WhatsApp's.
-  const report = () => {
-    const height = Math.ceil(host.getBoundingClientRect().height);
-    void bridge.setHeight(height).catch(() => {});
+    const hasFiles = state.files.length > 0;
+    if (hasFiles && !hadFiles) enter();
+    hadFiles = hasFiles;
+    // Layout is read synchronously, so the height matches this state even
+    // before the observer's next callback.
+    report();
   };
-  new ResizeObserver(report).observe(host);
 
   bridge.onState(render);
-  bridge.onFocusRequest(() => attach.focus());
+  bridge.onFocusRequest(focusFirst);
   void bridge.state().then(render, () => {});
 }
 
 // ── Boot ────────────────────────────────────────────────────────────────────
 
-const surface = location.hash.slice(1);
-root.dataset.surface = surface;
-if (mount) {
-  if (surface === "chrome" && surfaceWindow.whatsappChrome)
-    void mountChrome(surfaceWindow.whatsappChrome, mount);
-  else if (surface === "overlay" && surfaceWindow.whatsappOverlay)
-    mountOverlay(surfaceWindow.whatsappOverlay, mount);
-}
+syncAppearance();
+if (mount && surfaceWindow.whatsappOverlay)
+  mountOverlay(surfaceWindow.whatsappOverlay, mount);

@@ -16,9 +16,6 @@ export type DesktopState = {
   /** The renderer's resolved `--background`, so the next launch paints in the
    *  user's theme instead of flashing the built-in default. */
   backgroundColor?: string;
-  /** Geometry of the desktop-only WhatsApp window. */
-  whatsappBounds?: Rectangle;
-  whatsappMaximized?: boolean;
 };
 
 const FILE = () => join(app.getPath("userData"), "desktop-state.json");
@@ -29,8 +26,13 @@ export async function loadDesktopState(): Promise<DesktopState> {
   if (cache) return cache;
   try {
     const raw: unknown = JSON.parse(await readFile(FILE(), "utf8"));
-    cache =
+    const state =
       raw !== null && typeof raw === "object" ? (raw as DesktopState) : {};
+    cache = {
+      bounds: state.bounds,
+      maximized: state.maximized,
+      backgroundColor: state.backgroundColor,
+    };
   } catch {
     cache = {};
   }
@@ -65,21 +67,13 @@ export function visibleBounds(bounds: Rectangle | undefined): Rectangle | null {
   return overlapX > 80 && overlapY > 80 ? bounds : null;
 }
 
-/** Remembers geometry as the user moves/resizes, debounced off the drag loop.
- *  `main` is the business-app window; `whatsapp` is the WhatsApp window. */
-export function trackWindow(
-  win: BaseWindow,
-  kind: "main" | "whatsapp" = "main",
-): void {
+/** Remembers geometry as the user moves/resizes, debounced off the drag loop. */
+export function trackWindow(win: BaseWindow): void {
   const persist = (): void => {
     if (win.isDestroyed()) return;
     const bounds = win.isMaximized() ? win.getNormalBounds() : win.getBounds();
     const maximized = win.isMaximized();
-    saveDesktopState(
-      kind === "main"
-        ? { bounds, maximized }
-        : { whatsappBounds: bounds, whatsappMaximized: maximized },
-    );
+    saveDesktopState({ bounds, maximized });
   };
   let timer: NodeJS.Timeout | null = null;
   const debounced = (): void => {
@@ -91,4 +85,11 @@ export function trackWindow(
   win.on("maximize", persist);
   win.on("unmaximize", persist);
   win.on("close", persist);
+  // The close above already persisted the final geometry; a debounce still
+  // waiting from the last drag would only write the same state again.
+  win.on("closed", () => {
+    if (!timer) return;
+    clearTimeout(timer);
+    timer = null;
+  });
 }

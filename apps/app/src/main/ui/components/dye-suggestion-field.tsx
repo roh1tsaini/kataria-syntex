@@ -1,12 +1,22 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@kataria-syntex/app-core";
-import { useEffect, useId, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { fetchDyeSuggestions } from "@/lib/business-api";
 import { registerAccountKey } from "@/lib/query";
+import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { ComboboxContent, ComboboxList } from "@/ui/components/ui/combobox";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
+import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { cn } from "@/ui/lib/cn";
+
+const SHADE_CODE = /^#[\da-f]{6}$/i;
+const OPTION_CLASS =
+  "ui-menu-item flex min-h-(--row-h-menu) items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground";
 
 export function DyeSuggestionField({
   label,
@@ -21,9 +31,21 @@ export function DyeSuggestionField({
 }) {
   const id = useId();
   const account = registerAccountKey(useAuth((state) => state.user));
+  // Inside a phone island the suggestions take over that island instead of
+  // floating a popup over it.
+  const host = useContext(SheetHostContext);
+  const phone = useFormFactor();
+  const sheet = Boolean(host) && phone;
+  const searchRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const highlighted = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
-  const [query, setQuery] = useState(value.trim().toLowerCase());
-  const inputQuery = value.trim().toLowerCase();
+  // The phone island searches with its own text; the field changes only when
+  // staff pick a dye, keep the typed name or press Enter. Back leaves it.
+  const [search, setSearch] = useState(value);
+  const text = sheet ? search : value;
+  const [query, setQuery] = useState(text.trim().toLowerCase());
+  const inputQuery = text.trim().toLowerCase();
   useEffect(() => {
     if (!open || query === inputQuery) return;
     const timer = setTimeout(() => setQuery(inputQuery), 180);
@@ -44,6 +66,145 @@ export function DyeSuggestionField({
       : suggestions.isError
         ? "Dye suggestions are unavailable."
         : "No matching dyes.";
+  const current = value.trim();
+  const typed = text.trim();
+  const exact = items.some(
+    (item) => item.name.trim().toLowerCase() === typed.toLowerCase(),
+  );
+
+  const openSheet = () => {
+    setSearch(value);
+    setOpen(true);
+  };
+  // An inline list never fills its input, so the island commits the pick.
+  const pick = (name: string) => {
+    onChange(name);
+    setOpen(false);
+  };
+  const options = (
+    <ComboboxList className={sheet ? "picker-sheet-list" : undefined}>
+      {(item: (typeof items)[number]) => (
+        <Autocomplete.Item
+          key={JSON.stringify([item.name, item.shade])}
+          value={item}
+          className={OPTION_CLASS}
+          onClick={sheet ? () => pick(item.name) : undefined}
+        >
+          {SHADE_CODE.test(item.shade) && (
+            <span
+              aria-hidden="true"
+              className="size-4 shrink-0 rounded-full border border-border"
+              style={{ backgroundColor: item.shade }}
+            />
+          )}
+          <span className="min-w-0 flex-1 wrap-break-word">{item.name}</span>
+          <span className="font-mono text-(length:--text-meta) tracking-(--tracking-code) text-muted-foreground">
+            {item.shade}
+          </span>
+        </Autocomplete.Item>
+      )}
+    </ComboboxList>
+  );
+
+  if (sheet) {
+    return (
+      <Field data-invalid={Boolean(error)}>
+        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <button
+          ref={triggerRef}
+          type="button"
+          id={id}
+          role="combobox"
+          aria-label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={`${id}-options`}
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? `${id}-help` : undefined}
+          data-layout="field"
+          data-placeholder={current ? undefined : ""}
+          className={cn(SELECT_TRIGGER_CLASS, "w-full text-left")}
+          onClick={openSheet}
+        >
+          <span className="ui-select-value">
+            {current || "Choose or type a dye"}
+          </span>
+          <ChevronDown
+            className="size-(--icon-size) text-muted-foreground"
+            aria-hidden
+          />
+        </button>
+        <FieldActionSheet
+          open={open}
+          onOpenChange={setOpen}
+          title={label}
+          selectedLabel={current || undefined}
+          initialFocus={searchRef}
+          returnFocusRef={triggerRef}
+        >
+          <Autocomplete.Root
+            inline
+            open={open}
+            items={items}
+            filter={null}
+            itemToStringValue={(item) => item.name}
+            value={search}
+            onValueChange={setSearch}
+            onItemHighlighted={(item) => {
+              highlighted.current = item?.name ?? null;
+            }}
+          >
+            <div className="picker-sheet" id={`${id}-options`}>
+              <div className="picker-sheet-search">
+                <Autocomplete.Input
+                  ref={searchRef}
+                  render={<Input type="search" />}
+                  aria-label={`Search ${label.toLowerCase()}`}
+                  placeholder="Search or type a dye name"
+                  maxLength={120}
+                  autoComplete="off"
+                  enterKeyHint="done"
+                  onKeyDown={(event) => {
+                    if (event.key !== "Enter") return;
+                    // Enter picks the highlighted dye, or keeps the typed name.
+                    event.preventDefault();
+                    if (
+                      highlighted.current &&
+                      event.currentTarget.getAttribute("aria-activedescendant")
+                    )
+                      pick(highlighted.current);
+                    else if (typed) pick(typed);
+                    else setOpen(false);
+                  }}
+                />
+              </div>
+              <Autocomplete.Empty className="picker-sheet-empty text-muted-foreground">
+                {status}
+              </Autocomplete.Empty>
+              {options}
+              {typed && !exact && (
+                <button
+                  type="button"
+                  className={cn(
+                    OPTION_CLASS,
+                    "picker-create-option relative w-full shrink-0",
+                  )}
+                  data-only-option={items.length === 0 || undefined}
+                  onClick={() => pick(typed)}
+                >
+                  <Check className="size-(--icon-size)" aria-hidden />
+                  <span className="min-w-0 flex-1 text-left wrap-anywhere">
+                    Use “{typed}”
+                  </span>
+                </button>
+              )}
+            </div>
+          </Autocomplete.Root>
+        </FieldActionSheet>
+        {error && <FieldError id={`${id}-help`}>{error}</FieldError>}
+      </Field>
+    );
+  }
 
   return (
     <Field data-invalid={Boolean(error)}>
@@ -70,29 +231,7 @@ export function DyeSuggestionField({
           <Autocomplete.Empty className="text-sm text-muted-foreground">
             <span className="block px-3 py-2">{status}</span>
           </Autocomplete.Empty>
-          <ComboboxList>
-            {(item: (typeof items)[number]) => (
-              <Autocomplete.Item
-                key={JSON.stringify([item.name, item.shade])}
-                value={item}
-                className="ui-menu-item flex min-h-(--row-h-menu) items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
-              >
-                <span className="min-w-0 flex-1 wrap-break-word">
-                  {item.name}
-                </span>
-                {/^#[\da-f]{6}$/i.test(item.shade) && (
-                  <span
-                    aria-hidden="true"
-                    className="size-4 shrink-0 rounded-full border border-border"
-                    style={{ backgroundColor: item.shade }}
-                  />
-                )}
-                <span className="text-xs text-muted-foreground">
-                  {item.shade}
-                </span>
-              </Autocomplete.Item>
-            )}
-          </ComboboxList>
+          {options}
         </ComboboxContent>
       </Autocomplete.Root>
       {error && <FieldError id={`${id}-help`}>{error}</FieldError>}

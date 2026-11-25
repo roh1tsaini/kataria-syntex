@@ -61,6 +61,7 @@ type SelectSheetContextValue = {
   selectedLabel?: string;
   query: string;
   setQuery: (query: string) => void;
+  triggerRef: React.RefObject<HTMLElement | null>;
 };
 
 const SelectSheetContext = React.createContext<SelectSheetContextValue | null>(
@@ -100,6 +101,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   const smallScreen = useSmallScreen();
   const [internalOpen, setInternalOpen] = React.useState(defaultOpen);
   const [query, setQuery] = React.useState("");
+  const triggerRef = React.useRef<HTMLElement | null>(null);
   const open = openProp ?? internalOpen;
   const selectedLabel = selectedOptionLabel(
     props.items,
@@ -112,6 +114,13 @@ function Select<Value, Multiple extends boolean | undefined = false>({
   ) => {
     if (!nextOpen && details?.reason === "escape-key")
       details.event.preventDefault();
+    if (nextOpen) {
+      const target = details?.event.target;
+      triggerRef.current =
+        target instanceof Element
+          ? target.closest<HTMLElement>('[data-slot="select-trigger"]')
+          : null;
+    }
     setQuery("");
     if (openProp === undefined) setInternalOpen(nextOpen);
     onOpenChange?.(nextOpen);
@@ -127,6 +136,7 @@ function Select<Value, Multiple extends boolean | undefined = false>({
         selectedLabel,
         query,
         setQuery,
+        triggerRef,
       }}
     >
       <SelectPrimitive.Root
@@ -149,6 +159,10 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   );
 }
 
+/** Field-shaped choice trigger; shared with pickers that open a phone sheet. */
+export const SELECT_TRIGGER_CLASS =
+  "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-(--control-px) py-1 text-(length:--text-body) text-foreground outline-none select-none hover:border-(--input-hover) hover:bg-(--surface-hover) disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 aria-invalid:border-destructive data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0";
+
 function SelectTrigger({
   className,
   size = "default",
@@ -165,17 +179,19 @@ function SelectTrigger({
       data-size={size}
       data-layout={layout}
       className={cn(
-        "ui-select-trigger flex items-center justify-between gap-2 rounded-(--radius-control) border border-input bg-card px-(--control-px) py-1 shadow-(--shadow-control) text-(length:--text-body) text-foreground outline-none select-none hover:border-(--input-hover) hover:bg-(--surface-hover) disabled:pointer-events-none disabled:bg-muted disabled:opacity-45 disabled:shadow-none aria-invalid:border-destructive data-placeholder:text-muted-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0",
+        SELECT_TRIGGER_CLASS,
         size === "icon"
           ? "size-(--control-h) justify-center rounded-(--radius-full) p-0 [&_svg:not([class*='size-'])]:size-(--icon-size) [&>svg:last-of-type]:hidden"
-          : "[&_svg:not([class*='size-'])]:size-4",
+          : "[&_svg:not([class*='size-'])]:size-(--icon-size)",
         className,
       )}
       {...props}
     >
       {children}
       <SelectPrimitive.Icon
-        render={<ChevronDownIcon className="text-muted-foreground size-4" />}
+        render={
+          <ChevronDownIcon className="text-muted-foreground size-(--icon-size)" />
+        }
       />
     </SelectPrimitive.Trigger>
   );
@@ -201,7 +217,10 @@ function SelectContent({
   const sheet = React.useContext(SelectSheetContext);
   const listRef = React.useRef<HTMLDivElement>(null);
   const query = sheet?.query.trim().toLocaleLowerCase() ?? "";
-  const { options, count, visibleCount } = filterOptions(children, query);
+  const { options, count, visibleCount } = React.useMemo(
+    () => filterOptions(children, query),
+    [children, query],
+  );
   const list = (
     <>
       {count > 8 && (
@@ -247,6 +266,7 @@ function SelectContent({
         onOpenChange={sheet.onOpenChange}
         title={sheet.title}
         selectedLabel={sheet.selectedLabel}
+        returnFocusRef={sheet.triggerRef}
         initialFocus={() =>
           listRef.current?.querySelector<HTMLElement>(
             '[role="option"][aria-selected="true"]',
@@ -318,7 +338,7 @@ function SelectItem({
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "ui-menu-item relative flex min-h-(--row-h-menu) w-full cursor-default items-center gap-2 rounded-(--radius-menu-item) py-2 pr-9 pl-3 text-(length:--text-body) outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium data-disabled:pointer-events-none data-disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        "ui-menu-item relative flex min-h-(--row-h-menu) w-full cursor-default items-center gap-2 rounded-(--radius-menu-item) py-2 pr-9 pl-3 text-(length:--text-body) outline-hidden select-none focus:bg-accent focus:text-accent-foreground data-highlighted:bg-accent data-highlighted:text-accent-foreground data-selected:font-medium data-disabled:pointer-events-none data-disabled:opacity-45 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-(--icon-size) *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
         className,
       )}
       {...props}
@@ -328,7 +348,7 @@ function SelectItem({
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator
         render={
-          <span className="pointer-events-none absolute right-3 flex size-4 items-center justify-center text-primary" />
+          <span className="pointer-events-none absolute right-3 flex size-(--icon-size) items-center justify-center text-primary" />
         }
       >
         <CheckIcon className="pointer-events-none" />
@@ -345,7 +365,7 @@ function SelectScrollUpButton({
     <SelectPrimitive.ScrollUpArrow
       data-slot="select-scroll-up-button"
       className={cn(
-        "top-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
+        "top-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-(--icon-size)",
         className,
       )}
       {...props}
@@ -363,7 +383,7 @@ function SelectScrollDownButton({
     <SelectPrimitive.ScrollDownArrow
       data-slot="select-scroll-down-button"
       className={cn(
-        "bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
+        "bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-(--icon-size)",
         className,
       )}
       {...props}

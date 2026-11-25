@@ -14,6 +14,7 @@ import { readJson } from "../lib/validate";
 import { listDyeSuggestions } from "../modules/dye-catalog";
 import {
   listMasters,
+  listPartyMasters,
   masterHistory,
   MasterError,
   saveMaster,
@@ -50,7 +51,13 @@ mastersRoute.get("/dye-suggestions", async (c) => {
 mastersRoute.get("/:kind", async (c) => {
   const kind = masterKindSchema.safeParse(c.req.param("kind"));
   if (!kind.success) return apiError(c, "invalid_request");
-  return c.json({ records: await listMasters(getDb(c.env), kind.data) });
+  const db = getDb(c.env);
+  return c.json({
+    records:
+      kind.data === "party"
+        ? await listPartyMasters(db)
+        : await listMasters(db, kind.data),
+  });
 });
 mastersRoute.post("/:kind", async (c) => {
   const kind = masterKindSchema.safeParse(c.req.param("kind"));

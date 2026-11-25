@@ -99,6 +99,8 @@ async function applySession(
 }
 
 let bootstrapGeneration = 0;
+let bootstrapFlight: { generation: number; promise: Promise<void> } | null =
+  null;
 // Own-device reads survive permission reconciliation, but never a session change.
 let sessionGeneration = 0;
 let tokenWrite: Promise<void> = Promise.resolve();
@@ -109,6 +111,54 @@ function persistToken(token: string | null): Promise<void> {
     .then(() => adapter.writeToken(token));
   tokenWrite = next;
   return next;
+}
+
+function sameProfile(previous: AuthUser, next: AuthUser): boolean {
+  return (
+    previous.id === next.id &&
+    previous.name === next.name &&
+    previous.phone === next.phone &&
+    previous.email === next.email &&
+    previous.username === next.username &&
+    previous.role === next.role &&
+    previous.permissionVersion === next.permissionVersion &&
+    JSON.stringify(previous.workRole) === JSON.stringify(next.workRole)
+  );
+}
+
+async function reconcileSession(generation: number): Promise<void> {
+  try {
+    const me = await api<MePayload>("/auth/me", {});
+    if (generation !== bootstrapGeneration) return;
+    const user = parseAuthUser(me.user);
+    if (!user) throw new ApiError(401, "unauthorized");
+    const previous = useAuth.getState().user;
+    if (previous && sameProfile(previous, user)) return;
+    if (
+      previous &&
+      (previous.id !== user.id ||
+        previous.permissionVersion !== user.permissionVersion ||
+        previous.role !== user.role ||
+        previous.workRole?.id !== user.workRole?.id ||
+        previous.workRole?.version !== user.workRole?.version)
+    ) {
+      invalidateDataCaches();
+    }
+    useAuth.setState({ status: "authed", user });
+    cacheSession({ user });
+  } catch (err) {
+    if (generation !== bootstrapGeneration) return;
+    if (err instanceof ApiError && err.status === 401) {
+      ++sessionGeneration;
+      clearSessionCache();
+      invalidateDataCaches();
+      useAuth.setState({ status: "guest", user: null, devices: [] });
+      await persistToken(null).catch(() => {});
+    } else if (!useAuth.getState().user) {
+      // Only a definite 401 rejects an existing session.
+      useAuth.setState({ status: "guest" });
+    }
+  }
 }
 
 export const useAuth = create<AuthState>()((set, get) => ({
@@ -139,57 +189,21 @@ export const useAuth = create<AuthState>()((set, get) => ({
     await applySession(set, result);
   },
 
-  bootstrap: async () => {
+  bootstrap: () => {
+    if (bootstrapFlight?.generation === bootstrapGeneration)
+      return bootstrapFlight.promise;
     const generation = ++bootstrapGeneration;
-    const current = () => generation === bootstrapGeneration;
-    // Cached session first: a device that signed in before (or is offline)
-    // starts usable, then /auth/me reconciles with the server.
-    const cached = readSession();
-    if (cached && current()) {
-      set({
-        status: "authed",
-        user: cached.user,
-      });
+    const promise = reconcileSession(generation).finally(() => {
+      if (bootstrapFlight?.generation === generation) bootstrapFlight = null;
+    });
+    bootstrapFlight = { generation, promise };
+    // Hydrate before the first render. Foreground refreshes already have an
+    // in-memory profile and can keep it until the server confirms a change.
+    if (!get().user) {
+      const cached = readSession();
+      if (cached) set({ status: "authed", user: cached.user });
     }
-    try {
-      const me = await api<MePayload>("/auth/me", {});
-      if (!current()) return;
-      const user = parseAuthUser(me.user);
-      if (!user) throw new ApiError(401, "unauthorized");
-      const previous = get().user;
-      if (
-        previous &&
-        (previous.id !== me.user.id ||
-          previous.permissionVersion !== me.user.permissionVersion ||
-          previous.role !== me.user.role ||
-          previous.workRole?.id !== user.workRole?.id ||
-          previous.workRole?.version !== user.workRole?.version)
-      ) {
-        invalidateDataCaches();
-      }
-      set({ status: "authed", user });
-      cacheSession({ user });
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        if (!current()) return;
-        ++sessionGeneration;
-        clearSessionCache();
-        invalidateDataCaches();
-        set({ status: "guest", user: null, devices: [] });
-        await persistToken(null).catch(() => {});
-      } else {
-        if (!current()) return;
-        // Only a definite 401 proves that the server rejected this session.
-        // Keep the cached or in-memory profile during offline/temporary errors;
-        // requests still check current server permissions when connectivity returns.
-        const user = readSession()?.user ?? get().user;
-        if (user) {
-          set({ status: "authed", user });
-          return;
-        }
-        set({ status: "guest" });
-      }
-    }
+    return promise;
   },
 
   loadAuthConfig: () => api<AuthConfig>("/auth/config"),
@@ -334,7 +348,6 @@ export const useAuth = create<AuthState>()((set, get) => ({
   },
 }));
 
-let refreshingPermission = false;
 setPermissionHandlers(
   (role, version, context, workRoleVersion) => {
     const state = useAuth.getState();
@@ -357,25 +370,11 @@ setPermissionHandlers(
     invalidateDataCaches();
     cacheSession({ user: updated });
     useAuth.setState({ user: updated });
-    if (!refreshingPermission) {
-      refreshingPermission = true;
-      void useAuth
-        .getState()
-        .bootstrap()
-        .finally(() => {
-          refreshingPermission = false;
-        });
-    }
+    void useAuth.getState().bootstrap();
   },
   () => {
-    if (refreshingPermission || useAuth.getState().status !== "authed") return;
-    refreshingPermission = true;
-    void useAuth
-      .getState()
-      .bootstrap()
-      .finally(() => {
-        refreshingPermission = false;
-      });
+    if (useAuth.getState().status === "authed")
+      void useAuth.getState().bootstrap();
   },
   () => bootstrapGeneration,
 );

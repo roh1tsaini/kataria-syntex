@@ -1,7 +1,9 @@
 import { ShellBackProvider, useShellBack } from "@/ui/components/shell-back";
 import {
   createContext,
+  memo,
   Suspense,
+  useCallback,
   useContext,
   useDeferredValue,
   useEffect,
@@ -16,20 +18,18 @@ import {
 import { Drawer } from "@base-ui/react/drawer";
 import { prefetchRoute } from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
-import {
-  ChevronLeft,
-  Menu,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Search,
-  X,
-} from "lucide-react";
+import { ChevronLeft, Menu, PanelLeft, Search, X } from "lucide-react";
 import { useAuth, useNetworkState, toastError } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
-import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
+import {
+  desktopWindow,
+  onWhatsAppCommand,
+  supportsWhatsAppTab,
+  supportsWorkTabs,
+  type WhatsAppCommand,
+} from "@/lib/platform";
 import { useShell } from "@/store/shell";
-import { useWorkTabs } from "@/store/work-tabs";
-import { BrandLockup } from "@/ui/components/brand";
+import { WHATSAPP_TAB_PATH, useWorkTabs } from "@/store/work-tabs";
 import { CompanySwitcher } from "@/ui/components/company-switcher";
 import { OfflineBanner } from "@/ui/components/offline-banner";
 import {
@@ -45,8 +45,8 @@ import {
 } from "@/ui/components/nav-config";
 import { dragStyle, noDragStyle } from "@/ui/components/title-bar";
 import { Button } from "@/ui/components/ui/button";
+import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { cn } from "@/ui/lib/cn";
-import { getMotionTiming } from "@/ui/lib/motion";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
@@ -69,15 +69,27 @@ import {
 import {
   WorkTabBar,
   WorkTabPages,
+  endWorkspace,
   hasOpenWorkDialog,
   useCurrentWorkTabs,
 } from "./work-tabs";
 import "./shell.css";
 
 const items = SECTIONS.flatMap((section) => section.items);
+const settingsLinks = items.filter((item) => item.to === "/settings");
+/** The key each forwarded WhatsApp shortcut stands for, with Ctrl held. */
+const WHATSAPP_COMMAND_KEYS: Record<WhatsAppCommand, string> = {
+  search: "k",
+  settings: ",",
+  sidebar: "b",
+};
+const navigationSections = SECTIONS.map((section) => ({
+  ...section,
+  items: section.items.filter((item) => item.to !== "/settings"),
+}));
 const ShellContext = createContext(false);
 
-function RouteLinks({
+const RouteLinks = memo(function RouteLinks({
   routes,
   onNavigate,
 }: {
@@ -114,9 +126,9 @@ function RouteLinks({
         <span>{item.label}</span>
       </NavLink>
     ));
-}
+});
 
-function Navigation({
+const Navigation = memo(function Navigation({
   onNavigate,
   id,
 }: {
@@ -125,91 +137,17 @@ function Navigation({
 }) {
   return (
     <nav id={id} aria-label="Main navigation" className="shell-navigation">
-      {SECTIONS.map((section) => (
+      {navigationSections.map((section) => (
         <div key={section.title} className="shell-nav-section">
           <p className="shell-section-label">{section.title}</p>
           <div className="shell-nav-list">
-            <RouteLinks
-              routes={section.items.filter((item) => item.to !== "/settings")}
-              onNavigate={onNavigate}
-            />
+            <RouteLinks routes={section.items} onNavigate={onNavigate} />
           </div>
         </div>
       ))}
     </nav>
   );
-}
-
-function ShellPageFrame({
-  children,
-  scrollRef,
-  exiting = false,
-}: {
-  children: ReactNode;
-  scrollRef: RefObject<HTMLDivElement | null>;
-  exiting?: boolean;
-}) {
-  useLayoutEffect(() => {
-    if (!exiting) scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
-  }, [scrollRef, exiting]);
-  return exiting ? (
-    <div className="shell-page-frame shell-page-exit" aria-hidden="true" inert>
-      {children}
-    </div>
-  ) : (
-    <div className="shell-page-frame shell-page-enter">{children}</div>
-  );
-}
-
-function ShellPageTransition({
-  routeKey,
-  phone,
-  scrollRef,
-  children,
-}: {
-  routeKey: string;
-  phone: boolean;
-  scrollRef: RefObject<HTMLDivElement | null>;
-  children: ReactNode;
-}) {
-  const [activeKey, setActiveKey] = useState(routeKey);
-  const committed = useRef({ key: routeKey, node: children });
-  const [exiting, setExiting] = useState<{
-    key: string;
-    node: ReactNode;
-  } | null>(null);
-  if (activeKey !== routeKey) {
-    setExiting(phone ? committed.current : null);
-    setActiveKey(routeKey);
-  }
-  useLayoutEffect(() => {
-    committed.current = { key: routeKey, node: children };
-  });
-  useEffect(() => {
-    if (!exiting) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const frame = requestAnimationFrame(() => setExiting(null));
-      return () => cancelAnimationFrame(frame);
-    }
-    const timer = window.setTimeout(
-      () => setExiting(null),
-      getMotionTiming("exit").duration,
-    );
-    return () => window.clearTimeout(timer);
-  }, [exiting]);
-  return (
-    <div className="shell-page-transition">
-      <ShellPageFrame key={routeKey} scrollRef={scrollRef}>
-        {children}
-      </ShellPageFrame>
-      {exiting && (
-        <ShellPageFrame key={exiting.key} scrollRef={scrollRef} exiting>
-          {exiting.node}
-        </ShellPageFrame>
-      )}
-    </div>
-  );
-}
+});
 
 type AppShellProps = {
   children?: ReactNode;
@@ -235,6 +173,28 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   const accessScope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}:${company.switches}`;
   const scope = `${accessScope}:${phone}`;
   const settledScope = useRef<string | null>(null);
+  // A new scope or leaving the shell (sign-out) ends the workspace. The first
+  // mount and React's development remount keep the same scope, and a cleanup
+  // followed at once by the next run is a scope change, not an exit.
+  const workspaceScope = useRef<string | null>(null);
+  const pendingExit = useRef<number | null>(null);
+  useEffect(() => {
+    if (inside) return;
+    if (pendingExit.current !== null) {
+      window.clearTimeout(pendingExit.current);
+      pendingExit.current = null;
+    }
+    if (workspaceScope.current !== null && workspaceScope.current !== scope)
+      endWorkspace();
+    workspaceScope.current = scope;
+    return () => {
+      pendingExit.current = window.setTimeout(() => {
+        pendingExit.current = null;
+        workspaceScope.current = null;
+        endWorkspace();
+      }, 0);
+    };
+  }, [inside, scope]);
   useLayoutEffect(() => {
     if (inside || !loaded) return;
     const previous = settledScope.current;
@@ -253,6 +213,7 @@ export function AppShell({ children, renderPage }: AppShellProps) {
     <>{children}</>
   ) : (
     <PageHeadingProvider>
+      <ShellNetwork />
       <ShellBackProvider>
         <ChoiceScope key={accessScope}>
           <Shell key={scope} renderPage={renderPage}>
@@ -261,6 +222,64 @@ export function AppShell({ children, renderPage }: AppShellProps) {
         </ChoiceScope>
       </ShellBackProvider>
     </PageHeadingProvider>
+  );
+}
+
+function ShellNetwork() {
+  useNetworkState();
+  return null;
+}
+
+function PhoneNavigationControl({
+  phone,
+  handle,
+  menuRef,
+}: {
+  phone: boolean;
+  handle: ReturnType<typeof Drawer.createHandle>;
+  menuRef: RefObject<HTMLButtonElement | null>;
+}) {
+  const backAction = useShellBack();
+  return phone && backAction ? (
+    <Button
+      variant="outline"
+      size="icon"
+      shape="circle"
+      className="mobile-shell-circle"
+      aria-label={backAction.label}
+      title={backAction.label}
+      disabled={backAction.disabled}
+      onClick={backAction.onBack}
+    >
+      <ChevronLeft className="size-6 -translate-x-px" aria-hidden />
+    </Button>
+  ) : (
+    <Drawer.Trigger
+      handle={handle}
+      ref={menuRef}
+      render={
+        <Button
+          variant="outline"
+          size="icon"
+          shape="circle"
+          className="mobile-shell-circle"
+          aria-label="Open navigation"
+        />
+      }
+    >
+      <Menu aria-hidden />
+    </Drawer.Trigger>
+  );
+}
+
+function NavigationSwipeArea({ modal }: { modal: boolean }) {
+  const backAction = useShellBack();
+  return (
+    <Drawer.SwipeArea
+      className="shell-nav-swipe-area"
+      disabled={!modal || Boolean(backAction)}
+      aria-hidden="true"
+    />
   );
 }
 
@@ -324,6 +343,10 @@ function Shell({ children, renderPage }: AppShellProps) {
   }
   const [navigationHandle] = useState(() => Drawer.createHandle());
   const navigationActionsRef = useRef<Drawer.Root.Actions>(null);
+  const closeNavigation = useCallback(
+    () => navigationActionsRef.current?.close(),
+    [],
+  );
   const drawerOpenRef = useRef(false);
   const choiceOpeningRef = useRef(false);
   // Dismiss the navigation drawer before the launcher takes focus.
@@ -334,7 +357,6 @@ function Shell({ children, renderPage }: AppShellProps) {
     }
   });
   const phone = useFormFactor();
-  const backAction = useShellBack();
   const settingsWide = !phone && location.pathname === "/settings";
   const params = new URLSearchParams(location.search);
   const settingsTask =
@@ -353,9 +375,19 @@ function Shell({ children, renderPage }: AppShellProps) {
     (item) => item.to === location.pathname && item.to !== "/settings",
   );
   const workTabsAvailable = !phone && supportsWorkTabs() && Boolean(renderPage);
+  // Desktop: the WhatsApp tab's address keeps the strip while a workspace is
+  // open. With the tab closed (Back or Forward), the workspace returns to the
+  // current tab; after a reload the route opens the first work page instead.
+  const workspaceOpen = useWorkTabs((state) => state.tabs.length > 0);
+  const whatsAppRoute =
+    location.pathname === WHATSAPP_TAB_PATH &&
+    supportsWhatsAppTab() &&
+    workspaceOpen;
   const tabbed =
     workTabsAvailable &&
-    (settingsWide || Boolean(tabRoute && canOpenNavItem(user, tabRoute)));
+    (settingsWide ||
+      whatsAppRoute ||
+      Boolean(tabRoute && canOpenNavItem(user, tabRoute)));
   const workTabs = useCurrentWorkTabs(tabbed);
   const workspaceHref = settingsWide ? lastWorkHref.current : currentHref;
   const deferredHref = useDeferredValue(workspaceHref);
@@ -375,7 +407,65 @@ function Shell({ children, renderPage }: AppShellProps) {
   const sidebarOpenRef = useRef<HTMLButtonElement>(null);
   // Set when the counterpart open/close control should take focus.
   const sidebarFocusRef = useRef(false);
-  useNetworkState();
+
+  // Track active downward phone scroll (FAB morph to round "+"), resetting
+  // when scroll stops, reverses, or changes route/layer.
+  useEffect(() => {
+    const col = pageRef.current;
+    const container = scrollRef.current;
+    if (!phone || !col || !container) {
+      delete col?.dataset.scrollDirection;
+      return;
+    }
+    let lastTop = container.scrollTop;
+    // Same-direction travel since the last reversal, so slow drags that move
+    // a pixel or two per event still cross the thresholds.
+    let travel = 0;
+    let idleTimer: number | null = null;
+    const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    const clearDirection = () => {
+      delete col.dataset.scrollDirection;
+      if (idleTimer !== null) {
+        window.clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
+
+    const onScroll = () => {
+      const top = container.scrollTop;
+      const delta = top - lastTop;
+      lastTop = top;
+      if (delta !== 0) {
+        travel =
+          Math.sign(delta) === Math.sign(travel) ? travel + delta : delta;
+      }
+      if (reducedQuery.matches || top <= 8) {
+        travel = 0;
+        clearDirection();
+        return;
+      }
+      if (travel > 6 && top > 24) {
+        col.dataset.scrollDirection = "down";
+      } else if (travel < -4) {
+        clearDirection();
+        return;
+      }
+      if (col.dataset.scrollDirection === "down") {
+        if (idleTimer !== null) window.clearTimeout(idleTimer);
+        idleTimer = window.setTimeout(clearDirection, 280);
+      }
+    };
+
+    clearDirection();
+    container.addEventListener("scroll", onScroll, { passive: true });
+    reducedQuery.addEventListener("change", clearDirection);
+    return () => {
+      container.removeEventListener("scroll", onScroll);
+      reducedQuery.removeEventListener("change", clearDirection);
+      clearDirection();
+    };
+  }, [phone, deferredHref]);
 
   function toggleWideSidebar(moveFocus: boolean) {
     // A closing sidebar becomes inert and an opening one removes the Open
@@ -422,7 +512,9 @@ function Shell({ children, renderPage }: AppShellProps) {
         event.shiftKey
       )
         return;
-      const searchShortcut = event.key.toLowerCase() === "k";
+      const key = event.key.toLowerCase();
+      const searchShortcut = key === "k";
+      if (!searchShortcut && key !== "," && (key !== "b" || phone)) return;
       const businessDialog = Array.from(
         document.querySelectorAll<HTMLElement>(
           '[role="dialog"], [role="alertdialog"]',
@@ -457,7 +549,7 @@ function Shell({ children, renderPage }: AppShellProps) {
         event.target.closest(
           "input, textarea, select, [contenteditable=true], [role=combobox]",
         );
-      if (event.key.toLowerCase() === "b" && !editable && !phone) {
+      if (key === "b" && !editable) {
         event.preventDefault();
         toggleSidebarFromShortcut();
       }
@@ -465,6 +557,21 @@ function Shell({ children, renderPage }: AppShellProps) {
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
   }, [openSettings, phone]);
+  // Desktop: the same shortcuts pressed while WhatsApp had keyboard focus
+  // arrive from the host and run through the guarded handler above.
+  useEffect(
+    () =>
+      onWhatsAppCommand((command) => {
+        window.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: WHATSAPP_COMMAND_KEYS[command],
+            ctrlKey: true,
+            cancelable: true,
+          }),
+        );
+      }),
+    [],
+  );
 
   return (
     <ShellContext.Provider value={true}>
@@ -503,7 +610,7 @@ function Shell({ children, renderPage }: AppShellProps) {
                       aria-controls="desktop-sidebar"
                       onClick={() => toggleWideSidebar(true)}
                     >
-                      <PanelLeftClose aria-hidden />
+                      <PanelLeft aria-hidden />
                     </Button>
                   </div>
                   <div className="shell-search-trigger-wrap">
@@ -521,9 +628,7 @@ function Shell({ children, renderPage }: AppShellProps) {
                   </div>
                   <Navigation id="desktop-navigation" />
                   <div className="shell-sidebar-footer">
-                    <RouteLinks
-                      routes={items.filter((item) => item.to === "/settings")}
-                    />
+                    <RouteLinks routes={settingsLinks} />
                   </div>
                 </div>
               </aside>
@@ -590,7 +695,7 @@ function Shell({ children, renderPage }: AppShellProps) {
                         aria-controls="desktop-sidebar"
                         onClick={() => toggleWideSidebar(true)}
                       >
-                        <PanelLeftOpen aria-hidden />
+                        <PanelLeft aria-hidden />
                       </Button>
                     )}
                     {tabbed && (
@@ -616,39 +721,11 @@ function Shell({ children, renderPage }: AppShellProps) {
                       phone && Boolean(choice.current) ? "true" : undefined
                     }
                   >
-                    {phone && backAction ? (
-                      <Button
-                        variant="outline"
-                        size="icon"
-                        shape="circle"
-                        className="mobile-shell-circle"
-                        aria-label={backAction.label}
-                        title={backAction.label}
-                        disabled={backAction.disabled}
-                        onClick={backAction.onBack}
-                      >
-                        <ChevronLeft
-                          className="size-6 -translate-x-px"
-                          aria-hidden
-                        />
-                      </Button>
-                    ) : (
-                      <Drawer.Trigger
-                        handle={navigationHandle}
-                        ref={menuRef}
-                        render={
-                          <Button
-                            variant="outline"
-                            size="icon"
-                            shape="circle"
-                            className="mobile-shell-circle"
-                            aria-label="Open navigation"
-                          />
-                        }
-                      >
-                        <Menu className="size-5" aria-hidden />
-                      </Drawer.Trigger>
-                    )}
+                    <PhoneNavigationControl
+                      phone={phone}
+                      handle={navigationHandle}
+                      menuRef={menuRef}
+                    />
                     <ScrolledPageTitle active={phone} />
                     <Button
                       variant="outline"
@@ -658,7 +735,7 @@ function Shell({ children, renderPage }: AppShellProps) {
                       aria-label="Search"
                       onClick={(event) => openSearch(event.currentTarget)}
                     >
-                      <Search className="size-5" aria-hidden />
+                      <Search aria-hidden />
                     </Button>
                   </div>
                 </header>
@@ -668,12 +745,6 @@ function Shell({ children, renderPage }: AppShellProps) {
                   aria-hidden={phone && choice.current ? "true" : undefined}
                   className={tabbed ? "shell-workspace" : "shell-scroll"}
                 >
-                  {import.meta.env.DEV && import.meta.env.MODE === "demo" && (
-                    <div className="shell-demo-notice" role="note">
-                      <strong>UI demo</strong>
-                      <span>Sample records reset when the demo restarts.</span>
-                    </div>
-                  )}
                   <main
                     id="main-content"
                     tabIndex={-1}
@@ -692,6 +763,7 @@ function Shell({ children, renderPage }: AppShellProps) {
                             tabs={workTabs.tabs}
                             activeId={workTabs.activeId}
                             renderPage={renderPage}
+                            occluded={settingsWide || choice.current !== null}
                           />
                         ) : (
                           <Suspense
@@ -701,15 +773,15 @@ function Shell({ children, renderPage }: AppShellProps) {
                               </DelayedSkeleton>
                             }
                           >
-                            <ShellPageTransition
+                            <PageTransitionStage
                               phone={phone}
-                              routeKey={deferredHref.split(/[?#]/, 1)[0]}
+                              href={deferredHref}
                               scrollRef={scrollRef}
                             >
                               {renderPage
                                 ? renderPage(deferredHref)
                                 : (children ?? outlet)}
-                            </ShellPageTransition>
+                            </PageTransitionStage>
                           </Suspense>
                         )}
                       </div>
@@ -762,11 +834,7 @@ function Shell({ children, renderPage }: AppShellProps) {
                   else page.classList.remove("drawer-moving");
                 }}
               >
-                <Drawer.SwipeArea
-                  className="shell-nav-swipe-area"
-                  disabled={!drawerModal || (phone && !!backAction)}
-                  aria-hidden="true"
-                />
+                <NavigationSwipeArea modal={drawerModal} />
                 <Drawer.Portal keepMounted>
                   <Drawer.Viewport className="shell-nav-viewport">
                     <Drawer.Backdrop className="shell-drawer-scrim" />
@@ -798,38 +866,33 @@ function Shell({ children, renderPage }: AppShellProps) {
                       style={noDragStyle}
                     >
                       <div className="shell-drawer-header">
-                        <BrandLockup />
+                        <div className="shell-company-control">
+                          <CompanySwitcher variant="drawer" />
+                        </div>
                         <Drawer.Close
                           render={
                             <Button
-                              variant="outline"
+                              variant="secondary"
                               size="icon"
                               shape="circle"
                               aria-label="Close navigation"
                             />
                           }
                         >
-                          <X className="size-5" aria-hidden />
+                          <X aria-hidden />
                         </Drawer.Close>
                       </div>
                       <Drawer.Title className="sr-only">
                         Main navigation
                       </Drawer.Title>
-                      <div className="shell-drawer-company">
-                        <CompanySwitcher variant="drawer" />
-                      </div>
                       <Navigation
                         id="phone-navigation"
-                        onNavigate={() => navigationActionsRef.current?.close()}
+                        onNavigate={closeNavigation}
                       />
                       <div className="shell-sidebar-footer">
                         <RouteLinks
-                          routes={items.filter(
-                            (item) => item.to === "/settings",
-                          )}
-                          onNavigate={() =>
-                            navigationActionsRef.current?.close()
-                          }
+                          routes={settingsLinks}
+                          onNavigate={closeNavigation}
                         />
                       </div>
                     </Drawer.Popup>

@@ -22,19 +22,16 @@ export function QueryMore({
   useEffect(() => {
     const node = ref.current;
     if (!node || !active || loading) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting) || inFlight.current)
-          return;
-        inFlight.current = true;
-        void load()
-          .catch(() => undefined)
-          .finally(() => {
-            inFlight.current = false;
-          });
-      },
-      { root: node.closest(".register-table-scroll") },
-    );
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting) || inFlight.current)
+        return;
+      inFlight.current = true;
+      void load()
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight.current = false;
+        });
+    });
     observer.observe(node);
     return () => observer.disconnect();
   }, [active, load, loading]);

@@ -106,63 +106,32 @@ test("settings index links keep keyboard access at every width", async ({
   ).toBeVisible();
 });
 
-test("Masters choice indicator travels between category links, including wrapped rows", async ({
+test("Masters list tabs use the chip selection style without a traveling indicator", async ({
   page,
 }) => {
   await page.goto("/masters?list=color");
   const choices = page.locator(".master-list-nav");
   await expect(choices).toBeVisible();
-  const travel = await choices.evaluate(async (element) => {
-    const items = Array.from(element.querySelectorAll<HTMLAnchorElement>("a"));
-    const current = items.find(
-      (item) => item.getAttribute("aria-current") === "page",
-    );
-    const target = items.at(-1);
-    if (!current || !target || current === target)
-      throw new Error("Expected distinct selected and last Master categories");
-    const startRect = current.getBoundingClientRect();
-    const endRect = target.getBoundingClientRect();
-    const start = { x: startRect.left, y: startRect.top };
-    const end = { x: endRect.left, y: endRect.top };
-    const positions: { x: number; y: number }[] = [];
-    target.click();
-    for (let index = 0; index < 18; index++) {
-      await new Promise(requestAnimationFrame);
-      const indicator = element.querySelector(
-        '[data-slot="sliding-choice-indicator"]',
-      );
-      if (indicator) {
-        const rect = indicator.getBoundingClientRect();
-        positions.push({ x: rect.left, y: rect.top });
-      }
-    }
-    return { start, end, positions, destination: target.href };
-  });
-  const distance = (a: { x: number; y: number }, b: { x: number; y: number }) =>
-    Math.hypot(a.x - b.x, a.y - b.y);
-  expect(distance(travel.start, travel.end)).toBeGreaterThan(40);
-  expect(
-    travel.positions.some(
-      (position) =>
-        distance(position, travel.start) > 10 &&
-        distance(position, travel.end) > 10,
-    ),
-  ).toBe(true);
-  await expect(page).toHaveURL(travel.destination);
-  const selected = choices.locator('a[aria-current="page"]');
-  await expect(selected).toHaveCount(1);
-  await expect(
-    choices.locator('[data-slot="sliding-choice-indicator"]'),
-  ).toHaveCount(1);
-  await expect
-    .poll(async () => {
-      const pill = await selected.boundingBox();
-      const indicator = await selected
-        .locator('[data-slot="sliding-choice-indicator"]')
-        .boundingBox();
-      return pill && indicator
-        ? Math.hypot(pill.x - indicator.x, pill.y - indicator.y)
-        : Infinity;
-    })
-    .toBeLessThan(3);
+  const current = choices.locator('a[aria-current="page"]');
+  const target = choices.locator("a").last();
+  await expect(current).toHaveCount(1);
+
+  const [selectedStyles, unselectedStyles] = await Promise.all([
+    current.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { bg: s.backgroundColor, color: s.color };
+    }),
+    target.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { bg: s.backgroundColor, color: s.color };
+    }),
+  ]);
+  expect(selectedStyles.bg).not.toBe(unselectedStyles.bg);
+  expect(selectedStyles.color).not.toBe(unselectedStyles.color);
+
+  const destination = await target.getAttribute("href");
+  await target.click();
+  if (destination) await expect(page).toHaveURL(destination);
+  await expect(choices.locator('a[aria-current="page"]')).toHaveCount(1);
+  await expect(target).toHaveAttribute("aria-current", "page");
 });

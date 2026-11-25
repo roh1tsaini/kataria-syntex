@@ -208,38 +208,45 @@ test.describe("notification stack", () => {
       toast.success("Success kind");
     });
     const kinds = ["success", "error", "warning", "info", "update", "loading"];
+    const icons = new Set<string>();
     const borders = new Set<string>();
     for (const kind of kinds) {
       const card = page.locator(`.toast-card[data-kind="${kind}"]`);
       await expect(card).toHaveCount(1);
       await expect(card.locator(".toast-badge svg")).toHaveCount(1);
+      icons.add(
+        await card
+          .locator(".toast-badge")
+          .evaluate((element) => getComputedStyle(element).color),
+      );
       borders.add(
         await card.evaluate(
           (element) => getComputedStyle(element).borderTopColor,
         ),
       );
     }
-    // Six kinds must give six distinct accents.
-    expect(borders.size).toBe(6);
+    // Six kinds give six distinct icon accents on one neutral card edge.
+    expect(icons.size).toBe(6);
+    expect(borders.size).toBe(1);
+    await expect(
+      page.locator(".toast-progress, .toast-progress-track"),
+    ).toHaveCount(0);
 
-    const seconds = await page.evaluate(() =>
-      Object.fromEntries(
-        [...document.querySelectorAll<HTMLElement>(".toast-card")].map(
-          (card) => [
-            card.dataset.kind ?? "",
-            card
-              .querySelector<HTMLElement>(".toast-progress")
-              ?.style.getPropertyValue("--toast-duration") ?? "none",
-          ],
-        ),
-      ),
-    );
-    // Only the three newest count down; older ones wait in the deck.
-    expect(seconds).toMatchObject({
-      error: "8000ms",
-      warning: "6000ms",
-      success: "4000ms",
-    });
+    // Only the three newest count down, each for its kind's time; older ones
+    // wait in the deck.
+    const open = (kind: string) =>
+      page.locator(
+        `.toast-slot:not([data-closing="true"]) .toast-card[data-kind="${kind}"]`,
+      );
+    await page.clock.runFor(4_500);
+    await expect(open("success")).toHaveCount(0);
+    await expect(open("warning")).toHaveCount(1);
+    await expect(open("error")).toHaveCount(1);
+    await page.clock.runFor(2_000);
+    await expect(open("warning")).toHaveCount(0);
+    await expect(open("error")).toHaveCount(1);
+    await page.clock.runFor(2_000);
+    await expect(open("error")).toHaveCount(0);
   });
 
   test("a hidden window holds every countdown", async ({ page }) => {

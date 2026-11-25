@@ -1,6 +1,7 @@
 import { useId, useRef, useState, type ComponentProps } from "react";
 import { ScanLine } from "lucide-react";
 import { useCameraAvailable } from "@/ui/hooks/use-camera-available";
+import { useDevicePermissions } from "@/lib/device-permissions";
 import {
   InputGroup,
   InputGroupAddon,
@@ -14,6 +15,20 @@ import type { FittedWeight, WeightUnit } from "@/ui/lib/weight-scan";
 import "./weight-input.css";
 
 type ScanDialog = typeof import("./weight-scan-dialog").WeightScanDialog;
+
+type PromptSheet = typeof import("./android-permissions").PermissionPromptSheet;
+
+let promptSheet: Promise<PromptSheet> | null = null;
+function loadPromptSheet(): Promise<PromptSheet> {
+  promptSheet ??= import("./android-permissions").then(
+    (module) => module.PermissionPromptSheet,
+    (error: unknown) => {
+      promptSheet = null;
+      throw error;
+    },
+  );
+  return promptSheet;
+}
 
 // The scanner and its reader load only when staff first ask for them.
 let scanDialog: Promise<ScanDialog> | null = null;
@@ -54,6 +69,7 @@ export function WeightInput({
   showUnit?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const scanRef = useRef<HTMLButtonElement | null>(null);
   const noteId = useId();
   const scanForId = useId();
   const cameraAvailable = useCameraAvailable();
@@ -62,8 +78,18 @@ export function WeightInput({
   const [note, setNote] = useState<{ value: string; problem: string } | null>(
     null,
   );
+  const permissions = useDevicePermissions();
+  const cameraAccess = permissions.supported
+    ? permissions.statuses?.camera
+    : undefined;
+  // Android: explain the camera before its system prompt.
+  const needsCameraAccess =
+    cameraAccess === "prompt" || cameraAccess === "denied";
+  const [prompt, setPrompt] = useState<{ Sheet: PromptSheet } | null>(null);
+  const [promptOpen, setPromptOpen] = useState(false);
   const activeNote = note && note.value === value ? note.problem : null;
-  const canScan = cameraAvailable && !readOnly && !disabled;
+  const editable = !readOnly && !disabled;
+  const canScan = cameraAvailable && editable;
 
   const startScan = () => {
     loadScanDialog().then(
@@ -76,6 +102,17 @@ export function WeightInput({
           description:
             "Check the connection and try again, or type the weight.",
         }),
+    );
+  };
+
+  const askForCamera = () => {
+    void loadScanDialog().catch(() => {});
+    loadPromptSheet().then(
+      (component) => {
+        setPrompt({ Sheet: component });
+        setPromptOpen(true);
+      },
+      () => startScan(),
     );
   };
 
@@ -107,32 +144,50 @@ export function WeightInput({
           {...props}
         />
         {showUnit && (
-          <InputGroupAddon align="inline-end" className="text-xs">
+          <InputGroupAddon
+            align="inline-end"
+            className="text-(length:--text-meta)"
+          >
             {unit}
           </InputGroupAddon>
         )}
-        {canScan && (
-          <InputGroupButton
-            size="sm"
-            className="order-last"
-            aria-label="Scan from scale"
-            aria-describedby={scanForId}
-            onPointerEnter={() => void loadScanDialog().catch(() => {})}
-            onFocus={() => void loadScanDialog().catch(() => {})}
-            onClick={startScan}
-          >
-            <ScanLine aria-hidden />
-            Scan
-            <span id={scanForId} hidden>
-              For {label}
-            </span>
-          </InputGroupButton>
+        {editable && (
+          <span className="weight-scan-slot order-last">
+            {canScan && (
+              <InputGroupButton
+                ref={scanRef}
+                size="icon-sm"
+                className="weight-scan-trigger"
+                aria-label="Scan from scale"
+                aria-describedby={scanForId}
+                title="Scan from scale"
+                onPointerEnter={() => void loadScanDialog().catch(() => {})}
+                onFocus={() => void loadScanDialog().catch(() => {})}
+                onClick={needsCameraAccess ? askForCamera : startScan}
+              >
+                <ScanLine className="weight-scan-icon" aria-hidden />
+                <span id={scanForId} hidden>
+                  For {label}
+                </span>
+              </InputGroupButton>
+            )}
+          </span>
         )}
       </InputGroup>
       {activeNote && (
         <FieldDescription id={noteId} className="weight-scan-note">
           {activeNote}
         </FieldDescription>
+      )}
+      {prompt && (
+        <prompt.Sheet
+          permission="camera"
+          open={promptOpen}
+          onOpenChange={setPromptOpen}
+          onGranted={startScan}
+          fallbackLabel="Type instead"
+          fallbackFocus={inputRef}
+        />
       )}
       {scanner && (
         <scanner.Dialog
@@ -142,6 +197,7 @@ export function WeightInput({
           unit={unit}
           onUse={use}
           returnFocus={inputRef}
+          dismissFocus={scanRef}
         />
       )}
     </>

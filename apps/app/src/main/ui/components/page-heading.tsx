@@ -75,19 +75,24 @@ export function ScrolledPageTitle({ active }: { active: boolean }) {
     if (!root || !bar) return;
 
     let observer: IntersectionObserver | undefined;
+    let observedInset: number | undefined;
     const observeHeading = () => {
-      observer?.disconnect();
       const inset = bar.getBoundingClientRect().height;
+      if (inset === observedInset) return;
+      observedInset = inset;
+      observer?.disconnect();
       observer = new IntersectionObserver(
         ([entry]) => {
           if (!entry) return;
-          setState({
-            heading,
-            collapsed:
-              !entry.isIntersecting &&
-              entry.boundingClientRect.bottom <=
-                (entry.rootBounds?.top ?? root.getBoundingClientRect().top),
-          });
+          const collapsed =
+            !entry.isIntersecting &&
+            entry.boundingClientRect.bottom <=
+              (entry.rootBounds?.top ?? root.getBoundingClientRect().top);
+          setState((current) =>
+            current?.heading === heading && current.collapsed === collapsed
+              ? current
+              : { heading, collapsed },
+          );
         },
         { root, rootMargin: `-${inset}px 0px 0px 0px` },
       );

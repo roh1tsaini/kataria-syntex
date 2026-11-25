@@ -57,13 +57,14 @@ function ControlButton({
       className={cn(
         // Caption geometry: 36px tall at the window edge; the
         // coarse-pointer 44px floor grows the touch target from below.
-        "grid h-(--wc-btn-h) w-(--wc-btn-w) touch-44 shrink-0 place-items-center",
+        "wc grid h-(--wc-btn-h) w-(--wc-btn-w) touch-44 shrink-0 place-items-center",
         "text-[var(--wc-icon)] transition-colors duration-(--duration-fast) ease-(--ease-out)",
-        "hover:bg-[var(--wc-hover)] active:bg-[var(--wc-active)]",
-        "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
-        // Windows close-button red, full bleed to the corner
-        destructive &&
-          "hover:bg-wc-close-hover hover:text-wc-close-foreground active:bg-wc-close-active active:text-wc-close-foreground",
+        "focus-visible:outline-solid focus-visible:outline-(length:--focus-outline-w) focus-visible:-outline-offset-(length:--focus-outline-w) focus-visible:outline-ring",
+        // One hover color per button, so the close red never competes with
+        // the neutral hover; Windows close-button red bleeds to the corner.
+        destructive
+          ? "hover:bg-wc-close-hover hover:text-wc-close-foreground active:bg-wc-close-active active:text-wc-close-foreground"
+          : "hover:bg-[var(--wc-hover)] active:bg-[var(--wc-active)]",
       )}
     >
       {children}
@@ -71,18 +72,17 @@ function ControlButton({
   );
 }
 
-/** The window's base drag rect, across the app-bar height. Rendered FIRST in
- * the App root — that position is the whole correctness argument: every other
- * app-region surface (sidebar brand row, header, overlays,
- * window controls) is a descendant or a later sibling, so last-rect-wins
- * always resolves onto that surface and never leaves a control stranded under
- * the strip. Electron-only, and `hidden` from print. */
+/** The window's drag rect for screens without the app shell (sign-in, update,
+ * errors). Chromium resolves app regions in paint order, so this fixed strip
+ * would paint over the shell's sidebar row and top bar and swallow their
+ * clicks; globals.css removes it while the shell is mounted, and the shell
+ * marks its own drag surfaces. Electron-only, and `hidden` from print. */
 export function ChromeDragStrip() {
   const win = desktopWindow();
   if (!win) return null;
   return (
     <div
-      className="fixed inset-x-0 top-0 z-20 h-(--app-bar-h) print:hidden"
+      className="chrome-drag-strip fixed inset-x-0 top-0 z-20 h-(--app-bar-h) print:hidden"
       style={dragStyle}
     />
   );

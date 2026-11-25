@@ -1,5 +1,4 @@
-import { lazy, Suspense } from "react";
-import { useState } from "react";
+import { lazy, memo, Suspense, useMemo, useState } from "react";
 import { Building2, ChevronDown, Plus } from "lucide-react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 
@@ -21,7 +20,7 @@ import { blockWorkNavigation } from "@/ui/lib/save-guard";
  * Entries and stock are kept per company, so this drives which
  * register the pages show.
  */
-export function CompanySwitcher({
+export const CompanySwitcher = memo(function CompanySwitcher({
   variant,
 }: {
   variant: "sidebar" | "drawer";
@@ -33,6 +32,10 @@ export function CompanySwitcher({
   const addCompany = useMasters((s) => s.addCompany);
   const [open, setOpen] = useState(false);
   const [thinOpen, setThinOpen] = useState(false);
+  const companyItems = useMemo(
+    () => companies.map(({ id, name }) => ({ value: id, label: name })),
+    [companies],
+  );
 
   const active = companies.find((c) => c.id === activeCompanyId) ?? null;
   const label = active?.name ?? (loaded ? "No company" : COMPANY_DETAILS.name);
@@ -41,7 +44,7 @@ export function CompanySwitcher({
   const trigger = (
     <Button
       variant={drawer ? "outline" : "ghost"}
-      shape="control"
+      shape={drawer ? "capsule" : "control"}
       title={drawer ? "Switch company" : `Company: ${label}`}
       aria-label={`Company: ${label}`}
       className={cn(
@@ -53,7 +56,6 @@ export function CompanySwitcher({
         <Building2 />
       </span>
       <span className="company-switcher-text">
-        {drawer && <span className="company-switcher-caption">Company</span>}
         <span className="company-switcher-label">{label}</span>
       </span>
       <ChevronDown className="company-switcher-chevron" aria-hidden />
@@ -63,10 +65,7 @@ export function CompanySwitcher({
   return (
     <>
       <Select
-        items={companies.map((company) => ({
-          value: company.id,
-          label: company.name,
-        }))}
+        items={companyItems}
         value={active?.id ?? null}
         open={open}
         onOpenChange={setOpen}
@@ -130,4 +129,4 @@ export function CompanySwitcher({
       )}
     </>
   );
-}
+});

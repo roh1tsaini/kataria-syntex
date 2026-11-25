@@ -16,14 +16,46 @@
  *   (`accept="*"`), mounted when the attach menu opens.
  */
 
-export type WhatsAppPaneState = "loading" | "signed-out" | "no-chat" | "chat";
+export type WhatsAppPageState = "loading" | "signed-out" | "no-chat" | "chat";
 
-/** Returns a WhatsAppPaneState string. */
+/** Returns a WhatsAppPageState string. */
 export const PANE_STATE_EXPRESSION = `(() => {
   if (document.readyState === "loading") return "loading";
   if (document.querySelector("#main")) return "chat";
   if (document.querySelector("#side")) return "no-chat";
-  return "signed-out";
+  const login = document.querySelector(
+    'canvas[aria-label*="QR" i], [data-testid="qrcode"], [data-ref] canvas, [data-testid="link-device-phone-number-code-screen"]'
+  );
+  return login?.getClientRects().length ? "signed-out" : "loading";
+})()`;
+
+/** Match the header and a conversation identifier. Titles alone can match
+ *  several chats. Unrecognized page structures stop the handoff. */
+export const ACTIVE_CHAT_KEY_EXPRESSION = `(() => {
+  const main = document.querySelector("#main");
+  const header = main?.querySelector("header");
+  const titleNode = header?.querySelector('span[title], [data-testid="conversation-info-header-chat-title"]');
+  const title = (titleNode?.getAttribute("title") || titleNode?.textContent)?.trim();
+  if (!main || !header || !title) return null;
+  const list = main.querySelector('[role="log"], [data-testid="conversation-panel-messages"]');
+  const selected = document.querySelector('#pane-side [aria-selected="true"], #side [aria-selected="true"]');
+  const identifiers = [main, header, list, selected].map((el) => {
+    const explicit = el?.getAttribute("data-chat-id") || el?.getAttribute("data-jid");
+    if (explicit) return explicit;
+    const id = el?.getAttribute("data-id");
+    return id && /^[^_ @]+@[a-z0-9.-]+$/i.test(id) ? id : null;
+  });
+  // WhatsApp message data IDs can include the chat address. Using the
+  // address lets new messages arrive and the scroll window move.
+  const messages = (list || main).querySelectorAll('[data-id^="true_"], [data-id^="false_"]');
+  const addresses = new Set();
+  for (const message of messages) {
+    const id = message.getAttribute("data-id");
+    const address = /^(?:true|false)_([^_]+@[a-z0-9.-]+)_/i.exec(id || "")?.[1];
+    if (address) addresses.add(address);
+  }
+  if (addresses.size > 1 || (!addresses.size && !identifiers.some(Boolean))) return null;
+  return JSON.stringify([title, identifiers, [...addresses]]);
 })()`;
 
 /** Returns {x, y} at the centre of the open conversation, or null. CSS
@@ -64,7 +96,7 @@ export const ATTACH_BUTTON_POINT_EXPRESSION = `(() => {
   return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
 })()`;
 
-export function isPaneState(value: unknown): value is WhatsAppPaneState {
+export function isPaneState(value: unknown): value is WhatsAppPageState {
   return (
     value === "loading" ||
     value === "signed-out" ||

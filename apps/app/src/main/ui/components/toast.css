@@ -91,16 +91,9 @@
   align-items: start;
   column-gap: var(--space-3);
   padding: var(--surface-padding);
-  border: var(--border-w) solid
-    color-mix(in srgb, var(--toast-accent) 26%, var(--border));
+  border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--toast-accent) 6%, transparent),
-      transparent 60%
-    ),
-    var(--popover);
+  background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: var(--shadow-popover);
   pointer-events: auto;
@@ -134,7 +127,6 @@
   display: block;
   height: var(--toast-ghost-h);
   overflow: hidden;
-  border-color: color-mix(in srgb, var(--toast-accent) 30%, var(--input));
   background: var(--popover);
   box-shadow: var(--shadow-control);
   pointer-events: none;
@@ -151,7 +143,7 @@
   /* Transparent border so forced-colors mode still draws the tile edge. */
   border: var(--border-w) solid transparent;
   border-radius: var(--radius-inner);
-  background: color-mix(in srgb, var(--toast-accent) 13%, var(--card));
+  background: var(--muted);
   color: var(--toast-accent);
 }
 
@@ -196,8 +188,8 @@
   margin-inline-start: var(--space-1-5);
   padding-inline: var(--space-1-5);
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--toast-accent) 14%, var(--card));
-  color: var(--toast-accent);
+  background: var(--muted);
+  color: var(--muted-foreground);
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -233,35 +225,6 @@
   margin: calc((var(--toast-tile) - var(--touch-min)) / 2);
 }
 
-/* Time left. It is a hint, so reduced motion hides it rather than freezing it. */
-.toast-progress-track {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-}
-.toast-progress {
-  position: absolute;
-  inset-inline: 0;
-  bottom: 0;
-  height: 2px;
-  background: color-mix(in srgb, var(--toast-accent) 55%, transparent);
-  transform-origin: left center;
-  animation: toast-countdown var(--toast-duration) var(--ease-linear) forwards;
-}
-.toast-stack[data-paused="true"] .toast-progress {
-  animation-play-state: paused;
-}
-@keyframes toast-countdown {
-  from {
-    transform: scaleX(1);
-  }
-  to {
-    transform: scaleX(0);
-  }
-}
-
 .toast-footer {
   display: flex;
   flex-wrap: wrap;
@@ -279,12 +242,6 @@
   background: var(--destructive);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .toast-progress-track {
-    display: none;
-  }
-}
-
 @media (prefers-contrast: more) {
   .toast-card {
     border-color: var(--toast-accent);
@@ -294,15 +251,19 @@
     border-color: var(--toast-accent);
   }
 }
+/* The app's own High and Maximum contrast settings match the device one. */
+:root:is([data-contrast="high"], [data-contrast="max"]) .toast-card {
+  border-color: var(--toast-accent);
+  background: var(--popover);
+}
+:root:is([data-contrast="high"], [data-contrast="max"]) .toast-badge {
+  border-color: var(--toast-accent);
+}
 
 @media (forced-colors: active) {
   .toast-card {
     background: Canvas;
     border-color: CanvasText;
-  }
-  .toast-progress {
-    forced-color-adjust: none;
-    background: Highlight;
   }
   .toast-more-dot {
     forced-color-adjust: none;

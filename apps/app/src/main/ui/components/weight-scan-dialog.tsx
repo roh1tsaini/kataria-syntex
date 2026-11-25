@@ -12,6 +12,12 @@ import {
 } from "lucide-react";
 import { loadScaleReader, type ScaleReader } from "@/lib/scale-reading";
 import { useCameraStream } from "@/ui/hooks/use-camera-stream";
+import {
+  CameraAccessPanel,
+  CameraSettingsButton,
+  useCameraAccess,
+  useRetryWhenCameraAllowed,
+} from "@/ui/components/android-permissions";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -74,6 +80,7 @@ export function WeightScanDialog({
   unit,
   onUse,
   returnFocus,
+  dismissFocus,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -81,31 +88,42 @@ export function WeightScanDialog({
   fieldLabel: string;
   unit: WeightUnit;
   onUse: (weight: FittedWeight) => void;
+  /** Where focus lands after Use or Type instead: the weight input. */
   returnFocus: RefObject<HTMLInputElement | null>;
+  /** Where focus lands after Back, Close or Escape: the Scan button. */
+  dismissFocus?: RefObject<HTMLElement | null>;
 }) {
   const phone = useFormFactor();
   const { engine, retry: retryEngine } = useScaleReader(open);
   const engineRef = useRef(engine);
   engineRef.current = engine;
-  const lockRef = useRef(createReadingLock());
+  const [readingLock] = useState(createReadingLock);
   const lockedRef = useRef(false);
   const lastReadAt = useRef(0);
   const useRefButton = useRef<HTMLButtonElement | null>(null);
   const [live, setLive] = useState<ScannedReading | null>(null);
   const [locked, setLocked] = useState<ScannedReading | null>(null);
   const [needsHelp, setNeedsHelp] = useState(false);
+  // Use and Type instead continue in the field; dismissing returns to Scan.
+  const continueInField = useRef(false);
+  const close = (inField: boolean) => {
+    continueInField.current = inField;
+    onOpenChange(false);
+  };
 
+  const access = useCameraAccess();
   const camera = useCameraStream({
-    active: open,
+    active: open && access.ready,
     alternative: "type the weight",
     intervalMs: SCAN_INTERVAL_MS,
-    async onFrame(video, region) {
+    async onFrame(video, region, signal) {
       const current = engineRef.current;
       if (current.status !== "ready" || lockedRef.current) return;
       let reading: ScannedReading | null = null;
       try {
         const frame = await createImageBitmap(video);
         try {
+          if (signal.aborted) return;
           const result = await current.reader.read(frame, { region });
           if (result.status === "read") reading = result.reading;
         } finally {
@@ -114,11 +132,13 @@ export function WeightScanDialog({
       } catch {
         // An unusable frame counts as unreadable; the camera keeps going.
       }
-      if (lockedRef.current) return;
+      if (signal.aborted || lockedRef.current) return;
       const now = performance.now();
       if (reading) lastReadAt.current = now;
-      const state = lockRef.current.push(reading, now);
-      setLive(state.live);
+      const state = readingLock.push(reading, now);
+      setLive((previous) =>
+        previous?.text === state.live?.text ? previous : state.live,
+      );
       setNeedsHelp(now - lastReadAt.current > NO_READ_HELP_MS);
       if (state.locked) {
         lockedRef.current = true;
@@ -128,17 +148,19 @@ export function WeightScanDialog({
     },
   });
 
-  const ready = camera.state.status === "ready" && engine.status === "ready";
+  const ready =
+    open && camera.state.status === "ready" && engine.status === "ready";
 
   // Start the no-reading timer once both the camera and reader are going.
   useEffect(() => {
     if (!open) return;
-    lockRef.current.reset();
+    continueInField.current = false;
+    readingLock.reset();
     lockedRef.current = false;
     setLive(null);
     setLocked(null);
     setNeedsHelp(false);
-  }, [open, camera.state.status]);
+  }, [open, camera.state.status, readingLock]);
 
   useEffect(() => {
     if (!ready || locked) return;
@@ -154,7 +176,7 @@ export function WeightScanDialog({
   }, [locked]);
 
   const scanAgain = () => {
-    lockRef.current.reset();
+    readingLock.reset();
     lockedRef.current = false;
     lastReadAt.current = performance.now();
     setLive(null);
@@ -163,15 +185,25 @@ export function WeightScanDialog({
     void camera.videoRef.current?.play().catch(() => camera.retry());
   };
 
+  useRetryWhenCameraAllowed(
+    access,
+    camera.state.status === "error" && camera.state.kind === "blocked",
+    camera.retry,
+  );
+
   const fitted = locked ? fitScannedWeight(locked, unit) : null;
   const shown = locked ?? live;
-  const cameraError = camera.state.status === "error" ? camera.state : null;
+  // Until Android grants the camera, its access panel is the only recovery.
+  const cameraError =
+    access.ready && camera.state.status === "error" ? camera.state : null;
   const engineFailed = engine.status === "failed";
-  const stageState = cameraError
-    ? "error"
-    : engineFailed
+  const stageState = !access.ready
+    ? "permission"
+    : cameraError
       ? "error"
-      : camera.state.status;
+      : engineFailed
+        ? "error"
+        : camera.state.status;
   const hint = locked
     ? "Weight locked"
     : engine.status === "loading"
@@ -186,7 +218,11 @@ export function WeightScanDialog({
         presentation={phone ? "fullscreen" : "dialog"}
         className="camera-scanner weight-scan"
         showCloseButton={!phone}
-        finalFocus={returnFocus}
+        finalFocus={() =>
+          (continueInField.current ? null : dismissFocus?.current) ??
+          returnFocus.current ??
+          true
+        }
       >
         <header className="camera-scanner-header">
           {phone && (
@@ -194,8 +230,9 @@ export function WeightScanDialog({
               variant="outline"
               size="icon"
               shape="circle"
+              className="camera-scanner-back"
               aria-label="Back from scanner"
-              onClick={() => onOpenChange(false)}
+              onClick={() => close(false)}
             >
               <ChevronLeft className="size-5.5 -translate-x-px" aria-hidden />
             </Button>
@@ -204,6 +241,7 @@ export function WeightScanDialog({
             <DialogTitle>Scan weight</DialogTitle>
             <DialogDescription>For {fieldLabel}</DialogDescription>
           </div>
+          {phone && <span aria-hidden="true" />}
         </header>
         <div
           className="camera-scanner-stage"
@@ -249,18 +287,32 @@ export function WeightScanDialog({
               )}
             </Button>
           )}
-          {camera.state.status === "starting" && !engineFailed && (
-            <div className="camera-scanner-state" role="status">
-              <Spinner className="size-6" />
-              <h2>Starting camera…</h2>
-              <p>Allow camera access when asked.</p>
-            </div>
+          {!access.ready && (
+            <CameraAccessPanel
+              access={access}
+              purpose="read the weight from the scale display"
+            />
           )}
+          {access.ready &&
+            camera.state.status === "starting" &&
+            !engineFailed && (
+              <div className="camera-scanner-state" role="status">
+                <Spinner className="size-6" />
+                <h2>Starting camera…</h2>
+                <p>Allow camera access when asked.</p>
+              </div>
+            )}
           {cameraError ? (
             <div className="camera-scanner-state" role="alert">
               <CameraOff className="size-7" aria-hidden />
               <h2>{cameraError.title}</h2>
               <p>{cameraError.description}</p>
+              {cameraError.kind === "blocked" && (
+                <CameraSettingsButton
+                  access={access}
+                  onGranted={camera.retry}
+                />
+              )}
               {cameraError.kind !== "missing" && (
                 <Button variant="outline" size="lg" onClick={camera.retry}>
                   <RefreshCw aria-hidden />
@@ -269,6 +321,7 @@ export function WeightScanDialog({
               )}
             </div>
           ) : (
+            access.ready &&
             engineFailed && (
               <div className="camera-scanner-state" role="alert">
                 <TriangleAlert className="size-7" aria-hidden />
@@ -283,6 +336,18 @@ export function WeightScanDialog({
                 </Button>
               </div>
             )
+          )}
+          {!locked && needsHelp && ready && (
+            <div className="weight-scan-help" role="status">
+              <h2>Can’t read the display</h2>
+              <ul>
+                <li>Move closer so the digits fill the box.</li>
+                <li>
+                  Tilt the camera a little to avoid glare from the lights.
+                </li>
+                <li>Hold steady for a moment.</li>
+              </ul>
+            </div>
           )}
           {camera.state.status === "ready" && !engineFailed && (
             <p className="camera-scanner-feedback">
@@ -316,18 +381,6 @@ export function WeightScanDialog({
               {fitted.problem}
             </p>
           )}
-          {!locked && needsHelp && ready && (
-            <div className="weight-scan-help" role="status">
-              <h2>Can’t read the display</h2>
-              <ul>
-                <li>Move closer so the digits fill the box.</li>
-                <li>
-                  Tilt the camera a little to avoid glare from the lights.
-                </li>
-                <li>Hold steady for a moment.</li>
-              </ul>
-            </div>
-          )}
           <div className="weight-scan-actions">
             {locked && fitted ? (
               <>
@@ -336,7 +389,7 @@ export function WeightScanDialog({
                   size="lg"
                   onClick={() => {
                     onUse(fitted);
-                    onOpenChange(false);
+                    close(true);
                   }}
                 >
                   Use {fitted.value || locked.text} {unit}
@@ -347,11 +400,7 @@ export function WeightScanDialog({
                 </Button>
               </>
             ) : (
-              <Button
-                variant="outline"
-                size="lg"
-                onClick={() => onOpenChange(false)}
-              >
+              <Button variant="outline" size="lg" onClick={() => close(true)}>
                 <Keyboard aria-hidden />
                 Type instead
               </Button>

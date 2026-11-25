@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpen, History, Plus } from "lucide-react";
+import { BookOpen, History, Plus, Search } from "lucide-react";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -54,6 +63,11 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
+import {
   Empty,
   EmptyDescription,
   EmptyHeader,
@@ -70,6 +84,33 @@ const collator = new Intl.Collator("en-IN", {
   numeric: true,
   sensitivity: "base",
 });
+
+/** Keep the active master-list tab visible inside its horizontal strip without touching vertical scroll. */
+function revealActiveListTab(strip: HTMLElement | null) {
+  if (!strip || strip.scrollWidth <= strip.clientWidth + 1) return;
+  const active = strip.querySelector<HTMLElement>('a[aria-current="page"]');
+  if (!active) return;
+  const stripRect = strip.getBoundingClientRect();
+  const activeRect = active.getBoundingClientRect();
+  if (stripRect.width <= 0 || activeRect.width <= 0) return;
+  const pad = 8;
+  const leftDelta = activeRect.left - stripRect.left;
+  const rightDelta = activeRect.right - stripRect.right;
+  let nextLeft: number | null = null;
+  if (activeRect.width >= stripRect.width - pad * 2) {
+    nextLeft = strip.scrollLeft + leftDelta;
+  } else if (leftDelta < pad) {
+    nextLeft = strip.scrollLeft + leftDelta - pad;
+  } else if (rightDelta > -pad) {
+    nextLeft = strip.scrollLeft + rightDelta + pad;
+  }
+  if (nextLeft === null) return;
+  const maxLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
+  const clamped = Math.max(0, Math.min(maxLeft, nextLeft));
+  if (Math.abs(clamped - strip.scrollLeft) > 0.5) {
+    strip.scrollLeft = clamped;
+  }
+}
 
 type MasterLayer =
   { kind: "form"; id: string | null } | { kind: "history"; id: string };
@@ -96,7 +137,7 @@ const masterLayers = createWorkLayers<MasterLayer>(
 
 function details(
   record: MasterRecord,
-  parties: ReturnType<typeof useMasters.getState>["parties"],
+  partyNames: ReadonlyMap<string, string>,
 ): string {
   switch (record.kind) {
     case "company":
@@ -124,7 +165,7 @@ function details(
       return (
         [
           record.code,
-          parties.find((party) => party.id === record.partyId)?.name,
+          record.partyId === null ? undefined : partyNames.get(record.partyId),
           record.isDark ? "Dark color" : "",
           record.recipes.length
             ? `${record.recipes.length} recipe${record.recipes.length === 1 ? "" : "s"}`
@@ -145,6 +186,94 @@ function details(
       return "Available in material entry pickers";
   }
 }
+
+const MasterRegisterRow = memo(function MasterRegisterRow({
+  record,
+  index,
+  start,
+  measure,
+  canManage,
+  info,
+  startForm,
+  history,
+}: {
+  record: MasterRecord;
+  index: number;
+  start?: number;
+  measure: (element: HTMLElement | null) => void;
+  canManage: boolean;
+  info: string | undefined;
+  startForm: (record: MasterRecord) => void;
+  history: (record: MasterRecord) => void;
+}) {
+  if (start !== undefined) {
+    return (
+      <li
+        data-index={index}
+        ref={measure}
+        className="receipt-card"
+        style={{
+          transform: `translateY(${start}px)`,
+        }}
+      >
+        <button
+          type="button"
+          className="receipt-title text-left"
+          aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
+          onClick={() => startForm(record)}
+        >
+          {record.name}
+        </button>
+        <div className="master-card-details">
+          <p className="master-card-info">{info}</p>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="master-card-history"
+            aria-label={`History for ${record.name}`}
+            onClick={() => history(record)}
+          >
+            <History className="size-4" aria-hidden />
+            History
+          </Button>
+        </div>
+      </li>
+    );
+  }
+  return (
+    <tr data-index={index} ref={measure}>
+      <td>
+        <button
+          type="button"
+          className="record-link text-left"
+          aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
+          onClick={() => startForm(record)}
+        >
+          {record.name}
+        </button>
+      </td>
+      {record.kind !== "quality" && (
+        <td className="text-(length:--text-dense) text-muted-foreground">
+          {info}
+        </td>
+      )}
+      <td className="text-right">
+        <div className="register-row-actions">
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-label={`History for ${record.name}`}
+            title="History"
+            onClick={() => history(record)}
+          >
+            <History className="size-4" aria-hidden />
+            <span>History</span>
+          </Button>
+        </div>
+      </td>
+    </tr>
+  );
+});
 
 export function MastersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -168,6 +297,7 @@ export function MastersPage() {
   const parties = useMasters((s) => s.parties);
   const acceptRecord = useMasters((s) => s.acceptRecord);
   const rootRef = useRef<HTMLDivElement>(null);
+  const listNavRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   // The task stack is derived from the URL: browser/Android Back walks the
   // open pages, and a reload restores them.
@@ -208,23 +338,65 @@ export function MastersPage() {
     }
   }, [account, changingList, kind, query.isSuccess]);
 
-  const filtered = useMemo(() => {
-    const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    return (records ?? [])
-      .filter((record) => {
-        const text = [...masterSearchText(record), details(record, parties)]
-          .join(" ")
-          .toLowerCase();
-        return words.every((word) => text.includes(word));
-      })
-      .sort(
+  const searchQuery = useDeferredValue(search);
+  const hasSearch = Boolean(searchQuery.trim());
+  const partyNames = useMemo(
+    () => new Map(parties.map((party) => [party.id, party.name])),
+    [parties],
+  );
+  const detailsById = useMemo(
+    () =>
+      new Map(
+        (records ?? []).map((record) => [
+          record.id,
+          details(record, partyNames),
+        ]),
+      ),
+    [records, partyNames],
+  );
+  const searchById = useMemo(
+    () =>
+      new Map(
+        (hasSearch ? (records ?? []) : []).map((record) => [
+          record.id,
+          [...masterSearchText(record), detailsById.get(record.id)]
+            .join(" ")
+            .toLowerCase(),
+        ]),
+      ),
+    [hasSearch, records, detailsById],
+  );
+  const sorted = useMemo(
+    () =>
+      [...(records ?? [])].sort(
         (a, b) =>
           (sort.direction === "asc" ? 1 : -1) *
             collator.compare(a.name, b.name) || a.id.localeCompare(b.id),
-      );
-  }, [records, search, sort, parties]);
-  const viewKey = JSON.stringify([kind, search, sort]);
+      ),
+    [records, sort],
+  );
+  const filtered = useMemo(() => {
+    const words = searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return sorted;
+    return sorted.filter((record) => {
+      const text = searchById.get(record.id) ?? "";
+      return words.every((word) => text.includes(word));
+    });
+  }, [searchQuery, searchById, sorted]);
+  const viewKey = JSON.stringify([kind, searchQuery, sort]);
   const phone = useFormFactor();
+  const listVisible = layers.length === 0;
+  useLayoutEffect(() => {
+    if (!listVisible) return;
+    revealActiveListTab(listNavRef.current);
+    let cancelled = false;
+    void document.fonts?.ready.then(() => {
+      if (!cancelled) revealActiveListTab(listNavRef.current);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [requestedKind, listVisible, phone]);
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(filtered, viewKey, presentation);
   const revealEnd = <RegisterRevealEnd {...reveal} />;
@@ -232,8 +404,11 @@ export function MastersPage() {
     reveal.rows,
     reveal.sentinelRef,
     TABLE_ROW_ESTIMATE,
+    { enabled: !phone },
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 112);
+  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 112, {
+    enabled: phone,
+  });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
@@ -249,10 +424,14 @@ export function MastersPage() {
     toastError("That record isn't available anymore.");
     closeLayers(missing);
   }, [records, layers, closeLayers, changingList]);
-  const startForm = (record: MasterRecord | null) => {
-    if (!record && !canWork(useAuth.getState().user, "masters.manage")) return;
-    appendLayer({ kind: "form", id: record?.id ?? null });
-  };
+  const startForm = useCallback(
+    (record: MasterRecord | null) => {
+      if (!record && !canWork(useAuth.getState().user, "masters.manage"))
+        return;
+      appendLayer({ kind: "form", id: record?.id ?? null });
+    },
+    [appendLayer],
+  );
   const saved = (record: MasterRecord) => {
     if (registerAccountKey(useAuth.getState().user) !== account) return;
     acceptRecord(record);
@@ -261,9 +440,12 @@ export function MastersPage() {
     saved(record);
     closeLayers(layers.length - 1);
   };
-  const history = (record: MasterRecord) => {
-    appendLayer({ kind: "history", id: record.id });
-  };
+  const history = useCallback(
+    (record: MasterRecord) => {
+      appendLayer({ kind: "history", id: record.id });
+    },
+    [appendLayer],
+  );
   const renderLayer = (layer: MasterLayer, index: number) => {
     const top = index === layers.length - 1;
     const layerProps = {
@@ -275,7 +457,9 @@ export function MastersPage() {
     if (records === null || changingList)
       return (
         <div key={`${layer.kind}:${index}`} {...layerProps}>
-          <WorkLayerSkeleton width="standard" />
+          <WorkLayerSkeleton
+            width={layer.kind === "form" ? "form" : "standard"}
+          />
         </div>
       );
     if (layer.kind === "form") {
@@ -341,7 +525,7 @@ export function MastersPage() {
           />
           <div className="flex flex-col gap-2">
             <nav aria-label="Master lists">
-              <SlidingChoiceGroup className="master-list-nav">
+              <SlidingChoiceGroup ref={listNavRef} className="master-list-nav">
                 {MASTER_LISTS.map((item) => (
                   <Link
                     key={item.kind}
@@ -394,22 +578,58 @@ export function MastersPage() {
             </ScreenNotice>
           )}
           {!(error && records === null) && (
-            <section className="register-section" inert={changingList}>
-              <RegisterToolbar
-                title={list.label}
-                count={records ? filtered.length : undefined}
-                total={records?.length}
-                search={search}
-                onSearchChange={setSearch}
-                searchLabel={`Search ${list.label.toLowerCase()}`}
-                placeholder="Search records"
-                sort={sort}
-                sortOptions={SORTS}
-                onSortChange={setSort}
-                filters={[]}
-                onClearFilters={() => undefined}
-                onClearAll={() => setSearch("")}
-              />
+            <section
+              className="register-section"
+              inert={changingList || records === null}
+            >
+              {records === null ? (
+                <div className="register-tools">
+                  <div className="register-heading-row">
+                    <div className="register-heading">
+                      <h2>{list.label}</h2>
+                    </div>
+                  </div>
+                  <div className="register-toolbar">
+                    <InputGroup className="register-search" role="search">
+                      <InputGroupAddon align="inline-start">
+                        <Search aria-hidden className="size-4" />
+                      </InputGroupAddon>
+                      <InputGroupInput
+                        type="search"
+                        aria-label={`Search ${list.label.toLowerCase()}`}
+                        placeholder="Search records"
+                        value=""
+                        disabled
+                        readOnly
+                      />
+                    </InputGroup>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled
+                      className="register-sort-picker"
+                    >
+                      {SORTS[0].label}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <RegisterToolbar
+                  title={list.label}
+                  count={filtered.length}
+                  total={records.length}
+                  search={search}
+                  onSearchChange={setSearch}
+                  searchLabel={`Search ${list.label.toLowerCase()}`}
+                  placeholder="Search records"
+                  sort={sort}
+                  sortOptions={SORTS}
+                  onSortChange={setSort}
+                  filters={[]}
+                  onClearFilters={() => undefined}
+                  onClearAll={() => setSearch("")}
+                />
+              )}
               <RegisterCard className="master-register">
                 {records === null ? (
                   <DelayedSkeleton>
@@ -470,44 +690,16 @@ export function MastersPage() {
                               renderRow={(virtualRow) => {
                                 const record = reveal.rows[virtualRow.index];
                                 return (
-                                  <tr
+                                  <MasterRegisterRow
                                     key={record.id}
-                                    data-index={virtualRow.index}
-                                    ref={tableWindow.measureElement}
-                                  >
-                                    <td>
-                                      <button
-                                        type="button"
-                                        className="record-link text-left"
-                                        aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
-                                        onClick={() => startForm(record)}
-                                      >
-                                        {record.name}
-                                      </button>
-                                    </td>
-                                    {kind !== "quality" && (
-                                      <td className="text-sm text-muted-foreground">
-                                        {details(record, parties)}
-                                      </td>
-                                    )}
-                                    <td className="text-right">
-                                      <div className="register-row-actions">
-                                        <Button
-                                          variant="ghost"
-                                          size="sm"
-                                          aria-label={`History for ${record.name}`}
-                                          title="History"
-                                          onClick={() => history(record)}
-                                        >
-                                          <History
-                                            className="size-4"
-                                            aria-hidden
-                                          />
-                                          <span>History</span>
-                                        </Button>
-                                      </div>
-                                    </td>
-                                  </tr>
+                                    record={record}
+                                    index={virtualRow.index}
+                                    measure={tableWindow.measureElement}
+                                    canManage={canManage}
+                                    info={detailsById.get(record.id)}
+                                    startForm={startForm}
+                                    history={history}
+                                  />
                                 );
                               }}
                             />
@@ -526,40 +718,17 @@ export function MastersPage() {
                         {cardsItems.map((virtualRow) => {
                           const record = reveal.rows[virtualRow.index];
                           return (
-                            <li
+                            <MasterRegisterRow
                               key={record.id}
-                              data-index={virtualRow.index}
-                              ref={cardsWindow.measureElement}
-                              className="receipt-card"
-                              style={{
-                                transform: `translateY(${virtualRow.start}px)`,
-                              }}
-                            >
-                              <button
-                                type="button"
-                                className="receipt-title text-left"
-                                aria-label={`${canManage ? "Edit" : "Details for"} ${record.name}`}
-                                onClick={() => startForm(record)}
-                              >
-                                {record.name}
-                              </button>
-                              <p className="mt-2 text-sm break-words text-muted-foreground">
-                                {details(record, parties)}
-                              </p>
-                              <div className="receipt-footer">
-                                <div className="receipt-actions">
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    aria-label={`History for ${record.name}`}
-                                    onClick={() => history(record)}
-                                  >
-                                    <History className="size-4" aria-hidden />
-                                    History
-                                  </Button>
-                                </div>
-                              </div>
-                            </li>
+                              record={record}
+                              index={virtualRow.index}
+                              start={virtualRow.start}
+                              measure={cardsWindow.measureElement}
+                              canManage={canManage}
+                              info={detailsById.get(record.id)}
+                              startForm={startForm}
+                              history={history}
+                            />
                           );
                         })}
                       </ul>

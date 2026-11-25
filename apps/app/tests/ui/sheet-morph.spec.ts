@@ -133,10 +133,15 @@ test("nested filter options resize the same island in both directions", async ({
   test.skip(!isMobile, "Phone filter sheet");
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/raw-material");
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Filter and sort", exact: true })
+    .click();
   const selector = '[data-slot="field-action-sheet-content"]';
   const sheet = page.locator(`${selector}:visible`);
   await expect(sheet).toBeVisible();
+  await expect(
+    sheet.getByRole("button", { name: "Close", exact: true }),
+  ).toBeVisible();
   await expect
     .poll(() => sheet.evaluate((element) => element.getAnimations().length))
     .toBe(0);
@@ -144,7 +149,7 @@ test("nested filter options resize the same island in both directions", async ({
   for (const open of [true, false]) {
     const trigger = open
       ? sheet.getByRole("combobox", { name: "Sender", exact: true })
-      : sheet.getByRole("button", { name: "Back to Filter records" });
+      : sheet.getByRole("button", { name: "Back to Filter and sort" });
     const change = await trigger.evaluate(async (button, selector) => {
       const island = button.closest(selector);
       if (!island || !(button instanceof HTMLElement))
@@ -196,7 +201,7 @@ test("nested filter options resize the same island in both directions", async ({
     ).toBeLessThan(2);
     await expect(
       sheet.getByRole("heading", {
-        name: open ? "Sender" : "Filter records",
+        name: open ? "Sender" : "Filter and sort",
         exact: true,
       }),
     ).toBeVisible();

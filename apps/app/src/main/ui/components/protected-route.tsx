@@ -10,7 +10,8 @@ function Splash() {
     <div
       role="status"
       aria-label="Loading app"
-      className="mx-auto flex min-h-dvh max-w-(--content-max) flex-col gap-6 p-(--gutter)"
+      // Starts below the desktop title-bar controls.
+      className="mx-auto flex min-h-dvh max-w-(--content-max) flex-col gap-6 p-(--gutter) pt-[calc(var(--gutter)+max(var(--safe-area-inset-top),var(--chrome-top-inset)))]"
     >
       <Skeleton className="h-(--app-bar-h) w-full" />
       <Skeleton className="h-8 w-48" />

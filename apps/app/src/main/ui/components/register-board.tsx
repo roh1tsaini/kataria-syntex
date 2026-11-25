@@ -1,27 +1,33 @@
 import {
-  useEffect,
+  memo,
+  useCallback,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { Link } from "react-router-dom";
 import {
   defaultRangeExtractor,
   measureElement,
   useVirtualizer,
 } from "@tanstack/react-virtual";
-import { ArrowRight, GripVertical } from "lucide-react";
+import { GripVertical } from "lucide-react";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   usePointerDrag,
   type PointerPosition,
 } from "@/ui/hooks/use-pointer-drag";
 import { getMotionTiming } from "@/ui/lib/motion";
+import { Skeleton } from "./motion";
 import { nearestScrollContainer } from "./work-page";
-import { REGISTER_ACTION } from "./register-card";
+import { RegisterActions, type RegisterAction } from "./register-card";
 import { Button } from "./ui/button";
-import { FieldActionSheet } from "./ui/action-sheet";
+import { ViewSwitchTransition } from "./ui/motion-helpers";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -30,10 +36,19 @@ import "./register-board.css";
 
 import type { RegisterView } from "@/ui/hooks/use-register-view";
 export { useRegisterView } from "@/ui/hooks/use-register-view";
+
 export type RegisterMove = {
   targetId: string;
   label: string;
   onMove: () => void;
+};
+
+export type BoardColumnDef = {
+  id: string;
+  label: string;
+  seeAllTo?: string;
+  seeAllLabel?: string;
+  loading?: boolean;
 };
 
 export function RegisterViewControl({
@@ -69,57 +84,23 @@ export function RegisterViewControl({
   );
 }
 
-export function RegisterMoveButton({
-  name,
-  moves,
+/**
+ * Crossfades with a subtle scale when switching between List and Board using
+ * the shared ViewSwitchTransition helper.
+ */
+export function RegisterViewPanel({
+  view,
+  children,
 }: {
-  name: string;
-  moves: readonly RegisterMove[];
+  view: RegisterView;
+  children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  if (!moves.length) return null;
   return (
-    <>
-      <Button
-        type="button"
-        {...REGISTER_ACTION}
-        aria-label={`Move ${name}`}
-        onClick={() => {
-          if (moves.length === 1) moves[0].onMove();
-          else setOpen(true);
-        }}
-      >
-        <ArrowRight aria-hidden />
-        Move
-      </Button>
-      {moves.length > 1 && (
-        <FieldActionSheet
-          open={open}
-          onOpenChange={setOpen}
-          title={`Move ${name}`}
-        >
-          <div className="register-move-options">
-            {moves.map((move) => (
-              <Button
-                key={move.targetId}
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  setOpen(false);
-                  move.onMove();
-                }}
-              >
-                {move.label}
-              </Button>
-            ))}
-          </div>
-        </FieldActionSheet>
-      )}
-    </>
+    <ViewSwitchTransition viewKey={view} className="register-view-panel">
+      {children}
+    </ViewSwitchTransition>
   );
 }
-
-type Column = { id: string; label: string };
 
 /**
  * What a board card says about a record. Every register's card is laid out the
@@ -150,20 +131,32 @@ type BoardDragPreview = {
 };
 
 function previewTransform(position: PointerPosition, offset: PointerPosition) {
-  return `translate3d(${position.x - offset.x}px, ${position.y - offset.y}px, 0) scale(1.03) rotate(var(--board-drag-rotation))`;
+  return `translate3d(${position.x - offset.x}px, ${position.y - offset.y}px, 0) scale(1.03)`;
 }
+
+const BOARD_CARD_ESTIMATE = 120;
+const estimateBoardCardSize = () => BOARD_CARD_ESTIMATE;
+
 type BoardProps<T extends { id: string }> = {
   label: string;
-  columns: readonly Column[];
+  columns: readonly BoardColumnDef[];
   records: readonly T[];
   columnFor: (record: T) => string;
   recordName: (record: T) => string;
   renderCard: (record: T) => BoardCardContent;
+  actionsFor?: (record: T) => readonly RegisterAction[];
   renderActions?: (record: T) => ReactNode;
-  movesFor?: (record: T) => readonly RegisterMove[];
   dragMovesFor?: (record: T) => readonly RegisterMove[];
+  onUnsupportedDrop?: (record: T, targetId: string) => void;
   counts?: Record<string, number>;
 };
+
+type BoardRenderProps<T extends { id: string }> = Pick<
+  BoardProps<T>,
+  "renderCard" | "actionsFor" | "renderActions" | "recordName" | "dragMovesFor"
+>;
+
+type PointerHandlers = ReturnType<typeof usePointerDrag>["getPointerHandlers"];
 
 export function RegisterBoard<T extends { id: string }>({
   label,
@@ -172,15 +165,20 @@ export function RegisterBoard<T extends { id: string }>({
   columnFor,
   recordName,
   renderCard,
+  actionsFor,
   renderActions,
-  movesFor,
   dragMovesFor,
+  onUnsupportedDrop,
   counts,
 }: BoardProps<T>) {
+  const phone = useFormFactor();
+  const tabPrefix = useId();
+  const [pickedColumn, setPickedColumn] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [preview, setPreview] = useState<BoardDragPreview | null>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const boardRef = useRef<HTMLDivElement>(null);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const recordsById = useMemo(
     () => new Map(records.map((record) => [record.id, record])),
     [records],
@@ -190,6 +188,25 @@ export function RegisterBoard<T extends { id: string }>({
     for (const record of records) result.get(columnFor(record))?.push(record);
     return result;
   }, [records, columns, columnFor]);
+  const countFor = useCallback(
+    (columnId: string) =>
+      counts?.[columnId] ?? grouped.get(columnId)?.length ?? 0,
+    [counts, grouped],
+  );
+  const defaultColumnId = useMemo(() => {
+    const firstNonEmpty = columns.find((col) => countFor(col.id) > 0);
+    return firstNonEmpty?.id ?? columns[0]?.id ?? null;
+  }, [columns, countFor]);
+  const activeColumnId =
+    pickedColumn && columns.some((col) => col.id === pickedColumn)
+      ? pickedColumn
+      : defaultColumnId;
+  const visibleColumns = useMemo(() => {
+    if (!phone) return columns;
+    const match = columns.find((col) => col.id === activeColumnId);
+    return match ? [match] : columns.slice(0, 1);
+  }, [phone, columns, activeColumnId]);
+
   const { draggingId, getPointerHandlers, hoveredDropTarget, position } =
     usePointerDrag({
       dropRoot: boardRef,
@@ -223,14 +240,20 @@ export function RegisterBoard<T extends { id: string }>({
         const record = recordsById.get(drag.id);
         const move =
           record &&
-          (dragMovesFor ?? movesFor)?.(record).find(
-            (item) => item.targetId === targetId,
-          );
+          dragMovesFor?.(record).find((item) => item.targetId === targetId);
         if (record && move) {
           setAnnouncement(`${move.label} requested for ${recordName(record)}.`);
           setPreview(null);
           move.onMove();
           return;
+        }
+        if (
+          record &&
+          targetId &&
+          targetId !== columnFor(record) &&
+          onUnsupportedDrop
+        ) {
+          onUnsupportedDrop(record, targetId);
         }
         if (record)
           setAnnouncement(`Drag cancelled for ${recordName(record)}.`);
@@ -254,7 +277,14 @@ export function RegisterBoard<T extends { id: string }>({
     });
   useLayoutEffect(() => {
     const node = previewRef.current;
-    if (!preview?.returnTo || !node) return;
+    if (!preview || !node) return;
+    if (!preview.returnTo) {
+      node.style.transform = previewTransform(
+        position.current ?? preview.initial,
+        preview.offset,
+      );
+      return;
+    }
     const { duration, easing } = getMotionTiming("enter");
     const { x, y } = preview.returnTo;
     const animation = node.animate(
@@ -267,65 +297,172 @@ export function RegisterBoard<T extends { id: string }>({
     animation.onfinish = () =>
       setPreview((current) => (current === preview ? null : current));
     return () => animation.cancel();
-  }, [preview]);
+  }, [preview, position]);
+
+  const onTabKeyDown = (
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let next = -1;
+    if (event.key === "ArrowRight") next = (index + 1) % columns.length;
+    else if (event.key === "ArrowLeft")
+      next = (index - 1 + columns.length) % columns.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = columns.length - 1;
+    if (next < 0) return;
+    event.preventDefault();
+    const target = columns[next];
+    if (target) {
+      setPickedColumn(target.id);
+      tabRefs.current[next]?.focus();
+    }
+  };
+
   const dragged = draggingId ? recordsById.get(draggingId) : undefined;
   const supported = useMemo(
-    () => (dragged ? ((dragMovesFor ?? movesFor)?.(dragged) ?? []) : []),
-    [dragged, dragMovesFor, movesFor],
+    () => (dragged ? (dragMovesFor?.(dragged) ?? []) : []),
+    [dragged, dragMovesFor],
   );
   const previewRecord = preview ? recordsById.get(preview.id) : undefined;
   const previewColumn = previewRecord && columnFor(previewRecord);
+
   return (
     <>
+      {phone && columns.length > 0 && (
+        <div className="register-board-tabs" role="tablist" aria-label={label}>
+          {columns.map((column, index) => {
+            const selected = column.id === activeColumnId;
+            const count = countFor(column.id);
+            return (
+              <button
+                key={column.id}
+                ref={(node) => {
+                  tabRefs.current[index] = node;
+                }}
+                id={`${tabPrefix}-tab-${column.id}`}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                aria-controls={`${tabPrefix}-panel-${column.id}`}
+                tabIndex={selected ? 0 : -1}
+                className="register-board-tab"
+                data-selected={selected ? "" : undefined}
+                onClick={() => setPickedColumn(column.id)}
+                onKeyDown={(event) => onTabKeyDown(event, index)}
+              >
+                <span>{column.label}</span>
+                {!column.loading && (
+                  <span className="register-board-tab-count">
+                    {count.toLocaleString("en-IN")}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
       <div
         ref={boardRef}
         className="register-board-scroll"
+        data-phone={phone ? "" : undefined}
         role="region"
         aria-label={label}
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll the board.
-        tabIndex={0}
+        tabIndex={phone ? undefined : 0}
       >
         <div className="register-board register-virtual-list">
-          {columns.map((column) => {
+          {visibleColumns.map((column) => {
             const rows = grouped.get(column.id) ?? [];
+            const count = countFor(column.id);
+            const isLoading = Boolean(column.loading && rows.length === 0);
+            const isEmpty = !isLoading && count === 0;
             const move = supported.find((item) => item.targetId === column.id);
             return (
               <section
                 key={column.id}
-                className="register-board-column"
+                id={phone ? `${tabPrefix}-panel-${column.id}` : undefined}
+                role={phone ? "tabpanel" : undefined}
                 aria-label={column.label}
+                className="register-board-column"
+                data-empty={isEmpty ? "" : undefined}
                 data-drop-target={column.id}
                 data-drop-available={move ? "" : undefined}
                 data-drop-over={
                   move && hoveredDropTarget === column.id ? "" : undefined
                 }
               >
-                <h3 className="register-board-heading">
-                  <span className="register-board-title">{column.label}</span>
-                  <span
-                    className="register-board-count"
-                    aria-label={`${(counts?.[column.id] ?? rows.length).toLocaleString("en-IN")} records`}
-                  >
-                    {(counts?.[column.id] ?? rows.length).toLocaleString(
-                      "en-IN",
+                <div className="register-board-heading">
+                  <h3 className="register-board-heading-main">
+                    <span className="register-board-title">{column.label}</span>
+                    {!isLoading && (
+                      <span
+                        className="register-board-count"
+                        aria-label={`${count.toLocaleString("en-IN")} records`}
+                      >
+                        {count.toLocaleString("en-IN")}
+                      </span>
                     )}
-                  </span>
-                </h3>
-                {(counts?.[column.id] ?? rows.length) === 0 && (
-                  <p className="register-board-empty">No records here</p>
+                  </h3>
+                  {column.seeAllTo && (
+                    <Link
+                      className="register-board-see-all"
+                      to={column.seeAllTo}
+                      aria-label={
+                        column.seeAllLabel ??
+                        `See all ${column.label.toLowerCase()}`
+                      }
+                    >
+                      See all
+                    </Link>
+                  )}
+                </div>
+                {isLoading ? (
+                  <div
+                    className="register-board-loading"
+                    role="status"
+                    aria-label={`Loading ${column.label.toLowerCase()}`}
+                  >
+                    {[0, 1].map((slot) => (
+                      <div
+                        key={slot}
+                        className="register-board-item"
+                        aria-hidden
+                      >
+                        <div className="register-board-card">
+                          <div className="register-board-record">
+                            <Skeleton className="h-[1lh] w-36 max-w-full" />
+                            <Skeleton className="h-3 w-24 max-w-full" />
+                            <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
+                            <div className="register-board-foot">
+                              <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
+                              <Skeleton className="ms-auto h-(--board-action-h) w-16 rounded-full" />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <>
+                    {isEmpty && (
+                      <p className="register-board-empty">No records here</p>
+                    )}
+                    <MemoBoardColumn
+                      rows={rows}
+                      showEmpty={isEmpty}
+                      renderCard={renderCard}
+                      actionsFor={actionsFor}
+                      renderActions={renderActions}
+                      recordName={recordName}
+                      dragMovesFor={dragMovesFor}
+                      getPointerHandlers={
+                        phone ? undefined : getPointerHandlers
+                      }
+                      previewId={
+                        column.id === previewColumn ? preview?.id : undefined
+                      }
+                    />
+                  </>
                 )}
-                <BoardColumn
-                  rows={rows}
-                  renderCard={renderCard}
-                  renderActions={renderActions}
-                  recordName={recordName}
-                  movesFor={movesFor}
-                  dragMovesFor={dragMovesFor}
-                  getPointerHandlers={getPointerHandlers}
-                  previewId={
-                    column.id === previewColumn ? preview?.id : undefined
-                  }
-                />
               </section>
             );
           })}
@@ -339,27 +476,18 @@ export function RegisterBoard<T extends { id: string }>({
             className="register-board-card register-board-drag-preview"
             aria-hidden="true"
             inert
-            ref={(node) => {
-              previewRef.current = node;
-              if (!node) return;
-              if (!preview.returnTo) {
-                node.style.transform = previewTransform(
-                  position.current ?? preview.initial,
-                  preview.offset,
-                );
-              }
-            }}
+            ref={previewRef}
             style={{
               width: preview.width,
               transformOrigin: `${preview.offset.x}px ${preview.offset.y}px`,
             }}
           >
-            <BoardCardContents
-              movable
-              name={recordName(previewRecord)}
-              moves={movesFor?.(previewRecord) ?? []}
-              actions={renderActions?.(previewRecord)}
-              content={renderCard(previewRecord)}
+            <MemoBoardRecord
+              record={previewRecord}
+              recordName={recordName}
+              renderCard={renderCard}
+              actionsFor={actionsFor}
+              renderActions={renderActions}
             />
           </div>,
           document.body,
@@ -373,21 +501,18 @@ export function RegisterBoard<T extends { id: string }>({
 
 function BoardColumn<T extends { id: string }>({
   rows,
+  showEmpty,
   renderCard,
+  actionsFor,
   renderActions,
   recordName,
-  movesFor,
   dragMovesFor,
   getPointerHandlers,
   previewId,
-}: {
+}: BoardRenderProps<T> & {
   rows: readonly T[];
-  renderCard: (record: T) => BoardCardContent;
-  renderActions?: (record: T) => ReactNode;
-  recordName: (record: T) => string;
-  movesFor?: (record: T) => readonly RegisterMove[];
-  dragMovesFor?: (record: T) => readonly RegisterMove[];
-  getPointerHandlers: ReturnType<typeof usePointerDrag>["getPointerHandlers"];
+  showEmpty: boolean;
+  getPointerHandlers?: PointerHandlers;
   previewId?: string;
 }) {
   const listRef = useRef<HTMLUListElement>(null);
@@ -396,11 +521,13 @@ function BoardColumn<T extends { id: string }>({
     margin: number;
   }>({ root: null, margin: 0 });
   const sizes = useRef(new WeakMap<Element, number>());
-  const focused = useRef<string | null>(null);
-  const [, refreshFocus] = useState(0);
-  const currentRows = useRef(rows);
-  currentRows.current = rows;
-  useEffect(() => {
+  const [focused, setFocused] = useState<string | null>(null);
+  const indexesById = useMemo(
+    () => new Map(rows.map((row, index) => [row.id, index])),
+    [rows],
+  );
+  const getItemKey = useCallback((index: number) => rows[index].id, [rows]);
+  useLayoutEffect(() => {
     const list = listRef.current;
     const root = nearestScrollContainer(list);
     if (!list || !root) return;
@@ -421,19 +548,36 @@ function BoardColumn<T extends { id: string }>({
     observer.observe(root);
     const register = list.closest(".ui-register");
     if (register) observer.observe(register);
+    const section = register?.closest(".register-section");
+    if (section && section !== register) observer.observe(section);
+    const heading = list.parentElement?.firstElementChild;
+    if (heading) observer.observe(heading);
     return () => observer.disconnect();
-  });
+  }, [showEmpty]);
+  const focusedIndex = focused === null ? -1 : (indexesById.get(focused) ?? -1);
+  const sourceIndex =
+    previewId === undefined ? -1 : (indexesById.get(previewId) ?? -1);
+  const rangeExtractor = useCallback(
+    (range: Parameters<typeof defaultRangeExtractor>[0]) => {
+      const indexes = defaultRangeExtractor(range);
+      if (focusedIndex >= 0 && !indexes.includes(focusedIndex))
+        indexes.push(focusedIndex);
+      if (sourceIndex >= 0 && !indexes.includes(sourceIndex))
+        indexes.push(sourceIndex);
+      return indexes.sort((a, b) => a - b);
+    },
+    [focusedIndex, sourceIndex],
+  );
   const virtual = useVirtualizer({
     count: rows.length,
     getScrollElement: () => geometry.root,
     scrollMargin: geometry.margin,
-    estimateSize: () => 120,
+    estimateSize: estimateBoardCardSize,
     overscan: 4,
     useAnimationFrameWithResizeObserver: true,
-    getItemKey: (index) => rows[index].id,
+    getItemKey,
     measureElement: (element, entry, instance) => {
-      const previous = sizes.current.get(element) ?? 120;
-      if (!element.getClientRects().length) return previous;
+      const previous = sizes.current.get(element) ?? BOARD_CARD_ESTIMATE;
       const size = measureElement(element, entry, instance);
       if (size > 0) {
         sizes.current.set(element, size);
@@ -441,18 +585,7 @@ function BoardColumn<T extends { id: string }>({
       }
       return previous;
     },
-    rangeExtractor: (range) => {
-      const indexes = defaultRangeExtractor(range);
-      const index = currentRows.current.findIndex(
-        (row) => row.id === focused.current,
-      );
-      if (index >= 0 && !indexes.includes(index)) indexes.push(index);
-      if (previewId) {
-        const source = rows.findIndex((row) => row.id === previewId);
-        if (source >= 0 && !indexes.includes(source)) indexes.push(source);
-      }
-      return indexes.sort((a, b) => a - b);
-    },
+    rangeExtractor,
   });
   return (
     <ul
@@ -463,23 +596,17 @@ function BoardColumn<T extends { id: string }>({
         const item = (event.target as HTMLElement).closest<HTMLElement>(
           "[data-record-id]",
         );
-        focused.current = item?.dataset.recordId ?? null;
-        refreshFocus((value) => value + 1);
+        setFocused(item?.dataset.recordId ?? null);
       }}
       onBlurCapture={() =>
         queueMicrotask(() => {
-          if (!listRef.current?.contains(document.activeElement)) {
-            focused.current = null;
-            refreshFocus((value) => value + 1);
-          }
+          const list = listRef.current;
+          if (list && !list.contains(document.activeElement)) setFocused(null);
         })
       }
     >
       {virtual.getVirtualItems().map((item) => {
         const record = rows[item.index];
-        const moves = movesFor?.(record) ?? [];
-        const dragMoves = dragMovesFor?.(record) ?? moves;
-        const movable = dragMoves.length > 0;
         return (
           <li
             key={record.id}
@@ -491,20 +618,16 @@ function BoardColumn<T extends { id: string }>({
               transform: `translateY(${item.start - geometry.margin}px)`,
             }}
           >
-            <article
-              className="register-board-card"
-              data-pointer-draggable={movable ? "" : undefined}
-              data-drag-source={previewId === record.id ? "" : undefined}
-              {...(movable ? getPointerHandlers(record.id) : undefined)}
-            >
-              <BoardCardContents
-                movable={movable}
-                name={recordName(record)}
-                moves={moves}
-                actions={renderActions?.(record)}
-                content={renderCard(record)}
-              />
-            </article>
+            <MemoBoardRecord
+              record={record}
+              recordName={recordName}
+              renderCard={renderCard}
+              actionsFor={actionsFor}
+              renderActions={renderActions}
+              dragMovesFor={dragMovesFor}
+              getPointerHandlers={getPointerHandlers}
+              isSource={previewId === record.id}
+            />
           </li>
         );
       })}
@@ -512,20 +635,69 @@ function BoardColumn<T extends { id: string }>({
   );
 }
 
+const MemoBoardColumn = memo(BoardColumn) as typeof BoardColumn;
+
+function BoardRecord<T extends { id: string }>({
+  record,
+  recordName,
+  renderCard,
+  actionsFor,
+  renderActions,
+  dragMovesFor,
+  getPointerHandlers,
+  isSource,
+}: BoardRenderProps<T> & {
+  record: T;
+  getPointerHandlers?: PointerHandlers;
+  isSource?: boolean;
+}) {
+  const actions = actionsFor?.(record) ?? [];
+  const movable = Boolean(
+    getPointerHandlers && (dragMovesFor?.(record).length ?? 0) > 0,
+  );
+  const name = recordName(record);
+  const contents = (
+    <BoardCardContents
+      movable={
+        movable ||
+        (!getPointerHandlers && Boolean(dragMovesFor?.(record).length))
+      }
+      name={name}
+      actions={actions}
+      extraActions={renderActions?.(record)}
+      content={renderCard(record)}
+    />
+  );
+  return (
+    <article
+      className="register-board-card"
+      data-pointer-draggable={movable ? "" : undefined}
+      data-drag-source={isSource ? "" : undefined}
+      {...(movable && getPointerHandlers
+        ? getPointerHandlers(record.id)
+        : undefined)}
+    >
+      {contents}
+    </article>
+  );
+}
+
+const MemoBoardRecord = memo(BoardRecord) as typeof BoardRecord;
+
 function BoardCardContents({
   movable,
   name,
-  moves,
   actions,
+  extraActions,
   content,
 }: {
   movable: boolean;
   name: string;
-  moves: readonly RegisterMove[];
-  actions?: ReactNode;
+  actions: readonly RegisterAction[];
+  extraActions?: ReactNode;
   content: BoardCardContent;
 }) {
-  const hasActions = moves.length > 0 || Boolean(actions);
+  const hasActions = actions.length > 0 || Boolean(extraActions);
   return (
     <>
       {movable && (
@@ -563,8 +735,12 @@ function BoardCardContents({
             )}
             {hasActions && (
               <div className="register-board-actions">
-                <RegisterMoveButton name={name} moves={moves} />
-                {actions}
+                <RegisterActions
+                  record={name}
+                  actions={actions}
+                  layout="card"
+                />
+                {extraActions}
               </div>
             )}
           </div>

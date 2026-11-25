@@ -51,6 +51,7 @@ export function cameraError(error: unknown, alternative: string): CameraError {
 export type CameraFrameHandler = (
   video: HTMLVideoElement,
   region: CameraRegion,
+  signal: AbortSignal,
 ) => void | "stop" | Promise<void | "stop">;
 
 // `torch` is an image-capture extension that the DOM types do not list yet.
@@ -96,27 +97,42 @@ export function useCameraStream({
     if (!active) return;
     let stream: MediaStream | null = null;
     let video: HTMLVideoElement | null = null;
-    let frame = 0;
-    let disposed = false;
+    let timer: number | undefined;
+    const scan = new AbortController();
     let stopped = false;
-    let busy = false;
-    let lastSample = 0;
     setState({ status: "starting" });
     setTorchSupported(false);
     setTorchOn(false);
 
+    const onEnded = () =>
+      fail({
+        status: "error",
+        kind: "stopped",
+        title: "Camera stopped",
+        description: `Try the camera again or ${alternativeRef.current}.`,
+      });
+    let removeSamplingListeners: (() => void) | undefined;
     const stop = () => {
+      if (stopped) return;
       stopped = true;
-      cancelAnimationFrame(frame);
-      stream?.getTracks().forEach((track) => track.stop());
+      scan.abort();
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", pause);
+      removeSamplingListeners?.();
+      stream?.getTracks().forEach((track) => {
+        track.removeEventListener("ended", onEnded);
+        track.stop();
+      });
+      stream = null;
       trackRef.current = null;
       if (video) {
         video.pause();
         video.srcObject = null;
+        video = null;
       }
     };
     const fail = (next: CameraError) => {
-      if (disposed || stopped) return;
+      if (stopped) return;
       stop();
       setTorchSupported(false);
       setState(next);
@@ -156,80 +172,84 @@ export function useCameraStream({
           },
           audio: false,
         });
-        if (disposed || stopped) {
+        if (stopped) {
           media.getTracks().forEach((track) => track.stop());
           return;
         }
         stream = media;
-        const [track] = media.getVideoTracks();
+        const tracks = media.getVideoTracks();
+        const [track] = tracks;
         trackRef.current = track ?? null;
-        media.getVideoTracks().forEach((item) =>
-          item.addEventListener(
-            "ended",
-            () =>
-              fail({
-                status: "error",
-                kind: "stopped",
-                title: "Camera stopped",
-                description: `Try the camera again or ${alternativeRef.current}.`,
-              }),
-            { once: true },
-          ),
+        tracks.forEach((item) =>
+          item.addEventListener("ended", onEnded, { once: true }),
         );
-        video = videoRef.current;
-        const preview = video;
-        if (!preview) {
+        const candidate = videoRef.current;
+        if (!candidate) {
           fail(cameraError(null, alternativeRef.current));
           return;
         }
+        const preview = candidate;
+        video = preview;
         preview.srcObject = media;
         await preview.play();
-        if (disposed || stopped) return;
+        if (stopped) return;
         setTorchSupported(torchCapable(track));
         setState({ status: "ready" });
-        const sample = (time: number) => {
-          if (disposed || stopped) return;
-          frame = requestAnimationFrame(sample);
-          if (busy || time - lastSample < intervalMs || preview.readyState < 2)
-            return;
-          const guide = guideRef.current;
-          const region =
-            guide &&
-            cameraScanRegion(
-              { width: preview.videoWidth, height: preview.videoHeight },
-              preview.getBoundingClientRect(),
-              guide.getBoundingClientRect(),
-            );
-          if (!region) return;
-          lastSample = time;
-          const settle = (result: void | "stop") => {
-            busy = false;
-            if (result === "stop" && !disposed) stop();
-          };
+        let busy = false;
+        let nextSampleAt = 0;
+        function schedule() {
+          if (stopped || preview.paused || busy || timer !== undefined) return;
+          timer = window.setTimeout(
+            () => void sample(),
+            Math.max(0, nextSampleAt - performance.now()),
+          );
+        }
+        async function sample() {
+          timer = undefined;
+          if (stopped || preview.paused) return;
+          nextSampleAt = performance.now() + intervalMs;
+          busy = true;
           try {
-            const result = onFrameRef.current(preview, region);
-            if (result instanceof Promise) {
-              busy = true;
-              result.then(settle, (error: unknown) => {
-                busy = false;
-                fail(cameraError(error, alternativeRef.current));
-              });
-            } else settle(result);
+            const guide = guideRef.current;
+            if (guide && preview.readyState >= 2) {
+              const region = cameraScanRegion(
+                { width: preview.videoWidth, height: preview.videoHeight },
+                preview.getBoundingClientRect(),
+                guide.getBoundingClientRect(),
+              );
+              if (region) {
+                const result = await onFrameRef.current(
+                  preview,
+                  region,
+                  scan.signal,
+                );
+                if (result === "stop") stop();
+              }
+            }
           } catch (error) {
             fail(cameraError(error, alternativeRef.current));
+          } finally {
+            busy = false;
+            schedule();
           }
+        }
+        function pauseSampling() {
+          window.clearTimeout(timer);
+          timer = undefined;
+        }
+        preview.addEventListener("playing", schedule);
+        preview.addEventListener("pause", pauseSampling);
+        removeSamplingListeners = () => {
+          preview.removeEventListener("playing", schedule);
+          preview.removeEventListener("pause", pauseSampling);
         };
-        frame = requestAnimationFrame(sample);
+        schedule();
       } catch (error) {
         fail(cameraError(error, alternativeRef.current));
       }
     }
     void start();
-    return () => {
-      disposed = true;
-      document.removeEventListener("visibilitychange", pause);
-      stop();
-    };
+    return stop;
   }, [active, attempt, intervalMs]);
 
   const toggleTorch = useCallback(() => {
@@ -241,8 +261,12 @@ export function useCameraStream({
         advanced: [{ torch: next } as MediaTrackConstraintSet],
       })
       .then(
-        () => setTorchOn(next),
-        () => setTorchSupported(false),
+        () => {
+          if (trackRef.current === track) setTorchOn(next);
+        },
+        () => {
+          if (trackRef.current === track) setTorchSupported(false);
+        },
       );
   }, [torchOn]);
 

@@ -1,4 +1,5 @@
 .choice-options {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--space-unit);
@@ -20,7 +21,6 @@
   text-align: left;
   outline: none;
 }
-.choice-option:hover:not([aria-disabled="true"]),
 .choice-option:active:not([aria-disabled="true"]) {
   background: var(--accent);
   color: var(--accent-foreground);
@@ -28,74 +28,53 @@
 .choice-option:focus-visible {
   background: var(--accent);
   color: var(--accent-foreground);
-  outline: 2px solid var(--ring);
-  outline-offset: -2px;
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-outline-w));
 }
 .choice-option[data-highlighted="true"] {
   background: var(--accent);
   color: var(--accent-foreground);
 }
-.choice-option-text {
+.choice-option-main {
+  display: flex;
   min-width: 0;
   flex: 1;
-  overflow-wrap: anywhere;
-}
-.page-launcher.ui-dialog {
-  --radius-menu-item: var(--radius-overlay-inner);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-grid);
-}
-
-[data-slot="field-action-sheet-content"] .choice-search {
-  margin-bottom: var(--space-grid);
-}
-
-.choice-empty {
-  display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-inline);
-  padding: var(--space-section) var(--surface-padding);
-  color: var(--muted-foreground);
-  font-size: calc(13px * var(--text-scale));
-  text-align: center;
+  justify-content: space-between;
+  gap: var(--space-unit) var(--surface-padding);
+}
+/* Content-sized text keeps the title whole: the status badge shares the line
+   only when both fit, and otherwise wraps beneath the title. */
+.choice-option-text {
+  min-width: min(100%, calc(9rem * var(--text-scale)));
+  flex: 1 1 auto;
+  overflow-wrap: break-word;
 }
 
 .choice-row-icon {
-  display: grid;
-  width: 32px;
-  height: 32px;
+  display: inline-flex;
   flex-shrink: 0;
-  place-items: center;
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--card);
+  align-items: center;
+  justify-content: center;
   color: var(--muted-foreground);
 }
 
 .choice-option[data-highlighted="true"] .choice-row-icon {
-  background: var(--background);
-}
-
-.choice-page-hint {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-grid);
-  margin-top: var(--surface-padding);
-  color: var(--muted-foreground);
-  font-size: calc(10px * var(--text-scale));
-}
-
-.choice-page-hint kbd {
-  font-family: inherit;
-  font-size: inherit;
+  color: var(--accent-foreground);
 }
 
 @media (pointer: coarse) {
   .choice-option {
     min-height: var(--touch-min);
   }
+}
+/* Holds the listbox and the status lines beside it, so only options and
+   groups sit inside the listbox. */
+.search-results-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .search-chips {
   display: flex;
@@ -106,43 +85,332 @@
   flex-shrink: 0;
 }
 .search-chips button {
+  display: inline-flex;
   flex: none;
-  padding: var(--space-inline) var(--surface-padding);
+  align-items: center;
+  justify-content: center;
+  min-height: max(var(--control-h-sm), var(--touch-min));
+  padding: var(--space-unit) var(--space-3);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
-.search-chips button[aria-pressed="true"] {
+.search-chips button:hover {
+  border-color: var(--input-hover);
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.search-chips button:active {
+  border-color: var(--input-hover);
+  background: var(--surface-active);
+  color: var(--foreground);
+}
+.search-chips button[aria-pressed="true"],
+.search-chips button[aria-pressed="true"]:hover,
+.search-chips button[aria-pressed="true"]:active {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
   background: var(--accent);
   color: var(--accent-foreground);
+  font-weight: 500;
 }
 .search-group-heading {
   padding: var(--space-inline) var(--surface-padding);
   color: var(--muted-foreground);
-  font-size: var(--text-small);
+  font-size: var(--text-meta);
   font-weight: 600;
 }
 .search-status {
   padding: var(--surface-padding);
   color: var(--muted-foreground);
-  font-size: var(--text-small);
+  font-size: var(--text-meta);
 }
 .search-status button {
   text-decoration: underline;
 }
 .search-badge {
+  flex-shrink: 0;
   color: var(--muted-foreground);
-  font-size: var(--text-small);
+  font-size: var(--text-meta);
+  white-space: nowrap;
 }
-.choice-search input {
+@container (inline-size < 290px) {
+  .choice-option {
+    align-items: flex-start;
+    gap: var(--space-inline);
+    padding: var(--space-inline);
+  }
+  .choice-row-icon {
+    padding-top: var(--space-0-5);
+  }
+  .choice-row-icon svg {
+    width: min(var(--icon-size), var(--space-5));
+    height: min(var(--icon-size), var(--space-5));
+  }
+  .choice-option-arrow {
+    display: none;
+  }
+}
+/* Em units follow the list's scaled text: when enlarged text leaves too little
+   width, the group heading already names the category, so the row icon gives
+   its room to the title and subtitle. */
+@container (inline-size < 12em) {
+  .choice-row-icon {
+    display: none;
+  }
+}
+/* Wide command palette. The top edge stays fixed so the search field never
+   moves while results arrive or filters change; the list grows downward and
+   scrolls inside the palette. */
+.page-launcher.ui-dialog {
+  --palette-w: 680px;
+  --palette-max-h: 600px;
+  --palette-top: calc(
+    max(var(--safe-area-inset-top), var(--chrome-top-inset)) +
+      max(var(--space-group), 12dvh)
+  );
+  --palette-inline: var(--space-5);
+  --radius-menu-item: var(--radius-control);
+  top: var(--palette-top);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(
+    var(--palette-w),
+    calc(
+      100vw - var(--space-8) - var(--safe-area-inset-left) -
+        var(--safe-area-inset-right)
+    )
+  );
+  max-width: none;
+  max-height: min(
+    var(--palette-max-h),
+    calc(
+      100dvh - var(--palette-top) - var(--space-group) -
+        var(--safe-area-inset-bottom)
+    )
+  );
+  padding: 0;
+  /* Header, chips and footer keep their size and the results pane scrolls.
+     On a tiny viewport or very large text the palette scrolls as a whole
+     instead of squeezing the results pane shut. */
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  translate: -50% 0;
+  transform-origin: top center;
+}
+
+.command-palette-header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: calc(var(--control-h-lg) + var(--space-4));
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--palette-inline);
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+.command-palette-search-icon {
+  flex-shrink: 0;
+  width: calc(var(--icon-size) + var(--space-1));
+  height: calc(var(--icon-size) + var(--space-1));
+  color: var(--muted-foreground);
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.command-palette-header:focus-within .command-palette-search-icon {
+  color: var(--primary);
+}
+
+.command-palette-header input {
   min-width: 0;
   flex: 1;
+  min-height: var(--control-h-lg);
   border: 0;
+  border-radius: var(--shape-sm);
   background: transparent;
-  outline: 0;
+  outline: var(--focus-outline-w) solid transparent;
+  outline-offset: 2px;
+  color: var(--foreground);
+  font-size: var(--text-section);
+  transition: outline-color var(--duration-fast) var(--ease-out);
+}
+
+/* Only the field itself shows the ring, so focusing Clear does not. The
+   transparent base outline turns visible in forced-colors mode. */
+.command-palette-header input:focus-visible {
+  outline-color: var(--ring);
+}
+
+.command-palette-header input::placeholder {
+  color: var(--muted-foreground);
+}
+
+.page-launcher .search-chips {
+  flex-wrap: wrap;
+  gap: var(--space-1-5);
+  overflow: visible;
+  padding: var(--space-3) var(--palette-inline) var(--space-1);
+}
+
+.page-launcher .search-results-pane {
+  flex: 1 1 auto;
+  min-height: min(calc(var(--row-h-data) * 3), 40dvh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.page-launcher .choice-options {
+  flex: none;
+  min-height: auto;
+  overflow: visible;
+  gap: var(--space-0-5);
+  padding: var(--space-1) var(--space-3) var(--space-3);
+  scroll-padding-block: var(--space-2);
+}
+
+.page-launcher .search-group-heading {
+  padding: var(--space-3) var(--space-2) var(--space-1-5);
+  font-size: var(--text-meta);
+  letter-spacing: 0.02em;
+}
+
+.page-launcher .choice-option {
+  min-height: var(--row-h-data);
+  gap: var(--space-3);
+  padding: var(--space-1-5) var(--space-2);
+}
+
+.page-launcher .choice-row-icon {
+  width: var(--space-8);
+  height: var(--space-8);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--shape-md);
+  background: var(--card);
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.page-launcher .choice-option[data-highlighted="true"] .choice-row-icon {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  color: var(--primary);
+}
+
+.page-launcher .search-badge {
+  padding: var(--space-0-5) var(--space-2);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--card);
+}
+
+.page-launcher .choice-option-arrow {
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.page-launcher .choice-option[data-highlighted="true"] .choice-option-arrow {
+  opacity: 1;
+}
+
+.page-launcher .search-status {
+  padding: var(--space-3) var(--space-2);
+}
+
+.command-palette-footer {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--space-10);
+  padding: var(--space-1-5) var(--space-3) var(--space-1-5)
+    var(--palette-inline);
+  border-top: var(--border-w) solid var(--border);
+  background: color-mix(in srgb, var(--muted) 55%, var(--popover));
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
+.command-palette-status {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.command-palette-keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+.command-palette-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  white-space: nowrap;
+}
+
+.command-palette-key kbd {
+  display: inline-flex;
+  min-width: var(--space-5);
+  min-height: var(--space-5);
+  align-items: center;
+  justify-content: center;
+  padding-block: var(--space-0-5);
+  padding-inline: var(--space-1-5);
+  border: var(--border-w) solid var(--border);
+  border-bottom-width: calc(var(--border-w) * 2);
+  border-radius: var(--shape-sm);
+  background: var(--card);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: 1;
+}
+
+.command-palette-key kbd + kbd {
+  margin-inline-start: calc(var(--space-1) * -0.5);
+}
+
+.command-palette-close {
+  min-height: var(--touch-min);
+  margin-inline-end: calc(var(--space-1-5) * -1);
+  padding: var(--space-1) var(--space-1-5);
+  border-radius: var(--radius-full);
+  color: var(--muted-foreground);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.command-palette-close:hover {
+  background: var(--surface-hover);
   color: var(--foreground);
 }
 
-.page-launcher-overlay {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+.command-palette-close:active {
+  background: var(--surface-active);
+  color: var(--foreground);
+}
+
+.command-palette-close:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: 2px;
+}
+
+/* Touch screens have no arrow keys or Enter to hint at; keep only Close. */
+@media (pointer: coarse) {
+  .command-palette-key:not(.command-palette-close) {
+    display: none;
+  }
 }

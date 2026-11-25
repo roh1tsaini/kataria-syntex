@@ -13,8 +13,35 @@ import {
 import { Button } from "@/ui/components/ui/button";
 import { ChevronLeft, XIcon } from "lucide-react";
 
-function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+/** Closes the choice shown inside an open phone form island, if any. */
+const DialogChoiceCloseContext = React.createContext<React.RefObject<
+  (() => void) | null
+> | null>(null);
+
+function Dialog({ onOpenChange, ...props }: DialogPrimitive.Root.Props) {
+  const closeChoice = React.useRef<(() => void) | null>(null);
+  return (
+    <DialogChoiceCloseContext.Provider value={closeChoice}>
+      <DialogPrimitive.Root
+        data-slot="dialog"
+        onOpenChange={(open, details) => {
+          // A tap on the backdrop while a field choice fills the island only
+          // goes back to the form; the form's draft stays.
+          if (
+            !open &&
+            details.reason === "outside-press" &&
+            closeChoice.current
+          ) {
+            details.cancel();
+            closeChoice.current();
+            return;
+          }
+          onOpenChange?.(open, details);
+        }}
+        {...props}
+      />
+    </DialogChoiceCloseContext.Provider>
+  );
 }
 
 function DialogPortal({ ...props }: DialogPrimitive.Portal.Props) {
@@ -61,6 +88,14 @@ function DialogContent({
   const sheetRef = useSheetResizeMotion(sheet);
   const { choice, slot, context } = useSheetChoiceHost(sheet);
   const choiceTitleId = React.useId();
+  const closeChoice = React.useContext(DialogChoiceCloseContext);
+  React.useLayoutEffect(() => {
+    if (!closeChoice) return;
+    closeChoice.current = sheet && choice ? choice.close : null;
+    return () => {
+      closeChoice.current = null;
+    };
+  }, [closeChoice, sheet, choice]);
 
   return (
     <DialogPortal keepMounted={keepMounted}>
@@ -89,8 +124,8 @@ function DialogContent({
           presentation === "fullscreen"
             ? "ui-dialog ui-fullscreen-dialog fixed z-50 flex flex-col overflow-hidden bg-background text-foreground outline-none"
             : presentation === "form"
-              ? "ui-dialog ui-form-dialog fixed z-50 flex flex-col gap-5 overflow-hidden rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-sm text-popover-foreground shadow-(--shadow-float) outline-none"
-              : "ui-dialog fixed top-[calc(50%+(max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))/2)] left-[calc(50%+(var(--safe-area-inset-left)-var(--safe-area-inset-right))/2)] z-50 grid w-[calc(100%-2rem-var(--safe-area-inset-left)-var(--safe-area-inset-right))] max-w-md max-h-[calc(100dvh-2rem-max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-sm text-popover-foreground shadow-(--shadow-float) outline-none",
+              ? "ui-dialog ui-form-dialog fixed z-50 flex flex-col gap-5 overflow-hidden rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none"
+              : "ui-dialog fixed top-[calc(50%+(max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))/2)] left-[calc(50%+(var(--safe-area-inset-left)-var(--safe-area-inset-right))/2)] z-50 grid w-[calc(100%-2rem-var(--safe-area-inset-left)-var(--safe-area-inset-right))] max-w-md max-h-[calc(100dvh-2rem-max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
           className,
         )}
         {...props}
@@ -102,7 +137,7 @@ function DialogContent({
               data-slot="dialog-close"
               render={
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   shape="circle"
                   className="absolute top-(--overlay-padding) right-(--overlay-padding)"
                   size="icon-sm"
@@ -122,7 +157,7 @@ function DialogContent({
               <div className="ui-form-sheet-choice-header">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="secondary"
                   shape="circle"
                   size="icon-sm"
                   aria-label="Back to form"
@@ -134,7 +169,7 @@ function DialogContent({
                   />
                 </Button>
                 <h2
-                  className="ui-field-sheet-title font-heading text-lg leading-snug font-semibold tracking-tight"
+                  className="ui-field-sheet-title font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-heading)"
                   id={choiceTitleId}
                 >
                   {choice?.title}
@@ -175,7 +210,7 @@ function DialogFooter({
     <div
       data-slot="dialog-footer"
       className={cn(
-        "ui-dialog-footer -mx-(--overlay-padding) -mb-(--overlay-padding) gap-2 rounded-b-[inherit] border-t bg-muted p-(--overlay-padding)",
+        "ui-dialog-footer gap-(--space-2) pt-(--space-1)",
         className,
       )}
       {...props}
@@ -190,7 +225,7 @@ function DialogTitle({ className, ...props }: DialogPrimitive.Title.Props) {
     <DialogPrimitive.Title
       data-slot="dialog-title"
       className={cn(
-        "font-heading text-lg leading-snug font-semibold tracking-tight",
+        "font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-heading)",
         className,
       )}
       {...props}
@@ -206,7 +241,7 @@ function DialogDescription({
     <DialogPrimitive.Description
       data-slot="dialog-description"
       className={cn(
-        "text-sm text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
+        "text-(length:--text-body) text-muted-foreground *:[a]:underline *:[a]:underline-offset-3 *:[a]:hover:text-foreground",
         className,
       )}
       {...props}

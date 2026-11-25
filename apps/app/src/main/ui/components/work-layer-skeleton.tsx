@@ -5,7 +5,7 @@ import { Skeleton } from "@/ui/components/motion";
 export function WorkLayerSkeleton({
   width = "compact",
 }: {
-  width?: "compact" | "standard";
+  width?: "form" | "compact" | "standard";
 }) {
   return (
     <PageLayout width={width} className="work-page" role="status">

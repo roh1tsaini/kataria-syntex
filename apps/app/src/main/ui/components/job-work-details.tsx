@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { Printer } from "lucide-react";
 import {
   canWork,
   fmtDay,
@@ -8,24 +9,34 @@ import {
   type JobVersion,
   type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
-import { friendlyError, useAuth } from "@kataria-syntex/app-core";
+import { fmtDateTime, friendlyError, useAuth } from "@kataria-syntex/app-core";
 import {
   createJobChallanLink,
   fetchJobHistory,
   revokeJobChallanLink,
 } from "@/lib/business-api";
 import { printJobChallan, shareJobChallan } from "@/lib/job-challan";
-import { copyText, whatsAppShare } from "@/lib/platform";
+import { copyText } from "@/lib/platform";
 import { toast } from "@/ui/components/toast";
 import { useConfirm } from "@/ui/components/confirm-dialog";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useWhatsAppShare } from "@/ui/hooks/use-whatsapp-share";
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";
+import { Badge } from "./ui/badge";
 import { ScreenNotice } from "./screen-notice";
 import { RegisterFilterField } from "./register-controls";
 import { LoadingButton } from "./loading-button";
+import { MoreMenu, type MoreMenuItem } from "./more-menu";
+import { DisclosureRow } from "./disclosure-row";
+import { Skeleton } from "./motion";
 import { WorkerResponsibilityPanel } from "./worker-responsibility-panel";
+import { WorkerSendCompletePanel } from "./worker-send-complete-panel";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/styles/job-work.css";
+
+const kgOrUnknown = (kg: number | null) =>
+  kg === null ? "Unknown" : `${fmtKg(kg)} kg`;
 
 export function JobWorkDetails({
   send,
@@ -44,27 +55,34 @@ export function JobWorkDetails({
   onRefresh: () => void;
   initialCompletionReview?: boolean;
 }) {
+  const phone = useFormFactor();
   const [versions, setVersions] = useState<JobVersion[] | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const historyRef = useRef<HTMLElement>(null);
   const [printing, setPrinting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [copyingLink, setCopyingLink] = useState(false);
   const [confirmingLink, setConfirmingLink] = useState(false);
-  // Desktop only; the adapter returns null where WhatsApp sharing is absent.
-  const shareOnWhatsApp = useMemo(() => whatsAppShare(), []);
+  // Desktop only; null where WhatsApp sharing is absent. A share opens or
+  // selects the WhatsApp work tab and keeps this tab open beside it.
+  const shareOnWhatsApp = useWhatsAppShare();
   // The link and its printed QR are the job-work manager's to hand out and to
   // withdraw; everyone who may open this page sees the challan and prints it.
   const user = useAuth((state) => state.user);
-  const canShareChallanLink = canWork(user, "job_work.manage");
+  const canManage = canWork(user, "job_work.manage");
   const { confirm, dialog } = useConfirm();
+  const [responsibilityPending, setResponsibilityPending] = useState(false);
   const [completionPending, setCompletionPending] = useState(false);
+  const [hasOpenCases, setHasOpenCases] = useState<boolean | null>(null);
+  const [panelItems, setPanelItems] = useState<MoreMenuItem[]>([]);
   const [printError, setPrintError] = useState<string | null>(null);
   const [printRows, setPrintRows] = useState("summary");
   const quantities = balance.quantities;
-  const locked = printing || completionPending;
+  const locked = printing || responsibilityPending || completionPending;
   // An unresolved responsibility save holds the browser-history trap and blocks navigation.
-  usePendingSaveGuard(completionPending);
+  usePendingSaveGuard(responsibilityPending || completionPending);
   const requestBack = () => {
     if (locked) return;
     onBack();
@@ -76,8 +94,7 @@ export function JobWorkDetails({
       const { withQr } = await printJobChallan(send, printRows === "batches");
       if (!withQr)
         toast.warning("Challan printed without QR code", {
-          description:
-            "Could not make the share link. Print again to add a QR code.",
+          description: "Print again to add the QR code.",
         });
     } catch (error) {
       setPrintError(friendlyError(error));
@@ -108,7 +125,7 @@ export function JobWorkDetails({
       await confirm({
         title: "Turn off this challan link?",
         description:
-          "The shared link and every printed QR code for this challan stop working at once. Anyone holding the old link sees that it is no longer available. The next print or Copy link makes a new link.",
+          "The shared link and every printed QR code stop working at once. The next print or Copy link makes a new link.",
         confirmLabel: "Turn off link",
         destructive: true,
         onConfirm: async () => {
@@ -120,10 +137,7 @@ export function JobWorkDetails({
             });
             throw error;
           }
-          toast.success("Link turned off", {
-            description:
-              "Old links and their printed QR codes no longer work. The next print or Copy link makes a new link.",
-          });
+          toast.success("Link turned off");
         },
       });
     } finally {
@@ -133,35 +147,46 @@ export function JobWorkDetails({
   const share = async () => {
     if (!shareOnWhatsApp) return;
     setSharing(true);
+    // One notification: the loading notice turns into the result, or closes
+    // quietly when a newer share or a workspace reset replaced this one.
+    const notice = toast.loading("Preparing challan PDF");
     try {
-      await toast.promise(
-        shareJobChallan(shareOnWhatsApp, send, printRows === "batches"),
-        {
-          loading: "Preparing challan PDF",
-          success: (challan) => ({
-            title: "Challan ready in WhatsApp",
-            description: challan.withQr
-              ? "Open a chat, then press Attach PDF."
-              : "Open a chat, then press Attach PDF. No QR code: the share link could not be made.",
-          }),
-          error: (error) => ({
-            title: "Could not share on WhatsApp",
-            description: friendlyError(
-              error,
-              "The challan PDF could not be prepared. Try again.",
-            ),
-          }),
-        },
+      const shared = await shareOnWhatsApp((whatsApp) =>
+        shareJobChallan(whatsApp, send, printRows === "batches"),
       );
-    } catch {
-      // The toast already shows the problem.
+      if (shared.outcome === "cancelled") {
+        toast.dismiss(notice);
+        return;
+      }
+      const steps =
+        shared.outcome === "waiting"
+          ? "Select the WhatsApp tab when ready, open a chat, then press Attach PDF."
+          : "Open a chat, then press Attach PDF.";
+      toast.success("Challan ready in WhatsApp", {
+        id: notice,
+        description: shared.result.withQr
+          ? steps
+          : `${steps} No QR code: the share link could not be made.`,
+      });
+    } catch (error) {
+      toast.error("Could not share on WhatsApp", {
+        id: notice,
+        description: friendlyError(
+          error,
+          "The challan PDF could not be prepared. Try again.",
+        ),
+      });
     } finally {
       setSharing(false);
     }
   };
-  const history = async () => {
+  const loadHistory = useCallback(async () => {
+    setHistoryOpen(true);
     setLoadingHistory(true);
     setHistoryError(null);
+    requestAnimationFrame(() =>
+      historyRef.current?.scrollIntoView({ block: "start" }),
+    );
     try {
       setVersions((await fetchJobHistory(send.companyId, send.id)).versions);
     } catch (error) {
@@ -169,128 +194,179 @@ export function JobWorkDetails({
     } finally {
       setLoadingHistory(false);
     }
-  };
+  }, [send.companyId, send.id]);
+
+  const moreItems: MoreMenuItem[] = [
+    ...panelItems,
+    {
+      id: "entry-history",
+      label: "Entry history",
+      onSelect: () => void loadHistory(),
+    },
+  ];
+  const primary = canReceive ? (
+    quantities.closed ? (
+      <Button
+        disabled={locked}
+        nativeButton={false}
+        render={
+          <Link
+            to={`/receive-from-job-worker?send=${encodeURIComponent(send.id)}&recovered=1`}
+          />
+        }
+      >
+        Record recovered yarn
+      </Button>
+    ) : (
+      <Button disabled={locked} onClick={onReceive}>
+        Receive yarn
+      </Button>
+    )
+  ) : null;
+  const actions = (
+    <>
+      <MoreMenu items={moreItems} disabled={locked} />
+      {primary}
+    </>
+  );
+  const showCompletion =
+    canManage && hasOpenCases === false && !quantities.closed;
+
   return (
     <WorkPage
       id="job-send-details"
-      width="standard"
+      width="compact"
       title={`${send.number} · ${send.workerName}`}
       description={`${fmtDay(send.date)} · ${send.ownerName}`}
       onBack={requestBack}
       backDisabled={locked}
     >
-      <dl className="job-facts">
-        <div>
-          <dt>Source lot / denier</dt>
-          <dd className="break-words">
-            {send.lotNo ?? "No lot"} · {send.denier ?? "No denier"}
-          </dd>
+      <section className="ui-surface job-summary" aria-label="Send summary">
+        <div className="job-summary-head">
+          <div className="job-summary-lead">
+            <span className="job-summary-label">Pending at worker</span>
+            <span className="job-summary-value">
+              {kgOrUnknown(quantities.pendingKg)}
+            </span>
+          </div>
+          <Badge variant={quantities.closed ? "success" : "secondary"}>
+            {quantities.closed ? "Closed" : "Open"}
+          </Badge>
+          {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
-        <div>
-          <dt>Sent net / gross / tare</dt>
-          <dd className="tabular-nums">
-            {fmtKg(send.netKg)} / {fmtKg(send.grossKg)} / {fmtKg(send.lessKg)}{" "}
-            kg
-          </dd>
-        </div>
-        <div>
-          <dt>Actual received net</dt>
-          <dd className="tabular-nums">
-            {quantities.receivedKg === null
-              ? "Unknown total"
-              : fmtKg(quantities.receivedKg) + " kg"}
-          </dd>
-          {quantities.unknownReturnCount > 0 && (
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {fmtKg(quantities.receivedKnownNetKg)} kg measured ·{" "}
-              {quantities.unknownReturnCount} unweighed or unattributed returns
-            </p>
-          )}
-        </div>
-        <div>
-          <dt>Recorded pending</dt>
-          <dd className="tabular-nums font-semibold">
-            {quantities.pendingKg === null
-              ? "Unknown"
-              : fmtKg(quantities.pendingKg) + " kg"}
-          </dd>
-        </div>
-        <div>
-          <dt>Responsibility</dt>
-          <dd>{quantities.closed ? "Closed" : "Open"}</dd>
-        </div>
-        <div>
-          <dt>Cones / bags sent</dt>
-          <dd>
-            {send.cones ?? "Unknown"} / {send.bags}
-          </dd>
-        </div>
-        <div>
-          <dt>Comparable pending cones</dt>
-          <dd>
-            {balance.coneBalance.pendingCones ??
-              "Counts not comparable or incomplete"}
-          </dd>
-        </div>
-        {quantities.closed && (
+        <dl className="job-facts">
           <div>
-            <dt>Actual return difference</dt>
+            <dt>Sent net</dt>
+            <dd>{fmtKg(send.netKg)} kg</dd>
+            <p className="job-fact-note">
+              {fmtKg(send.grossKg)} gross · {fmtKg(send.lessKg)} tare
+            </p>
+          </div>
+          <div>
+            <dt>Received net</dt>
+            <dd>{kgOrUnknown(quantities.receivedKg)}</dd>
+            {quantities.unknownReturnCount > 0 && (
+              <p className="job-fact-note">
+                {fmtKg(quantities.receivedKnownNetKg)} kg weighed ·{" "}
+                {quantities.unknownReturnCount} not weighed
+              </p>
+            )}
+          </div>
+          <div>
+            <dt>Cones and bags sent</dt>
             <dd>
-              {quantities.varianceKg === null
-                ? "Unknown until return weights are recorded"
-                : (quantities.varianceKg > 0 ? "+" : "") +
-                  fmtKg(quantities.varianceKg) +
-                  " kg"}
+              {send.cones === null ? "Unknown cones" : `${send.cones} cones`} ·{" "}
+              {send.bags} bags
             </dd>
           </div>
-        )}
-      </dl>
-      {send.remarks && (
-        <p className="text-sm whitespace-pre-wrap wrap-anywhere">
-          {send.remarks}
-        </p>
-      )}
-      <section className="job-section">
-        <h2 className="form-section-title">Planned cone groups</h2>
-        {send.rows.map((row, index) => (
-          <div className="job-batch" key={row.id}>
-            <h3 className="font-medium">
-              Group {index + 1} · {row.colorName ?? "Color not planned"}
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              {row.cones === null
-                ? "Cone count unknown"
-                : row.cones + " planned cones"}
-            </p>
+          <div>
+            <dt>Pending cones</dt>
+            <dd>{balance.coneBalance.pendingCones ?? "Not comparable"}</dd>
           </div>
-        ))}
-        <p className="text-sm text-muted-foreground">
-          The measured send total does not establish separate group weights.
-        </p>
+          <div>
+            <dt>Lot and denier</dt>
+            <dd>
+              {send.lotNo ?? "No lot"} · {send.denier ?? "No denier"}
+            </dd>
+          </div>
+          {quantities.closed && (
+            <div>
+              <dt>Return difference</dt>
+              <dd>
+                {quantities.varianceKg === null
+                  ? "Unknown"
+                  : (quantities.varianceKg > 0 ? "+" : "") +
+                    fmtKg(quantities.varianceKg) +
+                    " kg"}
+              </dd>
+            </div>
+          )}
+        </dl>
+        {send.remarks && (
+          <div className="job-remarks">
+            <h3 className="job-fact-label">Remarks</h3>
+            <p>{send.remarks}</p>
+          </div>
+        )}
       </section>
-      <section className="job-section">
-        <h2 className="form-section-title">Worker arrivals</h2>
-        <p className="text-sm text-muted-foreground">
-          Arrivals retain actual weights, original send links and separate
-          matching and quality holds.
-        </p>
-        <Button
-          variant="outline"
-          nativeButton={false}
-          render={<Link to="/receive-from-job-worker" />}
-        >
-          View worker arrivals
-        </Button>
+
+      <section className="ui-surface job-detail-section">
+        <h2 className="job-detail-title">Cone groups</h2>
+        <ul className="job-list">
+          {send.rows.map((row, index) => (
+            <li key={row.id}>
+              <span className="job-list-name">
+                Group {index + 1} · {row.colorName ?? "Color not planned"}
+              </span>
+              <span className="job-list-value">
+                {row.cones === null ? "Unknown cones" : `${row.cones} cones`}
+              </span>
+            </li>
+          ))}
+        </ul>
       </section>
+
+      <section className="ui-surface job-detail-section">
+        <div className="job-detail-head">
+          <h2 className="job-detail-title">Arrivals</h2>
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link to="/receive-from-job-worker" />}
+          >
+            View arrivals
+          </Button>
+        </div>
+        <p className="job-detail-line">
+          {quantities.receivedKg === null
+            ? "Received weight unknown"
+            : `${fmtKg(quantities.receivedKg)} kg received`}
+        </p>
+        {showCompletion && (
+          <WorkerSendCompletePanel
+            companyId={send.companyId}
+            sendId={send.id}
+            balance={balance}
+            onComplete={onRefresh}
+            onPendingChange={setCompletionPending}
+            initialReview={initialCompletionReview}
+          />
+        )}
+      </section>
+
       <WorkerResponsibilityPanel
         key={send.id + ":" + balance.revision}
         send={send}
         onChanged={onRefresh}
-        onPendingChange={setCompletionPending}
+        onPendingChange={setResponsibilityPending}
+        onOpenCasesChange={setHasOpenCases}
+        onMenuItemsChange={setPanelItems}
         initialCompletionReview={initialCompletionReview}
       />
-      <section className="job-section">
-        <h2 className="form-section-title">Challan</h2>
+
+      <section className="ui-surface job-detail-section">
+        <h2 className="job-detail-title">Challan</h2>
         <RegisterFilterField
           label="Challan rows"
           value={printRows}
@@ -308,6 +384,7 @@ export function JobWorkDetails({
               void print();
             }}
           >
+            <Printer aria-hidden />
             Print challan
           </LoadingButton>
           {shareOnWhatsApp && (
@@ -321,7 +398,7 @@ export function JobWorkDetails({
               Share on WhatsApp
             </LoadingButton>
           )}
-          {canShareChallanLink && (
+          {canManage && (
             <LoadingButton
               loading={copyingLink}
               variant="outline"
@@ -332,9 +409,10 @@ export function JobWorkDetails({
               Copy link
             </LoadingButton>
           )}
-          {canShareChallanLink && (
+          {canManage && (
             <Button
-              variant="destructive"
+              variant="outline"
+              className="text-destructive"
               disabled={confirmingLink}
               onClick={() => {
                 void turnOffLink();
@@ -345,82 +423,91 @@ export function JobWorkDetails({
           )}
         </div>
         {printError && <ScreenNotice tone="error">{printError}</ScreenNotice>}
-        {canShareChallanLink && (
-          <p className="text-sm text-muted-foreground">
-            Copy link shares a web page of this challan that always shows its
-            latest saved details. The printed QR code opens the same page.
-          </p>
-        )}
       </section>
-      <section className="job-section">
-        <h2 className="form-section-title">Entry history</h2>
-        <LoadingButton
-          loading={loadingHistory}
-          variant="outline"
-          onClick={() => {
-            void history();
-          }}
+
+      {historyOpen && (
+        <section
+          ref={historyRef}
+          className="ui-surface job-detail-section"
+          aria-busy={loadingHistory}
         >
-          {versions ? "Refresh history" : "View history"}
-        </LoadingButton>
-        {historyError && (
-          <ScreenNotice tone="error">{historyError}</ScreenNotice>
-        )}
-        {versions?.map((version) => (
-          <details className="job-batch" key={version.version}>
-            <summary>
-              Version {version.version} ·{" "}
-              {version.kind === "create" ? "Issued" : "Amended"} ·{" "}
-              {version.byName}
-            </summary>
-            <time
-              className="text-xs text-muted-foreground"
-              dateTime={version.at}
-            >
-              {new Date(version.at).toLocaleString()}
-            </time>
-            <dl className="job-facts">
-              <div>
-                <dt>Issued net weight</dt>
-                <dd className="tabular-nums">{fmtKg(version.data.netKg)} kg</dd>
-              </div>
-              <div>
-                <dt>Challan / date</dt>
-                <dd className="break-words">
-                  {version.data.number} · {fmtDay(version.data.date)}
-                </dd>
-              </div>
-              <div>
-                <dt>Company / worker</dt>
-                <dd className="break-words">
-                  {version.data.companyName} · {version.data.workerName}
-                </dd>
-              </div>
-            </dl>
-          </details>
-        ))}
-      </section>
-      {canReceive && (
-        <div className="work-page-actions">
-          {!quantities.closed && (
-            <Button disabled={locked} onClick={onReceive}>
-              Receive yarn
-            </Button>
-          )}
-          {quantities.closed && (
+          <div className="job-detail-head">
+            <h2 className="job-detail-title">Entry history</h2>
             <Button
-              disabled={locked}
-              nativeButton={false}
-              render={
-                <Link
-                  to={`/receive-from-job-worker?send=${encodeURIComponent(send.id)}&recovered=1`}
-                />
+              variant="ghost"
+              size="sm"
+              disabled={loadingHistory}
+              onClick={() => setHistoryOpen(false)}
+            >
+              Hide
+            </Button>
+          </div>
+          {historyError && (
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadHistory()}
+                >
+                  Retry
+                </Button>
               }
             >
-              Record recovered yarn
-            </Button>
+              {historyError}
+            </ScreenNotice>
           )}
-        </div>
+          {loadingHistory && !versions && (
+            <div role="status" className="job-list-skeleton">
+              <span className="sr-only">Loading entry history</span>
+              <Skeleton className="h-5 w-56 max-w-full" />
+              <Skeleton className="h-5 w-44 max-w-full" />
+            </div>
+          )}
+          {versions && (
+            <div className="job-rows">
+              {versions.map((version) => (
+                <DisclosureRow
+                  key={version.version}
+                  summary={
+                    <>
+                      Version {version.version} ·{" "}
+                      {version.kind === "create" ? "Issued" : "Amended"} ·{" "}
+                      {version.byName}
+                    </>
+                  }
+                >
+                  <time className="job-fact-note" dateTime={version.at}>
+                    {fmtDateTime(version.at)}
+                  </time>
+                  <dl className="job-facts">
+                    <div>
+                      <dt>Issued net</dt>
+                      <dd>{fmtKg(version.data.netKg)} kg</dd>
+                    </div>
+                    <div>
+                      <dt>Challan and date</dt>
+                      <dd>
+                        {version.data.number} · {fmtDay(version.data.date)}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Company and worker</dt>
+                      <dd>
+                        {version.data.companyName} · {version.data.workerName}
+                      </dd>
+                    </div>
+                  </dl>
+                </DisclosureRow>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {phone && (primary || moreItems.length > 0) && (
+        <div className="work-page-actions job-detail-footer">{actions}</div>
       )}
       {dialog}
     </WorkPage>

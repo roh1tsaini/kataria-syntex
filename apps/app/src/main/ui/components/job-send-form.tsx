@@ -1,6 +1,15 @@
-import { useEffect, useId, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   canWork,
+  fmtDay,
   fmtKg,
   IN_HOUSE_PARTY_ID,
   jobSendSchema,
@@ -22,16 +31,45 @@ import { saveMasterRecord } from "@/lib/business-api";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { useMasters } from "@/store/masters";
 import { JobField, jobNumber } from "./job-work-fields";
-import { PickerField } from "./ui/picker";
+import { PickerField, type PickerOption } from "./ui/picker";
 import { DateField, todayIso } from "./ui/date-field";
 import { Button } from "./ui/button";
-import { FieldError } from "./ui/field";
+import { Field, FieldError, FieldLabel } from "./ui/field";
+import { Input } from "./ui/input";
 import { ScreenNotice } from "./screen-notice";
 import { RegisterFilterField } from "./register-controls";
 import { WorkPage } from "./work-page";
 import { LoadingButton } from "./loading-button";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { Checkbox } from "@/ui/components/ui/checkbox";
 import "@/ui/styles/job-work.css";
+
+const SendPicker = memo(PickerField);
+
+const BatchColorPicker = memo(function BatchColorPicker({
+  index,
+  value,
+  options,
+  onChange,
+  onAdd,
+}: {
+  index: number;
+  value: string | null;
+  options: PickerOption[];
+  onChange: (index: number, id: string | null) => void;
+  onAdd?: (name: string) => Promise<string>;
+}) {
+  return (
+    <PickerField
+      label={`Batch ${index + 1} color`}
+      value={value}
+      onChange={(id) => onChange(index, id)}
+      options={options}
+      onAdd={onAdd}
+      addLabel="Add color"
+    />
+  );
+});
 
 export function JobSendForm({
   companyId,
@@ -52,6 +90,7 @@ export function JobSendForm({
 }) {
   const user = useAuth((state) => state.user);
   const canManageMasters = canWork(user, "masters.manage");
+  const bagsId = useId();
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [sourceId, setSourceId] = useState<string | null>(
     initialSourceId ?? null,
@@ -64,7 +103,7 @@ export function JobSendForm({
   const [material, setMaterial] = useState<"raw" | "soft">("raw");
   const [gross, setGross] = useState("");
   const [cones, setCones] = useState("");
-  const [bags, setBags] = useState("0");
+  const [bags, setBags] = useState("");
   const [unit, setUnit] = useState("kg");
   const [manualLess, setManualLess] = useState(false);
   const [less, setLess] = useState("");
@@ -86,7 +125,6 @@ export function JobSendForm({
     save.status === "committed" ||
     save.status === "invalidated";
   const pending = useRef(false);
-  // A pending or uncertain save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(locked);
   useEffect(
     () => () => {
@@ -96,15 +134,26 @@ export function JobSendForm({
     [],
   );
   const [error, setError] = useState<string | null>(null);
-  // The Back action leaves only when no save is in flight.
   const requestBack = () => {
     if (pending.current || locked) return;
     onBack();
   };
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const source = stock.find((row) => row.id === sourceId);
-  const worker = masters.find(
-    (row) => row.kind === "party" && row.id === workerId,
+  const source = useMemo(
+    () => stock.find((row) => row.id === sourceId),
+    [stock, sourceId],
+  );
+  const { worker, tube, bag } = useMemo(
+    () => ({
+      worker: masters.find(
+        (row) => row.kind === "party" && row.id === workerId,
+      ),
+      tube: masters.find(
+        (row) => row.kind === "tare_item" && row.id === tubeId,
+      ),
+      bag: masters.find((row) => row.kind === "tare_item" && row.id === bagId),
+    }),
+    [masters, workerId, tubeId, bagId],
   );
   const capacity =
     worker?.kind === "party" ? worker.jobWorker?.capacityCones : null;
@@ -114,54 +163,121 @@ export function JobSendForm({
       ? Math.ceil(coneCount / capacity)
       : 1;
   const safeBatchCount = Math.min(200, Math.max(1, batchCount));
-  const tube = masters.find(
-    (row) => row.kind === "tare_item" && row.id === tubeId,
-  );
-  const bag = masters.find(
-    (row) => row.kind === "tare_item" && row.id === bagId,
-  );
-  const factor = unit === "g" ? 1000 : 1;
+  const activeUnit = material === "raw" ? "kg" : unit;
+  const factor = activeUnit === "g" ? 1000 : 1;
   const grossKg = (jobNumber(gross) ?? 0) / factor;
+  const bagCount = jobNumber(bags) ?? 0;
   const autoLess =
     ((coneCount ?? 0) * (tube?.kind === "tare_item" ? (tube.grams ?? 0) : 0) +
-      (jobNumber(bags) ?? 0) *
-        (bag?.kind === "tare_item" ? (bag.grams ?? 0) : 0)) /
+      bagCount * (bag?.kind === "tare_item" ? (bag.grams ?? 0) : 0)) /
     1000;
   const lessKg = manualLess ? (jobNumber(less) ?? 0) / factor : autoLess;
   const netKg = roundJobKg(grossKg - lessKg);
-  const colorOptions = masters
-    .filter((row) => row.kind === "color")
-    .map((row) => ({
-      id: row.id,
-      name:
-        row.kind === "color" && row.code ? `${row.name}-${row.code}` : row.name,
-    }));
-  const addMaster = async (
-    kind: "party" | "color" | "tare_item",
-    name: string,
-    type?: "tube" | "bag",
-  ) => {
-    const input = newMaster(kind);
-    input.name = name;
-    if (input.kind === "party") input.tags = ["job worker"];
-    if (input.kind === "tare_item" && type) input.type = type;
-    const { record } = await saveMasterRecord(input);
-    onMaster(record);
-    useMasters.getState().acceptRecord(record);
-    return record.id;
-  };
-  const tareOptions = (type: "tube" | "bag") =>
-    masters
-      .filter(
-        (row) => row.kind === "tare_item" && row.type === type && row.active,
-      )
-      .map((row) => ({
+  const { colorOptions, workerOptions, tubeOptions, bagOptions } =
+    useMemo(() => {
+      const colorOptions: PickerOption[] = [];
+      const workerOptions: PickerOption[] = [];
+      const tubeOptions: PickerOption[] = [];
+      const bagOptions: PickerOption[] = [];
+      for (const row of masters) {
+        if (row.kind === "color") {
+          colorOptions.push({
+            id: row.id,
+            name: row.code ? `${row.name}-${row.code}` : row.name,
+          });
+        } else if (row.kind === "party" && row.id !== IN_HOUSE_PARTY_ID) {
+          workerOptions.push({ id: row.id, name: row.name });
+        } else if (
+          row.kind === "tare_item" &&
+          row.active &&
+          row.type !== "box"
+        ) {
+          (row.type === "tube" ? tubeOptions : bagOptions).push({
+            id: row.id,
+            name: row.grams
+              ? `${row.name} · ${row.grams} g`
+              : `${row.name} · weight needed`,
+          });
+        }
+      }
+      return { colorOptions, workerOptions, tubeOptions, bagOptions };
+    }, [masters]);
+  const stockOptions = useMemo(
+    () =>
+      stock.map((row) => ({
         id: row.id,
-        name:
-          row.kind === "tare_item" && row.grams
-            ? `${row.name} · ${row.grams} g`
-            : `${row.name} · weight needed`,
-      }));
+        name: `${row.lotNo ?? "No lot"} · ${row.denier ?? "No denier"} · ${row.ownerName} · ${row.availableKg === null ? "Net weight unknown" : `${fmtKg(row.availableKg)} kg`}`,
+      })),
+    [stock],
+  );
+  const addMaster = useCallback(
+    async (
+      kind: "party" | "color" | "tare_item",
+      name: string,
+      type?: "tube" | "bag",
+    ) => {
+      const input = newMaster(kind);
+      input.name = name;
+      if (input.kind === "party") input.tags = ["job worker"];
+      if (input.kind === "tare_item" && type) input.type = type;
+      const { record } = await saveMasterRecord(input);
+      onMaster(record);
+      useMasters.getState().acceptRecord(record);
+      return record.id;
+    },
+    [onMaster],
+  );
+  const addWorker = useCallback(
+    (name: string) => addMaster("party", name),
+    [addMaster],
+  );
+  const addColor = useCallback(
+    (name: string) => addMaster("color", name),
+    [addMaster],
+  );
+  const addTube = useCallback(
+    (name: string) => addMaster("tare_item", name, "tube"),
+    [addMaster],
+  );
+  const addBag = useCallback(
+    (name: string) => addMaster("tare_item", name, "bag"),
+    [addMaster],
+  );
+  const changeWorker = useCallback((id: string | null) => {
+    setWorkerId(id);
+    setColors([]);
+  }, []);
+  const changeSource = useCallback(
+    (id: string | null) => {
+      setSourceId(id);
+      setAllMaterialMoved(false);
+      setReviewInput(null);
+      const denier = stock.find((row) => row.id === id)?.denier ?? "";
+      const remembered = useJobWorkPicks.getState().tares[denier];
+      setTubeId(remembered?.tubeId ?? null);
+      setBagId(remembered?.bagId ?? null);
+    },
+    [stock],
+  );
+  const changeBatchColor = useCallback(
+    (index: number, id: string | null) =>
+      setColors((current) => {
+        const next = [...current];
+        next[index] = id;
+        return next;
+      }),
+    [],
+  );
+  const changeMaterial = (next: "raw" | "soft") => {
+    if (next === "raw" && unit === "g") {
+      if (gross.trim() && Number.isFinite(Number(gross)))
+        setGross(String(Number(gross) * 0.001));
+      if (less.trim() && Number.isFinite(Number(less)))
+        setLess(String(Number(less) * 0.001));
+      setUnit("kg");
+    }
+    setMaterial(next);
+  };
 
   const runSave = async (
     action: (
@@ -220,7 +336,7 @@ export function JobSendForm({
       grossKg,
       manualLessKg: manualLess ? (jobNumber(less) ?? 0) / factor : null,
       cones: coneCount,
-      bags: jobNumber(bags) ?? 0,
+      bags: bagCount,
       allMaterialMoved: source?.availableKg === null && allMaterialMoved,
       tubeTareId: material === "soft" ? tubeId : null,
       bagTareId: bagId,
@@ -241,8 +357,7 @@ export function JobSendForm({
     if (invalidDate || (source && date < source.date))
       fieldErrors.date = "Choose a valid date on or after the receipt.";
     if (netKg < 0.001 || !Number.isFinite(netKg))
-      fieldErrors.grossKg =
-        "Gross must be greater than less, with at least 0.001 kg net.";
+      fieldErrors.grossKg = "Gross must be more than bag weight.";
     if (source && source.availableKg !== null && netKg > source.availableKg)
       fieldErrors.grossKg = `Only ${fmtKg(source.availableKg)} kg is available.`;
     if (
@@ -253,7 +368,7 @@ export function JobSendForm({
       fieldErrors.tubeTareId = "Choose a weighed tube, or enter manual less.";
     if (
       !manualLess &&
-      Number(bags) > 0 &&
+      bagCount > 0 &&
       (bag?.kind !== "tare_item" || !bag.grams)
     )
       fieldErrors.bagTareId = "Choose a weighed bag, or enter manual less.";
@@ -286,11 +401,11 @@ export function JobSendForm({
   return (
     <WorkPage
       id="job-send"
-      width="compact"
+      width="form"
       title={reviewing ? "Review send-out" : "Send to job worker"}
       description={
         reviewing
-          ? "Issuing the challan moves this yarn to the worker. Check the details before saving."
+          ? "Check the details before issuing the challan."
           : "Select yarn at your factory. Its owner and denier carry forward."
       }
       onBack={requestBack}
@@ -338,7 +453,7 @@ export function JobSendForm({
                 </div>
                 <div>
                   <dt>Date</dt>
-                  <dd>{date}</dd>
+                  <dd>{fmtDay(date)}</dd>
                 </div>
                 <div>
                   <dt>Lot / denier</dt>
@@ -366,7 +481,7 @@ export function JobSendForm({
                 <div>
                   <dt>Cones / bags</dt>
                   <dd className="tabular-nums">
-                    {coneCount ?? "Not yet known"} / {bags}
+                    {coneCount ?? "Not yet known"} / {bagCount}
                   </dd>
                 </div>
                 <div>
@@ -388,7 +503,7 @@ export function JobSendForm({
                   </div>
                 )}
               </dl>
-              <p>
+              <p className="text-(length:--text-body)">
                 {safeBatchCount} dye{" "}
                 {safeBatchCount === 1 ? "batch" : "batches"}.{" "}
                 {individual
@@ -400,73 +515,45 @@ export function JobSendForm({
           ) : (
             <>
               <div className="job-field-grid">
-                <div className="grid gap-2">
-                  <DateField
-                    label="Send date"
-                    value={date}
-                    onChange={setDate}
-                    onInvalidChange={setInvalidDate}
-                  />
-                  {errors.date && <FieldError>{errors.date}</FieldError>}
-                </div>
-                <PickerField
+                <DateField
+                  label="Send date"
+                  value={date}
+                  onChange={setDate}
+                  error={errors.date}
+                  onInvalidChange={setInvalidDate}
+                />
+                <SendPicker
                   label="Job worker"
                   value={workerId}
-                  onChange={(id) => {
-                    setWorkerId(id);
-                    setColors([]);
-                  }}
-                  options={masters
-                    .filter(
-                      (row) =>
-                        row.kind === "party" && row.id !== IN_HOUSE_PARTY_ID,
-                    )
-                    .map((row) => ({ id: row.id, name: row.name }))}
+                  onChange={changeWorker}
+                  options={workerOptions}
                   placeholder={
                     canManageMasters
                       ? "Choose or add a worker"
                       : "Choose a worker"
                   }
-                  onAdd={
-                    canManageMasters
-                      ? (name) => addMaster("party", name)
-                      : undefined
-                  }
+                  onAdd={canManageMasters ? addWorker : undefined}
                   addLabel="Add job worker"
                   error={errors.workerId}
                 />
               </div>
-              <PickerField
+              <SendPicker
                 label="Source yarn"
                 value={sourceId}
-                onChange={(id) => {
-                  setSourceId(id);
-                  setAllMaterialMoved(false);
-                  setReviewInput(null);
-                  const remembered =
-                    useJobWorkPicks.getState().tares[
-                      stock.find((row) => row.id === id)?.denier ?? ""
-                    ];
-                  setTubeId(remembered?.tubeId ?? null);
-                  setBagId(remembered?.bagId ?? null);
-                }}
-                options={stock.map((row) => ({
-                  id: row.id,
-                  name: `${row.lotNo ?? "No lot"} · ${row.denier ?? "No denier"} · ${row.ownerName} · ${row.availableKg === null ? "Net weight unknown" : `${fmtKg(row.availableKg)} kg`}`,
-                }))}
+                onChange={changeSource}
+                options={stockOptions}
                 placeholder="Choose available stock"
                 error={errors.sourceBatchId}
                 description={
-                  source
-                    ? `${source.ownerName} · ${source.availableKg === null ? "Net weight unknown" : `${fmtKg(source.availableKg)} kg available`}`
-                    : "Only unallocated yarn at your factory is listed."
+                  !source && !errors.sourceBatchId
+                    ? "Only unallocated yarn at your factory is listed."
+                    : undefined
                 }
               />
               {source?.availableKg === null && (
                 <div>
                   <label className="job-check">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       aria-describedby={closureHintId}
                       checked={allMaterialMoved}
                       onChange={(event) =>
@@ -477,7 +564,7 @@ export function JobSendForm({
                   </label>
                   <p
                     id={closureHintId}
-                    className="mt-1 text-sm text-muted-foreground"
+                    className="mt-1 text-(length:--text-meta) text-muted-foreground"
                   >
                     Check only for the final send when all remaining material
                     moves.
@@ -488,26 +575,28 @@ export function JobSendForm({
                 <RegisterFilterField
                   label="Yarn being sent"
                   value={material}
-                  onChange={setMaterial}
+                  onChange={changeMaterial}
                   options={[
                     { value: "raw", label: "Raw yarn · kg only" },
                     { value: "soft", label: "Soft yarn · known cones" },
                   ]}
                 />
-                <RegisterFilterField
-                  label="Weight unit"
-                  value={unit}
-                  onChange={(next) => {
-                    const scale = next === "g" ? 1000 : 0.001;
-                    if (gross.trim()) setGross(String(Number(gross) * scale));
-                    if (less.trim()) setLess(String(Number(less) * scale));
-                    setUnit(next);
-                  }}
-                  options={[
-                    { value: "kg", label: "Kilograms (kg)" },
-                    { value: "g", label: "Grams (g)" },
-                  ]}
-                />
+                {material === "soft" && (
+                  <RegisterFilterField
+                    label="Weight unit"
+                    value={unit}
+                    onChange={(next) => {
+                      const scale = next === "g" ? 1000 : 0.001;
+                      if (gross.trim()) setGross(String(Number(gross) * scale));
+                      if (less.trim()) setLess(String(Number(less) * scale));
+                      setUnit(next);
+                    }}
+                    options={[
+                      { value: "kg", label: "Kilograms (kg)" },
+                      { value: "g", label: "Grams (g)" },
+                    ]}
+                  />
+                )}
                 {material === "soft" && (
                   <JobField
                     label="Soft cones"
@@ -517,69 +606,79 @@ export function JobSendForm({
                     error={errors.cones}
                   />
                 )}
+                <Field data-invalid={Boolean(errors.bags)}>
+                  <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
+                  <Input
+                    id={bagsId}
+                    value={bags}
+                    onChange={(event) => setBags(event.target.value)}
+                    inputMode="numeric"
+                    placeholder="0"
+                    className="tabular-nums"
+                    aria-invalid={Boolean(errors.bags)}
+                    aria-describedby={
+                      errors.bags ? `${bagsId}-error` : undefined
+                    }
+                  />
+                  {errors.bags && (
+                    <FieldError id={`${bagsId}-error`}>
+                      {errors.bags}
+                    </FieldError>
+                  )}
+                </Field>
                 <JobField
-                  label="Bags"
-                  numeric
-                  value={bags}
-                  onChange={setBags}
-                  error={errors.bags}
-                />
-                <JobField
-                  label={`Gross (${unit})`}
-                  weight={unit === "g" ? "g" : "kg"}
+                  label={`Gross (${activeUnit})`}
+                  weight={activeUnit === "g" ? "g" : "kg"}
                   value={gross}
                   onChange={setGross}
                   error={errors.grossKg}
                 />
                 {material === "soft" && (
-                  <PickerField
+                  <SendPicker
                     label="Tube tare"
                     value={tubeId}
                     onChange={setTubeId}
-                    options={tareOptions("tube")}
+                    options={tubeOptions}
                     optional
                     placeholder="Choose tube weight"
                     error={errors.tubeTareId}
-                    onAdd={
-                      canManageMasters
-                        ? (name) => addMaster("tare_item", name, "tube")
-                        : undefined
-                    }
+                    onAdd={canManageMasters ? addTube : undefined}
                     addLabel="Add tube"
                   />
                 )}
-                <PickerField
+              </div>
+              <div className="job-tare-pair">
+                <SendPicker
                   label="Bag tare"
                   value={bagId}
                   onChange={setBagId}
-                  options={tareOptions("bag")}
+                  options={bagOptions}
                   optional
                   placeholder="Choose bag weight"
                   error={errors.bagTareId}
-                  onAdd={
-                    canManageMasters
-                      ? (name) => addMaster("tare_item", name, "bag")
-                      : undefined
-                  }
+                  onAdd={canManageMasters ? addBag : undefined}
                   addLabel="Add bag"
                 />
+                <label className="job-check">
+                  <Checkbox
+                    checked={manualLess}
+                    onChange={(event) => setManualLess(event.target.checked)}
+                  />
+                  Enter less manually
+                </label>
               </div>
-              <label className="job-check">
-                <input
-                  type="checkbox"
-                  checked={manualLess}
-                  onChange={(event) => setManualLess(event.target.checked)}
-                />
-                Enter less manually
-              </label>
               {manualLess && (
                 <JobField
-                  label={`Less (${unit})`}
-                  weight={unit === "g" ? "g" : "kg"}
+                  label={`Less (${activeUnit})`}
+                  weight={activeUnit === "g" ? "g" : "kg"}
                   value={less}
                   onChange={setLess}
                   error={errors.manualLessKg}
-                  description="Use zero when the entered gross is already net."
+                  description={
+                    errors.manualLessKg
+                      ? undefined
+                      : "Use zero when the entered gross is already net."
+                  }
                 />
               )}
               <div className="job-weight-summary" aria-live="polite">
@@ -596,24 +695,24 @@ export function JobSendForm({
                   </strong>
                 </span>
               </div>
-              <PickerField
+              <SendPicker
                 label="Planned color"
                 value={colorId}
                 onChange={setColorId}
                 options={colorOptions}
                 optional={material === "raw"}
                 placeholder="Choose or add a color"
-                onAdd={
-                  canManageMasters
-                    ? (name) => addMaster("color", name)
-                    : undefined
-                }
+                onAdd={canManageMasters ? addColor : undefined}
                 addLabel="Add color"
                 error={errors.colorIds}
-                description="One color applies to every dye batch unless you choose individual colors."
+                description={
+                  !errors.colorIds && safeBatchCount > 1
+                    ? "One color applies to every dye batch unless you choose individual colors."
+                    : undefined
+                }
               />
               {material === "soft" && (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-(length:--text-meta) text-muted-foreground">
                   {capacity
                     ? `${capacity} cones per dye batch · ${batchCount} batches`
                     : "Set the worker's capacity in Masters to split dye batches automatically."}
@@ -631,8 +730,7 @@ export function JobSendForm({
               {safeBatchCount > 1 && (
                 <>
                   <label className="job-check">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={individual}
                       onChange={(event) => setIndividual(event.target.checked)}
                     />
@@ -640,30 +738,19 @@ export function JobSendForm({
                   </label>
                   {individual &&
                     Array.from({ length: safeBatchCount }, (_, index) => (
-                      <PickerField
+                      <BatchColorPicker
                         key={index}
-                        label={`Batch ${index + 1} color`}
+                        index={index}
                         value={colors[index] ?? colorId}
-                        onChange={(id) =>
-                          setColors((current) => {
-                            const next = [...current];
-                            next[index] = id;
-                            return next;
-                          })
-                        }
+                        onChange={changeBatchColor}
                         options={colorOptions}
-                        onAdd={
-                          canManageMasters
-                            ? (name) => addMaster("color", name)
-                            : undefined
-                        }
-                        addLabel="Add color"
+                        onAdd={canManageMasters ? addColor : undefined}
                       />
                     ))}
                 </>
               )}
               <JobField
-                label="Remarks (optional)"
+                label="Remarks"
                 value={remarks}
                 onChange={setRemarks}
                 maxLength={1000}

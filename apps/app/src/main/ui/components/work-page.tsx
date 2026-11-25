@@ -9,6 +9,7 @@ import {
 } from "react";
 import { ChevronLeft } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
+import { INVALID_CONTROL } from "@/ui/components/ui/row-sheet";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import "./shell.css";
@@ -42,7 +43,8 @@ function assignRef(
  *   register mounted and hidden (see `raw-material.tsx` for the pattern) or
  *   navigate to the page's route.
  * - `id` becomes `data-work-page` for tests and styling hooks.
- * - Pass `width="compact"` (default) for focused forms and
+ * - Pass `width="form"` for entry forms (one left-aligned column on wide),
+ *   `width="compact"` (default) for focused details and
  *   `width="standard"` for comparison-heavy pages.
  * - Keep the Back action single: never also render a header close button.
  * - Wire `onBack` to pop one layer of the page's task stack; while a save
@@ -63,7 +65,7 @@ export function WorkPage({
   id: string;
   title: string;
   description?: string;
-  width?: "compact" | "standard";
+  width?: "form" | "compact" | "standard";
   onBack: () => void;
   backDisabled?: boolean;
   children: ReactNode;
@@ -115,9 +117,7 @@ export function WorkPage({
         validationFrame.current = requestAnimationFrame(() => {
           validationFrame.current = null;
           const invalid = Array.from(
-            form.querySelectorAll<HTMLElement>(
-              'input[aria-invalid="true"], textarea[aria-invalid="true"], button[aria-invalid="true"], [tabindex][aria-invalid="true"]',
-            ),
+            form.querySelectorAll<HTMLElement>(INVALID_CONTROL),
           ).find(
             (field) =>
               field.getClientRects().length &&
@@ -125,7 +125,7 @@ export function WorkPage({
           );
           invalid?.focus({ preventScroll: true });
           invalid?.scrollIntoView({
-            block: "nearest",
+            block: "center",
             inline: "nearest",
             behavior: "instant",
           });

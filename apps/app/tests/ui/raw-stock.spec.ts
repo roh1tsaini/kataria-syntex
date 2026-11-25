@@ -65,7 +65,10 @@ async function stockDialog(page: Page, lot: string) {
   return dialog;
 }
 const fact = (dialog: Locator, label: string) =>
-  dialog.getByText(label, { exact: true }).locator("..").locator("dd");
+  dialog
+    .getByText(label, { exact: true })
+    .locator("..")
+    .locator("dd, .stock-summary-value");
 async function choose(page: Page, label: string, option: string | RegExp) {
   await page.getByRole("combobox", { name: label, exact: true }).click();
   await page
@@ -87,9 +90,9 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     const correction = page.locator(`[data-work-page="receipt-stock"]`);
     await expect(
-      correction.getByLabel("Net weight (kg)", { exact: true }),
+      correction.getByLabel("Net weight", { exact: true }),
     ).toHaveValue("100");
-    await correction.getByLabel("Net weight (kg)", { exact: true }).fill("80");
+    await correction.getByLabel("Net weight", { exact: true }).fill("80");
     await correction
       .getByLabel("Reason for correction", { exact: true })
       .fill("Supplier document corrected");

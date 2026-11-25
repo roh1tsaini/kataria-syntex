@@ -11,9 +11,9 @@
  *   credentials handling
  * - external links open in the OS browser; in-window navigation away from
  *   the app is blocked
- * - the desktop-only WhatsApp window (whatsapp/window.ts) runs official
- *   WhatsApp Web in its own sandboxed session with no preload; only the
- *   app-owned title bar and attach card get narrow bridges
+ * - the desktop-only WhatsApp tab (whatsapp/window.ts) runs official
+ *   WhatsApp Web in one sandboxed session per account with no preload; only
+ *   the app-owned attach card gets a narrow bridge
  */
 import {
   app,
@@ -41,7 +41,11 @@ import {
 import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
-import { closeWhatsApp, initWhatsApp } from "./whatsapp/window";
+import {
+  closeWhatsApp,
+  initWhatsApp,
+  setWhatsAppBackgroundColor,
+} from "./whatsapp/window";
 
 // The packaged SPA must not load from file:// — Chromium blocks ES-module
 // scripts (CORS, null origin) and CSP 'self' matches nothing there, leaving
@@ -50,7 +54,15 @@ import { closeWhatsApp, initWhatsApp } from "./whatsapp/window";
 protocol.registerSchemesAsPrivileged([
   {
     scheme: "app",
-    privileges: { standard: true, secure: true, supportFetchAPI: true },
+    // `codeCache` keeps V8's compiled JS for the app's chunks on disk: without
+    // it Chromium compiles every script again on each launch, which shows up as
+    // a slower first paint after every start.
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      codeCache: true,
+    },
   },
 ]);
 
@@ -138,7 +150,8 @@ function isReleaseUrl(raw: string): boolean {
 function isTrustedSender(event: IpcMainInvokeEvent): boolean {
   const win = mainWindow;
   if (!win || win.isDestroyed()) return false;
-  if (event.sender !== win.webContents) return false;
+  if (event.sender !== win.webContents || event.sender.isDestroyed())
+    return false;
   const frame = event.senderFrame;
   return (
     !!frame &&
@@ -195,8 +208,20 @@ const TOKEN_FILE = () => join(app.getPath("userData"), "session.token");
 // no other process mutates the file behind us.
 let tokenCache: { value: string | null } | null = null;
 
-async function readToken(): Promise<string | null> {
-  if (tokenCache) return tokenCache.value;
+/** The read in flight while the first caller waits. Startup fires several API
+ *  calls at once; sharing one read means one disk read and one synchronous
+ *  keychain decrypt on the main thread instead of one per call. */
+let tokenRead: Promise<string | null> | null = null;
+
+function readToken(): Promise<string | null> {
+  if (tokenCache) return Promise.resolve(tokenCache.value);
+  tokenRead ??= loadToken().finally(() => {
+    tokenRead = null;
+  });
+  return tokenRead;
+}
+
+async function loadToken(): Promise<string | null> {
   let value: string | null = null;
   try {
     const raw = await readFile(TOKEN_FILE(), "utf8");
@@ -400,9 +425,12 @@ function registerIpc(): void {
   );
   // The renderer reports its resolved background so the next launch paints in
   // the user's theme instead of flashing the built-in default.
-  ipcMain.handle("kc:theme", (event, background: unknown) => {
+  ipcMain.handle("kc:theme", (event, background: unknown, card: unknown) => {
     if (!isTrustedSender(event)) return;
     if (typeof background !== "string" || background.length > 40) return;
+    // WhatsApp's canvas sits on the app's card color inside its frame.
+    if (typeof card === "string" && card.length <= 40)
+      setWhatsAppBackgroundColor(card);
     saveDesktopState({ backgroundColor: background });
     initialState = { ...initialState, backgroundColor: background };
     const win = mainWindow;
@@ -456,7 +484,7 @@ function createWindow(): void {
     // Use the last renderer background or the Tokyo canvas on first launch.
     backgroundColor:
       initialState.backgroundColor ??
-      (nativeTheme.shouldUseDarkColors ? "#14151c" : "#f5f5f8"),
+      (nativeTheme.shouldUseDarkColors ? "#101115" : "#f3f4f8"),
     // macOS keeps native traffic lights over the app surface; Windows/Linux
     // hide the system bar entirely — the renderer draws the chrome.
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
@@ -478,9 +506,12 @@ function createWindow(): void {
   // IPC and second-instance focus would then throw "Object has been destroyed".
   win.on("closed", () => {
     if (mainWindow === win) mainWindow = null;
-    // The WhatsApp window belongs to the app window; closing the app closes it.
     closeWhatsApp();
   });
+  win.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) closeWhatsApp();
+  });
+  win.webContents.on("render-process-gone", closeWhatsApp);
   trackWindow(win);
   if (initialState.maximized) win.maximize();
 
@@ -661,12 +692,12 @@ async function onReady(): Promise<void> {
   const appOrigin = DEV ? "http://localhost:1420" : "app://bundle";
   initWhatsApp({
     appPageUrl: (page) => `${appOrigin}/${page}`,
-    isAppUrl: (url) => sameOrigin(url, appOrigin),
     preloadDir: join(APP_ROOT, "dist-electron", "whatsapp"),
+    dataDir: app.getPath("userData"),
     devTools: DEV,
-    backgroundColor: () =>
-      initialState.backgroundColor ??
-      (nativeTheme.shouldUseDarkColors ? "#14151c" : "#f5f5f8"),
+    getWindow: () => mainWindow,
+    // Until the renderer reports its `--card`, the Tokyo card colors.
+    cardColor: () => (nativeTheme.shouldUseDarkColors ? "#181a1f" : "#ffffff"),
     isTrustedAppSender: isTrustedSender,
   });
   initialState = await statePromise;

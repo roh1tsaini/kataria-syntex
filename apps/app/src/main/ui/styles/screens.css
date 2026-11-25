@@ -1,84 +1,40 @@
-.metric-strip {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-grid);
-}
-
-.metric {
-  min-width: 0;
-  padding: var(--overlay-padding);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-surface);
-  background: var(--card);
-}
-
-.metric-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--surface-padding);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-}
-
-.metric-label svg {
-  flex-shrink: 0;
-}
-
-.metric-value {
-  display: flex;
-  min-height: var(--control-h);
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-unit);
-  margin-top: var(--surface-padding);
-  font-family: var(--font-heading);
-  font-size: clamp(
-    var(--text-2xl),
-    calc(2.4vw * var(--text-scale)),
-    calc(32px * var(--text-scale))
-  );
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.045em;
-  line-height: var(--leading-heading);
-}
-
-.metric-unit {
-  color: var(--muted-foreground);
-  font-family: var(--font-sans);
-  font-size: var(--text-body);
-  font-weight: 400;
-  letter-spacing: normal;
-}
-
-.metric-detail {
-  margin-top: var(--space-inline);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: var(--leading-body);
-}
-
 /* Registers place their summary in its own rounded surface above the toolbar.
- * Wide layouts divide the three facts; phone gives the leading fact a full row. */
+ * Wide layouts divide three columns; phone shows one small row of three equal
+ * numbers with label under value and proportional digits. Values reserve one
+ * line so the loading placeholder and the loaded value share a height. */
 .register-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0;
   overflow: clip;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--card);
 }
 
+.register-summary .metric-strip-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.register-summary .metric-strip-caption {
+  padding: var(--space-1-5) var(--space-4);
+  border-bottom: var(--border-w) solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
+.register-summary .metric-strip-note {
+  padding: var(--space-1-5) var(--space-3);
+  border-top: var(--border-w) solid var(--border);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
 .register-summary .metric {
+  display: flex;
   min-width: 0;
-  padding: var(--surface-padding) var(--table-cell-padding)
-    var(--table-cell-padding);
-  border: 0;
-  border-radius: 0;
-  background: transparent;
+  flex-direction: column;
+  padding: var(--surface-padding) var(--space-4) var(--space-4);
 }
 
 .register-summary .metric + .metric {
@@ -86,29 +42,59 @@
 }
 
 .register-summary .metric-label {
+  color: var(--muted-foreground);
   font-size: var(--text-meta);
-}
-
-.register-summary .metric-label svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
+  font-weight: 500;
 }
 
 .register-summary .metric-value {
-  min-height: 0;
+  display: flex;
+  min-height: 1lh;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-unit);
   margin-top: var(--space-inline);
-  font-size: var(--text-2xl);
-  letter-spacing: -0.035em;
+  font-family: var(--font-heading);
+  font-size: var(--text-title);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
 }
 
 .register-summary .metric-unit {
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
   font-size: var(--text-meta);
+  font-weight: 400;
+  letter-spacing: normal;
 }
 
 .register-summary .metric-detail {
   margin-top: var(--space-unit);
+  color: var(--muted-foreground);
   font-size: var(--text-meta);
-  line-height: 1.4;
+  line-height: var(--leading-body);
+}
+
+/* Narrow wide work panes keep three compact equal columns with label under value. */
+@container (width < 650px) {
+  .register-summary .metric {
+    padding: var(--space-2-5) var(--space-3);
+  }
+  .register-summary .metric-value {
+    order: 1;
+    margin-top: 0;
+    font-size: var(--text-section);
+    font-variant-numeric: proportional-nums;
+  }
+  .register-summary .metric-label {
+    order: 2;
+    margin-top: var(--space-0-5);
+  }
+  .register-summary .metric-detail {
+    order: 3;
+  }
 }
 
 .screen-notice {
@@ -127,16 +113,25 @@
 
 .screen-notice-error,
 .screen-notice[data-tone="error"] {
-  border-color: color-mix(in srgb, var(--destructive) 30%, var(--border));
+  border-color: color-mix(
+    in srgb,
+    var(--destructive) var(--status-edge-mix),
+    var(--border)
+  );
   background: var(--destructive-soft);
   color: var(--destructive);
 }
 
 /* Divider for lines inside one record (card footers, table rows); the
- * stronger --border still separates whole surfaces and records. */
+ * stronger --border still separates whole surfaces and records. Strong
+ * border and app contrast settings raise --divider-mix to a full line. */
 .ui-register,
 .register-loading {
-  --register-divider: color-mix(in srgb, var(--border) 65%, transparent);
+  --register-divider: color-mix(
+    in srgb,
+    var(--border) var(--divider-mix),
+    transparent
+  );
 }
 
 .register-tools {
@@ -171,7 +166,7 @@
   width: var(--icon-size);
   height: var(--icon-size);
   flex-shrink: 0;
-  margin-block-start: calc((1lh - var(--icon-size)) / 2);
+  margin-block-start: max(0px, calc((1lh - var(--icon-size)) / 2));
 }
 
 .register-note > p {
@@ -223,6 +218,75 @@
   gap: var(--space-unit);
 }
 
+/* Status badges are smaller and squarer than pill actions, and never drop below
+ * --text-meta. Cancelled stays muted. */
+.status-badge,
+.register-badges [data-slot="badge"],
+.receipt-status [data-slot="badge"] {
+  border-radius: var(--shape-sm);
+  padding: 2px var(--space-1-5);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.status-badge[data-status="cancelled"] {
+  color: var(--muted-foreground);
+}
+
+.record-id {
+  font-variant-numeric: proportional-nums;
+  white-space: nowrap;
+}
+
+.register-more-button {
+  min-width: var(--touch-min);
+  padding-inline: var(--space-2);
+}
+
+.register-menu {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-unit);
+}
+
+.register-menu-item {
+  justify-content: flex-start;
+  width: 100%;
+  min-height: var(--row-h-menu);
+}
+
+.register-menu-popover.ui-popover {
+  min-width: 11rem;
+  padding: var(--space-1-5);
+}
+
+.register-sheet-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline);
+}
+
+.register-sheet-label {
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+.register-filter-sheet-header {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-unit) var(--surface-padding);
+  padding: var(--space-grid)
+    max(var(--space-grid), var(--safe-area-inset-right)) var(--space-grid)
+    max(var(--space-grid), var(--safe-area-inset-left));
+  border-bottom: var(--border-w) solid var(--border);
+}
+
 .register-bar {
   display: flex;
   min-height: var(--row-h-data);
@@ -256,7 +320,7 @@
  * own hover and keyboard focus. */
 .data-table .register-row-actions > .ui-button {
   min-height: var(--touch-min);
-  padding-inline: 8px;
+  padding-inline: var(--space-2);
   border-color: transparent;
   background: transparent;
   box-shadow: none;
@@ -342,7 +406,7 @@
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  letter-spacing: var(--tracking-heading);
   line-height: var(--leading-heading);
 }
 
@@ -350,7 +414,7 @@
   min-width: 0;
   flex-wrap: wrap;
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
+  font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
 }
 
@@ -418,9 +482,8 @@
 
 .register-sort-picker [data-slot="select-value"] {
   min-width: 0;
-  justify-content: center;
-  text-align: center;
-  text-wrap: balance;
+  justify-content: flex-start;
+  text-align: left;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -477,13 +540,15 @@
   padding: var(--surface-padding) var(--table-cell-padding);
   border-top: var(--border-w) solid var(--register-divider);
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
+  font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
-/* The last row's divider already closes the table above its footer line. */
-.register-table-scroll .register-reveal-end {
+/* The last row or card divider already closes the list above its footer line. */
+.register-table-scroll .register-reveal-end,
+.receipt-cards ~ .register-reveal-end,
+.process-list ~ .register-reveal-end {
   border-top: 0;
 }
 
@@ -500,9 +565,16 @@
 }
 
 /* Virtualized phone cards lose :last-child as the window moves; every mounted
- * card keeps its divider instead. */
-.register-virtual-list > li.receipt-card {
+ * card keeps its divider unless it is the final card with no reveal-end footer. */
+.register-virtual-list > li.receipt-card,
+.register-virtual-list > article.receipt-card {
   border-bottom: var(--border-w) solid var(--border);
+}
+
+.ui-register:not(:has(.register-reveal-end))
+  .register-virtual-list
+  > :is(li, article).receipt-card[data-last] {
+  border-bottom: 0;
 }
 
 /* Spacer cells must beat the shared table cell padding and minimum height. */
@@ -524,27 +596,31 @@
   line-height: var(--leading-body);
 }
 
-/* Wide tables sit in one quiet framed container: fine border, small radius,
- * no shadow. The scroller inherits the radius so its focus ring follows it. */
+/* Wide tables sit in one quiet framed container with the summary's corners
+ * and no shadow. The scroller inherits the radius so its focus ring follows. */
 .ui-register:has(.register-table-scroll) {
-  border-radius: var(--table-radius);
+  border-radius: var(--radius-surface);
   background: var(--card);
   box-shadow: none;
 }
 
+/* The page scrolls the rows and the header sticks to the top of the page.
+ * A table that fits is clipped rather than scrolled, so sticking works; a
+ * wider one scrolls sideways and its header follows the page through a
+ * scroll-linked timeline. RegisterTable sets data-overflow and the travel. */
 .register-table-scroll {
   container: register-table / inline-size;
-  max-block-size: clamp(15rem, 57dvh, 48rem);
-  overflow: auto;
+  overflow-x: auto;
   overscroll-behavior-inline: contain;
   overflow-anchor: none;
   scrollbar-width: thin;
-  /* Keyboard focus scrolls clear of the sticky header and identity column. */
-  scroll-padding-block-start: max(
-    var(--table-head-h),
-    calc(2lh + var(--space-inline))
-  );
+  view-timeline: --register-table block;
+  /* Keyboard focus scrolls clear of the sticky identity column. */
   scroll-padding-inline-start: 10rem;
+}
+
+.register-table-scroll[data-overflow="fit"] {
+  overflow-x: clip;
 }
 
 .register-table-scroll:focus-visible {
@@ -557,6 +633,34 @@
   z-index: 3;
   inset-block-start: 0;
   background: var(--card);
+}
+
+/* Keyboard focus in the rows stops clear of the sticky header. */
+.register-table-scroll tbody :is(a, button, input, [tabindex]) {
+  scroll-margin-block-start: max(
+    var(--table-head-h),
+    calc(2lh + var(--space-inline))
+  );
+}
+
+/* Header tracking is position, not motion, so it stays on under reduced
+ * motion; the important flags outrank that global animation reset. */
+@supports (animation-timeline: view()) {
+  .register-table-scroll[data-overflow="scroll"] thead {
+    animation-name: register-head-follow !important;
+    animation-duration: auto !important;
+    animation-timing-function: linear !important;
+    animation-fill-mode: both !important;
+    animation-timeline: --register-table !important;
+    animation-range: exit-crossing 0px exit-crossing
+      var(--register-head-travel, 0px) !important;
+  }
+}
+
+@keyframes register-head-follow {
+  to {
+    translate: 0 var(--register-head-travel, 0px);
+  }
 }
 
 /* Header labels are quiet and regular weight; the divider beneath is the one
@@ -575,9 +679,14 @@
 }
 
 /* The first column is the record's identity: it stays put while the table
- * scrolls sideways and is closed off by a vertical divider. */
+ * scrolls sideways, and shows its vertical divider only while scrolled. */
 .data-table :is(th, td):first-child {
-  border-inline-end: var(--border-w) solid var(--border);
+  border-inline-end: var(--border-w) solid transparent;
+  transition: border-color var(--duration-fast) var(--ease-out);
+}
+
+.register-table-scroll[data-scrolled] .data-table :is(th, td):first-child {
+  border-inline-end-color: var(--border);
 }
 
 .register-table-scroll :is(th, td):first-child {
@@ -604,15 +713,17 @@
 }
 
 .raw-material-table th:first-child {
-  min-width: 12rem;
+  width: 24%;
+  min-width: 11rem;
 }
 
 .register-col-lot {
-  width: 10.5rem;
+  width: 10rem;
 }
 
 .register-col-owner {
-  width: 18%;
+  width: 16%;
+  min-width: 8.5rem;
 }
 
 .register-col-date {
@@ -669,7 +780,7 @@
 }
 
 .data-table th.sortable-heading {
-  padding-inline: calc(var(--table-px) - 8px);
+  padding-inline: calc(var(--table-px) - var(--space-2));
 }
 
 .table-sort-button {
@@ -679,8 +790,8 @@
   max-width: 100%;
   align-items: center;
   justify-content: flex-start;
-  gap: 4px;
-  padding: 4px 8px;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
   border-radius: var(--shape-sm);
   text-align: inherit;
   white-space: nowrap;
@@ -742,7 +853,7 @@
 /* Action buttons carry their own 8px padding, so the last cell gives up that
  * much and the labels line up with the column's text edge. */
 .data-table td:has(> .register-row-actions) {
-  padding-inline-end: calc(var(--table-px) - 8px);
+  padding-inline-end: calc(var(--table-px) - var(--space-2));
 }
 
 .data-table .record-link,
@@ -760,8 +871,8 @@
 .data-table .table-secondary {
   margin-top: var(--space-0-5);
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  line-height: 1.25;
+  font-size: var(--text-meta);
+  line-height: 1.3;
   overflow-wrap: anywhere;
   white-space: normal;
 }
@@ -789,21 +900,30 @@
   white-space: nowrap;
 }
 
-/* The record name keeps a full touch target through padding, while negative
- * margins let it sit on its text line so secondary facts stay close beneath. */
-.record-link,
-button.receipt-title {
-  --record-link-slack: max(0px, calc((var(--touch-min) - 1lh) / 2));
-  display: block;
-  max-width: 100%;
-  margin-block: calc(-1 * var(--record-link-slack));
-  padding-block: var(--record-link-slack);
-}
-
+/* Keep a rounded focus ring tightly around the record link text while
+ * expanding the touch/click hit area via an invisible overlay when needed. */
 .record-link {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  border-radius: var(--shape-sm);
   overflow-wrap: anywhere;
   color: var(--foreground);
   font-weight: 600;
+  text-align: left;
+}
+
+.record-link::after {
+  position: absolute;
+  inset-block: min(0px, calc((1lh - var(--touch-min)) / 2));
+  inset-inline: calc(-1 * var(--space-unit));
+  content: "";
+}
+
+button.receipt-title {
+  display: block;
+  max-width: 100%;
+  border-radius: var(--shape-sm);
   text-align: left;
 }
 
@@ -812,16 +932,15 @@ button.receipt-title {
   overflow-wrap: anywhere;
 }
 
-.record-link:hover {
-  color: var(--primary);
-}
-
-button.receipt-title {
-  border-radius: var(--shape-sm);
-}
-
+.record-link:hover,
 button.receipt-title:hover {
   color: var(--primary);
+}
+
+.record-link-muted,
+.data-table .record-link.record-link-muted {
+  color: var(--muted-foreground);
+  font-weight: 400;
 }
 
 .receipt-cards {
@@ -829,11 +948,28 @@ button.receipt-title:hover {
 }
 
 .receipt-card {
-  --receipt-action-height: var(--space-8);
-  --receipt-action-slack: calc(
-    (var(--touch-min) - var(--receipt-action-height)) / 2
-  );
+  position: relative;
+  container: receipt-card / inline-size;
   transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+/* Tapping anywhere on a phone list card activates its accessible title
+ * button/link; action buttons sit above the stretched hit surface. */
+.receipt-card :is(.receipt-title, .record-link) {
+  position: static;
+}
+
+.receipt-card
+  :is(button.receipt-title, a.record-link, button.record-link)::after {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  content: "";
+}
+
+.receipt-card .receipt-actions {
+  position: relative;
+  z-index: 2;
 }
 
 .receipt-card:hover,
@@ -859,18 +995,43 @@ button.receipt-title:hover {
   text-align: right;
 }
 
+/* Stack quantity under title on narrow cards or enlarged text. */
+@container receipt-card (width < 18rem) {
+  .receipt-summary {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-unit);
+  }
+  .receipt-summary-weight,
+  .receipt-weight {
+    text-align: left;
+  }
+}
+
+:root[data-text-large] .receipt-summary {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-unit);
+}
+
+:root[data-text-large] .receipt-summary-weight,
+:root[data-text-large] .receipt-weight {
+  text-align: left;
+}
+
 .receipt-title {
   max-width: 100%;
   overflow-wrap: anywhere;
-  font-size: calc(15px * var(--text-scale));
+  font-size: var(--text-section);
   font-weight: 600;
   line-height: 1.3;
 }
 
+/* Card titles may wrap to two lines instead of clipping on the first line. */
 .receipt-identity .receipt-title {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .receipt-details {
@@ -879,8 +1040,8 @@ button.receipt-title:hover {
   overflow: hidden;
   overflow-wrap: anywhere;
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  line-height: 1.25;
+  font-size: var(--text-meta);
+  line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -896,8 +1057,8 @@ button.receipt-title:hover {
   margin-top: var(--space-unit);
   overflow-wrap: anywhere;
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
-  line-height: 1.25;
+  font-size: var(--text-meta);
+  line-height: 1.35;
 }
 
 .receipt-weight {
@@ -914,22 +1075,22 @@ button.receipt-title:hover {
 .receipt-weight-unit {
   margin-inline-start: var(--space-unit);
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
+  font-size: var(--text-meta);
   font-weight: 400;
 }
 
 .receipt-weight-stock {
   margin-top: var(--space-unit);
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
+  font-size: var(--text-meta);
   font-weight: 400;
-  line-height: 1.45;
+  line-height: 1.4;
   white-space: normal;
 }
 
 .receipt-summary-weight .receipt-weight-stock {
   margin-top: 0;
-  line-height: 1.25;
+  line-height: 1.3;
 }
 
 .receipt-footer {
@@ -937,7 +1098,7 @@ button.receipt-title:hover {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-unit);
+  gap: var(--space-inline);
   margin-top: var(--space-inline);
 }
 
@@ -958,12 +1119,6 @@ button.receipt-title:hover {
   gap: var(--space-unit);
 }
 
-.receipt-status [data-slot="badge"] {
-  padding-inline: var(--space-unit);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
 .receipt-owner {
   display: flex;
   min-width: 0;
@@ -971,35 +1126,58 @@ button.receipt-title:hover {
   align-items: center;
   gap: var(--space-inline);
   color: var(--muted-foreground);
-  font-size: var(--text-xs);
+  font-size: var(--text-meta);
 }
 
 .receipt-actions {
   display: flex;
+  min-width: 0;
   max-width: 100%;
+  flex: 1 1 auto;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: calc(2 * var(--receipt-action-slack)) var(--space-unit);
+  gap: var(--space-1-5);
   margin-inline-start: auto;
 }
 
 .receipt-card .receipt-actions > [data-slot="button"] {
-  position: relative;
   min-width: var(--touch-min);
-  min-height: var(--receipt-action-height);
-  gap: var(--space-unit);
-  padding: var(--space-unit) var(--space-1-5);
+  min-height: var(--touch-min);
+  gap: var(--space-1-5);
+  padding: var(--space-1-5) var(--space-3);
   font-size: var(--text-meta);
   line-height: 1.2;
   overflow-wrap: anywhere;
 }
 
-.receipt-actions > [data-slot="button"]::before {
-  position: absolute;
-  inset-block: calc(-1 * (var(--receipt-action-slack) + var(--border-w)));
-  inset-inline: 0;
-  content: "";
+.receipt-card .receipt-actions > .register-more-button {
+  flex: 0 0 auto;
+  padding-inline: var(--space-2);
+}
+
+@container receipt-card (width < 19rem) {
+  .receipt-actions {
+    flex-basis: 100%;
+    justify-content: stretch;
+  }
+  .receipt-card
+    .receipt-actions
+    > [data-slot="button"]:not(.register-more-button) {
+    flex: 1 1 0;
+  }
+}
+
+:root[data-text-large] .receipt-actions {
+  flex-basis: 100%;
+  justify-content: stretch;
+}
+
+:root[data-text-large]
+  .receipt-card
+  .receipt-actions
+  > [data-slot="button"]:not(.register-more-button) {
+  flex: 1 1 0;
 }
 
 .form-section-heading {
@@ -1150,40 +1328,6 @@ button.receipt-title:hover {
   color: var(--muted-foreground);
 }
 
-.device-info-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-unit) var(--space-inline);
-  margin-bottom: var(--space-grid);
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-}
-
-.device-info-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-grid);
-  margin: 0;
-}
-
-.device-info-body dt {
-  margin-bottom: var(--space-unit);
-  color: var(--muted-foreground);
-  font-size: var(--text-xs);
-}
-
-.device-info-body dd {
-  overflow-wrap: anywhere;
-  margin: 0;
-  font-size: var(--text-body);
-  line-height: var(--leading-body);
-}
-
-.device-agent {
-  color: var(--muted-foreground);
-}
-
 .device-activity-column {
   width: 10rem;
 }
@@ -1323,9 +1467,9 @@ button.receipt-title:hover {
 
 .auth-title {
   font-family: var(--font-heading);
-  font-size: calc(28px * var(--text-scale));
+  font-size: var(--text-page);
   font-weight: 600;
-  letter-spacing: -0.04em;
+  letter-spacing: var(--tracking-heading);
 }
 
 .public-page-footer {
@@ -1353,9 +1497,9 @@ button.receipt-title:hover {
 
 .download-title {
   font-family: var(--font-heading);
-  font-size: calc(36px * var(--text-scale));
+  font-size: var(--text-page);
   font-weight: 600;
-  letter-spacing: -0.045em;
+  letter-spacing: var(--tracking-heading);
 }
 
 .download-grid {
@@ -1399,55 +1543,22 @@ button.receipt-title:hover {
 }
 
 @media (width < 768px) {
-  .metric-strip {
-    gap: 10px;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .metric {
-    padding: 16px;
-  }
-  .metric:first-child {
-    grid-column: 1 / -1;
-  }
-  .metric-label {
-    font-size: calc(12px * var(--text-scale));
-  }
-  .metric-value {
-    margin-top: 10px;
-    min-height: 29px;
-    font-size: calc(25px * var(--text-scale));
-  }
-  .metric:first-child .metric-value {
-    font-size: calc(32px * var(--text-scale));
-  }
-  .metric-detail {
-    margin-top: 6px;
-    font-size: calc(11px * var(--text-scale));
-  }
-  .register-summary {
-    gap: 0;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .register-summary .metric-strip-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .register-summary .metric {
-    padding: var(--surface-padding) var(--space-grid);
-  }
-  .register-summary .metric + .metric {
-    border-inline-start: 0;
-    border-top: var(--border-w) solid var(--border);
-  }
-  .register-summary .metric:nth-child(2) {
-    border-inline-end: var(--border-w) solid var(--border);
+    padding: var(--space-2-5) var(--space-2-5);
   }
   .register-summary .metric-value {
-    margin-top: var(--space-unit);
-    min-height: 0;
-    font-size: calc(22px * var(--text-scale));
+    order: 1;
+    margin-top: 0;
+    font-size: var(--text-section);
+    font-variant-numeric: proportional-nums;
   }
-  .register-summary .metric:first-child .metric-value {
-    font-size: calc(28px * var(--text-scale));
-  }
-  .register-summary .metric-detail {
-    margin-top: var(--space-unit);
+  .register-summary .metric-label {
+    order: 2;
+    margin-top: var(--space-0-5);
+    line-height: 1.25;
   }
   .register-toolbar {
     flex: 1 1 auto;
@@ -1456,11 +1567,16 @@ button.receipt-title:hover {
     flex: 1 0 100%;
     width: 100%;
   }
+  .register-toolbar[data-compact] > .register-search {
+    flex: 1 1 calc(7rem * var(--text-scale));
+    width: auto;
+    min-width: min(calc(7rem * var(--text-scale)), 100%);
+  }
   .register-toolbar > .register-filter-button {
     flex: 0 0 auto;
   }
-  /* Sort shares the row with Filters and takes the remaining width; long
-   * labels wrap in balance before the control moves to its own row. */
+  /* Sort shares the row with Filters on non-compact registers, and stacks
+   * cleanly at enlarged text so long labels never clip. */
   .register-toolbar > .register-sort-picker,
   .register-toolbar > .register-sort-picker.ui-select-trigger {
     flex: 1 1 calc(9rem * var(--text-scale));
@@ -1468,6 +1584,12 @@ button.receipt-title:hover {
     min-inline-size: min(calc(8.5rem * var(--text-scale)), 100%);
     gap: var(--space-unit);
     padding-inline: var(--surface-padding);
+  }
+  :root[data-text-large] .register-toolbar > .register-sort-picker,
+  :root[data-text-large]
+    .register-toolbar
+    > .register-sort-picker.ui-select-trigger {
+    flex-basis: 100%;
   }
   .register-toolbar .register-view-control {
     justify-content: flex-end;
@@ -1499,6 +1621,7 @@ button.receipt-title:hover {
     right: max(var(--gutter), var(--safe-area-inset-right));
     bottom: calc(var(--space-group) + var(--safe-area-inset-bottom));
     z-index: 25;
+    min-width: var(--control-h-lg);
     min-height: var(--control-h-lg);
     max-width: calc(
       100vw - max(var(--gutter), var(--safe-area-inset-left)) -
@@ -1508,25 +1631,63 @@ button.receipt-title:hover {
     padding: var(--space-inline) var(--space-grid);
     border-radius: var(--radius-full);
   }
+  .page-primary-action > span {
+    max-width: 16rem;
+    overflow: hidden;
+    opacity: 1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .page-primary-action {
+      transition:
+        background-color var(--duration-fast) var(--ease-out),
+        border-color var(--duration-fast) var(--ease-out),
+        color var(--duration-fast) var(--ease-out),
+        box-shadow var(--duration-fast) var(--ease-out),
+        transform var(--duration-fast) var(--ease-out),
+        gap var(--duration-morph-open) var(--ease-morph),
+        padding var(--duration-morph-open) var(--ease-morph);
+    }
+    .page-primary-action > span {
+      transition:
+        max-width var(--duration-morph-open) var(--ease-morph),
+        opacity var(--duration-morph-exit) var(--ease-morph);
+    }
+    .app-shell-col[data-scroll-direction="down"]
+      .page-primary-action:not(:focus-visible) {
+      gap: 0;
+      padding: 0
+        calc(
+          (var(--control-h-lg) - (var(--icon-size) + 2px)) / 2 - var(--border-w)
+        );
+      transition-duration:
+        var(--duration-fast), var(--duration-fast), var(--duration-fast),
+        var(--duration-fast), var(--duration-fast), var(--duration-morph-exit),
+        var(--duration-morph-exit);
+    }
+    .app-shell-col[data-scroll-direction="down"]
+      .page-primary-action:not(:focus-visible)
+      > span {
+      max-width: 0;
+      white-space: nowrap;
+      opacity: 0;
+    }
+  }
+  /* The wide primary button, lifted to float above the page. Pressing
+     lowers it to the popover elevation alongside the shared press scale. */
   .page-primary-action[data-slot="button"] {
-    border: var(--border-w) solid var(--navigation-control-border);
-    background: var(--navigation-control-surface);
-    color: var(--foreground);
-    box-shadow:
-      inset 0 var(--border-w) 0 var(--navigation-control-highlight),
-      var(--shadow-control);
+    border-color: transparent;
+    background: var(--primary);
+    color: var(--primary-foreground);
+    box-shadow: var(--shadow-float);
   }
   @media (hover: hover) {
     .page-primary-action[data-slot="button"]:hover {
-      border-color: var(--input);
-      background: var(--navigation-control-hover);
+      background: var(--primary-hover);
     }
   }
   .page-primary-action[data-slot="button"]:active {
-    border-color: var(--ring);
-    background: var(--navigation-control-active);
-    color: var(--primary);
-    box-shadow: none;
+    background: var(--primary-active);
+    box-shadow: var(--shadow-popover);
   }
   .page-primary-action[data-slot="button"]:disabled {
     box-shadow: none;
@@ -1534,24 +1695,6 @@ button.receipt-title:hover {
   .page-primary-action[data-slot="button"]:focus-visible {
     outline: var(--focus-outline-w) solid var(--ring);
     outline-offset: var(--focus-room);
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .page-primary-action[data-slot="button"] {
-      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-      backdrop-filter: var(--navigation-control-backdrop-filter);
-    }
-  }
-  @supports not (
-    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
-  ) {
-    .page-primary-action[data-slot="button"] {
-      background: var(--card);
-    }
-    @media (hover: hover) {
-      .page-primary-action[data-slot="button"]:hover {
-        background: var(--surface-hover);
-      }
-    }
   }
   .page-primary-action > svg {
     width: calc(var(--icon-size) + 2px);
@@ -1591,9 +1734,6 @@ button.receipt-title:hover {
     --card-spacing: 24px;
     border-radius: var(--radius-overlay);
   }
-  .auth-title {
-    font-size: calc(26px * var(--text-scale));
-  }
   .download-content {
     margin-top: 44px;
   }
@@ -1602,9 +1742,6 @@ button.receipt-title:hover {
     flex-direction: column;
     gap: 20px;
     margin-bottom: 28px;
-  }
-  .download-title {
-    font-size: calc(30px * var(--text-scale));
   }
   .download-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1621,12 +1758,6 @@ button.receipt-title:hover {
 @media (width < 380px) {
   .auth-card {
     --card-spacing: 20px;
-  }
-  .metric {
-    padding: 14px;
-  }
-  .metric-label {
-    gap: 6px;
   }
 }
 

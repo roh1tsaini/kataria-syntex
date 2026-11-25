@@ -178,11 +178,44 @@ export function DateField({
   const smallScreen = useSmallScreen();
   const selected = parseIso(value);
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
   const [view, setView] = useState(() => selected ?? new Date());
   const [draft, setDraft] = useState(() => (selected ? fmtDay(value) : ""));
   const [invalid, setInvalid] = useState(false);
   const effectiveInvalid = invalid || Boolean(error);
+  const showHint = !smallScreen && focused && !effectiveInvalid;
+  const groupRef = useRef<HTMLDivElement>(null);
+  const pointerOutsideRef = useRef(false);
   const pickerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!focused || smallScreen) {
+      pointerOutsideRef.current = false;
+      return;
+    }
+    const onPointerDown = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !groupRef.current?.contains(event.target)
+      ) {
+        pointerOutsideRef.current = true;
+      }
+    };
+    const onPointerEnd = () => {
+      if (!pointerOutsideRef.current) return;
+      pointerOutsideRef.current = false;
+      if (!groupRef.current?.contains(document.activeElement))
+        setFocused(false);
+    };
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerEnd, true);
+    window.addEventListener("pointercancel", onPointerEnd, true);
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerEnd, true);
+      window.removeEventListener("pointercancel", onPointerEnd, true);
+    };
+  }, [focused, smallScreen]);
   const today = todayIso();
   const focusSelectedDate = () =>
     pickerRef.current?.querySelector<HTMLElement>(
@@ -314,7 +347,18 @@ export function DateField({
         {label}
       </FieldLabel>
       <Popover open={open && !smallScreen} onOpenChange={handleOpenChange}>
-        <InputGroup className="touch-44">
+        <InputGroup
+          ref={groupRef}
+          className="touch-44"
+          onFocusCapture={() => setFocused(true)}
+          onBlurCapture={(event) => {
+            if (
+              !event.currentTarget.contains(event.relatedTarget) &&
+              !pointerOutsideRef.current
+            )
+              setFocused(false);
+          }}
+        >
           <InputGroupInput
             ref={inputRef}
             id={inputId}
@@ -344,7 +388,9 @@ export function DateField({
             aria-haspopup={smallScreen ? "dialog" : undefined}
             aria-expanded={smallScreen ? open : undefined}
             aria-describedby={
-              effectiveInvalid ? `${descriptionId} ${errorId}` : descriptionId
+              [showHint && descriptionId, effectiveInvalid && errorId]
+                .filter(Boolean)
+                .join(" ") || undefined
             }
             autoComplete="off"
             inputMode="text"
@@ -376,11 +422,11 @@ export function DateField({
             </PopoverTrigger>
           </InputGroupAddon>
         </InputGroup>
-        <FieldDescription id={descriptionId}>
-          {smallScreen
-            ? "Choose a date from the calendar."
-            : "Enter a date or choose one from the calendar."}
-        </FieldDescription>
+        {showHint && (
+          <FieldDescription id={descriptionId}>
+            Enter a date or choose one from the calendar.
+          </FieldDescription>
+        )}
         {effectiveInvalid && (
           <FieldError id={errorId}>
             {invalid ? "Enter a valid date (DD/MM/YYYY)." : error}

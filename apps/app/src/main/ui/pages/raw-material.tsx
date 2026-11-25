@@ -1,22 +1,24 @@
 import {
+  memo,
   useCallback,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
 import {
+  ArrowUpFromLine,
   Building2,
   History,
-  ListChecks,
   PackageOpen,
   Plus,
   Scale,
-  Weight,
 } from "lucide-react";
 import {
   canWork,
@@ -61,8 +63,8 @@ import { nearestScrollContainer, WorkPage } from "@/ui/components/work-page";
 import { JobSendForm } from "@/ui/components/job-send-form";
 import {
   RegisterBoard,
-  RegisterMoveButton,
   RegisterViewControl,
+  RegisterViewPanel,
   useRegisterView,
   type RegisterMove,
 } from "@/ui/components/register-board";
@@ -78,13 +80,14 @@ import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
 import { RawStockStatus } from "@/ui/components/raw-stock-facts";
 import { RawStockPage } from "@/ui/components/raw-stock-page";
 import {
-  REGISTER_ACTION,
+  RegisterActions,
   RegisterCard,
   RegisterCardActions,
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
   RegisterToolbarSkeleton,
+  type RegisterAction,
 } from "@/ui/components/register-card";
 import {
   REGISTER_PERIOD_OPTIONS,
@@ -108,12 +111,14 @@ import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
+import { cn } from "@/ui/lib/cn";
 
 const EMPTY_STOCK: Record<string, RawStockSummary> = {};
 const EMPTY_ENTRIES: RawEntry[] = [];
@@ -158,6 +163,11 @@ const RAW_COLUMNS = [
   { id: "empty", label: "No remaining stock" },
   { id: "unavailable", label: "Stock unavailable" },
 ];
+const nameOrder = new Intl.Collator("en-IN", {
+  numeric: true,
+  sensitivity: "base",
+});
+const denierOrder = new Intl.Collator("en-IN", { numeric: true });
 
 function rawColumn(summary: RawStockSummary | undefined) {
   if (!summary) return "unavailable";
@@ -179,10 +189,17 @@ function rawAvailable(summary: RawStockSummary | undefined) {
 function RawReceiptWeight({
   entry,
   stock,
+  inTable = false,
 }: {
   entry: RawEntry;
   stock: RawStockSummary | undefined;
+  inTable?: boolean;
 }) {
+  const showAvailable =
+    !stock ||
+    stock.requiresCheck ||
+    stock.allMaterialMoved ||
+    stock.availableKg !== entry.netKg;
   return (
     <div className="receipt-weight">
       <p className="receipt-weight-value">
@@ -191,19 +208,24 @@ function RawReceiptWeight({
         ) : (
           <span className="receipt-weight-number">
             {fmtKg(entry.netKg)}
-            <span className="receipt-weight-unit">kg</span>
+            {!inTable && <span className="receipt-weight-unit">kg</span>}
           </span>
         )}
       </p>
-      <p className="receipt-weight-stock">
-        Available:{" "}
-        <span className="inline-block">
-          {rawAvailable(stock)}
-          {stock && !stock.requiresCheck && stock.availableKg !== null
-            ? " kg"
-            : ""}
-        </span>
-      </p>
+      {showAvailable && (
+        <p className="receipt-weight-stock">
+          Available:{" "}
+          <span className="inline-block">
+            {rawAvailable(stock)}
+            {!inTable &&
+            stock &&
+            !stock.requiresCheck &&
+            stock.availableKg !== null
+              ? " kg"
+              : ""}
+          </span>
+        </p>
+      )}
     </div>
   );
 }
@@ -213,6 +235,170 @@ function layerEntryId(layer: WorkTaskLayer): string | null {
   if (layer.kind === "receipt") return layer.mode === "new" ? null : layer.id;
   return layer.id;
 }
+
+const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
+  entry,
+  index,
+  isLast,
+  start,
+  measure,
+  summary,
+  canManage,
+  openEdit,
+  rawActions,
+}: {
+  entry: RawEntry;
+  index: number;
+  isLast: boolean;
+  start?: number;
+  measure: (element: HTMLElement | null) => void;
+  summary: RawStockSummary | undefined;
+  canManage: boolean;
+  openEdit: (entry: RawEntry) => void;
+  rawActions: (entry: RawEntry) => readonly RegisterAction[];
+}) {
+  const counts = formatReceiptCounts(entry);
+  const actions = rawActions(entry);
+  if (start !== undefined) {
+    return (
+      <li
+        data-index={index}
+        data-last={isLast ? "" : undefined}
+        ref={measure}
+        className="receipt-card"
+        style={{
+          transform: `translateY(${start}px)`,
+        }}
+      >
+        <RegisterCardHeader
+          quantity={<RawReceiptWeight entry={entry} stock={summary} />}
+        >
+          <button
+            type="button"
+            aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
+            onClick={() => openEdit(entry)}
+            className={cn(
+              "receipt-title text-left",
+              !entry.supplierName && "record-link-muted",
+            )}
+          >
+            {entry.supplierName ?? "No sender recorded"}
+          </button>
+        </RegisterCardHeader>
+        <RegisterCardFacts
+          facts={[
+            entry.lotNo ? `Lot ${entry.lotNo}` : "No lot",
+            fmtDay(entry.date),
+            entry.denier,
+            entry.challanNo && `Challan ${entry.challanNo}`,
+            entry.ownerName,
+          ]}
+        />
+        {(counts || entry.notes) && (
+          <div className="receipt-meta">
+            {counts && <p className="tabular-nums">{counts}</p>}
+            {entry.notes && <p className="line-clamp-2">{entry.notes}</p>}
+          </div>
+        )}
+        <RegisterCardActions
+          status={
+            <>
+              {entry.ownerType === "party" && (
+                <Badge className="status-badge">Party</Badge>
+              )}
+              {summary && <RawStockStatus stock={summary} />}
+            </>
+          }
+        >
+          <RegisterActions
+            record={rawName(entry)}
+            actions={actions}
+            layout="card"
+          />
+        </RegisterCardActions>
+      </li>
+    );
+  }
+  return (
+    <tr data-index={index} ref={measure} className="group/receipt">
+      <td>
+        <div className="min-w-0">
+          <button
+            type="button"
+            aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
+            onClick={() => openEdit(entry)}
+            className={cn(
+              "record-link",
+              !entry.supplierName && "record-link-muted",
+            )}
+          >
+            {entry.supplierName ?? "No sender recorded"}
+          </button>
+          {entry.challanNo && (
+            <p className="table-secondary">
+              Challan <span className="record-id">{entry.challanNo}</span>
+            </p>
+          )}
+          {entry.notes && (
+            <p className="table-secondary line-clamp-2">{entry.notes}</p>
+          )}
+          <p className="table-owner table-owner-secondary table-secondary">
+            <span className="record-owner-name">{entry.ownerName}</span>
+            {entry.ownerType === "party" && (
+              <Badge className="status-badge">Party</Badge>
+            )}
+          </p>
+        </div>
+      </td>
+      <td>
+        <p className="record-id text-(length:--text-body) text-foreground">
+          {entry.lotNo ?? "—"}
+        </p>
+        {entry.denier && (
+          <p className="mt-0.5 text-(length:--text-meta) text-muted-foreground">
+            {entry.denier}
+          </p>
+        )}
+        {counts && (
+          <p className="mt-0.5 text-(length:--text-meta) tabular-nums text-muted-foreground">
+            {counts}
+          </p>
+        )}
+      </td>
+      <td className="hidden xl:table-cell">
+        <div className="table-owner">
+          <span className="record-owner-name text-(length:--text-body) text-muted-foreground">
+            {entry.ownerName}
+          </span>
+          {entry.ownerType === "party" && (
+            <Badge className="status-badge">Party</Badge>
+          )}
+        </div>
+      </td>
+      <td className="text-(length:--text-body) whitespace-nowrap tabular-nums text-muted-foreground">
+        {fmtDay(entry.date)}
+      </td>
+      <td className="text-right text-(length:--text-body) font-semibold tabular-nums text-foreground">
+        <RawReceiptWeight entry={entry} stock={summary} inTable />
+        {summary && (
+          <RawStockStatus
+            stock={summary}
+            className="status-badge mt-1 ml-auto flex w-fit whitespace-normal"
+          />
+        )}
+      </td>
+      <td className="register-col-actions">
+        <div className="register-row-actions">
+          <RegisterActions
+            record={rawName(entry)}
+            actions={actions}
+            layout="row"
+          />
+        </div>
+      </td>
+    </tr>
+  );
+});
 
 export function RawMaterialPage() {
   const user = useAuth((state) => state.user);
@@ -377,9 +563,12 @@ export function RawMaterialPage() {
     appendLayer({ kind: "receipt", mode: "new" });
   };
 
-  const openEdit = (entry: RawEntry) => {
-    appendLayer({ kind: "receipt", mode: "edit", id: entry.id });
-  };
+  const openEdit = useCallback(
+    (entry: RawEntry) => {
+      appendLayer({ kind: "receipt", mode: "edit", id: entry.id });
+    },
+    [appendLayer],
+  );
 
   const onDelete = async (entry: RawEntry) => {
     if (deletingRef.current) return;
@@ -411,11 +600,12 @@ export function RawMaterialPage() {
     }
   };
 
+  const searchQuery = useDeferredValue(search);
   const filteredEntries = useMemo(
-    () => selectRawEntries(entries ?? [], search, filters, sort),
-    [entries, search, filters, sort],
+    () => selectRawEntries(entries ?? [], searchQuery, filters, sort),
+    [entries, searchQuery, filters, sort],
   );
-  const viewKey = JSON.stringify([activeCompanyId, search, filters, sort]);
+  const viewKey = JSON.stringify([activeCompanyId, searchQuery, filters, sort]);
   const phone = useFormFactor();
   const presentation = view === "board" ? "board" : phone ? "cards" : "table";
   const reveal = useRegisterReveal(filteredEntries, viewKey, presentation);
@@ -424,8 +614,11 @@ export function RawMaterialPage() {
     reveal.rows,
     reveal.sentinelRef,
     TABLE_ROW_ESTIMATE,
+    { enabled: view === "list" && !phone },
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132);
+  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
+    enabled: view === "list" && phone,
+  });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
@@ -443,19 +636,14 @@ export function RawMaterialPage() {
     const named = (values: Map<string, string>) =>
       [...values]
         .map(([value, label]) => ({ value, label }))
-        .sort((a, b) =>
-          a.label.localeCompare(b.label, "en-IN", {
-            numeric: true,
-            sensitivity: "base",
-          }),
-        );
+        .sort((a, b) => nameOrder.compare(a.label, b.label));
     return {
       suppliers: [{ value: "", label: "All senders" }, ...named(suppliers)],
       owners: [{ value: "", label: "All owners" }, ...named(owners)],
       deniers: [
         { value: "", label: "All deniers" },
         ...[...deniers]
-          .sort((a, b) => a.localeCompare(b, "en-IN", { numeric: true }))
+          .sort(denierOrder.compare)
           .map((value) => ({ value, label: value })),
       ],
     };
@@ -510,72 +698,144 @@ export function RawMaterialPage() {
     () => summarizeReceiptWeights(filteredEntries),
     [filteredEntries],
   );
-  const supplierCount = useMemo(
-    () =>
-      new Set(
-        filteredEntries.flatMap((entry) =>
-          entry.supplierId === null ? [] : [entry.supplierId],
-        ),
-      ).size,
-    [filteredEntries],
-  );
+  const supplierCount = useMemo(() => {
+    const suppliers = new Set<string>();
+    for (const entry of filteredEntries)
+      if (entry.supplierId !== null) suppliers.add(entry.supplierId);
+    return suppliers.size;
+  }, [filteredEntries]);
   const activeCompanyName = useMemo(
     () => companies.find((company) => company.id === activeCompanyId)?.name,
     [companies, activeCompanyId],
   );
   const noCompany = companiesLoaded && companies.length === 0;
   const hasEntries = entries !== null && entries.length > 0;
-  const rawMoves = (entry: RawEntry): RegisterMove[] => {
-    const group = rawColumn(stock[entry.id]);
-    if (group === "check" && canManage)
-      return [
-        {
-          targetId: "available",
-          label: "Check remaining stock",
-          onMove: () => appendLayer({ kind: "check", id: entry.id }),
-        },
-      ];
-    if (group === "available" && canSend)
-      return [
-        {
-          targetId: "empty",
-          label: "Send to job worker",
-          onMove: () => appendLayer({ kind: "send", id: entry.id }),
-        },
-      ];
-    return [];
-  };
-  const stockActions = (entry: RawEntry) => (
-    <>
-      <Button
-        {...REGISTER_ACTION}
-        aria-label={`Stock for ${entry.lotNo ?? entry.supplierName ?? "receipt"}`}
-        title="Stock checks and corrections"
-        onClick={() => appendLayer({ kind: "stock", id: entry.id })}
-      >
-        <Scale aria-hidden />
-        Stock
-      </Button>
-      <Button
-        {...REGISTER_ACTION}
-        aria-label={`History for ${entry.supplierName ?? "receipt"}`}
-        title="Entry history"
-        onClick={() => appendLayer({ kind: "history", id: entry.id })}
-      >
-        <History aria-hidden />
-        History
-      </Button>
-    </>
+  const rawMoves = useCallback(
+    (entry: RawEntry): RegisterMove[] => {
+      const group = rawColumn(stock[entry.id]);
+      if (group === "check" && canManage)
+        return [
+          {
+            targetId: "available",
+            label: "Check remaining stock",
+            onMove: () => appendLayer({ kind: "check", id: entry.id }),
+          },
+        ];
+      if (group === "available" && canSend)
+        return [
+          {
+            targetId: "empty",
+            label: "Send to job worker",
+            onMove: () => appendLayer({ kind: "send", id: entry.id }),
+          },
+        ];
+      return [];
+    },
+    [stock, canManage, canSend, appendLayer],
   );
-  const boardCounts = Object.fromEntries(
-    RAW_COLUMNS.map((column) => [
-      column.id,
-      filteredEntries.filter(
-        (entry) => rawColumn(stock[entry.id]) === column.id,
-      ).length,
-    ]),
+  const rawActions = useCallback(
+    (entry: RawEntry): RegisterAction[] => {
+      const group = rawColumn(stock[entry.id]);
+      const name = rawName(entry);
+      const list: RegisterAction[] = [];
+      if (group === "check" && canManage) {
+        list.push({
+          label: "Check stock",
+          name: `Check stock for ${name}`,
+          icon: Scale,
+          title: "Check remaining stock",
+          onSelect: () => appendLayer({ kind: "check", id: entry.id }),
+        });
+      } else if (group === "available" && canSend) {
+        list.push({
+          label: "Send",
+          name: `Send ${name}`,
+          icon: ArrowUpFromLine,
+          title: "Send to job worker",
+          onSelect: () => appendLayer({ kind: "send", id: entry.id }),
+        });
+      }
+      list.push(
+        {
+          label: "Stock",
+          name: `Stock for ${entry.lotNo ?? entry.supplierName ?? "receipt"}`,
+          icon: Scale,
+          title: "Stock checks and corrections",
+          onSelect: () => appendLayer({ kind: "stock", id: entry.id }),
+        },
+        {
+          label: "History",
+          name: `History for ${entry.supplierName ?? "receipt"}`,
+          icon: History,
+          title: "Entry history",
+          onSelect: () => appendLayer({ kind: "history", id: entry.id }),
+        },
+      );
+      return list;
+    },
+    [stock, canManage, canSend, appendLayer],
+  );
+  const columnFor = useCallback(
+    (entry: RawEntry) => rawColumn(stock[entry.id]),
+    [stock],
+  );
+  const boardCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    if (view === "board") {
+      for (const entry of filteredEntries) {
+        const column = columnFor(entry);
+        counts[column] = (counts[column] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }, [view, filteredEntries, columnFor]);
+  const boardColumns = useMemo(
+    () =>
+      RAW_COLUMNS.filter(
+        (column) => column.id !== "unavailable" || boardCounts.unavailable > 0,
+      ),
+    [boardCounts.unavailable],
   );
 
+  const renderBoardCard = useCallback(
+    (entry: RawEntry) => {
+      const summary = stock[entry.id];
+      const sender = entry.supplierName ?? "No sender recorded";
+      return {
+        title: (
+          <button
+            type="button"
+            className={cn(
+              "record-link",
+              !entry.supplierName && "record-link-muted",
+            )}
+            aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
+            onClick={() => openEdit(entry)}
+          >
+            {sender}
+          </button>
+        ),
+        titleText: sender,
+        meta: `${entry.lotNo ? `Lot ${entry.lotNo}` : "No lot"}${entry.denier ? ` · ${entry.denier}` : ""}`,
+        quantity: !summary
+          ? "Stock unavailable"
+          : summary.requiresCheck
+            ? "Check stock before moving"
+            : summary.availableKg === null
+              ? "Available: Unknown"
+              : `Available: ${fmtKg(summary.availableKg)} kg`,
+        detail: `${entry.ownerName} · ${fmtDay(entry.date)}`,
+        status:
+          summary &&
+          !summary.requiresCheck &&
+          summary.differenceKg !== null &&
+          summary.differenceKg !== 0 ? (
+            <RawStockStatus stock={summary} />
+          ) : undefined,
+      };
+    },
+    [stock, canManage, openEdit],
+  );
   const action =
     !loaded ||
     !(noCompany ? canWork(user, "masters.manage") : canManage) ? undefined : (
@@ -650,7 +910,7 @@ export function RawMaterialPage() {
       if (layer.mode === "edit" && entries === null)
         return (
           <div key={key} {...layerProps}>
-            <WorkLayerSkeleton />
+            <WorkLayerSkeleton width="form" />
           </div>
         );
       const editingEntry =
@@ -757,6 +1017,7 @@ export function RawMaterialPage() {
               {(entries === null || hasEntries) && (
                 <MetricStrip
                   className="register-summary"
+                  filtered={Boolean(searchQuery.trim() || activeFilters.length)}
                   metrics={[
                     {
                       label: weights.unweighedCount
@@ -764,11 +1025,14 @@ export function RawMaterialPage() {
                         : "Total received",
                       value:
                         entries === null ? undefined : fmtKg(weights.knownKg),
+                      phoneValue:
+                        entries === null
+                          ? undefined
+                          : Math.round(weights.knownKg).toLocaleString("en-IN"),
                       unit: "kg",
                       detail: weights.unweighedCount
                         ? `${weights.unweighedCount} ${weights.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
                         : undefined,
-                      icon: Weight,
                     },
                     {
                       label: "Receipts",
@@ -776,7 +1040,6 @@ export function RawMaterialPage() {
                         entries === null
                           ? undefined
                           : filteredEntries.length.toLocaleString("en-IN"),
-                      icon: ListChecks,
                     },
                     {
                       label: "Senders",
@@ -784,7 +1047,6 @@ export function RawMaterialPage() {
                         entries === null
                           ? undefined
                           : supplierCount.toLocaleString("en-IN"),
-                      icon: Building2,
                     },
                   ]}
                 />
@@ -863,10 +1125,18 @@ export function RawMaterialPage() {
                           <Building2 aria-hidden />
                         </EmptyMedia>
                         <EmptyTitle>Add a company first</EmptyTitle>
-                        <EmptyDescription className="text-sm">
+                        <EmptyDescription>
                           Raw material belongs to a company.
                         </EmptyDescription>
                       </EmptyHeader>
+                      {canWork(user, "masters.manage") && (
+                        <EmptyContent>
+                          <Button onClick={() => setCompanyOpen(true)}>
+                            <Plus aria-hidden />
+                            Add company
+                          </Button>
+                        </EmptyContent>
+                      )}
                     </Empty>
                   ) : entries.length === 0 ? (
                     <Empty className="m-3 border-0 md:m-4">
@@ -875,63 +1145,34 @@ export function RawMaterialPage() {
                           <PackageOpen aria-hidden />
                         </EmptyMedia>
                         <EmptyTitle>No yarn received yet</EmptyTitle>
-                        <EmptyDescription className="text-sm">
-                          Sender and references can be left blank.
+                        <EmptyDescription>
+                          Record incoming yarn receipts to track factory stock.
                         </EmptyDescription>
                       </EmptyHeader>
+                      {canManage && (
+                        <EmptyContent>
+                          <Button onClick={openCreate}>
+                            <Plus aria-hidden />
+                            Add the first receipt
+                          </Button>
+                        </EmptyContent>
+                      )}
                     </Empty>
                   ) : filteredEntries.length === 0 ? (
                     <RegisterNoMatches onClear={clearAll} />
                   ) : (
-                    <>
+                    <RegisterViewPanel view={view}>
                       {view === "board" ? (
                         <RegisterBoard
                           label="Raw material board"
-                          columns={RAW_COLUMNS.filter(
-                            (column) =>
-                              column.id !== "unavailable" ||
-                              boardCounts.unavailable > 0,
-                          )}
+                          columns={boardColumns}
                           records={reveal.rows}
-                          columnFor={(entry) => rawColumn(stock[entry.id])}
+                          columnFor={columnFor}
                           recordName={rawName}
-                          movesFor={rawMoves}
+                          actionsFor={rawActions}
+                          dragMovesFor={rawMoves}
                           counts={boardCounts}
-                          renderActions={stockActions}
-                          renderCard={(entry) => {
-                            const summary = stock[entry.id];
-                            const sender =
-                              entry.supplierName ?? "No sender recorded";
-                            return {
-                              title: (
-                                <button
-                                  type="button"
-                                  className="record-link"
-                                  aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
-                                  onClick={() => openEdit(entry)}
-                                >
-                                  {sender}
-                                </button>
-                              ),
-                              titleText: sender,
-                              meta: `${entry.lotNo ? `Lot ${entry.lotNo}` : "No lot"}${entry.denier ? ` · ${entry.denier}` : ""}`,
-                              quantity: !summary
-                                ? "Stock unavailable"
-                                : summary.requiresCheck
-                                  ? "Check stock before moving"
-                                  : summary.availableKg === null
-                                    ? "Available: Unknown"
-                                    : `Available: ${fmtKg(summary.availableKg)} kg`,
-                              detail: `${entry.ownerName} · ${fmtDay(entry.date)}`,
-                              status:
-                                summary &&
-                                (summary.requiresCheck ||
-                                  (summary.differenceKg !== null &&
-                                    summary.differenceKg !== 0)) ? (
-                                  <RawStockStatus stock={summary} />
-                                ) : undefined,
-                            };
-                          }}
+                          renderCard={renderBoardCard}
                         />
                       ) : phone ? (
                         <ul
@@ -940,79 +1181,21 @@ export function RawMaterialPage() {
                         >
                           {cardsItems.map((virtualRow) => {
                             const entry = reveal.rows[virtualRow.index];
-                            const counts = formatReceiptCounts(entry);
                             return (
-                              <li
+                              <ReceiptRegisterRow
                                 key={entry.id}
-                                data-index={virtualRow.index}
-                                ref={cardsWindow.measureElement}
-                                className="receipt-card"
-                                style={{
-                                  transform: `translateY(${virtualRow.start}px)`,
-                                }}
-                              >
-                                <RegisterCardHeader
-                                  quantity={
-                                    <RawReceiptWeight
-                                      entry={entry}
-                                      stock={stock[entry.id]}
-                                    />
-                                  }
-                                >
-                                  <button
-                                    type="button"
-                                    aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
-                                    onClick={() => openEdit(entry)}
-                                    className="receipt-title text-left"
-                                  >
-                                    {entry.supplierName ?? "No sender recorded"}
-                                  </button>
-                                </RegisterCardHeader>
-                                <RegisterCardFacts
-                                  facts={[
-                                    fmtDay(entry.date),
-                                    entry.lotNo
-                                      ? `Lot ${entry.lotNo}`
-                                      : "No lot",
-                                    entry.denier,
-                                    entry.challanNo &&
-                                      `Challan ${entry.challanNo}`,
-                                    entry.ownerName,
-                                  ]}
-                                />
-                                {(counts || entry.notes) && (
-                                  <div className="receipt-meta">
-                                    {counts && (
-                                      <p className="tabular-nums">{counts}</p>
-                                    )}
-                                    {entry.notes && (
-                                      <p className="line-clamp-2">
-                                        {entry.notes}
-                                      </p>
-                                    )}
-                                  </div>
-                                )}
-                                <RegisterCardActions
-                                  status={
-                                    <>
-                                      {entry.ownerType === "party" && (
-                                        <Badge>Party</Badge>
-                                      )}
-                                      {stock[entry.id] && (
-                                        <RawStockStatus
-                                          stock={stock[entry.id]}
-                                        />
-                                      )}
-                                    </>
-                                  }
-                                >
-                                  <RegisterMoveButton
-                                    name={rawName(entry)}
-                                    moves={rawMoves(entry)}
-                                  />
-                                  {stockActions(entry)}
-                                </RegisterCardActions>
-                              </li>
+                                entry={entry}
+                                index={virtualRow.index}
+                                isLast={
+                                  virtualRow.index === reveal.rows.length - 1
+                                }
+                                start={virtualRow.start}
+                                measure={cardsWindow.measureElement}
+                                summary={stock[entry.id]}
+                                canManage={canManage}
+                                openEdit={openEdit}
+                                rawActions={rawActions}
+                              />
                             );
                           })}
                         </ul>
@@ -1086,103 +1269,20 @@ export function RawMaterialPage() {
                                 renderRow={(virtualRow) => {
                                   const entry = reveal.rows[virtualRow.index];
                                   return (
-                                    <tr
+                                    <ReceiptRegisterRow
                                       key={entry.id}
-                                      data-index={virtualRow.index}
-                                      ref={tableWindow.measureElement}
-                                      className="group/receipt"
-                                    >
-                                      <td>
-                                        <div className="min-w-0">
-                                          <button
-                                            type="button"
-                                            aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
-                                            onClick={() => openEdit(entry)}
-                                            className="record-link"
-                                          >
-                                            {entry.supplierName ??
-                                              "No sender recorded"}
-                                          </button>
-                                          {entry.challanNo && (
-                                            <p className="table-secondary">
-                                              Challan {entry.challanNo}
-                                            </p>
-                                          )}
-                                          {entry.notes && (
-                                            <p className="table-secondary line-clamp-2">
-                                              {entry.notes}
-                                            </p>
-                                          )}
-                                          <p className="table-owner table-owner-secondary table-secondary">
-                                            <span className="record-owner-name">
-                                              {entry.ownerName}
-                                            </span>
-                                            {entry.ownerType === "party" && (
-                                              <Badge
-                                                variant="outline"
-                                                className="border-transparent bg-accent text-accent-foreground"
-                                              >
-                                                Party
-                                              </Badge>
-                                            )}
-                                          </p>
-                                        </div>
-                                      </td>
-                                      <td>
-                                        <p className="text-sm tabular-nums text-foreground">
-                                          {entry.lotNo ?? "—"}
-                                        </p>
-                                        {entry.denier && (
-                                          <p className="mt-0.5 text-xs text-muted-foreground">
-                                            {entry.denier}
-                                          </p>
-                                        )}
-                                        {formatReceiptCounts(entry) && (
-                                          <p className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                                            {formatReceiptCounts(entry)}
-                                          </p>
-                                        )}
-                                      </td>
-                                      <td className="hidden xl:table-cell">
-                                        <div className="table-owner">
-                                          <span className="record-owner-name text-sm text-muted-foreground">
-                                            {entry.ownerName}
-                                          </span>
-                                          {entry.ownerType === "party" && (
-                                            <Badge
-                                              variant="outline"
-                                              className="border-transparent bg-accent text-accent-foreground"
-                                            >
-                                              Party
-                                            </Badge>
-                                          )}
-                                        </div>
-                                      </td>
-                                      <td className="text-sm whitespace-nowrap tabular-nums text-muted-foreground">
-                                        {fmtDay(entry.date)}
-                                      </td>
-                                      <td className="text-right text-sm font-semibold tabular-nums text-foreground">
-                                        <RawReceiptWeight
-                                          entry={entry}
-                                          stock={stock[entry.id]}
-                                        />
-                                        {stock[entry.id] && (
-                                          <RawStockStatus
-                                            stock={stock[entry.id]}
-                                            className="mt-1 ml-auto flex w-fit whitespace-normal"
-                                          />
-                                        )}
-                                      </td>
-                                      <td className="register-col-actions">
-                                        <div className="register-row-actions">
-                                          <RegisterMoveButton
-                                            name={rawName(entry)}
-                                            moves={rawMoves(entry)}
-                                          />
-                                          {stockActions(entry)}
-                                        </div>
-                                      </td>
-                                    </tr>
+                                      entry={entry}
+                                      index={virtualRow.index}
+                                      isLast={
+                                        virtualRow.index ===
+                                        reveal.rows.length - 1
+                                      }
+                                      measure={tableWindow.measureElement}
+                                      summary={stock[entry.id]}
+                                      canManage={canManage}
+                                      openEdit={openEdit}
+                                      rawActions={rawActions}
+                                    />
                                   );
                                 }}
                               />
@@ -1196,7 +1296,7 @@ export function RawMaterialPage() {
                       )}
 
                       {presentation !== "table" && revealEnd}
-                    </>
+                    </RegisterViewPanel>
                   )}
                 </RegisterCard>
               </section>

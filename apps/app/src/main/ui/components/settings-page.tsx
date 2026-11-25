@@ -20,14 +20,17 @@ import {
   ChevronLeft,
   ChevronRight,
   KeyRound,
-  Minus,
   Palette,
-  Plus,
   RefreshCw,
+  ShieldCheck,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { updateAction } from "@/lib/platform";
+import {
+  DEVICE_PERMISSIONS,
+  useDevicePermissions,
+} from "@/lib/device-permissions";
 import { useAuth } from "@kataria-syntex/app-core";
 import { parseSecurityTasks, TASK_PARAM } from "@/ui/lib/task-stack";
 import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
@@ -51,16 +54,29 @@ import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
 import { hasPendingSave } from "@/ui/lib/save-guard";
 import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
 import {
-  MAX_TEXT_SIZE,
-  MIN_TEXT_SIZE,
   SKINS,
-  TEXT_SIZE_STEP,
   useTheme,
   type Skin,
   type ThemePreference,
 } from "@/ui/hooks/use-theme";
+import {
+  AppearancePreview,
+  ContrastSettings,
+  TextSizeControl,
+} from "@/ui/components/appearance-settings";
 import { cn } from "@/ui/lib/cn";
 import "./shell.css";
+
+const PermissionsPane = lazy(() =>
+  import("@/ui/components/android-permissions").then((m) => ({
+    default: m.PermissionsPane,
+  })),
+);
+const PermissionPromptSheet = lazy(() =>
+  import("@/ui/components/android-permissions").then((m) => ({
+    default: m.PermissionPromptSheet,
+  })),
+);
 
 const SecurityPanel = lazy(() =>
   import("@/ui/components/security-panel").then((m) => ({
@@ -68,9 +84,22 @@ const SecurityPanel = lazy(() =>
   })),
 );
 
-type SectionId = "appearance" | "updates" | "security";
+type SectionId = "appearance" | "updates" | "permissions" | "security";
 
 const SECTION_ORDER: SectionId[] = ["appearance", "updates", "security"];
+const ANDROID_SECTION_ORDER: SectionId[] = [
+  "appearance",
+  "updates",
+  "permissions",
+  "security",
+];
+
+/** Permissions exists only where the shell reports Android permissions. */
+function useSectionOrder(): SectionId[] {
+  return useDevicePermissions().supported
+    ? ANDROID_SECTION_ORDER
+    : SECTION_ORDER;
+}
 
 const SECTION_META: Record<
   SectionId,
@@ -79,12 +108,17 @@ const SECTION_META: Record<
   appearance: {
     label: "Appearance",
     icon: Palette,
-    description: "Color mode, themes and text size.",
+    description: "Color mode, themes, text size and contrast.",
   },
   updates: {
     label: "Updates",
     icon: RefreshCw,
     description: "Installed version and available updates.",
+  },
+  permissions: {
+    label: "Permissions",
+    icon: ShieldCheck,
+    description: "Camera and app update access on this phone.",
   },
   security: {
     label: "Security",
@@ -174,8 +208,7 @@ function ModePreview({ mode, skin }: { mode: ThemePreference; skin: Skin }) {
 }
 
 function AppearancePane() {
-  const { preference, setTheme, skin, setSkin, textSize, setTextSize } =
-    useTheme();
+  const { preference, setTheme, skin, setSkin } = useTheme();
   return (
     <div>
       <fieldset className="appearance-section">
@@ -200,66 +233,19 @@ function AppearancePane() {
         </div>
       </fieldset>
       <fieldset className="appearance-section">
-        <legend className="appearance-legend">Text size</legend>
-        <div className="text-size-control">
-          <div className="text-size-control-heading">
-            <output htmlFor="appearance-text-size" className="text-size-value">
-              {textSize}%
-            </output>
-          </div>
-          <div className="text-size-stepper">
-            <Button
-              type="button"
-              variant="outline"
-              shape="circle"
-              className="text-size-step-button"
-              aria-label="Decrease text size"
-              disabled={textSize <= MIN_TEXT_SIZE}
-              onClick={() => setTextSize(textSize - TEXT_SIZE_STEP)}
-            >
-              <Minus aria-hidden="true" />
-            </Button>
-            <input
-              id="appearance-text-size"
-              className="text-size-range"
-              type="range"
-              min={MIN_TEXT_SIZE}
-              max={MAX_TEXT_SIZE}
-              step={TEXT_SIZE_STEP}
-              value={textSize}
-              aria-label="Text size"
-              aria-valuetext={`${textSize} percent`}
-              onChange={(event) => setTextSize(Number(event.target.value))}
-              style={
-                {
-                  "--text-progress": `${((textSize - MIN_TEXT_SIZE) / (MAX_TEXT_SIZE - MIN_TEXT_SIZE)) * 100}%`,
-                } as React.CSSProperties
-              }
-            />
-            <Button
-              type="button"
-              variant="outline"
-              shape="circle"
-              className="text-size-step-button"
-              aria-label="Increase text size"
-              disabled={textSize >= MAX_TEXT_SIZE}
-              onClick={() => setTextSize(textSize + TEXT_SIZE_STEP)}
-            >
-              <Plus aria-hidden="true" />
-            </Button>
-          </div>
-        </div>
-      </fieldset>
-      <fieldset className="appearance-section">
         <legend className="appearance-legend">Theme</legend>
         <p className="appearance-hint">
           Every theme includes light and dark colors.
         </p>
-        <div className="skin-options">
+        <div className="skin-options max-md:!grid-cols-3 max-md:!gap-(--space-inline)">
           {SKINS.map((option) => (
             <label
               key={option.value}
-              className="skin-option"
+              className={cn(
+                "skin-option",
+                skin === option.value &&
+                  "!border-primary !bg-accent !shadow-none",
+              )}
               title={option.description}
             >
               <input
@@ -272,7 +258,7 @@ function AppearancePane() {
                 aria-label={`${option.label}: ${option.description}`}
               />
               <span
-                className="skin-preview"
+                className="skin-preview max-md:!h-16"
                 data-skin={option.value}
                 aria-hidden
               >
@@ -302,6 +288,9 @@ function AppearancePane() {
           ))}
         </div>
       </fieldset>
+      <TextSizeControl />
+      <AppearancePreview />
+      <ContrastSettings />
     </div>
   );
 }
@@ -310,7 +299,7 @@ function UpdatesPane() {
   return (
     <div className="settings-list">
       <Row label="Installed version">
-        <span className="font-mono text-xs font-semibold tabular-nums text-primary">
+        <span className="text-(length:--text-body) tabular-nums text-muted-foreground">
           v{__APP_VERSION__}
         </span>
       </Row>
@@ -333,6 +322,16 @@ function UpdateRow() {
   const [retryInFlight, setRetryInFlight] = useState(false);
 
   const action = updateAction();
+  const permissions = useDevicePermissions();
+  const installAccess = permissions.supported
+    ? (permissions.statuses?.install_packages ?? null)
+    : null;
+  const needsInstallAccess =
+    installAccess === "prompt" || installAccess === "denied";
+  // Once Android allows installs, the earlier blocked message is stale.
+  const staleInstallBlock =
+    failure === "install_blocked" && installAccess === "granted";
+  const [askInstall, setAskInstall] = useState(false);
   const installable = latestVersion !== null && status === "ready";
   const downloading = status === "downloading";
   const installing = status === "installing";
@@ -368,47 +367,101 @@ function UpdateRow() {
     }
   };
 
+  const install = () => {
+    if (needsInstallAccess && !busy) setAskInstall(true);
+    else void installUpdate();
+  };
+
+  return (
+    <>
+      <Row
+        wide
+        label="Update status"
+        tone={failure && !staleInstallBlock ? "error" : undefined}
+        hint={
+          failure && !staleInstallBlock
+            ? UPDATE_FAILURE_COPY[failure]
+            : (result ?? undefined)
+        }
+      >
+        <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center md:gap-3">
+          {downloading && progress ? (
+            <ProgressBar
+              percent={progress.percent}
+              totalBytes={progress.totalBytes}
+              className="w-full min-w-36 md:w-40"
+            />
+          ) : installable ? (
+            <span className="text-(length:--text-meta) tabular-nums text-muted-foreground">
+              v{latestVersion} available
+            </span>
+          ) : null}
+          {showAction ? (
+            <LoadingButton
+              size="sm"
+              className="w-full shrink-0 md:w-auto"
+              onClick={install}
+              loading={busy}
+            >
+              {UPDATE_ACTION_COPY[action].cta}
+            </LoadingButton>
+          ) : (
+            <LoadingButton
+              size="sm"
+              variant="outline"
+              className="w-full shrink-0 md:w-auto"
+              onClick={() => void (retrying ? retry() : check())}
+              loading={checking || retryInFlight}
+            >
+              <RefreshCw className="size-3.5" aria-hidden />
+              {retrying ? "Try again" : "Check for updates"}
+            </LoadingButton>
+          )}
+        </div>
+      </Row>
+      {needsInstallAccess && (installable || failure === "install_blocked") && (
+        <InstallAccessRow status={installAccess} />
+      )}
+      {askInstall && (
+        <Suspense fallback={null}>
+          <PermissionPromptSheet
+            permission="install_packages"
+            open={askInstall}
+            onOpenChange={setAskInstall}
+            onGranted={() => void installUpdate()}
+          />
+        </Suspense>
+      )}
+    </>
+  );
+}
+
+/** Android: one tap to the screen that lets this app install its updates. */
+function InstallAccessRow({ status }: { status: "prompt" | "denied" }) {
+  const permissions = useDevicePermissions();
+  const entry = DEVICE_PERMISSIONS.find(
+    ({ key }) => key === "install_packages",
+  );
+  if (!entry) return null;
+  const error = permissions.errors.install_packages;
   return (
     <Row
       wide
-      label="Update status"
-      tone={failure ? "error" : undefined}
-      hint={failure ? UPDATE_FAILURE_COPY[failure] : (result ?? undefined)}
+      label="Allow app updates"
+      tone={error ? "error" : undefined}
+      hint={error ? `${error} ${entry.settingsHint}` : entry.settingsHint}
     >
-      <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center md:gap-3">
-        {downloading && progress ? (
-          <ProgressBar
-            percent={progress.percent}
-            totalBytes={progress.totalBytes}
-            className="w-full min-w-36 md:w-40"
-          />
-        ) : installable ? (
-          <span className="text-xs tabular-nums text-muted-foreground">
-            v{latestVersion} available
-          </span>
-        ) : null}
-        {showAction ? (
-          <LoadingButton
-            size="sm"
-            className="w-full shrink-0 md:w-auto"
-            onClick={() => void installUpdate()}
-            loading={busy}
-          >
-            {UPDATE_ACTION_COPY[action].cta}
-          </LoadingButton>
-        ) : (
-          <LoadingButton
-            size="sm"
-            variant="outline"
-            className="w-full shrink-0 md:w-auto"
-            onClick={() => void (retrying ? retry() : check())}
-            loading={checking || retryInFlight}
-          >
-            <RefreshCw className="size-3.5" aria-hidden />
-            {retrying ? "Try again" : "Check for updates"}
-          </LoadingButton>
-        )}
-      </div>
+      <LoadingButton
+        size="sm"
+        variant="outline"
+        className="w-full shrink-0 md:w-auto"
+        loading={permissions.busy.install_packages === true}
+        onClick={() =>
+          void permissions.openPermissionSettings("install_packages")
+        }
+      >
+        {status === "denied" ? "Open Android settings" : entry.allowLabel}
+      </LoadingButton>
     </Row>
   );
 }
@@ -442,6 +495,12 @@ function PaneBody({ id }: { id: SectionId }) {
       return <AppearancePane />;
     case "updates":
       return <UpdatesPane />;
+    case "permissions":
+      return (
+        <Suspense fallback={<FormSkeleton />}>
+          <PermissionsPane />
+        </Suspense>
+      );
     case "security":
       return <SecurityPane />;
   }
@@ -458,8 +517,9 @@ function SettingsWindow() {
   const navigate = useNavigate();
   const returnTo = useContext(SettingsReturnContext);
   const isOwner = useAuth((state) => state.user?.role === "super_admin");
+  const sections = useSectionOrder();
   const selected =
-    SECTION_ORDER.find((id) => id === params.get("section")) ?? "appearance";
+    sections.find((id) => id === params.get("section")) ?? "appearance";
   const childTaskOpen =
     selected === "security" &&
     isOwner &&
@@ -528,7 +588,7 @@ function SettingsWindow() {
             <DialogClose
               render={
                 <Button
-                  variant="outline"
+                  variant="secondary"
                   size="icon-sm"
                   shape="circle"
                   aria-label="Close settings"
@@ -544,7 +604,7 @@ function SettingsWindow() {
               aria-label="Settings sections"
             >
               <div className="settings-nav-list">
-                {SECTION_ORDER.map((id) => {
+                {sections.map((id) => {
                   const Icon = SECTION_META[id].icon;
                   return (
                     <Link
@@ -594,8 +654,8 @@ function SettingsPage() {
   const isOwner = useAuth((state) => state.user?.role === "super_admin");
   const location = useLocation();
   const navigate = useNavigate();
-  const active =
-    SECTION_ORDER.find((id) => id === params.get("section")) ?? null;
+  const sections = useSectionOrder();
+  const active = sections.find((id) => id === params.get("section")) ?? null;
   const childTaskOpen =
     active === "security" &&
     isOwner &&
@@ -609,7 +669,6 @@ function SettingsPage() {
     typeof state === "object" &&
     "settingsIndex" in state &&
     state.settingsIndex === true;
-  const matches = SECTION_ORDER;
   const onBack = useCallback(() => {
     if (fromIndex) navigate(-1);
     else navigate("/settings", { replace: true });
@@ -678,8 +737,8 @@ function SettingsPage() {
           aria-label="Settings sections"
           className="settings-page-navigation"
         >
-          <div className="settings-nav-list">
-            {matches.map((id) => {
+          <div className="settings-nav-list !gap-0 overflow-clip rounded-(--radius-surface) border border-border bg-card divide-y divide-border">
+            {sections.map((id) => {
               const Icon = SECTION_META[id].icon;
               return (
                 <Link
@@ -687,7 +746,7 @@ function SettingsPage() {
                   id={`settings-nav-${id}`}
                   to={`/settings?section=${id}`}
                   state={{ settingsIndex: true }}
-                  className="settings-nav-item"
+                  className="settings-nav-item !rounded-none !border-0 !bg-transparent hover:!bg-(--surface-hover) active:!bg-(--surface-active)"
                 >
                   <Icon aria-hidden />
                   <span className="min-w-0 flex-1">

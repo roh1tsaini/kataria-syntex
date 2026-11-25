@@ -68,12 +68,12 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
     >
       {request ? (
         <>
-          <div className="rounded-(--radius-control) border border-border bg-card p-3 text-xs text-muted-foreground">
+          <div className="ui-surface text-(length:--text-meta) text-muted-foreground">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="font-medium text-foreground">
                 Sign-in request
               </span>
-              <code className="rounded-(--shape-sm) bg-muted px-1.5 py-0.5 font-mono text-xs font-semibold text-foreground break-all">
+              <code className="rounded-(--shape-sm) bg-muted px-1.5 py-0.5 text-(length:--text-meta) font-semibold tracking-(--tracking-code) text-foreground break-all">
                 {request.requestId.slice(0, 8)}
               </code>
             </div>
@@ -94,7 +94,7 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
               autoComplete="one-time-code"
               pattern="[0-9]{8}"
               placeholder="12345678"
-              className="text-center font-mono text-base tracking-widest"
+              className="text-center font-mono text-(length:--text-section) tracking-(--tracking-code)"
               disabled={busy}
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "staff-login-error" : undefined}

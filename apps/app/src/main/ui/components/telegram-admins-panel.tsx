@@ -1,6 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { ApiError, api, friendlyError } from "@kataria-syntex/app-core";
+import {
+  ApiError,
+  api,
+  fmtDateTime,
+  friendlyError,
+} from "@kataria-syntex/app-core";
 import {
   telegramAdminsPageSchema,
   telegramAdministratorSchema,
@@ -148,7 +153,7 @@ export function TelegramAdminsPanel({
             <div className="settings-list-row">
               <div className="settings-list-main">
                 <p className="settings-list-title">Primary owner · fixed</p>
-                <p className="break-all font-mono text-sm tabular-nums">
+                <p className="break-all font-mono text-(length:--text-body) tabular-nums">
                   {primaryOwnerId}
                 </p>
                 <p className="settings-list-meta">
@@ -165,12 +170,15 @@ export function TelegramAdminsPanel({
                 </p>
                 <p className="settings-list-meta">
                   {row.enabled ? "Allowed" : "Disabled"} · Updated{" "}
-                  {new Date(row.updatedAt).toLocaleString()}
+                  <time dateTime={row.updatedAt}>
+                    {fmtDateTime(row.updatedAt)}
+                  </time>
                 </p>
               </div>
               <Button
                 size="sm"
-                variant="destructive"
+                variant="outline"
+                className="border-destructive/40 text-destructive hover:border-destructive/60 hover:bg-(--destructive-soft) hover:text-destructive active:bg-(--destructive-active)"
                 disabled={busy}
                 aria-label={`Remove Telegram administrator ${row.telegramId}`}
                 onClick={() => void remove(row.telegramId)}

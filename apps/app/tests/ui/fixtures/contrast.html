@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Contrast boot checks</title>
+    <script src="/theme-init.js"></script>
+    <script>
+      // Record what theme-init.js applied before paint, then clear it so the
+      // runtime store shows its own result independently.
+      const root = document.documentElement;
+      const names = [
+        "data-contrast",
+        "data-border-contrast",
+        "data-contrast-color",
+        "data-solid-surfaces",
+      ];
+      root.dataset.boot = JSON.stringify(
+        Object.fromEntries(
+          names.map((name) => [name, root.getAttribute(name)]),
+        ),
+      );
+      root.dataset.bootBackground = root.style.backgroundColor;
+      for (const name of names) root.removeAttribute(name);
+    </script>
+    <script type="module">
+      import { initTheme } from "@/ui/hooks/use-theme";
+      initTheme();
+      document.documentElement.setAttribute("data-theme-ready", "");
+    </script>
+  </head>
+  <body></body>
+</html>

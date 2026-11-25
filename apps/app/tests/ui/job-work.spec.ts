@@ -85,7 +85,10 @@ for (const theme of ["light", "dark"] as const) {
       exact: true,
       includeHidden: true,
     });
-    const trigger = page.getByRole("button", { name: "Filters", exact: true });
+    const trigger = page.getByRole("button", {
+      name: phone ? "Filter and sort" : "Filters",
+      exact: true,
+    });
     await trigger.click();
     const filters = filterSurface(page);
     await expect(filters).toBeVisible();
@@ -94,7 +97,9 @@ for (const theme of ["light", "dark"] as const) {
     ).toHaveCount(0);
     await expect(search).toBeVisible();
     await expect(
-      filters.getByText("Filter records", { exact: true }),
+      filters.getByText(phone ? "Filter and sort" : "Filter records", {
+        exact: true,
+      }),
     ).toBeVisible();
     await choose(page, "Worker", "Surat Dye Works");
     await expect(
@@ -121,7 +126,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Escape");
     await expect(filters).toHaveCount(0);
     const activeTrigger = page.getByRole("button", {
-      name: "Filters, 1 active",
+      name: phone ? "Filter and sort, 1 active" : "Filters, 1 active",
       exact: true,
     });
     await expect(activeTrigger).toBeFocused();
@@ -139,7 +144,13 @@ for (const theme of ["light", "dark"] as const) {
 test("filter surface respects reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/send-to-job-worker");
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  const phone = (page.viewportSize()?.width ?? 1440) < 768;
+  await page
+    .getByRole("button", {
+      name: phone ? "Filter and sort" : "Filters",
+      exact: true,
+    })
+    .click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
@@ -191,11 +202,26 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       details.getByRole("button", { name: "Share on WhatsApp" }),
     ).toHaveCount(0);
-    await details.getByRole("button", { name: "View history" }).click();
+    await details
+      .getByRole("button", { name: "More actions", exact: true })
+      .click();
+    const isPhone = (page.viewportSize()?.width ?? 1440) < 768;
+    await (
+      isPhone
+        ? page
+            .getByRole("dialog", { name: "More actions" })
+            .getByRole("button", { name: "Entry history", exact: true })
+        : page.getByRole("menuitem", { name: "Entry history", exact: true })
+    ).click();
     await expect(details.getByText(/Version 1/)).toBeVisible();
     await fits(page);
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await page.goto("/raw-material");
+    if ((page.viewportSize()?.width ?? 1440) < 768) {
+      await page
+        .getByRole("button", { name: "More actions for Lot KS-1048" })
+        .click();
+    }
     await page.getByRole("button", { name: "Stock for KS-1048" }).click();
     const stock = page.locator('[data-work-page="receipt-stock"]');
     for (const [label, amount] of [
@@ -203,7 +229,10 @@ for (const theme of ["light", "dark"] as const) {
       ["Available now", 1148.5],
     ] as const) {
       await expect(
-        stock.locator("dl > div").filter({ hasText: label }).locator("dd"),
+        stock
+          .getByText(label, { exact: true })
+          .locator("..")
+          .locator("dd, .stock-summary-value"),
       ).toHaveText(`${fmtKg(amount)} kg`);
     }
   });
@@ -250,10 +279,7 @@ test("soft send validates availability, plans cone groups and preserves a failed
   await review.getByRole("button", { name: "Retry original save" }).click();
   const details = page.locator('[data-work-page="job-send-details"]');
   await expect(
-    details.getByRole("heading", {
-      name: "Group 2 · Maroon-8016",
-      exact: true,
-    }),
+    details.getByText("Group 2 · Maroon-8016", { exact: true }),
   ).toBeVisible();
   await expect(
     details.getByRole("button", { name: "Receive yarn", exact: true }),
@@ -278,9 +304,7 @@ test("register recovers from loading failure and no-match filters, and prints tw
   await page.unroute(failPattern);
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(
-    page
-      .getByRole("button", { name: "Details JW1-1", exact: true })
-      .filter({ visible: true }),
+    page.getByText("JW1-1").filter({ visible: true }).first(),
   ).toBeVisible();
   await page
     .getByRole("searchbox", { name: "Search job work", exact: true })

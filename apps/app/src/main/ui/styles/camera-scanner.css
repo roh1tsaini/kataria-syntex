@@ -16,6 +16,61 @@
   background: var(--background);
 }
 
+/* Match the app's frosted centered phone header when fullscreen on phone. */
+.weight-scan[data-presentation="fullscreen"] .camera-scanner-header {
+  display: grid;
+  min-height: calc(
+    var(--app-bar-h) + max(var(--safe-area-inset-top), var(--chrome-top-inset))
+  );
+  grid-template-columns: var(--control-h) minmax(0, 1fr) var(--control-h);
+  align-items: center;
+  gap: var(--space-inline);
+  padding: calc(
+      var(--surface-padding) +
+        max(var(--safe-area-inset-top), var(--chrome-top-inset))
+    )
+    max(var(--gutter), var(--safe-area-inset-right)) var(--surface-padding)
+    max(var(--gutter), var(--safe-area-inset-left));
+  background: color-mix(in srgb, var(--background) 78%, transparent);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .weight-scan[data-presentation="fullscreen"] .camera-scanner-header {
+    -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+    backdrop-filter: var(--navigation-control-backdrop-filter);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
+  .weight-scan[data-presentation="fullscreen"] .camera-scanner-header {
+    background: var(--background);
+  }
+}
+/* Solid surfaces and High or Maximum contrast drop the frosted glass too. */
+:root:is(
+    [data-solid-surfaces="true"],
+    [data-contrast="high"],
+    [data-contrast="max"]
+  )
+  .weight-scan[data-presentation="fullscreen"]
+  .camera-scanner-header {
+  background: var(--background);
+}
+
+.weight-scan[data-presentation="fullscreen"] .weight-scan-heading {
+  align-items: center;
+  text-align: center;
+}
+
+.weight-scan[data-presentation="fullscreen"]
+  .camera-scanner-back[data-slot="button"] {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
 .camera-scanner-stage {
   position: relative;
   min-height: 0;
@@ -243,18 +298,52 @@
   color: var(--warning);
 }
 
+/* Overlay tips on the camera stage so the footer never shifts height. */
 .weight-scan-help {
+  position: absolute;
+  top: var(--space-grid);
+  left: 50%;
+  z-index: 2;
   display: flex;
+  width: min(var(--approval-dialog-w), calc(100% - var(--space-group) * 2));
   flex-direction: column;
   gap: var(--space-1-5);
   padding: var(--control-px);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
-  background: var(--card);
+  background: color-mix(in srgb, var(--popover) 92%, transparent);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-popover);
   text-align: start;
+  transform: translateX(-50%);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .weight-scan-help {
+    -webkit-backdrop-filter: var(--popover-backdrop-filter);
+    backdrop-filter: var(--popover-backdrop-filter);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce),
+  (prefers-contrast: more),
+  (forced-colors: active) {
+  .weight-scan-help {
+    background: var(--popover);
+  }
+}
+/* Solid surfaces and High or Maximum contrast drop the frosted glass too. */
+:root:is(
+    [data-solid-surfaces="true"],
+    [data-contrast="high"],
+    [data-contrast="max"]
+  )
+  .weight-scan-help {
+  background: var(--popover);
 }
 
 .weight-scan-help h2 {
+  font-size: var(--text-body);
   font-weight: 600;
 }
 

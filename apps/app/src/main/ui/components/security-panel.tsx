@@ -31,7 +31,7 @@ import {
   type WorkRoleInput,
 } from "@kataria-syntex/shared";
 import { LoadingButton } from "./loading-button";
-import { buttonVariants } from "./ui/button";
+import { Button } from "./ui/button";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { useConfirm } from "./confirm-dialog";
@@ -52,12 +52,12 @@ import {
 } from "@/ui/lib/task-stack";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 import { useLayerScrollMemory } from "@/ui/lib/work-layers";
-import { cn } from "@/ui/lib/cn";
 import { hasOpenWorkDialog } from "./work-tabs";
 import { StaffLoginCodes } from "./staff-login-codes";
 import { ManagementEventsPanel } from "./management-events-panel";
 import { TelegramAdminsPanel } from "./telegram-admins-panel";
 import {
+  StaffDetailPage,
   StaffSections,
   StaffFormPage,
   StaffDevicesPage,
@@ -72,11 +72,6 @@ import type {
   ExecuteOwnerSecurityAction,
   OwnerSecurityAction,
 } from "./owner-security-action";
-
-const accessLinkClass = cn(
-  buttonVariants({ variant: "outline", size: "sm" }),
-  "min-h-[max(var(--control-h-sm),var(--touch-min))]",
-);
 
 function roleResult(result: unknown): WorkRole {
   if (!result || typeof result !== "object" || !("role" in result))
@@ -222,7 +217,9 @@ export function SecurityPanel({
   // Walk later pages while a direct link or reload waits on an item.
   const wantedStaffId = layers
     .map((layer) =>
-      layer.kind === "staff-edit" || layer.kind === "staff-devices"
+      layer.kind === "staff-detail" ||
+      layer.kind === "staff-edit" ||
+      layer.kind === "staff-devices"
         ? layer.id
         : null,
     )
@@ -245,7 +242,9 @@ export function SecurityPanel({
     layers.forEach((layer, index) => {
       if (cut !== layers.length) return;
       if (
-        (layer.kind === "staff-edit" || layer.kind === "staff-devices") &&
+        (layer.kind === "staff-detail" ||
+          layer.kind === "staff-edit" ||
+          layer.kind === "staff-devices") &&
         staffSettled &&
         !people.some((person) => person.id === layer.id)
       ) {
@@ -589,9 +588,14 @@ export function SecurityPanel({
                     Your access: {roleLabel}
                   </p>
                 </div>
-                <Link className={accessLinkClass} to="/devices">
+                <Button
+                  render={<Link to="/devices" />}
+                  nativeButton={false}
+                  variant="ghost"
+                  size="sm"
+                >
                   Devices
-                </Link>
+                </Button>
               </div>
               {user.role === "super_admin" && (
                 <div className="settings-list-row">
@@ -602,9 +606,14 @@ export function SecurityPanel({
                       /recover.
                     </p>
                   </div>
-                  <Link className={accessLinkClass} to="/auth?mode=owner-setup">
+                  <Button
+                    render={<Link to="/auth?mode=owner-setup" />}
+                    nativeButton={false}
+                    variant="ghost"
+                    size="sm"
+                  >
                     Replace authenticator
-                  </Link>
+                  </Button>
                 </div>
               )}
             </div>
@@ -618,12 +627,9 @@ export function SecurityPanel({
                 staff={staff}
                 busy={busy}
                 onAddStaff={() => openStaffForm(null)}
-                onEditStaff={openStaffForm}
-                onToggleStatus={changeStatus}
-                onResetStaff={resetAccess}
-                onOpenDevices={(person) => {
+                onOpenStaff={(person) => {
                   setError("");
-                  pushTask({ kind: "staff-devices", id: person.id });
+                  pushTask({ kind: "staff-detail", id: person.id });
                 }}
                 onAddRole={() => {
                   setError("");
@@ -670,6 +676,26 @@ export function SecurityPanel({
           "data-work-layer": index,
           className: "work-page-layer",
         };
+        if (layer.kind === "staff-detail") {
+          const person = people.find((item) => item.id === layer.id) ?? null;
+          return (
+            <div key={key} {...layerProps}>
+              <StaffDetailPage
+                person={person}
+                busy={busy}
+                error={error}
+                onBack={() => popTaskTo(index)}
+                onEdit={openStaffForm}
+                onToggleStatus={changeStatus}
+                onDevices={(selected) => {
+                  setError("");
+                  pushTask({ kind: "staff-devices", id: selected.id });
+                }}
+                onReset={resetAccess}
+              />
+            </div>
+          );
+        }
         if (layer.kind === "staff-new" || layer.kind === "staff-edit") {
           const editing =
             layer.kind === "staff-edit"

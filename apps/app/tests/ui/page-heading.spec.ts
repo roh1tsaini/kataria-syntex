@@ -21,9 +21,7 @@ for (const mode of ["light", "dark"] as const) {
       name: "Raw material",
       exact: true,
     });
-    const bar = page.locator(
-      isMobile ? ".mobile-shell-header" : ".shell-topbar",
-    );
+    const bar = page.locator(".mobile-shell-header");
     const topic = bar.locator(".shell-page-topic");
     const scroll = page.locator(".shell-scroll");
     await expect(title).toBeInViewport();
@@ -33,62 +31,105 @@ for (const mode of ["light", "dark"] as const) {
     await expect(bar.locator(".mobile-shell-circle")).toHaveCount(2);
     for (const control of await bar.locator(".mobile-shell-circle").all()) {
       await expect(control).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+      await expect(control).toHaveCSS("border-radius", "9999px");
     }
 
     // Enlarged headings can wrap; collapse only after their last line leaves.
     await title.evaluate((element) => {
       element.style.fontSize = "calc(var(--text-page) * 2)";
     });
-    const cutoff = await title.evaluate((element, phone) => {
+    const cutoff = await title.evaluate((element) => {
       const root = element.closest(".shell-scroll");
       const header = document.querySelector(".mobile-shell-header");
       if (!root || !header) throw new Error("Missing shell geometry");
-      const boundary = phone
-        ? header.getBoundingClientRect().bottom
-        : root.getBoundingClientRect().top;
+      const boundary = header.getBoundingClientRect().bottom;
       return Math.ceil(
         root.scrollTop + element.getBoundingClientRect().bottom - boundary,
       );
-    }, isMobile);
+    });
     await scroll.evaluate((element, top) => {
       element.scrollTop = top;
     }, cutoff - 2);
     await expect(topic).toHaveAttribute("data-visible", "false");
+    await expect(topic).toHaveCSS("backdrop-filter", "none");
     await scroll.evaluate((element, top) => {
       element.scrollTop = top;
     }, cutoff + 2);
     await expect(topic).toHaveAttribute("data-visible", "true");
     await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+    await expect(topic).toHaveCSS("border-radius", "22px");
+    await expect(topic).not.toHaveCSS("box-shadow", "none");
+    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+      await expect(control).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+      await expect(control).toHaveCSS("border-radius", "9999px");
+      await expect(control).not.toHaveCSS(
+        "background-color",
+        "rgba(0, 0, 0, 0)",
+      );
+      await expect(control).not.toHaveCSS(
+        "border-top-color",
+        "rgba(0, 0, 0, 0)",
+      );
+    }
     await page.emulateMedia({ forcedColors: "active" });
     await expect(topic).toHaveCSS("backdrop-filter", "none");
     for (const control of await bar.locator(".mobile-shell-circle").all()) {
       await expect(control).toHaveCSS("backdrop-filter", "none");
     }
     await page.emulateMedia({ forcedColors: "none" });
+    await page.evaluate(() => {
+      document.documentElement.dataset.solidSurfaces = "true";
+    });
+    await expect(topic).toHaveCSS("backdrop-filter", "none");
+    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+      await expect(control).toHaveCSS("backdrop-filter", "none");
+    }
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.solidSurfaces;
+      document.documentElement.dataset.contrast = "high";
+    });
+    await expect(topic).toHaveCSS("backdrop-filter", "none");
+    for (const control of await bar.locator(".mobile-shell-circle").all()) {
+      await expect(control).toHaveCSS("backdrop-filter", "none");
+    }
+    await page.evaluate(() => {
+      delete document.documentElement.dataset.contrast;
+    });
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
     await expect(topic).toHaveCSS("opacity", "1");
     await expect(topic).toHaveCSS("transform", "none");
     await expect(topic).toHaveText("Raw material");
     const bounds = await topic.boundingBox();
     const barBounds = await bar.boundingBox();
     if (!bounds || !barBounds) throw new Error("Missing title bar");
-    expect(bounds.x).toBeLessThan(barBounds.x + barBounds.width / 2);
-    expect(bounds.x + bounds.width).toBeLessThan(barBounds.x + barBounds.width);
-    expect(bounds.height).toBeLessThanOrEqual(44);
-    if (isMobile) {
-      const menu = await bar
-        .getByRole("button", { name: "Open navigation" })
-        .boundingBox();
-      const search = await bar
-        .getByRole("button", { name: "Search" })
-        .boundingBox();
-      if (!menu || !search) throw new Error("Missing phone controls");
-      expect(bounds.x).toBe(menu.x + menu.width + 10);
-      expect(bounds.x + bounds.width).toBe(search.x - 10);
-      await expect(topic).toHaveCSS("text-align", "center");
-    } else {
-      await expect(topic).toHaveCSS("border-top-width", "0px");
-      await expect(topic).toHaveCSS("border-radius", "0px");
-      await expect(topic).toHaveCSS("box-shadow", "none");
+    expect(bounds.x + bounds.width / 2).toBeCloseTo(
+      barBounds.x + barBounds.width / 2,
+      0,
+    );
+    expect(bounds.height).toBeCloseTo(44, 0);
+    const menu = await bar
+      .getByRole("button", { name: "Open navigation" })
+      .boundingBox();
+    const search = await bar
+      .getByRole("button", { name: "Search" })
+      .boundingBox();
+    if (!menu || !search) throw new Error("Missing phone controls");
+    expect(bounds.x).toBeCloseTo(menu.x + menu.width + 10, 0);
+    expect(bounds.x + bounds.width).toBeCloseTo(search.x - 10, 0);
+    await expect(topic).toHaveCSS("text-align", "center");
+    for (const gapX of [menu.x + menu.width + 5, bounds.x + bounds.width + 5]) {
+      expect(
+        await page.evaluate(
+          ({ x, y }) => {
+            const hit = document.elementFromPoint(x, y);
+            return (
+              hit !== null &&
+              Boolean(document.querySelector(".shell-main")?.contains(hit))
+            );
+          },
+          { x: gapX, y: bounds.y + bounds.height / 2 },
+        ),
+      ).toBe(true);
     }
     expect(await scroll.evaluate((element) => element.scrollTop)).toBe(
       cutoff + 2,
@@ -99,6 +140,7 @@ for (const mode of ["light", "dark"] as const) {
       element.scrollTop = 0;
     });
     await expect(topic).toBeHidden();
+    await expect(topic).toHaveCSS("backdrop-filter", "none");
     await expect(title).toBeInViewport();
 
     await scroll.evaluate((element) => {
@@ -116,7 +158,7 @@ for (const mode of ["light", "dark"] as const) {
     await launcher.getByRole("option", { name: /Connected devices/ }).click();
     await expect(launcher).toBeHidden();
     await expect(
-      page.getByRole("heading", { name: "Devices", exact: true }),
+      page.getByRole("heading", { level: 1, name: "Devices", exact: true }),
     ).toBeInViewport();
     await expect(topic).toHaveText("Devices");
     await expect(topic).toBeHidden();
@@ -230,4 +272,143 @@ test("phone settings use the open section title and clear it on Back", async ({
   await expect(
     page.getByRole("heading", { name: "Settings", exact: true }),
   ).toBeInViewport();
+});
+
+test("floating phone title pill fits 390px and 320px including 150% text", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone scrolling title");
+  await page.goto("/raw-material");
+  await expect(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+  ).toBeVisible();
+  const bar = page.locator(".mobile-shell-header");
+  const topic = bar.locator(".shell-page-topic");
+  const scroll = page.locator(".shell-scroll");
+  for (const { width, scale } of [
+    { width: 390, scale: "1" },
+    { width: 320, scale: "1" },
+    { width: 320, scale: "1.5" },
+  ]) {
+    await page.setViewportSize({ width, height: 600 });
+    await page.evaluate((textScale) => {
+      document.documentElement.style.setProperty("--text-scale", textScale);
+    }, scale);
+    await scroll.evaluate((element) => {
+      element.scrollTop = 450;
+    });
+    await expect(topic).toHaveAttribute("data-visible", "true");
+    await expect(topic).toHaveCSS("opacity", "1");
+    await expect(topic).toHaveCSS("transform", "none");
+    await expect(topic).toHaveCSS("border-radius", "22px");
+    await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+    const menu = await bar
+      .getByRole("button", { name: "Open navigation" })
+      .boundingBox();
+    const search = await bar
+      .getByRole("button", { name: "Search" })
+      .boundingBox();
+    const pill = await topic.boundingBox();
+    if (!menu || !search || !pill) throw new Error("Missing pill geometry");
+    expect(pill.x).toBeCloseTo(menu.x + menu.width + 10, 0);
+    expect(pill.x + pill.width).toBeCloseTo(search.x - 10, 0);
+    expect(pill.height).toBeGreaterThanOrEqual(44);
+    expect(
+      await topic.evaluate(
+        (element) =>
+          element.scrollWidth <= element.clientWidth + 1 &&
+          element.scrollHeight <= element.clientHeight + 1,
+      ),
+    ).toBe(true);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+  }
+});
+
+test("long phone titles stay a compact single-line pill at 320px and 150% text", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone scrolling title");
+  await page.setViewportSize({ width: 320, height: 600 });
+  await page.goto("/receive-from-job-worker");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "Receive from job worker",
+      exact: true,
+    }),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--text-scale", "1.5");
+    // Guarantee scroll room regardless of sample-data length.
+    const spacer = document.createElement("div");
+    spacer.style.height = "1600px";
+    document.querySelector(".shell-main")?.append(spacer);
+  });
+  const bar = page.locator(".mobile-shell-header");
+  const topic = bar.locator(".shell-page-topic");
+  const label = topic.locator(".shell-page-topic-label");
+  await page.locator(".shell-scroll").evaluate((element) => {
+    element.scrollTop = 900;
+  });
+  await expect(topic).toHaveAttribute("data-visible", "true");
+  await expect(topic).toHaveCSS("opacity", "1");
+  await expect(topic).toHaveText("Receive from job worker");
+  await expect(label).toHaveCSS("white-space", "nowrap");
+  await expect(label).toHaveCSS("text-overflow", "ellipsis");
+  expect(
+    await label.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true);
+  const pill = await topic.boundingBox();
+  const header = await bar.boundingBox();
+  const search = await bar
+    .getByRole("button", { name: "Search" })
+    .boundingBox();
+  if (!pill || !header || !search) throw new Error("Missing pill geometry");
+  expect(pill.height).toBeCloseTo(44, 0);
+  expect(pill.y + pill.height).toBeLessThanOrEqual(header.y + header.height);
+  expect(pill.y).toBeCloseTo(search.y, 0);
+  expect(pill.x + pill.width).toBeCloseTo(search.x - 10, 0);
+
+  // Bold borders reach the floating circles and pill.
+  const circle = bar.getByRole("button", { name: "Search" });
+  const edges = () =>
+    Promise.all(
+      [circle, topic].map((element) =>
+        element.evaluate((node) => getComputedStyle(node).borderTopColor),
+      ),
+    );
+  const before = await edges();
+  await page.evaluate(() => {
+    document.documentElement.dataset.borderContrast = "bold";
+  });
+  await expect
+    .poll(async () => {
+      const after = await edges();
+      return after[0] !== before[0] && after[1] !== before[1];
+    })
+    .toBe(true);
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.borderContrast;
+  });
+
+  // Hidden header chrome leaves no blurred layer behind open Search.
+  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
+  await circle.click();
+  await expect(bar).toHaveAttribute("data-search-open", "true");
+  await expect(topic).toHaveCSS("backdrop-filter", "none");
+  for (const control of await bar.locator(".mobile-shell-circle").all()) {
+    await expect(control).toHaveCSS("backdrop-filter", "none");
+    await expect(control).toHaveCSS("opacity", "0");
+  }
+  await page.getByRole("button", { name: "Exit search" }).click();
+  await expect(bar).not.toHaveAttribute("data-search-open", "true");
+  await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
 });

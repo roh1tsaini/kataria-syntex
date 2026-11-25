@@ -25,6 +25,7 @@
     "test:ui": "playwright test",
     "icons": "bun scripts/generate-icons.ts",
     "electron:dev": "bun electron/dev.ts",
+    "electron:demo": "bun electron/dev.ts --demo",
     "build:electron": "bun electron/build.ts",
     "electron:package": "bun run build && bun run build:electron && bun scripts/package-electron.ts"
   },

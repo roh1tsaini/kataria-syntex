@@ -54,8 +54,8 @@ Any change to confirmed rules in [spec.md](spec.md) needs owner confirmation.
 
 - **Receive from job worker:** decide whether to show Worker, Date, Net kg, Quality and Original send first, placing Gross and Tare, cone comparison, mixed sends, extra portions and missing-yarn recovery behind **Add details** toggles; or only simplify labels and advanced controls.
 - **Send to job worker and details:** decide whether to lead with Worker, Yarn source and Weight sent, putting packaging tare, soft-cone counts and planned color groups behind expandable controls. Consider one primary **Receive yarn** action in Send details and a grouped **Close or report missing** section for Nothing left, Missing yarn, Settle and Reopen.
-- **Raw material intake and stock check:** decide whether to keep Gross → Tare → Net visible first ([spec.md](spec.md#raw-yarn-pvc-cones-and-dyeing)) with optional references and bag and cone counts under **Optional details**, or place Gross and Tare behind a toggle while keeping that order when shown. Consider three stock figures (On receipt, Already moved, Left here) and distinct **Count what's left** and **Fix receipt weight** actions.
-- **Sidebar, Home and registers:** decide whether focused registers default to List with a Board toggle and Home focuses on pending work. Consider moving **Connected devices** and **Recycle bin** under Settings or More, or merging **Send to job worker** and **Receive from job worker** into a **Job work** sidebar entry with tabs.
+- **Raw material intake and stock check:** decide where to group optional references and bag and cone counts. Consider three stock figures (On receipt, Already moved, Left here) and distinct **Count what's left** and **Fix receipt weight** actions.
+- **Sidebar and registers:** decide whether focused registers default to List with a Board toggle. Consider moving **Connected devices** and **Recycle bin** under Settings or More, or merging **Send to job worker** and **Receive from job worker** into a **Job work** sidebar entry with tabs.
 - **Audit follow-ups:** align server search and sort completeness for Overview, Receives and Orders alongside [register loading](#planned-implementation); match demo sign-out and recycle-bin retention with the server; finish or hide status badges for unfinished next steps (manager allocation of recovered returns and redye or onward movement of returned QC portions).
 
 ### Stock workflow discovery coverage
@@ -99,9 +99,8 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 
 **Desktop WhatsApp sharing** ([WhatsApp sharing](spec.md#desktop-whatsapp-sharing))
 
-- **Several saved accounts:** the window holds one linked WhatsApp account at a time; decide whether staff need to keep more than one signed in and pick between them.
 - **More file types:** only challan PDFs can be shared today; decide whether other documents (reports, spreadsheets, photos) should get the same action.
-- **WhatsApp terms risk:** the window runs the official WhatsApp Web site unmodified, and every attach is started by a staff click with no automatic sending. WhatsApp's terms still restrict automated or unofficial access, so WhatsApp could treat the desktop wrapper or the trusted file drop as such and log out or limit the linked account. Owner to accept this risk or drop the feature.
+- **WhatsApp terms risk:** the WhatsApp tab runs the official WhatsApp Web site unmodified, and every attach is started by a staff click with no automatic sending. WhatsApp's terms still restrict automated or unofficial access, so WhatsApp could treat the desktop wrapper or the trusted file drop as such and log out or limit the linked account. Owner to accept this risk or drop the feature.
 - **Attach reliability:** attaching depends on WhatsApp Web's page structure, which WhatsApp changes without notice; when it breaks, staff use **Show file** and drag the file in by hand until the probes in `apps/app/electron/whatsapp/whatsapp-dom.ts` are updated.
 
 **Assumptions awaiting owner confirmation**
@@ -117,7 +116,7 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 - **Job-work send and QC and redye gaps:** replace the remaining mandatory Raw or Soft send choice (`job-send-form.tsx`) with confirmed optional winding and count handling. Build onward movement from returned stock with independent matching, QC and quantity holds, count-only QC splits and repeated redyeing. Extend retained source and owner links to other physical mixes and direct worker-to-worker transfers once transfer evidence rules are agreed.
 - **Job-work saved-entry corrections:** issued sends and receipts are currently read-only; implement amendments and cancellations after linked-stock and cancellation rules are agreed ([spec.md](spec.md#worker-return-balances)).
 - **Orders:** add optional server multi-column sorting beyond newest order date if needed. Build stock reservation, job-work linking and sales and dispatch after their rules are agreed ([spec.md](spec.md#orders)).
-- **Remaining operation screens:** establish and build processing, packing, dispatch and report screens with the owner.
+- **Remaining operation screens:** fields-and-UI session-draft workspaces exist for Packing (`/packing`), Challans (`/challans`), and Color recipes (`/color-recipes`) with no server persistence, stock updates, PDF, print, or sticker/challan layouts yet. Establish and build full backend workflows, print layouts, in-house processing, dispatch, and report screens with the owner.
 - **Color-book sample photos and scan extraction:** implement after the photo-retention and extraction-provider decisions in [Open decisions](#open-decisions) are settled.
 
 **Register loading, UI and shell polish**

@@ -2,28 +2,83 @@ import { expect, test, type Page } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
 import { createDemoRecords } from "../../scripts/demo/content/records";
 
+function isPhone(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < 768;
+}
+
 function rows(page: Page) {
   return page.locator(
-    (page.viewportSize()?.width ?? 0) < 768
-      ? ".device-session"
-      : ".device-table tbody tr",
+    isPhone(page) ? ".device-session" : ".device-table tbody tr",
   );
+}
+
+function popup(page: Page) {
+  return page.locator(".device-popup");
 }
 
 async function expectFits(page: Page) {
   const overflow = await page
     .locator(
-      ".devices-register, .device-open, .device-session, .device-table td, .device-revoke, .device-info-meta, .device-info-body, .device-agent",
+      [
+        ".devices-register",
+        ".device-open",
+        ".device-session",
+        ".device-table td",
+        ".device-revoke",
+        ".device-popup",
+        ".device-popup-header",
+        ".device-popup-heading",
+        ".device-popup-subtitle",
+        ".device-popup-body",
+        ".device-popup-facts",
+        ".device-popup-fact",
+        ".device-popup-fact dt",
+        ".device-popup-fact dd",
+        ".device-popup-agent",
+        ".device-popup-note",
+        ".device-popup-footer",
+        ".device-popup-revoke",
+        ".device-popup-done",
+      ].join(", "),
     )
     .evaluateAll((elements) =>
       elements.flatMap((element) => {
         if (!element.getClientRects().length) return [];
         return element.scrollWidth > element.clientWidth + 1
-          ? [element.textContent]
+          ? [element.className]
           : [];
       }),
     );
   expect(overflow).toEqual([]);
+}
+
+/** Centered compact dialog on wide; floating bottom island on phones. */
+async function expectPopupGeometry(page: Page) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("Missing viewport");
+  const dialog = popup(page);
+  await expect
+    .poll(async () => {
+      const box = await dialog.boundingBox();
+      if (!box) return "missing";
+      if (isPhone(page)) {
+        const left = Math.round(box.x);
+        const right = Math.round(viewport.width - box.x - box.width);
+        const bottom = Math.round(viewport.height - box.y - box.height);
+        return left === 12 && right === 12 && bottom === 12
+          ? "island"
+          : `left ${left} right ${right} bottom ${bottom}`;
+      }
+      const centerX = box.x + box.width / 2;
+      const centerY = box.y + box.height / 2;
+      return box.width >= 470 &&
+        box.width <= 481 &&
+        Math.abs(centerX - viewport.width / 2) < 2 &&
+        Math.abs(centerY - viewport.height / 2) < 60
+        ? "centered"
+        : `width ${box.width} center ${centerX},${centerY}`;
+    })
+    .toBe(isPhone(page) ? "island" : "centered");
 }
 
 test.beforeEach(async ({ page }) => {
@@ -43,7 +98,7 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("sessions stay simple and open device information from the identity row", async ({
+test("sessions stay simple and open device details in a popup", async ({
   page,
 }) => {
   await page.goto("/devices");
@@ -64,39 +119,109 @@ test("sessions stay simple and open device information from the identity row", a
     page.locator(".register-toolbar, .register-pagination"),
   ).toHaveCount(0);
   await expect(page.getByText("Details", { exact: true })).toHaveCount(0);
+
   const device = page.getByRole("button", {
     name: "View Factory computer",
     exact: true,
   });
   await device.press("Enter");
-  const information = page.locator('[data-work-page="device-info"]');
-  await expect(information).toBeVisible();
-  await expect(page).toHaveURL(
-    (url) => url.searchParams.get("task") === "device-info:demo-desktop",
+  const dialog = page.getByRole("dialog", { name: "Factory computer" });
+  await expect(dialog).toBeVisible();
+  await expect(page).not.toHaveURL(/task=/);
+  await expect(
+    dialog.getByRole("heading", { name: "Factory computer" }),
+  ).toBeFocused();
+  await expectPopupGeometry(page);
+  await expect(dialog).toContainText("Desktop app");
+  await expect(dialog).toContainText("Signed in");
+  await expect(dialog).toContainText("Last active");
+  // The page behind the modal is inert, so find the row by its data hook.
+  await expect(
+    page.locator('[data-device-open="demo-desktop"]'),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(dialog.locator("time.device-popup-primary")).toHaveText(
+    /hr ago$/,
   );
-  await expect(information).toContainText("Windows 11");
-  await expect(information).toContainText("Last active");
-  await expect(information.locator(".page-title")).toBeFocused();
+  await expect(dialog.locator(".device-popup-secondary")).toHaveText(/\d/);
+  await expect(dialog.locator(".device-popup-fact dt")).toHaveText([
+    "Last active",
+    "Device details",
+  ]);
+  await expect(dialog).toContainText("Windows 11");
+  await expect(
+    dialog.getByRole("button", { name: "Revoke Factory computer" }),
+  ).toBeVisible();
   await expectFits(page);
-  // Browser Back walks the task before leaving Devices.
-  await page.goBack();
-  await expect(information).toHaveCount(0);
-  await expect(page).not.toHaveURL(/task=/);
+
+  // Escape closes and returns focus to the row.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
   await expect(device).toBeFocused();
+  await expect(device).toHaveAttribute("aria-expanded", "false");
+
+  // Footer Done button.
   await device.click();
-  const reopened = page.locator('[data-work-page="device-info"]');
-  await expect(reopened).toBeVisible();
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(reopened).toHaveCount(0);
-  await expect(page).not.toHaveURL(/task=/);
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
   await expect(device).toBeFocused();
+
+  // Header close button.
+  await device.click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(device).toBeFocused();
+
+  // Backdrop.
+  await device.click();
+  await expect(dialog).toBeVisible();
+  await expectPopupGeometry(page);
+  await page.mouse.click(4, 60);
+  await expect(dialog).toHaveCount(0);
+  await expect(device).toBeFocused();
+
+  // The session in use has no Revoke and explains why.
+  const current = page.getByRole("button", {
+    name: "View This browser",
+    exact: true,
+  });
+  await current.click();
+  const currentDialog = page.getByRole("dialog", { name: "This browser" });
+  await expect(currentDialog).toContainText("This device");
+  await expect(currentDialog).toContainText("Web browser");
+  await expect(currentDialog).toContainText("Active now");
+  await expect(currentDialog).toContainText("Local UI demo browser");
+  await expect(currentDialog).toContainText("You are using this device now");
+  await expect(
+    currentDialog.getByRole("button", { name: /^Revoke / }),
+  ).toHaveCount(0);
+  await expectFits(page);
+  await page.keyboard.press("Escape");
+  await expect(currentDialog).toHaveCount(0);
+  await expect(current).toBeFocused();
 });
 
-test("revoke keeps confirmation, cancel and session removal working", async ({
+test("revoke from the popup keeps confirmation, cancel and session removal working", async ({
   page,
 }) => {
   await page.goto("/devices");
-  const revoke = page.getByRole("button", {
+  await expect(rows(page)).toHaveCount(3);
+  if (isPhone(page)) {
+    // Phone rows omit Revoke; it lives in the device popup.
+    await expect(
+      page.getByRole("button", {
+        name: "Revoke Factory computer",
+        exact: true,
+      }),
+    ).toHaveCount(0);
+  }
+  await page
+    .getByRole("button", { name: "View Factory computer", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Factory computer" });
+  await expect(dialog).toBeVisible();
+  const revoke = dialog.getByRole("button", {
     name: "Revoke Factory computer",
     exact: true,
   });
@@ -106,20 +231,168 @@ test("revoke keeps confirmation, cancel and session removal working", async ({
     name: "Revoke Factory computer?",
     exact: true,
   });
+  await expect(confirmation).toBeVisible();
   await confirmation
     .getByRole("button", { name: "Cancel", exact: true })
     .click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(revoke).toBeFocused();
   await expect(rows(page)).toHaveCount(3);
+
+  // Escape inside the confirmation leaves the popup open.
+  await revoke.click();
+  await expect(confirmation).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(confirmation).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(revoke).toBeFocused();
+
   await revoke.click();
   await confirmation
     .getByRole("button", { name: "Revoke", exact: true })
     .click();
+  await expect(dialog).toHaveCount(0);
   await expect(rows(page)).toHaveCount(2);
-  await expect(revoke).toHaveCount(0);
+  await expect(page.locator(".register-bar")).toContainText("2");
   await expect(rows(page).first()).toContainText("This device");
+  await expect(
+    page
+      .getByRole("list", { name: "Notifications" })
+      .getByText("Device session ended."),
+  ).toBeVisible();
+  // The removed row is gone, so focus lands on the first remaining device.
+  await expect(
+    page.getByRole("button", { name: "View This browser", exact: true }),
+  ).toBeFocused();
 });
 
-test("a short device page starts at the top and restores the long list on return", async ({
+test("a slow revoke keeps the popup open and a failed one re-enables it", async ({
+  page,
+}) => {
+  let release: (status: number) => void = () => undefined;
+  let deletes = 0;
+  await page.route("**/api/auth/devices/*", async (route) => {
+    if (route.request().method() !== "DELETE") return route.fallback();
+    deletes += 1;
+    const status = await new Promise<number>((resolve) => {
+      release = resolve;
+    });
+    await route.fulfill({ status, json: { error: "server_error" } });
+  });
+  await page.goto("/devices");
+  await expect(rows(page)).toHaveCount(3);
+  const device = page.getByRole("button", {
+    name: "View Factory computer",
+    exact: true,
+  });
+  await device.click();
+  const dialog = page.getByRole("dialog", { name: "Factory computer" });
+  const revoke = dialog.getByRole("button", {
+    name: "Revoke Factory computer",
+    exact: true,
+  });
+  const done = dialog.getByRole("button", { name: "Done", exact: true });
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  await revoke.click();
+  await page
+    .getByRole("alertdialog", { name: "Revoke Factory computer?" })
+    .getByRole("button", { name: "Revoke", exact: true })
+    .click();
+  await expect.poll(() => deletes).toBe(1);
+
+  // While the request runs nothing dismisses the popup.
+  await expect(revoke).toBeDisabled();
+  await expect(done).toBeDisabled();
+  await expect(close).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.mouse.click(4, 60);
+  await expect(dialog).toBeVisible();
+  if (!isPhone(page)) {
+    // The wide row Revoke shares the same guard.
+    await expect(
+      // The page behind the modal is inert, so query it by label directly.
+      page.locator('.device-revoke[aria-label="Revoke Android phone"]'),
+    ).toBeDisabled();
+  }
+
+  // A failed request keeps the popup and its actions usable.
+  release(500);
+  await expect(revoke).toBeEnabled();
+  await expect(done).toBeEnabled();
+  await expect(close).toBeEnabled();
+  await expect(dialog).toBeVisible();
+  await expect(rows(page)).toHaveCount(3);
+  expect(deletes).toBe(1);
+  await done.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(device).toBeFocused();
+});
+
+test("long device details stay reachable on a short screen with enlarged text", async ({
+  page,
+}) => {
+  const devices = createDemoRecords().devices.map((device) => ({
+    ...device,
+    userAgent: `Mozilla/5.0 ${"LongDeviceInformation ".repeat(40)}LAST-LINE`,
+  }));
+  await page.route("**/api/auth/devices", (route) =>
+    route.fulfill({ json: { devices } }),
+  );
+  await page.setViewportSize({ width: 320, height: 480 });
+  await page.goto("/devices");
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty("--text-scale", "1.5");
+    document.documentElement.toggleAttribute("data-text-large", true);
+  });
+  await page
+    .getByRole("button", { name: "View Factory computer", exact: true })
+    .click();
+  const dialog = popup(page);
+  await expect(dialog).toBeVisible();
+  const body = dialog.locator(".device-popup-body");
+  await body.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  const reach = await dialog.evaluate((element) => {
+    const rect = (selector: string) => {
+      const found = element.querySelector(selector);
+      if (!found) throw new Error(`Missing ${selector}`);
+      return found.getBoundingClientRect();
+    };
+    const agent = rect(".device-popup-agent");
+    const facts = rect(".device-popup-facts");
+    const scroller = rect(".device-popup-body");
+    return {
+      clipped: agent.bottom > facts.bottom + 1,
+      hidden: facts.bottom > scroller.bottom + 1,
+    };
+  });
+  expect(reach).toEqual({ clipped: false, hidden: false });
+  await expect(dialog.getByText(/LAST-LINE/)).toBeInViewport();
+  await expectFits(page);
+});
+
+test("wide rows keep the quick Revoke beside the popup", async ({ page }) => {
+  test.skip(isPhone(page), "Phone rows open the popup for Revoke");
+  await page.goto("/devices");
+  await expect(rows(page)).toHaveCount(3);
+  const revoke = page.getByRole("button", {
+    name: "Revoke Android phone",
+    exact: true,
+  });
+  await revoke.click();
+  const confirmation = page.getByRole("alertdialog", {
+    name: "Revoke Android phone?",
+    exact: true,
+  });
+  await confirmation
+    .getByRole("button", { name: "Revoke", exact: true })
+    .click();
+  await expect(rows(page)).toHaveCount(2);
+});
+
+test("opening and closing the popup leaves a long list where it was", async ({
   page,
 }) => {
   const sample = createDemoRecords().devices[0];
@@ -145,31 +418,17 @@ test("a short device page starts at the top and restores the long list on return
     exact: true,
   });
   await device.scrollIntoViewIfNeeded();
-  const shellScroll = page.locator(".shell-scroll:visible").first();
-  const scroll =
-    (page.viewportSize()?.width ?? 0) >= 768
-      ? page.getByRole("region", { name: "Signed-in sessions" })
-      : shellScroll;
+  const scroll = page.locator(".shell-scroll:visible").first();
   const position = await scroll.evaluate((element) => element.scrollTop);
   expect(position).toBeGreaterThan(100);
   await device.click();
-  const information = page.locator('[data-work-page="device-info"]');
-  await expect(information).toBeVisible();
-  await expect(shellScroll).toHaveJSProperty("scrollTop", 0);
-  await page.goBack();
-  await expect(information).toHaveCount(0);
+  const dialog = page.getByRole("dialog", { name: "Work device 24" });
+  await expect(dialog).toBeVisible();
+  await expect(scroll).toHaveJSProperty("scrollTop", position);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
   await expect(device).toBeFocused();
-  await expect
-    .poll(() => scroll.evaluate((element) => element.scrollTop))
-    .toBeCloseTo(position, 0);
-  await page.goForward();
-  await expect(information).toBeVisible();
-  await expect(shellScroll).toHaveJSProperty("scrollTop", 0);
-  await page.getByRole("button", { name: "Back", exact: true }).click();
-  await expect(information).toHaveCount(0);
-  await expect
-    .poll(() => scroll.evaluate((element) => element.scrollTop))
-    .toBeCloseTo(position, 0);
+  await expect(scroll).toHaveJSProperty("scrollTop", position);
 });
 
 test("long device names, details and actions fit every skin and enlarged text", async ({
@@ -189,14 +448,15 @@ test("long device names, details and actions fit every skin and enlarged text", 
   await expect(rows(page)).toHaveCount(3);
   await page
     .getByRole("button", {
-      name: "View This browser",
-      exact: true,
+      name: "View Factory computer used for yarn receiving and stock checks",
     })
+    .first()
     .click();
-  for (const size of [16, 32]) {
-    await page.evaluate((size) => {
-      document.documentElement.style.fontSize = `${size}px`;
-    }, size);
+  await expect(popup(page)).toBeVisible();
+  for (const scale of ["1", "1.5"]) {
+    await page.evaluate((scale) => {
+      document.documentElement.style.setProperty("--text-scale", scale);
+    }, scale);
     for (const skin of ["tokyo", "solar-blue", "matcha", "nord", "graphite"]) {
       for (const dark of [false, true]) {
         await page.evaluate(
@@ -210,4 +470,5 @@ test("long device names, details and actions fit every skin and enlarged text", 
       }
     }
   }
+  await expectPopupGeometry(page);
 });

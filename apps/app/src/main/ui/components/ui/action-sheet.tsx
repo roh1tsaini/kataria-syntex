@@ -3,7 +3,10 @@ import {
   useCallback,
   useId,
   useLayoutEffect,
+  useRef,
+  useState,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -35,6 +38,7 @@ export function FieldActionSheet({
   selectedLabel,
   children,
   initialFocus,
+  returnFocusRef,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -42,17 +46,37 @@ export function FieldActionSheet({
   selectedLabel?: string;
   children: ReactNode;
   initialFocus?: DialogPrimitive.Popup.Props["initialFocus"];
+  /** The field that opened the choice. Taps do not always focus a button,
+   *  so the opener is the surest place to return to. */
+  returnFocusRef?: RefObject<HTMLElement | null>;
 }) {
   const parent = useContext(SheetHostContext);
   const id = useId();
   const { choice, slot, context } = useSheetChoiceHost(open);
-  const popup = useSheetResizeMotion(!parent);
+  const popup = useSheetResizeMotion(!parent && open);
   // Only the page launcher should hold focus when it opens.
   const closeOnChoice = useCallback(() => onOpenChange(false), [onOpenChange]);
-  useCloseOnChoiceOpen(closeOnChoice);
+  useCloseOnChoiceOpen(closeOnChoice, open);
+  // A nested choice hides the outer form, including the field that opened it.
+  // Remember that field so going back lands where staff left off.
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const [choiceRoot, setChoiceRoot] = useState<HTMLDivElement | null>(null);
+  const nested = Boolean(parent && open && parent.open);
+
   useLayoutEffect(() => {
     if (!parent) return;
     if (open && parent.open) {
+      const active = document.activeElement;
+      if (!returnFocus.current) {
+        const opener = returnFocusRef?.current;
+        if (opener?.isConnected) returnFocus.current = opener;
+        else if (
+          active instanceof HTMLElement &&
+          active !== document.body &&
+          !parent.slot.current?.contains(active)
+        )
+          returnFocus.current = active;
+      }
       parent.show({
         id,
         title,
@@ -62,12 +86,56 @@ export function FieldActionSheet({
     } else {
       parent.hide(id);
     }
-  }, [parent, open, id, title, selectedLabel, onOpenChange]);
+  }, [parent, open, id, title, selectedLabel, onOpenChange, returnFocusRef]);
 
   useLayoutEffect(() => {
     if (!parent) return;
     return () => parent.hide(id);
   }, [parent, id]);
+
+  // Base UI only manages focus for its own popup; a choice shown inside the
+  // outer island moves focus itself once it is visible.
+  useLayoutEffect(() => {
+    if (!nested || !choiceRoot) return;
+    const frame = requestAnimationFrame(() => {
+      if (choiceRoot.contains(document.activeElement)) return;
+      const target =
+        typeof initialFocus === "function"
+          ? initialFocus("")
+          : typeof initialFocus === "object"
+            ? initialFocus.current
+            : initialFocus;
+      if (target === false) return;
+      const element =
+        target instanceof HTMLElement
+          ? target
+          : choiceRoot.querySelector<HTMLElement>(
+              'input:not([type="hidden"]):not(:disabled), [role="option"]:not([aria-disabled="true"]), button:not(:disabled), [tabindex]:not([tabindex="-1"])',
+            );
+      element?.focus({ preventScroll: true });
+      element?.scrollIntoView({ block: "nearest", behavior: "instant" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [nested, choiceRoot, initialFocus]);
+
+  useLayoutEffect(() => {
+    if (nested) return;
+    const trigger = returnFocus.current;
+    returnFocus.current = null;
+    if (!trigger) return;
+    // Wait for the outer form to be shown again before focusing into it.
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      const lost =
+        !active ||
+        active === document.body ||
+        !active.isConnected ||
+        active.getClientRects().length === 0;
+      if (lost && trigger.isConnected && trigger.getClientRects().length)
+        trigger.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [nested]);
 
   const body = (
     <div className="ui-field-sheet-body">
@@ -79,6 +147,7 @@ export function FieldActionSheet({
     return open && parent.open && parent.slot.current
       ? createPortal(
           <div
+            ref={setChoiceRoot}
             data-slot="field-action-sheet-choice"
             onKeyDownCapture={(event) => {
               if (event.key === "Escape") {
@@ -101,6 +170,12 @@ export function FieldActionSheet({
       onOpenChange={(next, details) => {
         if (!next && details.reason === "escape-key")
           details.event.preventDefault();
+        // A backdrop tap during a nested choice only goes back one step.
+        if (!next && details.reason === "outside-press" && choice) {
+          details.cancel();
+          choice.close();
+          return;
+        }
         onOpenChange(next);
       }}
     >
@@ -114,15 +189,17 @@ export function FieldActionSheet({
         <DialogPrimitive.Popup
           ref={popup}
           initialFocus={initialFocus}
+          finalFocus={returnFocusRef}
           data-slot="field-action-sheet-content"
           data-choosing={choice ? "true" : undefined}
-          className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-sm text-popover-foreground shadow-(--shadow-float) outline-none"
+          className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none"
         >
           <div className="ui-field-sheet-header">
             {choice ? (
               <IconButton
                 type="button"
                 aria-label={`Back to ${title}`}
+                variant="secondary"
                 shape="circle"
                 onClick={choice.close}
               >
@@ -134,7 +211,12 @@ export function FieldActionSheet({
             ) : (
               <DialogPrimitive.Close
                 render={
-                  <IconButton type="button" aria-label="Back" shape="circle" />
+                  <IconButton
+                    type="button"
+                    aria-label="Back"
+                    variant="secondary"
+                    shape="circle"
+                  />
                 }
               >
                 <ChevronLeft

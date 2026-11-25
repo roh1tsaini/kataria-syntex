@@ -1,11 +1,46 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import { getLoadingSkeletonDelay } from "@/ui/lib/motion";
 
-export function useLoadingDelay(pending: boolean) {
-  const [elapsed, setElapsed] = useState(false);
+/**
+ * Tracks whether a boot or route skeleton is currently on screen (or just left
+ * on this frame) so a handoff skeleton replaces it immediately instead of
+ * flashing blank for `--delay-loading-skeleton`.
+ */
+let activeSkeletons = 0;
+let lastSkeletonHiddenAt = -Infinity;
+const HANDOFF_WINDOW_MS = 100;
+
+function hasOnScreenSkeleton(): boolean {
+  if (activeSkeletons > 0) return true;
+  if (typeof performance === "undefined") return false;
+  return performance.now() - lastSkeletonHiddenAt < HANDOFF_WINDOW_MS;
+}
+
+/** Registers an already-visible skeleton (such as `ShellBootSkeleton`). */
+export function useSkeletonPresence(visible = true) {
+  useLayoutEffect(() => {
+    if (!visible) return;
+    activeSkeletons += 1;
+    return () => {
+      activeSkeletons = Math.max(0, activeSkeletons - 1);
+      if (typeof performance !== "undefined") {
+        lastSkeletonHiddenAt = performance.now();
+      }
+    };
+  }, [visible]);
+}
+
+export function useLoadingDelay(pending: boolean, immediate = false) {
+  const [elapsed, setElapsed] = useState(
+    () => pending && (immediate || hasOnScreenSkeleton()),
+  );
   useEffect(() => {
     if (!pending) {
       setElapsed(false);
+      return;
+    }
+    if (immediate || hasOnScreenSkeleton()) {
+      setElapsed(true);
       return;
     }
     const timer = window.setTimeout(
@@ -13,10 +48,18 @@ export function useLoadingDelay(pending: boolean) {
       getLoadingSkeletonDelay(),
     );
     return () => window.clearTimeout(timer);
-  }, [pending]);
-  return pending && elapsed;
+  }, [pending, immediate]);
+  const visible = pending && elapsed;
+  useSkeletonPresence(visible);
+  return visible;
 }
 
-export function DelayedSkeleton({ children }: { children: ReactNode }) {
-  return useLoadingDelay(true) ? children : null;
+export function DelayedSkeleton({
+  children,
+  immediate = false,
+}: {
+  children: ReactNode;
+  immediate?: boolean;
+}) {
+  return useLoadingDelay(true, immediate) ? children : null;
 }

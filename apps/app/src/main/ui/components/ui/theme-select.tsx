@@ -59,7 +59,7 @@ export function ThemeSelect({
       <SelectContent align="end">
         {THEME_OPTIONS.map((option) => (
           <SelectItem key={option.value} value={option.value}>
-            <option.icon className="size-4" aria-hidden />
+            <option.icon className="size-(--icon-size)" aria-hidden />
             {option.label}
           </SelectItem>
         ))}

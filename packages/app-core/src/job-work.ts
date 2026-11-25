@@ -27,6 +27,7 @@ export type JobWorkFilters = {
   status: "all" | "pending" | "completed";
 };
 export type JobWorkSortKey = "date" | "workerName" | "pendingKg";
+const jobSendSortCollator = new Intl.Collator("en", { numeric: true });
 
 export function selectJobSends(
   sends: JobSend[],
@@ -38,11 +39,12 @@ export function selectJobSends(
   const query = search.trim().toLocaleLowerCase();
   return sends
     .filter((send) => {
-      const pending = !balances[send.id]?.quantities.closed;
       return (
         (!filters.workerId || send.workerId === filters.workerId) &&
         (filters.status === "all" ||
-          (filters.status === "pending" ? pending : !pending)) &&
+          (filters.status === "pending"
+            ? !balances[send.id]?.quantities.closed
+            : balances[send.id]?.quantities.closed)) &&
         (!query ||
           [
             send.workerName,
@@ -50,23 +52,23 @@ export function selectJobSends(
             send.lotNo,
             send.ownerName,
             send.denier,
-            ...send.rows.map((row) => row.colorName),
-          ].some((value) => value?.toLocaleLowerCase().includes(query)))
+          ].some((value) => value?.toLocaleLowerCase().includes(query)) ||
+          send.rows.some((row) =>
+            row.colorName?.toLocaleLowerCase().includes(query),
+          ))
       );
     })
     .sort((a, b) => {
-      const aPending = balances[a.id]?.quantities.pendingKg ?? null;
-      const bPending = balances[b.id]?.quantities.pendingKg ?? null;
-      if (
-        sort.key === "pendingKg" &&
-        (aPending === null || bPending === null)
-      ) {
-        if (aPending !== bPending) return aPending === null ? 1 : -1;
+      let compared;
+      if (sort.key === "pendingKg") {
+        const aPending = balances[a.id]?.quantities.pendingKg ?? null;
+        const bPending = balances[b.id]?.quantities.pendingKg ?? null;
+        if (aPending !== bPending && (aPending === null || bPending === null))
+          return aPending === null ? 1 : -1;
+        compared = (aPending ?? 0) - (bPending ?? 0);
+      } else {
+        compared = jobSendSortCollator.compare(a[sort.key], b[sort.key]);
       }
-      const compared =
-        sort.key === "pendingKg"
-          ? (aPending ?? 0) - (bPending ?? 0)
-          : a[sort.key].localeCompare(b[sort.key], "en", { numeric: true });
       return (
         (sort.direction === "asc" ? compared : -compared) ||
         b.createdAt.localeCompare(a.createdAt) ||

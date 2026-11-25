@@ -10,7 +10,7 @@ function Popover({ onOpenChange, ...props }: PopoverPrimitive.Root.Props) {
     legacy?.(false);
   }, [onOpenChange]);
   // Close the current field before moving focus to the page launcher.
-  useCloseOnChoiceOpen(close);
+  useCloseOnChoiceOpen(close, Boolean(onOpenChange) && props.open !== false);
   return (
     <PopoverPrimitive.Root
       data-slot="popover"
@@ -50,7 +50,7 @@ function PopoverContent({
         <PopoverPrimitive.Popup
           data-slot="popover-content"
           className={cn(
-            "ui-popover z-50 flex w-72 origin-(--transform-origin) flex-col gap-(--popover-padding) rounded-(--radius-surface) border border-border bg-popover p-(--popover-padding) text-sm text-popover-foreground shadow-(--shadow-popover) outline-hidden [--popover-padding:var(--surface-padding)]",
+            "ui-popover z-50 flex w-72 origin-(--transform-origin) flex-col gap-(--popover-padding) rounded-(--radius-surface) border border-border bg-popover p-(--popover-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-popover) outline-hidden [--popover-padding:var(--surface-padding)]",
             className,
           )}
           {...props}
@@ -65,7 +65,7 @@ function PopoverTitle({ className, ...props }: PopoverPrimitive.Title.Props) {
     <PopoverPrimitive.Title
       data-slot="popover-title"
       className={cn(
-        "font-heading text-sm font-semibold tracking-tight",
+        "font-heading text-(length:--text-body) font-semibold tracking-(--tracking-heading)",
         className,
       )}
       {...props}

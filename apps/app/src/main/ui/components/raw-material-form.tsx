@@ -41,29 +41,21 @@ import { Textarea } from "@/ui/components/ui/textarea";
 import { WeightInput } from "@/ui/components/weight-input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/ui/components/ui/select";
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
 import { cn } from "@/ui/lib/cn";
 import type { WeightUnit } from "@/ui/lib/weight-scan";
+import "@/ui/styles/job-work.css";
 
 /**
  * The dedicated receipt work page (spec.md "Raw material"). Date defaults to
  * today and the owner to the active company. Sender and references stay
  * optional. Invalid weight combinations are blocked inline; a duplicate
  * sender challan only warns — the save goes through.
- *
- * One page for adding and editing; the parent mounts it in a task layer, so
- * a nested stock page can replace it visibly and return with the draft
- * intact.
  */
 
 const UNITS: WeightUnit[] = ["kg", "g"];
-
-const UNIT_ITEMS = UNITS.map((value) => ({ value, label: value }));
 
 function isBlockingRejection(
   state: RawCreateSaveState,
@@ -132,30 +124,12 @@ function convertText(text: string, from: WeightUnit, to: WeightUnit): string {
   return String(Number(out.toPrecision(15)));
 }
 
-/** Label with the muted optional marker — placeholders stay for formats. */
-function OptionalFieldLabel({
-  htmlFor,
-  label,
-}: {
-  htmlFor: string;
-  label: string;
-}) {
-  return (
-    <FieldLabel htmlFor={htmlFor}>
-      <span>
-        {label}{" "}
-        <span className="font-normal text-muted-foreground">(optional)</span>
-      </span>
-    </FieldLabel>
-  );
-}
-
-function WeightField({
+/** Shared weight field reused by the receipt form and receipt weight correction. */
+export function ReceiptWeightField({
   label,
   value,
   onChange,
   unit,
-  optional,
   error,
   hint,
   emphasis = false,
@@ -165,20 +139,19 @@ function WeightField({
   value: string;
   onChange: (next: string) => void;
   unit: WeightUnit;
-  optional?: boolean;
   error?: string;
   hint?: string;
   emphasis?: boolean;
   readOnly?: boolean;
 }) {
   const fieldId = useId();
+  const visibleHint = !error ? hint : undefined;
   return (
-    <Field data-invalid={error ? true : undefined}>
-      {optional ? (
-        <OptionalFieldLabel htmlFor={fieldId} label={label} />
-      ) : (
-        <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
-      )}
+    <Field
+      data-invalid={error ? true : undefined}
+      className={emphasis ? "receipt-net-field" : undefined}
+    >
+      <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
       <WeightInput
         id={fieldId}
         label={label}
@@ -188,10 +161,21 @@ function WeightField({
         readOnly={readOnly}
         onChange={onChange}
         aria-invalid={error ? true : undefined}
-        className={cn(emphasis && "text-base font-semibold")}
+        aria-describedby={
+          error
+            ? `${fieldId}-error`
+            : visibleHint
+              ? `${fieldId}-hint`
+              : undefined
+        }
+        className={cn(emphasis && "receipt-net-input")}
       />
-      {hint && <FieldDescription>{hint}</FieldDescription>}
-      {error && <FieldError>{error}</FieldError>}
+      {visibleHint && (
+        <FieldDescription id={`${fieldId}-hint`}>
+          {visibleHint}
+        </FieldDescription>
+      )}
+      {error && <FieldError id={`${fieldId}-error`}>{error}</FieldError>}
     </Field>
   );
 }
@@ -210,7 +194,7 @@ function CountField({
   const fieldId = useId();
   return (
     <Field data-invalid={error ? true : undefined}>
-      <OptionalFieldLabel htmlFor={fieldId} label={label} />
+      <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
       <Input
         id={fieldId}
         value={value}
@@ -218,9 +202,11 @@ function CountField({
         inputMode="numeric"
         enterKeyHint="next"
         autoComplete="off"
+        className="tabular-nums"
         aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${fieldId}-error` : undefined}
       />
-      {error && <FieldError>{error}</FieldError>}
+      {error && <FieldError id={`${fieldId}-error`}>{error}</FieldError>}
     </Field>
   );
 }
@@ -237,7 +223,7 @@ function FormSection({
   return (
     <section aria-labelledby={id}>
       <div className="form-section-heading">
-        <h2 id={id} className="form-section-title">
+        <h2 id={id} className="job-detail-title">
           {title}
         </h2>
       </div>
@@ -361,11 +347,8 @@ export function RawMaterialFormPage({
   const retryAllowed =
     createState.status === "uncertain" && !createState.retryBlocked;
 
-  // A pending or uncertain save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(formLocked);
 
-  // Only the field that changed drops its message — untouched fields keep the
-  // error from the last submit.
   const clearError = (...keys: (keyof FormErrors)[]) => {
     setErrors((prev) => {
       if (!keys.some((key) => prev[key] !== undefined)) return prev;
@@ -375,9 +358,6 @@ export function RawMaterialFormPage({
     });
   };
 
-  // One reset per mount — the component remounts per editing target (the
-  // parent keys each layer), so mount is the only boundary this reset
-  // needs. StrictMode replays it idempotently.
   useEffect(() => {
     controllerRef.current?.dispose();
     controllerRef.current = null;
@@ -388,8 +368,6 @@ export function RawMaterialFormPage({
     setCreateState({ status: "idle" });
   }, []);
 
-  // The account, role, permission version or company owns the save context.
-  // A change while open closes the page and discards the private intent.
   const onBackRef = useRef(onBack);
   onBackRef.current = onBack;
   useEffect(() => {
@@ -409,7 +387,6 @@ export function RawMaterialFormPage({
     onBackRef.current();
   }, [contextKey]);
 
-  // The page may unmount with an unresolved intent; suppress its callbacks.
   useEffect(() => {
     mountedRef.current = true;
     return () => {
@@ -420,15 +397,12 @@ export function RawMaterialFormPage({
     };
   }, []);
 
-  // Focus the live status once when a save stops being an editable draft.
   useEffect(() => {
     if (createBlocked && !wasLockedRef.current)
       statusRef.current?.focus({ preventScroll: true });
     wasLockedRef.current = createBlocked;
   }, [createBlocked]);
 
-  // Live duplicate check — same supplier, same number, trimmed and
-  // case-insensitive (spec.md). Purely a warning; failures stay silent.
   useEffect(() => {
     setDupDate(null);
     const challan = challanNo.trim();
@@ -483,7 +457,6 @@ export function RawMaterialFormPage({
     [companies, parties],
   );
 
-  // The denier list stores plain values — the picked name IS the value.
   const qualityOptions = useMemo<PickerOption[]>(
     () =>
       qualities.map((quality) => ({ id: quality.name, name: quality.name })),
@@ -496,7 +469,6 @@ export function RawMaterialFormPage({
     setGrossText(convertText(grossText, unit, next));
     setTareText(convertText(tareText, unit, next));
     setUnit(next);
-    // Every displayed weight changed units, so its previous messages are stale.
     clearError("net", "gross", "tare");
   };
 
@@ -536,8 +508,6 @@ export function RawMaterialFormPage({
         setCreateState(state);
         return;
       }
-      // A definitive first response leaves the draft editable; the next save
-      // starts a fresh intent with a fresh reference.
       controllerRef.current?.dispose();
       controllerRef.current = null;
       commitHandledRef.current = false;
@@ -633,13 +603,7 @@ export function RawMaterialFormPage({
     if (conesText.trim() && receiptCones === null)
       nextErrors.cones = "Enter a valid non-negative whole number.";
     setErrors(nextErrors);
-    if (dateInvalid) {
-      dateInputRef.current?.scrollIntoView({ block: "center" });
-      dateInputRef.current?.focus();
-    }
-    if (Object.keys(nextErrors).length > 0 || dateInvalid || !ownerId) {
-      return;
-    }
+    if (Object.keys(nextErrors).length > 0 || dateInvalid || !ownerId) return;
 
     const input: RawEntryInput = {
       date,
@@ -697,8 +661,6 @@ export function RawMaterialFormPage({
     }
   };
 
-  // The Back action leaves only when the page is not locked; a pending or
-  // uncertain save keeps the user here.
   const requestBack = () => {
     if (formLocked || savingRef.current || createActionRef.current) return;
     onBackRef.current();
@@ -707,7 +669,7 @@ export function RawMaterialFormPage({
   return (
     <WorkPage
       id="receipt"
-      width="compact"
+      width="form"
       title={
         editing
           ? canManage
@@ -715,20 +677,13 @@ export function RawMaterialFormPage({
             : "Receipt details"
           : "New receipt"
       }
-      description={
-        editing
-          ? "Changes are saved as a new version in this entry's history."
-          : undefined
-      }
+      description="Only date and owner are needed."
       onBack={requestBack}
       backDisabled={formLocked}
     >
       <form
         id="raw-material-form"
         onSubmit={(e) => {
-          // A nested overlay's submit bubbles through the React tree
-          // (portals keep the DOM apart, not the tree) — only this form's
-          // own submit may run the save.
           if (e.target !== e.currentTarget) return;
           e.preventDefault();
           void submit();
@@ -738,6 +693,7 @@ export function RawMaterialFormPage({
       >
         <fieldset
           disabled={formLocked || !canManage}
+          data-save-locked={(formLocked && canManage) || undefined}
           className="work-page-form"
         >
           <FormSection id="raw-receipt-heading" title="Receipt details">
@@ -752,7 +708,7 @@ export function RawMaterialFormPage({
                 inputRef={dateInputRef}
               />
               <PickerField
-                label="Sender (optional)"
+                label="Sender"
                 value={supplierId}
                 options={supplierOptions}
                 onChange={(id) => {
@@ -784,55 +740,55 @@ export function RawMaterialFormPage({
 
           <section
             aria-labelledby="raw-weight-heading"
-            className="receipt-weights"
+            className="receipt-weights-plain"
           >
-            <div className="receipt-weights-heading">
-              <div className="receipt-weights-copy">
-                <h2 id="raw-weight-heading" className="form-section-title">
-                  Weights
-                </h2>
-                <p className="form-section-description">
-                  Enter net, or enter gross and tare to calculate it. Leave
-                  weight blank if unknown and add it when weighed.
-                </p>
-                {editing && onOpenStock && canManage && (
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    className="mt-1.5 h-auto max-w-full justify-start whitespace-normal text-left"
-                    disabled={formLocked}
-                    onClick={() => onOpenStock(editing)}
-                  >
-                    Stock checks and weight corrections
-                  </Button>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <span className="text-xs text-muted-foreground">Unit</span>
-                <Select
-                  sheetTitle="Choose weight unit"
-                  items={UNIT_ITEMS}
-                  value={unit}
-                  onValueChange={(next) => {
-                    if (next) switchUnit(next);
-                  }}
-                >
-                  <SelectTrigger size="sm" aria-label={`Weight unit: ${unit}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent align="end">
-                    {UNITS.map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
+            <div className="receipt-weights-head">
+              <h2 id="raw-weight-heading" className="job-detail-title">
+                Weights
+              </h2>
+              <SlidingChoiceGroup
+                role="group"
+                aria-label="Weight unit"
+                className="receipt-unit-switch"
+              >
+                {UNITS.map((option) => {
+                  const active = unit === option;
+                  return (
+                    <Button
+                      key={option}
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={active}
+                      data-choice-item=""
+                      onClick={() => switchUnit(option)}
+                    >
+                      <SlidingChoiceIndicator active={active} />
+                      {option}
+                    </Button>
+                  );
+                })}
+              </SlidingChoiceGroup>
             </div>
-            <div className="receipt-weight-grid">
-              <WeightField
+            <ReceiptWeightField
+              label="Net weight"
+              value={displayedNetText}
+              onChange={(value) => {
+                setNetText(value);
+                clearError("net", "gross");
+              }}
+              unit={unit}
+              error={errors.net}
+              hint={
+                calculatedNetKg === null
+                  ? "Leave blank if not weighed."
+                  : "Calculated from gross minus tare."
+              }
+              emphasis
+              readOnly={calculatedNetKg !== null}
+            />
+            <div className="receipt-gt-grid">
+              <ReceiptWeightField
                 label="Gross weight"
                 value={grossText}
                 onChange={(value) => {
@@ -840,11 +796,9 @@ export function RawMaterialFormPage({
                   clearError("gross", "net");
                 }}
                 unit={unit}
-                optional
                 error={errors.gross}
-                hint="Cannot be below net."
               />
-              <WeightField
+              <ReceiptWeightField
                 label="Tare weight"
                 value={tareText}
                 onChange={(value) => {
@@ -852,34 +806,15 @@ export function RawMaterialFormPage({
                   clearError("tare", "net", "gross");
                 }}
                 unit={unit}
-                optional
                 error={errors.tare}
-              />
-              <WeightField
-                label="Net weight"
-                optional
-                value={displayedNetText}
-                onChange={(value) => {
-                  setNetText(value);
-                  clearError("net", "gross");
-                }}
-                unit={unit}
-                error={errors.net}
-                hint={
-                  calculatedNetKg === null
-                    ? undefined
-                    : "Calculated from gross minus tare."
-                }
-                emphasis
-                readOnly={calculatedNetKg !== null}
               />
             </div>
           </section>
 
-          <FormSection id="raw-optional-heading" title="Optional details">
+          <FormSection id="raw-optional-heading" title="Details">
             <div className="receipt-reference-grid">
               <Field>
-                <OptionalFieldLabel htmlFor="raw-lot-no" label="Lot no" />
+                <FieldLabel htmlFor="raw-lot-no">Lot no</FieldLabel>
                 <Input
                   id="raw-lot-no"
                   value={lotNo}
@@ -909,10 +844,9 @@ export function RawMaterialFormPage({
                 clearLabel="No denier"
               />
               <Field>
-                <OptionalFieldLabel
-                  htmlFor="raw-challan-no"
-                  label="Supplier challan no"
-                />
+                <FieldLabel htmlFor="raw-challan-no">
+                  Supplier challan no
+                </FieldLabel>
                 <Input
                   id="raw-challan-no"
                   value={challanNo}
@@ -926,7 +860,7 @@ export function RawMaterialFormPage({
                 {dupDate && (
                   <p
                     role="status"
-                    className="flex items-center gap-1.5 text-xs text-warning"
+                    className="flex items-center gap-1.5 text-(length:--text-meta) text-warning"
                   >
                     <CircleAlert className="size-3.5 shrink-0" aria-hidden />
                     Already entered on {fmtDay(dupDate)}.
@@ -935,10 +869,9 @@ export function RawMaterialFormPage({
               </Field>
             </div>
             <Field className="mt-4">
-              <OptionalFieldLabel
-                htmlFor="raw-notes"
-                label="Notes / other references"
-              />
+              <FieldLabel htmlFor="raw-notes">
+                Notes / other references
+              </FieldLabel>
               <Textarea
                 id="raw-notes"
                 value={notes}
@@ -948,33 +881,25 @@ export function RawMaterialFormPage({
                 autoComplete="off"
               />
             </Field>
-            <div className="mt-4 space-y-3">
-              <div>
-                <h3 className="form-section-title">Receipt counts</h3>
-                <p className="form-section-description">
-                  Leave unknown counts blank.
-                </p>
-              </div>
-              <div className="grid gap-4 md:grid-cols-2">
-                <CountField
-                  label="Bags"
-                  value={bagsText}
-                  onChange={(value) => {
-                    setBagsText(value);
-                    clearError("bags");
-                  }}
-                  error={errors.bags}
-                />
-                <CountField
-                  label="Cones"
-                  value={conesText}
-                  onChange={(value) => {
-                    setConesText(value);
-                    clearError("cones");
-                  }}
-                  error={errors.cones}
-                />
-              </div>
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <CountField
+                label="Bags"
+                value={bagsText}
+                onChange={(value) => {
+                  setBagsText(value);
+                  clearError("bags");
+                }}
+                error={errors.bags}
+              />
+              <CountField
+                label="Cones"
+                value={conesText}
+                onChange={(value) => {
+                  setConesText(value);
+                  clearError("cones");
+                }}
+                error={errors.cones}
+              />
             </div>
           </FormSection>
         </fieldset>
@@ -1030,14 +955,14 @@ export function RawMaterialFormPage({
             <span>Delete</span>
           </LoadingButton>
         )}
-        {editing && onOpenStock && !canManage && (
+        {editing && onOpenStock && (
           <Button
             type="button"
             variant="outline"
             disabled={formLocked}
             onClick={() => onOpenStock(editing)}
           >
-            View stock
+            Stock
           </Button>
         )}
         {canManage && !createRecovery && createState.status !== "committed" && (

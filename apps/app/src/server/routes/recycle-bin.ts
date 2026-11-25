@@ -61,28 +61,46 @@ recycleBinRoute.get("/", async (c) => {
       .from(jobSends)
       .where(eq(jobSends.sourceBatchId, rawEntries.batchId)),
   );
-  const rows = await db
-    .select({
-      id: rawEntries.id,
-      supplierName: parties.name,
-      lotNo: batches.lotNo,
-      netKg: batches.kg,
-      date: rawEntries.date,
-      deletedAt: rawEntries.deletedAt,
-      retained: retained.mapWith(Number),
-      referenced: referenced.mapWith(Number),
-    })
-    .from(rawEntries)
-    .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-    .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-    .where(
-      and(
-        isNotNull(rawEntries.deletedAt),
-        or(gt(rawEntries.deletedAt, historyCutoff()), retained, referenced),
-      ),
-    )
-    .orderBy(desc(rawEntries.deletedAt), desc(rawEntries.id))
-    .limit(50);
+  const [rows, orderRows] = await Promise.all([
+    db
+      .select({
+        id: rawEntries.id,
+        supplierName: parties.name,
+        lotNo: batches.lotNo,
+        netKg: batches.kg,
+        date: rawEntries.date,
+        deletedAt: rawEntries.deletedAt,
+        retained: retained.mapWith(Number),
+        referenced: referenced.mapWith(Number),
+      })
+      .from(rawEntries)
+      .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+      .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+      .where(
+        and(
+          isNotNull(rawEntries.deletedAt),
+          or(gt(rawEntries.deletedAt, historyCutoff()), retained, referenced),
+        ),
+      )
+      .orderBy(desc(rawEntries.deletedAt), desc(rawEntries.id))
+      .limit(50),
+    db
+      .select({
+        id: orders.id,
+        number: orders.number,
+        partyName: parties.name,
+        date: orders.date,
+        deletedAt: orders.deletedAt,
+        lineCount: db.$count(orderLines, eq(orderLines.orderId, orders.id)),
+      })
+      .from(orders)
+      .innerJoin(parties, eq(parties.id, orders.partyId))
+      .where(
+        and(isNotNull(orders.deletedAt), gt(orders.deletedAt, historyCutoff())),
+      )
+      .orderBy(desc(orders.deletedAt), desc(orders.id))
+      .limit(50),
+  ]);
   const items: RecycleItem[] = rows.map((row) => {
     const deletedAt = row.deletedAt ?? toIso(new Date());
     return {
@@ -103,22 +121,6 @@ recycleBinRoute.get("/", async (c) => {
           : toIso(new Date(new Date(deletedAt).getTime() + RETENTION_MS)),
     };
   });
-  const orderRows = await db
-    .select({
-      id: orders.id,
-      number: orders.number,
-      partyName: parties.name,
-      date: orders.date,
-      deletedAt: orders.deletedAt,
-      lineCount: db.$count(orderLines, eq(orderLines.orderId, orders.id)),
-    })
-    .from(orders)
-    .innerJoin(parties, eq(parties.id, orders.partyId))
-    .where(
-      and(isNotNull(orders.deletedAt), gt(orders.deletedAt, historyCutoff())),
-    )
-    .orderBy(desc(orders.deletedAt), desc(orders.id))
-    .limit(50);
   for (const row of orderRows) {
     if (!row.deletedAt) continue;
     items.push({

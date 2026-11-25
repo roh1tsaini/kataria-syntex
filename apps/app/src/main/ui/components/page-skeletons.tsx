@@ -1,5 +1,7 @@
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 
+import { supportsWorkTabs } from "@/lib/platform";
+import { dragStyle } from "@/ui/components/title-bar";
 import { Skeleton } from "@/ui/components/motion";
 import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
@@ -10,6 +12,7 @@ import {
 } from "@/ui/components/register-card";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
+import { useSkeletonPresence } from "@/ui/hooks/use-loading-delay";
 import { Card, CardHeader, CardContent } from "@/ui/components/ui/card";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 
@@ -303,6 +306,9 @@ export function DownloadSkeleton() {
 export function ShellBootSkeleton() {
   const phone = useFormFactor();
   const sidebarOpen = useSidebarOpen();
+  const { pathname } = useLocation();
+  const tabbed = !phone && supportsWorkTabs();
+  useSkeletonPresence(true);
 
   return (
     <div
@@ -314,7 +320,7 @@ export function ShellBootSkeleton() {
       <div className="shell-body">
         <aside className="shell-sidebar" aria-hidden>
           <div className="shell-sidebar-panel">
-            <div className="shell-brand-row">
+            <div className="shell-brand-row" style={dragStyle}>
               <div className="flex min-w-0 flex-1 items-center gap-3 px-2">
                 <Skeleton className="size-7 shrink-0 rounded-(--radius-inner)" />
                 <Skeleton className="h-3.5 w-28 max-w-full" />
@@ -347,29 +353,32 @@ export function ShellBootSkeleton() {
         <div className="app-shell-col">
           {phone ? (
             <header className="mobile-shell-header" aria-hidden>
-              <Skeleton className="size-11 rounded-full" />
-              <Skeleton className="h-9 w-full max-w-56 justify-self-center rounded-full" />
-              <Skeleton className="size-11 rounded-full" />
+              <Skeleton className="size-(--control-h) rounded-full" />
+              <span />
+              <Skeleton className="size-(--control-h) rounded-full" />
             </header>
           ) : (
-            <header className="shell-topbar" aria-hidden>
+            <header
+              className={
+                tabbed ? "shell-topbar shell-topbar-tabbed" : "shell-topbar"
+              }
+              aria-hidden
+              // The shell hides the global drag strip; its bars stay draggable.
+              style={dragStyle}
+            >
               {!sidebarOpen && (
                 <Skeleton className="size-(--control-h) shrink-0 rounded-full" />
+              )}
+              {tabbed && (
+                <Skeleton className="h-(--control-h) w-44 rounded-full" />
               )}
             </header>
           )}
           <div className="shell-scroll">
             <main className="shell-main">
-              <PageLayout width="compact" aria-hidden>
-                <PageHeaderSkeleton />
-                <CompanySummarySkeleton />
-                <section className="register-section">
-                  <RegisterToolbarSkeleton showViewControl />
-                  <RegisterCard>
-                    <RegisterRowsSkeleton kind="raw" />
-                  </RegisterCard>
-                </section>
-              </PageLayout>
+              <div className="shell-page-stage" aria-hidden>
+                {routeSkeleton(pathname) ?? <HomeSkeleton />}
+              </div>
             </main>
           </div>
         </div>
@@ -390,6 +399,9 @@ const SHELL_ROUTES = [
   "/raw-material",
   "/send-to-job-worker",
   "/receive-from-job-worker",
+  "/packing",
+  "/challans",
+  "/color-recipes",
   "/recycle-bin",
   "/settings",
   "/masters",
@@ -404,6 +416,9 @@ const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/raw-material": <RawMaterialSkeleton />,
   "/send-to-job-worker": <JobWorkSkeleton />,
   "/receive-from-job-worker": <WorkerArrivalsSkeleton />,
+  "/packing": <PackingSkeleton />,
+  "/challans": <ChallansSkeleton />,
+  "/color-recipes": <ColorRecipesSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
   "/settings": <SettingsSkeleton />,
   "/masters": <MastersSkeleton />,
@@ -446,7 +461,12 @@ function JobWorkSkeleton() {
         className="register-summary"
         label="Job-work summary"
         metrics={[
-          { label: "Recorded pending", value: undefined, unit: "kg" },
+          {
+            label: "Recorded pending",
+            value: undefined,
+            unit: "kg",
+            detail: "From actual returns and explicit settlements",
+          },
           { label: "Open send-outs", value: undefined },
           { label: "Workers with yarn", value: undefined },
         ]}
@@ -480,6 +500,90 @@ function WorkerArrivalsSkeleton() {
             view={view}
             rows={3}
             label="Loading worker arrivals"
+          />
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
+function PackingSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading packing">
+      <PageHeaderSkeleton actions={1} />
+      <MetricStrip
+        className="register-summary"
+        label="Packing summary"
+        metrics={[
+          { label: "Draft batches", value: undefined },
+          { label: "Total boxes", value: undefined },
+          { label: "Total net", value: undefined, unit: "kg" },
+        ]}
+      />
+      <Skeleton className="h-4 w-3/4 max-w-md" />
+      <section className="register-section">
+        <RegisterBar title={<Skeleton className="h-4 w-32" />} />
+        <RegisterCard>
+          <RegisterRowsSkeleton
+            kind="masters"
+            rows={3}
+            label="Loading packing drafts"
+          />
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
+function ChallansSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading challans">
+      <PageHeaderSkeleton actions={1} />
+      <MetricStrip
+        className="register-summary"
+        label="Challan summary"
+        metrics={[
+          { label: "Draft challans", value: undefined },
+          { label: "Total rows", value: undefined },
+          { label: "Total net", value: undefined, unit: "kg" },
+        ]}
+      />
+      <Skeleton className="h-4 w-3/4 max-w-md" />
+      <section className="register-section">
+        <RegisterBar title={<Skeleton className="h-4 w-32" />} />
+        <RegisterCard>
+          <RegisterRowsSkeleton
+            kind="masters"
+            rows={3}
+            label="Loading challan drafts"
+          />
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
+function ColorRecipesSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading color recipes">
+      <PageHeaderSkeleton actions={1} />
+      <MetricStrip
+        className="register-summary"
+        label="Color recipe summary"
+        metrics={[
+          { label: "Saved colors", value: undefined },
+          { label: "Recipes", value: undefined },
+          { label: "Draft recipes", value: undefined },
+        ]}
+      />
+      <Skeleton className="h-4 w-3/4 max-w-md" />
+      <section className="register-section">
+        <RegisterBar title={<Skeleton className="h-4 w-44" />} />
+        <RegisterCard>
+          <RegisterRowsSkeleton
+            kind="masters"
+            rows={3}
+            label="Loading Color book shades"
           />
         </RegisterCard>
       </section>

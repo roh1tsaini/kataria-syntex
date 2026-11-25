@@ -48,6 +48,7 @@ import { generateId } from "../lib/token";
 import { readStockOperationReference } from "../lib/stock-operation-request";
 import { RawStockError } from "../modules/raw-stock-error";
 import {
+  entryOwner,
   joined,
   lockRawSnapshot,
   readEntry,
@@ -245,12 +246,7 @@ rawMaterialRoute.get("/", async (c) => {
     .orderBy(desc(rawEntries.date), desc(rawEntries.createdAt));
 
   const entries = rows.flatMap((row) => {
-    const owner =
-      row.ownerCompanyId !== null && row.ownerCompanyName !== null
-        ? { type: "company" as const, name: row.ownerCompanyName }
-        : row.ownerPartyId !== null && row.ownerPartyName !== null
-          ? { type: "party" as const, name: row.ownerPartyName }
-          : null;
+    const owner = entryOwner(row);
     return owner ? [toEntry(row, owner)] : [];
   });
   // Each summary call stays within one evidence-query chunk; this route uses
@@ -439,24 +435,29 @@ rawMaterialRoute.put("/:id", async (c) => {
   }
 
   const db = getDb(c.env);
-  const currentRows = await db
-    .select({ batchId: rawEntries.batchId })
-    .from(rawEntries)
-    .where(and(eq(rawEntries.id, id), isNull(rawEntries.deletedAt)));
+  // Record scope, supplier and owner are independent reads.
+  const [currentRows, supplierRows, owner] = await Promise.all([
+    db
+      .select({ batchId: rawEntries.batchId })
+      .from(rawEntries)
+      .where(and(eq(rawEntries.id, id), isNull(rawEntries.deletedAt))),
+    body.supplierId
+      ? db
+          .select({ id: parties.id })
+          .from(parties)
+          .where(
+            and(eq(parties.id, body.supplierId), isNull(parties.deletedAt)),
+          )
+      : [],
+    resolveOwner(db, body.ownerId),
+  ]);
   const current = currentRows[0];
   if (!current) return apiError(c, "not_found", 404);
 
-  const supplierRows = body.supplierId
-    ? await db
-        .select({ id: parties.id })
-        .from(parties)
-        .where(and(eq(parties.id, body.supplierId), isNull(parties.deletedAt)))
-    : [];
   const supplier = supplierRows[0];
   if (body.supplierId !== null && !supplier) {
     return apiError(c, "invalid_request", 400, { field: "supplierId" });
   }
-  const owner = await resolveOwner(db, body.ownerId);
   if (!owner) {
     return apiError(c, "invalid_request", 400, { field: "ownerId" });
   }
@@ -576,13 +577,14 @@ rawMaterialRoute.delete("/:id", async (c) => {
 rawMaterialRoute.get("/:id/history", async (c) => {
   const id = c.req.param("id");
   const db = getDb(c.env);
-  const liveRows = await db
-    .select({ id: rawEntries.id })
-    .from(rawEntries)
-    .where(and(eq(rawEntries.id, id), isNull(rawEntries.deletedAt)));
+  const [liveRows, rows] = await Promise.all([
+    db
+      .select({ id: rawEntries.id })
+      .from(rawEntries)
+      .where(and(eq(rawEntries.id, id), isNull(rawEntries.deletedAt))),
+    listVersions(db, "raw_entry", id),
+  ]);
   if (!liveRows[0]) return apiError(c, "not_found", 404);
-
-  const rows = await listVersions(db, "raw_entry", id);
   const versions = rows.map((row) => ({
     version: row.version,
     kind: row.kind as HistoryKind,
@@ -607,18 +609,20 @@ rawMaterialRoute.get("/:id/history", async (c) => {
       ),
     ),
   ];
-  const companyRows = ownerIds.length
-    ? await db
-        .select({ id: companies.id, name: companies.name })
-        .from(companies)
-        .where(inArray(companies.id, ownerIds))
-    : [];
-  const partyRows = partyIds.length
-    ? await db
-        .select({ id: parties.id, name: parties.name })
-        .from(parties)
-        .where(inArray(parties.id, partyIds))
-    : [];
+  const [companyRows, partyRows] = await Promise.all([
+    ownerIds.length
+      ? db
+          .select({ id: companies.id, name: companies.name })
+          .from(companies)
+          .where(inArray(companies.id, ownerIds))
+      : [],
+    partyIds.length
+      ? db
+          .select({ id: parties.id, name: parties.name })
+          .from(parties)
+          .where(inArray(parties.id, partyIds))
+      : [],
+  ]);
   const payload: HistoryPayload = {
     versions,
     companyNames: Object.fromEntries(

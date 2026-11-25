@@ -18,6 +18,10 @@
  */
 import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
 import { updateAction, type UpdateAction } from "@/lib/platform";
+import {
+  DEVICE_PERMISSIONS,
+  useDevicePermissions,
+} from "@/lib/device-permissions";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { ProgressBar } from "@/ui/components/progress-bar";
@@ -66,6 +70,23 @@ export function UpdateDialog() {
   const action = updateAction();
   const copy = UPDATE_ACTION_COPY[action];
   const busy = status === "downloading" || status === "installing";
+  const permissions = useDevicePermissions();
+  const installAccess = permissions.supported
+    ? (permissions.statuses?.install_packages ?? null)
+    : null;
+  const installEntry = DEVICE_PERMISSIONS.find(
+    ({ key }) => key === "install_packages",
+  );
+  const installAccessError = permissions.errors.install_packages;
+  // Once Android allows installs, the earlier blocked message is stale.
+  const staleInstallBlock =
+    failure === "install_blocked" && installAccess === "granted";
+  // Android installs only after this app may install updates; ask first.
+  const needsInstallAccess =
+    installEntry !== undefined &&
+    (installAccess === "prompt" ||
+      installAccess === "denied" ||
+      (installAccess !== "granted" && failure === "install_blocked"));
 
   return (
     <Dialog
@@ -91,22 +112,49 @@ export function UpdateDialog() {
             totalBytes={progress.totalBytes}
           />
         )}
-        {status === "error" && (
+        {status === "error" && !staleInstallBlock && (
           <p
             role="status"
             aria-live="polite"
-            className="text-center text-xs text-muted-foreground"
+            className="text-center text-(length:--text-meta) text-muted-foreground"
           >
             {failure ? UPDATE_FAILURE_COPY[failure] : "Try again."}
           </p>
         )}
-        <LoadingButton
-          className="w-full"
-          onClick={() => void installUpdate()}
-          loading={busy}
-        >
-          {copy.cta}
-        </LoadingButton>
+        {needsInstallAccess && (
+          <p className="text-center text-(length:--text-meta) text-muted-foreground">
+            {installEntry.settingsHint}
+          </p>
+        )}
+        {needsInstallAccess && installAccessError && (
+          <p
+            role="alert"
+            className="text-center text-(length:--text-meta) font-medium text-destructive"
+          >
+            {installAccessError}
+          </p>
+        )}
+        {needsInstallAccess ? (
+          <LoadingButton
+            className="w-full"
+            loading={permissions.busy.install_packages === true}
+            onClick={() =>
+              void permissions.openPermissionSettings("install_packages")
+            }
+          >
+            {installAccess === "denied"
+              ? "Open Android settings"
+              : installEntry.allowLabel}
+          </LoadingButton>
+        ) : (
+          <LoadingButton
+            className="w-full"
+            onClick={() => void installUpdate()}
+            loading={busy}
+          >
+            {copy.cta}
+          </LoadingButton>
+        )}
       </DialogContent>
     </Dialog>
   );

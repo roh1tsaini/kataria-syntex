@@ -7,6 +7,7 @@ import {
   workerResponsibilityPageSchema,
 } from "@kataria-syntex/shared";
 import type { Page } from "@playwright/test";
+import { rowFields, saveRowSheet } from "./fixtures/row-sheet";
 import type { createDemoApi } from "../../scripts/demo/api";
 
 type Demo = ReturnType<typeof createDemoApi>;
@@ -123,6 +124,7 @@ for (const theme of ["light", "dark"] as const) {
   test(`${theme}: recovered yarn from a closed send keeps missing-case allocation separate and survives a lost reply`, async ({
     page,
     demoApi,
+    isMobile,
   }, info) => {
     await page.emulateMedia({ colorScheme: theme });
     const issued = await send(demoApi);
@@ -165,6 +167,13 @@ for (const theme of ["light", "dark"] as const) {
       expect(response.status).toBe(200);
     }
     await page.goto("/send-to-job-worker");
+    if ((page.viewportSize()?.width ?? 1440) < 768) {
+      await page
+        .locator(".receipt-card")
+        .filter({ hasText: issued.number })
+        .getByRole("button", { name: /^More actions for / })
+        .click();
+    }
     await page
       .getByRole("button", { name: "Details " + issued.number, exact: true })
       .click();
@@ -178,25 +187,32 @@ for (const theme of ["light", "dark"] as const) {
     );
     await page.reload();
     await expect(form).toBeVisible();
+    if (isMobile)
+      await expect(
+        form.getByRole("region", { name: "Arrival portion 1", exact: true }),
+      ).toContainText(`Recovered yarn · From ${issued.number}`);
+    const portion = await rowFields(page, form, isMobile, "Edit portion 1");
+    const originalSend = (
+      isMobile
+        ? portion
+        : form.getByRole("region", { name: "Arrival portion 1", exact: true })
+    ).getByRole("combobox", { name: "Original send", exact: true });
+    if (isMobile) await expect(originalSend).toContainText(issued.number);
+    else await expect(originalSend).toHaveValue(new RegExp(issued.number));
     await expect(
-      form.getByRole("combobox", {
-        name: "Portion 1 original send 1",
+      portion.getByLabel("Portion 1 is recovered missing yarn", {
         exact: true,
       }),
-    ).toHaveValue(new RegExp(issued.number));
-    await expect(
-      form.getByLabel("Portion 1 is recovered missing yarn", { exact: true }),
     ).toBeChecked();
     await expect(
-      form.getByLabel("Portion 1 net kg (optional)", { exact: true }),
+      portion.getByLabel("Portion 1 net kg", { exact: true }),
     ).toHaveValue("");
     await expect(
-      form.getByLabel("Portion 1 cones (optional)", { exact: true }),
+      portion.getByLabel("Portion 1 cones", { exact: true }),
     ).toHaveValue("");
-    await form
-      .getByLabel("Portion 1 net kg (optional)", { exact: true })
-      .fill("5");
+    await portion.getByLabel("Portion 1 net kg", { exact: true }).fill("5");
     await choose(page, "Portion 1 quality", "Good");
+    if (isMobile) await saveRowSheet(portion, "Save changes");
     await fits(page);
     await page.screenshot({
       path: `../../tmp/recovered-arrival-${info.project.name}-${theme}.png`,
@@ -228,7 +244,11 @@ for (const theme of ["light", "dark"] as const) {
       form.getByRole("button", { name: "Check save status", exact: true }),
     ).toBeVisible();
     await expect(
-      form.getByLabel("Portion 1 is recovered missing yarn", { exact: true }),
+      isMobile
+        ? form.getByRole("button", { name: "Edit portion 1", exact: true })
+        : form.getByLabel("Portion 1 is recovered missing yarn", {
+            exact: true,
+          }),
     ).toBeDisabled();
     await form
       .getByRole("button", { name: "Check save status", exact: true })
@@ -275,38 +295,39 @@ for (const theme of ["light", "dark"] as const) {
   test(`${theme}: unweighed unmatched arrival retains counts, quality and identity when weighed later`, async ({
     page,
     demoApi,
+    isMobile,
   }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.goto("/receive-from-job-worker");
     await page
       .getByRole("button", { name: "Receive yarn", exact: true })
+      .first()
       .click();
     const form = page.locator('[data-work-page="worker-arrival"]');
     await choose(page, "Job worker", "Surat Dye Works");
     await form
-      .getByLabel("Worker challan no (optional)", { exact: true })
+      .getByLabel("Worker challan no", { exact: true })
       .fill("UNMATCHED-ARRIVAL");
-    await form
-      .getByLabel("Portion 1 cones (optional)", { exact: true })
-      .fill("12");
-    await form
-      .getByLabel("Portion 1 bags (optional)", { exact: true })
-      .fill("-1");
-    await form
-      .getByRole("button", { name: "Save arrival", exact: true })
-      .click();
+    const portion = await rowFields(page, form, isMobile, "Edit portion 1");
+    await portion.getByLabel("Portion 1 cones", { exact: true }).fill("12");
+    await portion.getByLabel("Portion 1 bags", { exact: true }).fill("-1");
+    // A phone portion is checked when its island is saved.
+    await (
+      isMobile
+        ? portion.getByRole("button", { name: "Save changes", exact: true })
+        : form.getByRole("button", { name: "Save arrival", exact: true })
+    ).click();
     await expect(
-      form.getByText("Enter a valid whole count, zero or more.", {
+      portion.getByText("Enter a valid whole count, zero or more.", {
         exact: true,
       }),
     ).toBeVisible();
     await expect(
-      form.getByLabel("Portion 1 cones (optional)", { exact: true }),
+      portion.getByLabel("Portion 1 cones", { exact: true }),
     ).toHaveValue("12");
-    await form
-      .getByLabel("Portion 1 bags (optional)", { exact: true })
-      .fill("0");
+    await portion.getByLabel("Portion 1 bags", { exact: true }).fill("0");
     await choose(page, "Portion 1 quality", "Failed / keep separate");
+    if (isMobile) await saveRowSheet(portion, "Save changes");
     await fits(page);
     await page.screenshot({
       path:
@@ -351,15 +372,18 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Match or update arrival", exact: true })
       .click();
     const edit = page.locator('[data-work-page="worker-arrival"]');
-    await edit
-      .getByLabel("Portion 1 gross kg (optional)", { exact: true })
-      .fill("42");
-    await edit
-      .getByLabel("Portion 1 tare kg (optional)", { exact: true })
-      .fill("2");
+    const weighed = await rowFields(page, edit, isMobile, "Edit portion 1");
+    await weighed.getByLabel("Portion 1 gross kg", { exact: true }).fill("42");
+    await weighed.getByLabel("Portion 1 tare kg", { exact: true }).fill("2");
     await expect(
-      edit.getByLabel("Portion 1 net kg (optional)", { exact: true }),
+      weighed.getByLabel("Portion 1 net kg", { exact: true }),
     ).toHaveValue("40");
+    if (isMobile) {
+      await saveRowSheet(weighed, "Save changes");
+      await expect(
+        edit.getByRole("region", { name: "Arrival portion 1", exact: true }),
+      ).toContainText("40 kg");
+    }
     await edit
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
@@ -385,11 +409,19 @@ for (const theme of ["light", "dark"] as const) {
   test(`${theme}: matching a separate held portion preserves QC and credits only its additional quantity`, async ({
     page,
     demoApi,
+    isMobile,
   }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme });
     const issued = await send(demoApi);
     const before = await record(demoApi, issued.id, { partial: true });
     await page.goto("/receive-from-job-worker");
+    if ((page.viewportSize()?.width ?? 1440) < 768) {
+      await page
+        .locator(".receipt-card")
+        .filter({ hasText: "RETURN-TEST" })
+        .getByRole("button", { name: /^More actions for / })
+        .click();
+    }
     await page
       .getByRole("button", {
         name: "View arrival " + before.arrival.id,
@@ -404,17 +436,20 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Match or update arrival", exact: true })
       .click();
     const edit = page.locator('[data-work-page="worker-arrival"]');
-    const second = edit.getByRole("region", {
-      name: "Arrival portion 2",
-      exact: true,
-    });
+    const second = isMobile
+      ? await rowFields(page, edit, isMobile, "Edit portion 2")
+      : edit.getByRole("region", { name: "Arrival portion 2", exact: true });
     await second
       .getByRole("button", { name: "Add original send", exact: true })
       .click();
-    await choose(page, "Portion 2 original send 1", new RegExp(issued.number));
+    await second
+      .getByRole("combobox", { name: "Original send", exact: true })
+      .click();
+    await page.getByRole("option", { name: new RegExp(issued.number) }).click();
     await second
       .getByLabel("Some original sends are still unknown", { exact: true })
       .uncheck();
+    if (isMobile) await saveRowSheet(second, "Save changes");
     await fits(page);
     await page.screenshot({
       path:
@@ -454,12 +489,19 @@ test("a measured partial return and an unweighed final arrival keep unknown tota
   const issued = await send(demoApi);
   await record(demoApi, issued.id, { netKg: 40 });
   await page.goto("/send-to-job-worker");
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await page
+      .locator(".receipt-card")
+      .filter({ hasText: issued.number })
+      .getByRole("button", { name: /^More actions for / })
+      .click();
+  }
   await page
     .getByRole("button", { name: "Details " + issued.number, exact: true })
     .click();
   const details = page.locator('[data-work-page="job-send-details"]');
   await expect(
-    details.getByText("Recorded pending", { exact: true }).locator(".."),
+    details.getByText("Pending at worker", { exact: true }).locator(".."),
   ).toContainText("60 kg");
   await details
     .getByRole("button", { name: "Receive yarn", exact: true })
@@ -474,31 +516,36 @@ test("a measured partial return and an unweighed final arrival keep unknown tota
   ).toContainText("Unknown");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.goto("/send-to-job-worker");
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await page
+      .locator(".receipt-card")
+      .filter({ hasText: issued.number })
+      .getByRole("button", { name: /^More actions for / })
+      .click();
+  }
   await page
     .getByRole("button", { name: "Details " + issued.number, exact: true })
     .click();
   await expect(
-    details.getByText("Recorded pending", { exact: true }).locator(".."),
+    details.getByText("Pending at worker", { exact: true }).locator(".."),
   ).toContainText("Unknown");
   await expect(
-    details.getByText("Actual received net", { exact: true }).locator(".."),
-  ).toContainText("40 kg measured");
+    details.getByText("Received net", { exact: true }).locator(".."),
+  ).toContainText("40 kg weighed");
   await expect(details.getByText("Open", { exact: true })).toBeVisible();
   await details
-    .getByRole("button", { name: "Mark all returned", exact: true })
+    .getByRole("button", { name: "Mark fully returned", exact: true })
     .click();
   await details
-    .getByRole("button", { name: "Confirm all returned", exact: true })
+    .getByRole("button", { name: "Mark fully returned", exact: true })
     .click();
   await expect(details.getByText("Closed", { exact: true })).toBeVisible();
   await expect(
-    details.getByText("Recorded pending", { exact: true }).locator(".."),
+    details.getByText("Pending at worker", { exact: true }).locator(".."),
   ).toContainText("0 kg");
   await expect(
-    details
-      .getByText("Actual return difference", { exact: true })
-      .locator(".."),
-  ).toContainText("Unknown until return weights are recorded");
+    details.getByText("Return difference", { exact: true }).locator(".."),
+  ).toContainText("Unknown");
   await fits(page);
 });
 
@@ -509,6 +556,13 @@ test("a weight gain stays open until explicit completion, including recovery aft
   const issued = await send(demoApi);
   await record(demoApi, issued.id, { netKg: 101 });
   await page.goto("/send-to-job-worker");
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await page
+      .locator(".receipt-card")
+      .filter({ hasText: issued.number })
+      .getByRole("button", { name: /^More actions for / })
+      .click();
+  }
   await page
     .getByRole("button", { name: "Details " + issued.number, exact: true })
     .click();
@@ -516,7 +570,7 @@ test("a weight gain stays open until explicit completion, including recovery aft
   await expect(details.getByText("101 kg", { exact: true })).toBeVisible();
   await expect(details.getByText("Open", { exact: true })).toBeVisible();
   await details
-    .getByRole("button", { name: "Mark all returned", exact: true })
+    .getByRole("button", { name: "Mark fully returned", exact: true })
     .click();
   await page.route(
     "**/api/job-work/complete",
@@ -542,7 +596,7 @@ test("a weight gain stays open until explicit completion, including recovery aft
     });
   });
   await details
-    .getByRole("button", { name: "Confirm all returned", exact: true })
+    .getByRole("button", { name: "Mark fully returned", exact: true })
     .click();
   await expect(
     details.getByRole("button", {

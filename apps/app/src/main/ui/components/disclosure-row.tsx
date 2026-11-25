@@ -1,0 +1,47 @@
+import { useId, useState, type ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
+import { ExpandCollapse } from "@/ui/components/ui/motion-helpers";
+import { cn } from "@/ui/lib/cn";
+import "@/ui/styles/job-work.css";
+
+/**
+ * An app-drawn disclosure: a full-width chevron row that expands its content
+ * via the shared `ExpandCollapse` helper (height and opacity morph; instant
+ * under reduced motion). Replaces native `<details>`.
+ */
+export function DisclosureRow({
+  summary,
+  children,
+  defaultOpen = false,
+  className,
+}: {
+  summary: ReactNode;
+  children: ReactNode;
+  defaultOpen?: boolean;
+  className?: string;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(defaultOpen);
+
+  return (
+    <div className={cn("disclosure-row", className)}>
+      <button
+        type="button"
+        className="disclosure-row-trigger"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="disclosure-row-summary">{summary}</span>
+        <ChevronDown
+          className="disclosure-row-chevron"
+          data-open={open || undefined}
+          aria-hidden
+        />
+      </button>
+      <ExpandCollapse open={open} id={id} unmountWhenClosed>
+        <div className="disclosure-row-inner">{children}</div>
+      </ExpandCollapse>
+    </div>
+  );
+}

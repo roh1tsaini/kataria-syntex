@@ -40,7 +40,7 @@ export function ProgressBar({
         className,
       )}
     >
-      <span className="text-right text-xs tabular-nums text-muted-foreground">
+      <span className="text-right text-(length:--text-meta) tabular-nums text-muted-foreground">
         {known
           ? formatUpdateProgress({ percent: clamped, totalBytes })
           : "Downloading…"}

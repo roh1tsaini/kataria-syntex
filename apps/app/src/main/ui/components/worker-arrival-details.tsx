@@ -6,6 +6,7 @@ import {
   type WorkerArrivalPage,
   type JobSend,
 } from "@kataria-syntex/shared";
+import { fmtDateTime } from "@kataria-syntex/app-core";
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
@@ -93,7 +94,7 @@ export function WorkerArrivalDetails({
           key={output.id}
           aria-label={`Arrival portion ${index + 1}`}
         >
-          <h3 className="form-section-title">Portion {index + 1}</h3>
+          <h3 className="job-detail-title">Portion {index + 1}</h3>
           <div className="flex flex-wrap gap-2">
             {output.recovered && (
               <Badge variant="outline">Missing-case allocation pending</Badge>
@@ -150,26 +151,23 @@ export function WorkerArrivalDetails({
             )}
           </dl>
           {output.matchingStatus === "needs_matching" && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-(length:--text-body) text-muted-foreground">
               This portion stays held until its original sends are matched.
             </p>
           )}
           {output.recovered && (
-            <p className="text-sm text-muted-foreground">
+            <p className="text-(length:--text-body) text-muted-foreground">
               Recovered yarn; missing-case allocation is waiting for a manager.
-              Stock can proceed after its original send, ownership, quality and
-              quantity checks pass. No missing case or settlement has been
-              changed automatically.
             </p>
           )}
           {output.sourceLinks.map((link) => {
             const send = sends.find((item) => item.id === link.sendId);
             return (
-              <p className="text-sm" key={link.sendId}>
+              <p className="text-(length:--text-body)" key={link.sendId}>
                 {send?.number ?? "Original send"}
                 {send ? ` · ${send.ownerName}` : ""}
                 {link.netKg === null
-                  ? " · Separate returned share unknown"
+                  ? " · Share of return not split"
                   : ` · ${fmtKg(link.netKg)} kg returned share`}
                 {link.coneRelation === "same"
                   ? " · Same physical cones"
@@ -182,15 +180,13 @@ export function WorkerArrivalDetails({
         </section>
       ))}
       {arrival.notes && (
-        <p className="text-sm whitespace-pre-wrap wrap-anywhere">
+        <p className="text-(length:--text-body) whitespace-pre-wrap wrap-anywhere">
           {arrival.notes}
         </p>
       )}
-      <p className="text-xs text-muted-foreground">
+      <p className="text-(length:--text-meta) text-muted-foreground">
         Updated{" "}
-        <time dateTime={record.updatedAt}>
-          {new Date(record.updatedAt).toLocaleString()}
-        </time>{" "}
+        <time dateTime={record.updatedAt}>{fmtDateTime(record.updatedAt)}</time>{" "}
         · Revision {record.revision}
       </p>
       {onEdit && (

@@ -10,6 +10,7 @@ import { Input } from "./ui/input";
 import { LoadingButton } from "./loading-button";
 import { WorkPage } from "./work-page";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { Checkbox } from "@/ui/components/ui/checkbox";
 
 const labels: Record<WorkPermission, string> = {
   "stock.view": "View stock",
@@ -54,7 +55,7 @@ function RoleForm({
     );
   }
   return (
-    <form onSubmit={submit} className="work-page-form">
+    <form onSubmit={submit} className="work-page-form w-full">
       <Field>
         <FieldLabel htmlFor="work-role-name">Role name</FieldLabel>
         <Input
@@ -66,40 +67,42 @@ function RoleForm({
           disabled={busy}
         />
       </Field>
-      <fieldset className="min-w-0 rounded-(--radius-surface) border border-border bg-card px-3 pb-2">
-        <legend className="px-1 text-sm font-medium">Work permissions</legend>
-        <label className="work-role-permission my-1 font-medium">
-          <input
-            type="checkbox"
-            checked={all}
-            onChange={(event) => setAll(event.target.checked)}
-            disabled={busy}
-          />
-          All work permissions
-        </label>
-        <div className="flex flex-col gap-1 border-t border-border pt-1">
-          {WORK_ROLE_PERMISSION_CATALOG.map((permission) => (
-            <label key={permission} className="work-role-permission">
-              <input
-                type="checkbox"
-                checked={all || permissions.includes(permission)}
-                disabled={busy || all}
-                onChange={(event) =>
-                  setPermissions((current) =>
-                    event.target.checked
-                      ? [...current, permission]
-                      : current.filter((value) => value !== permission),
-                  )
-                }
-              />
-              {labels[permission]}
-            </label>
-          ))}
+      <fieldset className="min-w-0">
+        <legend className="mb-(--space-stack) text-(length:--text-body) leading-snug font-medium">
+          Work permissions
+        </legend>
+        <div className="ui-surface flex flex-col gap-1">
+          <label className="work-role-permission font-medium">
+            <Checkbox
+              checked={all}
+              onChange={(event) => setAll(event.target.checked)}
+              disabled={busy}
+            />
+            All work permissions
+          </label>
+          <div className="flex flex-col gap-1 border-t border-border pt-1">
+            {WORK_ROLE_PERMISSION_CATALOG.map((permission) => (
+              <label key={permission} className="work-role-permission">
+                <Checkbox
+                  checked={all || permissions.includes(permission)}
+                  disabled={busy || all}
+                  onChange={(event) =>
+                    setPermissions((current) =>
+                      event.target.checked
+                        ? [...current, permission]
+                        : current.filter((value) => value !== permission),
+                    )
+                  }
+                />
+                {labels[permission]}
+              </label>
+            ))}
+          </div>
         </div>
       </fieldset>
       {error && <FieldError>{error}</FieldError>}
       <div className="work-page-actions">
-        <LoadingButton type="submit" loading={busy}>
+        <LoadingButton type="submit" loading={busy} className="max-md:w-full">
           {role ? "Save role" : "Add role"}
         </LoadingButton>
       </div>
@@ -133,6 +136,7 @@ export function WorkRolePage({
   return (
     <WorkPage
       id="work-role"
+      width="form"
       title={loading || role ? "Edit work role" : "Add work role"}
       description="Choose business work this role can do. Account and security management stay owner-only."
       onBack={onBack}

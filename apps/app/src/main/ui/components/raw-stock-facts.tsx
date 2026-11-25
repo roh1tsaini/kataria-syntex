@@ -1,7 +1,9 @@
+import { memo } from "react";
 import { fmtKg, type RawStockSummary } from "@kataria-syntex/shared";
 import { formatReceiptWeight } from "@kataria-syntex/app-core";
 import { Badge } from "./ui/badge";
 import { ScreenNotice } from "./screen-notice";
+import "@/ui/styles/job-work.css";
 
 export function RawStockStatus({
   stock,
@@ -25,19 +27,20 @@ export function RawStockStatus({
   return null;
 }
 
-export function RawStockFacts({ stock }: { stock: RawStockSummary }) {
+export const RawStockFacts = memo(function RawStockFacts({
+  stock,
+}: {
+  stock: RawStockSummary;
+}) {
+  const availableText = stock.allMaterialMoved
+    ? "No material remaining"
+    : formatReceiptWeight(stock.availableKg);
   const facts = [
     { label: "Receipt net", value: formatReceiptWeight(stock.receiptKg) },
     { label: "Moved from source", value: `${fmtKg(stock.allocatedKg)} kg` },
     {
       label: "Paper balance",
       value: formatReceiptWeight(stock.receiptRemainingKg),
-    },
-    {
-      label: "Available now",
-      value: stock.allMaterialMoved
-        ? "No material remaining"
-        : formatReceiptWeight(stock.availableKg),
     },
     ...(stock.latestCheck
       ? [
@@ -58,20 +61,25 @@ export function RawStockFacts({ stock }: { stock: RawStockSummary }) {
   ];
   return (
     <div className="flex flex-col gap-4">
-      <dl className="grid gap-4 rounded-(--radius-surface) border border-border bg-card p-4 md:grid-cols-2">
-        {facts.map(({ label, value }) => (
-          <div key={label} className="min-w-0">
-            <dt className="mb-1 text-(length:--text-meta) text-muted-foreground">
-              {label}
-            </dt>
-            <dd className="text-(length:--text-body) wrap-anywhere tabular-nums text-foreground">
-              {value}
-            </dd>
+      <section className="ui-surface stock-summary" aria-label="Stock summary">
+        <div className="stock-summary-head">
+          <div className="stock-summary-lead">
+            <span className="stock-summary-label">Available now</span>
+            <span className="stock-summary-value">{availableText}</span>
           </div>
-        ))}
-      </dl>
+          <RawStockStatus stock={stock} />
+        </div>
+        <dl className="job-facts">
+          {facts.map(({ label, value }) => (
+            <div key={label} className="min-w-0">
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
       {stock.requiresCheck ? (
-        <ScreenNotice tone="error">
+        <ScreenNotice tone="warning">
           Check this source&apos;s remaining stock before moving more.
         </ScreenNotice>
       ) : stock.differenceKg !== null && stock.differenceKg !== 0 ? (
@@ -82,4 +90,4 @@ export function RawStockFacts({ stock }: { stock: RawStockSummary }) {
       ) : null}
     </div>
   );
-}
+});

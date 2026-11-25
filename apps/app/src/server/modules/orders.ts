@@ -247,8 +247,9 @@ export async function checkDuplicateOrders(
   query: { companyId: string; partyId: string; date: string; exclude?: string },
 ) {
   const rows = await db
-    .select()
+    .select({ ...getTableColumns(orders), partyName: parties.name })
     .from(orders)
+    .leftJoin(parties, eq(parties.id, orders.partyId))
     .where(
       and(
         eq(orders.companyId, query.companyId),

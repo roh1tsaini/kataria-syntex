@@ -100,7 +100,10 @@ export function AuthChallenge({
       />
       {error && (
         <div className="mt-2 flex flex-col items-center gap-2 text-center">
-          <p role="alert" className="text-sm text-destructive break-words">
+          <p
+            role="alert"
+            className="text-(length:--text-meta) text-destructive break-words"
+          >
             {error}
           </p>
           {siteKey && (

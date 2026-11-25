@@ -99,7 +99,7 @@ async function openNewReceipt(page: Page, lot: string) {
   await page.getByRole("button", { name: "New entry", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
   await form
-    .getByRole("combobox", { name: "Sender (optional)", exact: true })
+    .getByRole("combobox", { name: "Sender", exact: true })
     .fill("Shreeji");
   await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
   await form.getByLabel("Net weight", { exact: false }).fill("12.345");
@@ -532,7 +532,7 @@ test("dark: the unknown save state is readable, focused, locked and operable", a
   await expect(form.getByLabel("Net weight", { exact: false })).toBeDisabled();
   await expect(form.getByLabel("Lot no", { exact: false })).toBeDisabled();
   await expect(
-    form.getByRole("combobox", { name: "Sender (optional)", exact: true }),
+    form.getByRole("combobox", { name: "Sender", exact: true }),
   ).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Back", exact: true }),

@@ -38,8 +38,6 @@ export type ToastNotice = {
   duration: number;
   /** How many identical notices this one stands for. */
   count: number;
-  /** Changes whenever the timer restarts, so the countdown can restart too. */
-  stamp: number;
   /** Leaving: the exit animation is playing and the notice no longer counts. */
   closing: boolean;
 };
@@ -87,7 +85,6 @@ let state: ToastState = {
   assertive: { seq: 0, text: "" },
 };
 let nextId = 0;
-let nextStamp = 0;
 let accountGeneration = 0;
 const listeners = new Set<() => void>();
 const pauseReasons = new Set<PauseReason>();
@@ -158,13 +155,6 @@ function syncTimers() {
       }, left),
     });
   }
-}
-
-/** Time a notice still has; a paused or waiting one has not lost any. */
-export function toastTimeLeft(id: ToastId, duration: number) {
-  const timer = running.get(id);
-  if (timer) return Math.max(0, timer.endsAt - Date.now());
-  return remaining.get(id) ?? duration;
 }
 
 function setPaused(reason: PauseReason, on: boolean) {
@@ -292,8 +282,7 @@ function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
   const { id: requestedId, duration, ...content } = options;
   const total = duration ?? DEFAULT_DURATION[kind];
   const fullDuration = total > 0 ? total : Infinity;
-  const stamp = ++nextStamp;
-  const base = { ...content, kind, title, duration: fullDuration, stamp };
+  const base = { ...content, kind, title, duration: fullDuration };
 
   // Same id: change that notice where it is, and keep it at the same place.
   const existing =

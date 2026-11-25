@@ -182,9 +182,7 @@ test("stock viewers can inspect receipts, masters and worker stock without write
   await expect(
     receipt.getByRole("button", { name: /Save|Delete/ }),
   ).toHaveCount(0);
-  await receipt
-    .getByRole("button", { name: "View stock", exact: true })
-    .click();
+  await receipt.getByRole("button", { name: "Stock", exact: true }).click();
   const stock = page.locator('[data-work-page="receipt-stock"]');
   await expect(stock.getByText("Available now", { exact: true })).toBeVisible();
   await expect(
@@ -247,16 +245,16 @@ test("workflow managers can choose existing references without permission to cre
   await page.getByRole("button", { name: "New entry", exact: true }).click();
   const receipt = page.locator('[data-work-page="receipt"]');
   await receipt
-    .getByRole("combobox", { name: "Sender (optional)", exact: true })
+    .getByRole("combobox", { name: "Sender", exact: true })
     .fill("New sender");
   await expect(page.getByRole("option", { name: /Add sender/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await receipt
-    .getByRole("combobox", { name: "Sender (optional)", exact: true })
+    .getByRole("combobox", { name: "Sender", exact: true })
     .fill("Shreeji");
   await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
   await expect(
-    receipt.getByRole("combobox", { name: "Sender (optional)", exact: true }),
+    receipt.getByRole("combobox", { name: "Sender", exact: true }),
   ).toHaveValue("Shreeji Yarns");
   await page.goto("/send-to-job-worker");
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
@@ -305,10 +303,10 @@ test("disable confirmation names and patches the selected account", async ({
     await route.fulfill({ json: { ok: true } });
   });
   await page.goto("/settings?section=security");
-  const row = page
-    .getByText("Packing operator", { exact: true })
-    .locator("../..");
-  await row.getByRole("button", { name: "Disable" }).click();
+  await page.getByRole("button", { name: /Packing operator/ }).click();
+  const detail = page.locator('[data-work-page="staff-detail"]');
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "Disable", exact: true }).click();
   const dialog = page.getByRole("alertdialog", {
     name: "Disable Packing operator?",
   });
@@ -447,11 +445,10 @@ test("role change patches the selected staff without revoking devices", async ({
       });
   });
   await page.goto("/settings?section=security");
-  await page
-    .getByText("Packing operator", { exact: true })
-    .locator("../..")
-    .getByRole("button", { name: "Edit" })
-    .click();
+  await page.getByRole("button", { name: /Packing operator/ }).click();
+  const detail = page.locator('[data-work-page="staff-detail"]');
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "Edit", exact: true }).click();
   const staffPage = page.locator('[data-work-page="staff-form"]');
   await expect(staffPage).toBeVisible();
   await expect(
@@ -506,11 +503,10 @@ test("device revoke identifies the selected person and device", async ({
     },
   );
   await page.goto("/settings?section=security");
-  await page
-    .getByText("Packing operator", { exact: true })
-    .locator("../..")
-    .getByRole("button", { name: "Devices" })
-    .click();
+  await page.getByRole("button", { name: /Packing operator/ }).click();
+  const detail = page.locator('[data-work-page="staff-detail"]');
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "Devices", exact: true }).click();
   const devicesPage = page.locator('[data-work-page="staff-devices"]');
   await expect(devicesPage).toBeVisible();
   await expect(
@@ -595,11 +591,10 @@ test("staff devices is a dedicated page and Back returns to the staff list", asy
   page,
 }) => {
   await page.goto("/settings?section=security");
-  await page
-    .getByText("Packing operator", { exact: true })
-    .locator("../..")
-    .getByRole("button", { name: "Devices" })
-    .click();
+  await page.getByRole("button", { name: /Packing operator/ }).click();
+  const detail = page.locator('[data-work-page="staff-detail"]');
+  await expect(detail).toBeVisible();
+  await detail.getByRole("button", { name: "Devices", exact: true }).click();
   const devicesPage = page.locator('[data-work-page="staff-devices"]');
   await expect(devicesPage).toBeVisible();
   await expect(
@@ -610,6 +605,9 @@ test("staff devices is a dedicated page and Back returns to the staff list", asy
   await expect(devicesPage.getByText("No devices found.")).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(devicesPage).toHaveCount(0);
+  await expect(detail).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(detail).toHaveCount(0);
   await expect(page).not.toHaveURL(/task=/);
   await expect(
     page.getByRole("heading", { name: "Staff", exact: true }),

@@ -30,12 +30,15 @@ export function useCameraScanner(
 ) {
   const [unrecognized, setUnrecognized] = useState(false);
   const decoder = useRef<Decoder>({ status: "idle" });
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const contextRef = useRef<CanvasRenderingContext2D | null>(null);
   const onCodeRef = useRef(onCode);
   onCodeRef.current = onCode;
 
   useEffect(() => {
     if (active) setUnrecognized(false);
+    return () => {
+      contextRef.current = null;
+    };
   }, [active]);
 
   const camera = useCameraStream({
@@ -64,12 +67,16 @@ export function useCameraScanner(
       }
       if (current.status !== "ready") return;
       const { decode } = current;
-      const canvas = (canvasRef.current ??= document.createElement("canvas"));
-      const context = canvas.getContext("2d", { willReadFrequently: true });
+      const context = (contextRef.current ??= document
+        .createElement("canvas")
+        .getContext("2d", { willReadFrequently: true }));
       if (!context) throw new Error("No canvas context");
+      const { canvas } = context;
       const scale = Math.min(1, MAX_SCAN_WIDTH / region.width);
-      canvas.width = Math.max(1, Math.round(region.width * scale));
-      canvas.height = Math.max(1, Math.round(region.height * scale));
+      const width = Math.max(1, Math.round(region.width * scale));
+      const height = Math.max(1, Math.round(region.height * scale));
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       context.drawImage(
         video,
         region.x,

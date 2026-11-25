@@ -1,0 +1,657 @@
+/* Android permissions: the guided one-by-one setup, Settings > Permissions
+   rows and the in-app prompt island. Tokens only; motion follows the shared
+   enter timing and stops under reduced motion. */
+
+/* ── Guided setup page ───────────────────────────────────────────────────── */
+
+.perm-setup {
+  display: flex;
+  min-height: 100dvh;
+  justify-content: center;
+  padding-top: calc(
+    max(var(--safe-area-inset-top), var(--chrome-top-inset)) + var(--space-3)
+  );
+  padding-right: max(var(--gutter), var(--safe-area-inset-right));
+  padding-left: max(var(--gutter), var(--safe-area-inset-left));
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.perm-setup-column {
+  display: flex;
+  width: 100%;
+  max-width: var(--approval-dialog-w);
+  flex-direction: column;
+}
+
+/* Back, progress and Skip share one row whose height never changes, so the
+   step below stays put when Back appears or Skip leaves. Equal side columns
+   keep the progress bar centred; a long Skip label wraps inside its column
+   instead of pushing the bar aside or overflowing at large text. */
+.perm-setup-top {
+  display: grid;
+  min-height: var(--control-h);
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.perm-setup-top-start {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+.perm-setup-top-end {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.perm-setup-skip {
+  min-width: 0;
+  padding-inline: var(--space-2);
+  text-align: end;
+}
+
+.perm-progress {
+  display: flex;
+  gap: var(--space-1-5);
+}
+
+/* The empty track uses the input edge so it reads in light and dark. */
+.perm-progress-segment {
+  position: relative;
+  width: var(--space-10);
+  height: var(--space-1-5);
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--input);
+}
+
+.perm-progress-segment::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--primary);
+  content: "";
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+
+.perm-progress-segment[data-filled]::after {
+  transform: scaleX(1);
+}
+
+.perm-progress[data-complete] .perm-progress-segment::after {
+  background: var(--success);
+}
+
+/* High contrast turns the input edge into text colour; keep the empty track
+   lighter than the filled one and outline it instead. */
+@media (prefers-contrast: more) {
+  .perm-progress-segment {
+    background: var(--muted);
+    box-shadow: inset 0 0 0 var(--border-w) var(--border);
+  }
+}
+
+@media (width <= 360px) {
+  .perm-progress-segment {
+    width: var(--space-8);
+  }
+}
+
+/* The step fills the space between the top row and the actions and centres
+   its content there, so tall phones never leave a gap above the actions. */
+.perm-setup-step {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  padding-block: var(--space-section) var(--space-group);
+  text-align: center;
+}
+
+.perm-setup-step > .screen-notice,
+.perm-setup-step > .perm-reasons,
+.perm-setup-step > .perm-summary {
+  width: 100%;
+  text-align: left;
+}
+
+.perm-setup-eyebrow {
+  margin-top: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+}
+
+.perm-setup-title {
+  font-family: var(--font-heading);
+  font-size: var(--text-page);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+  line-height: var(--leading-heading);
+  outline: none;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.perm-setup-summary {
+  max-width: 24rem;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  text-wrap: pretty;
+}
+
+.perm-setup-status {
+  display: flex;
+  min-height: var(--space-6);
+  align-items: center;
+  justify-content: center;
+}
+
+.perm-setup-step > .perm-reasons {
+  margin-top: var(--space-2);
+}
+
+.perm-setup-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* Phone: actions pin to the bottom edge with the same frosted bar, hairline
+   and solid fallbacks as a work form's save bar, full width with the primary
+   action on top. */
+@media (width < 768px) {
+  :root:has(.perm-setup) {
+    scroll-padding-bottom: calc(
+      var(--control-h-lg) * 2 + var(--space-2) + var(--surface-padding) * 2 +
+        var(--safe-area-inset-bottom)
+    );
+  }
+
+  .perm-setup-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    flex-direction: column;
+    margin-inline: calc(50% - 50vw);
+    padding: var(--surface-padding) calc(50vw - 50%)
+      calc(var(--surface-padding) + var(--safe-area-inset-bottom));
+    border-top: var(--border-w) solid var(--border);
+    background: var(--phone-bar-surface);
+  }
+
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .perm-setup-actions {
+      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+      backdrop-filter: var(--navigation-control-backdrop-filter);
+    }
+  }
+
+  @supports not (
+    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+  ) {
+    .perm-setup-actions {
+      --phone-bar-surface: var(--background);
+    }
+  }
+
+  .perm-setup-actions > [data-slot="button"] {
+    width: 100%;
+  }
+}
+
+/* Short phones: tighter steps keep the guidance clear of the pinned bar. */
+@media (width < 768px) and (height <= 760px) {
+  .perm-setup-step {
+    gap: var(--space-2);
+    padding-block: var(--space-group) var(--space-grid);
+  }
+
+  .perm-setup-eyebrow {
+    margin-top: var(--space-1);
+  }
+}
+
+/* Wide: one centred block that never clips its top row when the window is
+   short; content-sized actions sit centred under the step, primary last. */
+@media (width >= 768px) {
+  .perm-setup {
+    align-items: flex-start;
+    padding-bottom: var(--space-section);
+  }
+
+  .perm-setup-column {
+    margin-block: auto;
+  }
+
+  .perm-setup-step {
+    flex: none;
+  }
+
+  .perm-setup-actions {
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .perm-setup-actions > [data-slot="button"] {
+    min-width: calc(var(--control-h-lg) * 3);
+  }
+}
+
+/* ── Shared pieces ───────────────────────────────────────────────────────── */
+
+.perm-medallion {
+  display: flex;
+  width: var(--space-16);
+  height: var(--space-16);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-surface);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.perm-medallion[data-size="sm"] {
+  width: var(--space-12);
+  height: var(--space-12);
+  border-radius: var(--radius-overlay-inner);
+}
+
+.perm-medallion[data-granted] {
+  border-color: color-mix(
+    in srgb,
+    var(--success) var(--status-edge-mix),
+    var(--border)
+  );
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+/* Glyphs grow with text size but stop short of crowding their fixed tile. */
+.perm-medallion-icon {
+  width: min(calc(var(--icon-size) * 1.4), 32px);
+  height: min(calc(var(--icon-size) * 1.4), 32px);
+  stroke-width: var(--icon-stroke);
+}
+
+.perm-medallion[data-size="sm"] .perm-medallion-icon {
+  width: min(calc(var(--icon-size) * 1.2), 26px);
+  height: min(calc(var(--icon-size) * 1.2), 26px);
+}
+
+.perm-reasons {
+  display: flex;
+  flex-direction: column;
+  padding-inline: var(--space-grid);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+}
+
+.perm-reasons li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.perm-reasons li + li {
+  border-top: var(--border-w) solid var(--border);
+}
+
+/* A neutral bullet: reasons explain, they are not completed steps. */
+.perm-reasons-dot {
+  width: var(--space-1-5);
+  height: var(--space-1-5);
+  flex-shrink: 0;
+  /* Optically centre the dot on the first line of text. */
+  margin-top: calc((1lh - var(--space-1-5)) / 2);
+  border-radius: var(--radius-full);
+  background: var(--muted-foreground);
+}
+
+/* Row tiles sit inside 20px lists, so their corners stay concentric. */
+.perm-row-tile {
+  display: flex;
+  width: var(--space-10);
+  height: var(--space-10);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-inner);
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.perm-row-tile svg {
+  width: min(calc(var(--icon-size) * 1.25), 22px);
+  height: min(calc(var(--icon-size) * 1.25), 22px);
+  stroke-width: var(--icon-stroke);
+}
+
+/* ── Completion summary ──────────────────────────────────────────────────── */
+
+.perm-summary {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--space-2);
+  padding-inline: var(--space-grid);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+}
+
+.perm-summary-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline) var(--space-3);
+  padding-block: var(--space-3);
+}
+
+.perm-summary-row + .perm-summary-row {
+  border-top: var(--border-w) solid var(--border);
+}
+
+.perm-summary-main {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 8rem;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.perm-summary-title {
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+.perm-summary-meta {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+/* ── Settings > Permissions ──────────────────────────────────────────────── */
+
+.perm-row {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.perm-row > .settings-list-main {
+  gap: var(--space-1);
+}
+
+.perm-row > .settings-list-actions {
+  align-self: center;
+}
+
+.perm-row-title {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-inline);
+}
+
+.perm-row-hint {
+  color: var(--warning);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.perm-row-hint[data-tone="info"] {
+  color: var(--muted-foreground);
+}
+
+.perm-row-hint[data-tone="error"] {
+  color: var(--destructive);
+}
+
+/* Phone: actions wrap below the text, aligned with it rather than the tile. */
+@media (width < 768px) {
+  .perm-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: var(--space-3);
+    row-gap: var(--space-2);
+  }
+
+  .perm-row > .settings-list-actions {
+    grid-column: 2;
+    align-self: start;
+  }
+}
+
+.perm-later-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.perm-later-note svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+  margin-top: calc((1lh - var(--icon-size)) / 2);
+}
+
+.perm-later-note strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+/* ── In-app prompt island ────────────────────────────────────────────────── */
+
+.perm-sheet {
+  --form-dialog-w: var(--approval-dialog-w);
+  gap: 0;
+  padding: 0;
+}
+
+/* Medallion, title and close share the top row; the description runs the
+   full width below so it never squeezes into a narrow column. */
+.perm-sheet-header {
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-areas:
+    "medallion title close"
+    "description description description";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--overlay-padding) var(--overlay-padding) 0;
+}
+
+.perm-sheet-header > .perm-medallion {
+  grid-area: medallion;
+}
+
+.perm-sheet-title {
+  grid-area: title;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.perm-sheet-close {
+  position: static;
+  flex-shrink: 0;
+  grid-area: close;
+  align-self: start;
+}
+
+.perm-sheet-description {
+  grid-area: description;
+}
+
+.perm-sheet-body {
+  display: flex;
+  min-height: min(calc(var(--control-h) * 2.5), 40dvh);
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-3);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-grid) var(--overlay-padding) var(--overlay-padding);
+}
+
+/* Cards inside the 28px island keep concentric corners. */
+.perm-sheet-body > :is(.perm-reasons, .screen-notice) {
+  border-radius: var(--radius-overlay-inner);
+}
+
+.perm-sheet-body > .perm-setup-status {
+  justify-content: flex-start;
+  min-height: 0;
+}
+
+.perm-sheet-body > * {
+  flex-shrink: 0;
+}
+
+/* Stacked buttons keep the primary action on top. */
+.perm-sheet-footer {
+  flex: 0 0 auto;
+  flex-wrap: wrap-reverse;
+  padding-inline: var(--overlay-padding);
+  padding-bottom: var(--overlay-padding);
+}
+
+@media (width < 768px) {
+  .perm-sheet-footer > [data-slot="button"] {
+    min-inline-size: fit-content;
+    flex: 1 1 0;
+  }
+}
+
+@media (width <= 360px) {
+  .perm-sheet-footer > [data-slot="button"] {
+    flex-basis: 100%;
+  }
+
+  :root[data-text-large] .perm-sheet-header {
+    grid-template-areas:
+      "title close"
+      "description description";
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  :root[data-text-large] .perm-sheet-header > .perm-medallion {
+    display: none;
+  }
+}
+
+/* Short screens scroll the whole island instead of crushing its body. */
+@media (max-height: 640px) {
+  .ui-form-dialog.perm-sheet {
+    overflow-y: auto;
+  }
+}
+
+/* ── Motion ──────────────────────────────────────────────────────────────── */
+
+@keyframes perm-step-forward {
+  from {
+    opacity: 0;
+    transform: translateX(var(--space-4));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes perm-step-back {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--space-4) * -1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes perm-icon-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .perm-setup-step[data-direction="forward"] {
+    animation: perm-step-forward var(--duration-morph-open) var(--ease-morph)
+      both;
+  }
+
+  .perm-setup-step[data-direction="back"] {
+    animation: perm-step-back var(--duration-morph-open) var(--ease-morph) both;
+  }
+
+  .perm-progress-segment::after {
+    transition:
+      transform var(--duration-morph-open) var(--ease-morph),
+      background-color var(--duration-morph-open) var(--ease-morph);
+  }
+
+  .perm-medallion {
+    transition:
+      background-color var(--duration-morph-open) var(--ease-morph),
+      border-color var(--duration-morph-open) var(--ease-morph),
+      color var(--duration-morph-open) var(--ease-morph);
+  }
+
+  .perm-medallion-icon {
+    animation: perm-icon-in var(--duration-morph-open) var(--ease-morph) both;
+  }
+}
+
+/* Forced colours drop backgrounds, so progress and bullets paint system
+   colours themselves and tiles keep a visible edge. */
+@media (forced-colors: active) {
+  .perm-progress-segment {
+    border: var(--border-w) solid CanvasText;
+    background: Canvas;
+    box-shadow: none;
+    forced-color-adjust: none;
+  }
+
+  .perm-progress-segment::after {
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+
+  .perm-medallion,
+  .perm-row-tile {
+    border: 1px solid CanvasText;
+  }
+
+  .perm-reasons-dot {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}

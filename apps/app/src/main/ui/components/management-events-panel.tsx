@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api, friendlyError } from "@kataria-syntex/app-core";
+import { api, fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
   MANAGEMENT_ACTION_LABELS,
   managementEventsPageSchema,
@@ -72,16 +72,14 @@ export function ManagementEventsPanel({
                 <p className="settings-list-title">
                   {MANAGEMENT_ACTION_LABELS[event.action]}
                 </p>
-                <p className="break-all text-sm">
+                <p className="break-all text-(length:--text-dense)">
                   Target{" "}
                   <span className="font-mono tabular-nums">
                     {event.subjectId}
                   </span>
                 </p>
                 <p className="settings-list-meta">
-                  <time dateTime={event.at}>
-                    {new Date(event.at).toLocaleString()}
-                  </time>
+                  <time dateTime={event.at}>{fmtDateTime(event.at)}</time>
                   {" · "}
                   <span className="break-all">
                     {event.actorSource === "telegram"

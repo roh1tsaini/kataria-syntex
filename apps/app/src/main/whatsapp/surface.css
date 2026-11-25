@@ -1,10 +1,4 @@
-/* WhatsApp window surfaces. Values: design.md "WhatsApp window". */
-
-html[data-surface="chrome"],
-html[data-surface="chrome"] body {
-  height: 100%;
-  overflow: hidden;
-}
+/* The WhatsApp tab's floating attach card. Values: design.md "WhatsApp tab". */
 
 html[data-surface="overlay"],
 html[data-surface="overlay"] body {
@@ -12,110 +6,45 @@ html[data-surface="overlay"] body {
   background: transparent;
 }
 
-/* ── Title bar ─────────────────────────────────────────────────────────── */
+/* The card's view is always narrower than the phone breakpoint, so it keeps
+   the wide density instead of phone touch sizes that would overflow it. */
+@media (width < 768px) {
+  html[data-surface] {
+    --touch-min: 32px;
+    --row-h-menu: 36px;
+    --icon-size: calc(16px * var(--text-scale));
+    --control-h: 36px;
+    --control-h-sm: 32px;
+    --text-body: calc(14px * var(--text-scale));
+    --text-meta: calc(12px * var(--text-scale));
+    --text-control-sm: var(--text-dense);
+  }
+}
 
-.wa-chrome {
-  display: flex;
-  align-items: center;
-  gap: var(--space-inline);
-  height: 100vh;
-  padding-inline-start: var(--space-4);
-  border-bottom: var(--border-w) solid var(--border);
-  background: var(--sidebar);
-  color: var(--foreground);
-  -webkit-app-region: drag;
+/* Touch screens keep 44-pixel targets on the attach card. */
+@media (width < 768px) and (pointer: coarse) {
+  html[data-surface="overlay"] {
+    --touch-min: 44px;
+    --control-h: 44px;
+    --control-h-sm: 44px;
+  }
 }
-html[data-platform="darwin"] .wa-chrome {
-  /* Clear the native traffic lights. */
-  padding-inline-start: calc(var(--space-4) * 5);
-  padding-inline-end: var(--space-3);
+
+/* Shared button feedback, matching the app's buttons. */
+.wa-card button {
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
-.wa-chrome-title {
-  min-width: 0;
-  overflow: hidden;
-  font-family: var(--font-heading);
-  font-size: var(--text-body);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.wa-chrome-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  margin-inline-start: auto;
-  -webkit-app-region: no-drag;
-}
-.wa-chrome-text-button,
-.wa-chrome-icon-button {
-  display: inline-grid;
-  place-items: center;
-  height: var(--control-h-sm);
-  border: 0;
-  border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--foreground);
-  font: inherit;
-  font-size: var(--text-dense);
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out);
-}
-.wa-chrome-text-button {
-  padding-inline: var(--control-px);
-}
-.wa-chrome-icon-button {
-  width: var(--control-h-sm);
-}
-.wa-chrome-text-button:hover,
-.wa-chrome-icon-button:hover {
-  background: var(--secondary-hover);
-}
-.wa-chrome-text-button:active,
-.wa-chrome-icon-button:active {
-  background: var(--wc-active);
-}
-.wa-chrome-text-button[aria-busy="true"] {
-  opacity: 0.6;
-  pointer-events: none;
-}
-.wa-chrome svg,
+
 .wa-card svg {
+  flex: none;
   width: var(--icon-size);
   height: var(--icon-size);
-  flex: none;
 }
-
-.wa-chrome-captions {
-  display: flex;
-  align-self: stretch;
-  -webkit-app-region: no-drag;
-}
-.wa-caption {
-  display: grid;
-  place-items: center;
-  width: var(--wc-btn-w);
-  border: 0;
-  background: transparent;
-  color: var(--wc-icon);
-  cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out);
-}
-.wa-caption:hover {
-  background: var(--wc-hover);
-}
-.wa-caption:active {
-  background: var(--wc-active);
-}
-.wa-caption-close:hover {
-  background: var(--wc-close-hover);
-  color: var(--wc-close-foreground);
-}
-.wa-caption-close:active {
-  background: var(--wc-close-active);
-  color: var(--wc-close-foreground);
-}
-
-/* ── Floating attach card ──────────────────────────────────────────────── */
 
 html[data-surface="overlay"] #surface {
   /* Room for the card's shadow inside its own transparent view. */
@@ -123,61 +52,103 @@ html[data-surface="overlay"] #surface {
 }
 .wa-card {
   display: grid;
+  /* Header, files, status line, actions: only the file list gives way when
+     the canvas is short, so the actions always stay whole. */
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   gap: var(--space-2);
+  max-height: calc(var(--wa-surface-max, 100vh) - 2 * var(--space-3));
+  /* Fallback for very short canvases with large text: when even the header,
+     status line and actions do not fit, the whole card scrolls instead of
+     clipping its buttons. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   padding: var(--surface-padding);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--card);
   color: var(--card-foreground);
-  box-shadow: var(--shadow-float);
+  /* A control shadow stays inside the view's padding: no clipped edge. */
+  box-shadow: var(--shadow-control);
+}
+.wa-card-enter {
+  animation: wa-card-enter var(--duration-morph-open) var(--ease-morph);
+}
+@keyframes wa-card-enter {
+  from {
+    opacity: 0;
+  }
 }
 .wa-card-header {
   display: flex;
   align-items: center;
   gap: var(--space-inline);
+  min-width: 0;
 }
 .wa-card-title {
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
   font-family: var(--font-heading);
   font-size: var(--text-section);
   font-weight: 600;
   line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The heading takes focus only as a fallback landing spot, so it draws no
+   focus box (design.md Section 3.2). */
+.wa-card-title:focus {
+  outline: none;
 }
 .wa-card-dismiss {
   display: grid;
+  flex: none;
   place-items: center;
   width: var(--control-h-sm);
   height: var(--control-h-sm);
   margin-inline-start: auto;
-  border: 0;
+  padding: 0;
+  border: var(--border-w) solid transparent;
   border-radius: var(--radius-full);
-  background: transparent;
-  color: var(--muted-foreground);
+  background: var(--secondary);
+  color: var(--secondary-foreground);
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out);
 }
 .wa-card-dismiss:hover {
   background: var(--secondary-hover);
-  color: var(--foreground);
+}
+.wa-card-dismiss:active {
+  background: var(--secondary-active);
 }
 .wa-card-files {
   display: grid;
+  align-content: start;
   gap: var(--space-1);
-  max-height: calc(var(--row-h-menu) * 3);
+  /* Three rows show in full; more scroll. */
+  max-height: calc(var(--row-h-menu) * 3 + var(--space-1) * 2);
+  min-height: 0;
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   list-style: none;
 }
 .wa-card-file {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   min-height: var(--row-h-menu);
-  padding-inline: var(--space-2);
-  border-radius: var(--shape-md);
+  padding-inline: var(--control-px);
+  border-radius: var(--radius-inner);
   background: var(--muted);
   font-size: var(--text-dense);
+}
+.wa-card-file svg {
+  color: var(--muted-foreground);
 }
 .wa-card-file span {
   min-width: 0;
@@ -189,27 +160,36 @@ html[data-surface="overlay"] #surface {
   margin: 0;
   color: var(--muted-foreground);
   font-size: var(--text-dense);
+  line-height: var(--leading-body);
+}
+.wa-card-message:empty {
+  display: none;
 }
 .wa-card-message[data-tone="warning"] {
   color: var(--warning);
 }
 .wa-card-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--space-inline);
+  padding-top: var(--space-1);
 }
 .wa-card-attach,
 .wa-card-secondary {
-  height: var(--control-h);
+  /* Grows with enlarged text instead of clipping descenders. */
+  min-height: var(--control-h);
+  padding-block: var(--space-1-5);
   padding-inline: var(--space-4);
   border-radius: var(--radius-full);
   font: inherit;
+  font-size: var(--text-body);
   font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  transition: background-color var(--duration-fast) var(--ease-out);
 }
 .wa-card-attach {
-  border: 0;
+  border: var(--border-w) solid transparent;
   background: var(--primary);
   color: var(--primary-foreground);
   box-shadow: var(--shadow-primary);
@@ -219,34 +199,93 @@ html[data-surface="overlay"] #surface {
 }
 .wa-card-attach:active {
   background: var(--primary-active);
+  box-shadow: none;
 }
 .wa-card-attach:disabled {
   box-shadow: none;
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.45;
+}
+.wa-card-attach[aria-busy="true"]:disabled {
+  cursor: progress;
+  opacity: 0.85;
 }
 .wa-card-secondary {
   border: var(--border-w) solid var(--input);
   background: var(--card);
   color: var(--foreground);
-  box-shadow: var(--shadow-control);
+}
+.wa-card-secondary:hover,
+.wa-card-secondary:active {
+  border-color: var(--input-hover);
 }
 .wa-card-secondary:hover {
-  background: var(--secondary-hover);
+  background: var(--surface-hover);
+}
+.wa-card-secondary:active {
+  background: var(--surface-active);
 }
 .wa-card-secondary[hidden] {
   display: none;
 }
-
-.wa-chrome button:focus-visible,
 .wa-card button:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: calc(var(--focus-outline-w) * -1);
+  outline-offset: var(--focus-outline-offset);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .wa-card button:not(:disabled):active {
+    transform: scale(0.975);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wa-chrome button,
   .wa-card button {
     transition: none;
+  }
+  .wa-card-enter {
+    animation: none;
+  }
+}
+
+/* Windows High Contrast: the view stays see-through; the card, its rows and
+   buttons take system colors with visible edges. */
+@media (forced-colors: active) {
+  html[data-surface="overlay"],
+  html[data-surface="overlay"] body,
+  html[data-surface="overlay"] #surface {
+    forced-color-adjust: none;
+    background: transparent;
+  }
+  .wa-card {
+    forced-color-adjust: auto;
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+  .wa-card-file {
+    border: var(--border-w) solid CanvasText;
+    background: Canvas;
+  }
+  .wa-card-dismiss,
+  .wa-card-secondary {
+    border-color: ButtonText;
+    background: ButtonFace;
+    color: ButtonText;
+  }
+  .wa-card-attach {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .wa-card-attach:disabled {
+    border-color: GrayText;
+    background: Canvas;
+    color: GrayText;
+    opacity: 1;
+  }
+  .wa-card button:focus-visible {
+    outline-color: Highlight;
   }
 }

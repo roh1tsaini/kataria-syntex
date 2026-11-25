@@ -1,4 +1,6 @@
 .work-tabs {
+  /* Tabs shrink to this width before the + button stops adding more. */
+  --work-tab-min-w: 136px;
   display: flex;
   min-width: 0;
   min-height: var(--control-h);
@@ -13,20 +15,78 @@
   flex: 0 1 auto;
   align-items: center;
   gap: var(--space-inline);
-  padding: 6px 4px;
-  margin: -6px -4px;
+  padding: var(--space-1-5) var(--space-1);
+  margin: calc(-1 * var(--space-1-5)) calc(-1 * var(--space-1));
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
+}
+/* Set while a drag runs and every tab fits, so the lifted tab and its shadow
+   are never cut off by the scroll box. */
+.work-tab-list[data-drag-unclipped="true"] {
+  overflow: visible;
 }
 .work-tab-list::-webkit-scrollbar {
   display: none;
 }
 .work-tab-slot {
   position: relative;
-  min-width: 136px;
+  width: 220px;
+  min-width: var(--work-tab-min-w);
+  max-width: 220px;
   height: var(--control-h);
   flex: 0 1 220px;
+}
+/* Opening grows to the slot's own size. The clip lasts only while it grows,
+   so a finished tab never cuts off its own lifted drag. */
+@keyframes work-tab-open {
+  from {
+    max-width: 0;
+    min-width: 0;
+    opacity: 0;
+    transform: scale(0.95);
+    clip-path: inset(0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes work-tab-close {
+  from {
+    width: var(--tab-closing-width, 220px);
+    min-width: 0;
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    width: 0;
+    min-width: 0;
+    margin-inline-end: calc(-1 * var(--space-inline));
+    opacity: 0;
+    transform: scale(0.95);
+  }
+}
+.work-tab-slot-closing {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .work-tab-slot[data-entering="true"] {
+    animation: work-tab-open var(--duration-tab-reorder) var(--ease-out)
+      backwards;
+  }
+  .work-tab-slot-closing {
+    animation: work-tab-close var(--duration-tab-reorder) var(--ease-out)
+      forwards;
+  }
+}
+/* A released tab floats above the neighbours it glides past. Every tab sits
+   above the soft fill left in the lifted tab's slot, including neighbours
+   that slide back out of it. */
+.work-tab-slot[data-tab-settling="true"] {
+  z-index: 3;
 }
 .work-tab-slot[data-drag-origin="true"]::before {
   position: absolute;
@@ -38,16 +98,22 @@
 }
 .work-tab {
   position: relative;
+  z-index: 1;
   display: flex;
   height: 100%;
   align-items: center;
   border: var(--border-w) solid transparent;
+  /* Touch pans an overflowing strip until a long press lifts the tab; the
+     drag then cancels further touch moves itself. */
+  touch-action: pan-x pan-y;
   border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--muted) 72%, transparent);
+  background: transparent;
   color: var(--muted-foreground);
   transition:
-    transform var(--tab-slide-duration, var(--duration-tab-reorder))
+    translate var(--tab-slide-duration, var(--duration-tab-reorder))
       var(--ease-out),
+    scale var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out),
     background-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out);
@@ -56,34 +122,40 @@
   --tab-slide-duration: 0s;
 }
 .work-tab[data-shift="left"] {
-  z-index: 1;
-  transform: translateX(calc(-1 * var(--tab-drag-space)));
+  translate: calc(-1 * var(--tab-drag-space)) 0;
 }
 .work-tab[data-shift="right"] {
-  z-index: 1;
-  transform: translateX(var(--tab-drag-space));
+  translate: var(--tab-drag-space) 0;
 }
+/* Inactive tabs are plain muted labels; hover adds only a quiet fill. */
 .work-tab:hover {
   background: var(--muted);
-  border-color: var(--border);
-  color: var(--foreground);
 }
-.work-tab[data-active="true"] {
+.dark .work-tab:hover {
+  background: color-mix(in srgb, var(--card) 55%, var(--background));
+}
+.work-tab[data-active="true"],
+.work-tab[data-active="true"]:hover {
   background: var(--card);
   border-color: var(--border);
   color: var(--foreground);
-  font-weight: 550;
+  font-weight: 500;
   box-shadow: var(--shadow-control);
 }
-.work-tab[data-dragging="true"] {
+/* Position follows the pointer every frame; the lift itself eases in. */
+.work-tab[data-dragging="true"],
+.work-tab[data-dragging="true"]:hover {
   --tab-slide-duration: 0s;
-  z-index: 2;
-  border-color: var(--border);
+  z-index: 3;
+  border-color: var(--input);
   background: var(--card);
   color: var(--foreground);
   box-shadow: var(--shadow-drag);
-  transform: translateX(var(--tab-drag-offset, 0px))
-    scale(var(--tab-drag-scale));
+  translate: var(--tab-drag-offset, 0px) 0;
+  scale: var(--tab-drag-scale);
+  cursor: grabbing;
+}
+.work-tab[data-dragging="true"] .work-tab-select {
   cursor: grabbing;
 }
 .work-tab[data-active="true"] .work-tab-select > svg {
@@ -96,7 +168,7 @@
   flex: 1;
   align-items: center;
   gap: var(--space-inline);
-  padding: 0 var(--space-inline) 0 14px;
+  padding: 0 var(--space-inline) 0 var(--space-3);
   border-radius: var(--radius-full);
   font-size: var(--text-body);
   text-align: left;
@@ -127,20 +199,25 @@
     color var(--duration-fast) var(--ease-out);
 }
 .work-tab-close {
-  width: 24px;
-  height: 24px;
-  margin-inline-end: 6px;
+  width: var(--space-6);
+  height: var(--space-6);
+  margin-inline-end: var(--space-1-5);
 }
 .work-tab-close svg {
-  width: 14px;
-  height: 14px;
+  width: calc(var(--icon-size) * 0.875);
+  height: calc(var(--icon-size) * 0.875);
 }
 .work-tab-add {
   border: var(--border-w) solid var(--border);
   background: var(--card);
   box-shadow: var(--shadow-control);
 }
-.work-tab-add:hover {
+.work-tab-add:disabled {
+  box-shadow: none;
+  opacity: 0.45;
+  cursor: default;
+}
+.work-tab-add:not(:disabled):hover {
   border-color: var(--input);
   background: var(--surface-hover);
   color: var(--foreground);
@@ -150,7 +227,7 @@
   color: var(--primary);
 }
 .work-tab-close:hover {
-  background: var(--muted);
+  background: var(--secondary-hover);
   color: var(--foreground);
 }
 .work-tab-close:active,
@@ -159,10 +236,14 @@
   color: var(--foreground);
 }
 .work-tab-select:focus-visible,
-.work-tab-close:focus-visible,
+.work-tab-close:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-outline-w));
+}
+/* The + button stands alone, so its ring sits outside like other buttons. */
 .work-tab-add:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: -2px;
+  outline-offset: var(--focus-outline-offset);
 }
 
 .shell-workspace {
@@ -188,19 +269,21 @@
   min-height: 0;
   overflow: auto;
 }
+/* Panes fill the workspace edge to edge, so their ring sits inside. */
+.shell-tab-pane:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: calc(-1 * var(--focus-outline-w));
+}
 .shell-tab-page {
   padding: var(--space-grid) var(--gutter)
     max(32px, var(--safe-area-inset-bottom));
   container-type: inline-size;
 }
-@container (max-width: 650px) {
-  .shell-tab-page .metric-strip {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
-  }
-}
 @media (pointer: coarse) {
+  .work-tabs {
+    --work-tab-min-w: 160px;
+  }
   .work-tab-slot {
-    min-width: 160px;
     height: 44px;
   }
   .work-tab-select,
@@ -219,6 +302,13 @@
   .work-tab-close svg {
     width: var(--icon-size);
     height: var(--icon-size);
+  }
+}
+@media (forced-colors: active) {
+  .work-tab-add:disabled {
+    border-color: GrayText;
+    color: GrayText;
+    opacity: 1;
   }
 }
 @media print {
@@ -243,4 +333,388 @@
 }
 .shell-tab-pane[hidden] {
   display: none;
+}
+/* Desktop: the WhatsApp tab. A rounded top bar sits on the workspace canvas
+   (no second bar colour, no repeated title), above a framed rounded canvas
+   inset like a card. The host fills the canvas's inner box with WhatsApp
+   Web and rounds its corners to match the frame. */
+:root {
+  /* Tallest notification lane above the canvas; taller stacks scroll inside
+     it so the canvas always keeps a usable height. */
+  --wa-toast-lane-max: 160px;
+}
+/* While the tab is on screen, notifications start below its toolbar and line
+   up with the canvas's right edge, so they never cover Reload or the waiting
+   note. The pane measures both values. */
+:root[data-whatsapp-active] .toast-region {
+  --toast-top: var(--wa-toast-top);
+  right: var(--wa-toast-right, var(--space-4));
+}
+:root[data-whatsapp-active] .toast-stack {
+  max-height: calc(
+    var(--wa-toast-lane-max) - var(--space-2) + 2 * var(--toast-bleed)
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.shell-tab-pane-whatsapp {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+  background: var(--background);
+}
+/* Three columns keep the waiting note centred on the pane whatever the
+   account name's width. The top padding leaves room for the outside focus
+   ring inside the clipped pane. */
+.whatsapp-toolbar {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4) var(--space-3);
+}
+.whatsapp-toolbar svg {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+.whatsapp-account-pill,
+.whatsapp-toolbar-icon {
+  border: var(--border-w) solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: var(--shadow-control);
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+/* Dark mode: the stronger input edge keeps both controls crisp on the
+   near-black canvas. */
+.dark .whatsapp-account-pill,
+.dark .whatsapp-toolbar-icon {
+  border-color: var(--input);
+}
+.whatsapp-account-pill {
+  display: inline-flex;
+  min-width: 0;
+  max-width: min(320px, 100%);
+  /* Grows with enlarged text instead of clipping it. */
+  min-height: max(var(--control-h), var(--touch-min));
+  justify-self: start;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2-5) var(--space-1) var(--space-3);
+  border-radius: var(--radius-full);
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+.whatsapp-account-pill > svg {
+  width: calc(var(--icon-size) * 0.875);
+  height: calc(var(--icon-size) * 0.875);
+  color: var(--muted-foreground);
+  transition: rotate var(--duration-fast) var(--ease-out);
+}
+.whatsapp-account-pill[data-popup-open] > svg {
+  rotate: 180deg;
+}
+.whatsapp-account-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A quiet dot for the active account: signed in, sign-in required (QR
+   code), opening, or failed to load. Green only when actually signed in. */
+.whatsapp-account-status {
+  width: var(--space-2);
+  height: var(--space-2);
+  flex: none;
+  border-radius: var(--radius-full);
+  background: var(--muted-foreground);
+}
+.whatsapp-account-status[data-state="ready"] {
+  background: var(--success);
+}
+.whatsapp-account-status[data-state="signed-out"] {
+  background: var(--warning);
+}
+.whatsapp-account-status[data-state="failed"] {
+  background: var(--destructive);
+}
+/* Reload stays a true circle at every pointer size. */
+.whatsapp-toolbar-icon {
+  display: grid;
+  width: max(var(--control-h), var(--touch-min));
+  height: max(var(--control-h), var(--touch-min));
+  flex: none;
+  justify-self: end;
+  place-items: center;
+  border-radius: var(--radius-full);
+  color: var(--muted-foreground);
+}
+.whatsapp-account-pill:not(:disabled):hover,
+.whatsapp-toolbar-icon:not(:disabled):hover {
+  border-color: var(--input);
+  background: var(--surface-hover);
+  color: var(--foreground);
+}
+.dark .whatsapp-account-pill:not(:disabled):hover,
+.dark .whatsapp-toolbar-icon:not(:disabled):hover {
+  border-color: var(--input-hover);
+}
+.whatsapp-account-pill:not(:disabled):active,
+.whatsapp-toolbar-icon:not(:disabled):active {
+  background: var(--surface-active);
+}
+.whatsapp-account-pill[data-popup-open] {
+  border-color: var(--ring);
+}
+/* Disabled controls sit flat: no resting lift. */
+.whatsapp-account-pill:disabled,
+.whatsapp-toolbar-icon:disabled {
+  box-shadow: none;
+  opacity: 0.45;
+  cursor: default;
+}
+.whatsapp-toolbar-icon[data-spinning] svg {
+  animation: whatsapp-reload-spin var(--duration-loading) linear infinite;
+}
+@keyframes whatsapp-reload-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+/* Only shows something when it matters: files waiting on another account. */
+.whatsapp-toolbar-context {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+}
+.whatsapp-waiting-chip {
+  display: inline-flex;
+  min-width: 0;
+  min-height: max(var(--control-h), var(--touch-min));
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-0-5) var(--space-0-5) var(--space-0-5) var(--space-3);
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: var(--text-dense);
+}
+.whatsapp-waiting-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Concentric with the chip: the chip's padding is the only gap around it. */
+.whatsapp-waiting-switch {
+  min-height: var(--touch-min);
+  flex: none;
+  padding: var(--space-0-5) var(--space-3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 500;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.whatsapp-waiting-switch:not(:disabled):hover {
+  border-color: var(--input);
+  background: var(--surface-hover);
+}
+.whatsapp-waiting-switch:not(:disabled):active {
+  background: var(--surface-active);
+}
+.whatsapp-waiting-switch:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.whatsapp-toolbar button:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+/* "Waiting" next to an account in the account menu. */
+.whatsapp-menu-waiting {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding-inline: var(--space-1-5);
+  border: var(--border-w) solid transparent;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.whatsapp-menu-waiting svg {
+  width: calc(var(--icon-size) * 0.75);
+  height: calc(var(--icon-size) * 0.75);
+}
+/* The canvas sits on even side and bottom margins. A notification lane
+   opens above it only while notices would otherwise sit behind WhatsApp. */
+.whatsapp-stage {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  padding: var(--wa-toast-lane, 0px) var(--space-4) var(--space-4);
+}
+.whatsapp-canvas-frame {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+  box-shadow: var(--shadow-surface);
+}
+/* Behind a menu or dialog WhatsApp is hidden. The empty frame rests on a
+   calm muted surface instead of a bright blank card. */
+.whatsapp-canvas-frame[data-covered="true"] {
+  background: color-mix(in srgb, var(--muted) 70%, var(--background));
+  box-shadow: none;
+}
+.whatsapp-canvas {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  place-items: center;
+  padding: var(--surface-padding);
+}
+.whatsapp-pane-covered {
+  display: grid;
+  width: var(--space-12);
+  height: var(--space-12);
+  place-items: center;
+  border-radius: var(--radius-full);
+  background: var(--background);
+  color: var(--muted-foreground);
+}
+.whatsapp-pane-covered svg {
+  width: calc(var(--icon-size) * 1.25);
+  height: calc(var(--icon-size) * 1.25);
+}
+/* Fades in after the skeleton delay, so quick switches never flash it. */
+.whatsapp-pane-opening {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  animation: whatsapp-pane-cue-in var(--duration-morph-open) var(--ease-out)
+    var(--delay-loading-skeleton) backwards;
+}
+.whatsapp-pane-opening svg {
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+.whatsapp-pane-failed {
+  display: grid;
+  max-width: 320px;
+  justify-items: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+.whatsapp-pane-failed-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+}
+.whatsapp-pane-failed-text {
+  margin: 0 0 var(--space-1);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  line-height: var(--leading-body);
+}
+@keyframes whatsapp-pane-cue-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes whatsapp-status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+/* The app's High and Maximum contrast settings, like the device setting,
+   give the waiting notes a visible edge. */
+:root:is([data-contrast="high"], [data-contrast="max"])
+  :is(.whatsapp-waiting-chip, .whatsapp-menu-waiting) {
+  border-color: var(--accent-foreground);
+}
+@media (prefers-contrast: more) {
+  .whatsapp-waiting-chip,
+  .whatsapp-menu-waiting {
+    border-color: var(--accent-foreground);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .whatsapp-account-pill,
+  .whatsapp-toolbar-icon,
+  .whatsapp-waiting-switch,
+  .whatsapp-account-pill > svg {
+    transition: none;
+  }
+  /* A slow fade replaces the spin, like every other spinner. */
+  .whatsapp-toolbar-icon[data-spinning] svg {
+    animation: reduced-spinner-pulse var(--duration-skeleton) ease-in-out
+      infinite !important;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .whatsapp-account-status[data-state="loading"] {
+    animation: whatsapp-status-pulse var(--duration-skeleton) ease-in-out
+      infinite;
+  }
+  .whatsapp-account-pill:not(:disabled):active,
+  .whatsapp-toolbar-icon:not(:disabled):active,
+  .whatsapp-waiting-switch:not(:disabled):active {
+    transform: scale(0.975);
+  }
+}
+/* Windows High Contrast: the dot keeps its meaning by shape. Signed in is a
+   filled dot, sign-in required and failed are rings, opening is a faint
+   ring. The accessible name and tooltip always say the state in words. */
+@media (forced-colors: active) {
+  .whatsapp-account-status {
+    border: var(--border-w) solid GrayText;
+  }
+  .whatsapp-account-status[data-state="ready"] {
+    border: calc(var(--space-2) / 2) solid CanvasText;
+  }
+  .whatsapp-account-status:is(
+    [data-state="signed-out"],
+    [data-state="failed"]
+  ) {
+    border: calc(var(--border-w) * 2) solid CanvasText;
+  }
+  .whatsapp-waiting-chip,
+  .whatsapp-menu-waiting {
+    border-color: CanvasText;
+  }
+  .whatsapp-account-pill:disabled,
+  .whatsapp-toolbar-icon:disabled,
+  .whatsapp-waiting-switch:disabled {
+    border-color: GrayText;
+    color: GrayText;
+    opacity: 1;
+  }
+  .whatsapp-canvas-frame {
+    border-color: CanvasText;
+  }
 }

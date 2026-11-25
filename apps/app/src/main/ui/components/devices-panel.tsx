@@ -1,9 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ChevronRight, Globe, Monitor, Smartphone } from "lucide-react";
+import {
+  ChevronRight,
+  Clock,
+  Globe,
+  Info,
+  Monitor,
+  ShieldCheck,
+  Smartphone,
+} from "lucide-react";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { Badge } from "@/ui/components/ui/badge";
+import { Button } from "@/ui/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/ui/components/ui/dialog";
+import { DialogIconButton } from "@/ui/components/icon-button";
 import {
   RegisterBar,
   RegisterCard,
@@ -12,30 +31,91 @@ import {
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Empty, EmptyHeader, EmptyTitle } from "@/ui/components/ui/empty";
 import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
-import { WorkPage } from "@/ui/components/work-page";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { devicePlatformLabel, fmtRelative } from "@kataria-syntex/shared";
+import { devicePlatformLabel } from "@kataria-syntex/shared";
 import {
+  fmtRelativeTime,
   useAuth,
   type Device,
   toastError,
   toastSuccess,
   friendlyError,
 } from "@kataria-syntex/app-core";
+import "./device-info-dialog.css";
 
-function platformIcon(platform: string) {
+const DESTRUCTIVE_OUTLINE =
+  "border-destructive/40 text-destructive hover:border-destructive/60 hover:bg-(--destructive-soft) hover:text-destructive active:bg-(--destructive-active)";
+
+function platformIcon(platform: string, className = "size-5") {
   if (platform === "android")
-    return <Smartphone className="size-5" aria-hidden />;
-  if (platform === "web") return <Globe className="size-5" aria-hidden />;
-  return <Monitor className="size-5" aria-hidden />;
+    return <Smartphone className={className} aria-hidden />;
+  if (platform === "web") return <Globe className={className} aria-hidden />;
+  return <Monitor className={className} aria-hidden />;
 }
+
+function lastActive(device: Device) {
+  return fmtRelativeTime(device.lastSeenAt, { freshLabel: "Active now" });
+}
+
+/**
+ * One confirmed revoke at a time across the list and the details popup, so a
+ * wide row Revoke and a popup Revoke can never send overlapping requests.
+ */
+function useRevokeDevice() {
+  const deleteDevice = useAuth((s) => s.deleteDevice);
+  const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  // Synchronous guard: a second click in the same tick must not queue a second
+  // confirmation (state only gates after a re-render).
+  const inFlight = useRef(false);
+  const { confirm, dialog } = useConfirm();
+
+  const revoke = useCallback(
+    async (device: Device): Promise<boolean> => {
+      if (device.isCurrent || inFlight.current) return false;
+      inFlight.current = true;
+      setConfirmingId(device.id);
+      try {
+        const ok = await confirm({
+          title: `Revoke ${device.label}?`,
+          description: `The session on ${device.label} ends now, and the device can sign in again.`,
+          confirmLabel: "Revoke",
+          destructive: true,
+        });
+        if (!ok) return false;
+        // A refresh while the confirmation was open may have removed it.
+        const stillListed = useAuth
+          .getState()
+          .devices.some((d) => d.id === device.id);
+        if (!stillListed) return false;
+        setRevokingId(device.id);
+        await deleteDevice(device.id);
+        toastSuccess("Device session ended.");
+        return true;
+      } catch (err) {
+        toastError("Could not revoke device", friendlyError(err));
+        return false;
+      } finally {
+        inFlight.current = false;
+        setConfirmingId(null);
+        setRevokingId(null);
+      }
+    },
+    [confirm, deleteDevice],
+  );
+
+  return { revoke, revokingId, confirmingId, inFlight, dialog };
+}
+
+type RevokeController = ReturnType<typeof useRevokeDevice>;
 
 function DeviceRow({
   device,
   onDelete,
   revoking,
-  mutationPending,
+  revokeLocked,
+  expanded,
   phone,
   onInspect,
 }: {
@@ -43,8 +123,11 @@ function DeviceRow({
   onDelete: () => void;
   /** This row is the one in flight. */
   revoking: boolean;
-  /** Any revoke in this list is in flight. */
-  mutationPending: boolean;
+  /** A revoke request is in flight. Confirmations stay enabled so focus can
+   *  return to the button; the shared guard blocks a second trigger. */
+  revokeLocked: boolean;
+  /** This device's details popup is open. */
+  expanded: boolean;
   phone: boolean;
   onInspect: () => void;
 }) {
@@ -56,6 +139,8 @@ function DeviceRow({
       className="device-open"
       onClick={onInspect}
       aria-label={`View ${device.label}`}
+      aria-haspopup="dialog"
+      aria-expanded={expanded}
       data-device-open={device.id}
     >
       <LeadTile ariaHidden>{platformIcon(device.platform)}</LeadTile>
@@ -69,37 +154,35 @@ function DeviceRow({
       <ChevronRight className="device-open-chevron size-4" aria-hidden />
     </button>
   );
+  const lastSeen = lastActive(device);
   const activity = (
-    <time
-      dateTime={device.lastSeenAt}
-      title={new Date(device.lastSeenAt).toLocaleString("en-IN")}
-    >
-      {fmtRelative(device.lastSeenAt)}
+    <time dateTime={device.lastSeenAt} title={lastSeen.exact}>
+      {lastSeen.text}
     </time>
   );
-  const action = !device.isCurrent ? (
-    <LoadingButton
-      variant="outline"
-      size="sm"
-      onClick={onDelete}
-      disabled={mutationPending}
-      loading={revoking}
-      className="device-revoke"
-      aria-label={`Revoke ${device.label}`}
-    >
-      <span>Revoke</span>
-    </LoadingButton>
-  ) : null;
+  const action =
+    !phone && !device.isCurrent ? (
+      <LoadingButton
+        variant="outline"
+        size="sm"
+        onClick={onDelete}
+        disabled={revokeLocked}
+        loading={revoking}
+        className={`device-revoke ${DESTRUCTIVE_OUTLINE}`}
+        aria-label={`Revoke ${device.label}`}
+      >
+        <span>Revoke</span>
+      </LoadingButton>
+    ) : null;
 
   return phone ? (
-    <li className="device-session" aria-label={device.label}>
+    <li className="device-session">
       {identity}
       <div className="device-session-footer">
         <p className="device-last-active">
           <span>Last active</span>
           {activity}
         </p>
-        {action}
       </div>
     </li>
   ) : (
@@ -114,57 +197,191 @@ function DeviceRow({
 }
 
 /**
- * The dedicated work page for one signed-in device: exact last-active time
- * and the available diagnostic information. This is the full information
- * surface — the list stays a short register.
+ * Where focus lands when the popup closes: the device's row, the first row,
+ * or the register heading. Scoped to this panel so a hidden Devices work tab
+ * can never take focus.
  */
-export function DeviceInfoPage({
-  device,
-  onBack,
-}: {
-  device: Device | null;
-  onBack: () => void;
-}) {
+function deviceFocusTarget(
+  root: HTMLElement | null,
+  id: string | null,
+): HTMLElement | true {
+  if (!root) return true;
+  const row = id
+    ? root.querySelector<HTMLElement>(`[data-device-open="${CSS.escape(id)}"]`)
+    : null;
   return (
-    <WorkPage
-      id="device-info"
-      title={device?.label ?? "Device"}
-      description={device ? devicePlatformLabel(device.platform) : undefined}
-      onBack={onBack}
+    row ??
+    root.querySelector<HTMLElement>("[data-device-open]") ??
+    root.querySelector<HTMLElement>("[data-devices-heading]") ??
+    true
+  );
+}
+
+/**
+ * Details for one signed-in device. A centered popup on wide layouts and the
+ * floating bottom island on phones (`presentation="form"`), with Revoke for
+ * any session other than the one in use.
+ */
+function DeviceInfoDialog({
+  deviceId,
+  open,
+  onOpenChange,
+  onClosed,
+  controller,
+  focusTarget,
+}: {
+  deviceId: string | null;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onClosed: () => void;
+  /** The panel's single revoke guard, shared with the wide row buttons. */
+  controller: RevokeController;
+  focusTarget: () => HTMLElement | true;
+}) {
+  const live = useAuth((s) =>
+    deviceId ? (s.devices.find((d) => d.id === deviceId) ?? null) : null,
+  );
+  // Keep the last known device on screen while the popup animates out after
+  // its session is revoked or disappears from a refreshed list.
+  const [shown, setShown] = useState<Device | null>(null);
+  if (live && live !== shown) setShown(live);
+  const device = live ?? shown;
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const { revoke, revokingId, confirmingId, inFlight, dialog } = controller;
+  const revoking = revokingId !== null;
+
+  // A refreshed list that no longer has this device closes the popup once no
+  // confirmation or request is pending; it re-runs when either settles.
+  useEffect(() => {
+    if (
+      open &&
+      deviceId &&
+      !live &&
+      revokingId === null &&
+      confirmingId === null
+    )
+      onOpenChange(false);
+  }, [open, deviceId, live, revokingId, confirmingId, onOpenChange]);
+
+  const onRevoke = async () => {
+    if (!device) return;
+    if (await revoke(device)) onOpenChange(false);
+  };
+
+  const lastSeen = device ? lastActive(device) : null;
+
+  return (
+    <Dialog
+      open={open && device !== null}
+      onOpenChange={(next) => {
+        if (!next && inFlight.current) return;
+        onOpenChange(next);
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) {
+          setShown(null);
+          onClosed();
+        }
+      }}
     >
-      {device ? (
-        <div className="rounded-(--radius-surface) border border-border bg-card p-(--space-grid)">
-          {device.isCurrent && (
-            <div className="device-info-meta">
-              <Badge variant="secondary">This device</Badge>
-            </div>
-          )}
-          <dl className="device-info-body">
-            <div>
-              <dt>Last active</dt>
-              <dd>
-                <time dateTime={device.lastSeenAt}>
-                  {new Date(device.lastSeenAt).toLocaleString("en-IN", {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </time>
-              </dd>
-            </div>
-            {device.userAgent && (
-              <div>
-                <dt>Device information</dt>
-                <dd className="device-agent">{device.userAgent}</dd>
+      <DialogContent
+        presentation="form"
+        showCloseButton={false}
+        className="device-popup"
+        initialFocus={titleRef}
+        finalFocus={focusTarget}
+      >
+        {device && lastSeen && (
+          <>
+            <DialogHeader className="device-popup-header">
+              <span className="device-popup-tile" aria-hidden>
+                {platformIcon(device.platform, "size-6")}
+              </span>
+              <div className="device-popup-heading">
+                <DialogTitle ref={titleRef} tabIndex={-1}>
+                  {device.label}
+                </DialogTitle>
+                <DialogDescription className="device-popup-subtitle">
+                  <span>{devicePlatformLabel(device.platform)}</span>
+                  {device.isCurrent ? (
+                    <Badge variant="secondary">This device</Badge>
+                  ) : (
+                    <Badge variant="outline">Signed in</Badge>
+                  )}
+                </DialogDescription>
               </div>
-            )}
-          </dl>
-        </div>
-      ) : (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading device…
-        </p>
-      )}
-    </WorkPage>
+              <DialogIconButton
+                className="device-popup-close"
+                disabled={revoking}
+              />
+            </DialogHeader>
+            <div className="device-popup-body">
+              <dl className="device-popup-facts">
+                <div className="device-popup-fact">
+                  <Clock className="device-popup-fact-icon" aria-hidden />
+                  <dt>Last active</dt>
+                  <dd>
+                    <time
+                      dateTime={device.lastSeenAt}
+                      className="device-popup-primary"
+                    >
+                      {lastSeen.text}
+                    </time>
+                    <span className="device-popup-secondary">
+                      {lastSeen.exact}
+                    </span>
+                  </dd>
+                </div>
+                {device.userAgent && (
+                  <div className="device-popup-fact">
+                    <Info className="device-popup-fact-icon" aria-hidden />
+                    <dt>Device details</dt>
+                    <dd>
+                      <span className="device-popup-agent">
+                        {device.userAgent}
+                      </span>
+                    </dd>
+                  </div>
+                )}
+              </dl>
+              {device.isCurrent && (
+                <p className="device-popup-note">
+                  <ShieldCheck aria-hidden />
+                  <span>
+                    You are using this device now, so its session can&apos;t be
+                    revoked here.
+                  </span>
+                </p>
+              )}
+            </div>
+            <DialogFooter className="device-popup-footer">
+              {!device.isCurrent && (
+                <LoadingButton
+                  variant="outline"
+                  loading={revokingId === device.id}
+                  disabled={revoking}
+                  className={`device-popup-revoke ${DESTRUCTIVE_OUTLINE}`}
+                  aria-label={`Revoke ${device.label}`}
+                  onClick={() => void onRevoke()}
+                >
+                  <span>Revoke</span>
+                </LoadingButton>
+              )}
+              <DialogClose
+                disabled={revoking}
+                render={
+                  <Button variant="secondary" className="device-popup-done" />
+                }
+              >
+                Done
+              </DialogClose>
+            </DialogFooter>
+          </>
+        )}
+        {/* The confirmation stacks inside the popup while it is open. */}
+        {open && dialog}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -209,31 +426,18 @@ function LoadErrorNotice({
   );
 }
 
-/** Signed-in sessions list for the Devices page — the surface's one home. */
-export function DevicesPanel({
-  onInspectDevice,
-  onLoaded,
-}: {
-  onInspectDevice: (device: Device) => void;
-  /** Runs once the first refresh settles, so a direct link to the info page can resolve. */
-  onLoaded?: () => void;
-}) {
+/** Signed-in devices list for the Devices page — the surface's one home. */
+export function DevicesPanel() {
   const phone = useFormFactor();
   const devices = useAuth((s) => s.devices);
   const refreshDevices = useAuth((s) => s.refreshDevices);
-  const deleteDevice = useAuth((s) => s.deleteDevice);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  // The row whose confirmation is open. Gates every revoke while it is set.
-  const [confirmingId, setConfirmingId] = useState<string | null>(null);
-  // Synchronous guard: a second click in the same tick must not queue a second
-  // confirmation (state only gates after a re-render).
-  const revokeInFlight = useRef(false);
-  const { confirm, dialog } = useConfirm();
-  // Keep the callback stable so the first-refresh effect runs once.
-  const onLoadedRef = useRef(onLoaded);
-  onLoadedRef.current = onLoaded;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [infoOpen, setInfoOpen] = useState(false);
+  const controller = useRevokeDevice();
+  const { revoke, revokingId, dialog } = controller;
+  const sectionRef = useRef<HTMLElement>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -244,7 +448,6 @@ export function DevicesPanel({
       setLoadError(friendlyError(err, "Could not load your devices."));
     } finally {
       setLoading(false);
-      onLoadedRef.current?.();
     }
   }, [refreshDevices]);
 
@@ -252,31 +455,11 @@ export function DevicesPanel({
     void load();
   }, [load]);
 
-  const onDelete = async (id: string) => {
-    if (revokeInFlight.current) return;
-    revokeInFlight.current = true;
-    setConfirmingId(id);
-    try {
-      const device = devices.find((d) => d.id === id);
-      const label = device?.label ?? "this device";
-      const ok = await confirm({
-        title: `Revoke ${label}?`,
-        description: `The session on ${label} ends now, and the device can sign in again.`,
-        confirmLabel: "Revoke",
-        destructive: true,
-      });
-      if (!ok) return;
-      setDeletingId(id);
-      await deleteDevice(id);
-      toastSuccess("Device session ended.");
-    } catch (err) {
-      toastError("Could not revoke device", friendlyError(err));
-    } finally {
-      revokeInFlight.current = false;
-      setConfirmingId(null);
-      setDeletingId(null);
-    }
-  };
+  const clearSelection = useCallback(() => setSelectedId(null), []);
+  const focusTarget = useCallback(
+    () => deviceFocusTarget(sectionRef.current, selectedId),
+    [selectedId],
+  );
 
   // The session you are on stays at the top; everything else reads newest
   // first (the API lists them most-recent-first).
@@ -284,24 +467,31 @@ export function DevicesPanel({
     a.isCurrent === b.isCurrent ? 0 : a.isCurrent ? -1 : 1,
   );
   const showSkeleton = loading && devices.length === 0;
-  const mutationPending = deletingId !== null || confirmingId !== null;
   const rows = ordered.map((device) => (
     <DeviceRow
       key={device.id}
       device={device}
       phone={phone}
-      revoking={deletingId === device.id}
-      mutationPending={mutationPending}
-      onDelete={() => void onDelete(device.id)}
-      onInspect={() => onInspectDevice(device)}
+      revoking={revokingId === device.id}
+      revokeLocked={revokingId !== null}
+      expanded={infoOpen && selectedId === device.id}
+      onDelete={() => void revoke(device)}
+      onInspect={() => {
+        setSelectedId(device.id);
+        setInfoOpen(true);
+      }}
     />
   ));
 
   return (
     <>
-      <section className="register-section">
+      <section className="register-section" ref={sectionRef}>
         <RegisterBar
-          title={<h2>Signed-in sessions</h2>}
+          title={
+            <h2 tabIndex={-1} data-devices-heading className="outline-none">
+              Signed-in sessions
+            </h2>
+          }
           count={
             showSkeleton || (loadError && ordered.length === 0)
               ? undefined
@@ -326,14 +516,14 @@ export function DevicesPanel({
                 </EmptyHeader>
               </Empty>
             ) : phone ? (
-              <ul className="device-list" aria-label="Signed-in sessions">
+              <ul className="device-list" aria-label="Devices">
                 {rows}
               </ul>
             ) : (
-              <RegisterTable label="Signed-in sessions">
+              <RegisterTable label="Devices">
                 <table className="data-table device-table">
                   <caption className="sr-only">
-                    Signed-in devices, current session first
+                    Devices, current session first
                   </caption>
                   <thead>
                     <tr>
@@ -353,7 +543,15 @@ export function DevicesPanel({
           </RegisterCard>
         )}
       </section>
-      {dialog}
+      <DeviceInfoDialog
+        deviceId={selectedId}
+        open={infoOpen}
+        onOpenChange={setInfoOpen}
+        onClosed={clearSelection}
+        controller={controller}
+        focusTarget={focusTarget}
+      />
+      {!infoOpen && dialog}
     </>
   );
 }

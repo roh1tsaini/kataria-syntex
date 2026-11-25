@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Building2, ListChecks, Plus, Weight } from "lucide-react";
+import { Building2, Plus } from "lucide-react";
 import {
   friendlyError,
   summarizeReceiptWeights,
@@ -34,9 +34,18 @@ import {
   ProcessOverviewTask,
   type OverviewTask,
 } from "@/ui/components/process-overview-task";
+import { RegisterCard } from "@/ui/components/register-card";
 import { useRegisterView } from "@/ui/components/register-board";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 import { arrivalRegisterRow } from "@/ui/components/worker-arrival-details";
 import {
@@ -422,14 +431,17 @@ export function HomePage() {
     noCompany ? "masters.manage" : "receipts.manage",
   );
   const entries = raw?.data?.entries;
-  const weights = entries ? summarizeReceiptWeights(entries) : undefined;
-  const senderCount = entries
-    ? new Set(
-        entries.flatMap((entry) =>
-          entry.supplierId === null ? [] : [entry.supplierId],
-        ),
-      ).size
-    : undefined;
+  const weights = useMemo(
+    () => (entries ? summarizeReceiptWeights(entries) : undefined),
+    [entries],
+  );
+  const senderCount = useMemo(() => {
+    if (!entries) return undefined;
+    const senders = new Set<string>();
+    for (const entry of entries)
+      if (entry.supplierId !== null) senders.add(entry.supplierId);
+    return senders.size;
+  }, [entries]);
   const refresh = () => setTick((value) => value + 1);
   const createEntry = () => {
     if (
@@ -487,7 +499,29 @@ export function HomePage() {
               {masterError}
             </ScreenNotice>
           )}
-          {noCompany ? null : !companyId ? (
+          {noCompany ? (
+            <RegisterCard>
+              <Empty className="m-3 border-0 md:m-4">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Building2 aria-hidden />
+                  </EmptyMedia>
+                  <EmptyTitle>Add a company first</EmptyTitle>
+                  <EmptyDescription>
+                    Add your company to start recording incoming yarn and work.
+                  </EmptyDescription>
+                </EmptyHeader>
+                {canCreate && (
+                  <EmptyContent>
+                    <Button onClick={createEntry}>
+                      <Plus aria-hidden />
+                      Add company
+                    </Button>
+                  </EmptyContent>
+                )}
+              </Empty>
+            </RegisterCard>
+          ) : !companyId ? (
             loaded && (
               <ScreenNotice tone="info">
                 Choose a company to see its process overview.
@@ -555,21 +589,21 @@ export function HomePage() {
                         ? "Known received"
                         : "Total received",
                       value: weights ? fmtKg(weights.knownKg) : undefined,
+                      phoneValue: weights
+                        ? Math.round(weights.knownKg).toLocaleString("en-IN")
+                        : undefined,
                       unit: "kg",
                       detail: weights?.unweighedCount
                         ? `${weights.unweighedCount} ${weights.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
                         : undefined,
-                      icon: Weight,
                     },
                     {
                       label: "Receipts",
                       value: entries?.length.toLocaleString("en-IN"),
-                      icon: ListChecks,
                     },
                     {
                       label: "Senders",
                       value: senderCount?.toLocaleString("en-IN"),
-                      icon: Building2,
                     },
                   ]}
                 />
@@ -582,6 +616,10 @@ export function HomePage() {
                     ((!jobs?.data && !jobs?.error) ||
                       (!arrival?.data && !arrival?.error)))
                 }
+                ordersLoading={ordersAllowed && !orders?.data && !orders?.error}
+                rawLoading={rawAllowed && !raw?.data && !raw?.error}
+                jobLoading={jobAllowed && !jobs?.data && !jobs?.error}
+                arrivalLoading={jobAllowed && !arrival?.data && !arrival?.error}
                 orders={orders?.data?.orders ?? []}
                 ordersAllowed={ordersAllowed}
                 ordersReady={Boolean(orders?.data)}
@@ -594,8 +632,6 @@ export function HomePage() {
                 rawAllowed={rawAllowed}
                 jobAllowed={jobAllowed}
                 rawReady={Boolean(raw?.data)}
-                jobReady={Boolean(jobs?.data)}
-                arrivalReady={Boolean(arrival?.data)}
                 canCheck={canWork(user, "receipts.manage")}
                 canSend={rawAllowed && canManageJobs && Boolean(jobs?.data)}
                 canReceive={canManageJobs && Boolean(jobs?.data)}

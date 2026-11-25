@@ -80,42 +80,28 @@ export function WorkerSendCompletePanel({
     onPendingChange(unresolved);
     return () => onPendingChange(false);
   }, [unresolved, onPendingChange]);
-  if (balance.revision < 1)
-    return (
-      <p className="text-sm text-muted-foreground">
-        Record and match an arrival before marking this send fully returned.
-      </p>
-    );
+  if (balance.revision < 1) return null;
   return (
-    <section className="job-section" aria-label="Complete worker return">
-      <h2 className="form-section-title">All yarn returned</h2>
+    <div className="job-case-item" aria-label="Complete worker return">
       {!review ? (
-        <Button variant="outline" onClick={() => setReview(true)}>
-          Mark all returned
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setReview(true)}>
+            Mark fully returned
+          </Button>
+        </div>
       ) : (
         <>
-          <p className="text-sm">
-            Confirm only when all the material in this send has come back. A
-            weight difference stays recorded; it does not become pending stock.
-          </p>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-(length:--text-body) tabular-nums">
             Sent {fmtKg(balance.quantities.sentNetKg)} kg ·{" "}
             {balance.quantities.receivedKg === null
-              ? "Actual returned total unknown"
-              : "Actual returned " +
-                fmtKg(balance.quantities.receivedKg) +
-                " kg"}
-            .
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Missing material must be recorded and explicitly settled separately.
+              ? "Returned weight unknown"
+              : `Received ${fmtKg(balance.quantities.receivedKg)} kg`}
           </p>
           {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
           {(state.status === "uncertain" || state.status === "rejected") && (
             <ScreenNotice tone="error">{state.error.message}</ScreenNotice>
           )}
-          <div className="flex flex-wrap gap-2">
+          <div className="job-inline-actions">
             {state.status === "uncertain" ? (
               <>
                 <Button
@@ -145,7 +131,7 @@ export function WorkerSendCompletePanel({
                   disabled={busy}
                   onClick={() => setReview(false)}
                 >
-                  Keep open
+                  Cancel
                 </Button>
                 <LoadingButton
                   loading={busy}
@@ -159,13 +145,13 @@ export function WorkerSendCompletePanel({
                     );
                   }}
                 >
-                  Confirm all returned
+                  Mark fully returned
                 </LoadingButton>
               </>
             )}
           </div>
         </>
       )}
-    </section>
+    </div>
   );
 }

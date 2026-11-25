@@ -40,11 +40,17 @@ for (const { path, request, label, summary } of [
       });
       try {
         await page.goto(`${path}?view=${view}`);
-        const loading = page
-          .locator(".register-loading")
-          .getByText(label, { exact: true });
-        await expect(loading).toBeAttached();
-        const register = page.locator(".ui-register").filter({ has: loading });
+        const phone = (page.viewportSize()?.width ?? 0) < 768;
+        const isHomeBoard = path === "/" && view === "board";
+        const register = isHomeBoard
+          ? page
+              .locator(".ui-register")
+              .filter({ has: page.locator(".register-board-loading").first() })
+          : page.locator(".ui-register").filter({
+              has: page
+                .locator(".register-loading")
+                .getByText(label, { exact: true }),
+            });
         await expect(register).toBeVisible();
         if (summary) {
           await expect(page.locator(".register-summary")).toBeVisible();
@@ -52,11 +58,27 @@ for (const { path, request, label, summary } of [
         await expect(
           page.locator(".register-section .register-toolbar, .process-toolbar"),
         ).toBeVisible();
-        if (view === "board") {
+        if (isHomeBoard) {
+          await expect(
+            register.locator(".register-board-loading").first(),
+          ).toBeVisible();
+          if (phone) {
+            await expect(
+              register.locator(".register-board-tabs"),
+            ).toBeVisible();
+            await expect(
+              register.locator(".register-board-column"),
+            ).toHaveCount(1);
+          } else {
+            await expect(
+              register.locator(".register-board-column"),
+            ).toHaveCount(4);
+          }
+        } else if (view === "board") {
           await expect(
             register.locator(".register-loading-column"),
-          ).toHaveCount(3);
-        } else if ((page.viewportSize()?.width ?? 0) < 768) {
+          ).toHaveCount(phone ? 1 : 3);
+        } else if (phone) {
           await expect(
             register.locator(".register-loading-card").first(),
           ).toBeVisible();
@@ -74,7 +96,9 @@ for (const { path, request, label, summary } of [
       } finally {
         release();
       }
-      await expect(page.locator(".register-loading")).toHaveCount(0);
+      await expect(
+        page.locator(".register-loading, .register-board-loading"),
+      ).toHaveCount(0);
       await expect(page.locator(".app-shell-root")).toBeVisible();
     });
   }

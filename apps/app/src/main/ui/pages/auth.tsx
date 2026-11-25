@@ -129,7 +129,9 @@ export function AuthPage() {
                       role="status"
                     >
                       <Spinner className="size-5" />
-                      <p className="text-sm">Loading sign-in settings…</p>
+                      <p className="text-(length:--text-body)">
+                        Loading sign-in settings…
+                      </p>
                     </div>
                   )
                 ) : page === "staff" ? (

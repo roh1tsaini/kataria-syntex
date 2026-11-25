@@ -59,9 +59,11 @@ export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
   return suggestions;
 }
 
-export async function listJobWork(companyId: string) {
+export async function listJobWork(companyId: string, signal?: AbortSignal) {
   return jobWorkDataSchema.parse(
-    await api<unknown>(`/job-work?company=${encodeURIComponent(companyId)}`),
+    await api<unknown>(`/job-work?company=${encodeURIComponent(companyId)}`, {
+      signal,
+    }),
   );
 }
 export async function listWorkerResponsibility(
@@ -89,7 +91,11 @@ export async function listWorkerResponsibilityHistory(
     await api<unknown>(`/job-work/responsibility/history?${query}`),
   );
 }
-export async function listWorkerSendBalances(companyId: string, ids: string[]) {
+export async function listWorkerSendBalances(
+  companyId: string,
+  ids: string[],
+  signal?: AbortSignal,
+) {
   const balances: Record<string, WorkerSendBalanceRecord> = {};
   const unique = [...new Set(ids)];
   for (let offset = 0; offset < unique.length; offset += 200) {
@@ -100,7 +106,7 @@ export async function listWorkerSendBalances(companyId: string, ids: string[]) {
       .strictObject({
         balances: z.record(z.string(), workerSendBalanceRecordSchema),
       })
-      .parse(await api<unknown>(`/job-work/balances?${query}`));
+      .parse(await api<unknown>(`/job-work/balances?${query}`, { signal }));
     if (
       Object.entries(result.balances).some(
         ([id, balance]) => !part.includes(id) || balance.sendId !== id,
@@ -126,10 +132,15 @@ export async function listWorkerArrivals(
     await api<unknown>(`/job-work/arrivals?${query}`),
   );
 }
-export async function fetchWorkerArrival(companyId: string, id: string) {
+export async function fetchWorkerArrival(
+  companyId: string,
+  id: string,
+  signal?: AbortSignal,
+) {
   return workerArrivalEnvelopeSchema.parse(
     await api<unknown>(
       `/job-work/arrivals/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+      { signal },
     ),
   );
 }
@@ -176,8 +187,8 @@ export async function revokeJobChallanLink(sendId: string): Promise<void> {
   );
 }
 
-export function listMasterRecords(kind: MasterKind) {
-  return api<{ records: MasterRecord[] }>(`/masters/${kind}`);
+export function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
+  return api<{ records: MasterRecord[] }>(`/masters/${kind}`, { signal });
 }
 
 export function saveMasterRecord(input: MasterInput, id?: string) {
@@ -237,10 +248,11 @@ export function createQuality(name: string) {
   });
 }
 
-export async function listRawEntries(companyId: string) {
+export async function listRawEntries(companyId: string, signal?: AbortSignal) {
   return rawStockRegisterSchema.parse(
     await api<unknown>(
       `/raw-material?company=${encodeURIComponent(companyId)}`,
+      { signal },
     ),
   );
 }
@@ -334,19 +346,24 @@ export async function listOrders(params: {
 export async function fetchOrder(
   companyId: string,
   id: string,
+  signal?: AbortSignal,
 ): Promise<OrderRecord> {
   return orderEnvelopeSchema.parse(
     await api<unknown>(
       `/orders/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+      { signal },
     ),
   ).order;
 }
-export async function checkDuplicateOrders(query: {
-  companyId: string;
-  partyId: string;
-  date: string;
-  exclude?: string;
-}): Promise<OrderDuplicateMatch[]> {
+export async function checkDuplicateOrders(
+  query: {
+    companyId: string;
+    partyId: string;
+    date: string;
+    exclude?: string;
+  },
+  signal?: AbortSignal,
+): Promise<OrderDuplicateMatch[]> {
   const params = new URLSearchParams({
     company: query.companyId,
     partyId: query.partyId,
@@ -354,7 +371,7 @@ export async function checkDuplicateOrders(query: {
   });
   if (query.exclude) params.set("exclude", query.exclude);
   return orderDuplicateCheckResponseSchema.parse(
-    await api<unknown>(`/orders/duplicate-check?${params}`),
+    await api<unknown>(`/orders/duplicate-check?${params}`, { signal }),
   ).matches;
 }
 export async function updateOrder(

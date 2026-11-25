@@ -1,3 +1,4 @@
+import { devicePermissions } from "@/lib/platform";
 import {
   canWork,
   type AuthUser,
@@ -43,7 +44,39 @@ const entries: CatalogEntry[] = [
     title: "Text size",
     subtitle: "Adjust text size",
     href: "/settings?section=appearance",
-    keywords: "font text size",
+    keywords: "font text size bigger smaller larger zoom read",
+  },
+  {
+    id: "contrast",
+    category: "settings",
+    title: "Contrast",
+    subtitle: "Make text and edges clearer",
+    href: "/settings?section=appearance",
+    keywords: "contrast high maximum readability legibility darker text",
+  },
+  {
+    id: "border-contrast",
+    category: "settings",
+    title: "Border contrast",
+    subtitle: "Softer or stronger lines",
+    href: "/settings?section=appearance",
+    keywords: "border borders lines outline edges dividers bold strong subtle",
+  },
+  {
+    id: "contrast-color",
+    category: "settings",
+    title: "Contrast color",
+    subtitle: "Color of edges and focus ring",
+    href: "/settings?section=appearance",
+    keywords: "contrast color edge border focus ring blue green amber rose",
+  },
+  {
+    id: "solid-surfaces",
+    category: "settings",
+    title: "Solid surfaces",
+    subtitle: "Turn off see-through glass",
+    href: "/settings?section=appearance",
+    keywords: "solid transparency transparent glass blur frosted see-through",
   },
   {
     id: "updates",
@@ -129,6 +162,24 @@ const entries: CatalogEntry[] = [
     company: true,
   },
   {
+    id: "new-packing",
+    category: "actions",
+    title: "New packing",
+    href: "/packing?task=new",
+    keywords: "packing carton box tare weight",
+    permission: "stock.view",
+    company: true,
+  },
+  {
+    id: "new-challan",
+    category: "actions",
+    title: "New challan",
+    href: "/challans?task=new",
+    keywords: "challan delivery return custom dispatch",
+    permission: "stock.view",
+    company: true,
+  },
+  {
     id: "new-staff",
     category: "actions",
     title: "Add staff",
@@ -168,6 +219,34 @@ export function workspaceSearchCatalog(
   query = "",
 ): SearchHit[] {
   const needle = query.trim().toLowerCase();
+  // Color recipes open for stock viewers and for Masters managers.
+  const recipePermission: WorkPermission = canWork(user, "stock.view")
+    ? "stock.view"
+    : "masters.manage";
+  const recipeActions: CatalogEntry[] = [
+    {
+      id: "new-color-recipe",
+      category: "actions",
+      title: "New color recipe",
+      href: "/color-recipes?task=new",
+      keywords: "color recipe shade dye formula batch",
+      permission: recipePermission,
+    },
+  ];
+  // Only shells that report Android permissions have this Settings section.
+  const permissionEntries: CatalogEntry[] =
+    devicePermissions() !== null
+      ? [
+          {
+            id: "permissions",
+            category: "settings",
+            title: "Permissions",
+            subtitle: "Camera and app update access",
+            href: "/settings?section=permissions",
+            keywords: "permissions camera access allow install updates android",
+          },
+        ]
+      : [];
   const pages: CatalogEntry[] = [
     {
       id: "open-home",
@@ -214,6 +293,30 @@ export function workspaceSearchCatalog(
           : ("job_work.settle" as const),
     })),
     {
+      id: "open-packing",
+      category: "actions",
+      title: "Open Packing",
+      href: "/packing",
+      keywords: "packing cartons boxes",
+      permission: "stock.view",
+    },
+    {
+      id: "open-challans",
+      category: "actions",
+      title: "Open Challans",
+      href: "/challans",
+      keywords: "challans delivery return custom",
+      permission: "stock.view",
+    },
+    {
+      id: "open-color-recipes",
+      category: "actions",
+      title: "Open Color recipes",
+      href: "/color-recipes",
+      keywords: "color recipes shades dyes formula",
+      permission: recipePermission,
+    },
+    {
       id: "open-masters",
       category: "actions",
       title: "Open Masters",
@@ -224,6 +327,14 @@ export function workspaceSearchCatalog(
   ];
   return [
     ...indexedEntries,
+    ...permissionEntries.map((entry) => ({
+      ...entry,
+      haystack: pageHaystack(entry),
+    })),
+    ...recipeActions.map((entry) => ({
+      ...entry,
+      haystack: pageHaystack(entry),
+    })),
     ...(needle
       ? pages.map((entry) => ({
           ...entry,

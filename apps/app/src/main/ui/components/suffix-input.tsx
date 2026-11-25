@@ -1,4 +1,43 @@
+import type { ComponentProps } from "react";
 import { Input } from "@/ui/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
+import { cn } from "@/ui/lib/cn";
+
+/** Numeric input with an inline trailing unit (e.g. "kg", "cones") and the
+ *  matching mobile keypad (`decimal` or `numeric`). */
+export function UnitSuffixInput({
+  suffix,
+  value,
+  onChange,
+  inputMode = "decimal",
+  className,
+  ...props
+}: Omit<ComponentProps<"input">, "value" | "onChange"> & {
+  suffix: string;
+  value: string;
+  onChange: (next: string) => void;
+  inputMode?: "decimal" | "numeric";
+}) {
+  return (
+    <InputGroup>
+      <InputGroupInput
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        inputMode={inputMode}
+        autoComplete="off"
+        className={cn("h-full tabular-nums", className)}
+        {...props}
+      />
+      <InputGroupAddon align="inline-end" className="text-(length:--text-meta)">
+        {suffix}
+      </InputGroupAddon>
+    </InputGroup>
+  );
+}
 
 /** The last-4-characters input of a login code, shared by scan-approve and
  *  the approve dialog: uppercase alphanumerics only, clamped to 4. */
@@ -31,7 +70,7 @@ export function SuffixInput({
         )
       }
       placeholder="XXXX"
-      className="text-(length:--text-body) tracking-[0.18em] tabular-nums"
+      className="font-mono text-(length:--text-body) tracking-(--tracking-code)"
       autoCapitalize="characters"
       autoCorrect="off"
       autoComplete="off"

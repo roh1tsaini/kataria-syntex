@@ -21,9 +21,12 @@ import {
 import { type Database, type Db, type Transaction } from "../lib/db";
 import { appendVersion, listVersions, retainedVersion } from "../lib/history";
 import { versionColorRecipes } from "../lib/history-counters";
+import { masterInputsEqual } from "./master-equality";
 import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
 import { toIso } from "../lib/datetime";
+
+export { masterInputsEqual };
 
 export class MasterError extends Error {
   constructor(public code: "not_found" | "invalid_request") {
@@ -42,6 +45,68 @@ const tableFor = (kind: MasterKind) =>
 
 function parsedRecord(id: string, value: unknown): MasterRecord {
   return { id, ...masterInputSchema.parse(value) };
+}
+
+type PartyRow = typeof parties.$inferSelect;
+type LocationRow = typeof locations.$inferSelect;
+type JobWorkerRow = typeof jobWorkers.$inferSelect;
+
+function partyRecords(
+  rows: PartyRow[],
+  delivery: LocationRow[],
+  workers: JobWorkerRow[],
+): MasterRecord[] {
+  return rows.map((row) =>
+    parsedRecord(row.id, {
+      ...row,
+      kind: "party",
+      tags: parseTags(row.tags),
+      address: row.address ?? "",
+      gstin: row.gstin ?? "",
+      mobile: row.mobile ?? "",
+      locations: delivery
+        .filter((location) => location.partyId === row.id)
+        .map((location) => ({
+          ...location,
+          isDefault: Boolean(location.isDefault),
+        })),
+      jobWorker: workers.find((worker) => worker.partyId === row.id) ?? null,
+    }),
+  );
+}
+
+function partyQueries(db: Db, id?: string) {
+  return {
+    rows: db
+      .select()
+      .from(parties)
+      .where(
+        and(isNull(parties.deletedAt), id ? eq(parties.id, id) : undefined),
+      )
+      .orderBy(asc(parties.name)),
+    delivery: db
+      .select()
+      .from(locations)
+      .where(id ? eq(locations.partyId, id) : undefined),
+    workers: db
+      .select()
+      .from(jobWorkers)
+      .where(id ? eq(jobWorkers.partyId, id) : undefined),
+  };
+}
+
+/** Party masters on a top-level request: the three reads are independent. */
+export async function listPartyMasters(
+  db: Database,
+  id?: string,
+): Promise<MasterRecord[]> {
+  const queries = partyQueries(db, id);
+  const [rows, delivery, workers] = await Promise.all([
+    queries.rows,
+    queries.delivery,
+    queries.workers,
+  ]);
+  return partyRecords(rows, delivery, workers);
 }
 
 /** Related reads are sequential so this also works inside the HTTP transaction. */
@@ -75,39 +140,11 @@ export async function listMasters(
       );
     }
     case "party": {
-      const rows = await db
-        .select()
-        .from(parties)
-        .where(
-          and(isNull(parties.deletedAt), id ? eq(parties.id, id) : undefined),
-        )
-        .orderBy(asc(parties.name));
-      const delivery = await db
-        .select()
-        .from(locations)
-        .where(id ? eq(locations.partyId, id) : undefined);
-      const workers = await db
-        .select()
-        .from(jobWorkers)
-        .where(id ? eq(jobWorkers.partyId, id) : undefined);
-      return rows.map((row) =>
-        parsedRecord(row.id, {
-          ...row,
-          kind,
-          tags: parseTags(row.tags),
-          address: row.address ?? "",
-          gstin: row.gstin ?? "",
-          mobile: row.mobile ?? "",
-          locations: delivery
-            .filter((location) => location.partyId === row.id)
-            .map((location) => ({
-              ...location,
-              isDefault: Boolean(location.isDefault),
-            })),
-          jobWorker:
-            workers.find((worker) => worker.partyId === row.id) ?? null,
-        }),
-      );
+      const queries = partyQueries(db, id);
+      const rows = await queries.rows;
+      const delivery = await queries.delivery;
+      const workers = await queries.workers;
+      return partyRecords(rows, delivery, workers);
     }
     case "quality": {
       const rows = await db
@@ -266,6 +303,17 @@ export async function saveMaster(
         );
         if (!version) throw new MasterError("not_found");
         input = historyMasterInput(input.kind, version.data);
+      } else {
+        input = masterInputSchema.parse(input);
+        if (input.kind === "party" && input.jobWorker) {
+          input = {
+            ...input,
+            tags: [...new Set([...input.tags, "job worker"])],
+          };
+        }
+        if (current && masterInputsEqual(input, current)) {
+          return current;
+        }
       }
       input = await versionColorRecipes(tx, input, current, recordId);
       if (input.kind === "color" && input.partyId) {

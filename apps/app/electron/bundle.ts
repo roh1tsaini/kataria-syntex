@@ -17,8 +17,7 @@ export async function bundleElectron(options: ElectronBundleOptions = {}) {
     entrypoints: [
       "./electron/main.ts",
       "./electron/preload.ts",
-      // WhatsApp window surfaces (dist-electron/whatsapp/*.cjs).
-      "./electron/whatsapp/chrome-preload.ts",
+      // WhatsApp attach card (dist-electron/whatsapp/overlay-preload.cjs).
       "./electron/whatsapp/overlay-preload.ts",
     ],
     outdir: "dist-electron",

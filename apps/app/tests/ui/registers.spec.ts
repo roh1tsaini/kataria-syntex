@@ -14,6 +14,42 @@ function isPhoneViewport(page: Page) {
   return (page.viewportSize()?.width ?? 1440) < 768;
 }
 
+function filterLabel(page: Page, active = 0, compact = true) {
+  const base = compact && isPhoneViewport(page) ? "Filter and sort" : "Filters";
+  return active > 0 ? `${base}, ${active} active` : base;
+}
+
+function filterTrigger(page: Page, active = 0, compact = true) {
+  return page.getByRole("button", {
+    name: filterLabel(page, active, compact),
+    exact: true,
+  });
+}
+
+async function chooseSort(page: Page, option: string, compact = true) {
+  if (compact && isPhoneViewport(page)) {
+    await page.getByRole("button", { name: /^Filter and sort/ }).click();
+    await choose(page, "Sort by", option);
+    await closeFilters(page);
+  } else {
+    await choose(page, "Sort records", option);
+  }
+}
+
+async function expectSort(page: Page, expected: string) {
+  if (isPhoneViewport(page)) {
+    await page.getByRole("button", { name: /^Filter and sort/ }).click();
+    await expect(
+      page.getByRole("combobox", { name: "Sort by", exact: true }),
+    ).toContainText(expected);
+    await closeFilters(page);
+  } else {
+    await expect(
+      page.getByRole("combobox", { name: "Sort records", exact: true }),
+    ).toContainText(expected);
+  }
+}
+
 function filterSurface(page: Page) {
   return isPhoneViewport(page)
     ? page.locator('[data-slot="field-action-sheet-content"]:visible')
@@ -107,11 +143,7 @@ test("search and filters combine, chips remove filters, and empty results can be
   });
   await search.fill("  mahavir  SHAH  ");
   await expect(visibleRows(page)).toHaveCount(2);
-  const filterTrigger = page.getByRole("button", {
-    name: "Filters",
-    exact: true,
-  });
-  await filterTrigger.click();
+  await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
@@ -126,16 +158,12 @@ test("search and filters combine, chips remove filters, and empty results can be
   await choose(page, "Received date", "Last 7 days");
   await closeFilters(page);
   await expect(visibleRows(page)).toHaveCount(2);
-  await expect(
-    page.getByRole("button", { name: "Filters, 4 active" }),
-  ).toBeVisible();
+  await expect(filterTrigger(page, 4)).toBeVisible();
   await expectNoOverflow(page);
   await page
     .getByRole("button", { name: "Remove Denier: 300/96 filter", exact: true })
     .click();
-  await expect(
-    page.getByRole("button", { name: "Filters, 3 active" }),
-  ).toBeVisible();
+  await expect(filterTrigger(page, 3)).toBeVisible();
   await search.fill("unmatched challan");
   await expect(
     page.getByText("No matching records", { exact: true }),
@@ -149,9 +177,7 @@ test("search and filters combine, chips remove filters, and empty results can be
     .click();
   await expect(visibleRows(page)).toHaveCount(8);
   await expect(search).toHaveValue("");
-  await expect(
-    page.getByRole("button", { name: "Filters", exact: true }),
-  ).toBeVisible();
+  await expect(filterTrigger(page)).toBeVisible();
 });
 
 test("long filter choices stay in nested lists without leaving the register context", async ({
@@ -210,7 +236,7 @@ test("long filter choices stay in nested lists without leaving the register cont
   await expect(page.locator(".register-result-count")).toHaveText(
     /10\s*matching records/,
   );
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await filterTrigger(page).click();
   const filters = filterSurface(page);
   await expect(filters).toBeVisible();
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
@@ -256,10 +282,7 @@ test("long filter choices stay in nested lists without leaving the register cont
   // Escape on the filter surface closes it and returns focus to the Filters trigger.
   await page.keyboard.press("Escape");
   await expect(filters).toHaveCount(0);
-  const activeTrigger = page.getByRole("button", {
-    name: "Filters, 1 active",
-    exact: true,
-  });
+  const activeTrigger = filterTrigger(page, 1);
   await expect(activeTrigger).toBeFocused();
   // Substantial entry forms remain accessible from the filtered register.
   await page.getByRole("button", { name: "New entry", exact: true }).click();
@@ -275,24 +298,27 @@ test("date presets open as nested lists inside the filter surface and keep the r
   page,
 }) => {
   const phone = isPhoneViewport(page);
-  for (const { path, field, option, searchLabel } of [
+  for (const { path, field, option, searchLabel, compact } of [
     {
       path: "/raw-material",
       field: "Received date",
       option: "Last 7 days",
       searchLabel: "Search raw material entries",
+      compact: true,
     },
     {
       path: "/recycle-bin",
       field: "Deleted date",
       option: "Last 7 days",
       searchLabel: "Search deleted records",
+      compact: false,
     },
     {
       path: "/recycle-bin",
       field: "Restore deadline",
       option: "Within 7 days",
       searchLabel: "Search deleted records",
+      compact: false,
     },
   ]) {
     await page.goto(path);
@@ -300,7 +326,7 @@ test("date presets open as nested lists inside the filter surface and keep the r
       name: searchLabel,
       includeHidden: true,
     });
-    await page.getByRole("button", { name: "Filters", exact: true }).click();
+    await filterTrigger(page, 0, compact).click();
     const filters = filterSurface(page);
     await expect(filters).toBeVisible();
     await expect(
@@ -339,9 +365,7 @@ test("date presets open as nested lists inside the filter surface and keep the r
     // Second Escape closes the filter surface and restores focus to Filters.
     await page.keyboard.press("Escape");
     await expect(filters).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Filters, 1 active", exact: true }),
-    ).toBeFocused();
+    await expect(filterTrigger(page, 1, compact)).toBeFocused();
   }
 });
 
@@ -365,17 +389,15 @@ test("heading sorting and the shared sort picker order weights and names", async
       "Net kg",
     );
   } else {
-    await choose(page, "Sort records", "Received net kg: low to high");
+    await chooseSort(page, "Received net kg: low to high");
     await expect(visibleRows(page).first()).toContainText("418.125");
-    await choose(page, "Sort records", "Received net kg: high to low");
+    await chooseSort(page, "Received net kg: high to low");
   }
   await expect(visibleRows(page).first()).toContainText("2,130.75");
-  await expect(
-    page.getByRole("combobox", { name: "Sort records", exact: true }),
-  ).toContainText("Received net kg: high to low");
-  await choose(page, "Sort records", "Sender: A to Z");
+  await expectSort(page, "Received net kg: high to low");
+  await chooseSort(page, "Sender: A to Z");
   await expect(visibleRows(page).first()).toContainText("Arihant Textiles");
-  await choose(page, "Sort records", "Sender: Z to A");
+  await chooseSort(page, "Sender: Z to A");
   await expect(visibleRows(page).first()).toContainText("Shreeji Yarns");
 });
 
@@ -420,9 +442,8 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   await page.goto("/raw-material");
   const end = page.locator(".register-reveal-end p");
   const wide = (page.viewportSize()?.width ?? 0) >= 768;
-  const scrollRegion = wide
-    ? page.getByRole("region", { name: "Raw material records" })
-    : page.locator(".shell-scroll:visible").first();
+  // The page scrolls the register on every layout.
+  const scrollRegion = page.locator(".shell-scroll:visible").first();
   await expect(end).toHaveText("Showing 25 of 65 records");
   await expect(
     page.locator(
@@ -448,19 +469,18 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   const totals = await page.locator(".metric-strip").innerText();
 
   // Scrolling near the end of the revealed slice reveals the next batch.
-  const heading = scrollRegion.locator("thead");
-  const headingTop = wide ? (await heading.boundingBox())?.y : undefined;
-  const toolbarTop = (await page.locator(".register-toolbar").boundingBox())?.y;
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect(end).toHaveText("Showing 50 of 65 records");
   if (wide) {
-    expect(headingTop).toBeDefined();
-    expect((await heading.boundingBox())?.y).toBeCloseTo(headingTop ?? 0, 0);
-    expect((await page.locator(".register-toolbar").boundingBox())?.y).toBe(
-      toolbarTop,
-    );
+    // The table header sticks to the top of the scrolling page.
+    const heading = page
+      .getByRole("region", { name: "Raw material records" })
+      .locator("thead");
+    const pageTop = (await scrollRegion.boundingBox())?.y;
+    expect(pageTop).toBeDefined();
+    expect((await heading.boundingBox())?.y).toBeCloseTo(pageTop ?? 0, 0);
   }
   await expect(page.locator(".metric-strip")).toHaveText(totals, {
     useInnerText: true,
@@ -516,13 +536,13 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   await scrollRegion.evaluate((element) => {
     element.scrollTop = 0;
   });
-  await choose(page, "Sort records", "Received net kg: low to high");
+  await chooseSort(page, "Received net kg: low to high");
   await expect(end).toHaveText("Showing 25 of 65 records");
   await expect(visibleRows(page).first()).toContainText("LOT-1");
 
   await page.getByRole("searchbox").fill("LOT-65");
   await expect(visibleRows(page)).toHaveCount(1);
-  await expect(end).toHaveText("Showing the only record");
+  await expect(end).toHaveText("1 record");
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
   await expect(end).toHaveText("Showing 25 of 65 records");
   await scrollRegion.evaluate((element) => {
@@ -540,10 +560,10 @@ test("company switching clears criteria and restores the default order", async (
 }) => {
   await page.goto("/raw-material");
   await page.getByRole("searchbox").fill("shreeji");
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await filterTrigger(page).click();
   await choose(page, "Denier", "150/48");
   await closeFilters(page);
-  await choose(page, "Sort records", "Received net kg: low to high");
+  await chooseSort(page, "Received net kg: low to high");
   const phone = isPhoneViewport(page);
   if (phone) {
     await page
@@ -566,12 +586,8 @@ test("company switching clears criteria and restores the default order", async (
   }
   await expect(visibleRows(page)).toHaveCount(1);
   await expect(page.getByRole("searchbox")).toHaveValue("");
-  await expect(
-    page.getByRole("button", { name: "Filters", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("combobox", { name: "Sort records", exact: true }),
-  ).toContainText("Newest first");
+  await expect(filterTrigger(page)).toBeVisible();
+  await expectSort(page, "Newest first");
 });
 
 test("recycle bin combines date/deadline filters and retains a working restore action", async ({
@@ -585,8 +601,8 @@ test("recycle bin combines date/deadline filters and retains a working restore a
   });
   await search.fill("kataria  ks-");
   await expect(visibleRows(page)).toHaveCount(1);
-  await choose(page, "Sort records", "Expiring soonest");
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await chooseSort(page, "Expiring soonest", false);
+  await filterTrigger(page, 0, false).click();
   await expect(filterSurface(page)).toBeVisible();
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
     0,
@@ -654,7 +670,7 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
     }
     await page.setViewportSize(initialViewport);
   }
-  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await filterTrigger(page).click();
   await expect(filterSurface(page)).toBeVisible();
   await choose(page, "Sender", "Mahavir Polyester and Yarn Trading");
   await expectNoOverflow(page);
@@ -663,9 +679,7 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
     document.documentElement.style.fontSize = "32px";
   });
   await expectNoOverflow(page);
-  await page
-    .getByRole("button", { name: "Filters, 1 active", exact: true })
-    .click();
+  await filterTrigger(page, 1).click();
   await expect(filterSurface(page)).toBeVisible();
   await expectNoOverflow(page);
   await closeFilters(page);

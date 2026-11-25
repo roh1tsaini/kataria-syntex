@@ -6,11 +6,43 @@
   margin-inline-start: auto;
 }
 
-.process-loading {
-  padding: var(--surface-padding) var(--space-grid);
-  color: var(--muted-foreground);
+.process-note-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-inline);
+}
+
+.process-why-trigger {
+  position: relative;
+  border-radius: var(--shape-sm);
+  color: var(--primary);
   font-size: var(--text-meta);
-  overflow-wrap: anywhere;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.process-why-trigger::after {
+  position: absolute;
+  inset: calc((1lh - var(--touch-min)) / 2) calc(-1 * var(--space-inline));
+  content: "";
+}
+
+.process-why-trigger:hover {
+  text-decoration: underline;
+}
+
+.process-why-trigger:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: 2px;
+}
+
+.process-why-popover.ui-popover {
+  max-width: min(22rem, calc(100vw - 1.5rem));
+  padding: var(--space-grid);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+  color: var(--muted-foreground);
 }
 
 .process-overview .data-table td {
@@ -18,11 +50,16 @@
   overflow-wrap: anywhere;
 }
 
-/* Order targets and pending notes are phrases, not single numbers; keep them
- * aligned with the numeric column while letting them wrap at word breaks. */
 .process-overview .data-table .process-quantity {
+  color: var(--foreground);
   font-weight: 600;
   overflow-wrap: break-word;
+}
+
+.process-overview .data-table .process-quantity-text {
+  text-align: left;
+  white-space: normal;
+  font-variant-numeric: proportional-nums;
 }
 
 @media (width < 768px) {

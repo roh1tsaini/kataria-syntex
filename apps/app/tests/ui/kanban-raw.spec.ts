@@ -8,10 +8,35 @@ import {
 } from "@kataria-syntex/shared";
 import { test, expect, newReceipt } from "./fixtures/app";
 import { cardDragOrigin, dragCard } from "./fixtures/pointer-drag";
+import type { Page } from "@playwright/test";
+
+async function switchView(
+  page: Page,
+  isMobile: boolean,
+  view: "Board" | "List",
+) {
+  if (isMobile) {
+    await page.getByRole("button", { name: /^Filter and sort/ }).click();
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: view, exact: true }).click();
+  }
+}
+
+async function openColumn(page: Page, isMobile: boolean, name: string) {
+  const board = page.getByRole("region", { name: "Raw material board" });
+  if (isMobile) {
+    await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
+    return board.getByRole("tabpanel", { name, exact: true });
+  }
+  return board.getByRole("region", { name, exact: true });
+}
 
 test("board and list keep criteria and show recorded stock states", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const response = await demoApi.request(
     "/api/raw-material?company=demo-company",
@@ -42,37 +67,36 @@ test("board and list keep criteria and show recorded stock states", async ({
     route.fulfill({ json: { entries, stock } }),
   );
   await page.goto("/raw-material?extra=retained");
-  await page.getByRole("button", { name: "Board", exact: true }).click();
-  const board = page.getByRole("region", { name: "Raw material board" });
-  const available = board.getByRole("region", {
-    name: "Available",
-    exact: true,
-  });
+  await switchView(page, isMobile, "Board");
+  const available = await openColumn(page, isMobile, "Available");
   await expect(available).toContainText("2");
   await expect(available).toContainText("Available: 60 kg");
   await expect(available).toContainText("Available: Unknown");
   await expect(
-    board.getByRole("region", { name: "Stock check needed" }),
+    await openColumn(page, isMobile, "Stock check needed"),
   ).toContainText("Check stock before moving");
   await expect(
-    board.getByRole("region", { name: "No remaining stock" }),
+    await openColumn(page, isMobile, "No remaining stock"),
   ).toContainText("Available: 0 kg");
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
   });
   await search.fill("BOARD-UNKNOWN");
-  await expect(available).toContainText("1");
-  await expect(available).toContainText("BOARD-UNKNOWN");
-  await page.getByRole("button", { name: "List", exact: true }).click();
+  const filteredAvailable = await openColumn(page, isMobile, "Available");
+  await expect(filteredAvailable).toContainText("1");
+  await expect(filteredAvailable).toContainText("BOARD-UNKNOWN");
+  await switchView(page, isMobile, "List");
   await expect(search).toHaveValue("BOARD-UNKNOWN");
   await expect(
     page.locator(
       ".receipt-card:visible, .data-table tbody tr:not(.register-virtual-spacer):visible",
     ),
   ).toHaveCount(1);
-  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await switchView(page, isMobile, "Board");
   await expect(page).toHaveURL(/extra=retained.*view=board/);
-  await expect(available).toContainText("BOARD-UNKNOWN");
+  await expect(await openColumn(page, isMobile, "Available")).toContainText(
+    "BOARD-UNKNOWN",
+  );
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -93,12 +117,15 @@ test("a missing stock summary reports an error instead of inventing availability
   );
   await page.goto("/raw-material?view=board");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Move |^Send |^Check stock / }),
+  ).toHaveCount(0);
 });
 
 test("a held receipt opens the physical check without writing", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const raw = (await (
     await demoApi.request("/api/raw-material?company=demo-company")
@@ -126,8 +153,8 @@ test("a held receipt opens the physical check without writing", async ({
       writes += 1;
   });
   await page.goto("/raw-material?view=board");
-  const lane = page.getByRole("region", { name: "Stock check needed" });
-  await lane.getByRole("button", { name: /^Move / }).click();
+  const lane = await openColumn(page, isMobile, "Stock check needed");
+  await lane.getByRole("button", { name: /^Check stock for / }).click();
   const check = page.locator('[data-work-page="receipt-stock"]');
   await expect(
     check.getByRole("heading", { name: "Check remaining stock" }),
@@ -176,6 +203,7 @@ test("a stale source stays unavailable through task reload and Back", async ({
 test("a receipt resolves its distinct source, cancel writes nothing, and a partial send refreshes", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const form = await newReceipt(page, "BOARD-SEND");
   await form.getByLabel("Net weight", { exact: false }).fill("100");
@@ -227,12 +255,13 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
   await page
     .getByRole("searchbox", { name: "Search raw material entries" })
     .fill("BOARD-SEND");
-  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await switchView(page, isMobile, "Board");
   await expect(
     page.getByRole("region", { name: "Raw material board" }),
   ).toBeVisible();
-  const move = page.getByRole("button", { name: "Move Lot BOARD-SEND" });
-  await move.focus();
+  await openColumn(page, isMobile, "Available");
+  const sendAction = page.getByRole("button", { name: "Send Lot BOARD-SEND" });
+  await sendAction.focus();
   await page.keyboard.press("Enter");
   let send = page.locator('[data-work-page="job-send"]');
   await expect(send).toBeVisible();
@@ -249,7 +278,7 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
   await expect(
     page.getByRole("searchbox", { name: "Search raw material entries" }),
   ).toHaveValue("BOARD-SEND");
-  await move.click();
+  await sendAction.click();
   send = page.locator('[data-work-page="job-send"]');
   await send.getByRole("combobox", { name: "Job worker" }).click();
   await page
@@ -265,9 +294,9 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
     .getByRole("button", { name: "Issue challan and send", exact: true })
     .click();
   await expect(send).toBeHidden();
-  await expect(
-    page.getByRole("region", { name: "Available", exact: true }),
-  ).toContainText("Available: 60 kg");
+  await expect(await openColumn(page, isMobile, "Available")).toContainText(
+    "Available: 60 kg",
+  );
   expect(sends).toBe(1);
   expect(submittedSource).toBe(batchId);
 });
@@ -360,70 +389,39 @@ test("the lifted card follows the mouse and Escape leaves the record at source",
   await expect(page.locator('[data-work-page="job-send"]')).toHaveCount(0);
 });
 
-test("touch scrolling stays native and holding a card can drag across columns", async ({
+test("phone board uses column tabs with counts, shows one column at a time, and hides drag grips", async ({
   page,
   isMobile,
 }) => {
-  test.skip(!isMobile, "Uses a touch screen and overflowing columns.");
+  test.skip(!isMobile, "Phone board uses column tabs.");
   await page.goto("/raw-material?view=board");
-  const board = page.getByRole("region", { name: "Raw material board" });
-  const available = board.getByRole("region", {
-    name: "Available",
-    exact: true,
+  const tablist = page.getByRole("tablist", { name: "Raw material board" });
+  await expect(tablist).toBeVisible();
+  const availableTab = tablist.getByRole("tab", { name: /^Available\b/ });
+  await expect(availableTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".register-board-column")).toHaveCount(1);
+  await expect(page.locator(".register-board-grip:visible")).toHaveCount(0);
+  const emptyTab = tablist.getByRole("tab", {
+    name: /^No remaining stock\b/,
   });
-  const card = available.locator("[data-pointer-draggable]").first();
-  const preview = page.locator(".register-board-drag-preview");
-  const destination = board.getByRole("region", { name: "No remaining stock" });
-  const touch = await page.context().newCDPSession(page);
-  const touchAt = (
-    type: "touchStart" | "touchMove" | "touchEnd",
-    x: number,
-    y: number,
-  ) =>
-    touch.send("Input.dispatchTouchEvent", {
-      type,
-      touchPoints: type === "touchEnd" ? [] : [{ x, y }],
-    });
-  async function gripCenter() {
-    await card.scrollIntoViewIfNeeded();
-    await available.evaluate((column) =>
-      column.scrollIntoView({ block: "nearest", inline: "start" }),
-    );
-    const bounds = await card.locator(".register-board-grip").boundingBox();
-    if (!bounds) throw new Error("Missing grip bounds.");
-    return { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  }
-  const start = await gripCenter();
-  const scrollBefore = await board.evaluate((node) => node.scrollLeft);
-  await touchAt("touchStart", start.x, start.y);
-  await touchAt("touchMove", start.x - 60, start.y);
-  await touchAt("touchMove", start.x - 100, start.y);
-  await touchAt("touchEnd", start.x - 100, start.y);
-  await expect
-    .poll(() => board.evaluate((node) => node.scrollLeft))
-    .toBeGreaterThan(scrollBefore);
-  await expect(preview).toHaveCount(0);
-
-  const held = await gripCenter();
-  const boardBounds = await board.boundingBox();
-  if (!boardBounds) throw new Error("Missing board bounds.");
-  const edge = boardBounds.x + boardBounds.width - 12;
-  await touchAt("touchStart", held.x, held.y);
-  await expect(preview).toBeVisible();
-  await expect(preview).toHaveCSS("--board-drag-rotation", "0deg");
-  const scrollAtHold = await board.evaluate((node) => node.scrollLeft);
-  await touchAt("touchMove", edge, held.y);
-  await expect
-    .poll(() => board.evaluate((node) => node.scrollLeft))
-    .toBeGreaterThan(scrollAtHold);
-  await expect(destination).toHaveAttribute("data-drop-over", "");
-  await touchAt("touchEnd", edge, held.y);
-  await expect(preview).toHaveCount(0);
-  await expect(page.locator('[data-work-page="job-send"]')).toBeVisible();
+  await emptyTab.click();
+  await expect(emptyTab).toHaveAttribute("aria-selected", "true");
+  await expect(
+    page.getByRole("tabpanel", { name: "No remaining stock", exact: true }),
+  ).toBeVisible();
+  await emptyTab.focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(availableTab).toHaveAttribute("aria-selected", "true");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
 });
 
 test("an uncertain send stays on the guarded form without a second write", async ({
   page,
+  isMobile,
 }) => {
   let writes = 0;
   await page.route("**/api/job-work/send", (route) => {
@@ -431,9 +429,9 @@ test("an uncertain send stays on the guarded form without a second write", async
     return route.fulfill({ status: 503, json: { error: "unavailable" } });
   });
   await page.goto("/raw-material?view=board");
-  await page
-    .getByRole("region", { name: "Available", exact: true })
-    .getByRole("button", { name: /^Move / })
+  const lane = await openColumn(page, isMobile, "Available");
+  await lane
+    .getByRole("button", { name: /^Send / })
     .first()
     .click();
   const send = page.locator('[data-work-page="job-send"]');
@@ -495,7 +493,9 @@ test("stock viewers cannot move or open a send through a task URL", async ({
   await expect(
     page.getByRole("region", { name: "Raw material board" }),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: /^Move / })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: /^Move |^Send |^Check stock / }),
+  ).toHaveCount(0);
   await page.goto(`/raw-material?view=board&task=send.${raw.entries[0].id}`);
   await expect(
     page.getByText(
@@ -508,6 +508,7 @@ test("stock viewers cannot move or open a send through a task URL", async ({
 test("large boards keep mounted cards bounded and retain a focused card", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const raw = (await (
     await demoApi.request("/api/raw-material?company=demo-company")
@@ -535,12 +536,9 @@ test("large boards keep mounted cards bounded and retain a focused card", async 
     }),
   );
   await page.goto("/raw-material?view=board");
-  const available = page.getByRole("region", {
-    name: "Available",
-    exact: true,
-  });
+  const available = await openColumn(page, isMobile, "Available");
   await expect(available).toContainText("600");
-  const focused = available.getByRole("button", { name: /^Move / }).first();
+  const focused = available.getByRole("button", { name: /^Send / }).first();
   await focused.focus();
   const scroll = page
     .locator(".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible")

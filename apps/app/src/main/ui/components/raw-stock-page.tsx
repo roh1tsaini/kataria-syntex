@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   canWork,
-  fmtDay,
   fmtKg,
   rawStockPhysicalCheckInputSchema,
   rawStockWeightCorrectionInputSchema,
@@ -10,6 +17,7 @@ import {
 } from "@kataria-syntex/shared";
 import {
   RawStockSaveController,
+  fmtDateTime,
   friendlyError,
   formatReceiptWeight,
   toastSuccess,
@@ -18,17 +26,21 @@ import {
 } from "@kataria-syntex/app-core";
 import { fetchRawStockEvidence } from "@/lib/business-api";
 import { readReceiptSaveContext } from "@/lib/receipt-save-context";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { RawStockFacts } from "./raw-stock-facts";
+import { ReceiptWeightField } from "./raw-material-form";
 import { LoadingButton } from "./loading-button";
 import { Skeleton } from "./motion";
 import { nearestScrollContainer, WorkPage } from "./work-page";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { QueryMore } from "./query-more";
+import { useRegisterWindow } from "./register-controls";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field";
 import { WeightInput } from "./weight-input";
 import { Textarea } from "./ui/textarea";
+import "@/ui/styles/job-work.css";
 
 type Mode = "view" | "physical-check" | "weight-correction";
 const weightText = (value: number | null) =>
@@ -36,11 +48,72 @@ const weightText = (value: number | null) =>
 const enteredWeight = (value: string) =>
   value.trim() === "" ? null : Number(value);
 
+const StockEvidenceRow = memo(function StockEvidenceRow({
+  item: { record, byName },
+  index,
+  start,
+  last,
+  measure,
+}: {
+  item: RawStockEvidencePage["records"][number];
+  index: number;
+  start: number;
+  last: boolean;
+  measure: (element: HTMLLIElement | null) => void;
+}) {
+  return (
+    <li
+      data-index={index}
+      ref={measure}
+      className={last ? undefined : "pb-4"}
+      style={{ transform: `translateY(${start}px)` }}
+    >
+      <div
+        className={
+          last ? "space-y-1 pb-3" : "space-y-1 border-b border-border pb-3"
+        }
+      >
+        <p className="text-(length:--text-body) font-medium">
+          {record.kind === "physical_check"
+            ? "Physical stock check"
+            : "Receipt weight corrected"}
+        </p>
+        <p className="text-(length:--text-meta) break-words text-muted-foreground">
+          {byName ?? `Account ${record.userId}`} ·{" "}
+          <time dateTime={record.at} title={record.at}>
+            {fmtDateTime(record.at)}
+          </time>
+        </p>
+        {record.evidence.kind === "physical_check" ? (
+          <p className="text-(length:--text-body) tabular-nums">
+            {fmtKg(record.evidence.remainingKg)} kg remaining ·{" "}
+            {fmtKg(record.evidence.allocatedKgAtCheck)} kg already moved
+          </p>
+        ) : (
+          <>
+            <p className="text-(length:--text-body) tabular-nums">
+              Net: {formatReceiptWeight(record.evidence.before.netKg)} →{" "}
+              {formatReceiptWeight(record.evidence.after.netKg)}
+            </p>
+            <p className="text-(length:--text-meta) tabular-nums text-muted-foreground">
+              Gross: {formatReceiptWeight(record.evidence.before.grossKg)} →{" "}
+              {formatReceiptWeight(record.evidence.after.grossKg)} · Tare:{" "}
+              {formatReceiptWeight(record.evidence.before.tareKg)} →{" "}
+              {formatReceiptWeight(record.evidence.after.tareKg)}
+            </p>
+            <p className="text-(length:--text-body) break-words whitespace-pre-wrap">
+              {record.evidence.reason}
+            </p>
+          </>
+        )}
+      </div>
+    </li>
+  );
+});
+
 /**
  * The receipt stock work page: facts, evidence and the physical check /
- * weight-correction forms. Shown as a nested task layer above the receipt
- * page; Back returns to the receipt draft. Not a dialog — normal page
- * semantics with a heading and Back.
+ * weight-correction forms.
  */
 export function RawStockPage({
   entry,
@@ -53,6 +126,7 @@ export function RawStockPage({
   onBack: () => void;
   onChanged: () => void;
 }) {
+  const phone = useFormFactor();
   const canManage = canWork(
     useAuth((state) => state.user),
     "receipts.manage",
@@ -61,6 +135,7 @@ export function RawStockPage({
   const titleRef = useRef<HTMLHeadingElement | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
   const recoveryRef = useRef<HTMLDivElement>(null);
+  const loadedEntryId = useRef(entry.id);
   const [page, setPage] = useState<RawStockEvidencePage | null>(null);
   const [mode, setMode] = useState<Mode>(
     initialCheck && canManage ? "physical-check" : "view",
@@ -77,14 +152,26 @@ export function RawStockPage({
   const [save, setSave] = useState<RawStockSaveState>({ status: "idle" });
   const controller = useRef<RawStockSaveController | null>(null);
   const sequence = useRef(0);
+  const pendingLoad = useRef<{
+    entryId: string;
+    result: Promise<RawStockEvidencePage>;
+  } | null>(null);
   const morePending = useRef(false);
   const busy = save.status === "saving" || save.status === "checking";
   const uncertain = save.status === "uncertain";
   const stale = save.status === "rejected" && save.freshInputRequired === true;
   const locked = busy || uncertain;
   const hasPage = page !== null;
+  const evidenceRef = useRef<HTMLOListElement>(null);
+  const evidence = useMemo(
+    () => (page?.records ?? []).map((row) => ({ id: row.record.id, row })),
+    [page?.records],
+  );
+  const evidenceWindow = useRegisterWindow(evidence, evidenceRef, 112, {
+    anchorIsList: true,
+    enabled: mode === "view" && evidence.length > 0,
+  });
 
-  // A pending or uncertain save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(locked);
 
   useEffect(() => {
@@ -95,27 +182,29 @@ export function RawStockPage({
   useEffect(() => {
     if (loading || !hasPage) return;
     nearestScrollContainer(formRef.current)?.scrollTo({ top: 0 });
-    if (mode === "view") titleRef.current?.focus({ preventScroll: true });
+    if (mode === "view" || phone)
+      titleRef.current?.focus({ preventScroll: true });
     else
       formRef.current?.querySelector<HTMLInputElement>("input")?.focus({
         preventScroll: true,
       });
-  }, [loading, mode, hasPage]);
-
-  useEffect(() => {
-    if (Object.keys(fieldErrors).length > 0)
-      formRef.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-        ?.focus();
-  }, [fieldErrors]);
+  }, [loading, mode, hasPage, phone]);
 
   const load = useCallback(async () => {
     const request = ++sequence.current;
     setLoading(true);
     setError(null);
-    setPage(null);
+    if (loadedEntryId.current !== entry.id) {
+      loadedEntryId.current = entry.id;
+      setPage(null);
+    }
+    let pending = pendingLoad.current;
+    if (pending?.entryId !== entry.id) {
+      pending = { entryId: entry.id, result: fetchRawStockEvidence(entry.id) };
+      pendingLoad.current = pending;
+    }
     try {
-      const fresh = await fetchRawStockEvidence(entry.id);
+      const fresh = await pending.result;
       if (request !== sequence.current) return null;
       setPage(fresh);
       return fresh;
@@ -124,6 +213,7 @@ export function RawStockPage({
         setError(friendlyError(failure, "Could not load this stock."));
       return null;
     } finally {
+      if (pendingLoad.current === pending) pendingLoad.current = null;
       if (request === sequence.current) setLoading(false);
     }
   }, [entry.id]);
@@ -145,6 +235,11 @@ export function RawStockPage({
     setFieldErrors({});
     setRemaining("");
     setReason("");
+    if (page && next === "weight-correction") {
+      setNet(weightText(page.measurements.netKg));
+      setGross(weightText(page.measurements.grossKg));
+      setTare(weightText(page.measurements.tareKg));
+    }
     setMode(next);
     const fresh = await load();
     if (!fresh) return;
@@ -265,22 +360,19 @@ export function RawStockPage({
     try {
       const older = await fetchRawStockEvidence(entry.id, page.nextRevision);
       if (request !== sequence.current) return;
-      setPage((current) =>
-        current
-          ? {
-              ...older,
-              records: [
-                ...current.records,
-                ...older.records.filter(
-                  (item) =>
-                    !current.records.some(
-                      (existing) => existing.record.id === item.record.id,
-                    ),
-                ),
-              ],
-            }
-          : current,
-      );
+      setPage((current) => {
+        if (!current) return current;
+        const loadedIds = new Set(
+          current.records.map(({ record }) => record.id),
+        );
+        return {
+          ...older,
+          records: [
+            ...current.records,
+            ...older.records.filter(({ record }) => !loadedIds.has(record.id)),
+          ],
+        };
+      });
     } catch (failure) {
       if (request === sequence.current)
         setError(
@@ -310,17 +402,20 @@ export function RawStockPage({
       : mode === "physical-check"
         ? "Check remaining stock"
         : "Correct receipt weight";
+  const description = [
+    entry.lotNo ? `Lot ${entry.lotNo}` : "Receipt without lot number",
+    entry.supplierName,
+    entry.ownerName,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <WorkPage
       id="receipt-stock"
       width="compact"
       title={title}
-      description={
-        entry.lotNo
-          ? `Lot ${entry.lotNo} · ${entry.ownerName}`
-          : `Receipt without lot number · ${entry.ownerName}`
-      }
+      description={description}
       onBack={requestBack}
       backDisabled={locked}
       headingRef={titleRef}
@@ -335,17 +430,14 @@ export function RawStockPage({
             void submit();
           }}
         >
-          {loading && (
+          {loading && !page && (
             <div
               role="status"
               aria-label="Loading current stock"
               className="flex flex-col gap-4"
             >
-              <span className="sr-only">Loading current stock…</span>
-              <div
-                aria-hidden
-                className="grid gap-4 rounded-(--radius-surface) border border-border bg-card p-4 md:grid-cols-2"
-              >
+              <span className="sr-only">Loading current stock</span>
+              <div aria-hidden className="ui-surface grid gap-4 md:grid-cols-2">
                 {Array.from({ length: 4 }, (_, index) => (
                   <div key={index} className="space-y-2">
                     <Skeleton className="h-3 w-24 max-w-full" />
@@ -353,22 +445,16 @@ export function RawStockPage({
                   </div>
                 ))}
               </div>
-              <div
-                aria-hidden
-                className="space-y-3 rounded-(--radius-surface) border border-border bg-card p-4"
-              >
+              <div aria-hidden className="ui-surface space-y-3">
                 <Skeleton className="h-4 w-44 max-w-full" />
                 <Skeleton className="h-(--control-h) w-full rounded-(--radius-control)" />
               </div>
             </div>
           )}
           {busy && (
-            <p
-              role="status"
-              className="text-(length:--text-body) text-muted-foreground"
-            >
-              {save.status === "checking" ? "Checking save status…" : "Saving…"}
-            </p>
+            <span role="status" className="sr-only">
+              {save.status === "checking" ? "Checking save status" : "Saving"}
+            </span>
           )}
           {error && (
             <ScreenNotice
@@ -390,7 +476,28 @@ export function RawStockPage({
               {error}
             </ScreenNotice>
           )}
-          {page && <RawStockFacts stock={page.stock} />}
+          {page &&
+            (mode === "view" ? (
+              <RawStockFacts stock={page.stock} />
+            ) : (
+              <p className="ui-surface stock-compact-line">
+                <span>
+                  Paper balance{" "}
+                  <strong>
+                    {formatReceiptWeight(page.stock.receiptRemainingKg)}
+                  </strong>
+                </span>
+                <span aria-hidden>·</span>
+                <span>
+                  Available{" "}
+                  <strong>
+                    {page.stock.allMaterialMoved
+                      ? "No material remaining"
+                      : formatReceiptWeight(page.stock.availableKg)}
+                  </strong>
+                </span>
+              </p>
+            ))}
           {mode !== "view" && page && (
             <fieldset
               disabled={locked || stale || loading || !canManage}
@@ -405,14 +512,25 @@ export function RawStockPage({
                     id={`${formId}-remaining`}
                     label="Remaining net weight (kg)"
                     value={remaining}
-                    onChange={setRemaining}
+                    onChange={(value) => {
+                      setRemaining(value);
+                      setFieldErrors((current) => ({
+                        ...current,
+                        remainingKg: "",
+                      }));
+                    }}
                     aria-invalid={Boolean(fieldErrors.remainingKg)}
-                    aria-describedby={`${formId}-remaining-description${fieldErrors.remainingKg ? ` ${formId}-remaining-error` : ""}`}
+                    aria-describedby={
+                      fieldErrors.remainingKg
+                        ? `${formId}-remaining-error`
+                        : `${formId}-remaining-description`
+                    }
                   />
-                  <FieldDescription id={`${formId}-remaining-description`}>
-                    Weigh what remains here now. Enter 0 if none remains.
-                    Receipt documents stay unchanged.
-                  </FieldDescription>
+                  {!fieldErrors.remainingKg && (
+                    <FieldDescription id={`${formId}-remaining-description`}>
+                      Enter 0 if none remains.
+                    </FieldDescription>
+                  )}
                   {fieldErrors.remainingKg && (
                     <FieldError id={`${formId}-remaining-error`}>
                       {fieldErrors.remainingKg}
@@ -423,81 +541,63 @@ export function RawStockPage({
                 <>
                   <section
                     aria-labelledby={`${formId}-weights-heading`}
-                    className="receipt-weights"
+                    className="receipt-weights-plain"
                   >
-                    <div className="receipt-weights-heading">
-                      <div className="receipt-weights-copy">
-                        <h2
-                          id={`${formId}-weights-heading`}
-                          className="form-section-title"
-                        >
-                          Weights
-                        </h2>
-                        <p className="form-section-description">
-                          Correct the receipt document weight. Existing physical
-                          checks, movements and issued challans are retained.
-                        </p>
-                      </div>
-                    </div>
-                    <div className="receipt-weight-grid">
-                      {[
-                        {
-                          key: "grossKg",
-                          label: "Gross weight (kg)",
-                          value: gross,
-                          change: setGross,
-                        },
-                        {
-                          key: "tareKg",
-                          label: "Tare weight (kg)",
-                          value: tare,
-                          change: setTare,
-                        },
-                        {
-                          key: "netKg",
-                          label: "Net weight (kg)",
-                          value: derivedNet === null ? net : String(derivedNet),
-                          change: setNet,
-                        },
-                      ].map((field) => (
-                        <Field
-                          key={field.key}
-                          data-invalid={Boolean(fieldErrors[field.key])}
-                        >
-                          <FieldLabel htmlFor={`${formId}-${field.key}`}>
-                            {field.label}
-                          </FieldLabel>
-                          <WeightInput
-                            id={`${formId}-${field.key}`}
-                            label={field.label}
-                            value={field.value}
-                            readOnly={
-                              field.key === "netKg" && derivedNet !== null
-                            }
-                            onChange={field.change}
-                            aria-invalid={Boolean(fieldErrors[field.key])}
-                            aria-describedby={
-                              fieldErrors[field.key]
-                                ? `${formId}-${field.key}-error`
-                                : field.key === "netKg"
-                                  ? `${formId}-net-description`
-                                  : undefined
-                            }
-                          />
-                          {field.key === "netKg" && (
-                            <FieldDescription id={`${formId}-net-description`}>
-                              {derivedNet === null
-                                ? "Leave unknown measurements blank."
-                                : "Calculated from gross minus tare."}
-                            </FieldDescription>
-                          )}
-                          {fieldErrors[field.key] && (
-                            <FieldError id={`${formId}-${field.key}-error`}>
-                              {fieldErrors[field.key]}
-                            </FieldError>
-                          )}
-                        </Field>
-                      ))}
+                    <h2
+                      id={`${formId}-weights-heading`}
+                      className="job-detail-title"
+                    >
+                      Weights
+                    </h2>
+                    <ReceiptWeightField
+                      label="Net weight"
+                      value={derivedNet === null ? net : String(derivedNet)}
+                      onChange={(value) => {
+                        setNet(value);
+                        setFieldErrors((current) => ({
+                          ...current,
+                          netKg: "",
+                        }));
+                      }}
+                      unit="kg"
+                      readOnly={derivedNet !== null}
+                      emphasis
+                      hint={
+                        derivedNet === null
+                          ? "Leave blank if not weighed."
+                          : "Calculated from gross minus tare."
+                      }
+                      error={fieldErrors.netKg}
+                    />
+                    <div className="receipt-gt-grid">
+                      <ReceiptWeightField
+                        label="Gross weight"
+                        value={gross}
+                        onChange={(value) => {
+                          setGross(value);
+                          setFieldErrors((current) => ({
+                            ...current,
+                            grossKg: "",
+                            netKg: "",
+                          }));
+                        }}
+                        unit="kg"
+                        error={fieldErrors.grossKg}
+                      />
+                      <ReceiptWeightField
+                        label="Tare weight"
+                        value={tare}
+                        onChange={(value) => {
+                          setTare(value);
+                          setFieldErrors((current) => ({
+                            ...current,
+                            tareKg: "",
+                            netKg: "",
+                          }));
+                        }}
+                        unit="kg"
+                        error={fieldErrors.tareKg}
+                      />
                     </div>
                   </section>
                   <Field data-invalid={Boolean(fieldErrors.reason)}>
@@ -507,7 +607,13 @@ export function RawStockPage({
                     <Textarea
                       id={`${formId}-reason`}
                       value={reason}
-                      onChange={(event) => setReason(event.target.value)}
+                      onChange={(event) => {
+                        setReason(event.target.value);
+                        setFieldErrors((current) => ({
+                          ...current,
+                          reason: "",
+                        }));
+                      }}
                       maxLength={1000}
                       rows={2}
                       aria-invalid={Boolean(fieldErrors.reason)}
@@ -533,7 +639,7 @@ export function RawStockPage({
               role="status"
               aria-live="polite"
               tabIndex={-1}
-              className="space-y-3 rounded-(--radius-surface) border border-border bg-card p-4"
+              className="ui-surface space-y-3"
             >
               <p className="text-(length:--text-body)">{save.error.message}</p>
               {stale && mode !== "view" && (
@@ -572,62 +678,26 @@ export function RawStockPage({
               aria-label="Stock evidence"
               className="space-y-3 border-t border-border pt-4"
             >
-              <h2 className="form-section-title">
-                Stock checks and corrections
-              </h2>
+              <h2 className="job-detail-title">Stock checks and corrections</h2>
               {page.records.length === 0 && (
-                <p className="text-sm text-muted-foreground">
+                <p className="text-(length:--text-body) text-muted-foreground">
                   No stock checks or weight corrections recorded.
                 </p>
               )}
-              <ol className="space-y-4">
-                {page.records.map(({ record, byName }) => (
-                  <li
-                    key={record.id}
-                    className="space-y-1 border-b border-border pb-3 last:border-0"
-                  >
-                    <p className="text-sm font-medium">
-                      {record.kind === "physical_check"
-                        ? "Physical stock check"
-                        : "Receipt weight corrected"}
-                    </p>
-                    <p className="text-xs break-words text-muted-foreground">
-                      {byName ?? `Account ${record.userId}`} ·{" "}
-                      <time dateTime={record.at} title={record.at}>
-                        {fmtDay(record.at)} ·{" "}
-                        {new Date(record.at).toLocaleTimeString("en-IN", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </time>
-                    </p>
-                    {record.evidence.kind === "physical_check" ? (
-                      <p className="text-sm tabular-nums">
-                        {fmtKg(record.evidence.remainingKg)} kg remaining ·{" "}
-                        {fmtKg(record.evidence.allocatedKgAtCheck)} kg already
-                        moved
-                      </p>
-                    ) : (
-                      <>
-                        <p className="text-sm tabular-nums">
-                          Net:{" "}
-                          {formatReceiptWeight(record.evidence.before.netKg)} →{" "}
-                          {formatReceiptWeight(record.evidence.after.netKg)}
-                        </p>
-                        <p className="text-xs tabular-nums text-muted-foreground">
-                          Gross:{" "}
-                          {formatReceiptWeight(record.evidence.before.grossKg)}{" "}
-                          → {formatReceiptWeight(record.evidence.after.grossKg)}{" "}
-                          · Tare:{" "}
-                          {formatReceiptWeight(record.evidence.before.tareKg)} →{" "}
-                          {formatReceiptWeight(record.evidence.after.tareKg)}
-                        </p>
-                        <p className="text-sm break-words whitespace-pre-wrap">
-                          {record.evidence.reason}
-                        </p>
-                      </>
-                    )}
-                  </li>
+              <ol
+                ref={evidenceRef}
+                className="register-virtual-list"
+                style={{ height: evidenceWindow.getTotalSize() }}
+              >
+                {evidenceWindow.getVirtualItems().map(({ index, start }) => (
+                  <StockEvidenceRow
+                    key={evidence[index].id}
+                    item={evidence[index].row}
+                    index={index}
+                    start={start}
+                    last={index === evidence.length - 1}
+                    measure={evidenceWindow.measureElement}
+                  />
                 ))}
               </ol>
               <QueryMore
@@ -640,7 +710,7 @@ export function RawStockPage({
           )}
         </form>
       </div>
-      <div className="work-page-actions">
+      <div className="work-page-actions stock-page-actions">
         {mode === "view" ? (
           <>
             {canManage && (

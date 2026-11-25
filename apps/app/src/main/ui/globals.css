@@ -61,7 +61,7 @@
 @property --background {
   syntax: "<color>";
   inherits: true;
-  initial-value: #f5f5f8;
+  initial-value: #f3f4f8;
 }
 @property --card {
   syntax: "<color>";
@@ -76,47 +76,47 @@
 @property --sidebar {
   syntax: "<color>";
   inherits: true;
-  initial-value: #ecedf1;
+  initial-value: #eceef2;
 }
 @property --muted {
   syntax: "<color>";
   inherits: true;
-  initial-value: #eeeef1;
+  initial-value: #edeff4;
 }
 @property --accent {
   syntax: "<color>";
   inherits: true;
-  initial-value: #eae9f6;
+  initial-value: #e4ebff;
 }
 @property --border {
   syntax: "<color>";
   inherits: true;
-  initial-value: #dbdce5;
+  initial-value: #dddee4;
 }
 @property --input {
   syntax: "<color>";
   inherits: true;
-  initial-value: #ced0db;
+  initial-value: #a6a8af;
 }
 @property --primary {
   syntax: "<color>";
   inherits: true;
-  initial-value: #5a56d2;
+  initial-value: #3c4baf;
 }
 @property --foreground {
   syntax: "<color>";
   inherits: true;
-  initial-value: #232536;
+  initial-value: #171920;
 }
 @property --secondary-foreground {
   syntax: "<color>";
   inherits: true;
-  initial-value: #4f5266;
+  initial-value: #434650;
 }
 @property --muted-foreground {
   syntax: "<color>";
   inherits: true;
-  initial-value: #636576;
+  initial-value: #60636c;
 }
 @property --primary-foreground {
   syntax: "<color>";
@@ -126,7 +126,7 @@
 @property --accent-foreground {
   syntax: "<color>";
   inherits: true;
-  initial-value: #4a44b0;
+  initial-value: #354396;
 }
 @property --destructive {
   syntax: "<color>";
@@ -159,6 +159,11 @@
   color-scheme: light;
   --font-sans: "Inter Variable", sans-serif;
   --font-heading: "Geist Variable", sans-serif;
+  /* System monospace only: login codes and IDs need distinct 0/O and 1/l
+     glyphs, and no extra font download. */
+  --font-code:
+    ui-monospace, "SF Mono", "Cascadia Mono", "Segoe UI Mono", Consolas,
+    "Roboto Mono", "Droid Sans Mono", monospace;
   --text-scale: 1;
   /* 4px spacing scale. Semantic spacing tokens alias these steps. */
   --space-0-5: 2px;
@@ -213,12 +218,12 @@
     calc(var(--radius-overlay) - var(--overlay-padding))
   );
   --radius-full: 9999px;
-  --icon-size: 16px;
+  --icon-size: calc(16px * var(--text-scale));
   --icon-stroke: 1.75px;
   --app-bar-h: 60px;
   --work-tab-bar-h: 52px;
   --sidebar-w: 248px;
-  --sidebar-icon-size: 18px;
+  --sidebar-icon-size: var(--icon-size);
   --phone-nav-max-w: 320px;
   --phone-nav-peek: 56px;
   --phone-nav-swipe-w: 20px;
@@ -239,6 +244,7 @@
   --weight-scan-dialog-w: 560px;
   --weight-scan-stage-h: 300px;
   --content-max-compact: 800px;
+  --content-max-form: 720px;
   --content-max: 1120px;
   --content-max-wide: 1480px;
   --form-dialog-w: 780px;
@@ -248,13 +254,17 @@
   --calendar-gap: 4px;
   --calendar-padding: 12px;
   --border-w: 1px;
+  /* Contrast settings raise these: line strength inside one record, status
+     tone in notice edges, and resting outlines on board columns. */
+  --divider-mix: 65%;
+  --status-edge-mix: 30%;
+  --resting-outline-w: 0px;
   --focus-outline-w: 2px;
   --focus-outline-offset: 3px;
   --field-focus-offset: -2px;
   --table-cell-padding: 16px;
   --table-row-padding: 8px;
   --table-head-h: 40px;
-  --table-radius: var(--shape-lg);
   --focus-room: 6px;
   --text-xs: calc(12px * var(--text-scale));
   --text-sm: calc(14px * var(--text-scale));
@@ -268,12 +278,19 @@
   --text-section: calc(16px * var(--text-scale));
   --text-title: calc(20px * var(--text-scale));
   --text-page: calc(30px * var(--text-scale));
+  /* Compact (xs and sm) buttons. Phone compact buttons share the full touch
+     height, so they read at body size there. */
+  --text-control-sm: var(--text-dense);
+  --tracking-heading: -0.02em;
+  --tracking-code: 0.04em;
+  --check-size: 18px;
+  --check-border-w: 1.5px;
   --leading-body: 1.5;
   --leading-heading: 1.2;
   --overlay-backdrop-filter: blur(3px);
   --popover-backdrop-filter: blur(10px) saturate(135%);
   --overlay-popover-tint: 88%;
-  --navigation-control-backdrop-filter: blur(10px) saturate(170%);
+  --navigation-control-backdrop-filter: blur(10px) saturate(130%);
   --duration-fast: 100ms;
   --duration-tab-reorder: 150ms;
   --duration-morph-open: 180ms;
@@ -337,6 +354,13 @@
       .job-batch,
       .job-weight-summary,
       .history-version,
+      .work-tab,
+      .work-tab-add,
+      .work-tab-close,
+      .whatsapp-account-pill,
+      .whatsapp-toolbar-icon,
+      .whatsapp-waiting-switch,
+      .perm-medallion,
       [class~="transition-colors"],
       [class~="transition-all"]
     ) {
@@ -416,19 +440,24 @@
   --sidebar-active-foreground: var(--accent-foreground);
   --qr-canvas: #ffffff;
   --qr-ink: #1b1d27;
+  --sliding-thumb: var(--card);
+  --phone-bar-surface: color-mix(in srgb, var(--background) 80%, transparent);
   --scrim: rgb(15 17 28 / 42%);
   --overlay-scrim: rgb(15 17 28 / 22%);
-  /* Layered elevation: a tight contact shadow plus a soft ambient spread.
-     Resting fields and outline buttons share one control shadow. */
+  /* Plain scrim once overlays drop their backdrop blur. */
+  --overlay-scrim-solid: rgb(15 17 28 / 38%);
+  /* Layered elevation: a tight contact shadow plus a soft ambient spread. */
   --shadow-surface: 0 1px 2px rgb(20 24 44 / 4%);
   --shadow-control: 0 1px 2px rgb(20 24 44 / 6%), 0 1px 1px rgb(20 24 44 / 2%);
+  /* A neutral contact shadow; a primary-tinted glow reads as decoration. */
   --shadow-primary:
-    0 1px 2px color-mix(in srgb, var(--primary) 26%, transparent),
-    0 2px 8px -2px color-mix(in srgb, var(--primary) 34%, transparent),
-    inset 0 1px 0 rgb(255 255 255 / 14%);
+    0 1px 2px rgb(20 24 44 / 16%), 0 1px 1px rgb(20 24 44 / 6%),
+    inset 0 1px 0 rgb(255 255 255 / 12%);
   --shadow-popover:
     0 1px 2px rgb(20 24 44 / 5%), 0 6px 16px -4px rgb(20 24 44 / 10%),
     0 18px 36px -10px rgb(20 24 44 / 16%);
+  --shadow-drawer:
+    -2px 0 12px rgb(20 24 44 / 10%), -1px 0 3px rgb(20 24 44 / 6%);
   --shadow-float:
     0 2px 4px rgb(20 24 44 / 4%), 0 12px 28px -6px rgb(20 24 44 / 12%),
     0 36px 80px -16px rgb(20 24 44 / 24%);
@@ -450,8 +479,11 @@
   --warning: #efc278;
   --info: #8cc2f0;
   --update: #c3a8f5;
+  --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
+  --phone-bar-surface: color-mix(in srgb, var(--background) 92%, transparent);
   --scrim: rgb(4 6 12 / 65%);
   --overlay-scrim: rgb(4 6 12 / 46%);
+  --overlay-scrim-solid: rgb(4 6 12 / 62%);
   --navigation-control-surface: color-mix(
     in srgb,
     var(--card) 48%,
@@ -477,6 +509,7 @@
   --shadow-popover:
     inset 0 1px 0 rgb(255 255 255 / 4%), 0 1px 2px rgb(0 0 0 / 24%),
     0 8px 20px -4px rgb(0 0 0 / 34%), 0 22px 44px -10px rgb(0 0 0 / 40%);
+  --shadow-drawer: -2px 0 14px rgb(0 0 0 / 28%), -1px 0 3px rgb(0 0 0 / 18%);
   --shadow-float:
     inset 0 1px 0 rgb(255 255 255 / 5%), 0 2px 6px rgb(0 0 0 / 24%),
     0 16px 36px -8px rgb(0 0 0 / 40%), 0 44px 88px -18px rgb(0 0 0 / 52%);
@@ -487,188 +520,188 @@
 :root,
 [data-skin="tokyo"],
 :root.dark [data-mode-preview="light"][data-skin="tokyo"] {
-  --background: #f5f5f8;
-  --foreground: #232536;
+  --background: #f3f4f8;
+  --foreground: #171920;
   --card: #ffffff;
   --popover: #ffffff;
-  --primary: #5a56d2;
+  --primary: #3c4baf;
   --primary-foreground: #ffffff;
-  --muted: #eeeef1;
-  --secondary-foreground: #4f5266;
-  --muted-foreground: #636576;
-  --accent: #eae9f6;
-  --accent-foreground: #4a44b0;
-  --border: #dbdce5;
-  --input: #ced0db;
-  --sidebar: #ecedf1;
+  --muted: #edeff4;
+  --secondary-foreground: #434650;
+  --muted-foreground: #60636c;
+  --accent: #e4ebff;
+  --accent-foreground: #354396;
+  --border: #dddee4;
+  --input: #a6a8af;
+  --sidebar: #eceef2;
 }
 
 .dark:not([data-skin]),
 .dark[data-skin="tokyo"],
 .dark [data-skin="tokyo"],
 [data-mode-preview="dark"][data-skin="tokyo"] {
-  --background: #14151c;
-  --foreground: #eceefb;
-  --card: #1b1d27;
-  --popover: #20222d;
-  --primary: #aca7ff;
-  --primary-foreground: #211c52;
-  --muted: #242631;
-  --secondary-foreground: #d4d7e8;
-  --muted-foreground: #a2a5ba;
-  --accent: #2a2942;
-  --accent-foreground: #c8c3ff;
-  --border: #2f3140;
-  --input: #3d3f4e;
-  --sidebar: #12131a;
+  --background: #101115;
+  --foreground: #eeeff3;
+  --card: #181a1f;
+  --popover: #1f2025;
+  --primary: #889ef6;
+  --primary-foreground: #0f153e;
+  --muted: #23242a;
+  --secondary-foreground: #d0d2d9;
+  --muted-foreground: #a5a7b0;
+  --accent: #222841;
+  --accent-foreground: #baceff;
+  --border: #2d2f35;
+  --input: #54565d;
+  --sidebar: #0c0d11;
 }
 
 [data-skin="solar-blue"],
 :root.dark [data-mode-preview="light"][data-skin="solar-blue"] {
-  --background: #f6f8fa;
-  --foreground: #1f2a3a;
+  --background: #f2f5f8;
+  --foreground: #141a20;
   --card: #ffffff;
   --popover: #ffffff;
-  --primary: #1663c0;
+  --primary: #006ebe;
   --primary-foreground: #ffffff;
-  --muted: #eceef2;
-  --secondary-foreground: #45556a;
-  --muted-foreground: #58687d;
-  --accent: #e9f0f8;
-  --accent-foreground: #18539c;
-  --border: #d7e0e9;
-  --input: #c7d3e0;
+  --muted: #ecf0f3;
+  --secondary-foreground: #3f4750;
+  --muted-foreground: #5d646c;
+  --accent: #dbeeff;
+  --accent-foreground: #004e8f;
+  --border: #dbdfe4;
+  --input: #a3a9af;
   --sidebar: #ebeef2;
 }
 
 .dark[data-skin="solar-blue"],
 .dark [data-skin="solar-blue"],
 [data-mode-preview="dark"][data-skin="solar-blue"] {
-  --background: #121920;
-  --foreground: #e8f1fc;
-  --card: #1a222c;
-  --popover: #1f2934;
-  --primary: #8fbdff;
-  --primary-foreground: #132d50;
-  --muted: #202a35;
-  --secondary-foreground: #c9d8ea;
-  --muted-foreground: #9dafc4;
-  --accent: #1f3348;
-  --accent-foreground: #b8d5ff;
-  --border: #2a3a4a;
-  --input: #3b4d61;
-  --sidebar: #141c25;
+  --background: #0f1215;
+  --foreground: #eceff3;
+  --card: #171b1e;
+  --popover: #1d2125;
+  --primary: #6db0f4;
+  --primary-foreground: #001b3a;
+  --muted: #212529;
+  --secondary-foreground: #ced3d9;
+  --muted-foreground: #a2a8b0;
+  --accent: #172c40;
+  --accent-foreground: #a4d6ff;
+  --border: #2b3034;
+  --input: #52575d;
+  --sidebar: #0b0e11;
 }
 
 [data-skin="matcha"],
 :root.dark [data-mode-preview="light"][data-skin="matcha"] {
-  --background: #f5f7f3;
-  --foreground: #273127;
+  --background: #f2f5f2;
+  --foreground: #151b16;
   --card: #ffffff;
   --popover: #ffffff;
-  --primary: #45704d;
+  --primary: #396b41;
   --primary-foreground: #ffffff;
-  --muted: #eaece5;
-  --secondary-foreground: #465746;
-  --muted-foreground: #5d6a58;
-  --accent: #e7efe1;
-  --accent-foreground: #3e6341;
-  --border: #dce2d4;
-  --input: #cdd6c3;
-  --sidebar: #ecf0e8;
+  --muted: #ecf0ed;
+  --secondary-foreground: #404941;
+  --muted-foreground: #5e665e;
+  --accent: #dff2e1;
+  --accent-foreground: #2f5836;
+  --border: #dbe0dc;
+  --input: #a4aaa4;
+  --sidebar: #ebefeb;
 }
 
 .dark[data-skin="matcha"],
 .dark [data-skin="matcha"],
 [data-mode-preview="dark"][data-skin="matcha"] {
-  --background: #141a16;
-  --foreground: #e7eee2;
-  --card: #1c251f;
-  --popover: #232d26;
-  --primary: #a9cf9d;
-  --primary-foreground: #1b321e;
-  --muted: #26332a;
-  --secondary-foreground: #d1dfcc;
-  --muted-foreground: #a2b59a;
-  --accent: #2d3b2f;
-  --accent-foreground: #c2e0b8;
-  --border: #343f37;
-  --input: #44544a;
-  --sidebar: #1a231c;
+  --background: #0f130f;
+  --foreground: #edf0ed;
+  --card: #171b18;
+  --popover: #1d221e;
+  --primary: #84c38d;
+  --primary-foreground: #022209;
+  --muted: #212622;
+  --secondary-foreground: #cfd4cf;
+  --muted-foreground: #a2aaa3;
+  --accent: #1c301f;
+  --accent-foreground: #b0dfb6;
+  --border: #2c312c;
+  --input: #525852;
+  --sidebar: #0b0e0b;
 }
 
 [data-skin="nord"],
 :root.dark [data-mode-preview="light"][data-skin="nord"] {
-  --background: #f2f4f7;
-  --foreground: #2c3340;
+  --background: #f0f5f9;
+  --foreground: #111b21;
   --card: #ffffff;
   --popover: #ffffff;
-  --primary: #466d87;
+  --primary: #3d667e;
   --primary-foreground: #ffffff;
-  --muted: #e9edf1;
-  --secondary-foreground: #48586b;
-  --muted-foreground: #566778;
-  --accent: #e3eaf0;
-  --accent-foreground: #37536a;
-  --border: #d8dfe7;
-  --input: #c7d1dd;
-  --sidebar: #e9edf2;
+  --muted: #eaf0f4;
+  --secondary-foreground: #3a4952;
+  --muted-foreground: #58656e;
+  --accent: #ddeffa;
+  --accent-foreground: #305265;
+  --border: #d8e0e5;
+  --input: #a0aab0;
+  --sidebar: #e8eff3;
 }
 
 .dark[data-skin="nord"],
 .dark [data-skin="nord"],
 [data-mode-preview="dark"][data-skin="nord"] {
-  --background: #151b23;
-  --foreground: #e8ecf2;
-  --card: #1d2430;
-  --popover: #232b38;
-  --primary: #9cc3d6;
-  --primary-foreground: #18303f;
-  --muted: #232c38;
-  --secondary-foreground: #d2d9e3;
-  --muted-foreground: #a3afbf;
-  --accent: #2b3847;
-  --accent-foreground: #bcd3e2;
-  --border: #313c4c;
-  --input: #414f61;
-  --sidebar: #171e27;
+  --background: #0d1216;
+  --foreground: #ebf0f3;
+  --card: #151b1f;
+  --popover: #1a2226;
+  --primary: #8db8d3;
+  --primary-foreground: #081d29;
+  --muted: #1e262a;
+  --secondary-foreground: #cbd4da;
+  --muted-foreground: #9eaab1;
+  --accent: #1a2d38;
+  --accent-foreground: #b6d6eb;
+  --border: #283035;
+  --input: #4e575d;
+  --sidebar: #090e11;
 }
 
 [data-skin="graphite"],
 :root.dark [data-mode-preview="light"][data-skin="graphite"] {
-  --background: #f5f5f5;
-  --foreground: #242628;
+  --background: #f4f4f6;
+  --foreground: #18191c;
   --card: #ffffff;
   --popover: #ffffff;
-  --primary: #35383e;
+  --primary: #2a2b2e;
   --primary-foreground: #ffffff;
-  --muted: #ededee;
-  --secondary-foreground: #4e5157;
-  --muted-foreground: #64676e;
-  --accent: #e8e9ec;
-  --accent-foreground: #383c45;
-  --border: #dedfe2;
-  --input: #cfd1d6;
-  --sidebar: #efeff0;
+  --muted: #eeeff1;
+  --secondary-foreground: #45464a;
+  --muted-foreground: #626366;
+  --accent: #dfe2e7;
+  --accent-foreground: #202124;
+  --border: #dedfe0;
+  --input: #a8a9ab;
+  --sidebar: #edeeef;
 }
 
 .dark[data-skin="graphite"],
 .dark [data-skin="graphite"],
 [data-mode-preview="dark"][data-skin="graphite"] {
-  --background: #161719;
-  --foreground: #eeeef0;
-  --card: #202124;
-  --popover: #28292e;
-  --primary: #d6d9df;
-  --primary-foreground: #272a30;
-  --muted: #2c2e33;
-  --secondary-foreground: #d6d8dd;
-  --muted-foreground: #a9acb4;
-  --accent: #363940;
-  --accent-foreground: #eceef3;
-  --border: #3b3e46;
-  --input: #4e525c;
-  --sidebar: #1b1c1f;
+  --background: #111213;
+  --foreground: #eeeff0;
+  --card: #191a1c;
+  --popover: #202022;
+  --primary: #dddee1;
+  --primary-foreground: #1e1f21;
+  --muted: #242426;
+  --secondary-foreground: #d1d2d5;
+  --muted-foreground: #a6a8aa;
+  --accent: #323438;
+  --accent-foreground: #f0f1f3;
+  --border: #2e2f31;
+  --input: #555658;
+  --sidebar: #0d0d0e;
 }
 
 @media (width < 768px) {
@@ -679,7 +712,7 @@
     --touch-min: 44px;
     --row-h-data: 52px;
     --row-h-menu: 48px;
-    --icon-size: 20px;
+    --icon-size: calc(20px * var(--text-scale));
     --app-bar-h: 68px;
     --control-h: 44px;
     --control-h-sm: 44px;
@@ -689,6 +722,8 @@
     --text-page: calc(28px * var(--text-scale));
     --text-body: calc(16px * var(--text-scale));
     --text-meta: calc(13px * var(--text-scale));
+    --text-control-sm: var(--text-body);
+    --check-size: 22px;
   }
 }
 
@@ -718,7 +753,7 @@
   --breakpoint-xl: 1280px;
   --font-sans: "Inter Variable", sans-serif;
   --font-heading: "Geist Variable", sans-serif;
-  --font-mono: var(--font-sans);
+  --font-mono: var(--font-code);
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
   --animate-pulse: pulse var(--duration-skeleton) cubic-bezier(0.4, 0, 0.6, 1)
     infinite;
@@ -864,6 +899,12 @@
   svg.lucide {
     stroke-width: var(--icon-stroke);
   }
+  /* Codes and IDs: system monospace, fixed-width digits, slashed zero. */
+  :is(code, kbd, samp, pre, .font-mono) {
+    font-family: var(--font-code);
+    font-feature-settings: normal;
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
   [data-shell="desktop"],
   [data-shell="desktop"] body {
     height: 100%;
@@ -888,6 +929,20 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+  }
+  /* The shell owns its drag surfaces; the global strip would cover them. */
+  :root:has(.app-shell-root) .chrome-drag-strip {
+    display: none;
+  }
+  /* A click on a scrim near the top dismisses it; it never drags the
+     window underneath. */
+  [data-shell="desktop"]
+    :is(
+      [data-slot="dialog-overlay"],
+      [data-slot="alert-dialog-overlay"],
+      .phone-search-overlay
+    ) {
+    -webkit-app-region: no-drag;
   }
   [data-shell="desktop"]
     :is(
@@ -916,7 +971,8 @@
   [data-slot="select-content"],
   [data-slot="combobox-list"],
   [data-slot="combobox-content"],
-  [data-slot="popover-content"] {
+  [data-slot="popover-content"],
+  .ui-field-sheet-scroll {
     scrollbar-width: thin;
   }
   table {
@@ -935,6 +991,29 @@
   table td {
     vertical-align: middle;
   }
+}
+
+@layer components {
+  /* One flat in-page surface for grouped facts, panels and option lists.
+     Padding matches screen notices so stacked blocks line up. */
+  .ui-surface {
+    min-width: 0;
+    padding: var(--surface-padding) var(--space-grid);
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--card);
+  }
+}
+
+/* Warning tone for ScreenNotice; info and error live beside .screen-notice. */
+.screen-notice[data-tone="warning"] {
+  border-color: color-mix(
+    in srgb,
+    var(--warning) var(--status-edge-mix),
+    var(--border)
+  );
+  background: var(--warning-soft);
+  color: var(--warning);
 }
 
 /* The selection indicator moves behind existing controls on the shared
@@ -1037,8 +1116,17 @@
   [data-slot="menu-content"],
   [data-slot="select-content"],
   [data-slot="combobox-content"]
+) {
+  transform-origin: var(--transform-origin);
+}
+
+:is(
+  [data-slot="popover-content"],
+  [data-slot="menu-content"],
+  [data-slot="select-content"],
+  [data-slot="combobox-content"]
 ):is([data-starting-style], [data-ending-style], [data-closed]) {
-  transform: translateY(4px);
+  transform: scale(0.96);
 }
 
 [data-slot="field-action-sheet-content"] {
@@ -1058,6 +1146,15 @@
     min-height: var(--touch-min);
   }
 }
+@keyframes reduced-spinner-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1066,12 +1163,10 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
-}
-@media (prefers-contrast: more) {
-  :root,
-  [data-skin] {
-    --border: var(--foreground);
-    --input: var(--foreground);
+  [data-slot="spinner"],
+  .animate-spin {
+    animation: reduced-spinner-pulse var(--duration-skeleton) ease-in-out
+      infinite !important;
   }
 }
 @media (prefers-reduced-transparency: reduce),
@@ -1086,26 +1181,292 @@
     --navigation-control-border: var(--border);
     --navigation-control-highlight: var(--card);
     --navigation-control-hover: var(--surface-hover);
+    --phone-bar-surface: var(--background);
   }
 }
 @media (prefers-reduced-transparency: reduce),
   (prefers-contrast: more),
   (forced-colors: active) {
   :root,
-  [data-skin] {
+  [data-skin],
+  .dark,
+  .dark [data-skin] {
     --overlay-backdrop-filter: none;
     --popover-backdrop-filter: none;
     --overlay-popover-tint: 100%;
-    --overlay-scrim: rgb(15 17 28 / 38%);
-  }
-  .dark,
-  .dark [data-skin] {
-    --overlay-scrim: rgb(4 6 12 / 62%);
+    --overlay-scrim: var(--overlay-scrim-solid);
   }
 }
 @media (forced-colors: active) {
   :is(button, input, select, textarea, [role="combobox"]) {
     forced-color-adjust: auto;
+  }
+  /* Desktop caption buttons keep visible glyphs and a system highlight. */
+  .wc {
+    color: ButtonText;
+  }
+  .wc:is(:hover, :focus-visible) {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
+
+/* ── Contrast settings (Settings, Appearance) ───────────────────────────────
+   theme-init.js writes these root attributes before first paint and
+   use-theme.ts keeps them in step; each default carries no attribute, so the
+   skins' own palette and the device preferences above apply unchanged.
+   Every level derives from the active skin's tokens, so all skins and both
+   modes follow, and the light and dark switch interpolates the resolved
+   colors. Live skin previews resolve the same rules against their own
+   palette; mode previews keep their fixed palettes. */
+
+/* Inputs: calibrated edge colors, and how much foreground each edge mixes
+   into the card. Light values reproduce the skins' own lightness ladder. */
+:root {
+  --contrast-swatch-neutral: #2b303a;
+  --contrast-swatch-blue: #1f5fcf;
+  --contrast-swatch-green: #1d7647;
+  --contrast-swatch-amber: #955c05;
+  --contrast-swatch-rose: #bb2d59;
+  --contrast-border-mix: 14%;
+  --contrast-input-mix: 38%;
+  --contrast-muted-mix: 8%;
+  --contrast-tint: 0%;
+  --contrast-input-tint: 0%;
+}
+.dark {
+  --contrast-swatch-neutral: #dfe3ea;
+  --contrast-swatch-blue: #82b1fb;
+  --contrast-swatch-green: #79d3a0;
+  --contrast-swatch-amber: #efb55a;
+  --contrast-swatch-rose: #f491ad;
+  --contrast-border-mix: 10%;
+  --contrast-input-mix: 28%;
+  --contrast-muted-mix: 5%;
+}
+
+/* App contrast raises edges along with text. An explicit Border contrast
+   choice, set below, decides the edges on its own. */
+:root[data-contrast="high"] {
+  --contrast-border-mix: 24%;
+  --contrast-input-mix: 54%;
+  --contrast-muted-mix: 11%;
+  --divider-mix: 100%;
+  --status-edge-mix: 70%;
+  --resting-outline-w: var(--border-w);
+}
+:root.dark[data-contrast="high"] {
+  --contrast-border-mix: 20%;
+  --contrast-input-mix: 44%;
+  --contrast-muted-mix: 8%;
+}
+:root[data-contrast="max"] {
+  --contrast-border-mix: 46%;
+  --contrast-input-mix: 74%;
+  --contrast-muted-mix: 14%;
+  --divider-mix: 100%;
+  --status-edge-mix: 85%;
+  --resting-outline-w: var(--border-w);
+  --focus-outline-w: 2.5px;
+}
+:root.dark[data-contrast="max"] {
+  --contrast-border-mix: 36%;
+  --contrast-input-mix: 62%;
+  --contrast-muted-mix: 11%;
+}
+:root[data-border-contrast="subtle"] {
+  --contrast-border-mix: 9%;
+  --contrast-input-mix: 30%;
+}
+:root.dark[data-border-contrast="subtle"] {
+  --contrast-border-mix: 8%;
+  --contrast-input-mix: 24%;
+}
+:root[data-border-contrast="strong"] {
+  --contrast-border-mix: 30%;
+  --contrast-input-mix: 60%;
+  --divider-mix: 100%;
+  --resting-outline-w: var(--border-w);
+}
+:root.dark[data-border-contrast="strong"] {
+  --contrast-border-mix: 24%;
+  --contrast-input-mix: 48%;
+}
+:root[data-border-contrast="bold"] {
+  --contrast-border-mix: 50%;
+  --contrast-input-mix: 76%;
+  --divider-mix: 100%;
+  --resting-outline-w: var(--border-w);
+  --border-w: 1.5px;
+}
+:root.dark[data-border-contrast="bold"] {
+  --contrast-border-mix: 40%;
+  --contrast-input-mix: 64%;
+}
+
+/* A contrast color tints edges at every border level and grows with it. */
+:root[data-contrast-color] {
+  --contrast-tint: 34%;
+  --contrast-input-tint: 46%;
+}
+:root[data-contrast-color][data-border-contrast="subtle"] {
+  --contrast-tint: 24%;
+  --contrast-input-tint: 36%;
+}
+:root[data-contrast-color][data-border-contrast="strong"] {
+  --contrast-tint: 44%;
+  --contrast-input-tint: 58%;
+}
+:root[data-contrast-color][data-border-contrast="bold"] {
+  --contrast-tint: 54%;
+  --contrast-input-tint: 68%;
+}
+:root[data-contrast-color="neutral"] {
+  --contrast-ink: var(--contrast-swatch-neutral);
+}
+:root[data-contrast-color="blue"] {
+  --contrast-ink: var(--contrast-swatch-blue);
+}
+:root[data-contrast-color="green"] {
+  --contrast-ink: var(--contrast-swatch-green);
+}
+:root[data-contrast-color="amber"] {
+  --contrast-ink: var(--contrast-swatch-amber);
+}
+:root[data-contrast-color="rose"] {
+  --contrast-ink: var(--contrast-swatch-rose);
+}
+:root[data-contrast-color="primary"],
+:root[data-contrast-color="primary"] [data-skin]:not([data-mode-preview]) {
+  --contrast-ink: var(--primary);
+}
+
+/* Outputs: edges are the card mixed with foreground, then tinted. */
+:root:is([data-contrast], [data-border-contrast], [data-contrast-color]),
+:root:is([data-contrast], [data-border-contrast], [data-contrast-color])
+  [data-skin]:not([data-mode-preview]) {
+  --border: color-mix(
+    in srgb,
+    var(--contrast-ink, var(--foreground)) var(--contrast-tint),
+    color-mix(
+      in srgb,
+      var(--foreground) var(--contrast-border-mix),
+      var(--card)
+    )
+  );
+  --input: color-mix(
+    in srgb,
+    var(--contrast-ink, var(--foreground)) var(--contrast-input-tint),
+    color-mix(in srgb, var(--foreground) var(--contrast-input-mix), var(--card))
+  );
+}
+:root:is(
+  [data-contrast="high"],
+  [data-contrast="max"],
+  [data-border-contrast="strong"],
+  [data-border-contrast="bold"]
+),
+:root:is(
+    [data-contrast="high"],
+    [data-contrast="max"],
+    [data-border-contrast="strong"],
+    [data-border-contrast="bold"]
+  )
+  [data-skin]:not([data-mode-preview]) {
+  --navigation-control-border: var(--border);
+}
+/* High and Maximum separate canvas, cards and muted fills, and keep
+   secondary and muted text close to the main foreground. */
+:root:is([data-contrast="high"], [data-contrast="max"]),
+:root:is([data-contrast="high"], [data-contrast="max"])
+  [data-skin]:not([data-mode-preview]) {
+  --background: var(--sidebar);
+  --muted: color-mix(
+    in srgb,
+    var(--foreground) var(--contrast-muted-mix),
+    var(--card)
+  );
+  --secondary-foreground: color-mix(
+    in srgb,
+    var(--foreground) 90%,
+    var(--background)
+  );
+  --muted-foreground: color-mix(
+    in srgb,
+    var(--foreground) 80%,
+    var(--background)
+  );
+  --ring: color-mix(in srgb, var(--primary), var(--foreground) 30%);
+}
+:root[data-contrast="max"],
+:root[data-contrast="max"] [data-skin]:not([data-mode-preview]) {
+  --card: var(--popover);
+  --secondary-foreground: color-mix(
+    in srgb,
+    var(--foreground) 95%,
+    var(--background)
+  );
+  --muted-foreground: color-mix(
+    in srgb,
+    var(--foreground) 88%,
+    var(--background)
+  );
+  --ring: var(--foreground);
+}
+/* A chosen contrast color also draws the keyboard focus ring. */
+:root[data-contrast-color],
+:root[data-contrast-color] [data-skin]:not([data-mode-preview]) {
+  --ring: var(--contrast-ink, var(--primary));
+}
+/* Solid surfaces, also part of High and Maximum: no frosted glass. */
+:root:is(
+  [data-solid-surfaces="true"],
+  [data-contrast="high"],
+  [data-contrast="max"]
+),
+:root:is(
+    [data-solid-surfaces="true"],
+    [data-contrast="high"],
+    [data-contrast="max"]
+  )
+  [data-skin]:not([data-mode-preview]) {
+  --navigation-control-backdrop-filter: none;
+  --navigation-control-surface: var(--card);
+  --navigation-control-border: var(--border);
+  --navigation-control-highlight: var(--card);
+  --navigation-control-hover: var(--surface-hover);
+  --phone-bar-surface: var(--background);
+  --overlay-backdrop-filter: none;
+  --popover-backdrop-filter: none;
+  --overlay-popover-tint: 100%;
+  --overlay-scrim: var(--overlay-scrim-solid);
+}
+/* OS high contrast is a floor above every skin palette and app contrast
+   setting, in both light and dark modes. */
+@media (prefers-contrast: more) {
+  :root,
+  :root.dark,
+  :root[data-skin],
+  :root.dark[data-skin],
+  :root:is([data-contrast], [data-border-contrast], [data-contrast-color]),
+  :root.dark:is([data-contrast], [data-border-contrast], [data-contrast-color]),
+  [data-skin],
+  .dark [data-skin],
+  [data-mode-preview][data-skin],
+  :root.dark [data-mode-preview][data-skin],
+  :root:is([data-contrast], [data-border-contrast], [data-contrast-color])
+    [data-skin]:not([data-mode-preview]) {
+    --border: var(--foreground);
+    --input: var(--foreground);
+  }
+  :root,
+  :root:is([data-contrast], [data-border-contrast], [data-contrast-color]) {
+    --divider-mix: 100%;
+    --resting-outline-w: var(--border-w);
+  }
+  :root:not([data-contrast="max"]) {
+    --status-edge-mix: 70%;
   }
 }
 @media print {
@@ -1155,19 +1516,5 @@
   .approval-enter {
     animation: app-approval-enter var(--duration-morph-open) var(--ease-morph)
       both;
-  }
-}
-
-@media (max-width: 767px) and (prefers-reduced-motion: no-preference) {
-  .shell-page-enter {
-    animation-name: phone-page-enter;
-  }
-}
-@keyframes phone-page-enter {
-  from {
-    opacity: 0.94;
-  }
-  to {
-    opacity: 1;
   }
 }

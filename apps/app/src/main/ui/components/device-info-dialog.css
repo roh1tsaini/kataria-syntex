@@ -1,0 +1,203 @@
+/* Device details popup: a compact centered dialog on wide layouts and the
+   shared floating bottom island on phones (`presentation="form"`). Classes use
+   the `device-popup-` prefix so they never meet older `device-info-` rules. */
+
+.device-popup {
+  --form-dialog-w: var(--approval-dialog-w);
+  gap: 0;
+  padding: 0;
+}
+
+.device-popup-header {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--overlay-padding);
+  border-bottom: var(--border-w) solid var(--border);
+}
+
+.device-popup-tile {
+  display: flex;
+  width: var(--space-12);
+  height: var(--space-12);
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-overlay-inner);
+  background: var(--muted);
+  color: var(--foreground);
+}
+
+.device-popup-tile svg {
+  stroke-width: var(--icon-stroke);
+}
+
+.device-popup-heading {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+
+.device-popup-heading [data-slot="dialog-title"] {
+  overflow-wrap: anywhere;
+  outline: none;
+}
+
+.device-popup-subtitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-inline);
+  font-size: var(--text-dense);
+}
+
+.device-popup-close {
+  position: static;
+  flex-shrink: 0;
+  align-self: flex-start;
+}
+
+.device-popup-body {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--space-grid);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--overlay-padding);
+}
+
+/* Never shrink inside the scrolling body: long device details must stay
+   reachable by scrolling instead of being clipped on short screens. */
+.device-popup-facts {
+  flex-shrink: 0;
+  margin: 0;
+  overflow: hidden;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-overlay-inner);
+  background: var(--card);
+}
+
+.device-popup-fact {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: var(--space-0-5);
+  padding: var(--space-3) var(--space-4);
+}
+
+.device-popup-fact + .device-popup-fact {
+  border-top: var(--border-w) solid var(--border);
+}
+
+.device-popup-fact-icon {
+  grid-row: 1 / span 2;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  margin-top: var(--space-0-5);
+  color: var(--muted-foreground);
+}
+
+.device-popup-fact dt {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.device-popup-fact dd {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  margin: 0;
+}
+
+.device-popup-primary {
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.device-popup-secondary {
+  overflow-wrap: anywhere;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.device-popup-agent {
+  overflow-wrap: anywhere;
+  color: var(--foreground);
+  font-size: var(--text-dense);
+  line-height: var(--leading-body);
+}
+
+.device-popup-note {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  line-height: var(--leading-body);
+}
+
+.device-popup-note svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex-shrink: 0;
+  color: var(--success);
+}
+
+/* Shared dialog footer recipe: no fill or divider, `--space-2` gaps and
+   `--space-1` top padding (set by `DialogFooter`). */
+.device-popup-footer {
+  flex: 0 0 auto;
+  padding-inline: var(--overlay-padding);
+  padding-bottom: var(--overlay-padding);
+}
+
+.device-popup-footer > * {
+  min-width: 0;
+}
+
+@media (width < 768px) {
+  .device-popup-footer {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .device-popup-footer > * {
+    width: 100%;
+  }
+}
+
+/* Narrow phones and enlarged text: stack the actions instead of squeezing two
+   columns, and drop the decorative tile so the heading keeps its room. */
+@media (width <= 360px) {
+  .device-popup-footer {
+    grid-auto-flow: row;
+  }
+}
+
+@media (width < 768px) {
+  :root[data-text-large] .device-popup-footer {
+    grid-auto-flow: row;
+  }
+}
+
+@media (width <= 360px) {
+  :root[data-text-large] .device-popup-tile {
+    display: none;
+  }
+}

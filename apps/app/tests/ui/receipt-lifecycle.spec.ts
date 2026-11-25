@@ -1,4 +1,10 @@
-import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import {
+  test,
+  expect,
+  newReceipt,
+  openReceiptHistory,
+  receiptRows,
+} from "./fixtures/app";
 
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: receipt create, edit, history restore, cancel delete, delete and bin restore`, async ({
@@ -26,9 +32,13 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await expect(edit).toBeHidden();
     await expect(row).toContainText("15.125");
-    await row.getByRole("button", { name: /^History for / }).click();
+    await openReceiptHistory(page, row);
     const history = page.locator(`[data-work-page="receipt-history"]`);
-    await history
+    const previous = history.getByRole("listitem").filter({
+      has: page.getByText("Version 1", { exact: true }),
+    });
+    await previous.getByRole("button", { name: "Show details" }).click();
+    await previous
       .getByRole("button", { name: "Restore version 1", exact: true })
       .click();
     const restoreConfirm = page.getByRole("alertdialog", {
@@ -37,15 +47,21 @@ for (const theme of ["light", "dark"] as const) {
     await restoreConfirm.getByRole("button", { name: "Cancel" }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(row).toContainText("15.125");
-    await row.getByRole("button", { name: /^History for / }).click();
-    await history
+    await openReceiptHistory(page, row);
+    await previous.getByRole("button", { name: "Show details" }).click();
+    await previous
       .getByRole("button", { name: "Restore version 1", exact: true })
       .click();
     await restoreConfirm
-      .getByRole("button", { name: "Restore version", exact: true })
+      .getByRole("button", { name: "Restore", exact: true })
       .click();
     await expect(
-      history.getByRole("button", { name: "Restore version 2", exact: true }),
+      history
+        .getByRole("listitem")
+        .filter({
+          has: page.getByText("Version 3", { exact: true }),
+        })
+        .getByText("Current", { exact: true }),
     ).toBeVisible();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(row).toContainText("12.345");
@@ -107,9 +123,9 @@ test("validation blocks invalid entered weights and gross-below-net submissions;
   expect(writes).toBe(0);
   await form.getByLabel("Gross weight", { exact: false }).fill("13");
   await form
-    .getByRole("combobox", { name: "Weight unit: kg", exact: true })
+    .getByRole("group", { name: "Weight unit", exact: true })
+    .getByRole("button", { name: "g", exact: true })
     .click();
-  await page.getByRole("option", { name: "g", exact: true }).click();
   await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "12345",
   );
@@ -166,11 +182,11 @@ test("senderless receipts keep notes through create, reload, edit and history re
   await page.getByRole("button", { name: "New entry", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
   await expect(
-    form.getByRole("combobox", { name: "Sender (optional)", exact: true }),
+    form.getByRole("combobox", { name: "Sender", exact: true }),
   ).toBeVisible();
   await form.getByLabel("Net weight", { exact: false }).fill("8.5");
   await form
-    .getByLabel("Notes / other references (optional)", { exact: true })
+    .getByLabel("Notes / other references", { exact: true })
     .fill("SENDERLESS-REF-7Q9");
 
   const savedRequest = page.waitForRequest(
@@ -198,30 +214,37 @@ test("senderless receipts keep notes through create, reload, edit and history re
 
   const edit = page.locator(`[data-work-page="receipt"]`);
   await expect(
-    edit.getByLabel("Notes / other references (optional)", { exact: true }),
+    edit.getByLabel("Notes / other references", { exact: true }),
   ).toHaveValue("SENDERLESS-REF-7Q9");
   await edit
-    .getByLabel("Notes / other references (optional)", { exact: true })
+    .getByLabel("Notes / other references", { exact: true })
     .fill("Manual reference SENDERLESS-REF-7Q9");
   await edit.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(edit).toBeHidden();
   await expect(row).toContainText("Manual reference SENDERLESS-REF-7Q9");
-  await row
-    .getByRole("button", { name: "History for receipt", exact: true })
-    .click();
+  await openReceiptHistory(page, row);
 
   const history = page.locator('[data-work-page="receipt-history"]');
-  await history
+  const previous = history.getByRole("listitem").filter({
+    has: page.getByText("Version 1", { exact: true }),
+  });
+  await previous.getByRole("button", { name: "Show details" }).click();
+  await previous
     .getByRole("button", { name: "Restore version 1", exact: true })
     .click();
   const confirmation = page.getByRole("alertdialog", {
     name: "Restore version 1?",
   });
   await confirmation
-    .getByRole("button", { name: "Restore version", exact: true })
+    .getByRole("button", { name: "Restore", exact: true })
     .click();
   await expect(
-    history.getByRole("button", { name: "Restore version 2", exact: true }),
+    history
+      .getByRole("listitem")
+      .filter({
+        has: page.getByText("Version 3", { exact: true }),
+      })
+      .getByText("Current", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   row = receiptRows(page);

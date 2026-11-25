@@ -1,37 +1,30 @@
 # Delegated model use
 
-The main conversation agent talks with the owner, splits work into small self-contained assignments, delegates execution, and reviews results. Run at most four delegated agents at once.
+The main conversation agent talks with Rohit, does work directly when that is quickest, and delegates small self-contained assignments when parallel work helps.
 
-## Default models
+Do not hardcode provider instances, driver kinds, or similar runtime identifiers. Check live provider and model capabilities before the first delegation in a session and pick the matching available model and its supported thinking option.
 
-Use `providerInstanceId: "codex"` and `driverKind: "codex"` for these defaults:
+## Model selection by task
 
-- `gpt-6.2-sol` (Sol 6.2): hard audits, bug hunting, performance diagnosis, security and edge-case reviews, and re-checking complex fixes.
-- `gpt-6.1-terra` (Terra 6.1): normal work, implementation, UI polish, bug fixes, tests and refactoring.
+- **Sol 6.2** (`medium`, `high`, or `xhigh` based on task complexity): Use only Sol 6.2 for bug hunting, hard tasks, performance issues, security, edge cases, and complex work.
+- **Astra 6.2** (`medium`, `high`, or `xhigh` based on task difficulty and complexity): Rarely used. Reserve for very complex and hard tasks, such as 3D work and 3D SVGs that need significant improvement.
+- **Neon** (`medium`, `high`, or `xhigh` based on complexity): Use for documentation, copywriting, website content, updating documents, cleaning filler or dead content from documents, and any other text written for people to read (not for reading or searching codebase files). Every documentation brief must point the writer to [AGENTS.md](AGENTS.md) Section 1.1 and Section 2.4 docs-only checks.
+- **Opus 5.5** (`medium` or `high` only, based on complexity): Use for creative work, designing, UI design, and UI changes. If Opus 5.5 is not available, switch to **Neon** for the same work.
+- **DeepSeek (Mistral Vibe, at `max`) and Hydrogen (Google, at `high`)**: Use for parallel multi-agent work with no limit on the number of agents. These agents are capable and strong at coding and agentic tasks, so use them for any general task, including finding things or daily work like taking screenshots, to avoid burning other models. Guide them properly with clear direction. When reviewing their work, use whichever model above fits the task.
 
-## Writing model
+## Design work and design reviews
 
-Use `providerInstanceId: "antigravity"` and `driverKind: "antigravity"` for documentation writing:
+- **Opus 5.5** designs and builds every UI change, following [apps/app/design.md](apps/app/design.md) Section 1 Design quality bar.
+- Before design work is accepted, send it to **Neon**, **DeepSeek** and **Sol 6.2** for independent feedback, review and critique. Each reviewer looks for design flaws: mismatched or inconsistent UI, wrong corner radii, weak or missing motion, poor readability, and phone and wide layout problems.
+- Opus 5.5 applies the agreed fixes. Reviewers report; they do not redesign.
 
-- `gemini-4-neon` (Gemini 4 Neon): writing, rewriting and cleaning up docs. This covers `spec.md`, `design.md`, `backlog.md`, `README.md` and `DEPLOY.md`: removing filler, dead content and duplicates, and making docs easier to read. Set its thinking with `thought_level` (`low`, `medium`, `high` or `xhigh`). Use `high` for large or rule-heavy docs such as `spec.md`.
+## Concurrency and thinking levels
 
-Code changes that come with a doc update still go to the Codex defaults above.
-
-Every documentation brief must point the writer to [AGENTS.md](AGENTS.md) Section 1.1 and Section 2.4 docs-only checks.
-
-## Thinking level
-
-Choose the thinking level to fit each task. Use `reasoningEffort` for Codex models, `thought_level` for Neon, or the target model's supported thinking option. For `gpt-6.2-sol` and `gpt-6.1-terra`, use any supported level:
-
-| Level                   | Suitable work                                                                                                                 |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `low`                   | Simple doc updates, small mechanical edits, quick targeted lookups.                                                           |
-| `medium`                | Ordinary single-area implementation, UI styling updates, routine reviews.                                                     |
-| `high`                  | Multi-file implementation, non-trivial bug fixes, performance and security audits, thorough reviews.                          |
-| `xhigh`, `max`, `ultra` | Deep root-cause debugging, intricate concurrency or state investigations, or high-risk audits that justify maximum reasoning. |
+- **Parallelism**: No limit on the number of parallel DeepSeek and Hydrogen agents. Keep other delegated models to at most four running at once.
+- **Thinking levels**: Set each delegated agent's supported thinking option within the allowed levels listed for that model above, matching task complexity.
 
 ## Guardrails
 
-- Check live tool and provider capabilities before the first delegation in a session to confirm supported models and thinking options.
-- Never silently switch from the owner's selected models or provider. If unavailable, report it and ask before substituting.
-- The newest owner instruction in chat overrides these defaults.
+- Check live tool and provider capabilities before the first delegation in a session to confirm available models and thinking options, without hardcoding instances or drivers.
+- Never silently switch away from the selected models except for the explicit **Opus 5.5** to **Neon** fallback. If any other required model is unavailable, report it and ask before substituting.
+- The newest user instruction in chat overrides these defaults.

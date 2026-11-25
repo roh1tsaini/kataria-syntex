@@ -100,6 +100,18 @@ test("minus, plus and the range adjust text live and persist the chosen size", a
     .poll(() => control(page).inputValue().then(Number))
     .toBeGreaterThan(105);
 
+  // Immediately tapping the handle after a drag must not reset to 100%.
+  // Re-measure because larger text shifts the slider downward on phones.
+  const draggedValue = Number(await control(page).inputValue());
+  const settledTrack = await control(page).boundingBox();
+  if (!settledTrack) throw new Error("Text-size range has no bounding box");
+  const thumbX =
+    settledTrack.x +
+    12 +
+    (settledTrack.width - 24) * ((draggedValue - 90) / 60);
+  await page.mouse.click(thumbX, settledTrack.y + settledTrack.height / 2);
+  await expectSize(page, draggedValue);
+
   await control(page).focus();
   await control(page).press("Home");
   await plus.click();

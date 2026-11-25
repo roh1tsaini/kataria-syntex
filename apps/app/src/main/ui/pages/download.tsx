@@ -9,6 +9,7 @@ import { apiOrigin } from "@kataria-syntex/app-core";
 import type { ReleaseManifest } from "@kataria-syntex/shared";
 import { detectDownloadTarget, type DownloadTarget } from "@/lib/platform";
 import { BrandLockup } from "@/ui/components/brand";
+import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
@@ -230,11 +231,13 @@ function TargetRow({
   href,
   loading,
   recommended,
+  hideAction,
 }: {
   target: DownloadTargetKey;
   href: string | null;
   loading: boolean;
   recommended: boolean;
+  hideAction: boolean;
 }) {
   const meta = TARGET_META[target];
 
@@ -242,24 +245,28 @@ function TargetRow({
     <>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{meta.name}</span>
+          <span className="text-(length:--text-body) font-medium">
+            {meta.name}
+          </span>
           <Badge variant="outline" className="shrink-0">
             {meta.ext}
           </Badge>
         </div>
         {recommended && (
-          <p className="mt-1 text-xs font-medium text-primary">
+          <p className="mt-1 text-(length:--text-meta) font-medium text-primary">
             Recommended for your device
           </p>
         )}
       </div>
-      <DownloadAction
-        href={href}
-        label="Download"
-        ariaLabel={`Download ${meta.name} (${meta.ext})`}
-        loading={loading}
-        recommended={recommended}
-      />
+      {!hideAction && (
+        <DownloadAction
+          href={href}
+          label="Download"
+          ariaLabel={`Download ${meta.name} (${meta.ext})`}
+          loading={loading}
+          recommended={recommended}
+        />
+      )}
     </>
   );
 }
@@ -269,11 +276,13 @@ function PlatformSection({
   loading,
   target,
   hrefFor,
+  hideActions,
 }: {
   group: PlatformGroup;
   loading: boolean;
   target: DownloadTargetKey | null;
   hrefFor: (key: DownloadTargetKey) => string | null;
+  hideActions: boolean;
 }) {
   const Icon = group.icon;
   const titleId = `download-${group.key}-title`;
@@ -288,7 +297,7 @@ function PlatformSection({
         <Icon className="size-6 shrink-0 text-foreground" />
         <h2
           id={titleId}
-          className="font-heading text-base font-semibold min-w-0"
+          className="font-heading text-(length:--text-section) font-semibold tracking-(--tracking-heading) min-w-0"
         >
           {group.name}
         </h2>
@@ -299,6 +308,7 @@ function PlatformSection({
             href: hrefFor(key),
             loading,
             recommended: key === target,
+            hideAction: hideActions,
           };
           return (
             <li key={key} className="download-target">
@@ -370,6 +380,8 @@ export function DownloadPage() {
       ]
     : PLATFORM_GROUPS;
 
+  const releaseMissing = !loading && !release;
+
   return (
     <main className="download-page">
       <header className="public-page-header">
@@ -381,28 +393,19 @@ export function DownloadPage() {
         <div className="download-heading">
           <div className="min-w-0">
             <h1 className="download-title">Get the app</h1>
-            <div
-              className="mt-2 flex flex-wrap items-center gap-2 min-h-5 text-sm tabular-nums text-muted-foreground"
-              role="status"
-              aria-live="polite"
-            >
-              {loading ? (
-                <Skeleton className="mt-1 h-4 w-36 rounded-(--radius-control)" />
-              ) : release ? (
-                `Version ${release.version}`
-              ) : (
-                <>
-                  <span>Release info is unavailable right now.</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void loadRelease(true)}
-                  >
-                    Check again
-                  </Button>
-                </>
-              )}
-            </div>
+            {(loading || release) && (
+              <div
+                className="mt-2 flex min-h-5 flex-wrap items-center gap-2 text-(length:--text-body) tabular-nums text-muted-foreground"
+                role="status"
+                aria-live="polite"
+              >
+                {loading ? (
+                  <Skeleton className="mt-1 h-4 w-36 rounded-(--radius-control)" />
+                ) : (
+                  `Version ${release?.version}`
+                )}
+              </div>
+            )}
           </div>
           <Button
             render={<Link to="/auth" />}
@@ -417,6 +420,25 @@ export function DownloadPage() {
           </Button>
         </div>
 
+        {releaseMissing && (
+          <div className="mb-(--space-group)">
+            <ScreenNotice
+              tone="info"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void loadRelease(true)}
+                >
+                  Check again
+                </Button>
+              }
+            >
+              Release info is unavailable right now.
+            </ScreenNotice>
+          </div>
+        )}
+
         <div className="download-grid" aria-busy={loading}>
           {orderedGroups.map((group) => (
             <PlatformSection
@@ -425,6 +447,7 @@ export function DownloadPage() {
               loading={loading}
               target={target}
               hrefFor={hrefFor}
+              hideActions={releaseMissing}
             />
           ))}
         </div>

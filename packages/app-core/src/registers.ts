@@ -33,13 +33,13 @@ function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function inPeriod(day: string, period: RegisterPeriod, now: Date): boolean {
-  if (period === "all") return true;
+function periodBounds(period: RegisterPeriod, now: Date) {
+  if (period === "all") return null;
   const start = new Date(now);
   if (period === "week") start.setDate(start.getDate() - 6);
   if (period === "month") start.setDate(start.getDate() - 29);
   if (period === "this-month") start.setDate(1);
-  return day >= localDay(start) && day <= localDay(now);
+  return { first: localDay(start), last: localDay(now) };
 }
 
 function searchWords(search: string): string[] {
@@ -77,21 +77,24 @@ export function selectRawEntries(
   now = new Date(),
 ): RawEntry[] {
   const words = searchWords(search);
+  const period = periodBounds(filters.period, now);
   return entries
     .filter(
       (entry) =>
         (!filters.supplierId || entry.supplierId === filters.supplierId) &&
         (!filters.ownerId || entry.ownerId === filters.ownerId) &&
         (!filters.denier || entry.denier === filters.denier) &&
-        inPeriod(entry.date, filters.period, now) &&
-        matchesSearch(words, [
-          entry.supplierName,
-          entry.ownerName,
-          entry.lotNo,
-          entry.denier,
-          entry.challanNo,
-          entry.notes,
-        ]),
+        (!period ||
+          (entry.date >= period.first && entry.date <= period.last)) &&
+        (!words.length ||
+          matchesSearch(words, [
+            entry.supplierName,
+            entry.ownerName,
+            entry.lotNo,
+            entry.denier,
+            entry.challanNo,
+            entry.notes,
+          ])),
     )
     .sort(
       (a, b) =>
@@ -110,30 +113,49 @@ export function selectRecycleItems(
   now = new Date(),
 ): RecycleItem[] {
   const words = searchWords(search);
-  const deadline = new Date(now);
-  deadline.setDate(deadline.getDate() + 7);
-  const value = (item: RecycleItem) => {
-    const field = item[sort.key];
-    return sort.key === "title"
-      ? item.title
-      : field === null
-        ? null
-        : Date.parse(field);
-  };
-  return items
-    .filter(
-      (item) =>
-        inPeriod(localDay(new Date(item.deletedAt)), filters.period, now) &&
-        (filters.deadline === "all" ||
-          (item.purgeAt !== null &&
-            Date.parse(item.purgeAt) >= now.getTime() &&
-            Date.parse(item.purgeAt) <= deadline.getTime())) &&
-        matchesSearch(words, [item.title, item.description]),
+  const period = periodBounds(filters.period, now);
+  const start = now.getTime();
+  const deadline = new Date(now).setDate(now.getDate() + 7);
+  const matching: {
+    item: RecycleItem;
+    deletedAt: number;
+    sortValue: string | number | null;
+  }[] = [];
+  for (const item of items) {
+    if (words.length && !matchesSearch(words, [item.title, item.description]))
+      continue;
+    const deletedAt = Date.parse(item.deletedAt);
+    if (period) {
+      const day = localDay(new Date(deletedAt));
+      if (day < period.first || day > period.last) continue;
+    }
+    const purgeAt =
+      item.purgeAt !== null &&
+      (filters.deadline !== "all" || sort.key === "purgeAt")
+        ? Date.parse(item.purgeAt)
+        : null;
+    if (
+      filters.deadline !== "all" &&
+      !(purgeAt !== null && purgeAt >= start && purgeAt <= deadline)
     )
+      continue;
+    matching.push({
+      item,
+      deletedAt,
+      sortValue:
+        sort.key === "title"
+          ? item.title
+          : sort.key === "purgeAt"
+            ? purgeAt
+            : deletedAt,
+    });
+  }
+  return matching
     .sort(
       (a, b) =>
-        compare(value(a), value(b), sort.direction) ||
-        Date.parse(b.deletedAt) - Date.parse(a.deletedAt) ||
-        collator.compare(a.id, b.id),
-    );
+        compare(a.sortValue, b.sortValue, sort.direction) ||
+        b.deletedAt - a.deletedAt ||
+        collator.compare(a.item.id, b.item.id),
+    )
+    .map(({ item }) => item);
 }

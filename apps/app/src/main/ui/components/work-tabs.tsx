@@ -2,28 +2,57 @@ import {
   Activity,
   memo,
   Suspense,
+  useCallback,
   useDeferredValue,
+  useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Plus, X } from "lucide-react";
+import {
+  LoaderCircle,
+  MessageCircle,
+  Plus,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { Menu } from "@base-ui/react/menu";
 import { prefetchRoute } from "@/ui/App";
 import { useCloseOnChoiceOpen } from "./choice-page";
 import "./work-tabs.css";
 import { useAuth } from "@kataria-syntex/app-core";
-import { useWorkTabs, type WorkTab } from "@/store/work-tabs";
-import { blockWorkNavigation } from "@/ui/lib/save-guard";
+import {
+  WHATSAPP_TAB_PATH,
+  isWhatsAppTab,
+  useWorkTabs,
+  type WorkTab,
+} from "@/store/work-tabs";
+import {
+  focusWhatsAppTab,
+  onWhatsAppFocusReturn,
+  resetWhatsAppWorkspace,
+  setWhatsAppTab,
+  supportsWhatsAppTab,
+  whatsAppAccounts,
+  type WhatsAppTabBounds,
+} from "@/lib/platform";
+import { toast } from "@/ui/components/toast";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { WhatsAppToolbar, useWhatsAppHostState } from "./whatsapp-toolbar";
+import { blockTabNavigation } from "@/ui/lib/save-guard";
+import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
 import { SECTIONS, canOpenNavItem, firstWorkPath } from "./nav-config";
 import { routeSkeleton } from "./page-skeletons";
 import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
-import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { usePointerDrag } from "@/ui/hooks/use-pointer-drag";
+import { useLiveReducedMotion } from "@/ui/lib/motion";
 
 const pages = SECTIONS.flatMap((section) => section.items).filter(
   (item) => item.to !== "/settings",
@@ -32,37 +61,106 @@ const paneId = (id: string) => `work-page-${encodeURIComponent(id)}`;
 const tabId = (id: string) => `work-tab-${encodeURIComponent(id)}`;
 const TAB_LIFT_SCALE = 1.03;
 
+type TabMeta = { label: string; icon: LucideIcon };
+const WHATSAPP_TAB_META: TabMeta = { label: "WhatsApp", icon: MessageCircle };
+
+/** The label and icon a tab shows. The Desktop WhatsApp tab is not a `+`
+ *  picker page, so it carries its own. */
+function tabMeta(path: string): TabMeta | undefined {
+  if (path === WHATSAPP_TAB_PATH) return WHATSAPP_TAB_META;
+  return pages.find((page) => page.to === path);
+}
+
+/** Bumped whenever a shell starts a fresh workspace or the workspace ends,
+ *  so work that finishes later can tell its workspace was reset meanwhile. */
+let workspaceGeneration = 0;
+export function currentWorkspace() {
+  return workspaceGeneration;
+}
+
+/** The workspace ended: sign-out, or an account, firm, permission or
+ *  form-factor change. Shares still being prepared for it are dropped, and
+ *  Desktop discards its WhatsApp tab and waiting files, even before any
+ *  WhatsApp tab was shown. */
+export function endWorkspace() {
+  workspaceGeneration += 1;
+  void resetWhatsAppWorkspace().catch(() => undefined);
+}
+
 type TabDragLayout = {
   left: number;
   width: number;
   scrollLeft: number;
+  paddingStart: number;
+  paddingEnd: number;
+  /** Scrollable content width at drag start, before any tab moves. */
+  contentWidth: number;
   midpoints: { id: string; x: number }[];
+  offset: number;
+  paintedOffset: number;
 };
 
-export function hasOpenWorkDialog() {
-  return Array.from(
-    document.querySelectorAll<HTMLElement>(
-      '[role="dialog"], [role="alertdialog"]',
-    ),
-  ).some((dialog) => dialog.getClientRects().length > 0);
+/** A released tab waiting to settle, with its painted left edge at release. */
+type TabDrop = { id: string; left: number | null };
+
+function cssTimeMs(value: string) {
+  const match = /^(\d+(?:\.\d+)?)(ms|s)$/.exec(value.trim());
+  if (!match) return 0;
+  return Number(match[1]) * (match[2] === "s" ? 1000 : 1);
 }
 
-/** A visible confirmation or a pending/uncertain save blocks tab work. */
+const WORK_DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
+
+// Native WhatsApp views draw above every app layer, so any visible menu,
+// popup or dialog must hide them instead of being covered.
+const APP_OVERLAY_SELECTOR = [
+  WORK_DIALOG_SELECTOR,
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[data-slot="menu-content"]',
+  '[data-slot="popover-content"]',
+  '[data-slot="select-content"]',
+  '[data-slot="combobox-content"]',
+].join(", ");
+
+function anyVisible(selector: string) {
+  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+    if (element.getClientRects().length === 0) continue;
+    const style = getComputedStyle(element);
+    if (style.display !== "none" && style.visibility !== "hidden") return true;
+  }
+  return false;
+}
+
+export function hasOpenWorkDialog() {
+  return anyVisible(WORK_DIALOG_SELECTOR);
+}
+
+function appOverlayOpen() {
+  return anyVisible(APP_OVERLAY_SELECTOR);
+}
+
+/** A visible confirmation, a pending or uncertain save, or an open entry
+ *  form blocks tab work. Read-only work pages such as send details do not. */
 function tabWorkBlocked() {
-  return hasOpenWorkDialog() || blockWorkNavigation();
+  return hasOpenWorkDialog() || blockTabNavigation();
 }
 
 export function useCurrentWorkTabs(enabled: boolean) {
   const location = useLocation();
+  const navigate = useNavigate();
   const user = useAuth((state) => state.user);
   const tabs = useWorkTabs((state) => state.tabs);
   const activeId = useWorkTabs((state) => state.activeId);
   const href = `${location.pathname}${location.search}${location.hash}`;
-  const allowedPaths = useMemo(
-    () =>
-      pages.filter((item) => canOpenNavItem(user, item)).map((item) => item.to),
-    [user],
-  );
+  const allowedPaths = useMemo(() => {
+    const paths = pages
+      .filter((item) => canOpenNavItem(user, item))
+      .map((item) => item.to);
+    // Web and Android never allow, keep or render a WhatsApp tab.
+    if (supportsWhatsAppTab()) paths.push(WHATSAPP_TAB_PATH);
+    return paths;
+  }, [user]);
   const allowed = useMemo(() => new Set(allowedPaths), [allowedPaths]);
   const permitted = enabled && allowed.has(location.pathname);
   const visibleTabs = useMemo(
@@ -77,6 +175,7 @@ export function useCurrentWorkTabs(enabled: boolean) {
   // an empty workspace before any tab sync runs. Leaving and re-entering the
   // tabbed routes (like visiting Settings) keeps the retained tabs instead.
   useLayoutEffect(() => {
+    workspaceGeneration += 1;
     useWorkTabs.getState().reset();
   }, []);
   useLayoutEffect(() => {
@@ -84,16 +183,39 @@ export function useCurrentWorkTabs(enabled: boolean) {
   }, [allowedPaths]);
   useLayoutEffect(() => {
     if (!permitted) return;
+    if (location.pathname === WHATSAPP_TAB_PATH) {
+      // The WhatsApp tab is opened only by a share. Back or Forward to it
+      // selects that single tab and never turns another tab into WhatsApp.
+      const state = useWorkTabs.getState();
+      const whatsApp = state.tabs.find(isWhatsAppTab);
+      if (whatsApp) {
+        state.select(whatsApp.id);
+        return;
+      }
+      // Its tab has closed: stay on the current tab's page instead.
+      const active = state.tabs.find((tab) => tab.id === state.activeId);
+      navigate(active?.href ?? firstWorkPath(user), { replace: true });
+      return;
+    }
     // Only a committed URL change replaces page content. Selecting or opening a
     // tab updates its identity first and must not sync the outgoing URL into it.
     useWorkTabs.getState().navigate({ path: location.pathname, href });
-  }, [href, location.pathname, permitted]);
+  }, [href, location.pathname, navigate, permitted, user]);
 
   return {
     tabs: visibleTabs,
     activeId: visibleActiveId,
   };
 }
+
+type ClosingTabGhost = {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  index: number;
+  width: number;
+  active: boolean;
+};
 
 export function WorkTabBar({
   tabs,
@@ -106,13 +228,75 @@ export function WorkTabBar({
   const location = useLocation();
   const currentHref = `${location.pathname}${location.search}${location.hash}`;
   const user = useAuth((state) => state.user);
+  const reducedMotion = useLiveReducedMotion();
   const stripRef = useRef<HTMLDivElement>(null);
   const dragLayout = useRef<TabDragLayout | null>(null);
+  const tabDrop = useRef<TabDrop | null>(null);
+  const dragRun = useRef(0);
   const focusAfterClose = useRef(false);
+  const settleMotions = useRef<Animation[]>([]);
+  const ghostCount = useRef(0);
+  // Tabs present when the strip first has tabs, or whose opening motion has
+  // ended, never play the opening motion again.
+  const knownIds = useRef<Set<string> | null>(null);
+  if (knownIds.current === null && tabs.length > 0) {
+    knownIds.current = new Set(tabs.map((tab) => tab.id));
+  }
+  const [closingGhosts, setClosingGhosts] = useState<ClosingTabGhost[]>([]);
   const [dropCommitted, setDropCommitted] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   useCloseOnChoiceOpen(() => setMenuOpen(false));
+  const barRef = useRef<HTMLDivElement>(null);
+  const addRef = useRef<HTMLButtonElement>(null);
+  const [maxTabs, setMaxTabs] = useState(Number.POSITIVE_INFINITY);
+  // New tabs stop once every tab would shrink to its minimum width, so the
+  // strip never overflows past the window edge; the cap follows the window.
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar) return;
+    const measure = () => {
+      const style = getComputedStyle(bar);
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      const minTab = Number.parseFloat(
+        style.getPropertyValue("--work-tab-min-w"),
+      );
+      if (!Number.isFinite(minTab) || minTab <= 0) return;
+      const room = bar.clientWidth - (addRef.current?.offsetWidth ?? 0);
+      setMaxTabs(Math.max(1, Math.floor(room / (minTab + gap))));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, []);
+  const atTabLimit = tabs.length >= maxTabs;
+  useEffect(() => {
+    if (atTabLimit) setMenuOpen(false);
+  }, [atTabLimit]);
+  useEffect(() => {
+    if (!reducedMotion) return;
+    setClosingGhosts([]);
+    // Reduced motion skips every opening, so none may replay when it ends.
+    for (const tab of tabs) knownIds.current?.add(tab.id);
+  }, [reducedMotion, tabs]);
+  useEffect(() => {
+    if (!reducedMotion) return;
+    for (const motion of settleMotions.current) motion.cancel();
+    settleMotions.current = [];
+  }, [reducedMotion]);
+  useEffect(
+    () => () => {
+      for (const motion of settleMotions.current) motion.cancel();
+    },
+    [],
+  );
+
+  function finishOpening(slot: HTMLElement) {
+    const id = slot.dataset.workTabSlot;
+    if (id) knownIds.current?.add(id);
+    delete slot.dataset.entering;
+  }
 
   function reorder(fromId: string, toId: string) {
     const from = tabs.find((tab) => tab.id === fromId);
@@ -120,7 +304,7 @@ export function WorkTabBar({
     if (!from || toIndex < 0 || fromId === toId || tabWorkBlocked())
       return false;
     useWorkTabs.getState().reorder(fromId, toId);
-    const label = pages.find((page) => page.to === from.path)?.label;
+    const label = tabMeta(from.path)?.label;
     setAnnouncement(
       `${label ?? "Tab"} moved to position ${toIndex + 1} of ${tabs.length}.`,
     );
@@ -131,10 +315,15 @@ export function WorkTabBar({
     const strip = stripRef.current;
     const layout = dragLayout.current;
     if (!strip || !layout) return 0;
-    const { left, width } = layout;
+    const { left, width, paddingStart, paddingEnd } = layout;
     const liftInset = (width * (TAB_LIFT_SCALE - 1)) / 2;
-    const min = strip.scrollLeft - left + liftInset;
-    const max = strip.scrollLeft + strip.clientWidth - left - width - liftInset;
+    // Stay between the resting positions of the first and last tabs so the
+    // lifted tab never meets the sidebar toggle, + button or window controls.
+    // Bounds span the whole scrollable strip so offscreen tabs stay reachable.
+    const contentWidth = Math.max(strip.clientWidth, layout.contentWidth);
+    const min = paddingStart - left + liftInset;
+    const max = contentWidth - paddingEnd - left - width - liftInset;
+    if (min >= max) return 0;
     const offset = deltaX + strip.scrollLeft - layout.scrollLeft;
     return Math.max(min, Math.min(offset, max));
   }
@@ -145,7 +334,24 @@ export function WorkTabBar({
       const strip = stripRef.current;
       const slot = source.parentElement;
       if (!strip || !slot) return;
-      const contentLeft = strip.getBoundingClientRect().left - strip.scrollLeft;
+      // Measure resting geometry: end any settle or opening motion first.
+      for (const motion of settleMotions.current) motion.cancel();
+      settleMotions.current = [];
+      for (const settling of strip.querySelectorAll<HTMLElement>(
+        "[data-tab-settling]",
+      )) {
+        for (const motion of settling.getAnimations({ subtree: true }))
+          motion.cancel();
+        delete settling.dataset.tabSettling;
+      }
+      for (const opening of strip.querySelectorAll<HTMLElement>(
+        "[data-entering]",
+      )) {
+        for (const motion of opening.getAnimations()) motion.cancel();
+        finishOpening(opening);
+      }
+      const scrollLeft = strip.scrollLeft;
+      const contentLeft = strip.getBoundingClientRect().left - scrollLeft;
       const { left, width } = slot.getBoundingClientRect();
       const midpoints = Array.from(
         strip.querySelectorAll<HTMLElement>("[data-work-tab-slot]"),
@@ -157,13 +363,28 @@ export function WorkTabBar({
           };
         },
       ).filter((entry) => entry.id !== id);
+      const style = getComputedStyle(strip);
       dragLayout.current = {
         left: left - contentLeft,
         width,
-        scrollLeft: strip.scrollLeft,
+        scrollLeft,
+        paddingStart: parseFloat(style.paddingLeft) || 0,
+        paddingEnd: parseFloat(style.paddingRight) || 0,
+        contentWidth: Math.max(strip.clientWidth, strip.scrollWidth),
         midpoints,
+        offset: 0,
+        paintedOffset: 0,
       };
-      const gap = parseFloat(getComputedStyle(strip).columnGap);
+      dragRun.current += 1;
+      tabDrop.current = null;
+      // A scrolling strip clips both axes. When every tab fits, paint the
+      // lifted tab and its shadow over the page instead of cutting them off.
+      if (strip.scrollWidth <= strip.clientWidth) {
+        strip.dataset.dragUnclipped = "true";
+      } else {
+        delete strip.dataset.dragUnclipped;
+      }
+      const gap = parseFloat(style.columnGap) || 0;
       strip.style.setProperty("--tab-drag-space", `${width + gap}px`);
       source.style.setProperty("--tab-drag-offset", "0px");
       source.style.setProperty("--tab-drag-scale", String(TAB_LIFT_SCALE));
@@ -173,6 +394,7 @@ export function WorkTabBar({
       const layout = dragLayout.current;
       if (!layout) return null;
       const offset = dragOffset(position.x - origin.x);
+      layout.offset = offset;
       const center = layout.left + layout.width / 2;
       // Compare the leading edge to the original slots, which stay fixed while
       // their tabs slide. Using the moving tabs for hit testing would flicker.
@@ -183,18 +405,77 @@ export function WorkTabBar({
           : layout.midpoints.findLast(({ x }) => x > center && x <= edge);
       return target?.id ?? null;
     },
-    onFrame({ source, origin, position }) {
-      source.style.setProperty(
-        "--tab-drag-offset",
-        `${dragOffset(position.x - origin.x)}px`,
-      );
+    onFrame({ source }) {
+      // Hit testing has already measured this frame's scroll position.
+      const layout = dragLayout.current;
+      if (!layout || layout.offset === layout.paintedOffset) return;
+      source.style.setProperty("--tab-drag-offset", `${layout.offset}px`);
+      layout.paintedOffset = layout.offset;
     },
-    onFinish({ id }, targetId) {
+    onFinish({ id, source }, targetId) {
+      const layout = dragLayout.current;
       dragLayout.current = null;
+      const slotLeft = source.parentElement?.getBoundingClientRect().left;
       const committed = targetId !== null && reorder(id, targetId);
+      tabDrop.current = {
+        id,
+        left:
+          committed && layout && slotLeft !== undefined
+            ? slotLeft + layout.paintedOffset
+            : null,
+      };
       setDropCommitted(committed);
     },
   });
+
+  // Glide a released tab from where it was dropped into its new slot. A
+  // cancelled drag returns through the CSS transition instead. The tab stays
+  // above its neighbours and unclipped until every settling motion ends.
+  useLayoutEffect(() => {
+    const drop = tabDrop.current;
+    const strip = stripRef.current;
+    if (!drop || draggingId !== null || !strip) return;
+    tabDrop.current = null;
+    const run = dragRun.current;
+    const slot = strip.querySelector<HTMLElement>(
+      `[data-work-tab-slot="${CSS.escape(drop.id)}"]`,
+    );
+    const release = () => {
+      if (dragRun.current !== run) return;
+      settleMotions.current = [];
+      delete strip.dataset.dragUnclipped;
+      if (slot) delete slot.dataset.tabSettling;
+      setDropCommitted(false);
+    };
+    if (!slot) {
+      release();
+      return;
+    }
+    if (drop.left !== null && !reducedMotion) {
+      const delta = drop.left - slot.getBoundingClientRect().left;
+      const style = getComputedStyle(slot);
+      const duration = cssTimeMs(
+        style.getPropertyValue("--duration-tab-reorder"),
+      );
+      const easing = style.getPropertyValue("--ease-out").trim() || "linear";
+      if (Math.abs(delta) >= 0.5 && duration > 0) {
+        slot.animate([{ translate: `${delta}px 0` }, { translate: "0 0" }], {
+          duration,
+          easing,
+        });
+      }
+    }
+    const motions = slot.getAnimations({ subtree: true });
+    if (!motions.length) {
+      release();
+      return;
+    }
+    slot.dataset.tabSettling = "true";
+    settleMotions.current = motions;
+    void Promise.allSettled(motions.map((motion) => motion.finished)).then(
+      release,
+    );
+  }, [draggingId, tabs, reducedMotion]);
   const sourceIndex = tabs.findIndex((tab) => tab.id === draggingId);
   const targetIndex = tabs.findIndex((tab) => tab.id === hoveredDropTarget);
 
@@ -211,7 +492,7 @@ export function WorkTabBar({
     );
     if (!selected) return;
     focusAfterClose.current = false;
-    if (!tabWorkBlocked()) selected.focus();
+    if (!hasOpenWorkDialog()) selected.focus();
   }, [activeId, tabs.length]);
 
   function select(tab: WorkTab) {
@@ -222,6 +503,34 @@ export function WorkTabBar({
 
   function close(id: string) {
     if (tabWorkBlocked()) return;
+    if (!reducedMotion && tabs.length > 1) {
+      const closingIndex = tabs.findIndex((tab) => tab.id === id);
+      const closingTab = closingIndex >= 0 ? tabs[closingIndex] : undefined;
+      const closingItem = closingTab ? tabMeta(closingTab.path) : undefined;
+      const slotEl = stripRef.current?.querySelector<HTMLElement>(
+        `[data-work-tab-slot="${CSS.escape(id)}"]`,
+      );
+      if (closingItem && slotEl) {
+        ghostCount.current += 1;
+        const ghost: ClosingTabGhost = {
+          id: `${id}-closing-${ghostCount.current}`,
+          label: closingItem.label,
+          icon: closingItem.icon,
+          index: closingIndex,
+          width: slotEl.getBoundingClientRect().width,
+          active: useWorkTabs.getState().activeId === id,
+        };
+        const duration = cssTimeMs(
+          getComputedStyle(slotEl).getPropertyValue("--duration-tab-reorder"),
+        );
+        setClosingGhosts((current) => [...current, ghost]);
+        window.setTimeout(() => {
+          setClosingGhosts((current) =>
+            current.filter((entry) => entry.id !== ghost.id),
+          );
+        }, duration);
+      }
+    }
     const wasActive = useWorkTabs.getState().activeId === id;
     focusAfterClose.current = true;
     useWorkTabs.getState().close(id);
@@ -239,8 +548,29 @@ export function WorkTabBar({
     if (fallback !== currentHref) navigate(fallback);
   }
 
+  const renderClosingGhost = (ghost: ClosingTabGhost) => {
+    const GhostIcon = ghost.icon;
+    return (
+      <div
+        key={ghost.id}
+        role="presentation"
+        aria-hidden="true"
+        inert
+        className="work-tab-slot work-tab-slot-closing"
+        style={{ "--tab-closing-width": `${ghost.width}px` } as CSSProperties}
+      >
+        <div className="work-tab" data-active={ghost.active}>
+          <div className="work-tab-select">
+            <GhostIcon aria-hidden="true" />
+            <span>{ghost.label}</span>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="work-tabs" style={dragStyle}>
+    <div ref={barRef} className="work-tabs" style={dragStyle}>
       <div
         ref={stripRef}
         style={noDragStyle}
@@ -249,9 +579,9 @@ export function WorkTabBar({
         className="work-tab-list"
         data-drop-committed={dropCommitted || undefined}
       >
-        {tabs.map((tab, index) => {
-          const item = pages.find((page) => page.to === tab.path);
-          if (!item) return null;
+        {tabs.flatMap((tab, index) => {
+          const item = tabMeta(tab.path);
+          if (!item) return [];
           const active = tab.id === activeId;
           const lifted = tab.id === draggingId;
           const shift =
@@ -263,13 +593,25 @@ export function WorkTabBar({
                 ? "right"
                 : undefined;
           const { onPointerDown } = getPointerHandlers(tab.id);
-          return (
+          const entering =
+            !reducedMotion &&
+            knownIds.current !== null &&
+            !knownIds.current.has(tab.id);
+          return [
+            ...closingGhosts
+              .filter((ghost) => ghost.index === index)
+              .map(renderClosingGhost),
             <div
               key={tab.id}
               role="presentation"
               className="work-tab-slot"
               data-work-tab-slot={tab.id}
+              data-entering={entering || undefined}
               data-drag-origin={lifted || undefined}
+              onAnimationEnd={(event) => {
+                if (event.target === event.currentTarget)
+                  finishOpening(event.currentTarget);
+              }}
             >
               <div
                 role="presentation"
@@ -278,7 +620,9 @@ export function WorkTabBar({
                 data-dragging={lifted || undefined}
                 data-shift={shift}
                 onPointerDown={(event) => {
-                  if (!tabWorkBlocked()) onPointerDown(event);
+                  // A lone tab has nowhere to go, so it never lifts.
+                  if (tabs.length > 1 && !tabWorkBlocked())
+                    onPointerDown(event);
                 }}
               >
                 <button
@@ -372,9 +716,12 @@ export function WorkTabBar({
                   <X aria-hidden="true" />
                 </button>
               </div>
-            </div>
-          );
+            </div>,
+          ];
         })}
+        {closingGhosts
+          .filter((ghost) => ghost.index >= tabs.length)
+          .map(renderClosingGhost)}
       </div>
       <span role="status" className="sr-only">
         {announcement}
@@ -382,14 +729,24 @@ export function WorkTabBar({
       <Menu.Root
         open={menuOpen}
         onOpenChange={(open) => {
-          if (!open || !tabWorkBlocked()) setMenuOpen(open);
+          if (!open || (!atTabLimit && !tabWorkBlocked())) setMenuOpen(open);
         }}
       >
         <Menu.Trigger
+          ref={addRef}
           className="work-tab-add"
           style={noDragStyle}
-          aria-label="New work tab"
-          title="New work tab"
+          disabled={atTabLimit}
+          aria-label={
+            atTabLimit
+              ? "New work tab unavailable. Close a tab to open another."
+              : "New work tab"
+          }
+          title={
+            atTabLimit
+              ? "No room for more tabs. Close a tab to open another."
+              : "New work tab"
+          }
         >
           <Plus aria-hidden="true" />
         </Menu.Trigger>
@@ -404,7 +761,7 @@ export function WorkTabBar({
             <Menu.Popup
               aria-label="New work tab pages"
               data-slot="menu-content"
-              className="ui-menu z-50 max-h-(--available-height) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-2 text-popover-foreground shadow-(--shadow-popover) outline-none"
+              className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-2 text-popover-foreground shadow-(--shadow-popover) outline-none"
             >
               {SECTIONS.map((section) => {
                 const items = section.items.filter(
@@ -414,17 +771,17 @@ export function WorkTabBar({
                 if (!items.length) return null;
                 return (
                   <Menu.Group key={section.title}>
-                    <Menu.GroupLabel className="px-3 py-2 text-xs font-medium text-muted-foreground">
+                    <Menu.GroupLabel className="px-3 py-2 text-(length:--text-meta) font-medium text-muted-foreground">
                       {section.title}
                     </Menu.GroupLabel>
                     {items.map((item) => (
                       <Menu.Item
                         key={item.to}
-                        className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-4"
+                        className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-highlighted:bg-accent data-highlighted:text-accent-foreground [&_svg]:size-(--icon-size)"
                         onMouseEnter={() => prefetchRoute(item.to)}
                         onFocus={() => prefetchRoute(item.to)}
                         onClick={() => {
-                          if (tabWorkBlocked()) return;
+                          if (atTabLimit || tabWorkBlocked()) return;
                           useWorkTabs
                             .getState()
                             .open({ path: item.to, href: item.to });
@@ -451,33 +808,556 @@ export function WorkTabPages({
   tabs,
   activeId,
   renderPage,
+  occluded = false,
 }: {
   tabs: WorkTab[];
   activeId: string | null;
   renderPage: (href: string) => ReactNode;
+  /** Settings or Search is open over the workspace. */
+  occluded?: boolean;
 }) {
-  const workspace = useMemo(() => ({ tabs, activeId }), [tabs, activeId]);
-  const displayed = useDeferredValue(workspace);
-  const path = tabs.find((tab) => tab.id === activeId)?.path;
+  // Desktop: the host keeps WhatsApp alive until told the tab is gone. Only a
+  // tab this workspace actually hosted is ever closed, so a share still
+  // making its file is never cancelled by a workspace that had no WhatsApp.
+  const whatsAppId = tabs.find(isWhatsAppTab)?.id ?? null;
+  const hostedWhatsApp = useRef<string | null>(null);
+  useEffect(() => {
+    if (whatsAppId !== null && liveWhatsAppTab(whatsAppId)) {
+      hostedWhatsApp.current = whatsAppId;
+      return;
+    }
+    // Closed, replaced by navigation, or removed by a permission change.
+    if (whatsAppId === null) releaseWhatsApp(hostedWhatsApp);
+  }, [whatsAppId]);
+  // Workspace reset: sign-out, account, firm, role or form-factor change.
+  useEffect(() => () => releaseWhatsApp(hostedWhatsApp), []);
   return (
     <div className="work-tab-pages">
-      <Suspense
-        fallback={
-          <DelayedSkeleton>{path && routeSkeleton(path)}</DelayedSkeleton>
-        }
-      >
-        {displayed.tabs.map((tab) => (
+      {tabs.map((tab) =>
+        isWhatsAppTab(tab) ? (
+          <WhatsAppTabPane
+            key={tab.id}
+            tab={tab}
+            visible={tab.id === activeId}
+            occluded={occluded}
+          />
+        ) : (
           <WorkTabPage
             key={tab.id}
             tab={tab}
-            visible={tab.id === displayed.activeId}
+            visible={tab.id === activeId}
             renderPage={renderPage}
           />
-        ))}
-      </Suspense>
+        ),
+      )}
     </div>
   );
 }
+
+/** A fresh workspace can render the previous workspace's tabs for one pass
+ *  before it resets; only tabs still in the store may drive the host. */
+function liveWhatsAppTab(id: string) {
+  return useWorkTabs
+    .getState()
+    .tabs.some((tab) => tab.id === id && isWhatsAppTab(tab));
+}
+
+function releaseWhatsApp(hosted: RefObject<string | null>) {
+  if (hosted.current === null) return;
+  hosted.current = null;
+  // Closes the views and deletes waiting files; the linked session stays.
+  void setWhatsAppTab(null).catch(() => undefined);
+}
+
+// Attribute changes that can show or hide a menu, popup or dialog, or move
+// the sidebar. Pane size and position changes reach the resize observers.
+const WATCHED_ATTRIBUTES = [
+  "hidden",
+  "data-open",
+  "data-state",
+  "aria-hidden",
+  "data-sidebar",
+];
+
+/** Every presentation sent to the host carries a larger number than the
+ *  last, so a late message never reshows WhatsApp that a newer one hid. */
+let presentationRevision = 0;
+
+const TOAST_REGION_SELECTOR = ".toast-region";
+const TOAST_BUTTON_SELECTOR =
+  '.toast-region .toast-slot[data-tier="front"]:not([data-closing="true"]) button';
+
+function firstToastButton() {
+  return document.querySelector<HTMLElement>(TOAST_BUTTON_SELECTOR);
+}
+
+/** A CSS length token in pixels, such as `--space-2`. */
+function tokenPx(name: string) {
+  return (
+    Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(name),
+    ) || 0
+  );
+}
+
+/** Desktop: the WhatsApp tab. A rounded top bar (account switcher, Reload)
+ *  sits on the workspace canvas, above a framed rounded canvas that the
+ *  host fills with WhatsApp Web. The canvas shows a quiet opening cue or a
+ *  Retry while WhatsApp is not on screen, and a calm muted surface while a
+ *  menu or dialog hides it. */
+const WhatsAppTabPane = memo(function WhatsAppTabPane({
+  tab,
+  visible,
+  occluded,
+}: {
+  tab: WorkTab;
+  visible: boolean;
+  occluded: boolean;
+}) {
+  const paneRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const hintId = useId();
+  const host = useWhatsAppHostState();
+  const [covered, setCovered] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  // The toolbar's own menu and dialogs hide WhatsApp before they paint.
+  const held = useRef(false);
+  const measureRef = useRef<() => void>(() => undefined);
+  const onCover = useCallback((next: boolean) => {
+    if (held.current === next) return;
+    held.current = next;
+    measureRef.current();
+  }, []);
+  const focusWhatsApp = useCallback(
+    () => focusWhatsAppTab(tab.id, "whatsapp"),
+    [tab.id],
+  );
+  // Tab past the toolbar enters WhatsApp; if WhatsApp refuses focus, it
+  // moves on to the notifications, then the selected tab. Shift+Tab before
+  // the toolbar returns to the selected tab.
+  const onTabOut = useCallback(
+    (direction: "forward" | "back") => {
+      const focusTab = () => document.getElementById(tabId(tab.id))?.focus();
+      if (direction === "back") {
+        focusTab();
+        return;
+      }
+      void focusWhatsAppTab(tab.id, "whatsapp")
+        .catch(() => false)
+        .then((entered) => {
+          if (entered) return;
+          const toastButton = firstToastButton();
+          if (toastButton) toastButton.focus();
+          else focusTab();
+        });
+    },
+    [tab.id],
+  );
+  const load = host?.paneState ?? host?.load ?? "loading";
+  const activeLabel =
+    host?.accounts.find((account) => account.id === host.activeAccountId)
+      ?.label ?? "Account 1";
+
+  useLayoutEffect(() => {
+    const pane = paneRef.current;
+    const stage = stageRef.current;
+    const frame = frameRef.current;
+    const canvas = canvasRef.current;
+    if (!pane || !stage || !frame || !canvas) return;
+    // Per run, so a remount always re-sends its presentation.
+    let sent: string | null = null;
+    let frameId = 0;
+    let overlayShown = appOverlayOpen();
+    let heldEdge = 0;
+    let holdTimer = 0;
+    const sidebarState = () =>
+      document.querySelector(".app-shell-root")?.getAttribute("data-sidebar");
+    let sidebar = sidebarState();
+    let toastRegion: Element | null = null;
+    const root = document.documentElement;
+    const toolbar = pane.querySelector(".whatsapp-toolbar");
+    const setRootVar = (name: string, value: string) => {
+      if (root.style.getPropertyValue(name) !== value)
+        root.style.setProperty(name, value);
+    };
+    // Notifications start below the toolbar and end at the canvas's right
+    // edge, so they never cover Reload or the waiting note.
+    const placeToasts = () => {
+      const bar = toolbar?.getBoundingClientRect();
+      if (!bar) return;
+      const frameBox = frame.getBoundingClientRect();
+      setRootVar("--wa-toast-top", `${Math.round(bar.bottom)}px`);
+      setRootVar(
+        "--wa-toast-right",
+        `${Math.max(0, Math.round(root.clientWidth - frameBox.right))}px`,
+      );
+    };
+
+    const present = (
+      bounds: WhatsAppTabBounds | null,
+      hidden: boolean,
+      radius = 0,
+    ) => {
+      if (!liveWhatsAppTab(tab.id)) return;
+      setCovered(hidden);
+      const key = bounds
+        ? `${bounds.x}:${bounds.y}:${bounds.width}:${bounds.height}:${radius}`
+        : `hidden:${hidden}`;
+      if (key === sent) return;
+      sent = key;
+      presentationRevision += 1;
+      // Null bounds keep the tab, its accounts and waiting files alive.
+      void setWhatsAppTab({
+        id: tab.id,
+        revision: presentationRevision,
+        bounds,
+        radius,
+      }).catch(() => undefined);
+    };
+
+    // Notifications draw in the app, beneath native views. When they reach
+    // into the canvas, the canvas starts below them until they leave.
+    const toastLane = () => {
+      const region = document.querySelector(TOAST_REGION_SELECTOR);
+      if (!region) return 0;
+      const box = region.getBoundingClientRect();
+      if (box.height < 1) return 0;
+      const stageBox = stage.getBoundingClientRect();
+      if (box.right <= stageBox.left || box.left >= stageBox.right) return 0;
+      // Capped: taller stacks scroll inside the lane, so the canvas always
+      // keeps a usable height.
+      return Math.min(
+        tokenPx("--wa-toast-lane-max"),
+        Math.max(
+          0,
+          Math.ceil(box.bottom + tokenPx("--space-2") - stageBox.top),
+        ),
+      );
+    };
+
+    const measure = () => {
+      if (!visible) {
+        present(null, false);
+        return;
+      }
+      overlayShown = appOverlayOpen();
+      placeToasts();
+      if (
+        occluded ||
+        held.current ||
+        document.visibilityState !== "visible" ||
+        overlayShown
+      ) {
+        present(null, true);
+        return;
+      }
+      const lane = `${toastLane()}px`;
+      if (stage.style.getPropertyValue("--wa-toast-lane") !== lane)
+        stage.style.setProperty("--wa-toast-lane", lane);
+      const rect = canvas.getBoundingClientRect();
+      // A closing sidebar slides over the already widened pane. WhatsApp
+      // keeps its left edge until the slide ends, then widens once.
+      const left = Math.max(rect.left, heldEdge);
+      const width = rect.right - left;
+      if (width < 1 || rect.height < 1) {
+        present(null, false);
+        return;
+      }
+      const style = getComputedStyle(frame);
+      const radius = Math.max(
+        0,
+        (Number.parseFloat(style.borderTopLeftRadius) || 0) -
+          (Number.parseFloat(style.borderTopWidth) || 0),
+      );
+      present(
+        { x: left, y: rect.top, width, height: rect.height },
+        false,
+        radius,
+      );
+    };
+    measureRef.current = measure;
+    if (visible) root.setAttribute("data-whatsapp-active", "true");
+    measure();
+    if (!visible) {
+      return () => {
+        measureRef.current = () => undefined;
+      };
+    }
+
+    const schedule = () => {
+      if (frameId) return;
+      frameId = requestAnimationFrame(() => {
+        frameId = 0;
+        measure();
+      });
+    };
+    const releaseHold = () => {
+      window.clearTimeout(holdTimer);
+      if (!heldEdge) return;
+      heldEdge = 0;
+      schedule();
+    };
+    const onSidebarChange = () => {
+      const next = sidebarState();
+      if (next === sidebar) return;
+      const closing = sidebar === "open" && next === "closed";
+      sidebar = next;
+      window.clearTimeout(holdTimer);
+      heldEdge = 0;
+      if (closing) {
+        heldEdge =
+          document.querySelector(".shell-sidebar")?.getBoundingClientRect()
+            .right ?? 0;
+        // Reduced motion has no slide and so no transition end.
+        holdTimer = window.setTimeout(
+          releaseHold,
+          cssTimeMs(
+            getComputedStyle(document.documentElement).getPropertyValue(
+              "--duration-navigation",
+            ),
+          ) + 120,
+        );
+      }
+      measure();
+    };
+    const onTransitionEnd = (event: TransitionEvent) => {
+      if (
+        event.propertyName === "transform" &&
+        event.target instanceof Element &&
+        event.target.matches(".shell-sidebar")
+      )
+        releaseHold();
+    };
+    const toastResize = new ResizeObserver(schedule);
+    const watchToastRegion = () => {
+      const region = document.querySelector(TOAST_REGION_SELECTOR);
+      if (region === toastRegion) return;
+      if (toastRegion) toastResize.unobserve(toastRegion);
+      toastRegion = region;
+      if (region) toastResize.observe(region);
+      schedule();
+    };
+    watchToastRegion();
+    // Checked as soon as the DOM changes, before the next paint: a menu,
+    // popup or dialog hides WhatsApp in the same frame it appears.
+    const onMutation = () => {
+      onSidebarChange();
+      watchToastRegion();
+      const shown = appOverlayOpen();
+      if (shown === overlayShown) return;
+      overlayShown = shown;
+      if (shown) measure();
+      else schedule();
+    };
+
+    const focusTab = () => document.getElementById(tabId(tab.id))?.focus();
+    const focusToolbar = () => {
+      const control = pane.querySelector<HTMLElement>(
+        ".whatsapp-toolbar button:not(:disabled)",
+      );
+      if (control) control.focus();
+      else focusTab();
+    };
+    /** Into WhatsApp (or its attach card); when it is not on screen, on to
+     *  the next stop in the loop. */
+    const enterWhatsApp = async (target: "whatsapp" | "card") => {
+      const entered = await focusWhatsAppTab(tab.id, target).catch(() => false);
+      if (entered) return;
+      const toastButton = firstToastButton();
+      if (target === "whatsapp" && toastButton) toastButton.focus();
+      else if (target === "whatsapp") focusTab();
+      else focusToolbar();
+    };
+    // One F6 loop for the whole tab: selected tab, toolbar, WhatsApp,
+    // attach card, notifications, back to the selected tab. Shift+F6 runs it
+    // backwards. Captured first, so the notification stack's own F6 waits.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        occluded ||
+        appOverlayOpen()
+      )
+        return;
+      const active = document.activeElement;
+      if (event.key === "F6") {
+        event.preventDefault();
+        event.stopPropagation();
+        const inToolbar = !!pane
+          .querySelector(".whatsapp-toolbar")
+          ?.contains(active);
+        const inToasts = !!document
+          .querySelector(TOAST_REGION_SELECTOR)
+          ?.contains(active);
+        if (!event.shiftKey) {
+          if (inToolbar) void enterWhatsApp("whatsapp");
+          else if (inToasts) focusTab();
+          else focusToolbar();
+        } else if (inToolbar) {
+          focusTab();
+        } else if (inToasts) {
+          void enterWhatsApp("card");
+        } else {
+          const toastButton = firstToastButton();
+          if (toastButton) toastButton.focus();
+          else void enterWhatsApp("card");
+        }
+        return;
+      }
+      if (
+        event.target === pane &&
+        !event.shiftKey &&
+        (event.key === "Enter" || event.key === " ")
+      ) {
+        event.preventDefault();
+        focusToolbar();
+      }
+    };
+    const stopFocusReturn = onWhatsAppFocusReturn((target) => {
+      if (target === "toolbar") focusToolbar();
+      else if (target === "notifications") {
+        const toastButton = firstToastButton();
+        if (toastButton) toastButton.focus();
+        else focusTab();
+      } else focusTab();
+    });
+
+    const resize = new ResizeObserver(schedule);
+    resize.observe(pane);
+    resize.observe(canvas);
+    const mutations = new MutationObserver(onMutation);
+    mutations.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: WATCHED_ATTRIBUTES,
+    });
+    window.addEventListener("resize", schedule);
+    window.addEventListener("keydown", onKeyDown, true);
+    document.addEventListener("visibilitychange", schedule);
+    document.addEventListener("transitionend", onTransitionEnd);
+    document.addEventListener("transitioncancel", onTransitionEnd);
+    return () => {
+      measureRef.current = () => undefined;
+      root.removeAttribute("data-whatsapp-active");
+      root.style.removeProperty("--wa-toast-top");
+      root.style.removeProperty("--wa-toast-right");
+      cancelAnimationFrame(frameId);
+      window.clearTimeout(holdTimer);
+      resize.disconnect();
+      toastResize.disconnect();
+      mutations.disconnect();
+      stopFocusReturn();
+      window.removeEventListener("resize", schedule);
+      window.removeEventListener("keydown", onKeyDown, true);
+      document.removeEventListener("visibilitychange", schedule);
+      document.removeEventListener("transitionend", onTransitionEnd);
+      document.removeEventListener("transitioncancel", onTransitionEnd);
+    };
+  }, [tab.id, visible, occluded]);
+
+  function retry() {
+    if (retrying) return;
+    setRetrying(true);
+    void whatsAppAccounts
+      .reload(tab.id)
+      .then((result) => {
+        if (!result.ok)
+          toast.error("Could not reload WhatsApp", {
+            description: "Try again in a moment.",
+          });
+      })
+      .catch(() => undefined)
+      .finally(() => setRetrying(false));
+  }
+
+  const status = covered
+    ? "WhatsApp is hidden while a menu or dialog is open."
+    : load === "failed"
+      ? `WhatsApp did not load for ${activeLabel}.`
+      : load === "ready"
+        ? `WhatsApp is open for ${activeLabel}.`
+        : load === "signed-out"
+          ? `${activeLabel} needs to sign in. Scan the QR code in WhatsApp with the phone.`
+          : `Opening WhatsApp for ${activeLabel}.`;
+
+  return (
+    <div
+      ref={paneRef}
+      id={paneId(tab.id)}
+      role="tabpanel"
+      aria-labelledby={tabId(tab.id)}
+      aria-describedby={hintId}
+      tabIndex={0}
+      hidden={!visible}
+      inert={!visible}
+      className="shell-tab-pane shell-tab-pane-whatsapp"
+    >
+      <WhatsAppToolbar
+        tabId={tab.id}
+        state={host}
+        covered={covered}
+        onCover={onCover}
+        focusWhatsApp={focusWhatsApp}
+        onTabOut={onTabOut}
+      />
+      <div ref={stageRef} className="whatsapp-stage">
+        <div
+          ref={frameRef}
+          className="whatsapp-canvas-frame"
+          data-covered={covered || undefined}
+        >
+          <div ref={canvasRef} className="whatsapp-canvas">
+            {/* Behind a menu or dialog the canvas shows only a quiet mark on
+                a muted surface, so opening one never flashes content or a
+                bright blank card under it. */}
+            {covered && (
+              <div className="whatsapp-pane-covered" aria-hidden="true">
+                <MessageCircle />
+              </div>
+            )}
+            {!covered && load === "loading" && (
+              <div className="whatsapp-pane-opening" aria-hidden="true">
+                <LoaderCircle className="animate-spin" />
+                <span>Opening WhatsApp</span>
+              </div>
+            )}
+            {!covered && load === "failed" && (
+              <div className="whatsapp-pane-failed">
+                <p className="whatsapp-pane-failed-title">
+                  WhatsApp did not load
+                </p>
+                <p className="whatsapp-pane-failed-text">
+                  Check the internet connection, then try again.
+                </p>
+                <LoadingButton
+                  variant="outline"
+                  size="sm"
+                  loading={retrying}
+                  onClick={retry}
+                >
+                  Retry
+                </LoadingButton>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+      <span role="status" className="sr-only">
+        {status}
+      </span>
+      <span id={hintId} className="sr-only">
+        Press F6 to move between the tabs, the WhatsApp toolbar, WhatsApp and
+        notifications.
+      </span>
+    </div>
+  );
+});
 
 const WorkTabPage = memo(function WorkTabPage({
   tab,
@@ -490,6 +1370,7 @@ const WorkTabPage = memo(function WorkTabPage({
 }) {
   const scroll = useRef<HTMLDivElement>(null);
   const position = useRef(0);
+  const deferredHref = useDeferredValue(tab.href);
   const lastPath = useRef(tab.path);
   useLayoutEffect(() => {
     if (visible && scroll.current) scroll.current.scrollTop = position.current;
@@ -512,15 +1393,21 @@ const WorkTabPage = memo(function WorkTabPage({
       onScroll={(event) => {
         if (visible) position.current = event.currentTarget.scrollTop;
       }}
-      className={`shell-tab-pane${visible ? " shell-scroll shell-page-frame" : ""}`}
+      className={`shell-tab-pane${visible ? " shell-scroll" : ""}`}
     >
       <Activity mode={visible ? "visible" : "hidden"}>
         <div className="shell-tab-page">
-          <div key={tab.path}>
-            <ErrorBoundary resetOn={tab.href}>
-              {renderPage(tab.href)}
-            </ErrorBoundary>
-          </div>
+          <Suspense fallback={routeSkeleton(tab.path)}>
+            <PageTransitionStage
+              href={deferredHref}
+              phone={false}
+              scrollRef={scroll}
+            >
+              <ErrorBoundary resetOn={deferredHref}>
+                {renderPage(deferredHref)}
+              </ErrorBoundary>
+            </PageTransitionStage>
+          </Suspense>
         </div>
       </Activity>
     </div>

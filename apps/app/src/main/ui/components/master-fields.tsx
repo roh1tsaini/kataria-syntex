@@ -1,7 +1,8 @@
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
-import { Plus, X } from "lucide-react";
+import { Check, Plus, Trash2, X } from "lucide-react";
 import {
   IN_HOUSE_PARTY_ID,
+  masterInputSchema,
   type MasterInput,
   type MasterRecipe,
 } from "@kataria-syntex/shared";
@@ -20,8 +21,52 @@ import { RegisterFilterField } from "@/ui/components/register-controls";
 import { DyeSuggestionField } from "@/ui/components/dye-suggestion-field";
 import { WeightInput } from "@/ui/components/weight-input";
 import { cn } from "@/ui/lib/cn";
+import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
+import { Checkbox } from "@/ui/components/ui/checkbox";
+import { Badge } from "@/ui/components/ui/badge";
+import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 
 type Errors = Record<string, string>;
+type Location = Extract<MasterInput, { kind: "party" }>["locations"][number];
+type RowSheet<Row> = {
+  /** Null while adding a new row. */
+  id: string | null;
+  draft: Row;
+  errors: Errors;
+};
+const NO_IDS: ReadonlySet<string> = new Set();
+const NO_ERRORS: Errors = {};
+
+/** Plain wording for a master validation issue. */
+export function masterIssueMessage(
+  path: readonly PropertyKey[],
+  message: string,
+): string {
+  if (path.at(-1) === "gramsPerKg" && message.includes("expected number")) {
+    return "Enter a quantity above zero.";
+  }
+  return message;
+}
+
+/** Problems that belong to one row, such as `recipes.2`, keyed by full path. */
+function rowIssues(value: MasterInput, prefix: string): Errors {
+  const parsed = masterInputSchema.safeParse(value);
+  const issues: Errors = {};
+  if (!parsed.success)
+    for (const issue of parsed.error.issues) {
+      const key = issue.path.join(".");
+      if (key.startsWith(`${prefix}.`))
+        issues[key] = masterIssueMessage(issue.path, issue.message);
+    }
+  return issues;
+}
+
+function firstRowError(errors: Errors, prefix: string) {
+  return Object.entries(errors).find(([key]) =>
+    key.startsWith(`${prefix}.`),
+  )?.[1];
+}
 
 function TextField({
   label,
@@ -170,22 +215,62 @@ function Toggle({
   children,
   checked,
   onChange,
+  disabled,
+  hint,
 }: {
   children: ReactNode;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  disabled?: boolean;
+  /** One short line explaining why the choice is fixed. */
+  hint?: string;
 }) {
   const id = useId();
-  return (
+  const toggle = (
     <label htmlFor={id} className="master-check">
-      <input
+      <Checkbox
         id={id}
-        type="checkbox"
         checked={checked}
+        disabled={disabled}
+        aria-describedby={hint ? `${id}-hint` : undefined}
         onChange={(e) => onChange(e.target.checked)}
       />
       {children}
     </label>
+  );
+  if (!hint) return toggle;
+  return (
+    <div className="grid gap-(--space-1)">
+      {toggle}
+      <p
+        id={`${id}-hint`}
+        className="text-(length:--text-meta) text-muted-foreground"
+      >
+        {hint}
+      </p>
+    </div>
+  );
+}
+
+function RemovePartButton({
+  label,
+  onClick,
+}: {
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-sm"
+      shape="circle"
+      className="shrink-0 text-muted-foreground hover:bg-(--destructive-soft) hover:text-destructive"
+      aria-label={label}
+      onClick={onClick}
+    >
+      <X className="size-4" aria-hidden />
+    </Button>
   );
 }
 
@@ -232,24 +317,32 @@ function TagsField({
         error={error}
       />
       <div className="flex flex-wrap gap-2">
-        {["supplier", "customer", "job worker"].map((tag) => (
-          <Button
-            key={tag}
-            type="button"
-            size="sm"
-            variant={value.includes(tag) ? "secondary" : "outline"}
-            aria-pressed={value.includes(tag)}
-            onClick={() => {
-              const next = value.includes(tag)
-                ? value.filter((item) => item !== tag)
-                : [...value, tag];
-              setText(next.join(", "));
-              onChange(next);
-            }}
-          >
-            {tag}
-          </Button>
-        ))}
+        {["supplier", "customer", "job worker"].map((tag) => {
+          const selected = value.includes(tag);
+          return (
+            <Button
+              key={tag}
+              type="button"
+              size="sm"
+              variant="outline"
+              aria-pressed={selected}
+              className={cn(
+                selected &&
+                  "border-primary bg-accent text-primary hover:border-primary hover:bg-accent hover:text-primary",
+              )}
+              onClick={() => {
+                const next = selected
+                  ? value.filter((item) => item !== tag)
+                  : [...value, tag];
+                setText(next.join(", "));
+                onChange(next);
+              }}
+            >
+              {selected && <Check className="size-3.5" aria-hidden />}
+              {tag}
+            </Button>
+          );
+        })}
       </div>
     </div>
   );
@@ -259,35 +352,63 @@ function RecipeFields({
   recipe,
   onChange,
   onRemove,
+  onRemoveItem,
   index,
   errors,
 }: {
   recipe: MasterRecipe;
   onChange: (value: MasterRecipe) => void;
   onRemove: () => void;
+  onRemoveItem?: (itemIndex: number) => void;
   index: number;
   errors: Errors;
 }) {
-  const error = (field: string) => errors[`recipes.${index}.${field}`];
   return (
     <section className="master-subsection" aria-label={`Recipe ${index + 1}`}>
       <div className="master-section-heading">
         <h3 className="form-section-title">
           Recipe {index + 1}{" "}
-          <span className="text-xs text-muted-foreground">
+          <span className="text-(length:--text-meta) text-muted-foreground">
             · Version {recipe.version}
           </span>
         </h3>
-        <Button
-          variant="ghost"
-          size="sm"
-          type="button"
+        <RemovePartButton
+          label={`Remove recipe ${index + 1}`}
           onClick={onRemove}
-          aria-label={`Remove recipe ${index + 1}`}
-        >
-          Remove
-        </Button>
+        />
       </div>
+      <RecipeInputs
+        recipe={recipe}
+        onChange={onChange}
+        onRemoveItem={onRemoveItem}
+        index={index}
+        errors={errors}
+      />
+    </section>
+  );
+}
+
+/**
+ * One recipe's fields with its dyes and chemicals. The same set fills a wide
+ * card and the phone island, so a chemical never needs a second sheet.
+ */
+function RecipeInputs({
+  recipe,
+  onChange,
+  onRemoveItem,
+  index,
+  errors,
+}: {
+  recipe: MasterRecipe;
+  onChange: (value: MasterRecipe) => void;
+  /** Called after a chemical is removed, so its errors can move with it. */
+  onRemoveItem?: (itemIndex: number) => void;
+  index: number;
+  errors: Errors;
+}) {
+  const error = (field: string) => errors[`recipes.${index}.${field}`];
+  return (
+    <>
       <div className="master-field-grid">
         <TextField
           label="Yarn / raw material"
@@ -319,49 +440,61 @@ function RecipeFields({
         />
       </div>
       {recipe.items.map((item, itemIndex) => (
-        <div key={itemIndex} className="master-ingredient">
-          <DyeSuggestionField
-            label={`Dye / chemical ${itemIndex + 1}`}
-            value={item.name}
-            onChange={(name) =>
-              onChange({
-                ...recipe,
-                items: recipe.items.map((row, i) =>
-                  i === itemIndex ? { ...row, name } : row,
-                ),
-              })
-            }
-            error={error(`items.${itemIndex}.name`)}
-          />
-          <NumberField
-            label="Quantity (g per kg)"
-            value={item.gramsPerKg}
-            onChange={(grams) =>
-              onChange({
-                ...recipe,
-                items: recipe.items.map((row, i) =>
-                  i === itemIndex ? { ...row, gramsPerKg: grams ?? 0 } : row,
-                ),
-              })
-            }
-            error={error(`items.${itemIndex}.gramsPerKg`)}
-          />
-          <Button
-            type="button"
-            size="icon"
-            variant="outline"
-            shape="circle"
-            aria-label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
-            onClick={() =>
-              onChange({
-                ...recipe,
-                items: recipe.items.filter((_, i) => i !== itemIndex),
-              })
-            }
-          >
-            <X className="size-4" aria-hidden />
-          </Button>
-        </div>
+        <section
+          key={itemIndex}
+          className="master-ingredient-row"
+          aria-label={`Chemical ${itemIndex + 1}`}
+        >
+          <div className="master-section-heading">
+            <h4 className="form-section-title">Chemical {itemIndex + 1}</h4>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
+              onClick={() => {
+                onChange({
+                  ...recipe,
+                  items: recipe.items.filter((_, i) => i !== itemIndex),
+                });
+                onRemoveItem?.(itemIndex);
+              }}
+            >
+              <Trash2 className="size-4" aria-hidden />
+              Remove
+            </Button>
+          </div>
+          <div className="master-ingredient">
+            <DyeSuggestionField
+              label={`Dye / chemical ${itemIndex + 1}`}
+              value={item.name}
+              onChange={(name) =>
+                onChange({
+                  ...recipe,
+                  items: recipe.items.map((row, i) =>
+                    i === itemIndex ? { ...row, name } : row,
+                  ),
+                })
+              }
+              error={error(`items.${itemIndex}.name`)}
+            />
+            <NumberField
+              label="Quantity (g per kg)"
+              value={item.gramsPerKg}
+              onChange={(grams) =>
+                onChange({
+                  ...recipe,
+                  items: recipe.items.map((row, i) =>
+                    i === itemIndex
+                      ? { ...row, gramsPerKg: grams ?? Number.NaN }
+                      : row,
+                  ),
+                })
+              }
+              error={error(`items.${itemIndex}.gramsPerKg`)}
+            />
+          </div>
+        </section>
       ))}
       {error("items") && <FieldError>{error("items")}</FieldError>}
       <Button
@@ -371,7 +504,7 @@ function RecipeFields({
         onClick={() =>
           onChange({
             ...recipe,
-            items: [...recipe.items, { name: "", gramsPerKg: 0 }],
+            items: [...recipe.items, { name: "", gramsPerKg: Number.NaN }],
           })
         }
       >
@@ -386,7 +519,39 @@ function RecipeFields({
         maxLength={4000}
         error={error("steps")}
       />
-    </section>
+    </>
+  );
+}
+
+function LocationTextFields({
+  location,
+  onChange,
+  index,
+  errors,
+}: {
+  location: Location;
+  onChange: (change: Partial<Location>) => void;
+  index: number;
+  errors: Errors;
+}) {
+  return (
+    <>
+      <TextField
+        label="Location name"
+        value={location.name}
+        onChange={(name) => onChange({ name })}
+        maxLength={120}
+        error={errors[`locations.${index}.name`]}
+      />
+      <TextField
+        label="Delivery address"
+        value={location.address}
+        onChange={(address) => onChange({ address })}
+        multiline
+        maxLength={1000}
+        error={errors[`locations.${index}.address`]}
+      />
+    </>
   );
 }
 
@@ -472,7 +637,7 @@ function TareWeightFields({
 export function MasterFields({
   value,
   onChange,
-  errors = {},
+  errors = NO_ERRORS,
   recordId,
 }: {
   value: MasterInput;
@@ -482,6 +647,98 @@ export function MasterFields({
 }) {
   const parties = useMasters((s) => s.parties);
   const inHouse = value.kind === "party" && recordId === IN_HOUSE_PARTY_ID;
+  const phone = useFormFactor();
+  const [locationSheet, setLocationSheet] = useState<RowSheet<Location> | null>(
+    null,
+  );
+  const [recipeSheet, setRecipeSheet] = useState<RowSheet<MasterRecipe> | null>(
+    null,
+  );
+  // Rows fixed in their island since the page last checked the form.
+  const [fixed, setFixed] = useState({ errors, ids: NO_IDS });
+  if (fixed.errors !== errors) setFixed({ errors, ids: NO_IDS });
+  const fixedIds = fixed.errors === errors ? fixed.ids : NO_IDS;
+  const markFixed = (id: string) =>
+    setFixed({ errors, ids: new Set([...fixedIds, id]) });
+  // Page errors are keyed by row position. Removing a row moves the errors of
+  // later rows up with them until the page checks the form again.
+  const [shifted, setShifted] = useState({ source: errors, value: errors });
+  if (shifted.source !== errors) setShifted({ source: errors, value: errors });
+  const rowErrors = shifted.source === errors ? shifted.value : errors;
+  const shiftErrors = (prefix: string, index: number) =>
+    setShifted({
+      source: errors,
+      value: removeIndexedErrors(rowErrors, prefix, index),
+    });
+  const removeLocation = (id: string) => {
+    if (value.kind !== "party") return;
+    const index = value.locations.findIndex((row) => row.id === id);
+    if (index >= 0) shiftErrors("locations", index);
+    const rows = value.locations.filter((row) => row.id !== id);
+    onChange({
+      ...value,
+      locations:
+        rows.length && !rows.some((row) => row.isDefault)
+          ? rows.map((row, i) => ({ ...row, isDefault: i === 0 }))
+          : rows,
+    });
+  };
+  const commitLocation = () => {
+    if (!locationSheet || value.kind !== "party") return false;
+    const { id, draft } = locationSheet;
+    const index =
+      id === null
+        ? value.locations.length
+        : value.locations.findIndex((row) => row.id === id);
+    const rows =
+      id === null
+        ? [...value.locations, draft]
+        : value.locations.map((row) => (row.id === id ? draft : row));
+    const next = {
+      ...value,
+      locations: draft.isDefault
+        ? rows.map((row) => ({ ...row, isDefault: row.id === draft.id }))
+        : rows,
+    };
+    const issues = rowIssues(next, `locations.${index}`);
+    if (Object.keys(issues).length) {
+      setLocationSheet({ ...locationSheet, errors: issues });
+      return false;
+    }
+    onChange(next);
+    markFixed(draft.id);
+    return true;
+  };
+  const commitRecipe = () => {
+    if (!recipeSheet || value.kind !== "color") return false;
+    const { id, draft } = recipeSheet;
+    const index =
+      id === null
+        ? value.recipes.length
+        : value.recipes.findIndex((row) => row.id === id);
+    const next = {
+      ...value,
+      recipes:
+        id === null
+          ? [...value.recipes, draft]
+          : value.recipes.map((row) => (row.id === id ? draft : row)),
+    };
+    const issues = rowIssues(next, `recipes.${index}`);
+    if (Object.keys(issues).length) {
+      setRecipeSheet({ ...recipeSheet, errors: issues });
+      return false;
+    }
+    onChange(next);
+    markFixed(draft.id);
+    return true;
+  };
+  const sheetIndex = <Row extends { id: string }>(
+    rows: readonly Row[],
+    sheet: RowSheet<Row>,
+  ) =>
+    sheet.id === null
+      ? rows.length
+      : rows.findIndex((row) => row.id === sheet.id);
   return (
     <div className="master-fields">
       <TextField
@@ -638,104 +895,173 @@ export function MasterFields({
                 type="button"
                 size="sm"
                 variant="outline"
-                onClick={() =>
-                  onChange({
-                    ...value,
-                    locations: [
-                      ...value.locations,
-                      {
-                        id: crypto.randomUUID(),
-                        name: "",
-                        address: "",
-                        isDefault: value.locations.length === 0,
-                      },
-                    ],
-                  })
-                }
+                onClick={() => {
+                  const location = {
+                    id: crypto.randomUUID(),
+                    name: "",
+                    address: "",
+                    isDefault: value.locations.length === 0,
+                  };
+                  if (phone)
+                    setLocationSheet({ id: null, draft: location, errors: {} });
+                  else
+                    onChange({
+                      ...value,
+                      locations: [...value.locations, location],
+                    });
+                }}
               >
                 <Plus className="size-4" aria-hidden />
                 Add location
               </Button>
             </div>
             {value.locations.length === 0 && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-(length:--text-meta) text-muted-foreground">
                 No delivery locations added.
               </p>
             )}
-            {value.locations.map((location, index) => (
-              <div key={location.id} className="master-subsection">
-                <div className="master-section-heading">
-                  <Toggle
-                    checked={location.isDefault}
-                    onChange={() =>
+            {phone &&
+              value.locations.map((location, index) => (
+                <RowSummaryCard
+                  key={location.id}
+                  title={location.name.trim() || `Location ${index + 1}`}
+                  label={`Location ${index + 1}`}
+                  status={
+                    location.isDefault ? (
+                      <Badge variant="secondary">Default</Badge>
+                    ) : undefined
+                  }
+                  facts={[location.address.trim()]}
+                  emptyText="No address yet"
+                  error={
+                    fixedIds.has(location.id)
+                      ? undefined
+                      : firstRowError(rowErrors, `locations.${index}`)
+                  }
+                  editLabel={`Edit location ${index + 1}`}
+                  onEdit={() =>
+                    setLocationSheet({
+                      id: location.id,
+                      draft: location,
+                      errors: fixedIds.has(location.id)
+                        ? {}
+                        : Object.fromEntries(
+                            Object.entries(rowErrors).filter(([key]) =>
+                              key.startsWith(`locations.${index}.`),
+                            ),
+                          ),
+                    })
+                  }
+                  removeLabel={`Remove location ${index + 1}`}
+                  onRemove={() => removeLocation(location.id)}
+                />
+              ))}
+            {!phone &&
+              value.locations.map((location, index) => (
+                <div key={location.id} className="master-subsection">
+                  <div className="master-section-heading">
+                    <Toggle
+                      checked={location.isDefault}
+                      onChange={() =>
+                        onChange({
+                          ...value,
+                          locations: value.locations.map((row) => ({
+                            ...row,
+                            isDefault: row.id === location.id,
+                          })),
+                        })
+                      }
+                    >
+                      Default delivery location
+                    </Toggle>
+                    <RemovePartButton
+                      label={`Remove location ${index + 1}`}
+                      onClick={() => removeLocation(location.id)}
+                    />
+                  </div>
+                  <LocationTextFields
+                    location={location}
+                    index={index}
+                    errors={rowErrors}
+                    onChange={(change) =>
                       onChange({
                         ...value,
-                        locations: value.locations.map((row) => ({
-                          ...row,
-                          isDefault: row.id === location.id,
-                        })),
+                        locations: value.locations.map((row) =>
+                          row.id === location.id ? { ...row, ...change } : row,
+                        ),
                       })
                     }
-                  >
-                    Default delivery location
-                  </Toggle>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="icon-sm"
-                    shape="circle"
-                    aria-label={`Remove location ${index + 1}`}
-                    onClick={() => {
-                      const rows = value.locations.filter(
-                        (row) => row.id !== location.id,
-                      );
-                      onChange({
-                        ...value,
-                        locations:
-                          rows.length && !rows.some((row) => row.isDefault)
-                            ? rows.map((row, i) => ({
-                                ...row,
-                                isDefault: i === 0,
-                              }))
-                            : rows,
-                      });
-                    }}
-                  >
-                    <X className="size-4" aria-hidden />
-                  </Button>
+                  />
                 </div>
-                <TextField
-                  label="Location name"
-                  value={location.name}
-                  onChange={(name) =>
-                    onChange({
-                      ...value,
-                      locations: value.locations.map((row) =>
-                        row.id === location.id ? { ...row, name } : row,
-                      ),
-                    })
-                  }
-                  maxLength={120}
-                  error={errors[`locations.${index}.name`]}
-                />
-                <TextField
-                  label="Delivery address"
-                  value={location.address}
-                  onChange={(address) =>
-                    onChange({
-                      ...value,
-                      locations: value.locations.map((row) =>
-                        row.id === location.id ? { ...row, address } : row,
-                      ),
-                    })
-                  }
-                  multiline
-                  maxLength={1000}
-                  error={errors[`locations.${index}.address`]}
-                />
-              </div>
-            ))}
+              ))}
             {errors.locations && <FieldError>{errors.locations}</FieldError>}
+            {phone && (
+              <RowSheetDialog
+                open={locationSheet !== null}
+                onOpenChange={(open) => {
+                  if (!open) setLocationSheet(null);
+                }}
+                title={
+                  locationSheet?.id == null
+                    ? "Add location"
+                    : `Edit location ${sheetIndex(value.locations, locationSheet) + 1}`
+                }
+                submitLabel={
+                  locationSheet?.id == null ? "Add location" : "Save changes"
+                }
+                onSubmit={commitLocation}
+              >
+                {locationSheet && (
+                  <>
+                    <Toggle
+                      checked={locationSheet.draft.isDefault}
+                      disabled={value.locations.every(
+                        (row) => row.id === locationSheet.id,
+                      )}
+                      hint={
+                        value.locations.every(
+                          (row) => row.id === locationSheet.id,
+                        )
+                          ? "The only location is the default."
+                          : undefined
+                      }
+                      onChange={(checked) =>
+                        setLocationSheet({
+                          ...locationSheet,
+                          draft: {
+                            ...locationSheet.draft,
+                            // The default moves by choosing another one.
+                            isDefault:
+                              checked ||
+                              value.locations.every(
+                                (row) => row.id === locationSheet.id,
+                              ) ||
+                              value.locations.some(
+                                (row) =>
+                                  row.id === locationSheet.id && row.isDefault,
+                              ),
+                          },
+                        })
+                      }
+                    >
+                      Default delivery location
+                    </Toggle>
+                    <LocationTextFields
+                      location={locationSheet.draft}
+                      index={sheetIndex(value.locations, locationSheet)}
+                      errors={locationSheet.errors}
+                      onChange={(change) =>
+                        setLocationSheet({
+                          ...locationSheet,
+                          draft: { ...locationSheet.draft, ...change },
+                          errors: {},
+                        })
+                      }
+                    />
+                  </>
+                )}
+              </RowSheetDialog>
+            )}
           </section>
         </>
       )}
@@ -779,64 +1105,157 @@ export function MasterFields({
             error={errors.notes}
           />
           <section className="master-fields" aria-label="Recipes">
-            <div className="master-section-heading">
-              <h3 className="font-medium">Dye recipes</h3>
+            <div className="master-section-heading items-start">
+              <div className="min-w-0 flex-1 space-y-1">
+                <h3 className="font-medium">Dye recipes</h3>
+                <p className="text-(length:--text-meta) text-muted-foreground">
+                  Quantities are grams per kg of yarn. Saved recipe versions
+                  stay readable in History.
+                </p>
+              </div>
               <Button
                 size="sm"
                 type="button"
                 variant="outline"
-                onClick={() =>
-                  onChange({
-                    ...value,
-                    recipes: [
-                      ...value.recipes,
-                      {
-                        id: crypto.randomUUID(),
-                        version: 1,
-                        yarnName: "",
-                        yarnType: "",
-                        timeMinutes: null,
-                        temperatureC: null,
-                        steps: "",
-                        items: [{ name: "", gramsPerKg: 0 }],
-                      },
-                    ],
-                  })
-                }
+                onClick={() => {
+                  const recipe = {
+                    id: crypto.randomUUID(),
+                    version: 1,
+                    yarnName: "",
+                    yarnType: "",
+                    timeMinutes: null,
+                    temperatureC: null,
+                    steps: "",
+                    items: [{ name: "", gramsPerKg: Number.NaN }],
+                  };
+                  if (phone)
+                    setRecipeSheet({ id: null, draft: recipe, errors: {} });
+                  else
+                    onChange({ ...value, recipes: [...value.recipes, recipe] });
+                }}
               >
                 <Plus className="size-4" aria-hidden />
                 Add recipe
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Quantities are grams per kg of yarn. Saved recipe versions stay
-              readable in History.
-            </p>
-            {value.recipes.map((recipe, index) => (
-              <RecipeFields
-                key={recipe.id}
-                recipe={recipe}
-                index={index}
-                errors={errors}
-
-                onChange={(next) =>
-                  onChange({
-                    ...value,
-                    recipes: value.recipes.map((row) =>
-                      row.id === recipe.id ? next : row,
-                    ),
-                  })
+            {value.recipes.length === 0 && (
+              <p className="text-(length:--text-meta) text-muted-foreground">
+                No recipes added.
+              </p>
+            )}
+            {phone &&
+              value.recipes.map((recipe, index) => (
+                <RowSummaryCard
+                  key={recipe.id}
+                  title={`Recipe ${index + 1}`}
+                  status={
+                    <span className="text-(length:--text-meta) font-normal text-muted-foreground">
+                      Version {recipe.version}
+                    </span>
+                  }
+                  facts={[
+                    recipe.yarnName.trim(),
+                    recipe.yarnType.trim(),
+                    recipe.timeMinutes !== null &&
+                      Number.isFinite(recipe.timeMinutes) &&
+                      `${recipe.timeMinutes} min`,
+                    recipe.temperatureC !== null &&
+                      Number.isFinite(recipe.temperatureC) &&
+                      `${recipe.temperatureC} °C`,
+                    recipe.items.filter((item) => item.name.trim()).length >
+                      0 &&
+                      `${recipe.items.filter((item) => item.name.trim()).length} dyes and chemicals`,
+                  ]}
+                  emptyText="No details yet"
+                  error={
+                    fixedIds.has(recipe.id)
+                      ? undefined
+                      : firstRowError(rowErrors, `recipes.${index}`)
+                  }
+                  editLabel={`Edit recipe ${index + 1}`}
+                  onEdit={() =>
+                    setRecipeSheet({
+                      id: recipe.id,
+                      draft: recipe,
+                      errors: fixedIds.has(recipe.id)
+                        ? {}
+                        : Object.fromEntries(
+                            Object.entries(rowErrors).filter(([key]) =>
+                              key.startsWith(`recipes.${index}.`),
+                            ),
+                          ),
+                    })
+                  }
+                  removeLabel={`Remove recipe ${index + 1}`}
+                  onRemove={() => {
+                    shiftErrors("recipes", index);
+                    onChange({
+                      ...value,
+                      recipes: value.recipes.filter(
+                        (row) => row.id !== recipe.id,
+                      ),
+                    });
+                  }}
+                />
+              ))}
+            {!phone &&
+              value.recipes.map((recipe, index) => (
+                <RecipeFields
+                  key={recipe.id}
+                  recipe={recipe}
+                  index={index}
+                  errors={rowErrors}
+                  onRemoveItem={(itemIndex) =>
+                    shiftErrors(`recipes.${index}.items`, itemIndex)
+                  }
+                  onChange={(next) =>
+                    onChange({
+                      ...value,
+                      recipes: value.recipes.map((row) =>
+                        row.id === recipe.id ? next : row,
+                      ),
+                    })
+                  }
+                  onRemove={() => {
+                    shiftErrors("recipes", index);
+                    onChange({
+                      ...value,
+                      recipes: value.recipes.filter(
+                        (row) => row.id !== recipe.id,
+                      ),
+                    });
+                  }}
+                />
+              ))}
+            {phone && (
+              <RowSheetDialog
+                open={recipeSheet !== null}
+                onOpenChange={(open) => {
+                  if (!open) setRecipeSheet(null);
+                }}
+                title={
+                  recipeSheet?.id == null
+                    ? "Add recipe"
+                    : `Edit recipe ${sheetIndex(value.recipes, recipeSheet) + 1}`
                 }
-                onRemove={() =>
-                  onChange({
-                    ...value,
-                    recipes: value.recipes.filter(
-                      (row) => row.id !== recipe.id,
-                    ),
-                  })
+                description="Quantities are grams per kg of yarn."
+                submitLabel={
+                  recipeSheet?.id == null ? "Add recipe" : "Save changes"
                 }
-              />
-            ))}
+                onSubmit={commitRecipe}
+              >
+                {recipeSheet && (
+                  <RecipeInputs
+                    recipe={recipeSheet.draft}
+                    index={sheetIndex(value.recipes, recipeSheet)}
+                    errors={recipeSheet.errors}
+                    onChange={(draft) =>
+                      setRecipeSheet({ ...recipeSheet, draft, errors: {} })
+                    }
+                  />
+                )}
+              </RowSheetDialog>
+            )}
           </section>
         </>
       )}

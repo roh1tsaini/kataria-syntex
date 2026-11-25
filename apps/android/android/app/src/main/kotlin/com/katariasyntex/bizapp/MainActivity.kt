@@ -1,7 +1,6 @@
 package com.katariasyntex.bizapp
 
 import android.content.res.Configuration
-import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import androidx.core.view.WindowCompat
@@ -21,6 +20,7 @@ class MainActivity : BridgeActivity() {
         registerPlugin(DocumentPrintPlugin::class.java)
         registerPlugin(AppAppearancePlugin::class.java)
         registerPlugin(LocalCachePlugin::class.java)
+        registerPlugin(PermissionsPlugin::class.java)
         super.onCreate(savedInstanceState)
 
         // Android 15 enforces this for the app's target SDK. Earlier versions
@@ -28,7 +28,6 @@ class MainActivity : BridgeActivity() {
         if (Build.VERSION.SDK_INT in Build.VERSION_CODES.O until Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             WindowCompat.enableEdgeToEdge(window)
         }
-        bridge?.webView?.setBackgroundColor(Color.TRANSPARENT)
         applyAppearance()
     }
 
@@ -51,6 +50,9 @@ class MainActivity : BridgeActivity() {
         val decor = window.decorView
         // Older WebViews have native padding around the web canvas.
         decor.setBackgroundColor(appearance.background)
+        // The page covers the whole window, so its surface stays opaque at the
+        // same color instead of being composited with alpha on every frame.
+        bridge?.webView?.setBackgroundColor(appearance.background)
         WindowCompat.getInsetsController(window, decor).apply {
             isAppearanceLightStatusBars = appearance.light
             isAppearanceLightNavigationBars = appearance.light

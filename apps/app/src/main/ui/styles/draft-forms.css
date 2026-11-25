@@ -1,0 +1,263 @@
+/* Shared layout helpers for Packing, Challans and Color recipes draft workspaces.
+ * Uses only semantic tokens from globals.css (no hardcoded colors or radii). */
+
+/* Totals wrap as flexible cells: a cell left alone on the last line, such as
+   Total net, grows to fill it instead of sitting orphaned. */
+.draft-totals-bar {
+  --draft-total-basis: calc(5.5rem * var(--text-scale));
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-grid);
+  min-width: 0;
+  padding: var(--space-grid);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--muted);
+}
+
+.draft-totals-bar[data-invalid] {
+  border-color: color-mix(
+    in srgb,
+    var(--destructive) var(--status-edge-mix),
+    var(--border)
+  );
+  background: var(--destructive-soft);
+}
+
+.draft-total-cell {
+  display: grid;
+  flex: 1 1 var(--draft-total-basis);
+  min-width: 0;
+  gap: var(--space-0-5);
+  align-content: start;
+}
+
+.draft-total-label {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: 1.35;
+}
+
+.draft-total-value {
+  font-family: var(--font-heading);
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+.draft-total-value[data-invalid] {
+  color: var(--destructive);
+}
+
+.draft-total-unit {
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  letter-spacing: normal;
+}
+
+/* A negative total also says so in words, so it never relies on color. */
+.draft-totals-warning {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: flex-start;
+  gap: var(--space-1-5);
+  color: var(--destructive);
+  font-size: var(--text-meta);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.draft-totals-warning > svg {
+  flex-shrink: 0;
+  inline-size: 1lh;
+  block-size: 1lh;
+  padding: 0.15lh;
+}
+
+.draft-field-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-grid);
+}
+
+.draft-field-grid-3 > * {
+  min-width: 0;
+}
+
+/* Two related fields side by side, also inside the phone island, so a row
+   form fits without scrolling at normal text sizes. */
+.draft-pair-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-grid);
+}
+
+.draft-pair-grid > * {
+  min-width: 0;
+}
+
+/* Read-only result shaped like a field: value at the start, unit at the end,
+   matching the unit suffix of the inputs beside it. */
+.draft-derived-value {
+  display: flex;
+  min-height: var(--control-h);
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline);
+  padding: var(--space-1) var(--control-px);
+  border: var(--border-w) solid var(--input);
+  border-radius: var(--radius-control);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-body);
+}
+
+.draft-derived-value[data-invalid] {
+  border-color: var(--destructive);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+
+.draft-derived-value[data-code] {
+  font-family: var(--font-code);
+  letter-spacing: var(--tracking-code);
+  font-weight: 500;
+}
+
+.draft-derived-unit {
+  color: var(--muted-foreground);
+  font-family: var(--font-sans);
+  font-size: var(--text-meta);
+  font-weight: 400;
+  letter-spacing: normal;
+  flex-shrink: 0;
+}
+
+.draft-derived-value[data-invalid] .draft-derived-unit {
+  color: var(--destructive);
+}
+
+.draft-row-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-inline);
+  min-width: 0;
+}
+
+.draft-row-title {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-inline);
+}
+
+.draft-calc-card {
+  display: grid;
+  gap: var(--surface-padding);
+  min-width: 0;
+}
+
+.draft-calc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-unit) var(--space-inline);
+}
+
+.draft-calc-row {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, calc(14rem * var(--text-scale))), 1fr)
+  );
+  align-items: end;
+  gap: var(--space-grid);
+}
+
+.draft-calc-row > * {
+  min-width: 0;
+}
+
+.draft-calc-hint {
+  display: flex;
+  min-height: var(--control-h);
+  align-items: center;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-body);
+}
+
+.draft-recipe-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-grid);
+}
+
+.draft-recipe-fields > * {
+  min-width: 0;
+}
+
+/* The kg and g switch keeps its own width inside a full-width field. */
+.draft-unit-switch {
+  width: fit-content;
+  align-self: flex-start;
+}
+
+@media (width < 768px) {
+  .draft-field-grid-3,
+  .draft-calc-row,
+  .draft-recipe-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Two totals a line on phone; an odd last one takes the whole line. */
+  .draft-totals-bar {
+    --draft-total-basis: calc((100% - var(--space-grid)) / 2);
+  }
+}
+
+@media (width < 480px) {
+  :root[data-text-large] .draft-totals-bar {
+    --draft-total-basis: 100%;
+  }
+
+  :root[data-text-large] .draft-pair-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 360px) {
+  .draft-pair-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+:root[data-text-large] .draft-field-grid-3 {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (forced-colors: active) {
+  .draft-derived-value,
+  .draft-totals-bar {
+    border-color: CanvasText;
+  }
+}

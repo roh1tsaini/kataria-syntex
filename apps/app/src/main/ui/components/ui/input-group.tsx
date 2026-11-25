@@ -12,7 +12,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
       data-slot="input-group"
       role="group"
       className={cn(
-        "ui-input-group group/input-group relative flex h-(--control-h) w-full min-w-0 items-center rounded-(--radius-control) border border-input bg-card shadow-(--shadow-control) outline-none hover:border-(--input-hover) has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto has-[>[data-align=block-end]]:[&>input]:pt-2 has-[>[data-align=block-start]]:[&>input]:pb-2 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
+        "ui-input-group group/input-group relative flex h-(--control-h) w-full min-w-0 items-center rounded-(--radius-control) border border-input bg-card outline-none hover:border-(--input-hover) has-[>[data-align=block-end]]:h-auto has-[>[data-align=block-end]]:flex-col has-[>[data-align=block-start]]:h-auto has-[>[data-align=block-start]]:flex-col has-[>textarea]:h-auto has-[>[data-align=block-end]]:[&>input]:pt-2 has-[>[data-align=block-start]]:[&>input]:pb-2 has-[>[data-align=inline-end]]:[&>input]:pr-1.5 has-[>[data-align=inline-start]]:[&>input]:pl-1.5",
         className,
       )}
       {...props}
@@ -21,7 +21,7 @@ function InputGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 const inputGroupAddonVariants = cva(
-  "flex h-auto shrink-0 cursor-text items-center justify-center gap-2 py-1 has-[button]:py-0.5 text-xs font-medium whitespace-nowrap text-muted-foreground select-none group-data-[disabled=true]/input-group:opacity-45 **:data-[slot=kbd]:rounded-(--shape-sm) **:data-[slot=kbd]:bg-muted **:data-[slot=kbd]:px-1.5 [&>svg:not([class*='size-'])]:size-4",
+  "flex h-auto shrink-0 cursor-text items-center justify-center gap-2 py-1 has-[button]:py-0.5 text-(length:--text-meta) font-medium whitespace-nowrap text-muted-foreground select-none group-data-[disabled=true]/input-group:opacity-45 **:data-[slot=kbd]:rounded-(--shape-sm) **:data-[slot=kbd]:bg-muted **:data-[slot=kbd]:px-1.5 [&>svg:not([class*='size-'])]:size-(--icon-size)",
   {
     variants: {
       align: {
@@ -63,7 +63,7 @@ function InputGroupAddon({
 }
 
 const inputGroupButtonVariants = cva(
-  "ui-input-group-button flex self-center items-center gap-1.5 rounded-(--radius-group-button) py-0.5 text-xs shadow-none",
+  "ui-input-group-button flex self-center items-center gap-1.5 rounded-(--radius-group-button) py-0.5 text-(length:--text-control-sm) shadow-none",
   {
     variants: {
       size: {

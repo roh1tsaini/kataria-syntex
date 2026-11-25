@@ -9,13 +9,35 @@ export type ScalePixels = {
 };
 type FrameCanvas = HTMLCanvasElement | OffscreenCanvas;
 
-function canvas(width: number, height: number): FrameCanvas {
+function createCanvas(width: number, height: number): FrameCanvas {
   if (typeof OffscreenCanvas !== "undefined")
     return new OffscreenCanvas(width, height);
   const element = document.createElement("canvas");
   element.width = width;
   element.height = height;
   return element;
+}
+
+// Scans read frames continuously, so reuse one output and one source canvas
+// instead of allocating fresh backing stores for every frame. Resizing only
+// happens when the frame size changes; otherwise the canvas is cleared.
+const reused: { output?: FrameCanvas; source?: FrameCanvas } = {};
+function canvas(
+  slot: keyof typeof reused,
+  width: number,
+  height: number,
+): FrameCanvas {
+  const current = reused[slot];
+  if (!current) {
+    const created = createCanvas(width, height);
+    reused[slot] = created;
+    return created;
+  }
+  if (current.width !== width || current.height !== height) {
+    current.width = width;
+    current.height = height;
+  }
+  return current;
 }
 
 export function framePixels(
@@ -41,14 +63,19 @@ export function framePixels(
     // The original remains usable by the caller after the transfer.
     return { width, height, pixels: frame.data.slice() };
   }
-  const output = canvas(Math.round(width * scale), Math.round(height * scale));
+  const output = canvas(
+    "output",
+    Math.round(width * scale),
+    Math.round(height * scale),
+  );
   const context = output.getContext("2d", { willReadFrequently: true });
   if (!context || !("getImageData" in context)) return;
+  context.clearRect(0, 0, output.width, output.height);
   if (frame instanceof ImageData) {
     if (scale === 1) {
       context.putImageData(frame, -x, -y, x, y, width, height);
     } else {
-      const source = canvas(width, height);
+      const source = canvas("source", width, height);
       const sourceContext = source.getContext("2d");
       if (!sourceContext || !("putImageData" in sourceContext)) return;
       sourceContext.putImageData(frame, -x, -y, x, y, width, height);

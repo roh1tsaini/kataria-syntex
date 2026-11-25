@@ -1,4 +1,10 @@
-import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import {
+  test,
+  expect,
+  newReceipt,
+  openReceiptHistory,
+  receiptRows,
+} from "./fixtures/app";
 import type { Page } from "@playwright/test";
 
 const SCROLL_CONTAINER =
@@ -12,7 +18,7 @@ test("empty registers keep one create action", async ({ page }) => {
     await page.goto(path);
     await expect(
       page.getByText(
-        path === "/" ? "No receipts yet" : "No yarn received yet",
+        path === "/" ? /No receipts yet/ : "No yarn received yet",
         { exact: true },
       ),
     ).toBeVisible();
@@ -122,6 +128,7 @@ test("nested stock page returns to the receipt draft", async ({ page }) => {
   });
   await search.fill("NESTED-DRAFT-1");
   await receiptRows(page)
+    .filter({ hasText: "NESTED-DRAFT-1" })
     .getByRole("button", { name: /^Edit / })
     .click();
   const edit = page.locator('[data-work-page="receipt"]');
@@ -130,7 +137,7 @@ test("nested stock page returns to the receipt draft", async ({ page }) => {
 
   await edit
     .getByRole("button", {
-      name: "Stock checks and weight corrections",
+      name: "Stock",
       exact: true,
     })
     .click();
@@ -159,20 +166,16 @@ test("browser Back returns through the task and Forward reopens it", async ({
   page,
 }) => {
   const wide = (page.viewportSize()?.width ?? 0) >= 768;
-  // The eight compact demo rows need a shorter table to exercise deep scroll.
+  // A shorter window lets the eight compact demo rows scroll the page.
   if (wide) await page.setViewportSize({ width: 1440, height: 720 });
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
+  // The page scrolls the register on every layout.
   const scroll = page.locator(SCROLL_CONTAINER).first();
-  const registerScroll = wide
-    ? page.getByRole("region", { name: "Raw material records" })
-    : scroll;
-  await registerScroll.evaluate((element) => {
+  await scroll.evaluate((element) => {
     element.scrollTop = 180;
   });
-  const savedScroll = await registerScroll.evaluate(
-    (element) => element.scrollTop,
-  );
+  const savedScroll = await scroll.evaluate((element) => element.scrollTop);
   expect(savedScroll).toBeGreaterThan(100);
 
   // A visible row action keeps the scrolled context. Clicking the offscreen
@@ -190,7 +193,7 @@ test("browser Back returns through the task and Forward reopens it", async ({
   await expect(form).toBeHidden();
   await expect(receiptRows(page).first()).toBeVisible();
   await expect
-    .poll(() => registerScroll.evaluate((element) => element.scrollTop))
+    .poll(() => scroll.evaluate((element) => element.scrollTop))
     .toBeGreaterThanOrEqual(100);
 
   await page.goForward();
@@ -618,10 +621,7 @@ test("history opens as a normal page with restore behind a confirmation", async 
 }) => {
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
-  await receiptRows(page)
-    .getByRole("button", { name: /^History for / })
-    .first()
-    .click();
+  await openReceiptHistory(page, receiptRows(page).first());
   const history = page.locator('[data-work-page="receipt-history"]');
   await expect(history).toBeVisible();
   await expect(
@@ -631,7 +631,11 @@ test("history opens as a normal page with restore behind a confirmation", async 
     page.getByRole("dialog", { name: "Entry history", exact: true }),
   ).toHaveCount(0);
 
-  await history
+  const previous = history.getByRole("listitem").filter({
+    has: page.getByText("Version 1", { exact: true }),
+  });
+  await previous.getByRole("button", { name: "Show details" }).click();
+  await previous
     .getByRole("button", { name: "Restore version 1" })
     .first()
     .click();

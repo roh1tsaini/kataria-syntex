@@ -1,18 +1,149 @@
 import {
   useLayoutEffect,
   useRef,
+  useState,
   type HTMLAttributes,
   type ReactNode,
 } from "react";
+import { Ellipsis, type LucideIcon } from "lucide-react";
 import { Skeleton } from "@/ui/components/motion";
+import { nearestScrollContainer } from "@/ui/components/work-page";
+import { Button } from "@/ui/components/ui/button";
+import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/ui/components/ui/popover";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
 /**
  * Row, receipt-card and board actions share one labelled soft capsule so
- * Move, Stock, History, Details and Restore read as one set.
+ * Send, Check stock, History, Details and Restore read as one set.
  */
 export const REGISTER_ACTION = { variant: "secondary", size: "sm" } as const;
+
+/** One thing a record lets the user do, named by its real action. */
+export type RegisterAction = {
+  /** Short visible name: "Send", "Receive", "Check stock", "History". */
+  label: string;
+  /** Full accessible name, such as "Send Lot 12". */
+  name: string;
+  icon?: LucideIcon;
+  title?: string;
+  onSelect: () => void;
+};
+
+/**
+ * Wide table rows show every action as a labelled button. Phone cards and
+ * board cards show the first action as the one named next step and put the
+ * rest in a More menu.
+ */
+export function RegisterActions({
+  record,
+  actions,
+  layout,
+}: {
+  record: string;
+  actions: readonly RegisterAction[];
+  layout: "row" | "card";
+}) {
+  if (!actions.length) return null;
+  const button = (action: RegisterAction) => {
+    const Icon = action.icon;
+    return (
+      <Button
+        key={action.label}
+        type="button"
+        {...REGISTER_ACTION}
+        aria-label={action.name}
+        title={action.title}
+        onClick={action.onSelect}
+      >
+        {Icon && <Icon aria-hidden />}
+        {action.label}
+      </Button>
+    );
+  };
+  if (layout === "row") return <>{actions.map(button)}</>;
+  const [next, ...rest] = actions;
+  return (
+    <>
+      {button(next)}
+      {rest.length > 0 && <RegisterMoreMenu record={record} actions={rest} />}
+    </>
+  );
+}
+
+function RegisterMoreMenu({
+  record,
+  actions,
+}: {
+  record: string;
+  actions: readonly RegisterAction[];
+}) {
+  const phone = useFormFactor();
+  const [open, setOpen] = useState(false);
+  const trigger = (
+    <Button
+      type="button"
+      {...REGISTER_ACTION}
+      className="register-more-button"
+      aria-label={`More actions for ${record}`}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={phone ? () => setOpen(true) : undefined}
+    >
+      <Ellipsis aria-hidden />
+    </Button>
+  );
+  const items = (
+    <div className="register-menu" role="group" aria-label={record}>
+      {actions.map((action) => {
+        const Icon = action.icon;
+        return (
+          <Button
+            key={action.label}
+            type="button"
+            variant="ghost"
+            className="register-menu-item"
+            aria-label={action.name}
+            title={action.title}
+            onClick={() => {
+              setOpen(false);
+              action.onSelect();
+            }}
+          >
+            {Icon && <Icon aria-hidden />}
+            <span>{action.label}</span>
+          </Button>
+        );
+      })}
+    </div>
+  );
+  if (phone)
+    return (
+      <>
+        {trigger}
+        <FieldActionSheet open={open} onOpenChange={setOpen} title={record}>
+          {items}
+        </FieldActionSheet>
+      </>
+    );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={trigger} />
+      <PopoverContent
+        align="end"
+        collisionPadding={12}
+        className="register-menu-popover"
+      >
+        {items}
+      </PopoverContent>
+    </Popover>
+  );
+}
 
 export function RegisterCardHeader({
   children,
@@ -95,39 +226,62 @@ export function RegisterTable({
   footer?: ReactNode;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
-  const position = useRef({ top: 0, left: 0 });
+  const scrollLeft = useRef(0);
   const previousCriteria = useRef(criteriaKey);
+  // The page scrolls the rows. New criteria show the first rows: when the
+  // page has scrolled past the table top, bring the table back to it.
   useLayoutEffect(() => {
-    if (previousCriteria.current !== criteriaKey && viewport.current) {
-      position.current.top = 0;
-      viewport.current.scrollTop = 0;
+    const element = viewport.current;
+    const page = nearestScrollContainer(element);
+    if (previousCriteria.current !== criteriaKey && element && page) {
+      const offset =
+        element.getBoundingClientRect().top -
+        page.getBoundingClientRect().top -
+        page.clientTop;
+      if (offset < 0) page.scrollTop += offset;
     }
     previousCriteria.current = criteriaKey;
   }, [criteriaKey]);
 
   useLayoutEffect(() => {
     const element = viewport.current;
-    if (!element) return;
-    // Hidden work pages can lose their native scroll offset before they reopen.
+    const table = element?.querySelector("table");
+    if (!element || !table) return;
+    // Hidden work pages can lose their native sideways offset before they
+    // reopen, so it is remembered while visible and restored on reveal.
     let visible = false;
-    const restore = () => {
-      if (!element.clientHeight) {
+    const sync = () => {
+      if (!element.clientWidth) {
         visible = false;
         return;
       }
+      // A table that fits is clipped instead of scrolled, so its header can
+      // stick to the page. A wider one scrolls sideways and its header
+      // follows the page through the scroll-linked rule in screens.css.
+      const overflow =
+        table.getBoundingClientRect().width > element.clientWidth + 0.5;
+      element.dataset.overflow = overflow ? "scroll" : "fit";
+      const head = table.tHead?.offsetHeight ?? 0;
+      element.style.setProperty(
+        "--register-head-travel",
+        `${Math.max(0, table.offsetHeight - head)}px`,
+      );
       if (!visible) {
-        element.scrollTo(position.current);
+        element.scrollLeft = scrollLeft.current;
         visible = true;
       }
+      element.toggleAttribute("data-scrolled", element.scrollLeft > 0.5);
     };
     const remember = () => {
-      if (visible && element.clientHeight) {
-        position.current = { top: element.scrollTop, left: element.scrollLeft };
+      if (visible && element.clientWidth) {
+        scrollLeft.current = element.scrollLeft;
+        element.toggleAttribute("data-scrolled", element.scrollLeft > 0.5);
       }
     };
-    restore();
-    const observer = new ResizeObserver(restore);
+    sync();
+    const observer = new ResizeObserver(sync);
     observer.observe(element);
+    observer.observe(table);
     element.addEventListener("scroll", remember, { passive: true });
     return () => {
       observer.disconnect();
@@ -161,7 +315,7 @@ export function RegisterBar({
 }) {
   return (
     <div className="register-bar">
-      <div className="register-heading text-sm font-semibold tracking-tight text-foreground">
+      <div className="register-heading text-(length:--text-body) font-semibold tracking-(--tracking-heading) text-foreground">
         {title}
         {count !== undefined && <CountPill>{count}</CountPill>}
       </div>
@@ -174,14 +328,29 @@ export function RegisterBar({
   );
 }
 
+/**
+ * Mirrors the loaded toolbar. Registers with List/Board use the compact
+ * phone top: search beside one Filter and sort button, with no title row.
+ */
 export function RegisterToolbarSkeleton({
   showViewControl = false,
   showFilters = true,
+  compact = showViewControl,
 }: {
   showViewControl?: boolean;
   showFilters?: boolean;
+  compact?: boolean;
 } = {}) {
   const phone = useFormFactor();
+  if (phone && compact)
+    return (
+      <div className="register-tools" aria-hidden>
+        <div className="register-toolbar" data-compact="">
+          <Skeleton className="register-search h-(--control-h) rounded-full" />
+          <Skeleton className="register-filter-button h-(--control-h) w-36 rounded-full" />
+        </div>
+      </div>
+    );
   const view = showViewControl && (
     <Skeleton className="h-(--control-h) w-28 rounded-full" />
   );

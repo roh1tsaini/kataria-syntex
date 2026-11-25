@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useLayoutEffect,
   useRef,
   useState,
@@ -35,7 +36,13 @@ function point(event: PointerEvent): PointerPosition {
 }
 
 function scrollParents(source: HTMLElement) {
-  const parents: { element: HTMLElement; x: boolean; y: boolean }[] = [];
+  const parents: {
+    element: HTMLElement;
+    x: boolean;
+    y: boolean;
+    root: boolean;
+    bounds: DOMRect | null;
+  }[] = [];
   for (
     let element = source.parentElement;
     element;
@@ -45,7 +52,7 @@ function scrollParents(source: HTMLElement) {
     const root = element === document.scrollingElement;
     const x = root || /^(auto|scroll)$/.test(style.overflowX);
     const y = root || /^(auto|scroll)$/.test(style.overflowY);
-    if (x || y) parents.push({ element, x, y });
+    if (x || y) parents.push({ element, x, y, root, bounds: null });
   }
   return parents;
 }
@@ -66,37 +73,36 @@ function autoScroll(
 ) {
   let scrolledX = false;
   let scrolledY = false;
-  for (const parent of parents) {
-    const { element } = parent;
-    const root = element === document.scrollingElement;
-    const rect = element.getBoundingClientRect();
-    const left = root ? 0 : Math.max(0, rect.left);
-    const right = root
-      ? window.innerWidth
-      : Math.min(rect.right, window.innerWidth);
-    const top = root ? 0 : Math.max(0, rect.top);
-    const bottom = root
-      ? window.innerHeight
-      : Math.min(rect.bottom, window.innerHeight);
+  const distance = (SCROLL_SPEED * elapsed) / 1000;
+  for (const { element, x: horizontal, y: vertical, bounds } of parents) {
+    const left = Math.max(0, bounds?.left ?? 0);
+    const right = Math.min(
+      bounds?.right ?? window.innerWidth,
+      window.innerWidth,
+    );
+    const top = Math.max(0, bounds?.top ?? 0);
+    const bottom = Math.min(
+      bounds?.bottom ?? window.innerHeight,
+      window.innerHeight,
+    );
     if (x < left || x > right || y < top || y > bottom) continue;
 
-    const dx = parent.x && !scrolledX ? edgeSpeed(x, left, right) : 0;
-    const dy = parent.y && !scrolledY ? edgeSpeed(y, top, bottom) : 0;
+    const dx = horizontal && !scrolledX ? edgeSpeed(x, left, right) : 0;
+    const dy = vertical && !scrolledY ? edgeSpeed(y, top, bottom) : 0;
+    if (!dx && !dy) continue;
     const beforeX = element.scrollLeft;
     const beforeY = element.scrollTop;
-    const distance = (SCROLL_SPEED * elapsed) / 1000;
     // Keep the smallest edge step large enough for integer scroll offsets.
-    if (dx || dy) {
-      element.scrollBy({
-        left: dx && Math.sign(dx) * Math.max(1, Math.abs(dx * distance)),
-        top: dy && Math.sign(dy) * Math.max(1, Math.abs(dy * distance)),
-        behavior: "instant",
-      });
-    }
+    element.scrollBy({
+      left: dx && Math.sign(dx) * Math.max(1, Math.abs(dx * distance)),
+      top: dy && Math.sign(dy) * Math.max(1, Math.abs(dy * distance)),
+      behavior: "instant",
+    });
     scrolledX ||= element.scrollLeft !== beforeX;
     scrolledY ||= element.scrollTop !== beforeY;
     if (scrolledX && scrolledY) break;
   }
+  return scrolledX || scrolledY;
 }
 
 export function usePointerDrag(options: PointerDragOptions) {
@@ -112,7 +118,7 @@ export function usePointerDrag(options: PointerDragOptions) {
 
   useLayoutEffect(() => () => cleanup.current?.(), []);
 
-  function getPointerHandlers(id: string) {
+  const getPointerHandlers = useCallback((id: string) => {
     return {
       onPointerDown(event: ReactPointerEvent<HTMLElement>) {
         const source = event.currentTarget;
@@ -142,6 +148,14 @@ export function usePointerDrag(options: PointerDragOptions) {
         let frameTime = 0;
         let hovered: string | null = null;
         let parents: ReturnType<typeof scrollParents> = [];
+        let observer: ResizeObserver | null = null;
+        let geometryDirty = true;
+        let scrollDirty = true;
+
+        function invalidateGeometry() {
+          geometryDirty = true;
+          scrollDirty = true;
+        }
 
         function targetAt() {
           if (latest.current.getDropTarget)
@@ -161,6 +175,7 @@ export function usePointerDrag(options: PointerDragOptions) {
           listeners.abort();
           window.clearTimeout(timer);
           window.cancelAnimationFrame(frame);
+          observer?.disconnect();
           if (source.hasPointerCapture(pointerId))
             source.releasePointerCapture(pointerId);
           position.current = null;
@@ -170,6 +185,7 @@ export function usePointerDrag(options: PointerDragOptions) {
           if (waitForRelease) {
             cancelled = true;
             window.cancelAnimationFrame(frame);
+            observer?.disconnect();
             position.current = null;
           } else {
             stop();
@@ -186,15 +202,30 @@ export function usePointerDrag(options: PointerDragOptions) {
             finish(null);
             return;
           }
-          autoScroll(parents, drag.position, Math.min(32, now - frameTime));
+          const elapsed = Math.min(32, now - frameTime);
           frameTime = now;
-          position.current = drag.position;
-          const targetId = targetAt();
-          if (hovered !== targetId) {
-            hovered = targetId;
-            setHoveredDropTarget(targetId);
+          const moved = position.current !== drag.position;
+          if (moved || scrollDirty) {
+            if (geometryDirty) {
+              for (const parent of parents) {
+                if (!parent.root)
+                  parent.bounds = parent.element.getBoundingClientRect();
+              }
+              geometryDirty = false;
+            }
+            position.current = drag.position;
+            const customTarget = latest.current.getDropTarget;
+            // Board hit testing can read layout. Do it before the scroll write,
+            // then pick up any scrolled content on the next animation frame.
+            let targetId = customTarget ? null : targetAt();
+            scrollDirty = autoScroll(parents, drag.position, elapsed);
+            if (customTarget) targetId = customTarget(drag);
+            if (hovered !== targetId) {
+              hovered = targetId;
+              setHoveredDropTarget(targetId);
+            }
+            if (moved || customTarget) latest.current.onFrame?.(drag);
           }
-          latest.current.onFrame?.(drag);
           frame = window.requestAnimationFrame(update);
         }
 
@@ -211,6 +242,21 @@ export function usePointerDrag(options: PointerDragOptions) {
           }
           active = true;
           parents = scrollParents(source);
+          observer = new ResizeObserver(invalidateGeometry);
+          for (const { element } of parents) observer.observe(element);
+          const dropRoot = latest.current.dropRoot?.current;
+          if (dropRoot) observer.observe(dropRoot);
+          window.addEventListener("resize", invalidateGeometry, { signal });
+          window.addEventListener(
+            "scroll",
+            (event) => {
+              scrollDirty = true;
+              // The innermost scroller can move its content without moving
+              // any measured scroll container. Outer scrolls move both.
+              if (event.target !== parents[0]?.element) geometryDirty = true;
+            },
+            { capture: true, passive: true, signal },
+          );
           position.current = drag.position;
           setDraggingId(id);
           latest.current.onStart?.(drag);
@@ -245,7 +291,11 @@ export function usePointerDrag(options: PointerDragOptions) {
               finish(null);
               return;
             }
-            drag.position = point(move);
+            if (
+              move.clientX !== drag.position.x ||
+              move.clientY !== drag.position.y
+            )
+              drag.position = point(move);
             if (active || cancelled) return;
             const distance = Math.hypot(
               drag.position.x - origin.x,
@@ -318,7 +368,7 @@ export function usePointerDrag(options: PointerDragOptions) {
         );
       },
     };
-  }
+  }, []);
 
   return { getPointerHandlers, draggingId, position, hoveredDropTarget };
 }

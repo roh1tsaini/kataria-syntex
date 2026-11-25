@@ -364,7 +364,6 @@ describe("order reads and transitions", () => {
         ],
         inspect: (query) => expect(query).not.toContain("'excluded'"),
       },
-      partyRead,
     ]);
     const result = await checkDuplicateOrders(fixture.db, {
       companyId: "company",

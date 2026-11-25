@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import {
   friendlyError,
   toastSuccess,
@@ -10,15 +10,57 @@ import {
   canWork,
   masterInputSchema,
   newMaster,
+  type MasterInput,
   type MasterKind,
   type MasterRecord,
 } from "@kataria-syntex/shared";
 import { saveMasterRecord } from "@/lib/business-api";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { MasterFields } from "@/ui/components/master-fields";
+import {
+  MasterFields,
+  masterIssueMessage,
+} from "@/ui/components/master-fields";
 import { WorkPage } from "@/ui/components/work-page";
+import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import "@/ui/styles/masters.css";
+
+function canonicalMasterPayload(value: MasterInput): unknown {
+  const parsed = masterInputSchema.parse(value);
+  switch (parsed.kind) {
+    case "party": {
+      const tags = parsed.jobWorker
+        ? [...new Set([...parsed.tags, "job worker"])]
+        : [...parsed.tags];
+      tags.sort();
+      return { ...parsed, tags };
+    }
+    case "color":
+      return {
+        ...parsed,
+        recipes: parsed.recipes.map((recipe) => {
+          const { version, ...content } = recipe;
+          void version;
+          return content;
+        }),
+      };
+    default:
+      return parsed;
+  }
+}
+
+function hasMasterChanges(draft: MasterInput, original: MasterRecord): boolean {
+  const parsed = masterInputSchema.safeParse(draft);
+  // An invalid draft has necessarily diverged from the valid saved record,
+  // so Save stays enabled to surface inline field errors on submit.
+  if (!parsed.success) return true;
+  if (parsed.data.kind !== original.kind) return true;
+  return (
+    JSON.stringify(canonicalMasterPayload(parsed.data)) !==
+    JSON.stringify(canonicalMasterPayload(original))
+  );
+}
 
 export function MasterFormPage({
   kind,
@@ -51,28 +93,26 @@ export function MasterFormPage({
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
-  const wide = kind === "company" || kind === "party" || kind === "color";
+  const hasChanges = useMemo(
+    () => (editing ? hasMasterChanges(draft, editing) : true),
+    [draft, editing],
+  );
 
   async function submit() {
     if (!canWork(useAuth.getState().user, "masters.manage") || pending.current)
       return;
+    if (editing && !hasChanges) return;
     const parsed = masterInputSchema.safeParse(draft);
     if (!parsed.success) {
       const issues = Object.fromEntries(
         parsed.error.issues.map((issue) => [
           issue.path.join("."),
-          issue.message,
+          masterIssueMessage(issue.path, issue.message),
         ]),
       );
       setErrors(issues);
       setError("Check the highlighted fields before saving.");
-      requestAnimationFrame(() => {
-        const invalid = formRef.current?.querySelector<HTMLElement>(
-          '[aria-invalid="true"]',
-        );
-        invalid?.focus();
-        invalid?.scrollIntoView({ block: "center" });
-      });
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
     pending.current = true;
@@ -95,7 +135,7 @@ export function MasterFormPage({
   return (
     <WorkPage
       id="master-form"
-      width={wide ? "standard" : "compact"}
+      width="form"
       title={`${canManage ? (editing ? "Edit" : "Add") : "View"} ${label}`}
       description={
         !canManage
@@ -107,34 +147,42 @@ export function MasterFormPage({
       onBack={requestBack}
       backDisabled={saving}
     >
-      <form
-        ref={formRef}
-        id={formId}
-        noValidate
-        className="work-page-form"
-        onSubmit={(event) => {
-          if (event.target !== event.currentTarget) return;
-          event.preventDefault();
-          void submit();
-        }}
-      >
-        <fieldset disabled={saving || !canManage} className="work-page-form">
-          {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
-          <MasterFields
-            value={draft}
-            onChange={setDraft}
-            errors={errors}
-            recordId={editing?.id}
-          />
-        </fieldset>
-      </form>
-      {canManage && (
-        <div className="work-page-actions">
-          <LoadingButton type="submit" form={formId} loading={saving}>
-            {editing ? "Save changes" : "Add record"}
-          </LoadingButton>
-        </div>
-      )}
+      <div className="master-form-column">
+        <form
+          ref={formRef}
+          id={formId}
+          noValidate
+          className="work-page-form"
+          onSubmit={(event) => {
+            if (event.target !== event.currentTarget) return;
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <fieldset disabled={saving || !canManage} className="work-page-form">
+            {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+            <MasterFields
+              value={draft}
+              onChange={setDraft}
+              errors={errors}
+              recordId={editing?.id}
+            />
+          </fieldset>
+        </form>
+        {canManage && (
+          <div className="work-page-actions master-form-actions">
+            <LoadingButton
+              type="submit"
+              form={formId}
+              loading={saving}
+              disabled={saving || (editing !== null && !hasChanges)}
+              className="max-md:w-full"
+            >
+              {editing ? "Save changes" : `Add ${label}`}
+            </LoadingButton>
+          </div>
+        )}
+      </div>
     </WorkPage>
   );
 }

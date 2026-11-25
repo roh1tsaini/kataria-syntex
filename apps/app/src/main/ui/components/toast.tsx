@@ -28,7 +28,6 @@ import {
   MAX_VISIBLE_TOASTS,
   setToastPaused,
   toast,
-  toastTimeLeft,
   useToastState,
   type ToastAction,
   type ToastId,
@@ -100,27 +99,6 @@ function runAction(notice: ToastNotice, action: ToastAction) {
   }
 }
 
-/** Remaining time is read once on mount: a bar that restarts on every render
- * would lie about how long a notice has left. */
-function Countdown({ notice }: { notice: ToastNotice }) {
-  const [elapsed] = useState(
-    () => notice.duration - toastTimeLeft(notice.id, notice.duration),
-  );
-  return (
-    <span className="toast-progress-track" aria-hidden="true">
-      <span
-        className="toast-progress"
-        style={
-          {
-            "--toast-duration": `${notice.duration}ms`,
-            animationDelay: `-${elapsed}ms`,
-          } as CSSProperties
-        }
-      />
-    </span>
-  );
-}
-
 type CardProps = {
   notice: ToastNotice;
   tier: Tier;
@@ -146,11 +124,6 @@ const ToastCard = memo(function ToastCard({
     moved: boolean;
   } | null>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const countdown =
-    tier === "front" &&
-    !notice.closing &&
-    Number.isFinite(notice.duration) &&
-    notice.duration > 0;
 
   const onPointerDown = (event: ReactPointerEvent) => {
     // A mouse never swipes; touch and pen do. Vertical scrolling stays native.
@@ -287,15 +260,12 @@ const ToastCard = memo(function ToastCard({
         >
           <X className="size-3.5" aria-hidden="true" />
         </Button>
-        {countdown && (
-          <Countdown key={`${notice.stamp}-${tier}`} notice={notice} />
-        )}
       </div>
     </li>
   );
 });
 
-export function Toaster() {
+export const Toaster = memo(function Toaster() {
   const { items, paused, polite, assertive } = useToastState();
   const reduced = useLiveReducedMotion();
   const [hover, setHover] = useState(false);
@@ -386,9 +356,6 @@ export function Toaster() {
     const enter = getMotionTiming("enter");
     const slide = getMotionTiming("navigation");
     const leave = getMotionTiming("exit");
-    const stackTop = stack.getBoundingClientRect().top;
-    const scrolled = stack.scrollTop;
-
     // Leaving notices first: they stop taking space before anything is measured.
     slots.current.forEach((element, id) => {
       if (element.dataset.closing !== "true" || exiting.current.has(id)) return;
@@ -413,12 +380,18 @@ export function Toaster() {
 
     const nextTops = new Map<ToastId, number>();
     const nextTiers = new Map<ToastId, Tier>();
-    placed.forEach(({ notice, tier }) => {
+    const stackTop = stack.getBoundingClientRect().top;
+    const scrolled = stack.scrollTop;
+    // Measure every live slot before starting or changing any live animation.
+    const positions = placed.flatMap(({ notice, tier }) => {
       const element = slots.current.get(notice.id);
-      if (!element || notice.closing) return;
+      if (!element || notice.closing) return [];
       const current = translateY(element);
       const top =
         element.getBoundingClientRect().top - stackTop + scrolled - current;
+      return [{ notice, tier, element, current, top }];
+    });
+    positions.forEach(({ notice, tier, element, current, top }) => {
       const before = tops.current.get(notice.id);
       nextTops.set(notice.id, top);
       nextTiers.set(notice.id, tier);
@@ -485,7 +458,9 @@ export function Toaster() {
   // F6 hops between the page and the stack without stealing focus on arrival.
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
+      // A surface with its own F6 loop (the Desktop WhatsApp tab) handled it.
       if (
+        event.defaultPrevented ||
         event.key !== "F6" ||
         event.altKey ||
         event.ctrlKey ||
@@ -641,4 +616,4 @@ export function Toaster() {
       )}
     </>
   );
-}
+});

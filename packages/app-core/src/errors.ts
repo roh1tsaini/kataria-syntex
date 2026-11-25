@@ -33,7 +33,7 @@ const SERVER_MESSAGES = {
   missing_case_conflict:
     "This missing-yarn case changed or is already resolved. Reload it before continuing.",
   missing_responsibility_open:
-    "Missing responsibility is still open. Record Nothing remains there, or resolve its missing cases before closing.",
+    "Missing yarn is still open. Record Nothing remains there, or settle its missing cases before closing.",
   stock_already_moved:
     "This stock has been used or checked. Keep its recorded owner and denier.",
   order_revision_conflict:

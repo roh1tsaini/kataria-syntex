@@ -79,10 +79,37 @@ async function choose(page: Page, field: string, option: RegExp | string) {
   await page.getByRole("option", { name: option }).click();
 }
 
+async function switchView(
+  page: Page,
+  isMobile: boolean,
+  view: "Board" | "List",
+) {
+  if (isMobile) {
+    await page.getByRole("button", { name: /^Filter and sort/ }).click();
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: view, exact: true }).click();
+  }
+}
+
+async function openColumn(page: Page, isMobile: boolean, name: string) {
+  const board = page.getByRole("region", {
+    name: "Job-work send-outs",
+    exact: true,
+  });
+  if (isMobile) {
+    await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
+    return board.getByRole("tabpanel", { name, exact: true });
+  }
+  return board.getByRole("region", { name, exact: true });
+}
+
 for (const theme of ["light", "dark"] as const) {
-  test(`${theme}: Board and List show the same partial send, and cancelling its move leaves it open`, async ({
+  test(`${theme}: Board and List show the same partial send, and cancelling its review leaves it open`, async ({
     page,
     demoApi,
+    isMobile,
   }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme });
     const send = await seed(demoApi);
@@ -90,26 +117,26 @@ for (const theme of ["light", "dark"] as const) {
     await page
       .getByRole("searchbox", { name: "Search job work" })
       .fill(send.number);
-    await expect(
-      page.getByRole("button", { name: `Details ${send.number}` }),
-    ).toBeVisible();
-    await page.getByRole("button", { name: "Board", exact: true }).click();
+    await expect(page.getByText(send.number).first()).toBeVisible();
+    await switchView(page, isMobile, "Board");
     await expect(page).toHaveURL(/view=board/);
-    const card = page.locator(`[data-record-id="${send.id}"]`);
+    const openCol = await openColumn(page, isMobile, "Open");
+    const card = openCol.locator(`[data-record-id="${send.id}"]`);
     await expect(card).toContainText("60 kg pending");
-    await card
-      .getByRole("button", { name: `Move ${send.number} ${send.workerName}` })
+    await card.getByRole("button", { name: /^More actions for / }).click();
+    await page
+      .getByRole("button", { name: `Review ${send.number}`, exact: true })
       .click();
     const details = page.locator('[data-work-page="job-send-details"]');
     await expect(
-      details.getByRole("button", { name: "Confirm all returned" }),
+      details.getByRole("button", { name: "Mark fully returned", exact: true }),
     ).toBeVisible();
-    await details.getByRole("button", { name: "Keep open" }).click();
+    await details.getByRole("button", { name: "Cancel", exact: true }).click();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(
-      page
-        .getByRole("region", { name: "Open", exact: true })
-        .locator(`[data-record-id="${send.id}"]`),
+      (await openColumn(page, isMobile, "Open")).locator(
+        `[data-record-id="${send.id}"]`,
+      ),
     ).toBeVisible();
     if (testInfo.project.name === "wide") {
       await dragCard(
@@ -120,9 +147,14 @@ for (const theme of ["light", "dark"] as const) {
           .getByRole("heading"),
       );
       await expect(
-        details.getByRole("button", { name: "Confirm all returned" }),
+        details.getByRole("button", {
+          name: "Mark fully returned",
+          exact: true,
+        }),
       ).toBeVisible();
-      await details.getByRole("button", { name: "Keep open" }).click();
+      await details
+        .getByRole("button", { name: "Cancel", exact: true })
+        .click();
       await page.getByRole("button", { name: "Back", exact: true }).click();
       await expect(
         page
@@ -130,19 +162,18 @@ for (const theme of ["light", "dark"] as const) {
           .locator(`[data-record-id="${send.id}"]`),
       ).toBeVisible();
     }
-    await page.getByRole("button", { name: "List", exact: true }).click();
+    await switchView(page, isMobile, "List");
     await expect(
       page.getByRole("searchbox", { name: "Search job work" }),
     ).toHaveValue(send.number);
-    await expect(
-      page.getByRole("button", { name: `Details ${send.number}` }),
-    ).toBeVisible();
+    await expect(page.getByText(send.number).first()).toBeVisible();
   });
 }
 
 test("settlement-only staff cannot move or receive a send", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const send = await seed(demoApi);
   const auth = (await (await demoApi.request("/api/auth/me")).json()) as {
@@ -166,14 +197,14 @@ test("settlement-only staff cannot move or receive a send", async ({
     }),
   );
   await page.goto("/send-to-job-worker?view=board");
-  const openSends = page.getByRole("region", { name: "Open", exact: true });
+  const openSends = await openColumn(page, isMobile, "Open");
   // A cold demo server may still be loading the board after navigation.
   await expect(openSends).toBeVisible({ timeout: 10_000 });
   const card = openSends.locator(`[data-record-id="${send.id}"]`);
   await expect(card).toBeVisible();
-  await expect(card.getByRole("button", { name: /Move|Receive/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    card.getByRole("button", { name: /Move|Receive|Review/ }),
+  ).toHaveCount(0);
   await expect(card.locator("[data-pointer-draggable]")).toHaveCount(0);
   await expect(
     card.getByRole("button", { name: `Details ${send.number}` }),
@@ -183,6 +214,7 @@ test("settlement-only staff cannot move or receive a send", async ({
 test("a missing balance stays unknown in both views and offers no move", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const send = await seed(demoApi);
   await page.route("**/api/job-work/balances?**", (route) =>
@@ -197,16 +229,17 @@ test("a missing balance stays unknown in both views and offers no move", async (
   ).toBeVisible();
   await expect(
     page.getByRole("button", {
-      name: `Move ${send.number} ${send.workerName}`,
+      name: new RegExp(`^(Move|Receive|Review) ${send.number}`),
     }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "Board", exact: true }).click();
-  const card = page.locator(`[data-record-id="${send.id}"]`);
+  await switchView(page, isMobile, "Board");
+  const unknownCol = await openColumn(page, isMobile, "Balance unknown");
+  const card = unknownCol.locator(`[data-record-id="${send.id}"]`);
   await expect(card).toContainText("Balance unknown");
   await expect(card).toContainText("Pending kg unknown");
-  await expect(card.getByRole("button", { name: /Move|Receive/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    card.getByRole("button", { name: /Move|Receive|Review/ }),
+  ).toHaveCount(0);
   await expect(card.locator("[data-pointer-draggable]")).toHaveCount(0);
 });
 

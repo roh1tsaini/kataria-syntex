@@ -5,13 +5,14 @@
  * screen; lower layers stay mounted and hidden beneath it.
  *
  * Layers are derived from the URL on every render, so browser and Android
- * Back walk through the open task before leaving the host page (Settings or
- * Devices). Closing a layer in an action replaces the current entry; opening
+ * Back walk through the open task before leaving the host page (Settings).
+ * Closing a layer in an action replaces the current entry; opening
  * one pushes, so the host page stays underneath in history.
  */
 
 export const TASK_PARAM = "task";
 
+const MAX_LAYERS = 4;
 const ID_PATTERN = /^[A-Za-z0-9._-]{1,128}$/;
 function isTaskId(value: string): boolean {
   return ID_PATTERN.test(value);
@@ -20,12 +21,11 @@ function isTaskId(value: string): boolean {
 function parseTaskStack<T>(
   param: string | null,
   parseLayer: (part: string) => T | null,
-  maxLayers = 4,
 ): T[] {
   if (!param) return [];
   const layers: T[] = [];
   for (const part of param.split(",")) {
-    if (layers.length >= maxLayers) break;
+    if (layers.length >= MAX_LAYERS) break;
     const layer = parseLayer(part.trim());
     if (layer) layers.push(layer);
   }
@@ -46,6 +46,7 @@ export function withTaskStack<T>(
 /** Layers for Settings > Security. */
 export type SecurityTaskLayer =
   | { kind: "staff-new" }
+  | { kind: "staff-detail"; id: string }
   | { kind: "staff-edit"; id: string }
   | { kind: "role-new" }
   | { kind: "role-edit"; id: string }
@@ -59,6 +60,8 @@ function parseSecurityTaskLayer(part: string): SecurityTaskLayer | null {
   const id = part.slice(separator + 1);
   if (!isTaskId(id)) return null;
   switch (kind) {
+    case "staff-detail":
+      return { kind, id };
     case "staff-edit":
       return { kind, id };
     case "role-edit":
@@ -82,23 +85,4 @@ export function serializeSecurityTaskLayer(layer: SecurityTaskLayer): string {
 
 export function parseSecurityTasks(param: string | null): SecurityTaskLayer[] {
   return parseTaskStack(param, parseSecurityTaskLayer);
-}
-
-/** The single device layer on the Devices page. */
-type DeviceTaskLayer = { kind: "device-info"; id: string };
-
-export function parseDeviceTasks(param: string | null): DeviceTaskLayer[] {
-  return parseTaskStack(
-    param,
-    (part): DeviceTaskLayer | null => {
-      if (!part.startsWith("device-info:")) return null;
-      const id = part.slice("device-info:".length);
-      return isTaskId(id) ? { kind: "device-info", id } : null;
-    },
-    1,
-  );
-}
-
-export function serializeDeviceTask(layer: DeviceTaskLayer): string {
-  return `device-info:${layer.id}`;
 }

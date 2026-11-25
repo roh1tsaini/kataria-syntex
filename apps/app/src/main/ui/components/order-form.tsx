@@ -1,4 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import {
   ApiError,
   friendlyError,
@@ -12,6 +22,7 @@ import {
   formatOrderNumber,
   MAX_ORDER_LINES,
   orderInputSchema,
+  orderLineInputSchema,
   type MasterRecord,
   type OrderDuplicateMatch,
   type OrderRecord,
@@ -25,6 +36,12 @@ import {
   updateOrder,
 } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import {
   Select,
@@ -38,9 +55,12 @@ import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
-import { PickerField } from "@/ui/components/ui/picker";
+import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
 import { WorkPage } from "@/ui/components/work-page";
+import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 
 export type OrderFormProps = {
@@ -60,6 +80,11 @@ type Line = {
   notes: string;
   status: string;
 };
+const ORDER_TYPE_ITEMS = [
+  { value: "unspecified", label: "Not specified" },
+  { value: "own_yarn", label: "Our yarn" },
+  { value: "party_yarn", label: "Party's yarn" },
+];
 const newLine = (): Line => ({
   key: crypto.randomUUID(),
   denier: "",
@@ -70,6 +95,237 @@ const newLine = (): Line => ({
   status: "open",
 });
 const number = (value: string) => (value.trim() ? Number(value) : null);
+const sentenceCase = (tag: string) =>
+  tag ? tag.charAt(0).toUpperCase() + tag.slice(1) : tag;
+
+function mapOrderIssue(issue: {
+  code: string;
+  path: PropertyKey[];
+  message: string;
+}): string {
+  const leaf = issue.path.at(-1);
+  if (leaf === "partyId") return "Choose a party";
+  if (leaf === "denier") return "Choose a denier or quality";
+  if (leaf === "date") return "Choose a valid order date.";
+  if (leaf === "dueDate")
+    return issue.code === "custom"
+      ? issue.message
+      : "Choose a valid delivery date.";
+  if (leaf === "targetKg") return "Enter a valid weight above zero.";
+  if (leaf === "targetCones") return "Enter a whole number of cones.";
+  if (leaf === "partyReference") return "Party reference is too long.";
+  if (leaf === "notes") return "Note is too long.";
+  return issue.message;
+}
+
+function OrderTextField({
+  label,
+  value,
+  onChange,
+  error,
+  maxLength,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+  maxLength?: number;
+}) {
+  const id = useId();
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <Input
+        id={id}
+        value={value}
+        maxLength={maxLength}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </Field>
+  );
+}
+
+function OrderSuffixField({
+  label,
+  suffix,
+  inputMode,
+  value,
+  onChange,
+  error,
+}: {
+  label: string;
+  suffix: string;
+  inputMode: "decimal" | "numeric";
+  value: string;
+  onChange: (value: string) => void;
+  error?: string;
+}) {
+  const id = useId();
+  return (
+    <Field data-invalid={error ? true : undefined}>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <UnitSuffixInput
+        id={id}
+        suffix={suffix}
+        inputMode={inputMode}
+        value={value}
+        onChange={onChange}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-error` : undefined}
+      />
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+    </Field>
+  );
+}
+
+type LineErrors = {
+  denier?: string;
+  kg?: string;
+  cones?: string;
+  notes?: string;
+};
+type LineOptions = {
+  qualityOptions: PickerOption[];
+  colorOptions: PickerOption[];
+  onAddQuality?: (name: string) => Promise<string>;
+  onAddColor?: (name: string) => Promise<string>;
+};
+const lineErrors = (
+  errors: Record<string, string>,
+  prefix: string,
+): LineErrors => ({
+  denier: errors[`${prefix}denier`] || undefined,
+  kg: errors[`${prefix}targetKg`] || undefined,
+  cones: errors[`${prefix}targetCones`] || undefined,
+  notes: errors[`${prefix}notes`] || undefined,
+});
+const lineTitle = (line: Line, index: number) =>
+  `Item ${index + 1}${line.status !== "open" ? ` · ${line.status.replace("_", " ")}` : ""}`;
+
+/** One item's fields; the same set fills a wide card and the phone island. */
+function OrderLineInputs({
+  line,
+  onChange,
+  errors,
+  qualityOptions,
+  colorOptions,
+  onAddQuality,
+  onAddColor,
+}: LineOptions & {
+  line: Line;
+  onChange: (change: Partial<Line>) => void;
+  errors: LineErrors;
+}) {
+  return (
+    <div className="job-field-grid">
+      <PickerField
+        label="Denier / quality"
+        value={line.denier || null}
+        options={qualityOptions}
+        placeholder="Choose denier"
+        error={errors.denier}
+        onChange={(denier) => onChange({ denier: denier ?? "" })}
+        addLabel="Add quality"
+        onAdd={onAddQuality}
+      />
+      <PickerField
+        label="Color"
+        value={line.colorId}
+        options={colorOptions}
+        placeholder="Undyed / Raw"
+        optional
+        clearLabel="Undyed / Raw"
+        onChange={(colorId) => onChange({ colorId })}
+        addLabel="Add color"
+        onAdd={onAddColor}
+      />
+      <OrderSuffixField
+        label="Target kg (approx.)"
+        suffix="kg"
+        inputMode="decimal"
+        value={line.kg}
+        onChange={(kg) => onChange({ kg })}
+        error={errors.kg}
+      />
+      <OrderSuffixField
+        label="Target cones"
+        suffix="cones"
+        inputMode="numeric"
+        value={line.cones}
+        onChange={(cones) => onChange({ cones })}
+        error={errors.cones}
+      />
+      <OrderTextField
+        label="Item note"
+        value={line.notes}
+        onChange={(notes) => onChange({ notes })}
+        error={errors.notes}
+        maxLength={500}
+      />
+    </div>
+  );
+}
+
+const OrderLineFields = memo(function OrderLineFields({
+  line,
+  index,
+  canRemove,
+  patch,
+  remove,
+  denierError,
+  kgError,
+  conesError,
+  notesError,
+  ...options
+}: LineOptions & {
+  line: Line;
+  index: number;
+  canRemove: boolean;
+  patch: (key: string, change: Partial<Line>) => void;
+  remove: (key: string) => void;
+  denierError?: string;
+  kgError?: string;
+  conesError?: string;
+  notesError?: string;
+}) {
+  return (
+    <section className="job-batch" aria-label={`Item ${index + 1}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="form-section-title">{lineTitle(line, index)}</h3>
+        {canRemove && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-label={`Remove item ${index + 1}`}
+            onClick={() => remove(line.key)}
+          >
+            <Trash2 className="size-4" aria-hidden />
+            Remove
+          </Button>
+        )}
+      </div>
+      <OrderLineInputs
+        {...options}
+        line={line}
+        errors={{
+          denier: denierError,
+          kg: kgError,
+          cones: conesError,
+          notes: notesError,
+        }}
+        onChange={(change) => patch(line.key, change)}
+      />
+    </section>
+  );
+});
+
+/** Draft for the phone item island; `key` is null while adding. */
+type LineSheet = { key: string | null; draft: Line; errors: LineErrors };
+
 export function OrderForm({
   companyId,
   order,
@@ -83,6 +339,8 @@ export function OrderForm({
   const addParty = useMasters((state) => state.addParty);
   const addQuality = useMasters((state) => state.addQuality);
   const acceptRecord = useMasters((state) => state.acceptRecord);
+  const orderTypeLabelId = useId();
+  const notesId = useId();
   const [records, setRecords] = useState<MasterRecord[]>([]);
   const [colors, setColors] = useState<MasterRecord[]>([]);
   const [party, setParty] = useState<string | null>(order?.partyId ?? null);
@@ -110,6 +368,8 @@ export function OrderForm({
         }))
       : [newLine()],
   );
+  const phone = useFormFactor();
+  const [lineSheet, setLineSheet] = useState<LineSheet | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<OrderDuplicateMatch[]>([]);
@@ -121,8 +381,6 @@ export function OrderForm({
   const dueRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const controller = useRef<OrderCreateSaveController | null>(null);
-  const root = useRef<HTMLDivElement>(null);
-  const request = useRef(0);
   const blocked =
     save.status === "uncertain" ||
     save.status === "saving" ||
@@ -133,39 +391,46 @@ export function OrderForm({
   const locked = busy || blocked;
   usePendingSaveGuard(locked);
   useEffect(() => {
-    let alive = true;
-    void Promise.all([listMasterRecords("party"), listMasterRecords("color")])
+    const load = new AbortController();
+    void Promise.all([
+      listMasterRecords("party", load.signal),
+      listMasterRecords("color", load.signal),
+    ])
       .then(([p, c]) => {
-        if (alive) {
+        if (!load.signal.aborted) {
           recordsRef.current = p.records;
           setRecords(p.records);
           setColors(c.records);
         }
       })
       .catch((cause: unknown) => {
-        if (alive) setError(friendlyError(cause));
+        if (!load.signal.aborted) setError(friendlyError(cause));
       });
     return () => {
-      alive = false;
+      load.abort();
       controller.current?.dispose();
     };
   }, []);
   useEffect(() => {
-    const sequence = ++request.current;
     setMatches([]);
     if (!party || !/^\d{4}-\d{2}-\d{2}$/.test(date) || invalidDate) return;
-    void checkDuplicateOrders({
-      companyId,
-      partyId: party,
-      date,
-      exclude: order?.id,
-    })
+    const check = new AbortController();
+    void checkDuplicateOrders(
+      {
+        companyId,
+        partyId: party,
+        date,
+        exclude: order?.id,
+      },
+      check.signal,
+    )
       .then((result) => {
-        if (request.current === sequence) setMatches(result);
+        if (!check.signal.aborted) setMatches(result);
       })
       .catch(() => {
-        if (request.current === sequence) setMatches([]);
+        if (!check.signal.aborted) setMatches([]);
       });
+    return () => check.abort();
   }, [companyId, party, date, invalidDate, order?.id]);
   const selectedParty = records.find(
     (item) => item.kind === "party" && item.id === party,
@@ -173,30 +438,149 @@ export function OrderForm({
   const locations =
     selectedParty?.kind === "party" ? selectedParty.locations : [];
   const selectedLocation = locations.find((item) => item.id === location);
-  const colorOptions = colors
-    .filter((item) => item.kind === "color")
-    .sort((a, b) => {
-      if (a.kind !== "color" || b.kind !== "color") return 0;
-      const rank = (id: string | null) =>
-        id === party && id !== null ? 0 : id === null ? 1 : 2;
-      return rank(a.partyId) - rank(b.partyId) || a.name.localeCompare(b.name);
-    })
-    .map((item) => {
-      if (item.kind !== "color") return { id: item.id, name: item.name };
-      const owner =
-        item.partyId && item.partyId !== party
-          ? (parties.find((p) => p.id === item.partyId)?.name ?? "Other party")
-          : null;
-      return {
-        id: item.id,
-        name: `${item.name}${item.code ? ` · ${item.code}` : ""}${owner ? ` (${owner})` : ""}`,
-      };
+  const partyOptions = useMemo<PickerOption[]>(
+    () =>
+      [...parties]
+        .sort((a, b) => {
+          const aCustomer = a.tags.includes("customer") ? 0 : 1;
+          const bCustomer = b.tags.includes("customer") ? 0 : 1;
+          return aCustomer - bCustomer || a.name.localeCompare(b.name);
+        })
+        .map((item) => ({
+          id: item.id,
+          name: item.name,
+          tags: item.tags.length ? item.tags.map(sentenceCase) : undefined,
+        })),
+    [parties],
+  );
+  const qualityOptions = useMemo(
+    () => qualities.map(({ name }) => ({ id: name, name })),
+    [qualities],
+  );
+  const partyNames = useMemo(
+    () => new Map(parties.map(({ id, name }) => [id, name])),
+    [parties],
+  );
+  const colorOptions = useMemo(() => {
+    const rank = (id: string | null) =>
+      id === party && id !== null ? 0 : id === null ? 1 : 2;
+    return colors
+      .filter((item) => item.kind === "color")
+      .sort(
+        (a, b) =>
+          rank(a.partyId) - rank(b.partyId) || a.name.localeCompare(b.name),
+      )
+      .map((item) => {
+        const owner =
+          item.partyId && item.partyId !== party
+            ? (partyNames.get(item.partyId) ?? "Other party")
+            : null;
+        return {
+          id: item.id,
+          name: `${item.name}${item.code ? ` · ${item.code}` : ""}${owner ? ` (${owner})` : ""}`,
+        };
+      });
+  }, [colors, party, partyNames]);
+  const duplicates = useMemo(
+    () => findDuplicateOrderMatches(lines, matches),
+    [lines, matches],
+  );
+  const patch = useCallback(
+    (key: string, change: Partial<Line>) =>
+      setLines((current) =>
+        current.map((line) =>
+          line.key === key ? { ...line, ...change } : line,
+        ),
+      ),
+    [],
+  );
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
+  const removeLine = useCallback((key: string) => {
+    const index = linesRef.current.findIndex((line) => line.key === key);
+    if (index < 0) return;
+    setLines((current) => current.filter((line) => line.key !== key));
+    // Errors are keyed by row position; keep each one with its row.
+    setErrors((current) => removeIndexedErrors(current, "lines", index));
+  }, []);
+  const colorNames = useMemo(
+    () => new Map(colorOptions.map(({ id, name }) => [id, name])),
+    [colorOptions],
+  );
+  const patchDraft = useCallback(
+    (change: Partial<Line>) =>
+      setLineSheet((current) => {
+        if (!current) return current;
+        const cleared = { ...current.errors };
+        if ("denier" in change) cleared.denier = undefined;
+        if ("kg" in change) cleared.kg = undefined;
+        if ("cones" in change) cleared.cones = undefined;
+        if ("notes" in change) cleared.notes = undefined;
+        return {
+          ...current,
+          draft: { ...current.draft, ...change },
+          errors: cleared,
+        };
+      }),
+    [],
+  );
+  const commitLineSheet = () => {
+    if (!lineSheet) return false;
+    const { key, draft } = lineSheet;
+    const parsed = orderLineInputSchema.safeParse({
+      ...(draft.id ? { id: draft.id } : {}),
+      denier: draft.denier,
+      colorId: draft.colorId,
+      targetKg: number(draft.kg),
+      targetCones: number(draft.cones),
+      notes: draft.notes,
     });
-  const duplicates = findDuplicateOrderMatches(lines, matches);
-  const patch = (key: string, change: Partial<Line>) =>
+    if (!parsed.success) {
+      const next: Record<string, string> = {};
+      for (const issue of parsed.error.issues)
+        next[issue.path.join(".")] = mapOrderIssue(issue);
+      setLineSheet({ ...lineSheet, errors: lineErrors(next, "") });
+      return false;
+    }
+    const index =
+      key === null ? lines.length : lines.findIndex((line) => line.key === key);
     setLines((current) =>
-      current.map((line) => (line.key === key ? { ...line, ...change } : line)),
+      key === null
+        ? [...current, draft]
+        : current.map((line) => (line.key === key ? draft : line)),
     );
+    // The row is valid now; drop the page errors it carried.
+    setErrors((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(
+          ([field]) => !field.startsWith(`lines.${index}.`),
+        ),
+      ),
+    );
+    return true;
+  };
+  const canAddMasters = canWork(user, "masters.manage");
+  const addLineQuality = useCallback(
+    async (name: string) => (await addQuality(name)).name,
+    [addQuality],
+  );
+  const addLineColor = useCallback(
+    async (name: string) => {
+      const result = await saveMasterRecord({
+        kind: "color",
+        name,
+        code: "",
+        partyId: party,
+        notes: "",
+        isDark: false,
+        recipes: [],
+      });
+      acceptRecord(result.record);
+      setColors((current) => [...current, result.record]);
+      return result.record.id;
+    },
+    [party, acceptRecord],
+  );
   function getController() {
     if (!controller.current)
       controller.current = new OrderCreateSaveController({
@@ -254,19 +638,12 @@ export function OrderForm({
     const next: Record<string, string> = {};
     if (!parsed.success)
       for (const issue of parsed.error.issues)
-        next[issue.path.join(".")] = issue.message;
+        next[issue.path.join(".")] = mapOrderIssue(issue);
     if (invalidDate) next.date = "Choose a valid order date.";
     if (invalidDue) next.dueDate = "Choose a valid delivery date.";
     setErrors(next);
     setError(null);
-    if (!parsed.success || Object.keys(next).length) {
-      requestAnimationFrame(() =>
-        root.current
-          ?.querySelector<HTMLElement>('[aria-invalid="true"]')
-          ?.focus(),
-      );
-      return;
-    }
+    if (!parsed.success || Object.keys(next).length) return;
     if (order) {
       setBusy(true);
       void updateOrder(order.id, {
@@ -285,30 +662,10 @@ export function OrderForm({
         .finally(() => setBusy(false));
     } else void run((instance) => instance.submit(parsed.data));
   }
-  const field = (
-    label: string,
-    value: string,
-    change: (value: string) => void,
-    path: string,
-    maxLength?: number,
-  ) => (
-    <label className="grid gap-2">
-      {label}
-      <Input
-        value={value}
-        maxLength={maxLength}
-        aria-invalid={Boolean(errors[path])}
-        onChange={(event) => change(event.target.value)}
-      />
-      {errors[path] && (
-        <span className="text-destructive text-sm">{errors[path]}</span>
-      )}
-    </label>
-  );
   return (
     <WorkPage
       id="order-form"
-      width="standard"
+      width="form"
       title={order ? `Edit ${formatOrderNumber(order.number)}` : "New order"}
       onBack={() => {
         if (!locked) onBack();
@@ -325,7 +682,7 @@ export function OrderForm({
         }}
       >
         <fieldset disabled={locked} className="min-w-0">
-          <div ref={root} className="work-page-form">
+          <div className="work-page-form">
             {revisionConflict && (
               <ScreenNotice
                 tone="error"
@@ -385,174 +742,71 @@ export function OrderForm({
             {(save.status === "uncertain" || save.status === "rejected") && (
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
             )}
+            <PickerField
+              label="Party"
+              value={party}
+              options={partyOptions}
+              placeholder="Choose party"
+              error={errors.partyId}
+              onChange={(id) => {
+                setParty(id);
+                setErrors((current) => ({ ...current, partyId: "" }));
+                const record = recordsRef.current.find(
+                  (item) => item.kind === "party" && item.id === id,
+                );
+                setLocation(
+                  record?.kind === "party"
+                    ? (record.locations.find((item) => item.isDefault)?.id ??
+                        null)
+                    : null,
+                );
+              }}
+              addLabel="Add party"
+              onAdd={
+                canWork(user, "masters.manage")
+                  ? async (name) => {
+                      const created = await addParty(name, "customer");
+                      const result = await listMasterRecords("party");
+                      recordsRef.current = result.records;
+                      setRecords(result.records);
+                      return created.id;
+                    }
+                  : undefined
+              }
+            />
             <div className="job-field-grid">
-              <PickerField
-                label="Party"
-                value={party}
-                options={parties}
-                error={errors.partyId}
-                onChange={(id) => {
-                  setParty(id);
-                  const record = recordsRef.current.find(
-                    (item) => item.kind === "party" && item.id === id,
-                  );
-                  setLocation(
-                    record?.kind === "party"
-                      ? (record.locations.find((item) => item.isDefault)?.id ??
-                          null)
-                      : null,
-                  );
+              <DateField
+                key={`date:${currentOrder?.revision ?? "new"}`}
+                inputRef={dateRef}
+                label="Order date"
+                value={date}
+                onChange={(value) => {
+                  setDate(value);
+                  setErrors((current) => ({
+                    ...current,
+                    date: "",
+                    dueDate: "",
+                  }));
                 }}
-                addLabel="Add party"
-                onAdd={
-                  canWork(user, "masters.manage")
-                    ? async (name) => {
-                        const created = await addParty(name, "customer");
-                        const result = await listMasterRecords("party");
-                        recordsRef.current = result.records;
-                        setRecords(result.records);
-                        return created.id;
-                      }
-                    : undefined
-                }
+                error={errors.date}
+                onInvalidChange={setInvalidDate}
               />
-              <div>
-                <DateField
-                  key={`date:${currentOrder?.revision ?? "new"}`}
-                  inputRef={dateRef}
-                  label="Order date"
-                  value={date}
-                  onChange={(value) => {
-                    setDate(value);
-                    setErrors((current) => ({
-                      ...current,
-                      date: "",
-                      dueDate: "",
-                    }));
-                  }}
-                  error={errors.date}
-                  onInvalidChange={setInvalidDate}
-                />
-              </div>
-              <div>
-                <DateField
-                  key={`due:${currentOrder?.revision ?? "new"}`}
-                  inputRef={dueRef}
-                  label="Due / Delivery date (optional)"
-                  value={due}
-                  onChange={(value) => {
-                    setDue(value);
-                    setErrors((current) => ({ ...current, dueDate: "" }));
-                  }}
-                  optional
-                  error={errors.dueDate}
-                  onInvalidChange={setInvalidDue}
-                />
-              </div>
+              <DateField
+                key={`due:${currentOrder?.revision ?? "new"}`}
+                inputRef={dueRef}
+                label="Due / Delivery date"
+                value={due}
+                onChange={(value) => {
+                  setDue(value);
+                  setErrors((current) => ({ ...current, dueDate: "" }));
+                }}
+                optional
+                error={errors.dueDate}
+                onInvalidChange={setInvalidDue}
+              />
             </div>
-            <h3 className="form-section-title">Order lines</h3>
-            {lines.map((line, index) => (
-              <section className="job-batch" key={line.key}>
-                <div className="flex justify-between gap-2">
-                  <h3 className="form-section-title">
-                    Item {index + 1}
-                    {line.status !== "open"
-                      ? ` · ${line.status.replace("_", " ")}`
-                      : ""}
-                  </h3>
-                  {lines.length > 1 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        setLines((current) =>
-                          current.filter((item) => item.key !== line.key),
-                        )
-                      }
-                    >
-                      Remove item {index + 1}
-                    </Button>
-                  )}
-                </div>
-                <div className="job-field-grid">
-                  <PickerField
-                    label="Denier / quality"
-                    value={line.denier || null}
-                    options={qualities.map((item) => ({
-                      id: item.name,
-                      name: item.name,
-                    }))}
-                    error={errors[`lines.${index}.denier`]}
-                    onChange={(denier) =>
-                      patch(line.key, { denier: denier ?? "" })
-                    }
-                    addLabel="Add quality"
-                    onAdd={
-                      canWork(user, "masters.manage")
-                        ? async (name) => (await addQuality(name)).name
-                        : undefined
-                    }
-                  />
-                  <PickerField
-                    label="Color (optional)"
-                    value={line.colorId}
-                    options={colorOptions}
-                    placeholder="Undyed / Raw (optional)"
-                    optional
-                    clearLabel="Undyed / Raw"
-                    onChange={(colorId) => patch(line.key, { colorId })}
-                    addLabel="Add color"
-                    onAdd={
-                      canWork(user, "masters.manage")
-                        ? async (name) => {
-                            const result = await saveMasterRecord({
-                              kind: "color",
-                              name,
-                              code: "",
-                              partyId: party,
-                              notes: "",
-                              isDark: false,
-                              recipes: [],
-                            });
-                            acceptRecord(result.record);
-                            setColors((current) => [...current, result.record]);
-                            return result.record.id;
-                          }
-                        : undefined
-                    }
-                  />
-                  {field(
-                    "Target kg (approx.)",
-                    line.kg,
-                    (kg) => patch(line.key, { kg }),
-                    `lines.${index}.targetKg`,
-                  )}
-                  {field(
-                    "Target cones",
-                    line.cones,
-                    (cones) => patch(line.key, { cones }),
-                    `lines.${index}.targetCones`,
-                  )}
-                  {field(
-                    "Line note (optional)",
-                    line.notes,
-                    (value) => patch(line.key, { notes: value }),
-                    `lines.${index}.notes`,
-                    500,
-                  )}
-                </div>
-              </section>
-            ))}
-            <Button
-              variant="outline"
-              className="self-start"
-              disabled={lines.length >= MAX_ORDER_LINES}
-              onClick={() => setLines((current) => [...current, newLine()])}
-            >
-              Add line
-            </Button>
             {duplicates.length > 0 && (
-              <ScreenNotice tone="info">
+              <ScreenNotice tone="warning">
                 Possible duplicate:{" "}
                 {duplicates
                   .map(
@@ -563,13 +817,127 @@ export function OrderForm({
                 . You can still save.
               </ScreenNotice>
             )}
-            <h3 className="form-section-title">Optional context</h3>
+            <h2 className="job-detail-title">Items</h2>
+            {phone
+              ? lines.map((line, index) => {
+                  const lineError = Object.values(
+                    lineErrors(errors, `lines.${index}.`),
+                  ).find(Boolean);
+                  const blank =
+                    !line.denier &&
+                    !line.colorId &&
+                    !line.kg.trim() &&
+                    !line.cones.trim() &&
+                    !line.notes.trim();
+                  return (
+                    <RowSummaryCard
+                      key={line.key}
+                      title={lineTitle(line, index)}
+                      label={`Item ${index + 1}`}
+                      quantity={
+                        line.kg.trim()
+                          ? { value: line.kg.trim(), unit: "kg" }
+                          : null
+                      }
+                      facts={
+                        blank
+                          ? []
+                          : [
+                              line.denier || "No denier",
+                              line.colorId
+                                ? (colorNames.get(line.colorId) ?? "Color")
+                                : "Undyed / Raw",
+                              line.cones.trim() && `${line.cones.trim()} cones`,
+                              line.notes.trim(),
+                            ]
+                      }
+                      emptyText="Not filled in yet"
+                      error={lineError}
+                      editLabel={`Edit item ${index + 1}`}
+                      onEdit={() =>
+                        setLineSheet({
+                          key: line.key,
+                          draft: line,
+                          errors: lineErrors(errors, `lines.${index}.`),
+                        })
+                      }
+                      removeLabel={`Remove item ${index + 1}`}
+                      onRemove={
+                        lines.length > 1
+                          ? () => removeLine(line.key)
+                          : undefined
+                      }
+                    />
+                  );
+                })
+              : lines.map((line, index) => (
+                  <OrderLineFields
+                    key={line.key}
+                    line={line}
+                    index={index}
+                    canRemove={lines.length > 1}
+                    qualityOptions={qualityOptions}
+                    colorOptions={colorOptions}
+                    onAddQuality={canAddMasters ? addLineQuality : undefined}
+                    onAddColor={canAddMasters ? addLineColor : undefined}
+                    patch={patch}
+                    remove={removeLine}
+                    denierError={errors[`lines.${index}.denier`]}
+                    kgError={errors[`lines.${index}.targetKg`]}
+                    conesError={errors[`lines.${index}.targetCones`]}
+                    notesError={errors[`lines.${index}.notes`]}
+                  />
+                ))}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={lines.length >= MAX_ORDER_LINES}
+              onClick={() =>
+                phone
+                  ? setLineSheet({ key: null, draft: newLine(), errors: {} })
+                  : setLines((current) => [...current, newLine()])
+              }
+            >
+              <Plus className="size-4" aria-hidden />
+              Add item
+            </Button>
+            {phone && (
+              <RowSheetDialog
+                open={lineSheet !== null}
+                onOpenChange={(open) => {
+                  if (!open) setLineSheet(null);
+                }}
+                title={
+                  lineSheet?.key == null
+                    ? "Add item"
+                    : `Edit item ${lines.findIndex((line) => line.key === lineSheet.key) + 1}`
+                }
+                submitLabel={
+                  lineSheet?.key == null ? "Add item" : "Save changes"
+                }
+                onSubmit={commitLineSheet}
+              >
+                {lineSheet && (
+                  <OrderLineInputs
+                    line={lineSheet.draft}
+                    onChange={patchDraft}
+                    errors={lineSheet.errors}
+                    qualityOptions={qualityOptions}
+                    colorOptions={colorOptions}
+                    onAddQuality={canAddMasters ? addLineQuality : undefined}
+                    onAddColor={canAddMasters ? addLineColor : undefined}
+                  />
+                )}
+              </RowSheetDialog>
+            )}
+            <h2 className="job-detail-title">Optional context</h2>
             <div className="job-field-grid">
-              <div className="grid gap-2">
-                <label id="order-type-label" htmlFor="order-type">
-                  Order type
-                </label>
+              <Field>
+                <FieldLabel id={orderTypeLabelId}>Order type</FieldLabel>
                 <Select
+                  items={ORDER_TYPE_ITEMS}
                   value={type || "unspecified"}
                   onValueChange={(value) => {
                     if (value === "unspecified") setType("");
@@ -579,22 +947,22 @@ export function OrderForm({
                   sheetTitle="Order type"
                 >
                   <SelectTrigger
-                    aria-labelledby="order-type-label"
+                    aria-labelledby={orderTypeLabelId}
                     layout="field"
                   >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="unspecified">Not specified</SelectItem>
-                    <SelectItem value="own_yarn">Our yarn</SelectItem>
-                    <SelectItem value="party_yarn">
-                      Party&apos;s yarn
-                    </SelectItem>
+                    {ORDER_TYPE_ITEMS.map((item) => (
+                      <SelectItem key={item.value} value={item.value}>
+                        {item.label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
               {locations.length > 0 && (
-                <div>
+                <div className="grid gap-1">
                   <PickerField
                     label="Delivery location"
                     value={location}
@@ -604,29 +972,37 @@ export function OrderForm({
                     onChange={setLocation}
                   />
                   {selectedLocation && (
-                    <p className="text-sm text-muted-foreground">
+                    <FieldDescription>
                       {selectedLocation.address}
-                    </p>
+                    </FieldDescription>
                   )}
                 </div>
               )}
-              {field(
-                "Party reference / PO",
-                reference,
-                setReference,
-                "partyReference",
-                60,
-              )}
-              <label className="grid gap-2">
-                Notes
+              <OrderTextField
+                label="Party reference / PO"
+                value={reference}
+                onChange={setReference}
+                error={errors.partyReference}
+                maxLength={60}
+              />
+              <Field data-invalid={errors.notes ? true : undefined}>
+                <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
                 <Textarea
+                  id={notesId}
                   value={notes}
                   maxLength={1000}
-                  aria-invalid={Boolean(errors.notes)}
+                  aria-invalid={errors.notes ? true : undefined}
+                  aria-describedby={
+                    errors.notes ? `${notesId}-error` : undefined
+                  }
                   onChange={(event) => setNotes(event.target.value)}
                 />
-                {errors.notes}
-              </label>
+                {errors.notes && (
+                  <FieldError id={`${notesId}-error`}>
+                    {errors.notes}
+                  </FieldError>
+                )}
+              </Field>
             </div>
           </div>
         </fieldset>
@@ -655,7 +1031,7 @@ export function OrderForm({
             </Button>
             {(save.status === "rejected" ||
               (save.status === "uncertain" && save.retryBlocked)) && (
-              <p>
+              <p className="text-(length:--text-meta) text-muted-foreground">
                 Retry is unavailable because the save reference conflicted or
                 expired. Check its status.
               </p>

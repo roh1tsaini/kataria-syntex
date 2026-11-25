@@ -1,6 +1,12 @@
 import type { ReactNode } from "react";
-import { CircleAlert, Info } from "lucide-react";
+import { CircleAlert, Info, TriangleAlert } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
+
+const TONE_ICON = {
+  info: Info,
+  warning: TriangleAlert,
+  error: CircleAlert,
+} as const;
 
 export function ScreenNotice({
   children,
@@ -9,12 +15,13 @@ export function ScreenNotice({
 }: {
   children: ReactNode;
   action?: ReactNode;
-  tone?: "info" | "error";
+  tone?: keyof typeof TONE_ICON;
 }) {
-  const Icon = tone === "error" ? CircleAlert : Info;
+  const Icon = TONE_ICON[tone];
   return (
     <div
       role={tone === "error" ? "alert" : "note"}
+      data-tone={tone}
       className={cn("screen-notice", tone === "error" && "screen-notice-error")}
     >
       <Icon className="size-4 shrink-0" aria-hidden />

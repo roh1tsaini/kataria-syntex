@@ -9,23 +9,24 @@ import {
 
 type BackAction = { onBack: () => void; disabled?: boolean; label: string };
 type Entry = { id: symbol; action: BackAction };
-const BackContext = createContext<{
-  entries: Entry[];
-  setEntries: React.Dispatch<React.SetStateAction<Entry[]>>;
-} | null>(null);
+const BackContext = createContext<BackAction | null>(null);
+const RegisterBackContext = createContext<React.Dispatch<
+  React.SetStateAction<Entry[]>
+> | null>(null);
 
 export function ShellBackProvider({ children }: { children: ReactNode }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   return (
-    <BackContext.Provider value={{ entries, setEntries }}>
-      {children}
-    </BackContext.Provider>
+    <RegisterBackContext.Provider value={setEntries}>
+      <BackContext.Provider value={entries.at(-1)?.action ?? null}>
+        {children}
+      </BackContext.Provider>
+    </RegisterBackContext.Provider>
   );
 }
 
 export function useShellBackAction(action: BackAction | null) {
-  const context = useContext(BackContext);
-  const setEntries = context?.setEntries;
+  const setEntries = useContext(RegisterBackContext);
   const id = useRef(Symbol());
   const latest = useRef(action);
   latest.current = action;
@@ -49,19 +50,24 @@ export function useShellBackAction(action: BackAction | null) {
   useEffect(() => {
     if (!setEntries || label === undefined) return;
     const key = id.current;
-    setEntries((entries) =>
-      entries.map((entry) =>
-        entry.id === key
-          ? {
-              ...entry,
-              action: { label, disabled, onBack: entry.action.onBack },
-            }
-          : entry,
-      ),
-    );
+    setEntries((entries) => {
+      const index = entries.findIndex((entry) => entry.id === key);
+      const entry = entries[index];
+      if (
+        !entry ||
+        (entry.action.label === label && entry.action.disabled === disabled)
+      )
+        return entries;
+      const next = [...entries];
+      next[index] = {
+        id: key,
+        action: { label, disabled, onBack: entry.action.onBack },
+      };
+      return next;
+    });
   }, [setEntries, disabled, label]);
 }
 
 export function useShellBack() {
-  return useContext(BackContext)?.entries.at(-1)?.action ?? null;
+  return useContext(BackContext);
 }

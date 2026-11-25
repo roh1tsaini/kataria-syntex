@@ -36,12 +36,17 @@
   color: var(--foreground);
 }
 
+.master-list-nav a [data-slot="sliding-choice-indicator"] {
+  display: none;
+}
+
 .master-list-nav a[aria-current="page"],
 .master-list-nav a[aria-current="page"]:hover,
 .master-list-nav a[aria-current="page"]:active {
-  border-color: transparent;
-  background: transparent;
-  color: var(--primary-foreground);
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 500;
 }
 
 .master-fields {
@@ -101,6 +106,19 @@
   outline-offset: var(--focus-outline-offset);
 }
 
+.master-form-column {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-group);
+}
+
+.master-form-column .screen-notice,
+.page-layout > .screen-notice {
+  width: 100%;
+}
+
 .master-check {
   display: inline-flex;
   align-items: center;
@@ -112,24 +130,21 @@
   overflow-wrap: anywhere;
 }
 
-.master-check input[type="checkbox"] {
-  width: var(--icon-size);
-  height: var(--icon-size);
-  min-height: 0;
-  flex-shrink: 0;
-  accent-color: var(--primary);
-}
-
-.master-check input:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: var(--focus-outline-offset);
-}
-
 .master-ingredient {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: end;
-  gap: var(--surface-padding);
+  gap: var(--space-grid);
+}
+
+.master-ingredient > * {
+  min-width: 0;
+}
+
+.master-ingredient-row {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-inline);
 }
 
 .master-table td {
@@ -140,22 +155,89 @@
   width: 32%;
 }
 
-.master-register .receipt-footer {
+.master-card-details {
+  display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-unit) var(--space-inline);
+  margin-top: var(--space-unit);
+}
+
+.master-card-info {
+  min-width: 0;
+  flex: 1 1 min(10rem, 100%);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: 1.35;
+  overflow-wrap: break-word;
+}
+
+.master-card-history {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  min-height: var(--touch-min);
+  margin-inline-start: auto;
 }
 
 @media (width < 768px) {
-  .master-field-grid {
+  .master-list-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scroll-padding-inline: var(--space-inline);
+    scrollbar-width: none;
+    padding-block: var(--focus-room);
+    margin-block: calc(var(--focus-room) * -1);
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .master-list-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .master-list-nav a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .master-field-grid,
+  .master-ingredient {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .master-ingredient {
-    grid-template-columns: minmax(0, 1fr) auto;
+  .master-form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    margin-inline: calc(var(--gutter) * -1);
+    padding: var(--surface-padding) var(--gutter)
+      calc(var(--surface-padding) + var(--safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--background) 78%, transparent);
+    -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
+    backdrop-filter: var(--navigation-control-backdrop-filter);
   }
 
-  .master-ingredient > :first-child {
-    grid-column: 1 / -1;
+  @media (prefers-reduced-transparency: reduce),
+    (prefers-contrast: more),
+    (forced-colors: active) {
+    .master-form-actions {
+      background: var(--background);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+
+  /* Solid surfaces and High or Maximum contrast drop the frosted bar too. */
+  :root:is(
+      [data-solid-surfaces="true"],
+      [data-contrast="high"],
+      [data-contrast="max"]
+    )
+    .master-form-actions {
+    background: var(--background);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

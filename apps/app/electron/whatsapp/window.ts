@@ -1,24 +1,25 @@
 /**
- * Desktop-only WhatsApp window (apps/app/spec.md "Desktop: WhatsApp sharing").
+ * Desktop-only WhatsApp tab (apps/app/spec.md "Desktop: WhatsApp sharing").
  *
- * One BaseWindow holds three WebContentsViews:
- * - chrome: the app-owned title bar (app bundle + chrome-preload)
- * - whatsapp: official WhatsApp Web, unmodified, in its own persistent
- *   partition, sandboxed, no preload and no Node
+ * The business renderer draws the tab's toolbar (account switcher, Reload)
+ * and a rounded canvas frame. Main fills that canvas with native views:
+ * - one WebContentsView per visited WhatsApp account: official WhatsApp Web,
+ *   unmodified, in that account's persistent partition, sandboxed, no
+ *   preload and no Node. Views stay alive while the tab is open, so a
+ *   preview left unsent survives switching accounts back and forth.
  * - overlay: the app-owned floating "Attach PDF" card on a transparent view
  *   (app bundle + overlay-preload), sized to the card so every other pixel
- *   stays clickable in WhatsApp
+ *   stays clickable in WhatsApp.
  *
- * Attaching uses the DevTools protocol on the WhatsApp view only while the
- * user's click is being handled: a trusted file drop first, the document file
- * input second. Selectors and probes live in whatsapp-dom.ts.
+ * Accounts live in accounts.ts. Attaching uses the DevTools protocol on the
+ * WhatsApp view only while the user's click is being handled: a trusted file
+ * drop first, the document file input second. Selectors and probes live in
+ * whatsapp-dom.ts.
  */
 import {
   app,
-  BaseWindow,
   BrowserWindow,
   clipboard,
-  dialog,
   ipcMain,
   Menu,
   session,
@@ -29,9 +30,24 @@ import {
   type MenuItemConstructorOptions,
   type Session,
 } from "electron";
-import { writeFile } from "node:fs/promises";
+import { lstat, mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { loadDesktopState, trackWindow, visibleBounds } from "../state";
+import { setTimeout as wait } from "node:timers/promises";
+import {
+  MAX_ACCOUNTS,
+  PRIMARY_ACCOUNT_ID,
+  addAccount,
+  createAccountStore,
+  isAccountId,
+  partitionForAccount,
+  removeAccount,
+  renameAccount,
+  seedAccounts,
+  selectAccount,
+  setAccountRemovalPending,
+  type AccountStore,
+  type AccountsFile,
+} from "./accounts";
 import {
   ATTACHED_FILE_TTL_MS,
   SHARE_LIMITS,
@@ -45,18 +61,22 @@ import {
   type ShareDocument,
 } from "./files";
 import {
-  OVERLAY_SIZE,
-  WHATSAPP_PARTITION,
   WHATSAPP_URL,
   allowWhatsAppPermission,
   checkWhatsAppPermission,
+  fitOverlayBounds,
+  fitTabBounds,
+  fitTabRadius,
   isSafeExternalHttps,
   isWhatsAppAppUrl,
   isWhatsAppFrameUrl,
+  overlayHeightBudget,
   parseOverlayHeight,
+  parseTabPresentation,
   whatsAppUserAgent,
 } from "./policy";
 import {
+  ACTIVE_CHAT_KEY_EXPRESSION,
   ATTACH_BUTTON_POINT_EXPRESSION,
   DOCUMENT_INPUT_EXPRESSION,
   DROP_POINT_EXPRESSION,
@@ -65,82 +85,220 @@ import {
   isPaneState,
   isPoint,
   type Point,
-  type WhatsAppPaneState,
+  type WhatsAppPageState,
 } from "./whatsapp-dom";
-import type { ChromeInfo, OverlayState, OverlayStatus } from "./types";
+import type {
+  OverlayState,
+  OverlayStatus,
+  WhatsAppAccountResult,
+  WhatsAppCommand,
+  WhatsAppFocusTarget,
+  WhatsAppPaneState,
+  WhatsAppShareResult,
+  WhatsAppState,
+  WhatsAppTabBounds,
+  WhatsAppTabPresentation,
+} from "./types";
 
-/** Title bar height in pixels; the chrome page fills it exactly. */
-const CHROME_HEIGHT = 40;
-/** Gap between the floating card's view and the window's right edge. */
-const OVERLAY_RIGHT_GAP = 16;
-/** Space kept clear above the window bottom for WhatsApp's composer, send
- *  button and the attachment preview's send button. */
-const OVERLAY_BOTTOM_CLEARANCE = 96;
-/** State polling while files wait (isolated-world read-only probe). */
+const OVERLAY_PAGE = "whatsapp.html";
+const LAYOUT_EVENTS = [
+  "resize",
+  "maximize",
+  "unmaximize",
+  "enter-full-screen",
+  "leave-full-screen",
+] as const;
+/** State polling while the active guest is visible. */
 const POLL_MS = 1_500;
 /** Isolated world for read-only probes; 999 is Electron's preload world. */
 const PROBE_WORLD_ID = 1077;
+/** Chromium's "load aborted" code: a newer navigation replaced this one. */
+const LOAD_ABORTED = -3;
+/** Fail clearing if Chromium has yet to confirm destruction by this deadline. */
+const CLOSE_TIMEOUT_MS = 5_000;
 
 export type WhatsAppHost = {
-  /** URL of an app-bundle page, e.g. `whatsapp.html#overlay`. */
-  appPageUrl: (pathAndHash: string) => string;
-  /** True when a frame URL belongs to the app bundle. */
-  isAppUrl: (url: string) => boolean;
+  /** URL of an app-bundle page, e.g. `whatsapp.html`. */
+  appPageUrl: (page: string) => string;
   /** Folder holding the built preload bundles. */
   preloadDir: string;
+  /** Folder for the saved account list (userData). */
+  dataDir: string;
   devTools: boolean;
-  backgroundColor: () => string;
+  getWindow: () => BrowserWindow | null;
+  /** The renderer's `--card`, the canvas behind WhatsApp's first paint. */
+  cardColor: () => string;
   /** The business-app renderer guard (`isTrustedSender` in main.ts). */
   isTrustedAppSender: (event: IpcMainInvokeEvent) => boolean;
 };
 
-type Queue = { folder: string; files: { name: string; path: string }[] };
+type Queue = {
+  folder: string;
+  files: { name: string; path: string }[];
+  /** The account that was active when preparing these files started. */
+  accountId: string;
+};
+type ShareJob = {
+  folder: string | null;
+  pdfWindow: BrowserWindow | null;
+  accountId: string | null;
+};
+
+type AccountView = {
+  accountId: string;
+  partition: string;
+  view: WebContentsView;
+  load: Exclude<WhatsAppPaneState, "signed-out">;
+  pageState: WhatsAppPageState;
+  probing: boolean;
+  paneRevision: number;
+  boundsRevision: number;
+  closing: boolean;
+};
 
 type Surfaces = {
-  win: BaseWindow;
-  chrome: WebContentsView;
-  whatsapp: WebContentsView;
+  win: BrowserWindow;
+  id: string;
+  /** Last presentation applied; older ones are ignored. */
+  revision: number;
+  /** The canvas in the renderer's viewport CSS pixels; null keeps the tab
+   *  open but out of view. */
+  bounds: WhatsAppTabBounds | null;
+  radius: number;
+  views: Map<string, AccountView>;
   overlay: WebContentsView;
+  overlayReady: boolean;
+  /** The card reported a height for the current files. */
+  overlayMeasured: boolean;
+  lastUserGesture: number;
+};
+
+type Attaching = {
+  queue: Queue;
+  controller: AbortController;
 };
 
 let host: WhatsAppHost | null = null;
+let store: AccountStore | null = null;
+let registry: AccountsFile = seedAccounts();
+let accountsReady: Promise<void> = Promise.resolve();
+/** No account view opens before the saved list says which one is active. */
+let accountsLoaded = false;
+let accountsReadFailed = false;
+let accountActionInProgress = false;
 let surfaces: Surfaces | null = null;
 let queue: Queue | null = null;
+let attaching: Attaching | null = null;
 let status: OverlayStatus = "ready";
-let pane: WhatsAppPaneState = "loading";
 let overlayHeight = 140;
+let overlaySeq = 0;
+let queueRevision = 0;
+/** First state sequence that carried the current files. */
+let queueSeq = 0;
+let lastOverlayState = "";
+let lastRendererState = "";
+let cardColor: string | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
-let attaching = false;
-let lastUserGesture = 0;
-let shareSequence = 0;
+/** One pending layout while a resize burst runs; see scheduleLayout. */
+let layoutTimer: NodeJS.Timeout | null = null;
+/** The job object identifies the request across asynchronous PDF generation. */
+let activeShare: ShareJob | null = null;
+let shareRootReady: Promise<boolean> | null = null;
+/** Partitions whose sign-in is being cleared; no view may open on them. */
+const clearing = new Set<string>();
+/** Detached guests stay tracked until destroyed, including across tab closes. */
+const partitionViews = new Map<
+  string,
+  { surface: Surfaces; entry: AccountView }
+>();
 /** Attached share folders waiting for their delayed delete. */
 const pendingDeletes = new Map<string, NodeJS.Timeout>();
-let sessionConfigured = false;
+const configuredPartitions = new Set<string>();
 
 const root = () => shareRoot(app.getPath("temp"));
 
-// ── Session ─────────────────────────────────────────────────────────────────
+async function prepareShareRoot(): Promise<boolean> {
+  const folder = root();
+  await mkdir(folder, { mode: 0o700 }).catch(() => {});
+  const stat = await lstat(folder).catch(() => null);
+  if (!stat?.isDirectory()) return false;
+  const user = process.getuid?.();
+  // In a shared temp directory another user can pre-create the root.
+  if (user !== undefined && (stat.uid !== user || (stat.mode & 0o022) !== 0))
+    return false;
+  await sweepShareRoot(folder);
+  return true;
+}
 
-function whatsAppSession(): Session {
-  const ses = session.fromPartition(WHATSAPP_PARTITION);
-  if (sessionConfigured) return ses;
-  sessionConfigured = true;
+function requireHost(): WhatsAppHost {
+  if (!host) throw new Error("whatsapp_not_initialized");
+  return host;
+}
+
+function currentCardColor(): string {
+  return cardColor ?? requireHost().cardColor();
+}
+
+// ── Sessions ────────────────────────────────────────────────────────────────
+
+function activeEntry(s: Surfaces): AccountView | null {
+  const entry = s.views.get(registry.activeAccountId);
+  return entry && !entry.closing && !clearing.has(entry.partition)
+    ? entry
+    : null;
+}
+
+function shareAccountAvailable(accountId: string): boolean {
+  const partition = partitionForAccount(accountId);
+  return (
+    partition !== null &&
+    !clearing.has(partition) &&
+    registry.accounts.some(
+      (account) => account.id === accountId && !account.pendingRemoval,
+    )
+  );
+}
+
+/** The view that may use camera, microphone and notifications: the active
+ *  account's, while it is on screen. */
+function isActiveGuest(webContents: Electron.WebContents): boolean {
+  const s = surfaces;
+  const entry = s && activeEntry(s);
+  return (
+    !!entry && webContents === entry.view.webContents && entry.view.getVisible()
+  );
+}
+
+function whatsAppSession(partition: string): Session {
+  const ses = session.fromPartition(partition);
+  if (configuredPartitions.has(partition)) return ses;
+  configuredPartitions.add(partition);
   ses.setUserAgent(
     whatsAppUserAgent(process.versions.chrome, process.platform),
   );
   ses.setPermissionRequestHandler(
-    (_webContents, permission, callback, details) => {
+    (webContents, permission, callback, details) => {
+      const s = surfaces;
       callback(
-        allowWhatsAppPermission(
-          permission,
-          details.requestingUrl,
-          Date.now() - lastUserGesture,
-        ),
+        s !== null &&
+          details.isMainFrame &&
+          isActiveGuest(webContents) &&
+          allowWhatsAppPermission(
+            permission,
+            details.requestingUrl,
+            performance.now() - s.lastUserGesture,
+          ),
       );
     },
   );
   ses.setPermissionCheckHandler(
-    (_webContents, permission, requestingOrigin, details) =>
+    (webContents, permission, requestingOrigin, details) =>
+      webContents !== null &&
+      details.isMainFrame &&
+      surfaces !== null &&
+      [...surfaces.views.values()].some(
+        (entry) => entry.view.webContents === webContents,
+      ) &&
       checkWhatsAppPermission(
         permission,
         details.requestingUrl ?? requestingOrigin,
@@ -157,16 +315,40 @@ function whatsAppSession(): Session {
 }
 
 function openExternalHttps(url: string): void {
-  if (isSafeExternalHttps(url)) void shell.openExternal(url);
+  if (isSafeExternalHttps(url)) void shell.openExternal(url).catch(() => {});
 }
 
-// ── Window ──────────────────────────────────────────────────────────────────
+// ── Views ───────────────────────────────────────────────────────────────────
 
-function appSurface(preload: string): WebContentsView {
+function alive(s: Surfaces): boolean {
+  return (
+    !s.win.isDestroyed() &&
+    s.win.webContents?.isDestroyed() === false &&
+    s.overlay.webContents?.isDestroyed() === false
+  );
+}
+
+function viewAlive(entry: AccountView): boolean {
+  return entry.view.webContents?.isDestroyed() === false;
+}
+
+/** Hides a view, handing focus back to the business app if it had it. */
+function hideView(s: Surfaces, view: WebContentsView): void {
+  if (!view.getVisible()) return;
+  const restoreFocus =
+    s.win.isFocused() &&
+    view.webContents?.isDestroyed() === false &&
+    view.webContents.isFocused();
+  view.setVisible(false);
+  if (restoreFocus && s.win.webContents?.isDestroyed() === false)
+    s.win.webContents.focus();
+}
+
+function createOverlay(): WebContentsView {
   const h = requireHost();
   const view = new WebContentsView({
     webPreferences: {
-      preload: join(h.preloadDir, preload),
+      preload: join(h.preloadDir, "overlay-preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -174,97 +356,28 @@ function appSurface(preload: string): WebContentsView {
       devTools: h.devTools,
     },
   });
+  view.setBackgroundColor("#00000000");
   const wc = view.webContents;
   wc.setWindowOpenHandler(() => ({ action: "deny" }));
-  wc.on("will-navigate", (event) => event.preventDefault());
-  wc.setVisualZoomLevelLimits(1, 1);
+  wc.on("will-frame-navigate", (event) => event.preventDefault());
+  wc.on("will-redirect", (event) => event.preventDefault());
+  void wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
   wc.on("zoom-changed", () => wc.setZoomLevel(0));
   return view;
 }
 
-function requireHost(): WhatsAppHost {
-  if (!host) throw new Error("whatsapp_not_initialized");
-  return host;
-}
-
-function layout(): void {
-  const s = surfaces;
-  if (!s || s.win.isDestroyed()) return;
-  const { width, height } = s.win.getContentBounds();
-  s.chrome.setBounds({ x: 0, y: 0, width, height: CHROME_HEIGHT });
-  s.whatsapp.setBounds({
-    x: 0,
-    y: CHROME_HEIGHT,
-    width,
-    height: Math.max(0, height - CHROME_HEIGHT),
-  });
-  const visible = overlayVisible();
-  const cardWidth = Math.min(OVERLAY_SIZE.width, width - 2 * OVERLAY_RIGHT_GAP);
-  s.overlay.setBounds({
-    x: Math.max(0, width - cardWidth - OVERLAY_RIGHT_GAP),
-    y: Math.max(
-      CHROME_HEIGHT,
-      height - overlayHeight - OVERLAY_BOTTOM_CLEARANCE,
-    ),
-    width: Math.max(0, cardWidth),
-    height: overlayHeight,
-  });
-  s.overlay.setVisible(visible);
-}
-
-/** Shown only while files wait and WhatsApp is signed in. */
-function overlayVisible(): boolean {
-  return (
-    queue !== null &&
-    queue.files.length > 0 &&
-    (pane === "chat" || pane === "no-chat")
-  );
-}
-
-function overlayState(): OverlayState {
-  return {
-    files: queue?.files.map((file) => file.name) ?? [],
-    status,
-    chatOpen: pane === "chat",
-  };
-}
-
-function pushOverlay(): void {
-  const s = surfaces;
-  layout();
-  if (!s || s.overlay.webContents.isDestroyed()) return;
-  s.overlay.webContents.send("kc:wa-overlay:state", overlayState());
-}
-
-function createWindow(): Surfaces {
+function createAccountView(s: Surfaces, accountId: string): AccountView | null {
   const h = requireHost();
-  const ses = whatsAppSession();
-  const win = new BaseWindow({
-    width: 1200,
-    height: 820,
-    minWidth: 760,
-    minHeight: 560,
-    show: false,
-    title: "WhatsApp",
-    backgroundColor: h.backgroundColor(),
-    titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "hidden",
-  });
-  void loadDesktopState().then((state) => {
-    if (win.isDestroyed()) return;
-    const restored = visibleBounds(state.whatsappBounds);
-    if (restored) win.setBounds(restored);
-    if (state.whatsappMaximized) win.maximize();
-    trackWindow(win, "whatsapp");
-  });
-
-  const chrome = appSurface("chrome-preload.cjs");
-  const overlay = appSurface("overlay-preload.cjs");
-  overlay.setBackgroundColor("#00000000");
-  overlay.setVisible(false);
-
-  const whatsapp = new WebContentsView({
+  const partition = partitionForAccount(accountId);
+  if (
+    !partition ||
+    partitionViews.has(partition) ||
+    !shareAccountAvailable(accountId)
+  )
+    return null;
+  const view = new WebContentsView({
     webPreferences: {
-      session: ses,
+      session: whatsAppSession(partition),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -272,54 +385,327 @@ function createWindow(): Surfaces {
       devTools: h.devTools,
     },
   });
-  configureWhatsAppView(whatsapp);
-
-  // Later children draw above earlier ones: WhatsApp, title bar, then card.
-  win.contentView.addChildView(whatsapp);
-  win.contentView.addChildView(chrome);
-  win.contentView.addChildView(overlay);
-
-  const next: Surfaces = { win, chrome, whatsapp, overlay };
-  surfaces = next;
-  layout();
-  win.on("resize", layout);
-  win.on("maximize", () => sendChrome(true));
-  win.on("unmaximize", () => sendChrome(false));
-  win.on("closed", () => {
-    if (surfaces !== next) return;
-    surfaces = null;
-    stopPolling();
-    pane = "loading";
-    for (const view of [whatsapp, chrome, overlay])
-      if (!view.webContents.isDestroyed()) view.webContents.close();
-    // Synchronous: closing often means the app is quitting, and an async
-    // delete would not finish before the process exits.
-    removeAllShareFiles();
-  });
-
-  // Show once the title bar painted so the window never flashes empty.
-  let shown = false;
-  const show = () => {
-    if (shown || win.isDestroyed()) return;
-    shown = true;
-    win.show();
-    whatsapp.webContents.focus();
+  // Hidden on the card color until WhatsApp's first page has loaded.
+  view.setVisible(false);
+  view.setBackgroundColor(currentCardColor());
+  // Beneath the attach card, which stays the top child.
+  s.win.contentView.addChildView(view, 0);
+  const entry: AccountView = {
+    accountId,
+    partition,
+    view,
+    load: "loading",
+    pageState: "loading",
+    probing: false,
+    paneRevision: 0,
+    boundsRevision: 0,
+    closing: false,
   };
-  chrome.webContents.once("did-finish-load", show);
-  setTimeout(show, 3_000);
+  s.views.set(accountId, entry);
+  partitionViews.set(partition, { surface: s, entry });
+  view.webContents.once("destroyed", () => {
+    partitionViews.delete(partition);
+    if (s.views.get(accountId) === entry) s.views.delete(accountId);
+    if (entry.closing && !clearing.has(partition) && surfaces) layout();
+  });
+  configureWhatsAppView(s, entry);
+  configureGuestKeys(s, entry);
+  void loadWhatsApp(s, entry);
+  return entry;
+}
 
-  void chrome.webContents
-    .loadURL(h.appPageUrl("whatsapp.html#chrome"))
-    .catch(() => {});
-  void overlay.webContents
-    .loadURL(h.appPageUrl("whatsapp.html#overlay"))
-    .catch(() => {});
-  void whatsapp.webContents.loadURL(WHATSAPP_URL).catch(() => {});
+function ensureActiveView(s: Surfaces): AccountView | null {
+  return activeEntry(s) ?? createAccountView(s, registry.activeAccountId);
+}
+
+async function loadWhatsApp(s: Surfaces, entry: AccountView): Promise<void> {
+  if (surfaces !== s || s.views.get(entry.accountId) !== entry) return;
+  if (!viewAlive(entry)) return;
+  entry.load = "loading";
+  resetPane(s, entry);
+  layout();
+  await entry.view.webContents.loadURL(WHATSAPP_URL).catch(() => {});
+}
+
+/** Closes an account's page and waits until it is gone, so its storage can
+ *  be cleared without the page writing it back. */
+async function destroyAccountView(
+  s: Surfaces,
+  entry: AccountView,
+): Promise<void> {
+  if (!entry.closing) {
+    entry.closing = true;
+    if (!s.win.isDestroyed()) {
+      hideView(s, entry.view);
+      s.win.contentView.removeChildView(entry.view);
+    }
+  }
+  const wc = entry.view.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  const timeout = new AbortController();
+  let onDestroyed: () => void = () => {};
+  const destroyed = new Promise<true>((resolve) => {
+    onDestroyed = () => resolve(true);
+    wc.once("destroyed", onDestroyed);
+  });
+  try {
+    wc.close({ waitForBeforeUnload: false });
+    const confirmed = await Promise.race([
+      destroyed,
+      wait(CLOSE_TIMEOUT_MS, false, { signal: timeout.signal }),
+    ]);
+    if (!confirmed && !wc.isDestroyed())
+      throw new Error("whatsapp_guest_still_open");
+  } finally {
+    timeout.abort();
+    wc.removeListener("destroyed", onDestroyed);
+  }
+}
+
+// ── Layout ──────────────────────────────────────────────────────────────────
+
+function layout(): void {
+  const s = surfaces;
+  if (!s || !alive(s)) return;
+  const entry = accountsLoaded ? ensureActiveView(s) : activeEntry(s);
+  for (const other of s.views.values())
+    if (other !== entry && !other.closing && viewAlive(other))
+      hideGuest(s, other);
+  const zoom = s.win.webContents.getZoomFactor();
+  const bounds =
+    s.bounds && fitTabBounds(s.bounds, s.win.getContentBounds(), zoom);
+  if (entry && viewAlive(entry) && bounds) {
+    // Sized even while loading, so the first paint already fits.
+    const previous = entry.view.getBounds();
+    if (
+      bounds.x !== previous.x ||
+      bounds.y !== previous.y ||
+      bounds.width !== previous.width ||
+      bounds.height !== previous.height
+    ) {
+      entry.boundsRevision++;
+      entry.view.setBounds(bounds);
+    }
+    entry.view.setBorderRadius(fitTabRadius(s.radius, zoom));
+  }
+  const show =
+    !!entry && viewAlive(entry) && !!bounds && entry.load === "ready";
+  if (!show) {
+    if (entry && viewAlive(entry)) hideGuest(s, entry);
+    stopPolling();
+    syncOverlay(s);
+    pushState();
+    return;
+  }
+  entry.view.setVisible(true);
+  syncOverlay(s);
+  startPolling();
+  pushState();
+}
+
+function hideGuest(s: Surfaces, entry: AccountView): void {
+  if (entry.view.getVisible()) entry.boundsRevision++;
+  hideView(s, entry.view);
+}
+
+/** Coalesces the layout to one per frame: a window drag emits resize events
+ *  far faster than view bounds need recomputing. */
+function scheduleLayout(): void {
+  const entry = surfaces && activeEntry(surfaces);
+  if (entry) entry.boundsRevision++;
+  if (layoutTimer) return;
+  layoutTimer = setTimeout(() => {
+    layoutTimer = null;
+    layout();
+  }, 16);
+}
+
+/** The card shows only while files wait for the account on screen and
+ *  WhatsApp is signed in there. */
+function overlayWanted(s: Surfaces): boolean {
+  const entry = activeEntry(s);
+  return (
+    queue !== null &&
+    queue.files.length > 0 &&
+    entry !== null &&
+    entry.accountId === queue.accountId &&
+    entry.view.getVisible() &&
+    (entry.pageState === "chat" || entry.pageState === "no-chat")
+  );
+}
+
+function overlayState(s: Surfaces | null): Omit<OverlayState, "seq"> {
+  const entry = s && activeEntry(s);
+  const canvas = entry?.view.getVisible() ? entry.view.getBounds() : null;
+  return {
+    revision: queueRevision,
+    files: queue?.files.map((file) => file.name) ?? [],
+    status,
+    chatOpen:
+      entry?.accountId === queue?.accountId && entry?.pageState === "chat",
+    maxHeight: canvas ? overlayHeightBudget(canvas.height) : 0,
+  };
+}
+
+/** Sends the card its state when it changed, then places or hides it. */
+function syncOverlay(s: Surfaces): void {
+  if (!alive(s)) return;
+  if (s.overlayReady) {
+    const next = overlayState(s);
+    const key = JSON.stringify(next);
+    if (key !== lastOverlayState) {
+      lastOverlayState = key;
+      overlaySeq++;
+      s.overlay.webContents.send("kc:wa-overlay:state", {
+        ...next,
+        seq: overlaySeq,
+      } satisfies OverlayState);
+    }
+  }
+  const entry = activeEntry(s);
+  const bounds =
+    entry &&
+    s.overlayReady &&
+    s.overlayMeasured &&
+    overlayWanted(s) &&
+    fitOverlayBounds(entry.view.getBounds(), overlayHeight);
+  if (!bounds) {
+    hideOverlay(s);
+    return;
+  }
+  s.overlay.setBounds(bounds);
+  s.overlay.setVisible(true);
+}
+
+function hideOverlay(s: Surfaces): void {
+  if (!s.overlay.getVisible()) return;
+  const entry = activeEntry(s);
+  const restoreFocus =
+    s.win.isFocused() &&
+    s.overlay.webContents.isFocused() &&
+    !!entry?.view.getVisible();
+  s.overlay.setVisible(false);
+  if (restoreFocus) entry?.view.webContents.focus();
+  else if (s.win.isFocused() && s.overlay.webContents.isFocused())
+    s.win.webContents.focus();
+}
+
+function refresh(): void {
+  const s = surfaces;
+  if (s && alive(s)) syncOverlay(s);
+  pushState();
+}
+
+// ── Renderer state ──────────────────────────────────────────────────────────
+
+function rendererState(): WhatsAppState {
+  const s = surfaces;
+  const entry = s && activeEntry(s);
+  const pending = registry.accounts.some(
+    (account) =>
+      account.id === registry.activeAccountId && account.pendingRemoval,
+  );
+  const paneState: WhatsAppPaneState | null = !s
+    ? null
+    : pending || entry?.load === "failed"
+      ? "failed"
+      : entry?.load === "ready" && entry.pageState !== "loading"
+        ? entry.pageState === "signed-out"
+          ? "signed-out"
+          : "ready"
+        : "loading";
+  return {
+    accounts: registry.accounts.map(({ id, label }) => ({ id, label })),
+    activeAccountId: registry.activeAccountId,
+    maxAccounts: MAX_ACCOUNTS,
+    paneState,
+    load: paneState,
+    busy: attaching ? "attaching" : clearing.size > 0 ? "clearing" : null,
+    waiting:
+      queue && queue.files.length > 0
+        ? { accountId: queue.accountId, count: queue.files.length }
+        : null,
+    attachCard: !!s && alive(s) && s.overlay.getVisible(),
+  };
+}
+
+function pushState(): void {
+  const win = host?.getWindow();
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
+  const next = rendererState();
+  const key = JSON.stringify(next);
+  if (key === lastRendererState) return;
+  lastRendererState = key;
+  win.webContents.send("kc:wa:state", next);
+}
+
+// ── Presentation ────────────────────────────────────────────────────────────
+
+function createSurfaces(win: BrowserWindow, id: string): Surfaces {
+  const h = requireHost();
+  const overlay = createOverlay();
+  overlay.setVisible(false);
+  // Later children draw above earlier ones; account views go in at index 0.
+  win.contentView.addChildView(overlay);
+  const next: Surfaces = {
+    win,
+    id,
+    revision: -1,
+    bounds: null,
+    radius: 0,
+    views: new Map(),
+    overlay,
+    overlayReady: false,
+    overlayMeasured: false,
+    lastUserGesture: -Infinity,
+  };
+  surfaces = next;
+  configureOverlayKeys(next);
+  const windowEvents: NodeJS.EventEmitter = win;
+  for (const event of LAYOUT_EVENTS) windowEvents.on(event, scheduleLayout);
+
+  overlay.webContents.on("did-start-navigation", (details) => {
+    if (!details.isMainFrame || details.isSameDocument) return;
+    next.overlayReady = false;
+    next.overlayMeasured = false;
+    if (surfaces === next && alive(next)) hideOverlay(next);
+  });
+  overlay.webContents.on("did-finish-load", () => {
+    if (surfaces !== next) return;
+    next.overlayReady = true;
+    lastOverlayState = "";
+    refresh();
+  });
+  void overlay.webContents.loadURL(h.appPageUrl(OVERLAY_PAGE)).catch(() => {});
+  // The saved account list decides which account opens first.
+  void accountsReady.then(() => {
+    if (surfaces === next) layout();
+  });
   return next;
 }
 
-function configureWhatsAppView(view: WebContentsView): void {
-  const wc = view.webContents;
+function setTabPresentation(
+  win: BrowserWindow,
+  presentation: WhatsAppTabPresentation,
+): void {
+  if (!presentation) {
+    if (surfaces) closeWhatsApp();
+    return;
+  }
+  if (surfaces && (surfaces.win !== win || surfaces.id !== presentation.id))
+    closeWhatsApp();
+  const s = surfaces ?? createSurfaces(win, presentation.id);
+  // Messages arrive in order, but a stale one must never reshow a view a
+  // newer one hid.
+  if (presentation.revision <= s.revision) return;
+  s.revision = presentation.revision;
+  s.bounds = presentation.bounds;
+  s.radius = presentation.radius;
+  layout();
+}
+
+function configureWhatsAppView(s: Surfaces, entry: AccountView): void {
+  const wc = entry.view.webContents;
   wc.setUserAgent(whatsAppUserAgent(process.versions.chrome, process.platform));
   // Only WhatsApp Web in the top frame; WhatsApp and Meta hosts in frames.
   wc.setWindowOpenHandler(({ url }) => {
@@ -328,7 +714,7 @@ function configureWhatsAppView(view: WebContentsView): void {
   });
   wc.on("will-frame-navigate", (details) => {
     const allowed = details.isMainFrame
-      ? isWhatsAppAppUrl(details.url) || details.url === "about:blank"
+      ? isWhatsAppAppUrl(details.url)
       : isWhatsAppFrameUrl(details.url);
     if (allowed) return;
     details.preventDefault();
@@ -340,23 +726,18 @@ function configureWhatsAppView(view: WebContentsView): void {
       : isWhatsAppFrameUrl(details.url);
     if (!allowed) details.preventDefault();
   });
+  wc.on("zoom-changed", () => wc.setZoomLevel(0));
   // Camera and microphone are allowed only right after a user action.
   wc.on("input-event", (_event, input) => {
     if (
-      input.type === "mouseDown" ||
-      input.type === "keyDown" ||
-      input.type === "rawKeyDown" ||
-      input.type === "gestureTap"
+      surfaces === s &&
+      entry.view.getVisible() &&
+      (input.type === "mouseDown" ||
+        input.type === "keyDown" ||
+        input.type === "rawKeyDown" ||
+        input.type === "gestureTap")
     )
-      lastUserGesture = Date.now();
-  });
-  // F6 moves keyboard focus to the floating card and back (Escape there).
-  wc.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown" || input.key !== "F6") return;
-    if (!overlayVisible() || !surfaces) return;
-    event.preventDefault();
-    surfaces.overlay.webContents.focus();
-    surfaces.overlay.webContents.send("kc:wa-overlay:focus");
+      s.lastUserGesture = performance.now();
   });
   wc.on("context-menu", (_event, params) => {
     const template: MenuItemConstructorOptions[] = [];
@@ -384,46 +765,166 @@ function configureWhatsAppView(view: WebContentsView): void {
     } else {
       return;
     }
-    const win = surfaces?.win;
-    Menu.buildFromTemplate(template).popup(win ? { window: win } : {});
+    if (surfaces === s && !s.win.isDestroyed())
+      Menu.buildFromTemplate(template).popup({ window: s.win });
   });
-  wc.on("did-navigate", () => {
-    pane = "loading";
-    pushOverlay();
+  wc.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) {
+      entry.load = "loading";
+      resetPane(s, entry);
+      if (surfaces === s) layout();
+    }
+  });
+  wc.on("did-fail-load", (_event, code, _description, _url, isMainFrame) => {
+    if (!isMainFrame || code === LOAD_ABORTED || surfaces !== s) return;
+    entry.load = "failed";
+    layout();
+  });
+  wc.on("did-finish-load", () => {
+    if (surfaces !== s || entry.load === "failed") return;
+    // No pinch zoom inside the canvas. Applied per page: before a page
+    // exists Electron never settles the call.
+    void wc.setVisualZoomLevelLimits(1, 1).catch(() => {});
+    entry.load = "ready";
+    layout();
+    void probePane();
   });
   wc.on("render-process-gone", () => {
-    pane = "loading";
-    pushOverlay();
+    if (surfaces !== s) return;
+    entry.load = "failed";
+    resetPane(s, entry);
+    layout();
   });
 }
 
-function sendChrome(maximized: boolean): void {
-  const s = surfaces;
-  if (!s || s.chrome.webContents.isDestroyed()) return;
-  s.chrome.webContents.send("kc:wa-chrome:maximized", maximized);
+function resetPane(s: Surfaces, entry: AccountView): void {
+  if (surfaces !== s) return;
+  entry.paneRevision++;
+  entry.pageState = "loading";
+  s.lastUserGesture = -Infinity;
+  if (queue?.accountId !== entry.accountId) return;
+  if (attaching?.queue === queue) attaching.controller.abort();
+  refresh();
 }
 
-function openOrFocus(): Surfaces {
-  const s = surfaces ?? createWindow();
-  if (s.win.isMinimized()) s.win.restore();
-  if (s.win.isVisible()) s.win.focus();
-  return s;
+// ── Focus and keys ──────────────────────────────────────────────────────────
+
+/** Hands focus to the business app; the renderer moves it to `target`. */
+function focusApp(s: Surfaces, target: WhatsAppFocusTarget): void {
+  const appContents = s.win.webContents;
+  appContents.focus();
+  appContents.send("kc:wa:tab-focus-return", target);
 }
 
-// ── Polling WhatsApp's state while files wait ───────────────────────────────
+function focusGuest(s: Surfaces): boolean {
+  const entry = activeEntry(s);
+  if (!entry?.view.getVisible() || !viewAlive(entry)) return false;
+  entry.view.webContents.focus();
+  return true;
+}
 
-/** True while a probe waits for its answer. Electron holds a script until
- *  the page finishes loading, so probes must never pile up. */
-let probing = false;
+function isF6(input: Electron.Input): boolean {
+  return (
+    input.type === "keyDown" &&
+    input.key === "F6" &&
+    !input.isAutoRepeat &&
+    !input.alt &&
+    !input.control &&
+    !input.meta
+  );
+}
+
+const COMMAND_KEYS = new Map<string, WhatsAppCommand>([
+  ["k", "search"],
+  [",", "settings"],
+  ["b", "sidebar"],
+]);
+
+/** Ctrl or Cmd with K, comma or B runs the app's own shortcut. */
+function forwardedCommand(input: Electron.Input): WhatsAppCommand | null {
+  if (
+    input.type !== "keyDown" ||
+    input.isAutoRepeat ||
+    !(input.control || input.meta) ||
+    input.alt ||
+    input.shift
+  )
+    return null;
+  return COMMAND_KEYS.get(input.key.toLowerCase()) ?? null;
+}
+
+function forwardCommand(s: Surfaces, command: WhatsAppCommand): void {
+  if (!s.win.webContents.isDestroyed())
+    s.win.webContents.send("kc:wa:command", command);
+}
+
+/** F6 moves between surfaces independently of each surface's Tab order:
+ *  tab strip, toolbar, WhatsApp, attach card, notifications, tab strip. */
+function configureGuestKeys(s: Surfaces, entry: AccountView): void {
+  entry.view.webContents.on("before-input-event", (event, input) => {
+    if (surfaces !== s || !entry.view.getVisible() || !alive(s)) return;
+    const command = forwardedCommand(input);
+    // Keep Ctrl/Cmd+B in the guest for WhatsApp's bold shortcut.
+    if (command && command !== "sidebar") {
+      event.preventDefault();
+      forwardCommand(s, command);
+      return;
+    }
+    if (!isF6(input)) return;
+    event.preventDefault();
+    if (input.shift) {
+      focusApp(s, "toolbar");
+      return;
+    }
+    if (!s.overlay.getVisible()) {
+      focusApp(s, "notifications");
+      return;
+    }
+    s.overlay.webContents.focus();
+    s.overlay.webContents.send("kc:wa-overlay:focus");
+  });
+}
+
+function configureOverlayKeys(s: Surfaces): void {
+  s.overlay.webContents.on("before-input-event", (event, input) => {
+    if (surfaces !== s || !s.overlay.getVisible() || !alive(s)) return;
+    const command = forwardedCommand(input);
+    if (command) {
+      event.preventDefault();
+      forwardCommand(s, command);
+      return;
+    }
+    if (!isF6(input)) return;
+    event.preventDefault();
+    if (input.shift) focusGuest(s);
+    else focusApp(s, "notifications");
+  });
+}
+
+// ── Polling the visible WhatsApp view ──────────────────────────────────────
+
+function queueEntry(s: Surfaces): AccountView | null {
+  const entry = activeEntry(s);
+  return entry && queue && entry.accountId === queue.accountId ? entry : null;
+}
 
 async function probePane(): Promise<void> {
   const s = surfaces;
-  if (!s || probing) return;
-  const wc = s.whatsapp.webContents;
-  if (wc.isDestroyed()) return;
-  let next: WhatsAppPaneState = "loading";
+  const entry = s && activeEntry(s);
+  if (
+    !s ||
+    !entry?.view.getVisible() ||
+    entry.load !== "ready" ||
+    entry.probing
+  )
+    return;
+  const wc = entry.view.webContents;
+  if (!wc || wc.isDestroyed() || !isWhatsAppAppUrl(wc.getURL())) return;
+  const revision = entry.paneRevision;
+  let next: WhatsAppPageState = "loading";
   if (!wc.isLoadingMainFrame()) {
-    probing = true;
+    // Electron can hold probes through navigation. Keep at most one per view.
+    entry.probing = true;
     try {
       const value: unknown = await wc.executeJavaScriptInIsolatedWorld(
         PROBE_WORLD_ID,
@@ -433,26 +934,31 @@ async function probePane(): Promise<void> {
     } catch {
       next = "loading";
     } finally {
-      probing = false;
+      entry.probing = false;
     }
   }
-  if (surfaces !== s) return;
-  if (next === pane) return;
-  pane = next;
-  if (status === "no-chat" && pane === "chat") status = "ready";
-  pushOverlay();
+  if (
+    surfaces !== s ||
+    entry.paneRevision !== revision ||
+    activeEntry(s) !== entry ||
+    entry.load !== "ready"
+  )
+    return;
+  if (next === entry.pageState) return;
+  entry.pageState = next;
+  if (
+    queue?.accountId === entry.accountId &&
+    status === "no-chat" &&
+    next === "chat"
+  )
+    status = "ready";
+  refresh();
 }
 
 function startPolling(): void {
   if (pollTimer) return;
   void probePane();
-  pollTimer = setInterval(() => {
-    if (!queue) {
-      stopPolling();
-      return;
-    }
-    void probePane();
-  }, POLL_MS);
+  pollTimer = setInterval(() => void probePane(), POLL_MS);
 }
 
 function stopPolling(): void {
@@ -464,7 +970,7 @@ function stopPolling(): void {
 
 /** Renders app-generated HTML to an A5 PDF in a hidden window with scripts
  *  disabled, the same isolation as the print window. */
-async function renderPdf(html: string): Promise<Buffer> {
+async function renderPdf(html: string, job: ShareJob): Promise<Buffer> {
   const pdfWindow = new BrowserWindow({
     show: false,
     webPreferences: {
@@ -474,6 +980,7 @@ async function renderPdf(html: string): Promise<Buffer> {
       javascript: false,
     },
   });
+  job.pdfWindow = pdfWindow;
   pdfWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   try {
     await pdfWindow.loadURL(
@@ -485,44 +992,64 @@ async function renderPdf(html: string): Promise<Buffer> {
       printBackground: false,
     });
   } finally {
-    pdfWindow.destroy();
+    job.pdfWindow = null;
+    if (!pdfWindow.isDestroyed()) pdfWindow.destroy();
   }
 }
 
 /** One generator per allowlisted kind. */
 const GENERATORS: Record<
   ShareDocument["kind"],
-  (doc: ShareDocument) => Promise<Buffer>
+  (doc: ShareDocument, job: ShareJob) => Promise<Buffer>
 > = {
-  pdf: (doc) => renderPdf(doc.html),
+  pdf: (doc, job) => renderPdf(doc.html, job),
 };
 
-async function writeShare(documents: ShareDocument[]): Promise<Queue> {
+async function writeShare(
+  documents: ShareDocument[],
+  job: ShareJob,
+  accountId: string,
+): Promise<Queue> {
   const folder = await createShareFolder(root());
+  job.folder = folder;
   try {
     const names = shareFileNames(documents);
     const files: Queue["files"] = [];
     for (const [index, doc] of documents.entries()) {
-      const data = await GENERATORS[doc.kind](doc);
+      if (activeShare !== job) throw new Error("share_cancelled");
+      const data = await GENERATORS[doc.kind](doc, job);
+      if (activeShare !== job) throw new Error("share_cancelled");
       if (data.byteLength === 0 || data.byteLength > SHARE_LIMITS.maxFileBytes)
         throw new Error("share_file_too_large");
       const name = names[index] ?? `Document ${index + 1}.pdf`;
       const path = join(folder, name);
-      await writeFile(path, data, { mode: 0o600 });
+      await writeFile(path, data, { mode: 0o600, flag: "wx" });
       files.push({ name, path });
     }
-    return { folder, files };
+    return { folder, files, accountId };
   } catch (error) {
     await removeShareFolder(root(), folder);
     throw error;
   }
 }
 
+function cancelShare(): void {
+  const job = activeShare;
+  activeShare = null;
+  if (job?.pdfWindow && !job.pdfWindow.isDestroyed()) job.pdfWindow.destroy();
+  if (job?.folder) removeShareFolderSync(root(), job.folder);
+}
+
 function replaceQueue(next: Queue | null): void {
   const previous = queue;
   queue = next;
+  queueRevision++;
   status = "ready";
-  if (previous) void removeShareFolder(root(), previous.folder);
+  if (surfaces) surfaces.overlayMeasured = false;
+  queueSeq = overlaySeq + 1;
+  if (!previous) return;
+  if (attaching?.queue === previous) attaching.controller.abort();
+  else void removeShareFolder(root(), previous.folder);
 }
 
 function scheduleDelete(folder: string): void {
@@ -539,6 +1066,7 @@ function removeAllShareFiles(): void {
   const r = root();
   if (queue) removeShareFolderSync(r, queue.folder);
   queue = null;
+  queueRevision++;
   for (const [folder, timer] of pendingDeletes) {
     clearTimeout(timer);
     removeShareFolderSync(r, folder);
@@ -546,31 +1074,46 @@ function removeAllShareFiles(): void {
   pendingDeletes.clear();
 }
 
-async function share(raw: unknown): Promise<{ queued: number }> {
+async function share(raw: unknown): Promise<WhatsAppShareResult> {
   const documents = parseShareRequest(raw);
   if (!documents) throw new Error("invalid_share_request");
-  const sequence = ++shareSequence;
-  let next: Queue;
-  try {
-    next = await writeShare(documents);
-  } catch {
-    throw new Error("Could not prepare the PDF. Try again.");
-  }
-  // A newer share started while this one rendered: drop this one.
-  if (sequence !== shareSequence) {
-    void removeShareFolder(root(), next.folder);
+  cancelShare();
+  const job: ShareJob = {
+    folder: null,
+    pdfWindow: null,
+    accountId: accountsLoaded ? registry.activeAccountId : null,
+  };
+  if (job.accountId && !shareAccountAvailable(job.accountId))
     return { queued: 0 };
+  activeShare = job;
+  try {
+    await accountsReady;
+    if (activeShare !== job) return { queued: 0 };
+    const accountId = (job.accountId ??= registry.activeAccountId);
+    const ready = await shareRootReady;
+    const canQueue = () =>
+      activeShare === job && shareAccountAvailable(accountId);
+    if (!canQueue()) return { queued: 0 };
+    if (!ready) throw new Error("share_directory_unavailable");
+    const next = await writeShare(documents, job, accountId);
+    // The last file write can race a cancellation or partition lock.
+    if (!canQueue()) {
+      await removeShareFolder(root(), next.folder);
+      return { queued: 0 };
+    }
+    replaceQueue(next);
+    layout();
+    refresh();
+    return { queued: next.files.length };
+  } catch {
+    if (activeShare !== job) return { queued: 0 };
+    throw new Error("Could not prepare the PDF. Try again.");
+  } finally {
+    if (activeShare === job) activeShare = null;
   }
-  replaceQueue(next);
-  openOrFocus();
-  startPolling();
-  pushOverlay();
-  return { queued: next.files.length };
 }
 
 // ── Attaching ───────────────────────────────────────────────────────────────
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 type EvaluateReply = {
   result?: { value?: unknown; objectId?: string; subtype?: string };
@@ -604,43 +1147,69 @@ async function evaluateObject(
   return reply.result?.objectId ?? null;
 }
 
-async function waitForPreview(dbg: Debugger, ms: number): Promise<boolean> {
+async function waitForPreview(
+  dbg: Debugger,
+  ms: number,
+  signal: AbortSignal,
+): Promise<boolean> {
   const until = Date.now() + ms;
   while (Date.now() < until) {
-    if ((await evaluate(dbg, PREVIEW_OPEN_EXPRESSION)) === true) return true;
-    await wait(200);
+    signal.throwIfAborted();
+    const open = await evaluate(dbg, PREVIEW_OPEN_EXPRESSION);
+    signal.throwIfAborted();
+    if (open === true) return true;
+    await wait(200, undefined, { signal });
   }
   return false;
 }
 
 /** Primary: a trusted drag-and-drop of the real files onto the chat. */
-async function dropFiles(dbg: Debugger, paths: string[]): Promise<boolean> {
+async function dropFiles(
+  dbg: Debugger,
+  paths: string[],
+  signal: AbortSignal,
+  verifyChat: () => Promise<void>,
+  verifyBounds: () => void,
+): Promise<boolean> {
+  verifyBounds();
   const point = await evaluate(dbg, DROP_POINT_EXPRESSION);
   if (!isPoint(point)) return false;
   const data = { items: [], files: paths, dragOperationsMask: 1 };
   for (const type of ["dragEnter", "dragOver", "dragOver", "drop"]) {
+    await verifyChat();
+    verifyBounds();
     await dbg.sendCommand("Input.dispatchDragEvent", {
       type,
       x: point.x,
       y: point.y,
       data,
     });
-    if (type === "dragOver") await wait(60);
+    if (type === "dragOver") await wait(60, undefined, { signal });
   }
-  return waitForPreview(dbg, 4_000);
+  return waitForPreview(dbg, 4_000, signal);
 }
 
-async function click(dbg: Debugger, point: Point): Promise<void> {
+async function click(
+  dbg: Debugger,
+  point: Point,
+  verifyChat: () => Promise<void>,
+  verifyBounds: () => void,
+): Promise<void> {
   const base = { x: point.x, y: point.y, button: "left", clickCount: 1 };
+  verifyBounds();
   await dbg.sendCommand("Input.dispatchMouseEvent", {
     type: "mouseMoved",
     x: point.x,
     y: point.y,
   });
+  await verifyChat();
+  verifyBounds();
   await dbg.sendCommand("Input.dispatchMouseEvent", {
     type: "mousePressed",
     ...base,
   });
+  await verifyChat();
+  verifyBounds();
   await dbg.sendCommand("Input.dispatchMouseEvent", {
     type: "mouseReleased",
     ...base,
@@ -660,196 +1229,492 @@ async function pressEscape(dbg: Debugger): Promise<void> {
 
 /** Fallback: hand the files to WhatsApp's document input, opening the
  *  composer's attach menu first when the input is not mounted yet. */
-async function setInputFiles(dbg: Debugger, paths: string[]): Promise<boolean> {
+async function setInputFiles(
+  dbg: Debugger,
+  paths: string[],
+  signal: AbortSignal,
+  verifyChat: () => Promise<void>,
+  verifyBounds: () => void,
+): Promise<boolean> {
   let input = await evaluateObject(dbg, DOCUMENT_INPUT_EXPRESSION);
   let openedMenu = false;
   if (!input) {
+    verifyBounds();
     const point = await evaluate(dbg, ATTACH_BUTTON_POINT_EXPRESSION);
     if (!isPoint(point)) return false;
-    await click(dbg, point);
+    await verifyChat();
+    signal.throwIfAborted();
+    await click(dbg, point, verifyChat, verifyBounds);
     openedMenu = true;
     for (let i = 0; i < 10 && !input; i++) {
-      await wait(100);
+      await wait(100, undefined, { signal });
       input = await evaluateObject(dbg, DOCUMENT_INPUT_EXPRESSION);
     }
   }
   if (input) {
+    await verifyChat();
+    verifyBounds();
     await dbg.sendCommand("DOM.setFileInputFiles", {
       files: paths,
       objectId: input,
     });
-    if (await waitForPreview(dbg, 4_000)) return true;
+    if (await waitForPreview(dbg, 4_000, signal)) return true;
   }
-  if (openedMenu) await pressEscape(dbg).catch(() => {});
+  if (openedMenu) {
+    await verifyChat();
+    signal.throwIfAborted();
+    await pressEscape(dbg).catch(() => {});
+  }
   return false;
 }
 
 async function attach(): Promise<void> {
   const s = surfaces;
   const current = queue;
-  if (!s || !current || attaching) return;
-  attaching = true;
+  const entry = s && queueEntry(s);
+  if (
+    !s ||
+    !current ||
+    !entry ||
+    attaching ||
+    accountActionInProgress ||
+    clearing.size > 0 ||
+    !entry.view.getVisible()
+  )
+    return;
+  const wc = entry.view.webContents;
+  if (!wc || wc.isDestroyed() || !isWhatsAppAppUrl(wc.getURL())) return;
+  const controller = new AbortController();
+  const { signal } = controller;
+  attaching = { queue: current, controller };
   status = "attaching";
-  pushOverlay();
-  const dbg = s.whatsapp.webContents.debugger;
+  refresh();
+  const dbg = wc.debugger;
   const ownsDebugger = !dbg.isAttached();
+  const boundsRevision = entry.boundsRevision;
+  const verifyBounds = () => {
+    if (
+      entry.boundsRevision !== boundsRevision ||
+      layoutTimer ||
+      !entry.view.getVisible()
+    )
+      controller.abort();
+    signal.throwIfAborted();
+  };
+  const canAttach = () =>
+    surfaces === s &&
+    queue === current &&
+    s.views.get(entry.accountId) === entry &&
+    registry.activeAccountId === entry.accountId &&
+    shareAccountAvailable(entry.accountId) &&
+    !wc.isDestroyed() &&
+    isWhatsAppAppUrl(wc.getURL());
   let next: OverlayStatus = "failed";
+  let attached = false;
   try {
     if (ownsDebugger) dbg.attach("1.3");
     const state = await evaluate(dbg, PANE_STATE_EXPRESSION);
     if (state !== "chat") {
       next = "no-chat";
-    } else if ((await evaluate(dbg, PREVIEW_OPEN_EXPRESSION)) === true) {
-      next = "preview-open";
     } else {
-      const paths = current.files.map((file) => file.path);
-      const attached =
-        (await dropFiles(dbg, paths).catch(() => false)) ||
-        (await setInputFiles(dbg, paths).catch(() => false));
-      if (attached) {
-        // WhatsApp now owns the files; keep them while it may upload.
-        if (queue === current) {
-          queue = null;
-          scheduleDelete(current.folder);
+      const chatKey = await evaluate(dbg, ACTIVE_CHAT_KEY_EXPRESSION);
+      if ((await evaluate(dbg, PREVIEW_OPEN_EXPRESSION)) === true) {
+        next = "preview-open";
+      } else if (typeof chatKey === "string" && chatKey.length > 0) {
+        const verifyChat = async () => {
+          signal.throwIfAborted();
+          const matches =
+            canAttach() &&
+            (await evaluate(dbg, ACTIVE_CHAT_KEY_EXPRESSION)) === chatKey;
+          if (!matches || !canAttach()) controller.abort();
+          signal.throwIfAborted();
+        };
+        const paths = current.files.map((file) => file.path);
+        await verifyChat();
+        attached = await dropFiles(
+          dbg,
+          paths,
+          signal,
+          verifyChat,
+          verifyBounds,
+        ).catch(() => false);
+        if (!attached && !signal.aborted) {
+          await verifyChat();
+          attached = await setInputFiles(
+            dbg,
+            paths,
+            signal,
+            verifyChat,
+            verifyBounds,
+          );
         }
-        next = "ready";
+        if (attached) next = "ready";
       }
     }
   } catch {
     next = "failed";
   } finally {
-    if (ownsDebugger && dbg.isAttached()) {
+    if (!wc.isDestroyed() && ownsDebugger && dbg.isAttached()) {
       try {
         dbg.detach();
       } catch {
         // Already detached by a navigation.
       }
     }
-    attaching = false;
+    attaching = null;
   }
-  status = next;
-  pushOverlay();
-  if (!queue) stopPolling();
-  else void probePane();
+  if (attached) {
+    // WhatsApp now owns the files; keep them while it may upload.
+    scheduleDelete(current.folder);
+  } else if (queue !== current) {
+    void removeShareFolder(root(), current.folder);
+  }
+  if (queue !== current) {
+    refresh();
+    return;
+  }
+  if (attached) {
+    queue = null;
+    queueRevision++;
+  }
+  status = signal.aborted ? "ready" : next;
+  refresh();
+  void probePane();
 }
 
-// ── Switch account ──────────────────────────────────────────────────────────
+// ── Accounts ────────────────────────────────────────────────────────────────
 
-async function switchAccount(): Promise<boolean> {
+const ok: WhatsAppAccountResult = { ok: true };
+const fail = (
+  error: Extract<WhatsAppAccountResult, { ok: false }>["error"],
+): WhatsAppAccountResult => ({ ok: false, error });
+
+function accountBusy(accountId?: string): boolean {
+  if (attaching) return true;
+  if (accountId === undefined) return clearing.size > 0;
+  const partition = partitionForAccount(accountId);
+  return partition !== null && clearing.has(partition);
+}
+
+async function commit(
+  change: (current: AccountsFile) => AccountsFile | null,
+): Promise<AccountsFile | null> {
+  if (!store) return null;
+  const before = registry;
+  registry = await store.update(change);
+  return registry === before ? null : registry;
+}
+
+async function selectWhatsAppAccount(
+  accountId: string,
+): Promise<WhatsAppAccountResult> {
+  if (accountBusy(accountId)) return fail("busy");
+  if (!registry.accounts.some((account) => account.id === accountId))
+    return fail("not_found");
+  if (registry.activeAccountId === accountId) return ok;
+  await commit((current) => selectAccount(current, accountId));
+  layout();
+  return ok;
+}
+
+async function addWhatsAppAccount(): Promise<WhatsAppAccountResult> {
+  if (accountBusy()) return fail("busy");
+  if (registry.accounts.length >= MAX_ACCOUNTS) return fail("limit");
+  const next = await commit((current) => addAccount(current));
+  if (!next) return fail("limit");
+  layout();
+  return ok;
+}
+
+async function renameWhatsAppAccount(
+  accountId: string,
+  label: unknown,
+): Promise<WhatsAppAccountResult> {
+  if (!registry.accounts.some((account) => account.id === accountId))
+    return fail("not_found");
+  const before = registry;
+  await commit((current) => renameAccount(current, accountId, label));
+  if (registry === before) return fail("invalid");
+  pushState();
+  return ok;
+}
+
+/** Hold the partition until every guest is gone, storage is clear and the
+ *  registry commit has settled. An incomplete removal is safe to retry. */
+async function forgetOrRemoveAccount(
+  accountId: string,
+  remove: boolean,
+  stillCurrent: () => boolean,
+): Promise<WhatsAppAccountResult> {
+  const partition = partitionForAccount(accountId);
+  if (!partition || remove === (accountId === PRIMARY_ACCOUNT_ID))
+    return fail("invalid");
+
+  const validate = (): WhatsAppAccountResult => {
+    if (!stillCurrent()) return fail("invalid");
+    if (!registry.accounts.some((account) => account.id === accountId))
+      return fail("not_found");
+    if (registry.activeAccountId !== accountId) return fail("invalid");
+    return attaching ? fail("busy") : ok;
+  };
+  const valid = validate();
+  if (!valid.ok) return valid;
+  if (clearing.has(partition)) return fail("busy");
+  clearing.add(partition);
+  try {
+    if (activeShare?.accountId === accountId) cancelShare();
+    if (queue?.accountId === accountId) replaceQueue(null);
+    layout();
+
+    const tracked = partitionViews.get(partition);
+    if (tracked) await destroyAccountView(tracked.surface, tracked.entry);
+    const afterClose = validate();
+    if (!afterClose.ok) return afterClose;
+
+    const marked =
+      remove &&
+      (await commit((current) =>
+        setAccountRemovalPending(current, accountId, true),
+      ));
+    const beforeClear = validate();
+    if (!beforeClear.ok) {
+      if (marked)
+        await commit((current) =>
+          setAccountRemovalPending(current, accountId, false),
+        );
+      return beforeClear;
+    }
+
+    const ses = session.fromPartition(partition);
+    await ses.clearData();
+    await ses.clearAuthCache();
+    await ses.clearCodeCaches({});
+    if (
+      remove &&
+      !(await commit((current) => removeAccount(current, accountId)))
+    )
+      return fail("failed");
+    return ok;
+  } catch {
+    return fail("failed");
+  } finally {
+    clearing.delete(partition);
+    layout();
+    if (!surfaces) pushState();
+  }
+}
+
+async function reloadWhatsApp(): Promise<WhatsAppAccountResult> {
   const s = surfaces;
-  if (!s) return false;
-  const { response } = await dialog.showMessageBox(s.win, {
-    type: "question",
-    buttons: ["Switch account", "Cancel"],
-    defaultId: 1,
-    cancelId: 1,
-    noLink: true,
-    title: "Switch WhatsApp account",
-    message: "Switch WhatsApp account?",
-    detail:
-      "This PC forgets the current WhatsApp account and shows a new QR code. To remove this PC from the phone too, open WhatsApp on the phone, then Linked devices.",
-  });
-  if (response !== 0 || surfaces !== s) return false;
-  const wc = s.whatsapp.webContents;
-  // Leave WhatsApp first so the page cannot write storage back mid-clear.
-  await wc.loadURL("about:blank").catch(() => {});
-  const ses = whatsAppSession();
-  await ses.clearStorageData();
-  await ses.clearCache();
-  await ses.clearAuthCache();
-  await ses.clearCodeCaches({}).catch(() => {});
-  pane = "loading";
-  pushOverlay();
-  if (!wc.isDestroyed()) await wc.loadURL(WHATSAPP_URL).catch(() => {});
-  return true;
+  if (!s || !alive(s)) return fail("not_found");
+  if (accountBusy(registry.activeAccountId)) return fail("busy");
+  const entry = ensureActiveView(s);
+  if (!entry) return fail("failed");
+  // A crashed page has nothing to reload; start it again.
+  if (!viewAlive(entry)) {
+    await destroyAccountView(s, entry);
+    layout();
+    return ok;
+  }
+  hideGuest(s, entry);
+  await loadWhatsApp(s, entry);
+  return ok;
 }
 
 // ── IPC ─────────────────────────────────────────────────────────────────────
 
-function fromSurface(
+function fromOverlay(
   event: IpcMainInvokeEvent,
-  pick: (s: Surfaces) => WebContentsView,
+  requireVisible = true,
 ): Surfaces | null {
   const s = surfaces;
   const h = host;
-  if (!s || !h || s.win.isDestroyed()) return null;
-  if (event.sender !== pick(s).webContents) return null;
+  if (!s || !h || !alive(s)) return null;
+  if (
+    event.sender !== s.overlay.webContents ||
+    (requireVisible && !s.overlay.getVisible())
+  )
+    return null;
   const frame = event.senderFrame;
-  if (!frame || frame !== event.sender.mainFrame || !h.isAppUrl(frame.url))
+  if (
+    !frame ||
+    frame !== event.sender.mainFrame ||
+    frame.url !== h.appPageUrl(OVERLAY_PAGE)
+  )
     return null;
   return s;
 }
 
+function fromCurrentCard(
+  event: IpcMainInvokeEvent,
+  revision: unknown,
+): Surfaces | null {
+  const s = fromOverlay(event);
+  return s && revision === queueRevision && overlayWanted(s) ? s : null;
+}
+
 function registerIpc(h: WhatsAppHost): void {
+  /** The trusted business renderer, about the tab that is open now. */
+  const forTab = (event: IpcMainInvokeEvent, tabId: unknown) => {
+    const s = surfaces;
+    return h.isTrustedAppSender(event) && s && alive(s) && s.id === tabId
+      ? s
+      : null;
+  };
+  const runAccountAction = async (
+    event: IpcMainInvokeEvent,
+    tabId: unknown,
+    action: (stillCurrent: () => boolean) => Promise<WhatsAppAccountResult>,
+  ): Promise<WhatsAppAccountResult> => {
+    const requestedTab = forTab(event, tabId);
+    if (!requestedTab) return fail("invalid");
+    const stillCurrent = () => forTab(event, tabId) === requestedTab;
+    await accountsReady;
+    if (!stillCurrent()) return fail("invalid");
+    if (accountActionInProgress) return fail("busy");
+    accountActionInProgress = true;
+    try {
+      if (accountsReadFailed) {
+        if (!store) return fail("failed");
+        registry = await store.read();
+        accountsReadFailed = false;
+        layout();
+        if (!stillCurrent()) return fail("invalid");
+      }
+      return await action(stillCurrent);
+    } catch {
+      return fail("failed");
+    } finally {
+      accountActionInProgress = false;
+    }
+  };
+  const accountAction = (
+    event: IpcMainInvokeEvent,
+    tabId: unknown,
+    accountId: unknown,
+    action: (
+      accountId: string,
+      stillCurrent: () => boolean,
+    ) => Promise<WhatsAppAccountResult>,
+  ): Promise<WhatsAppAccountResult> | WhatsAppAccountResult => {
+    if (!isAccountId(accountId)) return fail("invalid");
+    return runAccountAction(event, tabId, (stillCurrent) =>
+      action(accountId, stillCurrent),
+    );
+  };
+
   // Business-app renderer: queue app-generated documents.
   ipcMain.handle("kc:wa:share", (event, raw: unknown) => {
     if (!h.isTrustedAppSender(event)) throw new Error("invalid_share_request");
     return share(raw);
   });
-
-  // Title bar.
-  const chrome = (event: IpcMainInvokeEvent) =>
-    fromSurface(event, (s) => s.chrome);
-  ipcMain.handle("kc:wa-chrome:info", (event): ChromeInfo | null => {
-    const s = chrome(event);
-    if (!s) return null;
-    const platform =
-      process.platform === "darwin" || process.platform === "win32"
-        ? process.platform
-        : "linux";
-    return { platform, maximized: s.win.isMaximized() };
+  ipcMain.handle("kc:wa:tab", (event, raw: unknown) => {
+    if (!h.isTrustedAppSender(event)) return;
+    const win = h.getWindow();
+    const presentation = parseTabPresentation(raw);
+    if (!win || win.isDestroyed() || presentation === undefined) return;
+    setTabPresentation(win, presentation);
   });
-  ipcMain.handle("kc:wa-chrome:minimize", (event) => {
-    chrome(event)?.win.minimize();
+  ipcMain.handle("kc:wa:reset-workspace", (event) => {
+    if (h.isTrustedAppSender(event)) closeWhatsApp();
   });
-  ipcMain.handle("kc:wa-chrome:toggle-maximize", (event) => {
-    const s = chrome(event);
-    if (!s) return false;
-    if (s.win.isMaximized()) s.win.unmaximize();
-    else s.win.maximize();
-    return s.win.isMaximized();
+  ipcMain.handle(
+    "kc:wa:tab-focus",
+    (event, tabId: unknown, target: unknown) => {
+      const s = forTab(event, tabId);
+      if (!s) return false;
+      // Shift+F6 from notifications lands on the attach card when it shows.
+      if (target === "card" && s.overlay.getVisible()) {
+        s.overlay.webContents.focus();
+        s.overlay.webContents.send("kc:wa-overlay:focus");
+        return true;
+      }
+      return focusGuest(s);
+    },
+  );
+  ipcMain.handle("kc:wa:state", async (event) => {
+    if (!h.isTrustedAppSender(event)) return null;
+    await accountsReady;
+    return rendererState();
   });
-  ipcMain.handle("kc:wa-chrome:close", (event) => {
-    chrome(event)?.win.close();
-  });
-  ipcMain.handle("kc:wa-chrome:reload", (event) => {
-    const s = chrome(event);
-    if (s) void s.whatsapp.webContents.loadURL(WHATSAPP_URL).catch(() => {});
-  });
-  ipcMain.handle("kc:wa-chrome:switch-account", (event) =>
-    chrome(event) ? switchAccount() : false,
+  ipcMain.handle("kc:wa:reload", (event, tabId: unknown) =>
+    forTab(event, tabId) ? reloadWhatsApp() : fail("invalid"),
+  );
+  ipcMain.handle(
+    "kc:wa:account:select",
+    (event, tabId: unknown, accountId: unknown) =>
+      accountAction(event, tabId, accountId, selectWhatsAppAccount),
+  );
+  ipcMain.handle("kc:wa:account:add", (event, tabId: unknown) =>
+    runAccountAction(event, tabId, addWhatsAppAccount),
+  );
+  ipcMain.handle(
+    "kc:wa:account:rename",
+    (event, tabId: unknown, accountId: unknown, label: unknown) =>
+      accountAction(event, tabId, accountId, (id) =>
+        renameWhatsAppAccount(id, label),
+      ),
+  );
+  ipcMain.handle(
+    "kc:wa:account:remove",
+    (event, tabId: unknown, accountId: unknown) =>
+      accountAction(event, tabId, accountId, (id, stillCurrent) =>
+        forgetOrRemoveAccount(id, true, stillCurrent),
+      ),
+  );
+  ipcMain.handle(
+    "kc:wa:account:forget",
+    (event, tabId: unknown, accountId: unknown) =>
+      accountAction(event, tabId, accountId, (id, stillCurrent) =>
+        forgetOrRemoveAccount(id, false, stillCurrent),
+      ),
   );
 
   // Floating attach card.
-  const overlay = (event: IpcMainInvokeEvent) =>
-    fromSurface(event, (s) => s.overlay);
-  ipcMain.handle("kc:wa-overlay:state", (event) =>
-    overlay(event) ? overlayState() : null,
-  );
-  ipcMain.handle("kc:wa-overlay:attach", (event) =>
-    overlay(event) ? attach() : undefined,
-  );
-  ipcMain.handle("kc:wa-overlay:dismiss", (event) => {
-    if (!overlay(event)) return;
-    replaceQueue(null);
-    stopPolling();
-    pushOverlay();
-    surfaces?.whatsapp.webContents.focus();
+  ipcMain.handle("kc:wa-overlay:state", (event) => {
+    const s = fromOverlay(event, false);
+    return s ? { ...overlayState(s), seq: overlaySeq } : null;
   });
-  ipcMain.handle("kc:wa-overlay:reveal", (event) => {
-    if (!overlay(event)) return;
+  ipcMain.handle("kc:wa-overlay:attach", (event, revision: unknown) =>
+    fromCurrentCard(event, revision) ? attach() : undefined,
+  );
+  ipcMain.handle("kc:wa-overlay:dismiss", (event, revision: unknown) => {
+    const s = fromCurrentCard(event, revision);
+    if (!s) return;
+    replaceQueue(null);
+    refresh();
+    focusGuest(s);
+  });
+  ipcMain.handle("kc:wa-overlay:reveal", (event, revision: unknown) => {
+    if (!fromCurrentCard(event, revision)) return;
     const first = queue?.files[0];
     if (first) shell.showItemInFolder(first.path);
   });
-  ipcMain.handle("kc:wa-overlay:height", (event, raw: unknown) => {
-    if (!overlay(event)) return;
-    const next = parseOverlayHeight(raw);
-    if (next === null || next === overlayHeight) return;
-    overlayHeight = next;
-    layout();
-  });
-  ipcMain.handle("kc:wa-overlay:return-focus", (event) => {
-    overlay(event)?.whatsapp.webContents.focus();
+  ipcMain.handle(
+    "kc:wa-overlay:height",
+    (event, raw: unknown, seq: unknown) => {
+      const s = fromOverlay(event, false);
+      if (!s) return;
+      const next = parseOverlayHeight(raw);
+      if (
+        next === null ||
+        typeof seq !== "number" ||
+        !Number.isSafeInteger(seq) ||
+        seq < queueSeq ||
+        seq > overlaySeq
+      )
+        return;
+      overlayHeight = next;
+      // The first report measured with the current files reveals the card.
+      s.overlayMeasured = true;
+      refresh();
+    },
+  );
+  ipcMain.handle("kc:wa-overlay:move-focus", (event, target: unknown) => {
+    const s = fromOverlay(event);
+    if (!s) return;
+    if (target === "whatsapp") focusGuest(s);
+    if (target === "app") focusApp(s, "tab");
   });
 }
 
@@ -857,14 +1722,78 @@ function registerIpc(h: WhatsAppHost): void {
 
 export function initWhatsApp(next: WhatsAppHost): void {
   host = next;
+  store = createAccountStore(next.dataDir);
+  accountsReady = store
+    .read()
+    .then((saved) => {
+      registry = saved;
+    })
+    .catch(() => {
+      // Keep the primary guest available. Account changes must read the
+      // actual registry before using it.
+      accountsReadFailed = true;
+    })
+    .finally(() => {
+      accountsLoaded = true;
+    });
   registerIpc(next);
   // Nothing can be in use at startup (single-instance lock): sweep leftovers.
-  void sweepShareRoot(root());
-  app.on("will-quit", removeAllShareFiles);
+  shareRootReady = prepareShareRoot();
+  app.on("will-quit", closeWhatsApp);
 }
 
-/** Closes the WhatsApp window with the business-app window. */
+/** Keeps the WhatsApp canvas backing in step with the app's `--card`. */
+export function setWhatsAppBackgroundColor(color: string): void {
+  cardColor = color;
+  const s = surfaces;
+  if (!s || s.win.isDestroyed()) return;
+  for (const entry of s.views.values()) {
+    if (!viewAlive(entry)) continue;
+    try {
+      entry.view.setBackgroundColor(color);
+    } catch {
+      // Keep the previous color if Electron cannot apply the new value.
+    }
+  }
+}
+
+/** Discard the work tab and queued files while keeping every signed-in
+ *  account on this PC. */
 export function closeWhatsApp(): void {
   const s = surfaces;
-  if (s && !s.win.isDestroyed()) s.win.close();
+  surfaces = null;
+  cancelShare();
+  stopPolling();
+  if (layoutTimer) {
+    clearTimeout(layoutTimer);
+    layoutTimer = null;
+  }
+  if (s) {
+    attaching?.controller.abort();
+    const winAlive = !s.win.isDestroyed();
+    const views = [s.overlay, ...[...s.views.values()].map((e) => e.view)];
+    const restoreFocus =
+      winAlive &&
+      s.win.webContents?.isDestroyed() === false &&
+      s.win.isFocused() &&
+      views.some((view) => view.webContents?.isFocused());
+    const windowEvents: NodeJS.EventEmitter = s.win;
+    for (const event of LAYOUT_EVENTS)
+      windowEvents.removeListener(event, scheduleLayout);
+    if (winAlive) s.win.contentView.removeChildView(s.overlay);
+    const overlayContents = s.overlay.webContents;
+    if (overlayContents && !overlayContents.isDestroyed())
+      overlayContents.close();
+    for (const entry of s.views.values()) {
+      if (!entry.closing) void destroyAccountView(s, entry).catch(() => {});
+    }
+    if (restoreFocus) s.win.webContents.focus();
+    if (attaching && attaching.queue !== queue)
+      removeShareFolderSync(root(), attaching.queue.folder);
+  }
+  status = "ready";
+  overlayHeight = 140;
+  lastOverlayState = "";
+  removeAllShareFiles();
+  pushState();
 }

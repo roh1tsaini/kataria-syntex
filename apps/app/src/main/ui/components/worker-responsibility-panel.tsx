@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   canWork,
   fmtDay,
@@ -12,6 +12,7 @@ import {
 } from "@kataria-syntex/shared";
 import {
   WorkerResponsibilitySaveController,
+  fmtDateTime,
   friendlyError,
   useAuth,
   type WorkerResponsibilitySaveState,
@@ -23,13 +24,16 @@ import {
 import { readWorkerActionContext } from "@/lib/worker-save-context";
 import { JobField } from "./job-work-fields";
 import { RegisterFilterField } from "./register-controls";
-import { WorkerSendCompletePanel } from "./worker-send-complete-panel";
 import { QueryMore } from "./query-more";
 import { ScreenNotice } from "./screen-notice";
 import { LoadingButton } from "./loading-button";
 import { Skeleton } from "./motion";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Checkbox } from "./ui/checkbox";
 import { DateField, todayIso } from "./ui/date-field";
+import { DisclosureRow } from "./disclosure-row";
+import type { MoreMenuItem } from "./more-menu";
 import "@/ui/styles/job-work.css";
 
 type Page = Awaited<ReturnType<typeof listWorkerResponsibility>>;
@@ -43,7 +47,11 @@ const labels: Record<Mode, string> = {
   reopen_send: "Reopen worker balance",
 };
 function missingQuantityText(quantity: MissingQuantity): string {
-  return `${quantity.netKg === null ? "kg unknown" : fmtKg(quantity.netKg) + " kg"} · ${quantity.cones === null ? "cones unknown" : quantity.cones + " cones"}`;
+  const weight =
+    quantity.netKg === null ? "Unknown kg" : `${fmtKg(quantity.netKg)} kg`;
+  const cones =
+    quantity.cones === null ? "unknown cones" : `${quantity.cones} cones`;
+  return `${weight} · ${cones}`;
 }
 function changeLabel(event: WorkerResponsibilityEvent) {
   return labels[event.data.kind];
@@ -53,11 +61,15 @@ export function WorkerResponsibilityPanel({
   send,
   onChanged,
   onPendingChange,
+  onOpenCasesChange,
+  onMenuItemsChange,
   initialCompletionReview = false,
 }: {
   send: JobSend;
   onChanged: () => void;
   onPendingChange: (pending: boolean) => void;
+  onOpenCasesChange?: (hasOpenCases: boolean) => void;
+  onMenuItemsChange?: (items: MoreMenuItem[]) => void;
   initialCompletionReview?: boolean;
 }) {
   const user = useAuth((state) => state.user);
@@ -65,6 +77,7 @@ export function WorkerResponsibilityPanel({
   const canSettle = canWork(user, "job_work.settle");
   const [page, setPage] = useState<Page | null>(null);
   const [history, setHistory] = useState<History | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -77,16 +90,22 @@ export function WorkerResponsibilityPanel({
   const [cones, setCones] = useState("");
   const [all, setAll] = useState(false);
   const [relation, setRelation] = useState("unknown");
-  const [date, setDate] = useState(todayIso());
+  const [date, setDate] = useState(todayIso);
   const [invalidDate, setInvalidDate] = useState(false);
   const [notes, setNotes] = useState("");
   const [inputError, setInputError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    date?: string;
+    net?: string;
+    cones?: string;
+  }>({});
   const [save, setSave] = useState<WorkerResponsibilitySaveState>({
     status: "idle",
   });
   const controller = useRef<WorkerResponsibilitySaveController | null>(null);
   const finished = useRef(false);
   const title = useRef<HTMLHeadingElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
   const request = useRef(0);
   const busy = save.status === "saving" || save.status === "checking";
   const locked =
@@ -118,27 +137,105 @@ export function WorkerResponsibilityPanel({
     return () => onPendingChange(false);
   }, [locked, onPendingChange]);
   useEffect(() => {
-    if (mode) title.current?.focus();
+    if (page) onOpenCasesChange?.(page.hasOpenCases);
+  }, [page, onOpenCasesChange]);
+  useEffect(() => {
+    if (mode) {
+      title.current?.scrollIntoView({ block: "nearest" });
+      title.current?.focus({ preventScroll: true });
+    }
   }, [mode, selected]);
 
-  const choose = (
-    next: Mode | null,
-    record: WorkerMissingCase | null = null,
-  ) => {
-    controller.current?.dispose();
-    controller.current = null;
-    setSave({ status: "idle" });
-    finished.current = false;
-    setInputError(null);
-    setMode(next);
-    if (next === "declare") setDraftCaseId(crypto.randomUUID());
-    setSelected(record);
-    setNet("");
-    setCones("");
-    setAll(false);
-    setNotes("");
-    setRelation("unknown");
-  };
+  const choose = useCallback(
+    (next: Mode | null, record: WorkerMissingCase | null = null) => {
+      controller.current?.dispose();
+      controller.current = null;
+      setSave({ status: "idle" });
+      finished.current = false;
+      setInputError(null);
+      setFieldErrors({});
+      setMode(next);
+      if (next === "declare") setDraftCaseId(crypto.randomUUID());
+      setSelected(record);
+      setNet("");
+      setCones("");
+      setAll(false);
+      setNotes("");
+      setRelation("unknown");
+    },
+    [],
+  );
+
+  const loadHistory = useCallback(
+    async (append = false) => {
+      setHistoryOpen(true);
+      if (!append)
+        requestAnimationFrame(() =>
+          historyRef.current?.scrollIntoView({ block: "nearest" }),
+        );
+      if (historyBusy) return;
+      setHistoryBusy(true);
+      setHistoryError(null);
+      const sequence = request.current;
+      try {
+        const result = await listWorkerResponsibilityHistory(
+          send.companyId,
+          send.id,
+          append ? (history?.next ?? undefined) : undefined,
+        );
+        if (sequence === request.current)
+          setHistory((current) => {
+            if (!append || !current) return result;
+            const existing = new Set(current.events.map((event) => event.id));
+            return {
+              ...result,
+              events: [
+                ...current.events,
+                ...result.events.filter((event) => !existing.has(event.id)),
+              ],
+            };
+          });
+      } catch (failure) {
+        if (sequence === request.current)
+          setHistoryError(friendlyError(failure));
+      } finally {
+        if (sequence === request.current) setHistoryBusy(false);
+      }
+    },
+    [history?.next, historyBusy, send.companyId, send.id],
+  );
+
+  const menuItems = useMemo<MoreMenuItem[]>(() => {
+    if (!page) return [];
+    const items: MoreMenuItem[] = [];
+    if (canManage && page.cases.length > 0 && !page.balance.physicalCompleteAt)
+      items.push({
+        id: "physical-complete",
+        label: "Nothing remains there",
+        disabled: locked,
+        onSelect: () => choose("physical_complete"),
+      });
+    if (canSettle && page.balance.physicalCompleteAt)
+      items.push({
+        id: "reopen-send",
+        label: "Reopen worker balance",
+        disabled: locked,
+        onSelect: () => choose("reopen_send"),
+      });
+    items.push({
+      id: "responsibility-history",
+      label: "Responsibility history",
+      disabled: historyBusy,
+      onSelect: () => void loadHistory(false),
+    });
+    return items;
+  }, [canManage, canSettle, choose, historyBusy, loadHistory, locked, page]);
+
+  useEffect(() => {
+    onMenuItemsChange?.(menuItems);
+    return () => onMenuItemsChange?.([]);
+  }, [menuItems, onMenuItemsChange]);
+
   const run = async (
     action: (value: WorkerResponsibilitySaveController) => Promise<unknown>,
   ) => {
@@ -172,23 +269,25 @@ export function WorkerResponsibilityPanel({
   };
   const submit = () => {
     if (!page || !mode) return;
+    const nextFieldErrors: { date?: string; net?: string; cones?: string } = {};
     if (mode === "declare" && invalidDate) {
-      setInputError("Enter a valid missing date.");
-      return;
+      nextFieldErrors.date = "Enter a valid missing date.";
     }
     const quantity = {
       netKg: net.trim() === "" ? null : Number(net),
       cones: cones.trim() === "" ? null : Number(cones),
     };
-    if (
-      (mode === "declare" ||
-        (!all && (mode === "settle" || mode === "reopen"))) &&
-      ((net.trim() !== "" && !/^\d+(?:\.\d{1,3})?$/.test(net.trim())) ||
-        (cones.trim() !== "" && !/^\d+$/.test(cones.trim())))
-    ) {
-      setInputError(
-        "Enter nonnegative kg with up to 3 decimals and whole cone counts. Leave unknown quantities blank.",
-      );
+    const needsQuantities =
+      mode === "declare" || (!all && (mode === "settle" || mode === "reopen"));
+    if (needsQuantities) {
+      if (net.trim() !== "" && !/^\d+(?:\.\d{1,3})?$/.test(net.trim()))
+        nextFieldErrors.net = "Enter kg with up to 3 decimals.";
+      if (cones.trim() !== "" && !/^\d+$/.test(cones.trim()))
+        nextFieldErrors.cones = "Enter a whole number of cones.";
+    }
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      setInputError(null);
       return;
     }
     const base = {
@@ -217,11 +316,13 @@ export function WorkerResponsibilityPanel({
           : base,
     );
     if (!input.success) {
+      setFieldErrors({});
       setInputError(
         "Check the date and quantities. Use whole cone counts and kg with up to 3 decimals.",
       );
       return;
     }
+    setFieldErrors({});
     setInputError(null);
     void run((value) => value.submit(input.data));
   };
@@ -237,61 +338,42 @@ export function WorkerResponsibilityPanel({
         page.nextId,
       );
       if (sequence === request.current)
-        setPage((current) =>
-          current
-            ? {
-                ...result,
-                cases: [
-                  ...current.cases,
-                  ...result.cases.filter(
-                    (row) => !current.cases.some((old) => old.id === row.id),
-                  ),
-                ],
-              }
-            : result,
-        );
+        setPage((current) => {
+          if (!current) return result;
+          const existing = new Set(current.cases.map((row) => row.id));
+          return {
+            ...result,
+            cases: [
+              ...current.cases,
+              ...result.cases.filter((row) => !existing.has(row.id)),
+            ],
+          };
+        });
     } catch (failure) {
       if (sequence === request.current) setMoreError(friendlyError(failure));
     } finally {
       if (sequence === request.current) setMoreBusy(false);
     }
   };
-  const loadHistory = async (append = false) => {
-    if (historyBusy) return;
-    setHistoryBusy(true);
-    setHistoryError(null);
-    const sequence = request.current;
-    try {
-      const result = await listWorkerResponsibilityHistory(
-        send.companyId,
-        send.id,
-        append ? (history?.next ?? undefined) : undefined,
-      );
-      if (sequence === request.current)
-        setHistory((current) =>
-          append && current
-            ? {
-                ...result,
-                events: [
-                  ...current.events,
-                  ...result.events.filter(
-                    (event) =>
-                      !current.events.some((old) => old.id === event.id),
-                  ),
-                ],
-              }
-            : result,
-        );
-    } catch (failure) {
-      if (sequence === request.current) setHistoryError(friendlyError(failure));
-    } finally {
-      if (sequence === request.current) setHistoryBusy(false);
-    }
-  };
 
   return (
-    <section className="job-section" aria-label="Worker responsibility">
-      <h2 className="form-section-title">Missing yarn and responsibility</h2>
+    <section
+      className="ui-surface job-detail-section"
+      aria-label="Missing yarn"
+    >
+      <div className="job-detail-head">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="job-detail-title">Missing yarn</h2>
+          {page?.balance.physicalCompleteAt && (
+            <Badge variant="secondary">Nothing remains there</Badge>
+          )}
+        </div>
+        {page && !mode && canManage && !page.balance.quantities.closed && (
+          <Button variant="outline" size="sm" onClick={() => choose("declare")}>
+            Record missing yarn
+          </Button>
+        )}
+      </div>
       {error && (
         <ScreenNotice
           tone="error"
@@ -311,8 +393,8 @@ export function WorkerResponsibilityPanel({
         </ScreenNotice>
       )}
       {!page && !error && (
-        <div role="status" className="job-batch">
-          <span className="sr-only">Loading worker responsibility…</span>
+        <div role="status" className="job-list-skeleton">
+          <span className="sr-only">Loading missing yarn</span>
           <Skeleton className="h-5 w-48 max-w-full" />
           <div className="job-facts">
             <Skeleton className="h-10 w-full" />
@@ -323,42 +405,29 @@ export function WorkerResponsibilityPanel({
       {page && (
         <>
           {initialCompletionReview && page.hasOpenCases && (
-            <ScreenNotice tone="info">
-              Open missing-yarn responsibility must be settled or recovered
-              before this send can close. Review the cases below.
+            <ScreenNotice tone="warning">
+              Settle or recover open missing yarn before closing this send.
             </ScreenNotice>
           )}
-          <p className="text-sm">
-            {page.balance.physicalCompleteAt
-              ? "Nothing physically remains at the worker."
-              : "Physical completion has not been confirmed."}{" "}
-            {page.hasOpenCases
-              ? "Missing responsibility remains open."
-              : page.balance.quantities.closed
-                ? "Responsibility is closed."
-                : "Responsibility is open."}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            Settlements release responsibility; they do not add returned yarn or
-            stock.
-          </p>
-          {page.cases.length === 0 && (
-            <p className="text-sm text-muted-foreground">
+          {page.cases.length === 0 && !mode && (
+            <p className="text-(length:--text-body) text-muted-foreground">
               No missing yarn recorded for this send.
             </p>
           )}
           {page.cases.map((record, index) => (
             <article
-              className="job-batch"
+              className="job-case-item"
               key={record.id}
               aria-label={`Missing case ${index + 1}`}
             >
-              <h3 className="form-section-title">
-                {fmtDay(record.date)} ·{" "}
-                {record.state.open.empty
-                  ? "No open responsibility"
-                  : "Responsibility open"}
-              </h3>
+              <div className="job-detail-head">
+                <h3 className="form-section-title">{fmtDay(record.date)}</h3>
+                <Badge
+                  variant={record.state.open.empty ? "success" : "warning"}
+                >
+                  {record.state.open.empty ? "Resolved" : "Open"}
+                </Badge>
+              </div>
               <dl className="job-facts">
                 <div>
                   <dt>Reported missing</dt>
@@ -373,12 +442,12 @@ export function WorkerResponsibilityPanel({
                   <dd>{missingQuantityText(record.state.settled)}</dd>
                 </div>
                 <div>
-                  <dt>Recovered assigned to this case</dt>
+                  <dt>Recovered</dt>
                   <dd>{missingQuantityText(record.state.actualRecovered)}</dd>
                 </div>
               </dl>
               {record.notes && (
-                <p className="text-sm whitespace-pre-wrap wrap-anywhere">
+                <p className="text-(length:--text-body) whitespace-pre-wrap wrap-anywhere">
                   {record.notes}
                 </p>
               )}
@@ -387,6 +456,7 @@ export function WorkerResponsibilityPanel({
                   {!record.state.open.empty && (
                     <Button
                       variant="outline"
+                      size="sm"
                       onClick={() => choose("settle", record)}
                     >
                       Settle this case
@@ -395,6 +465,7 @@ export function WorkerResponsibilityPanel({
                   {!record.state.settled.empty && (
                     <Button
                       variant="outline"
+                      size="sm"
                       onClick={() => choose("reopen", record)}
                     >
                       Reopen part of this case
@@ -428,13 +499,8 @@ export function WorkerResponsibilityPanel({
             load={more}
             loadingLabel="missing cases"
           />
-          {!mode && (
+          {!onMenuItemsChange && !mode && (
             <div className="flex flex-wrap gap-2">
-              {canManage && !page.balance.quantities.closed && (
-                <Button variant="outline" onClick={() => choose("declare")}>
-                  Record missing yarn
-                </Button>
-              )}
               {canManage &&
                 page.cases.length > 0 &&
                 !page.balance.physicalCompleteAt && (
@@ -454,7 +520,8 @@ export function WorkerResponsibilityPanel({
           )}
           {mode && (
             <form
-              className="job-batch"
+              className="job-inline-form"
+              noValidate
               onSubmit={(event) => {
                 event.preventDefault();
                 submit();
@@ -463,19 +530,8 @@ export function WorkerResponsibilityPanel({
               <h3 className="form-section-title" ref={title} tabIndex={-1}>
                 {labels[mode]}
               </h3>
-              <p className="text-sm text-muted-foreground">
-                {mode === "declare"
-                  ? "Record what is missing. Leave quantities blank when unknown; the case stays open until explicitly settled or recovered."
-                  : mode === "settle"
-                    ? "Release only the agreed missing quantity. The rest remains open."
-                    : mode === "reopen"
-                      ? "Make the worker responsible again for the chosen settled quantity. Earlier evidence stays recorded."
-                      : mode === "physical_complete"
-                        ? "Confirm that no material physically remains there. Any open missing cases keep responsibility open."
-                        : "Confirm that material can remain with this worker again. Earlier returns and settlements stay recorded."}
-              </p>
               {selected && (
-                <p className="text-sm">
+                <p className="text-(length:--text-body) tabular-nums">
                   Available to {mode === "reopen" ? "reopen" : "settle"}:{" "}
                   {missingQuantityText(
                     mode === "reopen"
@@ -493,11 +549,18 @@ export function WorkerResponsibilityPanel({
                     <DateField
                       label="Missing date"
                       value={date}
-                      onChange={setDate}
+                      onChange={(next) => {
+                        setDate(next);
+                        setFieldErrors((current) => ({
+                          ...current,
+                          date: undefined,
+                        }));
+                      }}
+                      error={fieldErrors.date}
                       onInvalidChange={setInvalidDate}
                     />
                     <RegisterFilterField
-                      label="Missing cones compared with sent cones"
+                      label="Cone tracking"
                       value={relation}
                       onChange={setRelation}
                       options={[
@@ -513,8 +576,7 @@ export function WorkerResponsibilityPanel({
                 )}
                 {(mode === "settle" || mode === "reopen") && (
                   <label className="job-check">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={all}
                       onChange={(event) => setAll(event.target.checked)}
                     />
@@ -527,21 +589,35 @@ export function WorkerResponsibilityPanel({
                   ((mode === "settle" || mode === "reopen") && !all)) && (
                   <div className="job-field-grid">
                     <JobField
-                      label="Missing net kg (optional)"
+                      label="Missing net kg"
                       value={net}
-                      onChange={setNet}
+                      onChange={(value) => {
+                        setNet(value);
+                        setFieldErrors((current) => ({
+                          ...current,
+                          net: undefined,
+                        }));
+                      }}
+                      error={fieldErrors.net}
                       numeric
                     />
                     <JobField
-                      label="Missing cones (optional)"
+                      label="Missing cones"
                       value={cones}
-                      onChange={setCones}
+                      onChange={(value) => {
+                        setCones(value);
+                        setFieldErrors((current) => ({
+                          ...current,
+                          cones: undefined,
+                        }));
+                      }}
+                      error={fieldErrors.cones}
                       numeric
                     />
                   </div>
                 )}
                 <JobField
-                  label="Reason / notes (optional)"
+                  label="Reason / notes"
                   value={notes}
                   onChange={setNotes}
                   maxLength={1000}
@@ -559,7 +635,7 @@ export function WorkerResponsibilityPanel({
                   continuing.
                 </ScreenNotice>
               )}
-              <div className="flex flex-wrap gap-2">
+              <div className="job-inline-actions">
                 {save.status === "uncertain" ? (
                   <>
                     <Button
@@ -589,7 +665,7 @@ export function WorkerResponsibilityPanel({
                       disabled={locked}
                       onClick={() => choose(null)}
                     >
-                      Cancel action
+                      Cancel
                     </Button>
                     <LoadingButton
                       type="submit"
@@ -603,52 +679,53 @@ export function WorkerResponsibilityPanel({
               </div>
             </form>
           )}
-          {!mode &&
-            canManage &&
-            !page.hasOpenCases &&
-            !page.balance.quantities.closed && (
-              <WorkerSendCompletePanel
-                companyId={send.companyId}
-                sendId={send.id}
-                balance={page.balance}
-                onComplete={onChanged}
-                onPendingChange={onPendingChange}
-                initialReview={initialCompletionReview}
-              />
-            )}
-          <div className="job-batch">
-            <h3 className="form-section-title">Responsibility history</h3>
-            <p className="text-sm text-muted-foreground">
-              These records remain available separately from entry history.
-            </p>
-            {!history && (
-              <LoadingButton
-                variant="outline"
-                loading={historyBusy}
-                onClick={() => {
-                  void loadHistory();
-                }}
-              >
-                View responsibility history
-              </LoadingButton>
-            )}
-            {history?.events.length === 0 && (
-              <p className="text-sm">No responsibility changes recorded.</p>
-            )}
-            {history && history.events.length > 0 && (
-              <div className="divide-y divide-border border-t border-border">
-                {history.events.map((event) => (
-                  <details key={event.id}>
-                    <summary>
-                      {changeLabel(event)} ·{" "}
-                      {new Date(event.at).toLocaleString()}
-                    </summary>
-                    <div className="grid gap-1 pt-1 pb-3">
+          {historyOpen && (
+            <div
+              ref={historyRef}
+              className="job-case-item"
+              aria-busy={historyBusy}
+            >
+              <div className="job-detail-head">
+                <h3 className="form-section-title">Responsibility history</h3>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={historyBusy}
+                  onClick={() => setHistoryOpen(false)}
+                >
+                  Hide
+                </Button>
+              </div>
+              {historyBusy && !history && (
+                <div role="status" className="job-list-skeleton">
+                  <span className="sr-only">
+                    Loading responsibility history
+                  </span>
+                  <Skeleton className="h-5 w-52 max-w-full" />
+                  <Skeleton className="h-5 w-40 max-w-full" />
+                </div>
+              )}
+              {history?.events.length === 0 && (
+                <p className="text-(length:--text-body) text-muted-foreground">
+                  No responsibility changes recorded.
+                </p>
+              )}
+              {history && history.events.length > 0 && (
+                <div className="job-rows">
+                  {history.events.map((event) => (
+                    <DisclosureRow
+                      key={event.id}
+                      summary={
+                        <>
+                          {changeLabel(event)} · {fmtDateTime(event.at)}
+                        </>
+                      }
+                    >
                       <p className="text-(length:--text-meta) text-muted-foreground wrap-anywhere">
                         Recorded by {event.userId}
                       </p>
                       {event.data.before && (
-                        <p className="text-(length:--text-body)">
+                        <p className="text-(length:--text-body) tabular-nums">
                           Before: open{" "}
                           {missingQuantityText(event.data.before.state.open)} ·
                           settled{" "}
@@ -656,7 +733,7 @@ export function WorkerResponsibilityPanel({
                         </p>
                       )}
                       {event.data.after && (
-                        <p className="text-(length:--text-body)">
+                        <p className="text-(length:--text-body) tabular-nums">
                           After: open{" "}
                           {missingQuantityText(event.data.after.state.open)} ·
                           settled{" "}
@@ -668,36 +745,36 @@ export function WorkerResponsibilityPanel({
                           {event.data.notes}
                         </p>
                       )}
-                    </div>
-                  </details>
-                ))}
-              </div>
-            )}
-            {historyError && (
-              <ScreenNotice
-                tone="error"
-                action={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      void loadHistory(Boolean(history));
-                    }}
-                  >
-                    Retry history
-                  </Button>
-                }
-              >
-                {historyError}
-              </ScreenNotice>
-            )}
-            <QueryMore
-              active={Boolean(history?.next) && !historyError}
-              loading={historyBusy}
-              load={() => loadHistory(true)}
-              loadingLabel="responsibility history"
-            />
-          </div>
+                    </DisclosureRow>
+                  ))}
+                </div>
+              )}
+              {historyError && (
+                <ScreenNotice
+                  tone="error"
+                  action={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        void loadHistory(Boolean(history));
+                      }}
+                    >
+                      Retry history
+                    </Button>
+                  }
+                >
+                  {historyError}
+                </ScreenNotice>
+              )}
+              <QueryMore
+                active={Boolean(history?.next) && !historyError}
+                loading={historyBusy}
+                load={() => loadHistory(true)}
+                loadingLabel="responsibility history"
+              />
+            </div>
+          )}
         </>
       )}
     </section>

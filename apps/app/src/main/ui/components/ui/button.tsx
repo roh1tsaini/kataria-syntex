@@ -9,9 +9,9 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-primary text-primary-foreground shadow-(--shadow-primary) hover:bg-(--primary-hover) active:bg-(--primary-active) active:shadow-(--shadow-control)",
+          "bg-primary text-primary-foreground shadow-(--shadow-primary) hover:bg-(--primary-hover) active:bg-(--primary-active) active:shadow-none",
         outline:
-          "border-input bg-card text-foreground shadow-(--shadow-control) hover:border-(--input-hover) hover:bg-(--surface-hover) active:border-(--input-hover) active:bg-(--surface-active) active:shadow-none aria-expanded:bg-(--surface-active)",
+          "border-input bg-card text-foreground hover:border-(--input-hover) hover:bg-(--surface-hover) active:border-(--input-hover) active:bg-(--surface-active) aria-expanded:bg-(--surface-active)",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-(--secondary-hover) active:bg-(--secondary-active) aria-expanded:bg-(--secondary-hover)",
         ghost:
@@ -24,11 +24,11 @@ const buttonVariants = cva(
       },
       size: {
         default: "min-h-(--control-h) gap-2 px-4 py-1",
-        xs: "min-h-(--control-h-sm) gap-1.5 px-2.5 py-1 text-xs [&_svg:not([class*='size-'])]:size-4",
-        sm: "min-h-(--control-h-sm) gap-1.5 px-3 py-1 text-sm [&_svg:not([class*='size-'])]:size-4",
+        xs: "min-h-(--control-h-sm) gap-1.5 px-2.5 py-1 text-(length:--text-control-sm)",
+        sm: "min-h-(--control-h-sm) gap-1.5 px-3 py-1 text-(length:--text-control-sm)",
         lg: "min-h-(--control-h-lg) gap-2 px-5 py-1",
         icon: "size-(--control-h)",
-        "icon-xs": "size-(--control-h-sm) [&_svg:not([class*='size-'])]:size-4",
+        "icon-xs": "size-(--control-h-sm)",
         "icon-sm": "size-(--control-h-sm)",
         "icon-lg": "size-(--control-h-lg)",
       },

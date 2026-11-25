@@ -15,8 +15,8 @@
 - An explicit path or scope wins over the routing table.
 - Use the routing table when no target is named. Clarify only if choosing incorrectly risks a significant mistake.
 - When defaulting to `apps/app`, disclose the assumption if it affects the result.
-- Business-app parity: Section 2.3. Only the owner can narrow shell scope.
-- The owner has authorized implementing confirmed rebuild requirements while discussion continues. Build agreed authentication and clear stock/job-work/QC behavior; ask grouped MCQs only where an unresolved business rule blocks dependent work, and continue independent implementation. The rejected specification and unreviewed code remain inventory, not proof of intent or authority for unrelated features. Keep rules and Mermaid maps in `apps/app/spec.md`, and remaining decisions and implementation gaps in `apps/app/backlog.md`. No commit, deployment or live-data operation is authorized by this implementation request.
+- Business-app parity: Section 2.3. Only Rohit can narrow shell scope.
+- Implement confirmed rebuild requirements while discussion continues. Ask grouped multiple-choice questions only where an unresolved business rule blocks dependent work, and keep independent work moving. The rejected specification and unreviewed code are inventory, not proof of intent. Keep rules and Mermaid maps in `apps/app/spec.md`, and remaining decisions and implementation gaps in `apps/app/backlog.md`.
 
 **1. Communication**
 
@@ -24,30 +24,28 @@
 - UI explanations: name the action or problem and add context when useful.
 - Never use the section-sign character. Write `Section 2.4` instead.
 - Visual choices are delegated: choose and build under the owning design doc.
-- Compare pages require an explicit owner request for options: Section 2.2.
 
 **1.1 Doc rules**
 
 - Keep documentation concise and easy to scan: use short paragraphs, bullets, tables or diagrams as appropriate.
 - Keep each rebuild topic ADHD-friendly and complete: short points/paragraphs, explicit decisions and limits, and a readable Mermaid map beside its rules. Include every agreed detail; clearly distinguish open/deferred questions and verified current-code behavior from approved intent. Several focused maps are preferable to one crowded diagram.
-- Use plain English the owner can read; avoid developer shorthand or symbol abbreviations in business prose (write "at least", "characters", "operation references", not `>=`, `chars` or `op refs`). Exact code identifiers in backticks are fine.
+- Use plain English Rohit can read; avoid developer shorthand or symbol abbreviations in business prose (write "at least", "characters", "operation references", not `>=`, `chars` or `op refs`). Exact code identifiers in backticks are fine.
 - Use descriptive headings and the clearest format for each topic.
 - Use real Markdown headings (`##`, `###`), never bold text, for any section that may be linked. Before renaming or removing a heading, search the repo for links and references to it and update them.
 - Tag shell differences only: `Android:`, `Web:`, `Desktop:`.
 - Phone and wide describe form factors, never shells.
-- One fact, one owning file. Before writing a fact, check Section 5 for its owner and link to it instead of copying it into another file.
+- One fact, one owning file. Before writing a fact, check Section 5 for its owning file and link to it instead of copying it into another file.
 - State each number or limit once in its owning section, and state shared rules (such as reduced motion) once and point to them instead of repeating them across paragraphs.
 - Verify every named token, file path, command, environment binding, table, migration and value against the code before writing it.
 - Text and Mermaid maps in the same owning file are paired views: keep each Mermaid map inside the topic it illustrates and update both together when a rule changes. Generated previews are views of that file, never a separate requirements source.
-- Deliver business-app docs in the repo: `apps/app/spec.md` owns rules and Mermaid source; `apps/app/spec.html` is its generated offline viewer. After changing the confirmed reference, regenerate and check it using `README.md` Business-app documentation. T3 previews or temporary files never replace the repo deliverable.
-- During requirements discovery, write the docs and Mermaid in the repo; do not publish T3 UI previews unless the owner explicitly requests one. Keep the existing repo viewer synchronized without turning discussion into app implementation.
+- Deliver business-app docs in the repo: `apps/app/spec.md` owns rules and Mermaid maps, written directly in Markdown. Never add a generated HTML copy of a Markdown doc. T3 previews or temporary files never replace the repo deliverable.
 - Merge small topics into the owning file. List new docs in `README.md`.
 - Current state only. Never write session or review narration, history ("previously", "was removed"), or test-pass claims in docs; history belongs in git, plans and open items in `apps/app/backlog.md`.
-- Keep `apps/app/backlog.md` current: when the owner answers a question, record the rule in `apps/app/spec.md` and remove the question from `apps/app/backlog.md` in the same change; when work ships, remove the finished task.
+- Keep `apps/app/backlog.md` current: when Rohit answers a question, record the rule in `apps/app/spec.md` and remove the question from `apps/app/backlog.md` in the same change; when work ships, remove the finished task.
 - Distinguish verified numbers, estimates and assumptions. Never present estimates as measured facts.
 - Business rules enter `apps/app/spec.md` before code. Gaps: Section 4.1.
 - Update affected docs with the change. When a rule is superseded, remove the old text or clearly mark it superseded in the same change, and remove obsolete references in scope.
-- Owner-required behavior remains the contract when code differs; report the gap.
+- Required business behavior remains the contract when code differs; report the gap.
 
 **1.2 Reply format**
 
@@ -59,29 +57,29 @@
 - Avoid filler, needless repetition, rigid templates and unnecessary follow-up work.
 - Ask concise questions only for significant ambiguity or required approval. Do not repeat answered questions.
 
-**1.3 Owner memory**
+**1.3 About Rohit and the business**
 
 - Rohit runs Kataria Syntex and is not a developer. Explain decisions plainly.
 - Business: yarn trading and dyeing through job work; internal stock software.
-- Business requirements belong in `apps/app/spec.md`; its existing contents require owner review under the rebuild checkpoint in Section 0.
+- Business requirements belong in `apps/app/spec.md`; unconfirmed contents need Rohit's review (Section 0).
 - Fewer taps: short forms, smart defaults, remembered picks, no repeated fields.
 - Separate phone and wide presentations: `apps/app/design.md` Section 2.0.
 - Prefer app-owned UI with minimal component dependencies; implementation: `apps/app/design.md` Section 3.
 - Phone navigation can follow iOS visual patterns; the iOS platform stays excluded.
 - UI, UX, code structure, naming and tooling choices are delegated.
-- For whole-app UI polish, make minor consistency fixes directly, but ask the owner before major layout, design or behavior replacements. Compact register summaries/toolbars and labelled table actions are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
+- For whole-app UI polish, make minor consistency fixes directly, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and labelled table actions are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
-- Read `model-use.md` before delegating work; it owns model selection and per-task thinking levels.
-- Divide work into small, independent assignments with self-contained briefs. Run at most four delegated agents at a time.
-- The controlling agent divides the work, launches sub-agents and reviews results; it should not do the task's work itself. Brief sub-agents to act with full agency and carry their piece to done, rather than asking the controller at every step.
+- Read `model-use.md` before delegating work; it owns model selection, concurrency limits and per-task thinking levels.
+- Divide work into small, independent assignments with self-contained briefs.
+- Do the work directly when that is quickest; delegate when parallel sub-agents help. Brief sub-agents to act with full agency and carry their piece to done, rather than asking the controller at every step.
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
-- CI: use GitHub Actions freely to test and deploy. Do not limit runs, shards or reruns to save Actions minutes; if the private-repo minutes run out, the owner makes the repository public.
+- CI: use GitHub Actions freely to test and deploy. Do not limit runs, shards or reruns to save Actions minutes; if the private-repo minutes run out, Rohit makes the repository public.
 - Machine: Windows 11, Node 24. Bun only; no pnpm, yarn or npm installs.
 - Provider baseline: Section 4.2. Open operations and capacity questions: `apps/app/backlog.md`.
-- Data loss and factory-PC outages concern the owner; never assume local hosting.
-- Never create `rules.md` or a second owner-memory file.
+- Data loss and factory-PC outages matter most; never assume local hosting.
+- Never create `rules.md` or a second memory file.
 
 **2. Repo map**
 
@@ -111,7 +109,7 @@
 - Prefer shared design tokens and reusable components; promote repeated values into shared tokens.
 - Allow screen-specific values when needed for usability, responsiveness or visual quality. Keep the design doc aligned.
 - Website identity: `apps/web/design.md`.
-- Owner-requested comparisons: `design-compare/<topic>-compare.html`.
+- Requested comparisons: `design-compare/<topic>-compare.html`.
 - Show all variants together, real focus/hover states and light/dark toggle.
 - List them in their README. Pending picks live only in `apps/app/backlog.md`.
 - After a pick, apply the style; remove task-created comparison files and entries.
@@ -139,13 +137,12 @@
 - Check changed-file formatting with `bunx prettier --check`; report unrelated failures.
 - Run Electron and Android build checks when those shells are affected or during release verification.
 - Sync Android only after building its renderer. CI assembles the signed APK.
-- Device motion, camera, install and physical layout: report `owner-verified pending`.
+- Device motion, camera, install and physical layout: report `user-verified pending`.
 - Docs-only: check formatting, scope and edited tooling config, and verify that:
   - Relative links and `#anchors` resolve.
   - Named tokens, paths, commands, bindings, tables and values match the code.
-  - No fact is duplicated outside its Section 5 owner.
+  - No fact is duplicated outside its Section 5 owning file.
   - `apps/app/backlog.md` has no answered questions or finished tasks for the topic.
-  - If `apps/app/spec.md` changed, `apps/app/spec.html` is regenerated and passes `--check` (see [README.md](README.md#business-app-documentation)).
   - No section-sign character appears in changed docs.
 - Never build, sync or run app commands that load secrets for a docs-only change.
 - Reports follow Section 1.2: relevant files, actual checks, viewports and gaps only.
@@ -172,6 +169,7 @@
 | `apps/app`     | `bun run dev:demo`                                                      | Sample-data UI demo, port 1421                  |
 | `apps/app`     | `bun run dev:server`                                                    | Workerd API port 3000                           |
 | `apps/app`     | `bun run electron:dev`                                                  | Electron with Vite                              |
+| `apps/app`     | `bun run electron:demo`                                                 | Electron with the sample-data demo, no sign-in  |
 | `apps/app`     | `bun run build`                                                         | Renderer bundle                                 |
 | `apps/app`     | `bun run build:electron`                                                | Main and preload bundles                        |
 | `apps/app`     | `bun run electron:package`                                              | Local installers                                |
@@ -203,7 +201,7 @@
 | 2    | No starter code, placeholders or shortcuts. Follow the owning spec.                                                                                   |
 | 3    | Business content and domain types live in `packages/shared` or content directories.                                                                   |
 | 4    | Prefer maintained stable dependency versions compatible with the project. Upgrade deliberately; avoid unrelated upgrades and verify breaking changes. |
-| 5    | Newest owner instruction wins; otherwise shipped code defines implementation facts. Fix affected docs and report mismatches.                          |
+| 5    | Newest user instruction wins; otherwise shipped code defines implementation facts. Fix affected docs and report mismatches.                           |
 | 6    | Remove dead code and comments your change creates or replaces; report unrelated stale files. Authority: Section 4.1.                                  |
 | 7    | Check official docs online for pricing, limits and versions before claims. Use available tools, never prescribed tool names.                          |
 | 8    | Current state only. Delete obsolete in-scope references; keep history in git.                                                                         |
@@ -211,7 +209,7 @@
 **4.0.1 Updates and versioning**
 
 - Agents never bump `version` or `minAppVersion` during ordinary work.
-- A bump happens only in a commit or release the owner explicitly requests.
+- A bump happens only in a commit or release Rohit explicitly requests.
 - For that authorized action, increment once: `0.41` to `0.42`; no skips or third part.
 - This pre-production business-app rebuild has no backward-compatibility requirement. Remove obsolete compatibility code as part of the agreed implementation, after the discussion checkpoint; do not retain it for old clients or test data. Future releases with real deployed clients must plan compatibility deliberately.
 - A breaking release also raises `minAppVersion` to its installable release version.
@@ -221,12 +219,12 @@
 
 **4.1 Decision authority**
 
-- Section 0 controls startup and routing. Newest owner instruction wins other conflicts.
+- Section 0 controls startup and routing. Newest user instruction wins other conflicts.
 - Decide delegated choices and report `Chose:`. Recommendations are a pick, not a menu.
 - For business gaps, use the simplest reading consistent with `spec.md` Part 1 when safe.
 - Record material assumptions in `spec.md` and `backlog.md` Open decisions; explain them in the result.
 - Clarify gaps that risk a significant mistake; continue independent work where possible.
-- Open owner decisions are not delegated choices; keep their existing baseline.
+- Open business decisions are not delegated choices; keep their existing baseline.
 - `Audit` means investigate and report. `Fix` and `build` authorize the work.
 - Make targeted edits and preserve unrelated changes.
 - Delete dead code your change creates or replaces, within authorized scope.
@@ -237,12 +235,12 @@
 - Deleting unrelated files/data or overwriting files outside the requested scope.
 - Moving hosting, database or auth provider.
 - Commit, push, amend and PR need an explicit request; never initiate them to finish.
-- Ask about conflicting owner instructions only when the newest cannot resolve them.
+- Ask about conflicting user instructions only when the newest cannot resolve them.
 
 **4.2 Free-forever and zero-lock-in policy**
 
 - Hard budget: $0 upfront and $0 ongoing, including domains. Use free hostnames and services requiring no payment or billing setup.
-- Never enable paid tiers, billable usage or overages. Report cost risks and find a $0 option; changing the budget requires owner approval.
+- Never enable paid tiers, billable usage or overages. Report cost risks and find a $0 option; changing the budget requires Rohit's approval.
 - Providers must be established and durable; no startups or niche vendors.
 - Prefer portable SQL exports, portable assets and ordinary environment configuration.
 - Minimal upkeep; size for `spec.md` Part 1 Overview and years of history.
@@ -250,26 +248,26 @@
 - One business database; no sharding, yearly split or archive-and-delete workaround.
 - The website inquiry database is separate from stock; it is not a stock shard.
 - Limits and overage exposure: `apps/app/spec.md` Section 11.
-- Database provisioning and secrets: `DEPLOY.md`. Baseline additions need the owner's word.
+- Database provisioning and secrets: `DEPLOY.md`. Baseline additions need Rohit's approval.
 
 **5. Working agreement and doc ownership**
 
-| File                  | Owns                                          |
-| --------------------- | --------------------------------------------- |
-| `AGENTS.md`           | Agent rules and owner memory                  |
-| `model-use.md`        | Delegated model selection and thinking levels |
-| `README.md`           | Workspace map and doc index                   |
-| `apps/app/spec.md`    | Business contract and technical behavior      |
-| `apps/app/design.md`  | Business-app UI values and screen recipes     |
-| `apps/app/backlog.md` | Planned work and open decisions               |
-| `apps/web/APP.md`     | Website routes, content, inquiry flow and SEO |
-| `apps/web/design.md`  | Website UI values and identity                |
-| `apps/docs/APP.md`    | Shared-document site routes and headers       |
-| `DEPLOY.md`           | Operations, CI, secrets setup and backups     |
+| File                  | Owns                                                       |
+| --------------------- | ---------------------------------------------------------- |
+| `AGENTS.md`           | Agent rules and business context                           |
+| `model-use.md`        | Delegated model selection, concurrency and thinking levels |
+| `README.md`           | Workspace map and doc index                                |
+| `apps/app/spec.md`    | Business contract and technical behavior                   |
+| `apps/app/design.md`  | Business-app UI values and screen recipes                  |
+| `apps/app/backlog.md` | Planned work and open decisions                            |
+| `apps/web/APP.md`     | Website routes, content, inquiry flow and SEO              |
+| `apps/web/design.md`  | Website UI values and identity                             |
+| `apps/docs/APP.md`    | Shared-document site routes and headers                    |
+| `DEPLOY.md`           | Operations, CI, secrets setup and backups                  |
 
 - Finish each task before starting dependent work. Keep docs and behavior aligned.
 - Never read, open, echo, copy or commit `.env*` or `.dev.vars` files.
-- Never ask permission to inspect them. The owner sets values privately.
+- Never ask permission to inspect them. Rohit sets values privately.
 - This prohibition permits reading binding types and setup docs.
 
 **6. Coding rules**

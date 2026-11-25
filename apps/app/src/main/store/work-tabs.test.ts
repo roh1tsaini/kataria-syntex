@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
-import { useWorkTabs } from "./work-tabs";
+import { isWhatsAppTab, useWorkTabs, WHATSAPP_TAB_PATH } from "./work-tabs";
 
 const state = () => useWorkTabs.getState();
 const visit = (path: string, href = path) => state().navigate({ path, href });
@@ -141,4 +141,115 @@ test("external and mismatched URLs cannot open or replace a work tab", () => {
   }
   expect(state().tabs).toEqual([{ id: first, path: "/", href: "/" }]);
   expect(state().activeId).toBe(first);
+});
+
+test("openWhatsApp adds the dedicated tab and keeps the originating tab", () => {
+  const origin = open("/masters", "/masters?tab=colors");
+  const whatsapp = state().openWhatsApp();
+  expect(whatsapp).not.toBe(origin);
+  expect(state().tabs).toEqual([
+    { id: origin, path: "/masters", href: "/masters?tab=colors" },
+    { id: whatsapp, path: "/whatsapp-tab", href: "/whatsapp-tab" },
+  ]);
+  expect(state().activeId).toBe(whatsapp);
+  expect(isWhatsAppTab({ path: WHATSAPP_TAB_PATH })).toBe(true);
+  expect(isWhatsAppTab({ path: "/whatsapp" })).toBe(false);
+  expect(state().tabs.filter(isWhatsAppTab)).toHaveLength(1);
+});
+
+test("openWhatsApp selects the existing tab instead of duplicating it", () => {
+  const origin = open("/masters");
+  const whatsapp = state().openWhatsApp();
+  state().select(origin);
+  expect(state().openWhatsApp()).toBe(whatsapp);
+  expect(state().activeId).toBe(whatsapp);
+  expect(state().openWhatsApp()).toBe(whatsapp);
+  expect(state().tabs.map((tab) => tab.id)).toEqual([origin, whatsapp]);
+});
+
+test("opening the WhatsApp path through open reuses the singleton", () => {
+  const origin = open("/masters");
+  const whatsapp = state().openWhatsApp();
+  state().select(origin);
+  expect(open(WHATSAPP_TAB_PATH)).toBe(whatsapp);
+  expect(state().activeId).toBe(whatsapp);
+  expect(state().tabs.map((tab) => tab.id)).toEqual([origin, whatsapp]);
+
+  state().reset();
+  const fresh = open(WHATSAPP_TAB_PATH);
+  expect(open(WHATSAPP_TAB_PATH)).toBe(fresh);
+  expect(state().tabs).toEqual([
+    { id: fresh, path: WHATSAPP_TAB_PATH, href: WHATSAPP_TAB_PATH },
+  ]);
+});
+
+test("selecting between a work tab and the WhatsApp tab preserves both hrefs", () => {
+  const origin = open("/raw-material", "/raw-material?lot=first");
+  const whatsapp = state().openWhatsApp();
+  const tabs = state().tabs;
+  state().select(origin);
+  expect(state().activeId).toBe(origin);
+  state().select(whatsapp);
+  expect(state().activeId).toBe(whatsapp);
+  expect(state().tabs).toBe(tabs);
+  expect(state().tabs).toEqual([
+    { id: origin, path: "/raw-material", href: "/raw-material?lot=first" },
+    { id: whatsapp, path: WHATSAPP_TAB_PATH, href: WHATSAPP_TAB_PATH },
+  ]);
+});
+
+test("reordering moves the WhatsApp tab like any other tab", () => {
+  const first = open("/masters");
+  const whatsapp = state().openWhatsApp();
+  state().reorder(whatsapp, first);
+  expect(state().tabs.map((tab) => tab.id)).toEqual([whatsapp, first]);
+  expect(state().tabs[0]?.href).toBe(WHATSAPP_TAB_PATH);
+  expect(state().activeId).toBe(whatsapp);
+});
+
+test("closing the active WhatsApp tab selects its right neighbour, then its left", () => {
+  const first = open("/masters");
+  const whatsapp = state().openWhatsApp();
+  const third = open("/raw-material");
+  state().select(whatsapp);
+  state().close(whatsapp);
+  expect(state().tabs.map((tab) => tab.id)).toEqual([first, third]);
+  expect(state().activeId).toBe(third);
+  const reopened = state().openWhatsApp();
+  state().close(reopened);
+  expect(state().tabs.map((tab) => tab.id)).toEqual([first, third]);
+  expect(state().activeId).toBe(third);
+});
+
+test("navigating away from the active WhatsApp tab replaces it in place", () => {
+  const origin = open("/masters");
+  const whatsapp = state().openWhatsApp();
+  state().navigate({ path: "/orders", href: "/orders" });
+  expect(state().tabs).toEqual([
+    { id: origin, path: "/masters", href: "/masters" },
+    { id: whatsapp, path: "/orders", href: "/orders" },
+  ]);
+  expect(state().activeId).toBe(whatsapp);
+});
+
+test("reconciliation drops the WhatsApp tab unless its path is allowed", () => {
+  const origin = open("/");
+  const whatsapp = state().openWhatsApp();
+  state().reconcile(["/", WHATSAPP_TAB_PATH]);
+  expect(state().tabs.map((tab) => tab.id)).toEqual([origin, whatsapp]);
+  expect(state().activeId).toBe(whatsapp);
+  state().reconcile(["/"]);
+  expect(state().tabs).toEqual([{ id: origin, path: "/", href: "/" }]);
+  expect(state().activeId).toBe(origin);
+});
+
+test("reset clears the WhatsApp tab with the rest of the workspace", () => {
+  open("/masters");
+  state().openWhatsApp();
+  state().reset();
+  expect(state().tabs).toEqual([]);
+  expect(state().activeId).toBeNull();
+  state().openWhatsApp();
+  expect(state().tabs).toHaveLength(1);
+  expect(state().tabs[0]?.path).toBe(WHATSAPP_TAB_PATH);
 });

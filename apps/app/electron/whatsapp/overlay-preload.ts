@@ -1,21 +1,27 @@
 /**
  * Preload for the floating "Attach PDF" card. Sandboxed; its own narrow
- * channel set (state, attach, dismiss, show file, card height, focus return).
+ * channel set (state, attach, dismiss, show file, card height, focus moves).
  * Never loaded into WhatsApp's own page.
  */
 import { contextBridge, ipcRenderer } from "electron";
 import type { OverlayState } from "./types";
 
+const moveFocus = (target: "whatsapp" | "app"): Promise<void> =>
+  ipcRenderer.invoke("kc:wa-overlay:move-focus", target);
+
 const whatsappOverlay = {
   state: (): Promise<OverlayState | null> =>
     ipcRenderer.invoke("kc:wa-overlay:state"),
-  attach: (): Promise<void> => ipcRenderer.invoke("kc:wa-overlay:attach"),
-  dismiss: (): Promise<void> => ipcRenderer.invoke("kc:wa-overlay:dismiss"),
-  reveal: (): Promise<void> => ipcRenderer.invoke("kc:wa-overlay:reveal"),
-  setHeight: (height: number): Promise<void> =>
-    ipcRenderer.invoke("kc:wa-overlay:height", height),
-  returnFocus: (): Promise<void> =>
-    ipcRenderer.invoke("kc:wa-overlay:return-focus"),
+  attach: (revision: number): Promise<void> =>
+    ipcRenderer.invoke("kc:wa-overlay:attach", revision),
+  dismiss: (revision: number): Promise<void> =>
+    ipcRenderer.invoke("kc:wa-overlay:dismiss", revision),
+  reveal: (revision: number): Promise<void> =>
+    ipcRenderer.invoke("kc:wa-overlay:reveal", revision),
+  /** The padded surface's height, measured with state `seq`. */
+  setHeight: (height: number, seq: number): Promise<void> =>
+    ipcRenderer.invoke("kc:wa-overlay:height", height, seq),
+  moveFocus,
   onState: (cb: (state: OverlayState) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, s: OverlayState) =>
       cb(s);

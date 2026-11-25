@@ -7,6 +7,12 @@ import {
   ScanLine,
 } from "lucide-react";
 import { useCameraScanner } from "@/ui/hooks/use-camera-scanner";
+import {
+  CameraAccessPanel,
+  CameraSettingsButton,
+  useCameraAccess,
+  useRetryWhenCameraAllowed,
+} from "@/ui/components/android-permissions";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import {
@@ -30,10 +36,14 @@ export function QrScannerDialog({
   onUseCode: () => void;
   finalFocus: ComponentProps<typeof DialogContent>["finalFocus"];
 }) {
+  const access = useCameraAccess();
   const { videoRef, guideRef, state, unrecognized, retry } = useCameraScanner(
     onScan,
-    open,
+    open && access.ready,
   );
+  const blocked = state.status === "error" && state.kind === "blocked";
+  useRetryWhenCameraAllowed(access, blocked, retry);
+  const stageState = access.ready ? state.status : "permission";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -55,7 +65,7 @@ export function QrScannerDialog({
           </Button>
           <DialogTitle>Scan QR code</DialogTitle>
         </header>
-        <div className="camera-scanner-stage" data-camera-state={state.status}>
+        <div className="camera-scanner-stage" data-camera-state={stageState}>
           <video
             ref={videoRef}
             playsInline
@@ -77,7 +87,13 @@ export function QrScannerDialog({
               data-corner="bottom-right"
             />
           </div>
-          {state.status !== "ready" && (
+          {!access.ready && (
+            <CameraAccessPanel
+              access={access}
+              purpose="scan the sign-in QR code on the other device"
+            />
+          )}
+          {access.ready && state.status !== "ready" && (
             <div
               className="camera-scanner-state"
               role={state.status === "error" ? "alert" : "status"}
@@ -95,6 +111,9 @@ export function QrScannerDialog({
                   ? "Allow camera access when asked."
                   : state.description}
               </p>
+              {blocked && (
+                <CameraSettingsButton access={access} onGranted={retry} />
+              )}
               {state.status === "error" && (
                 <Button variant="outline" size="lg" onClick={retry}>
                   <RefreshCw aria-hidden />

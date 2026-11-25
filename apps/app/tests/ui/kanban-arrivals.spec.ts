@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures/app";
+import { rowFields, saveRowSheet } from "./fixtures/row-sheet";
 import {
   jobSendRecordSchema,
   workerArrivalCreateSchema,
@@ -101,9 +102,33 @@ function watchWrites(page: Page) {
   return writes;
 }
 
+async function switchView(
+  page: Page,
+  isMobile: boolean,
+  view: "Board" | "List",
+) {
+  if (isMobile) {
+    await page.getByRole("button", { name: /^Filter and sort/ }).click();
+    await page.getByRole("button", { name: view, exact: true }).click();
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+  } else {
+    await page.getByRole("button", { name: view, exact: true }).click();
+  }
+}
+
+async function openColumn(page: Page, isMobile: boolean, name: string) {
+  const board = page.getByRole("region", { name: "Worker arrivals board" });
+  if (isMobile) {
+    await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
+    return board.getByRole("tabpanel", { name, exact: true });
+  }
+  return board.getByRole("region", { name, exact: true });
+}
+
 test("list and board show the same arrivals with matching, failed quality and recovery separate", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const send = await createSend(demoApi);
   const unmatched = await createArrival(
@@ -123,47 +148,41 @@ test("list and board show the same arrivals with matching, failed quality and re
   await page.goto("/receive-from-job-worker?extra=keep");
   for (const name of ["BOARD-UNMATCHED", "BOARD-PARTIAL", "BOARD-MATCHED"])
     await expect(
-      page.getByText(new RegExp(`${name}$`)).filter({ visible: true }),
+      page.getByText(new RegExp(name)).filter({ visible: true }).first(),
     ).toBeVisible();
-  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await switchView(page, isMobile, "Board");
   await expect(page).toHaveURL(
     (url) =>
       url.searchParams.get("view") === "board" &&
       url.searchParams.get("extra") === "keep",
   );
-  const board = page.getByRole("region", { name: "Worker arrivals board" });
-  const needs = board.getByRole("region", {
-    name: "Needs matching",
-    exact: true,
-  });
-  const partly = board.getByRole("region", {
-    name: "Partly matched",
-    exact: true,
-  });
-  const done = board.getByRole("region", { name: "Matched", exact: true });
+  const needs = await openColumn(page, isMobile, "Needs matching");
   await expect(
     needs.locator(`[data-record-id="${unmatched.arrival.id}"]`),
   ).toContainText("BOARD-UNMATCHED");
-  await expect(
-    partly.locator(`[data-record-id="${partial.arrival.id}"]`),
-  ).toContainText("BOARD-PARTIAL");
-  await expect(
-    done.locator(`[data-record-id="${matched.arrival.id}"]`),
-  ).toContainText("BOARD-MATCHED");
   await expect(needs).toContainText("1 failed portion");
   await expect(needs).toContainText("1 recovered portion awaiting allocation");
   await expect(needs).toContainText("Unknown");
+  const partly = await openColumn(page, isMobile, "Partly matched");
+  await expect(
+    partly.locator(`[data-record-id="${partial.arrival.id}"]`),
+  ).toContainText("BOARD-PARTIAL");
+  const done = await openColumn(page, isMobile, "Matched");
+  await expect(
+    done.locator(`[data-record-id="${matched.arrival.id}"]`),
+  ).toContainText("BOARD-MATCHED");
   await expect(done).toContainText("1 failed portion");
-  await page.getByRole("button", { name: "List", exact: true }).click();
+  await switchView(page, isMobile, "List");
   for (const name of ["BOARD-UNMATCHED", "BOARD-PARTIAL", "BOARD-MATCHED"])
     await expect(
-      page.getByText(new RegExp(`${name}$`)).filter({ visible: true }),
+      page.getByText(new RegExp(name)).filter({ visible: true }).first(),
     ).toBeVisible();
 });
 
-test("Move by keyboard opens the real arrival form and Back makes no write", async ({
+test("Match by keyboard opens the real arrival form and Back makes no write", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const send = await createSend(demoApi);
   const arrival = await createArrival(demoApi, send.id, "MOVE-CANCEL", [
@@ -171,9 +190,10 @@ test("Move by keyboard opens the real arrival form and Back makes no write", asy
   ]);
   const writes = watchWrites(page);
   await page.goto("/receive-from-job-worker?view=board");
-  const card = page.locator(`[data-record-id="${arrival.arrival.id}"]`);
-  const move = card.getByRole("button", { name: /^Move / });
-  await move.focus();
+  const needs = await openColumn(page, isMobile, "Needs matching");
+  const card = needs.locator(`[data-record-id="${arrival.arrival.id}"]`);
+  const match = card.getByRole("button", { name: /^Match arrival / });
+  await match.focus();
   await page.keyboard.press("Enter");
   const form = page.locator('[data-work-page="worker-arrival"]');
   await expect(form).toBeVisible();
@@ -182,19 +202,21 @@ test("Move by keyboard opens the real arrival form and Back makes no write", asy
       url.searchParams.get("task") === `edit:${arrival.arrival.id}` &&
       url.searchParams.get("view") === "board",
   );
-  await expect(form.getByLabel("Worker challan no (optional)")).toHaveValue(
-    "MOVE-CANCEL",
-  );
+  await expect(
+    form.getByLabel("Worker challan no", { exact: true }),
+  ).toHaveValue("MOVE-CANCEL");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(card).toBeVisible();
-  await page.getByRole("button", { name: "List", exact: true }).click();
+  await switchView(page, isMobile, "List");
   await page
-    .getByRole("button", { name: new RegExp(`^Move .*${arrival.arrival.id}`) })
+    .getByRole("button", {
+      name: new RegExp(`^Match arrival .*${arrival.arrival.id}`),
+    })
     .filter({ visible: true })
     .click();
-  await expect(form.getByLabel("Worker challan no (optional)")).toHaveValue(
-    "MOVE-CANCEL",
-  );
+  await expect(
+    form.getByLabel("Worker challan no", { exact: true }),
+  ).toHaveValue("MOVE-CANCEL");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(writes).toEqual([]);
 });
@@ -220,9 +242,9 @@ test("drag to Matched requests the same edit without changing the arrival", asyn
       .getByRole("heading"),
   );
   const form = page.locator('[data-work-page="worker-arrival"]');
-  await expect(form.getByLabel("Worker challan no (optional)")).toHaveValue(
-    "DRAG-CANCEL",
-  );
+  await expect(
+    form.getByLabel("Worker challan no", { exact: true }),
+  ).toHaveValue("DRAG-CANCEL");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page
@@ -235,6 +257,7 @@ test("drag to Matched requests the same edit without changing the arrival", asyn
 test("a partial matching save stays in the actual server group", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const send = await createSend(demoApi);
   const arrival = await createArrival(demoApi, send.id, "PARTIAL-SAVE", [
@@ -244,20 +267,24 @@ test("a partial matching save stays in the actual server group", async ({
   ]);
   const writes = watchWrites(page);
   await page.goto("/receive-from-job-worker?view=board");
-  await page
+  const partly = await openColumn(page, isMobile, "Partly matched");
+  await partly
     .locator(`[data-record-id="${arrival.arrival.id}"]`)
-    .getByRole("button", { name: /^Move / })
+    .getByRole("button", { name: /^Match arrival / })
     .click();
   const form = page.locator('[data-work-page="worker-arrival"]');
-  const portion = form.getByRole("region", { name: "Arrival portion 2" });
+  const portion = isMobile
+    ? await rowFields(page, form, isMobile, "Edit portion 2")
+    : form.getByRole("region", { name: "Arrival portion 2" });
   await portion
     .getByRole("button", { name: "Add original send", exact: true })
     .click();
   await portion
-    .getByRole("combobox", { name: "Portion 2 original send 1" })
+    .getByRole("combobox", { name: "Original send", exact: true })
     .click();
   await page.getByRole("option", { name: new RegExp(send.number) }).click();
   await portion.getByLabel("Some original sends are still unknown").uncheck();
+  if (isMobile) await saveRowSheet(portion, "Save changes");
   await form.getByRole("button", { name: "Save changes", exact: true }).click();
   const detail = page.locator('[data-work-page="worker-arrival-details"]');
   await expect(detail).toBeVisible();
@@ -266,9 +293,9 @@ test("a partial matching save stays in the actual server group", async ({
   ).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
-    page
-      .getByRole("region", { name: "Partly matched", exact: true })
-      .locator(`[data-record-id="${arrival.arrival.id}"]`),
+    (await openColumn(page, isMobile, "Partly matched")).locator(
+      `[data-record-id="${arrival.arrival.id}"]`,
+    ),
   ).toBeVisible();
   expect(writes).toEqual(["PUT"]);
   const latest = workerArrivalEnvelopeSchema.parse(
@@ -283,6 +310,7 @@ test("a partial matching save stays in the actual server group", async ({
 
 test("next cursor loads automatically, retries without losing rows, and deduplicates overlapping pages", async ({
   page,
+  isMobile,
 }) => {
   const rows = Array.from({ length: 51 }, (_, index) => ({
     id: crypto.randomUUID(),
@@ -323,32 +351,29 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
     });
   });
   await page.goto("/receive-from-job-worker");
-  await expect(
-    page
-      .getByRole("button", { name: `View arrival ${rows[0].id}`, exact: true })
-      .filter({ visible: true }),
-  ).toBeVisible();
+  await expect(page.getByText("CURSOR-0").first()).toBeVisible();
   const initialRequests = firstRequests;
-  if ((page.viewportSize()?.width ?? 0) >= 768) {
+  if (!isMobile) {
     const table = page.getByRole("region", {
       name: "Worker arrivals",
       exact: true,
     });
+    // The page scrolls the table rows.
     await table.evaluate((element) => {
-      element.scrollTop = element.scrollHeight;
+      const scroller = element.closest<HTMLElement>(
+        ".shell-tab-pane, .shell-scroll",
+      );
+      scroller?.scrollTo({ top: scroller.scrollHeight });
     });
     await expect(
       table.getByRole("button", { name: "Retry loading arrivals" }),
     ).toBeVisible();
   }
-  await page.getByRole("button", { name: "Board", exact: true }).click();
+  await switchView(page, isMobile, "Board");
   await expect(
     page.getByRole("region", { name: "Worker arrivals board" }),
   ).toBeVisible();
-  const needs = page.getByRole("region", {
-    name: "Needs matching",
-    exact: true,
-  });
+  const needs = await openColumn(page, isMobile, "Needs matching");
   await page.locator(".ui-register").evaluate((element) => {
     const scroller = element.closest<HTMLElement>(
       ".shell-tab-pane, .shell-scroll",
@@ -363,16 +388,14 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
   await expect(needs.getByLabel("50 records")).toBeAttached();
   await retry.click();
   await expect(needs.getByLabel("51 records")).toBeAttached();
-  await page.getByRole("button", { name: "List", exact: true }).click();
-  const lastArrival = page
-    .getByRole("button", { name: `View arrival ${rows[50].id}`, exact: true })
-    .filter({ visible: true });
+  await switchView(page, isMobile, "List");
+  const lastArrival = page.getByText("CURSOR-50").filter({ visible: true });
   await expect
     .poll(async () => {
       await page.locator(".ui-register").evaluate((element) => {
-        const scroller =
-          element.querySelector<HTMLElement>(".register-table-scroll") ??
-          element.closest<HTMLElement>(".shell-scroll, .shell-tab-pane");
+        const scroller = element.closest<HTMLElement>(
+          ".shell-scroll, .shell-tab-pane",
+        );
         scroller?.scrollTo({ top: scroller.scrollHeight });
       });
       return lastArrival.isVisible();
@@ -385,6 +408,7 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
 test("seed survives reload and Back/Forward; an invalid or stale seed has an inline error", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   test.setTimeout(60_000);
   const send = await createSend(demoApi);
@@ -396,16 +420,24 @@ test("seed survives reload and Back/Forward; an invalid or stale seed has an inl
     await expect(page).toHaveURL(
       (url) => url.searchParams.get("task") === `new:send:${send.id}:recovered`,
     );
+    if (isMobile) {
+      // Phone shows the seeded portion as a card without weights or counts.
+      const card = form.getByRole("region", { name: "Arrival portion 1" });
+      await expect(card).toContainText(`Recovered yarn · From ${send.number}`);
+      await expect(card).not.toContainText("kg");
+      await expect(card).not.toContainText("cones");
+      return;
+    }
     await expect(
-      form.getByRole("combobox", { name: "Portion 1 original send 1" }),
+      form.getByRole("combobox", { name: "Original send", exact: true }),
     ).toHaveValue(new RegExp(send.number));
     await expect(
       form.getByLabel("Portion 1 is recovered missing yarn"),
     ).toBeChecked();
     for (const name of [
-      "Portion 1 net kg (optional)",
-      "Portion 1 cones (optional)",
-      "Portion 1 bags (optional)",
+      "Portion 1 net kg",
+      "Portion 1 cones",
+      "Portion 1 bags",
     ])
       await expect(form.getByLabel(name, { exact: true })).toHaveValue("");
   };
@@ -466,7 +498,9 @@ test("viewers can open details but cannot move, edit or create", async ({
   const writes = watchWrites(page);
   await page.goto("/receive-from-job-worker?view=board");
   const card = page.locator(`[data-record-id="${arrival.arrival.id}"]`);
-  await expect(card.getByRole("button", { name: /^Move / })).toHaveCount(0);
+  await expect(
+    card.getByRole("button", { name: /^Move |^Match arrival / }),
+  ).toHaveCount(0);
   await expect(card.locator("[data-pointer-draggable]")).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Receive yarn", exact: true }),
@@ -484,6 +518,25 @@ test("viewers can open details but cannot move, edit or create", async ({
     0,
   );
   expect(writes).toEqual([]);
+});
+
+test("empty arrivals register keeps one create action and hides view controls", async ({
+  page,
+}) => {
+  await page.goto("/receive-from-job-worker?view=board");
+  await expect(
+    page.getByText("No worker arrivals yet", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "View", exact: true }),
+  ).toHaveCount(0);
+  const receive = page.getByRole("button", {
+    name: "Receive yarn",
+    exact: true,
+  });
+  await expect(receive).toHaveCount(1);
+  await receive.click();
+  await expect(page.locator('[data-work-page="worker-arrival"]')).toBeVisible();
 });
 
 test("a forbidden original-send lookup keeps an error and Back in the task", async ({
@@ -512,6 +565,7 @@ test("a forbidden original-send lookup keeps an error and Back in the task", asy
 test("an uncertain matching save keeps the task guarded until the original save is confirmed", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const send = await createSend(demoApi);
   const arrival = await createArrival(demoApi, send.id, "UNCERTAIN-MATCH", [
@@ -519,19 +573,22 @@ test("an uncertain matching save keeps the task guarded until the original save 
   ]);
   const writes = watchWrites(page);
   await page.goto("/receive-from-job-worker?view=board");
-  await page
+  const needs = await openColumn(page, isMobile, "Needs matching");
+  await needs
     .locator(`[data-record-id="${arrival.arrival.id}"]`)
-    .getByRole("button", { name: /^Move / })
+    .getByRole("button", { name: /^Match arrival / })
     .click();
   const form = page.locator('[data-work-page="worker-arrival"]');
-  await form
+  const portion = await rowFields(page, form, isMobile, "Edit portion 1");
+  await portion
     .getByRole("button", { name: "Add original send", exact: true })
     .click();
-  await form
-    .getByRole("combobox", { name: "Portion 1 original send 1" })
+  await portion
+    .getByRole("combobox", { name: "Original send", exact: true })
     .click();
   await page.getByRole("option", { name: new RegExp(send.number) }).click();
-  await form.getByLabel("Some original sends are still unknown").uncheck();
+  await portion.getByLabel("Some original sends are still unknown").uncheck();
+  if (isMobile) await saveRowSheet(portion, "Save changes");
   await page.route(
     `**/api/job-work/arrivals/${arrival.arrival.id}`,
     async (route) => {
@@ -565,9 +622,9 @@ test("an uncertain matching save keeps the task guarded until the original save 
   await expect(details).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
-    page
-      .getByRole("region", { name: "Matched", exact: true })
-      .locator(`[data-record-id="${arrival.arrival.id}"]`),
+    (await openColumn(page, isMobile, "Matched")).locator(
+      `[data-record-id="${arrival.arrival.id}"]`,
+    ),
   ).toBeVisible();
   expect(writes).toEqual(["PUT"]);
 });

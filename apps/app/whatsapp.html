@@ -1,13 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-surface="overlay">
   <head>
     <meta charset="UTF-8" />
     <meta name="robots" content="noindex, nofollow, nosnippet" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <!--
-      App-owned surfaces of the desktop WhatsApp window: the title bar
-      (#chrome) and the floating attach card (#overlay). Never loaded into
-      WhatsApp's page; it talks only to its own narrow preload bridge.
+      The floating attach card of the desktop WhatsApp work tab, on its own
+      transparent view above WhatsApp. Never loaded into WhatsApp's page; it
+      talks only to its narrow preload bridge (overlay-preload.ts).
     -->
     <meta
       http-equiv="Content-Security-Policy"

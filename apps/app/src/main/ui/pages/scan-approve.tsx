@@ -121,9 +121,7 @@ export function ScanApprovePage() {
   return (
     <main className="approval-page">
       <header className="public-page-header">
-        <BrandLockup />
-        <div className="flex items-center gap-2">
-          <ThemeSelect variant="icon" />
+        <div className="flex min-w-0 items-center gap-2">
           <IconButton
             render={<Link to="/" aria-label="Go home" title="Go home" />}
             nativeButton={false}
@@ -131,7 +129,9 @@ export function ScanApprovePage() {
           >
             <ChevronLeft className="size-5.5 -translate-x-px" aria-hidden />
           </IconButton>
+          <BrandLockup />
         </div>
+        <ThemeSelect variant="icon" />
       </header>
       <div className="auth-body">
         <div className="approval-frame approval-enter">

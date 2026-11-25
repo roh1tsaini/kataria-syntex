@@ -19,6 +19,17 @@ import {
 } from "@kataria-syntex/app-core";
 import { DEVICE_LABELS, type ReleaseManifest } from "@kataria-syntex/shared";
 import type { DesktopBridge } from "../../../electron/preload";
+import type {
+  WhatsAppAccountResult,
+  WhatsAppAccountSummary,
+  WhatsAppCommand,
+  WhatsAppFocusTarget,
+  WhatsAppPaneState,
+  WhatsAppShareResult,
+  WhatsAppState,
+  WhatsAppTabBounds,
+  WhatsAppTabPresentation,
+} from "../../../electron/whatsapp/types";
 
 /** Minimal shape of the Capacitor native bridge (v8 exposes
  *  window.Capacitor with isNativePlatform/getPlatform). Declared locally so
@@ -72,14 +83,16 @@ type AppAppearancePlugin = {
   setTheme(options: { light: boolean; background: string }): Promise<void>;
 };
 
-/** Save the desktop canvas and keep Android's system bars readable. */
+/** Save the desktop canvas (and the card color behind WhatsApp) and keep
+ *  Android's system bars readable. */
 export function syncNativeAppearance(
   theme: "light" | "dark",
   background: string,
+  card?: string,
 ): void {
   const host = detectHost();
   if (host === "electron") {
-    void window.desktop?.setThemeBackground(background).catch(() => {
+    void window.desktop?.setThemeBackground(background, card).catch(() => {
       // Keep the renderer theme if the window is closing.
     });
   } else if (host === "android") {
@@ -551,6 +564,186 @@ export function watchAndroidResume(onResume: () => void): () => void {
   );
 }
 
+export type DevicePermissionKey = "camera" | "install_packages";
+export type DevicePermissionStatus =
+  "granted" | "prompt" | "denied" | "unavailable";
+export type DevicePermissionsMap = Record<
+  DevicePermissionKey,
+  DevicePermissionStatus
+>;
+
+export type DevicePermissionsBridge = {
+  checkAll(): Promise<DevicePermissionsMap>;
+  check(permission: DevicePermissionKey): Promise<DevicePermissionStatus>;
+  request(permission: DevicePermissionKey): Promise<DevicePermissionStatus>;
+  openSettings(permission?: DevicePermissionKey): Promise<DevicePermissionsMap>;
+  watchResume(listener: () => void): () => void;
+};
+
+type PermissionResult = {
+  permission: DevicePermissionKey;
+  status: DevicePermissionStatus;
+};
+
+type PermissionOptions = { permission: DevicePermissionKey };
+
+type PermissionsPlugin = {
+  checkAll(): Promise<{ permissions: DevicePermissionsMap }>;
+  check(options: PermissionOptions): Promise<PermissionResult>;
+  request(options: PermissionOptions): Promise<PermissionResult>;
+  openSettings(options: {
+    permission?: DevicePermissionKey;
+  }): Promise<{ permissions: DevicePermissionsMap }>;
+};
+
+let permissionsPlugin: Promise<PermissionsPlugin> | undefined;
+
+function androidPermissionsPlugin(): Promise<PermissionsPlugin> {
+  permissionsPlugin ??= import("@capacitor/core").then(({ registerPlugin }) => {
+    const plugin = registerPlugin<PermissionsPlugin>("Permissions");
+    // An async return of the Capacitor proxy would be treated as a thenable.
+    return {
+      checkAll: () => plugin.checkAll(),
+      check: (options) => plugin.check(options),
+      request: (options) => plugin.request(options),
+      openSettings: (options) => plugin.openSettings(options),
+    };
+  });
+  return permissionsPlugin;
+}
+
+const androidPermissions: DevicePermissionsBridge = {
+  checkAll: async () =>
+    (await (await androidPermissionsPlugin()).checkAll()).permissions,
+  check: async (permission) =>
+    (await (await androidPermissionsPlugin()).check({ permission })).status,
+  request: async (permission) =>
+    (await (await androidPermissionsPlugin()).request({ permission })).status,
+  openSettings: async (permission) =>
+    (
+      await (
+        await androidPermissionsPlugin()
+      ).openSettings(permission ? { permission } : {})
+    ).permissions,
+  watchResume: watchAndroidResume,
+};
+
+const PREVIEW_PERMISSIONS_FLAG = "ks-preview-android-permissions";
+const PREVIEW_PERMISSIONS_STATUSES = "ks-preview-android-permissions-statuses";
+const previewPermissionBridges = new WeakMap<Window, DevicePermissionsBridge>();
+
+function previewPermissionStatus(
+  value: unknown,
+): DevicePermissionStatus | undefined {
+  if (
+    value === "granted" ||
+    value === "prompt" ||
+    value === "denied" ||
+    value === "unavailable"
+  ) {
+    return value;
+  }
+}
+
+function previewDevicePermissions(): DevicePermissionsBridge | null {
+  if (import.meta.env.MODE !== "demo" || typeof window === "undefined")
+    return null;
+  const params = new URLSearchParams(window.location.search);
+  const enabledByUrl = params.get("androidPermissions") === "1";
+  let enabledInSession = false;
+  try {
+    if (enabledByUrl)
+      window.sessionStorage.setItem(PREVIEW_PERMISSIONS_FLAG, "1");
+    enabledInSession =
+      window.sessionStorage.getItem(PREVIEW_PERMISSIONS_FLAG) === "1";
+  } catch {
+    // The URL still works when storage is blocked.
+  }
+  if (!enabledByUrl && !enabledInSession) return null;
+  const existing = previewPermissionBridges.get(window);
+  if (existing) return existing;
+
+  let saved: unknown;
+  try {
+    saved = JSON.parse(
+      window.sessionStorage.getItem(PREVIEW_PERMISSIONS_STATUSES) ?? "null",
+    );
+  } catch {
+    // Keep the default statuses when storage is unavailable or corrupt.
+  }
+  const statuses: DevicePermissionsMap = {
+    camera: "prompt",
+    install_packages: "prompt",
+  };
+  if (saved && typeof saved === "object") {
+    if ("camera" in saved)
+      statuses.camera =
+        previewPermissionStatus(saved.camera) ?? statuses.camera;
+    if ("install_packages" in saved) {
+      statuses.install_packages =
+        previewPermissionStatus(saved.install_packages) ??
+        statuses.install_packages;
+    }
+  }
+  statuses.camera =
+    previewPermissionStatus(params.get("permCamera")) ?? statuses.camera;
+  statuses.install_packages =
+    previewPermissionStatus(params.get("permInstallPackages")) ??
+    statuses.install_packages;
+
+  const persist = () => {
+    try {
+      window.sessionStorage.setItem(
+        PREVIEW_PERMISSIONS_STATUSES,
+        JSON.stringify(statuses),
+      );
+    } catch {
+      // Keep the in-memory preview working.
+    }
+  };
+  persist();
+
+  const bridge: DevicePermissionsBridge = {
+    checkAll: () => Promise.resolve({ ...statuses }),
+    check: (permission) => Promise.resolve(statuses[permission]),
+    request: (permission) => {
+      if (statuses[permission] === "prompt") {
+        statuses[permission] = "granted";
+        persist();
+      }
+      return Promise.resolve(statuses[permission]);
+    },
+    openSettings: (permission = "camera") => {
+      if (
+        statuses[permission] === "denied" ||
+        (permission === "install_packages" && statuses[permission] === "prompt")
+      ) {
+        statuses[permission] = "granted";
+        persist();
+      }
+      return Promise.resolve({ ...statuses });
+    },
+    watchResume: (listener) => {
+      const onVisible = () => {
+        if (document.visibilityState === "visible") listener();
+      };
+      document.addEventListener("visibilitychange", onVisible);
+      window.addEventListener("focus", onVisible);
+      return () => {
+        document.removeEventListener("visibilitychange", onVisible);
+        window.removeEventListener("focus", onVisible);
+      };
+    },
+  };
+  previewPermissionBridges.set(window, bridge);
+  return bridge;
+}
+
+export function devicePermissions(): DevicePermissionsBridge | null {
+  if (detectHost() === "android") return androidPermissions;
+  return previewDevicePermissions();
+}
+
 // ── app-core adapter ────────────────────────────────────────────────────────
 
 function localStorageStorage(): CoreStorage {
@@ -600,7 +793,10 @@ function bakedApiOrigin(): string {
     // as a network failure, and the app shows "offline / no internet" while
     // the device has a perfect connection. Fail at boot instead of shipping
     // a build that can never reach the server.
-    if (detectHost() !== "web") {
+    // Electron in development sends every API call through main's bridge,
+    // which reads its own origin at runtime, so the renderer base is unused.
+    const electronDev = import.meta.env.DEV && detectHost() === "electron";
+    if (detectHost() !== "web" && !electronDev) {
       throw new Error(
         `VITE_API_URL is not baked into this ${detectHost()} build — the app cannot reach the API. Rebuild with VITE_API_URL set (the Android step is bun run build:web:apk with the env exported; see apps/app/spec.md Section 5.1).`,
       );
@@ -1096,13 +1292,29 @@ export async function installStagedAndroidApk(): Promise<void> {
 
 // ── Desktop WhatsApp sharing (spec.md "Desktop: WhatsApp sharing") ──────────
 
+/** The WhatsApp tab's geometry contract lives with the Electron host; pages
+ *  import it from here so no shell detail leaks past this module. */
+export type {
+  WhatsAppAccountResult,
+  WhatsAppAccountSummary,
+  WhatsAppCommand,
+  WhatsAppFocusTarget,
+  WhatsAppPaneState,
+  WhatsAppShareResult,
+  WhatsAppState,
+  WhatsAppTabBounds,
+  WhatsAppTabPresentation,
+};
+
 /** An app-generated document to share. The host makes the file itself; pages
  *  never hand over file paths. */
 export type ShareableDocument = { kind: "pdf"; title: string; html: string };
 
-/** Sends documents to the app's WhatsApp window and resolves once they wait
+/** Sends documents to the app's WhatsApp tab and resolves once they wait
  *  there for the staff member to attach them. */
-export type WhatsAppShare = (documents: ShareableDocument[]) => Promise<void>;
+export type WhatsAppShare = (
+  documents: ShareableDocument[],
+) => Promise<WhatsAppShareResult>;
 
 /** The WhatsApp share capability. Desktop only, by the owner's decision; null
  *  on web, Android and desktop builds without the bridge, so pages hide the
@@ -1110,18 +1322,107 @@ export type WhatsAppShare = (documents: ShareableDocument[]) => Promise<void>;
 export function whatsAppShare(): WhatsAppShare | null {
   const share = desktopBridge()?.shareOnWhatsApp;
   if (!share) return null;
-  return async (documents) => {
-    await share({ documents });
-  };
+  return (documents) => share({ documents });
 }
+
+/** True when this shell can host the dedicated WhatsApp tab in its work pane.
+ *  False on web and Android, so the tab never appears there. */
+export function supportsWhatsAppTab(): boolean {
+  return Boolean(
+    desktopBridge()?.shareOnWhatsApp && desktopBridge()?.setWhatsAppTab,
+  );
+}
+
+/** Places the tab over the measured work pane. Null closes a mounted tab.
+ *  Null bounds hide its views while keeping the tab open. */
+export async function setWhatsAppTab(
+  presentation: WhatsAppTabPresentation,
+): Promise<void> {
+  await desktopBridge()?.setWhatsAppTab(presentation);
+}
+
+/** Moves keyboard focus into WhatsApp, or its attach card when it shows.
+ *  Resolves false while WhatsApp is not on screen (still opening, hidden or
+ *  on another tab). */
+export async function focusWhatsAppTab(
+  id: string,
+  target: "whatsapp" | "card" = "whatsapp",
+): Promise<boolean> {
+  return (await desktopBridge()?.focusWhatsAppTab(id, target)) === true;
+}
+
+/** Discards the tab and all shares from the workspace being left. */
+export async function resetWhatsAppWorkspace(): Promise<void> {
+  await desktopBridge()?.resetWhatsAppWorkspace?.();
+}
+
+/** Notifies the tab strip where focus goes when it leaves WhatsApp's views. */
+export function onWhatsAppFocusReturn(
+  cb: (target: WhatsAppFocusTarget) => void,
+): () => void {
+  return desktopBridge()?.onWhatsAppFocusReturn?.(cb) ?? (() => {});
+}
+
+/** The WhatsApp tab's accounts and status, or null where there is none. */
+export async function getWhatsAppState(): Promise<WhatsAppState | null> {
+  return (await desktopBridge()?.getWhatsAppState?.()) ?? null;
+}
+
+export function onWhatsAppState(
+  cb: (state: WhatsAppState) => void,
+): () => void {
+  return desktopBridge()?.onWhatsAppState?.(cb) ?? (() => {});
+}
+
+/** App shortcuts pressed while WhatsApp had keyboard focus. */
+export function onWhatsAppCommand(
+  cb: (command: WhatsAppCommand) => void,
+): () => void {
+  return desktopBridge()?.onWhatsAppCommand?.(cb) ?? (() => {});
+}
+
+const NO_WHATSAPP: WhatsAppAccountResult = { ok: false, error: "invalid" };
+
+/** Account actions for the open WhatsApp tab. Each resolves with the
+ *  host's answer; `busy` means an attach or sign-in clear is running. */
+export const whatsAppAccounts = {
+  reload: async (tabId: string): Promise<WhatsAppAccountResult> =>
+    (await desktopBridge()?.reloadWhatsApp?.(tabId)) ?? NO_WHATSAPP,
+  select: async (
+    tabId: string,
+    accountId: string,
+  ): Promise<WhatsAppAccountResult> =>
+    (await desktopBridge()?.selectWhatsAppAccount?.(tabId, accountId)) ??
+    NO_WHATSAPP,
+  add: async (tabId: string): Promise<WhatsAppAccountResult> =>
+    (await desktopBridge()?.addWhatsAppAccount?.(tabId)) ?? NO_WHATSAPP,
+  rename: async (
+    tabId: string,
+    accountId: string,
+    label: string,
+  ): Promise<WhatsAppAccountResult> =>
+    (await desktopBridge()?.renameWhatsAppAccount?.(tabId, accountId, label)) ??
+    NO_WHATSAPP,
+  remove: async (
+    tabId: string,
+    accountId: string,
+  ): Promise<WhatsAppAccountResult> =>
+    (await desktopBridge()?.removeWhatsAppAccount?.(tabId, accountId)) ??
+    NO_WHATSAPP,
+  forget: async (
+    tabId: string,
+    accountId: string,
+  ): Promise<WhatsAppAccountResult> =>
+    (await desktopBridge()?.forgetWhatsAppAccount?.(tabId, accountId)) ??
+    NO_WHATSAPP,
+};
 
 // ── Camera capability (used by the weight Scan action) ──────────────────────
 
 /**
- * Reports whether this device has a camera the app may use, and again when
- * cameras are plugged in or removed. Android phones always have one. Web and
- * desktop look for a video input, so office PCs without a webcam show no Scan
- * action. Without a secure context there is no camera API at all.
+ * Reports camera availability for the Scan action. Android checks for camera
+ * hardware. Web and desktop look for a video input and watch for device changes.
+ * Without a secure context there is no camera API at all.
  */
 export function watchCameraAvailability(
   onChange: (available: boolean) => void,
@@ -1131,11 +1432,21 @@ export function watchCameraAvailability(
     onChange(false);
     return () => {};
   }
-  if (detectHost() === "android") {
-    onChange(true);
-    return () => {};
-  }
   let active = true;
+  if (detectHost() === "android") {
+    void androidPermissions.check("camera").then(
+      (status) => {
+        if (active) onChange(status !== "unavailable");
+      },
+      () => {
+        // Keep Scan available if an older Android shell lacks the bridge.
+        if (active) onChange(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }
   const check = () => {
     if (typeof devices.enumerateDevices !== "function") {
       onChange(false);

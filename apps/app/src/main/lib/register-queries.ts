@@ -5,7 +5,10 @@ import { listMasterRecords, listRawEntries } from "@/lib/business-api";
 export function masterListQuery(account: string | null, kind: MasterKind) {
   return queryOptions({
     queryKey: ["master-list", account, kind],
-    queryFn: async () => ({ kind, ...(await listMasterRecords(kind)) }),
+    queryFn: async ({ signal }) => ({
+      kind,
+      ...(await listMasterRecords(kind, signal)),
+    }),
   });
 }
 
@@ -15,6 +18,6 @@ export function rawRegisterQuery(
 ) {
   return queryOptions({
     queryKey: ["raw-material", account, companyId],
-    queryFn: () => listRawEntries(companyId ?? ""),
+    queryFn: ({ signal }) => listRawEntries(companyId ?? "", signal),
   });
 }

@@ -51,6 +51,11 @@ const eslintConfig = [
       ...jsxA11y.configs.recommended.rules,
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
+      // App-owned Checkbox and Radio render a native input inside the label.
+      "jsx-a11y/label-has-associated-control": [
+        "error",
+        { controlComponents: ["Checkbox", "Radio"], depth: 3 },
+      ],
     },
   },
   {

@@ -1,9 +1,25 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ClipboardList, History, Info, Plus } from "lucide-react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import {
+  ArrowRightLeft,
+  Building2,
+  ClipboardList,
+  History,
+  Info,
+  Plus,
+} from "lucide-react";
 import {
   canWork,
   fmtDay,
+  fmtKg,
   formatOrderNumber,
   type OrderPage,
   type OrderRecord,
@@ -11,12 +27,16 @@ import {
 } from "@kataria-syntex/shared";
 import {
   friendlyError,
+  toastError,
+  toastSuccess,
   useAuth,
   type RegisterSort,
 } from "@kataria-syntex/app-core";
 import { appQueryClient } from "@/lib/query";
-import { fetchOrder, listOrders } from "@/lib/business-api";
+import { changeOrderStatus, fetchOrder, listOrders } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
+import { useConfirm } from "@/ui/components/confirm-dialog";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
 import { MetricStrip } from "@/ui/components/metric-strip";
@@ -28,9 +48,11 @@ import {
 } from "@/ui/components/order-details";
 import { OrderHistoryPage } from "@/ui/components/order-history";
 import {
-  REGISTER_ACTION,
+  RegisterActions,
   RegisterCard,
+  RegisterCardActions,
   RegisterTable,
+  type RegisterAction,
 } from "@/ui/components/register-card";
 import {
   RegisterFilterField,
@@ -45,20 +67,34 @@ import {
 import {
   RegisterBoard,
   RegisterViewControl,
+  RegisterViewPanel,
   useRegisterView,
 } from "@/ui/components/register-board";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { QueryMore } from "@/ui/components/query-more";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/ui/components/ui/alert-dialog";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import {
   Empty,
+  EmptyContent,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
@@ -71,6 +107,7 @@ import {
 
 type Layer =
   { kind: "new" } | { kind: "detail" | "edit" | "history"; id: string };
+
 const stack = createWorkLayers<Layer>(
   (part) => {
     if (part === "new") return { kind: "new" };
@@ -81,12 +118,17 @@ const stack = createWorkLayers<Layer>(
   },
   (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
 );
+
 const columns = [
   { id: "open", label: "Open" },
   { id: "in_progress", label: "In progress" },
   { id: "completed", label: "Completed" },
   { id: "cancelled", label: "Cancelled" },
-];
+] as const;
+
+const orderColumn = (row: OrderRecord) => row.status;
+const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
+
 type SortKey = "date" | "due" | "party" | "number";
 const sortOptions: RegisterSortOption<SortKey>[] = [
   { label: "Order date (newest)", sort: { key: "date", direction: "desc" } },
@@ -95,19 +137,167 @@ const sortOptions: RegisterSortOption<SortKey>[] = [
   { label: "Party A–Z", sort: { key: "party", direction: "asc" } },
   { label: "Order number", sort: { key: "number", direction: "asc" } },
 ];
+
+export function orderStatusVariant(status: OrderStatus) {
+  if (status === "in_progress") return "warning" as const;
+  if (status === "completed") return "success" as const;
+  if (status === "cancelled") return "secondary" as const;
+  return "default" as const;
+}
+
+/** Matches server order-level transition rules in spec.md Orders. */
+function canTransitionOrder(order: OrderRecord, target: OrderStatus): boolean {
+  if (target === "in_progress")
+    return order.lines.some((line) => line.status === "open");
+  if (target === "completed")
+    return order.lines.some(
+      (line) => line.status === "open" || line.status === "in_progress",
+    );
+  if (target === "cancelled")
+    return order.lines.some((line) => line.status !== "cancelled");
+  return order.lines.some(
+    (line) => line.status === "completed" || line.status === "cancelled",
+  );
+}
+
+function unsupportedOrderDropReason(target: OrderStatus): string {
+  if (target === "in_progress")
+    return "Only orders with open lines can move to In progress.";
+  if (target === "completed")
+    return "Only open or in-progress orders can be completed.";
+  if (target === "cancelled") return "This order is already cancelled.";
+  return "Only orders with completed or cancelled lines can be reopened.";
+}
+
+function transitionActionLabel(target: OrderStatus): string {
+  if (target === "in_progress") return "Mark in progress";
+  if (target === "completed") return "Complete order";
+  if (target === "cancelled") return "Cancel order";
+  return "Reopen order";
+}
+
 function lineSummary(order: OrderRecord) {
   const line = order.lines[0];
   if (!line) return "No items";
   return [
     line.denier,
-    line.colorName || "Undyed / Raw",
-    line.targetKg === null ? null : `Target ~${line.targetKg} kg`,
+    line.colorName || "Undyed",
+    line.targetKg === null ? null : `Target ~${fmtKg(line.targetKg)} kg`,
     line.targetCones === null ? null : `Target ${line.targetCones} cones`,
     order.lines.length > 1 ? `+ ${order.lines.length - 1} more` : null,
   ]
     .filter(Boolean)
     .join(" · ");
 }
+
+function OrderStatusBadge({ status }: { status: OrderStatus }) {
+  return (
+    <Badge
+      variant={orderStatusVariant(status)}
+      className="status-badge"
+      data-status={status}
+    >
+      {orderStatusLabel(status)}
+    </Badge>
+  );
+}
+
+const OrderRegisterRow = memo(function OrderRegisterRow({
+  row,
+  index,
+  isLast,
+  start,
+  measure,
+  link,
+  actionsFor,
+  overdue,
+}: {
+  row: OrderRecord;
+  index: number;
+  isLast: boolean;
+  start?: number;
+  measure: (element: HTMLElement | null) => void;
+  link: (row: OrderRecord) => ReactNode;
+  actionsFor: (row: OrderRecord) => readonly RegisterAction[];
+  overdue: (row: OrderRecord) => boolean;
+}) {
+  const actions = actionsFor(row);
+  if (start !== undefined) {
+    return (
+      <li
+        className="receipt-card"
+        data-index={index}
+        data-last={isLast ? "" : undefined}
+        ref={measure}
+        style={{
+          transform: `translateY(${start}px)`,
+        }}
+      >
+        <div className="register-record">
+          <div className="receipt-identity">{link(row)}</div>
+          <p>{lineSummary(row)}</p>
+          <p className="register-record-secondary">
+            {fmtDay(row.date)} ·{" "}
+            {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
+            {row.orderType ? ` · ${orderTypeLabel(row.orderType)}` : ""}
+            {overdue(row) && (
+              <span className="text-destructive"> · Overdue</span>
+            )}
+          </p>
+        </div>
+        <RegisterCardActions
+          status={
+            <>
+              <OrderStatusBadge status={row.status} />
+              {overdue(row) && (
+                <Badge variant="destructive" className="status-badge">
+                  Overdue
+                </Badge>
+              )}
+            </>
+          }
+        >
+          <RegisterActions
+            record={orderName(row)}
+            actions={actions}
+            layout="card"
+          />
+        </RegisterCardActions>
+      </li>
+    );
+  }
+  return (
+    <tr data-index={index} ref={measure}>
+      <td>{link(row)}</td>
+      <td>{lineSummary(row)}</td>
+      <td className="tabular-nums whitespace-nowrap">
+        <p>{fmtDay(row.date)}</p>
+        <p className="table-secondary">
+          {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
+          {overdue(row) && <span className="text-destructive"> · Overdue</span>}
+        </p>
+      </td>
+      <td>
+        <div className="register-badges">
+          <OrderStatusBadge status={row.status} />
+        </div>
+        {row.orderType && (
+          <p className="table-secondary">{orderTypeLabel(row.orderType)}</p>
+        )}
+      </td>
+      <td className="register-col-actions">
+        <div className="register-row-actions">
+          <RegisterActions
+            record={orderName(row)}
+            actions={actions}
+            layout="row"
+          />
+        </div>
+      </td>
+    </tr>
+  );
+});
+
 export function OrdersPage() {
   const user = useAuth((s) => s.user);
   const canManage = canWork(user, "orders.manage");
@@ -116,6 +306,20 @@ export function OrdersPage() {
   const companies = useMasters((s) => s.companies);
   const parties = useMasters((s) => s.parties);
   const qualities = useMasters((s) => s.qualities);
+  const partyOptions = useMemo(
+    () => [
+      { value: "", label: "All parties" },
+      ...parties.map(({ id, name }) => ({ value: id, label: name })),
+    ],
+    [parties],
+  );
+  const denierOptions = useMemo(
+    () => [
+      { value: "", label: "All deniers" },
+      ...qualities.map(({ name }) => ({ value: name, label: name })),
+    ],
+    [qualities],
+  );
   const [params, setParams] = useSearchParams();
   const layers = useMemo(
     () => stack.parse(params.get(WORK_LAYER_PARAM)),
@@ -129,6 +333,7 @@ export function OrdersPage() {
   useWorkLayerMemory(rootRef, layers.length);
   const { view, setView } = useRegisterView("list");
   const phone = useFormFactor();
+  const { confirm, dialog } = useConfirm();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
@@ -136,12 +341,24 @@ export function OrdersPage() {
   const [denier, setDenier] = useState("");
   const [sort, setSort] = useState<RegisterSort<SortKey>>(sortOptions[0].sort);
   const [page, setPage] = useState<OrderPage | null>(null);
+  const [companyTotal, setCompanyTotal] = useState<number | undefined>(
+    undefined,
+  );
   const [error, setError] = useState<string | null>(null);
   const [moreError, setMoreError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [tick, setTick] = useState(0);
   const [records, setRecords] = useState<Record<string, OrderRecord>>({});
   const [recordError, setRecordError] = useState<string | null>(null);
+  const [statusPickerOrder, setStatusPickerOrder] =
+    useState<OrderRecord | null>(null);
+  const [cancelScopeOrder, setCancelScopeOrder] = useState<OrderRecord | null>(
+    null,
+  );
+  const [cancelBusy, setCancelBusy] = useState<"remaining" | "all" | null>(
+    null,
+  );
+  const statusBusyRef = useRef(false);
   const seq = useRef(0);
   const morePending = useRef(false);
   useEffect(() => {
@@ -154,6 +371,7 @@ export function OrdersPage() {
     const timer = setTimeout(() => setQuery(search.trim()), 250);
     return () => clearTimeout(timer);
   }, [search]);
+  const hasFilterCriteria = Boolean(status || party || denier || query);
   const criteria = useMemo(
     () => ({
       companyId: companyId ?? "",
@@ -168,6 +386,13 @@ export function OrdersPage() {
   const accountId = user?.id;
   const scopeKey = JSON.stringify([accountId, criteriaKey]);
   const previousCriteria = useRef(scopeKey);
+  const previousCompany = useRef(companyId);
+  useEffect(() => {
+    if (previousCompany.current !== companyId) {
+      previousCompany.current = companyId;
+      setCompanyTotal(undefined);
+    }
+  }, [companyId]);
   useEffect(() => {
     if (previousCriteria.current !== scopeKey) {
       previousCriteria.current = scopeKey;
@@ -183,11 +408,17 @@ export function OrdersPage() {
     setMoreError(null);
     const queryKey = ["orders", accountId, criteriaKey];
     const cached = appQueryClient.getQueryData<OrderPage>(queryKey);
-    if (cached) setPage(cached);
+    if (cached) {
+      setPage(cached);
+      if (!hasFilterCriteria) setCompanyTotal(cached.summary.totalMatching);
+    }
     void appQueryClient
       .fetchQuery({ queryKey, queryFn: () => listOrders(criteria) })
       .then((result) => {
-        if (seq.current === current) setPage(result);
+        if (seq.current === current) {
+          setPage(result);
+          if (!hasFilterCriteria) setCompanyTotal(result.summary.totalMatching);
+        }
       })
       .catch((e: unknown) => {
         if (seq.current === current) setError(friendlyError(e));
@@ -195,7 +426,16 @@ export function OrdersPage() {
     return () => {
       sequence.current++;
     };
-  }, [accountId, companyId, criteria, criteriaKey, scopeKey, tick]);
+  }, [
+    accountId,
+    companyId,
+    criteria,
+    criteriaKey,
+    hasFilterCriteria,
+    scopeKey,
+    tick,
+  ]);
+
   const loadMore = useCallback(async () => {
     if (!page?.nextCursor || morePending.current) return;
     const current = seq.current;
@@ -205,25 +445,24 @@ export function OrdersPage() {
     try {
       const next = await listOrders({ ...criteria, cursor: page.nextCursor });
       if (current === seq.current)
-        setPage(
-          (old) =>
-            old && {
-              ...next,
-              orders: [
-                ...old.orders,
-                ...next.orders.filter(
-                  (row) => !old.orders.some((x) => x.id === row.id),
-                ),
-              ],
-            },
-        );
+        setPage((old) => {
+          if (!old) return old;
+          const loadedIds = new Set(old.orders.map((row) => row.id));
+          return {
+            ...next,
+            orders: [
+              ...old.orders,
+              ...next.orders.filter((row) => !loadedIds.has(row.id)),
+            ],
+          };
+        });
     } catch (e) {
       if (current === seq.current) setMoreError(friendlyError(e));
     } finally {
       morePending.current = false;
       setMore(false);
     }
-  }, [page, criteria]);
+  }, [page?.nextCursor, criteria]);
   const active = layers.at(-1);
   const activeId = active && active.kind !== "new" ? active.id : null;
   const reloadRecord = useCallback(
@@ -250,7 +489,7 @@ export function OrdersPage() {
       live = false;
     };
   }, [activeId, companyId]);
-  const refresh = () => {
+  const refresh = useCallback(() => {
     seq.current++;
     if (!companyId) {
       void useMasters
@@ -266,12 +505,99 @@ export function OrdersPage() {
       });
       setTick((n) => n + 1);
     })();
-  };
+  }, [companyId]);
   const saved = (order: OrderRecord) => {
     setRecords((old) => ({ ...old, [order.id]: order }));
     replaceLayers([{ kind: "detail", id: order.id }]);
     refresh();
   };
+  const applyOrderStatus = useCallback(
+    async (
+      order: OrderRecord,
+      target: OrderStatus,
+      cancelScope?: "remaining" | "all",
+    ) => {
+      if (!canManage || statusBusyRef.current) return;
+      statusBusyRef.current = true;
+      try {
+        const updated = await changeOrderStatus(order.id, {
+          target: "order",
+          status: target,
+          revision: order.revision,
+          reason: null,
+          ...(cancelScope ? { cancelScope } : {}),
+        });
+        setRecords((old) => ({ ...old, [updated.id]: updated }));
+        setPage((old) =>
+          old
+            ? {
+                ...old,
+                orders: old.orders.map((item) =>
+                  item.id === updated.id ? updated : item,
+                ),
+              }
+            : old,
+        );
+        toastSuccess(
+          `${formatOrderNumber(updated.number)} marked ${orderStatusLabel(updated.status).toLowerCase()}.`,
+        );
+        refresh();
+      } catch (failure) {
+        toastError(friendlyError(failure, "Could not update order status."));
+        refresh();
+        throw failure;
+      } finally {
+        statusBusyRef.current = false;
+      }
+    },
+    [canManage, refresh],
+  );
+  const requestStatusChange = useCallback(
+    (order: OrderRecord, target: OrderStatus) => {
+      if (!canManage) {
+        toastError("You don't have permission to change order status.");
+        return;
+      }
+      if (!canTransitionOrder(order, target)) {
+        toastError(unsupportedOrderDropReason(target));
+        return;
+      }
+      if (target === "in_progress" || target === "open") {
+        void applyOrderStatus(order, target).catch(() => undefined);
+        return;
+      }
+      const orderNo = formatOrderNumber(order.number);
+      if (target === "completed") {
+        void confirm({
+          title: `Complete ${orderNo}?`,
+          description: `Open and in-progress lines for ${order.partyName} will be marked completed.`,
+          confirmLabel: "Complete",
+          onConfirm: () => applyOrderStatus(order, "completed"),
+        });
+        return;
+      }
+      const hasCompleted = order.lines.some(
+        (line) => line.status === "completed",
+      );
+      const hasActive = order.lines.some(
+        (line) => line.status === "open" || line.status === "in_progress",
+      );
+      if (hasCompleted && hasActive) {
+        setCancelScopeOrder(order);
+        return;
+      }
+      void confirm({
+        title: `Cancel ${orderNo}?`,
+        description: hasCompleted
+          ? `All lines for ${order.partyName}, including completed lines, will be cancelled.`
+          : `All active lines for ${order.partyName} will be cancelled.`,
+        confirmLabel: "Cancel order",
+        destructive: true,
+        onConfirm: () => applyOrderStatus(order, "cancelled", "all"),
+      });
+    },
+    [applyOrderStatus, canManage, confirm],
+  );
   const clear = () => {
     setSearch("");
     setStatus("");
@@ -327,52 +653,117 @@ export function OrdersPage() {
     rows,
     windowSentinel,
     TABLE_ROW_ESTIMATE,
+    { enabled: view === "list" && !phone },
   );
-  const cardsWindow = useRegisterWindow(rows, windowSentinel, 150);
+  const cardsWindow = useRegisterWindow(rows, windowSentinel, 150, {
+    enabled: view === "list" && phone,
+  });
   const tableItems = tableWindow.getVirtualItems();
   const cardsItems = cardsWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
-  const open = (id: string) => appendLayer({ kind: "detail", id });
-  const history = (id: string) => appendLayer({ kind: "history", id });
-  const overdue = (row: OrderRecord) =>
-    Boolean(row.dueDate) &&
-    (row.dueDate ?? "") < new Date().toLocaleDateString("en-CA") &&
-    (row.status === "open" || row.status === "in_progress");
-  const badges = (row: OrderRecord) => (
-    <div className="register-badges">
-      <Badge variant="outline">{orderStatusLabel(row.status)}</Badge>
-      {row.orderType && (
-        <Badge variant="outline">{orderTypeLabel(row.orderType)}</Badge>
-      )}
-    </div>
+  const open = useCallback(
+    (id: string) => appendLayer({ kind: "detail", id }),
+    [appendLayer],
   );
-  const facts = (row: OrderRecord) => (
-    <>
-      <p>{lineSummary(row)}</p>
-      <p className="register-record-secondary">
-        Order {fmtDay(row.date)} ·{" "}
-        {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
-        {overdue(row) && <span className="text-destructive"> · Overdue</span>}
-      </p>
-      {badges(row)}
-    </>
+  const history = useCallback(
+    (id: string) => appendLayer({ kind: "history", id }),
+    [appendLayer],
   );
-  const link = (row: OrderRecord) => (
-    <button type="button" className="record-link" onClick={() => open(row.id)}>
-      {formatOrderNumber(row.number)} · {row.partyName}
-    </button>
+  const today = new Date().toLocaleDateString("en-CA");
+  const overdue = useCallback(
+    (row: OrderRecord) =>
+      Boolean(row.dueDate) &&
+      (row.dueDate ?? "") < today &&
+      (row.status === "open" || row.status === "in_progress"),
+    [today],
   );
-  const historyButton = (row: OrderRecord) => (
-    <Button
-      {...REGISTER_ACTION}
-      aria-label={`History for ${formatOrderNumber(row.number)}`}
-      onClick={() => history(row.id)}
-    >
-      <History aria-hidden />
-      History
-    </Button>
+  const link = useCallback(
+    (row: OrderRecord) => (
+      <button
+        type="button"
+        className="record-link"
+        onClick={() => open(row.id)}
+      >
+        <span className="record-id">{formatOrderNumber(row.number)}</span> ·{" "}
+        {row.partyName}
+      </button>
+    ),
+    [open],
   );
+  const actionsFor = useCallback(
+    (row: OrderRecord): RegisterAction[] => {
+      const num = formatOrderNumber(row.number);
+      const list: RegisterAction[] = [];
+      if (canManage) {
+        list.push({
+          label: "Change status",
+          name: `Change status for ${num}`,
+          icon: ArrowRightLeft,
+          onSelect: () => setStatusPickerOrder(row),
+        });
+      }
+      list.push({
+        label: "History",
+        name: `History for ${num}`,
+        icon: History,
+        onSelect: () => history(row.id),
+      });
+      return list;
+    },
+    [canManage, history],
+  );
+  const renderBoardCard = useCallback(
+    (row: OrderRecord) => ({
+      title: link(row),
+      titleText: `${formatOrderNumber(row.number)} · ${row.partyName}`,
+      meta: `${fmtDay(row.date)} · ${
+        row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"
+      }`,
+      quantity: lineSummary(row),
+      detail: row.orderType ? orderTypeLabel(row.orderType) : undefined,
+      status: overdue(row) ? (
+        <Badge variant="destructive" className="status-badge">
+          Overdue
+        </Badge>
+      ) : undefined,
+    }),
+    [link, overdue],
+  );
+  const dragMovesFor = useCallback(
+    (row: OrderRecord) =>
+      canManage
+        ? columns
+            .filter(
+              (column) =>
+                column.id !== row.status && canTransitionOrder(row, column.id),
+            )
+            .map((column) => ({
+              targetId: column.id,
+              label: transitionActionLabel(column.id),
+              onMove: () => requestStatusChange(row, column.id),
+            }))
+        : [],
+    [canManage, requestStatusChange],
+  );
+  const onUnsupportedDrop = useCallback(
+    (_row: OrderRecord, targetId: string) => {
+      if (!canManage) {
+        toastError("You don't have permission to change order status.");
+        return;
+      }
+      toastError(unsupportedOrderDropReason(targetId as OrderStatus));
+    },
+    [canManage],
+  );
+  const pickerTransitions = useMemo(() => {
+    if (!statusPickerOrder) return [];
+    return columns.filter(
+      (column) =>
+        column.id !== statusPickerOrder.status &&
+        canTransitionOrder(statusPickerOrder, column.id),
+    );
+  }, [statusPickerOrder]);
   const footer = (
     <>
       <div ref={windowSentinel} aria-hidden="true" />
@@ -396,7 +787,11 @@ export function OrdersPage() {
       />
       {page && !page.nextCursor && rows.length > 0 && (
         <div className="register-reveal-end">
-          <p>All matching orders loaded</p>
+          <p>
+            {rows.length === 1
+              ? "1 record"
+              : `Showing all ${rows.length.toLocaleString("en-IN")} records`}
+          </p>
         </div>
       )}
     </>
@@ -430,7 +825,29 @@ export function OrdersPage() {
             }
           />
           {loaded && companies.length === 0 ? (
-            <p>Add a company in Masters to start recording orders.</p>
+            <RegisterCard>
+              <Empty className="m-3 border-0 md:m-4">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Building2 aria-hidden />
+                  </EmptyMedia>
+                  <EmptyTitle>Add a company first</EmptyTitle>
+                  <EmptyDescription>
+                    Orders belong to a company.
+                  </EmptyDescription>
+                </EmptyHeader>
+                {canWork(user, "masters.manage") && (
+                  <EmptyContent>
+                    <Button
+                      nativeButton={false}
+                      render={<Link to="/masters?list=company" />}
+                    >
+                      Add company
+                    </Button>
+                  </EmptyContent>
+                )}
+              </Empty>
+            </RegisterCard>
           ) : (
             <>
               {error && (
@@ -448,6 +865,7 @@ export function OrdersPage() {
               <MetricStrip
                 className="register-summary"
                 label="Order summary"
+                filtered={hasFilterCriteria}
                 metrics={[
                   {
                     label: "Open",
@@ -468,10 +886,12 @@ export function OrdersPage() {
                 <RegisterToolbar
                   title="Order register"
                   count={page?.summary.totalMatching}
-                  total={Math.max(
-                    page?.summary.totalMatching ?? 0,
-                    filters.length || search ? 1 : 0,
-                  )}
+                  total={
+                    companyTotal ??
+                    (hasFilterCriteria
+                      ? undefined
+                      : page?.summary.totalMatching)
+                  }
                   search={search}
                   onSearchChange={setSearch}
                   searchLabel="Search orders"
@@ -502,22 +922,13 @@ export function OrdersPage() {
                   <RegisterFilterField
                     label="Party"
                     value={party}
-                    options={[
-                      { value: "", label: "All parties" },
-                      ...parties.map((p) => ({ value: p.id, label: p.name })),
-                    ]}
+                    options={partyOptions}
                     onChange={setParty}
                   />
                   <RegisterFilterField
                     label="Denier"
                     value={denier}
-                    options={[
-                      { value: "", label: "All deniers" },
-                      ...qualities.map((q) => ({
-                        value: q.name,
-                        label: q.name,
-                      })),
-                    ]}
+                    options={denierOptions}
                     onChange={setDenier}
                   />
                 </RegisterToolbar>
@@ -547,169 +958,233 @@ export function OrdersPage() {
                             <ClipboardList aria-hidden />
                           </EmptyMedia>
                           <EmptyTitle>No orders yet</EmptyTitle>
+                          <EmptyDescription>
+                            Record a party order to track denier, color and
+                            targets.
+                          </EmptyDescription>
                         </EmptyHeader>
+                        {canManage && companyId && (
+                          <EmptyContent>
+                            <Button
+                              onClick={() => appendLayer({ kind: "new" })}
+                            >
+                              <Plus aria-hidden />
+                              New order
+                            </Button>
+                          </EmptyContent>
+                        )}
                       </Empty>
                     )
-                  ) : view === "board" ? (
-                    <>
-                      <RegisterBoard
-                        label="Orders board, loaded orders"
-                        columns={columns}
-                        records={rows}
-                        columnFor={(row) => row.status}
-                        recordName={(row) => formatOrderNumber(row.number)}
-                        renderCard={(row) => ({
-                          title: link(row),
-                          titleText: `${formatOrderNumber(row.number)} · ${row.partyName}`,
-                          meta: `Order ${fmtDay(row.date)} · ${
-                            row.dueDate
-                              ? `Due ${fmtDay(row.dueDate)}`
-                              : "No due date"
-                          }`,
-                          quantity: lineSummary(row),
-                          status: (
-                            <>
-                              {badges(row)}
-                              {overdue(row) && (
-                                <Badge variant="destructive">Overdue</Badge>
-                              )}
-                            </>
-                          ),
-                        })}
-                        // One Move opens the order's actions; dragging onto
-                        // another status column opens the same page.
-                        movesFor={(row) =>
-                          canManage
-                            ? [
-                                {
-                                  targetId: "actions",
-                                  label: "Order actions",
-                                  onMove: () => open(row.id),
-                                },
-                              ]
-                            : []
-                        }
-                        dragMovesFor={(row) =>
-                          canManage
-                            ? columns
-                                .filter((c) => c.id !== row.status)
-                                .map((c) => ({
-                                  targetId: c.id,
-                                  label: `Open ${orderStatusLabel(row.status)} order actions`,
-                                  onMove: () => open(row.id),
-                                }))
-                            : []
-                        }
-                        renderActions={historyButton}
-                      />
-                      {footer}
-                    </>
-                  ) : phone ? (
-                    <>
-                      <ul
-                        className="receipt-cards register-virtual-list"
-                        style={{ height: cardsWindow.getTotalSize() }}
-                      >
-                        {cardsItems.map((virtualRow) => {
-                          const row = rows[virtualRow.index];
-                          return (
-                            <li
-                              className="receipt-card"
-                              key={row.id}
-                              data-index={virtualRow.index}
-                              ref={cardsWindow.measureElement}
-                              style={{
-                                transform: `translateY(${virtualRow.start}px)`,
-                              }}
-                            >
-                              <div className="register-record">
-                                {link(row)}
-                                {facts(row)}
-                              </div>
-                              <div className="receipt-footer">
-                                <div className="receipt-actions">
-                                  {historyButton(row)}
-                                </div>
-                              </div>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                      {footer}
-                    </>
                   ) : (
-                    <RegisterTable
-                      label="Orders"
-                      criteriaKey={JSON.stringify([criteria, sort])}
-                      footer={footer}
-                    >
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th scope="col">Order / Party</th>
-                            <th scope="col">Items / Targets</th>
-                            <th scope="col" className="register-col-date">
-                              Dates
-                            </th>
-                            <th scope="col">Status</th>
-                            <th
-                              scope="col"
-                              className="register-col-actions text-right"
-                            >
-                              Actions
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          <RegisterWindowRows
-                            items={tableItems}
-                            colSpan={5}
-                            renderRow={(virtualRow) => {
+                    <RegisterViewPanel view={view}>
+                      {view === "board" ? (
+                        <>
+                          <RegisterBoard
+                            label="Orders board, loaded orders"
+                            columns={columns}
+                            records={rows}
+                            columnFor={orderColumn}
+                            recordName={orderName}
+                            renderCard={renderBoardCard}
+                            actionsFor={actionsFor}
+                            dragMovesFor={dragMovesFor}
+                            onUnsupportedDrop={onUnsupportedDrop}
+                          />
+                          {footer}
+                        </>
+                      ) : phone ? (
+                        <>
+                          <ul
+                            className="receipt-cards register-virtual-list"
+                            style={{ height: cardsWindow.getTotalSize() }}
+                          >
+                            {cardsItems.map((virtualRow) => {
                               const row = rows[virtualRow.index];
                               return (
-                                <tr
+                                <OrderRegisterRow
                                   key={row.id}
-                                  data-index={virtualRow.index}
-                                  ref={tableWindow.measureElement}
-                                >
-                                  <td>{link(row)}</td>
-                                  <td>{lineSummary(row)}</td>
-                                  <td className="tabular-nums whitespace-nowrap">
-                                    <p>Order {fmtDay(row.date)}</p>
-                                    <p className="table-secondary">
-                                      {row.dueDate
-                                        ? `Due ${fmtDay(row.dueDate)}`
-                                        : "No due date"}
-                                      {overdue(row) && (
-                                        <span className="text-destructive">
-                                          {" "}
-                                          · Overdue
-                                        </span>
-                                      )}
-                                    </p>
-                                  </td>
-                                  <td>{badges(row)}</td>
-                                  <td className="register-col-actions">
-                                    <div className="register-row-actions">
-                                      {historyButton(row)}
-                                    </div>
-                                  </td>
-                                </tr>
+                                  row={row}
+                                  index={virtualRow.index}
+                                  isLast={virtualRow.index === rows.length - 1}
+                                  start={virtualRow.start}
+                                  measure={cardsWindow.measureElement}
+                                  link={link}
+                                  actionsFor={actionsFor}
+                                  overdue={overdue}
+                                />
                               );
-                            }}
-                          />
-                          <RegisterVirtualSpacer
-                            height={tableBottom}
-                            colSpan={5}
-                          />
-                        </tbody>
-                      </table>
-                    </RegisterTable>
+                            })}
+                          </ul>
+                          {footer}
+                        </>
+                      ) : (
+                        <RegisterTable
+                          label="Orders"
+                          criteriaKey={JSON.stringify([criteria, sort])}
+                          footer={footer}
+                        >
+                          <table className="data-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Order / Party</th>
+                                <th scope="col">Items / Targets</th>
+                                <th scope="col" className="register-col-date">
+                                  Dates
+                                </th>
+                                <th scope="col">Status</th>
+                                <th
+                                  scope="col"
+                                  className="register-col-actions text-right"
+                                >
+                                  Actions
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              <RegisterWindowRows
+                                items={tableItems}
+                                colSpan={5}
+                                renderRow={(virtualRow) => {
+                                  const row = rows[virtualRow.index];
+                                  return (
+                                    <OrderRegisterRow
+                                      key={row.id}
+                                      row={row}
+                                      index={virtualRow.index}
+                                      isLast={
+                                        virtualRow.index === rows.length - 1
+                                      }
+                                      measure={tableWindow.measureElement}
+                                      link={link}
+                                      actionsFor={actionsFor}
+                                      overdue={overdue}
+                                    />
+                                  );
+                                }}
+                              />
+                              <RegisterVirtualSpacer
+                                height={tableBottom}
+                                colSpan={5}
+                              />
+                            </tbody>
+                          </table>
+                        </RegisterTable>
+                      )}
+                    </RegisterViewPanel>
                   )}
                 </RegisterCard>
               </section>
             </>
           )}
+          {dialog}
+          <FieldActionSheet
+            open={statusPickerOrder !== null}
+            onOpenChange={(next) => {
+              if (!next) setStatusPickerOrder(null);
+            }}
+            title={
+              statusPickerOrder
+                ? `Change status · ${formatOrderNumber(statusPickerOrder.number)}`
+                : "Change status"
+            }
+          >
+            {statusPickerOrder && (
+              <div className="register-menu">
+                {pickerTransitions.map((column) => (
+                  <Button
+                    key={column.id}
+                    type="button"
+                    variant="outline"
+                    className="register-menu-item"
+                    onClick={() => {
+                      const target = statusPickerOrder;
+                      setStatusPickerOrder(null);
+                      requestStatusChange(target, column.id);
+                    }}
+                  >
+                    {transitionActionLabel(column.id)}
+                  </Button>
+                ))}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="register-menu-item"
+                  onClick={() => {
+                    const id = statusPickerOrder.id;
+                    setStatusPickerOrder(null);
+                    open(id);
+                  }}
+                >
+                  Open order details
+                </Button>
+              </div>
+            )}
+          </FieldActionSheet>
+          <AlertDialog
+            open={cancelScopeOrder !== null}
+            onOpenChange={(next) => {
+              if (!next && cancelBusy === null) setCancelScopeOrder(null);
+            }}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Cancel{" "}
+                  {cancelScopeOrder
+                    ? formatOrderNumber(cancelScopeOrder.number)
+                    : "order"}
+                  ?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  Some lines are already completed. Cancel only the remaining
+                  active lines (keeping completed lines), or cancel the entire
+                  order.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel
+                  disabled={cancelBusy !== null}
+                  onClick={() => setCancelScopeOrder(null)}
+                >
+                  Keep order
+                </AlertDialogCancel>
+                <LoadingButton
+                  variant="outline"
+                  loading={cancelBusy === "remaining"}
+                  disabled={cancelBusy !== null && cancelBusy !== "remaining"}
+                  onClick={() => {
+                    if (!cancelScopeOrder) return;
+                    setCancelBusy("remaining");
+                    void applyOrderStatus(
+                      cancelScopeOrder,
+                      "cancelled",
+                      "remaining",
+                    )
+                      .then(() => setCancelScopeOrder(null))
+                      .catch(() => undefined)
+                      .finally(() => setCancelBusy(null));
+                  }}
+                >
+                  Cancel remaining lines
+                </LoadingButton>
+                <LoadingButton
+                  variant="destructive-solid"
+                  loading={cancelBusy === "all"}
+                  disabled={cancelBusy !== null && cancelBusy !== "all"}
+                  onClick={() => {
+                    if (!cancelScopeOrder) return;
+                    setCancelBusy("all");
+                    void applyOrderStatus(cancelScopeOrder, "cancelled", "all")
+                      .then(() => setCancelScopeOrder(null))
+                      .catch(() => undefined)
+                      .finally(() => setCancelBusy(null));
+                  }}
+                >
+                  Cancel entire order
+                </LoadingButton>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </PageLayout>
       </div>
       {layers.map((layer, index) => {
@@ -787,9 +1262,9 @@ export function OrdersPage() {
                 </ScreenNotice>
               </WorkPage>
             ) : !record || !companyId ? (
-              <WorkPage id="order-loading" title="Order" onBack={back}>
-                <p role="status">Loading order…</p>
-              </WorkPage>
+              <WorkLayerSkeleton
+                width={layer.kind === "edit" ? "form" : "compact"}
+              />
             ) : layer.kind === "detail" ? (
               <OrderDetailsPage
                 order={record}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ApiError, friendlyError, useAuth } from "@kataria-syntex/app-core";
 import {
   canWork,
@@ -17,10 +17,11 @@ import {
   fetchOrder,
   changeOrderStatus,
   listJobWork,
-  listMasterRecords,
   listRawEntries,
   listWorkerSendBalances,
 } from "@/lib/business-api";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
 import { JobSendForm } from "./job-send-form";
 import { JobWorkDetails } from "./job-work-details";
@@ -80,6 +81,7 @@ export function ProcessOverviewTask({
 }) {
   const user = useAuth((state) => state.user);
   const accountId = user?.id;
+  const accountKey = registerAccountKey(user);
   const allowed =
     canWork(
       user,
@@ -95,8 +97,23 @@ export function ProcessOverviewTask({
   const [data, setData] = useState<TaskData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const acceptMaster = useCallback((record: MasterRecord) => {
+    setData((current) =>
+      current?.kind === "send"
+        ? {
+            ...current,
+            masters: [
+              ...current.masters.filter((item) => item.id !== record.id),
+              record,
+            ],
+          }
+        : current,
+    );
+  }, []);
   useEffect(() => {
     let live = true;
+    const request = new AbortController();
+    const { signal } = request;
     setData(null);
     setError(null);
     if (!companyId || !accountId || !allowed) {
@@ -108,9 +125,14 @@ export function ProcessOverviewTask({
       };
     }
     const activeCompany = companyId;
+    const readMasters = (kind: "party" | "color" | "tare_item") =>
+      appQueryClient.fetchQuery({
+        ...masterListQuery(accountKey, kind),
+        staleTime: 0,
+      });
     async function load(): Promise<TaskData> {
       if (task.kind === "order_status") {
-        const order = await fetchOrder(activeCompany, task.id);
+        const order = await fetchOrder(activeCompany, task.id, signal);
         if (order.companyId !== activeCompany)
           throw new TaskUnavailable(
             "This order is unavailable in the current company.",
@@ -118,7 +140,7 @@ export function ProcessOverviewTask({
         return { kind: "order_status", order };
       }
       if (task.kind === "check") {
-        const raw = await listRawEntries(activeCompany);
+        const raw = await listRawEntries(activeCompany, signal);
         const entry = raw.entries.find((item) => item.id === task.id);
         if (!entry || !raw.stock[task.id]?.requiresCheck)
           throw new TaskUnavailable(
@@ -128,11 +150,11 @@ export function ProcessOverviewTask({
       }
       if (task.kind === "send") {
         const [raw, jobs, parties, colors, tare] = await Promise.all([
-          listRawEntries(activeCompany),
-          listJobWork(activeCompany),
-          listMasterRecords("party"),
-          listMasterRecords("color"),
-          listMasterRecords("tare_item"),
+          listRawEntries(activeCompany, signal),
+          listJobWork(activeCompany, signal),
+          readMasters("party"),
+          readMasters("color"),
+          readMasters("tare_item"),
         ]);
         const summary = raw.stock[task.id];
         const sources = jobs.stock.filter(
@@ -157,8 +179,8 @@ export function ProcessOverviewTask({
           masters: [...parties.records, ...colors.records, ...tare.records],
         };
       }
-      const jobs = await listJobWork(activeCompany);
       if (task.kind === "receive" || task.kind === "review") {
+        const jobs = await listJobWork(activeCompany, signal);
         const send = jobs.sends.find(
           (item) => item.id === task.id && item.companyId === activeCompany,
         );
@@ -166,7 +188,11 @@ export function ProcessOverviewTask({
           throw new TaskUnavailable(
             "That original send is unavailable. Return to the overview and refresh.",
           );
-        const balances = await listWorkerSendBalances(activeCompany, [send.id]);
+        const balances = await listWorkerSendBalances(
+          activeCompany,
+          [send.id],
+          signal,
+        );
         const balance = balances[send.id];
         if (
           !balance ||
@@ -178,8 +204,8 @@ export function ProcessOverviewTask({
           );
         if (task.kind === "review") return { kind: "review", send, balance };
         const [parties, colors] = await Promise.all([
-          listMasterRecords("party"),
-          listMasterRecords("color"),
+          readMasters("party"),
+          readMasters("color"),
         ]);
         return {
           kind: "receive",
@@ -188,10 +214,11 @@ export function ProcessOverviewTask({
           masters: [...parties.records, ...colors.records],
         };
       }
-      const [arrival, parties, colors] = await Promise.all([
-        fetchWorkerArrival(activeCompany, task.id),
-        listMasterRecords("party"),
-        listMasterRecords("color"),
+      const [jobs, arrival, parties, colors] = await Promise.all([
+        listJobWork(activeCompany, signal),
+        fetchWorkerArrival(activeCompany, task.id, signal),
+        readMasters("party"),
+        readMasters("color"),
       ]);
       if (
         arrival.record.arrival.companyId !== activeCompany ||
@@ -226,8 +253,9 @@ export function ProcessOverviewTask({
       });
     return () => {
       live = false;
+      request.abort();
     };
-  }, [task.kind, task.id, companyId, accountId, allowed, attempt]);
+  }, [task.kind, task.id, companyId, accountId, accountKey, allowed, attempt]);
 
   if (!data || !allowed || !companyId) {
     const title =
@@ -297,19 +325,7 @@ export function ProcessOverviewTask({
         initialSourceId={data.source.id}
         onBack={onBack}
         onSaved={() => onSaved()}
-        onMaster={(record) =>
-          setData((current) =>
-            current?.kind === "send"
-              ? {
-                  ...current,
-                  masters: [
-                    ...current.masters.filter((item) => item.id !== record.id),
-                    record,
-                  ],
-                }
-              : current,
-          )
-        }
+        onMaster={acceptMaster}
       />
     );
   if (data.kind === "review")

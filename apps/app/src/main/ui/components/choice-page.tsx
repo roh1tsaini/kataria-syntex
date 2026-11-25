@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import {
   canWork,
+  fmtDay,
   SERVER_SEARCH_CATEGORIES,
   type SearchCategory,
   type SearchHit,
@@ -41,7 +42,6 @@ import { toastError } from "@kataria-syntex/app-core";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/components/ui/dialog";
-import { InputGroup, InputGroupAddon } from "@/ui/components/ui/input-group";
 import { Button } from "@/ui/components/ui/button";
 import { getMotionTiming } from "@/ui/lib/motion";
 import "./choice-page.css";
@@ -69,6 +69,34 @@ type HostValue = {
 
 const HostContext = createContext<HostValue | null>(null);
 
+type SearchState = {
+  id: string;
+  query: string;
+  category: SearchCategory | "all";
+  highlighted: number;
+};
+
+type SearchPatch = Partial<Omit<SearchState, "id">>;
+
+const EMPTY_SEARCH = {
+  query: "",
+  category: "all",
+  highlighted: 0,
+} satisfies Omit<SearchState, "id">;
+
+type SearchStateProps = Omit<SearchState, "id"> & {
+  update: (patch: SearchPatch) => void;
+};
+
+/** Search text, category and highlight for the open launcher. It lives in the
+    scope rather than the shell because the shell remounts when the window
+    crosses the phone and wide breakpoint. A separate context keeps typing from
+    re-rendering every page that only opens choices. */
+const SearchStateContext = createContext<{
+  search: SearchState;
+  updateSearch: (id: string, patch: SearchPatch) => void;
+} | null>(null);
+
 function useHost(): HostValue {
   const host = useContext(HostContext);
   if (!host) throw new Error("useChoiceHost must be used inside a ChoiceScope");
@@ -80,14 +108,15 @@ export function useChoiceHost(): HostValue {
 }
 
 /** Lets field popups close when the page launcher opens. */
-export function useCloseOnChoiceOpen(close: () => void) {
+export function useCloseOnChoiceOpen(close: () => void, enabled = true) {
   const ref = useRef(close);
   ref.current = close;
   useEffect(() => {
+    if (!enabled) return;
     const listener = () => ref.current();
     document.addEventListener(CHOICE_OPEN_EVENT, listener);
     return () => document.removeEventListener(CHOICE_OPEN_EVENT, listener);
-  }, []);
+  }, [enabled]);
 }
 
 function stripMarker(state: unknown, scope: string): unknown {
@@ -299,6 +328,23 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
     if (next) openChoice(next);
   }, [marker, current, openChoice, historyVersion]);
 
+  const [search, setSearch] = useState<SearchState>({
+    id: "",
+    ...EMPTY_SEARCH,
+  });
+  const updateSearch = useCallback(
+    (id: string, patch: SearchPatch) =>
+      setSearch((previous) => ({
+        ...(previous.id === id ? previous : { id, ...EMPTY_SEARCH }),
+        ...patch,
+      })),
+    [],
+  );
+  const searchState = useMemo(
+    () => ({ search, updateSearch }),
+    [search, updateSearch],
+  );
+
   const host = useMemo<HostValue>(
     () => ({
       openChoice,
@@ -309,7 +355,37 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
     [openChoice, closeChoice, current, marker],
   );
 
-  return <HostContext.Provider value={host}>{children}</HostContext.Provider>;
+  return (
+    <HostContext.Provider value={host}>
+      <SearchStateContext.Provider value={searchState}>
+        {children}
+      </SearchStateContext.Provider>
+    </HostContext.Provider>
+  );
+}
+
+const SEARCH_STATUS_LABELS: Record<string, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  "in progress": "In progress",
+  completed: "Completed",
+  cancelled: "Cancelled",
+  matched: "Matched",
+  partially_matched: "Partially matched",
+  "partially matched": "Partially matched",
+  unmatched: "Unmatched",
+  not_matched: "Not matched",
+  "not matched": "Not matched",
+};
+
+const ISO_DAY_PATTERN = /\b\d{4}-\d{2}-\d{2}\b/g;
+
+function formatSearchSubtitle(subtitle: string): string {
+  return subtitle.replace(ISO_DAY_PATTERN, (iso) => fmtDay(iso));
+}
+
+function formatSearchBadge(badge: string): string {
+  return SEARCH_STATUS_LABELS[badge.trim().toLowerCase()] ?? badge;
 }
 
 const groups: {
@@ -325,6 +401,24 @@ const groups: {
   { category: "settings", label: "Settings", icon: Settings },
   { category: "actions", label: "Quick actions", icon: Plus },
 ];
+const chipLabels: Partial<Record<SearchCategory, string>> = {
+  receipts: "Receipts",
+  challans: "Challans",
+  arrivals: "Arrivals",
+};
+
+function chipLabel(item: SearchCategory | "all"): string {
+  if (item === "all") return "All";
+  return (
+    chipLabels[item] ??
+    groups.find((group) => group.category === item)?.label ??
+    item
+  );
+}
+
+const ALL_SEARCH_HINT =
+  "Search by order, challan, lot, party, color, or setting.";
+
 const actionIds: Partial<Record<SearchCategory, string>> = {
   orders: "new-order",
   receipts: "new-receipt",
@@ -340,6 +434,7 @@ export function PageLauncher() {
     request: RouteSearchChoice;
   } | null>(null);
   const wideInputRef = useRef<HTMLInputElement>(null);
+  const searchContext = useContext(SearchStateContext);
   if (current && currentId && retained?.id !== currentId) {
     setRetained({ id: currentId, request: current });
   }
@@ -355,6 +450,17 @@ export function PageLauncher() {
     setRetained((previous) =>
       previous?.id === displayed.id ? null : previous,
     );
+  if (!searchContext)
+    throw new Error("PageLauncher must be inside a ChoiceScope");
+  const { search, updateSearch } = searchContext;
+  const saved =
+    search.id === displayed.id ? search : { id: displayed.id, ...EMPTY_SEARCH };
+  const state: SearchStateProps = {
+    query: saved.query,
+    category: saved.category,
+    highlighted: saved.highlighted,
+    update: (patch) => updateSearch(displayed.id, patch),
+  };
   if (phone)
     return (
       <RouteSearchList
@@ -364,6 +470,7 @@ export function PageLauncher() {
         phone
         closing={!current}
         onCloseComplete={finishClose}
+        state={state}
       />
     );
   return (
@@ -379,11 +486,11 @@ export function PageLauncher() {
     >
       <DialogContent
         className="page-launcher"
-        overlayClassName="page-launcher-overlay"
+        showCloseButton={false}
         initialFocus={wideInputRef}
         finalFocus={false}
       >
-        <DialogTitle>Search</DialogTitle>
+        <DialogTitle className="sr-only">Search</DialogTitle>
         <RouteSearchList
           key={displayed.id}
           request={displayed.request}
@@ -391,6 +498,7 @@ export function PageLauncher() {
           phone={false}
           closing={!current}
           inputRef={wideInputRef}
+          state={state}
         />
       </DialogContent>
     </Dialog>
@@ -404,7 +512,9 @@ function RouteSearchList({
   closing,
   inputRef: suppliedInputRef,
   onCloseComplete,
+  state: { query, category, highlighted, update },
 }: {
+  state: SearchStateProps;
   request: RouteSearchChoice;
   close: CloseChoice;
   phone: boolean;
@@ -422,14 +532,16 @@ function RouteSearchList({
       : "closed",
   );
   const inputId = useId().replaceAll(":", "");
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState<SearchCategory | "all">("all");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
-  const [highlighted, setHighlighted] = useState(0);
+  const setQuery = (value: string) => update({ query: value });
+  const setCategory = (value: SearchCategory | "all") =>
+    update({ category: value });
+  const setHighlighted = (value: number) => update({ highlighted: value });
   const committed = useRef(false);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const trimmed = query.trim();
   useLayoutEffect(() => {
     if (!phone) return;
@@ -442,7 +554,8 @@ function RouteSearchList({
   }, [phone]);
   const closeCompleteRef = useRef(onCloseComplete);
   closeCompleteRef.current = onCloseComplete;
-  useEffect(() => {
+  const pillRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
     if (!phone) return;
     const reduced = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
@@ -463,14 +576,10 @@ function RouteSearchList({
       setPhase("open");
       return;
     }
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => setPhase("open"));
-    });
-    return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-    };
+    // Commit the starting morph frame synchronously, then open in a single step.
+    pillRef.current?.getBoundingClientRect();
+    const raf = requestAnimationFrame(() => setPhase("open"));
+    return () => cancelAnimationFrame(raf);
   }, [phone, closing]);
   const serverCategory = SERVER_SEARCH_CATEGORIES.find(
     (item) => item === category,
@@ -653,6 +762,15 @@ function RouteSearchList({
       close(destination);
     });
   };
+  const clearQuery = () => {
+    setQuery("");
+    setHits([]);
+    setSettledKey("");
+    setError(false);
+    setHighlighted(0);
+    inputRef.current?.focus({ preventScroll: true });
+  };
+  const settled = Boolean(trimmed) && !loading && !pending && !error;
   const input = (
     <input
       ref={inputRef}
@@ -681,7 +799,9 @@ function RouteSearchList({
           event.stopPropagation();
           close();
         } else if (
-          ["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)
+          ["ArrowDown", "ArrowUp"].includes(event.key) ||
+          // With typed text, Home and End move the caret inside the field.
+          (["Home", "End"].includes(event.key) && query.length === 0)
         ) {
           event.preventDefault();
           const next =
@@ -700,121 +820,150 @@ function RouteSearchList({
           document
             .getElementById(`${inputId}-${next}`)
             ?.scrollIntoView({ block: "nearest" });
-        } else if (event.key === "Enter") {
+        } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
           event.preventDefault();
           choose(rows[index]);
         }
       }}
     />
   );
-  const chipsAndResults = (
-    <>
-      <div className="search-chips" aria-label="Search categories">
-        {(["all", ...allowed] as const).map((item) => (
-          <button
-            type="button"
-            key={item}
-            aria-pressed={category === item}
-            onClick={() => {
-              if (item === category) return;
-              setCategory(item);
-              setHits([]);
-              setLoading(false);
-              setError(false);
-              setHighlighted(0);
-            }}
-          >
-            {item === "all"
-              ? "All"
-              : item === "receipts"
-                ? "Receipts"
-                : item === "challans"
-                  ? "Challans"
-                  : item === "arrivals"
-                    ? "Arrivals"
-                    : groups.find((group) => group.category === item)?.label}
-          </button>
-        ))}
-      </div>
-      <div
-        id={`${inputId}-list`}
-        role="listbox"
-        aria-label="Search results"
-        className="choice-options"
-      >
-        {groupedHits.map((group) => {
-          const groupRows = group.hits;
-          if (!groupRows.length) return null;
-          const Icon = group.icon;
-          return (
-            <div key={group.category}>
-              <p className="search-group-heading">{group.label}</p>
-              {groupRows.map((hit) => {
-                const position = rows.indexOf(hit);
-                return (
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={position === index}
-                    id={`${inputId}-${position}`}
-                    key={`${hit.category}-${hit.id}`}
-                    className="choice-option"
-                    data-highlighted={position === index || undefined}
-                    onMouseMove={() => setHighlighted(position)}
-                    onClick={() => choose(hit)}
-                  >
-                    <span className="choice-row-icon">
-                      <Icon className="size-4" aria-hidden />
-                    </span>
+  const chips = (
+    <div className="search-chips" role="group" aria-label="Search categories">
+      {(["all", ...allowed] as const).map((item) => (
+        <button
+          type="button"
+          key={item}
+          aria-pressed={category === item}
+          onClick={() => {
+            if (item === category) return;
+            setCategory(item);
+            setHits([]);
+            setLoading(false);
+            setError(false);
+            setHighlighted(0);
+          }}
+        >
+          {chipLabel(item)}
+        </button>
+      ))}
+    </div>
+  );
+  const retrySearch = () => {
+    setRetry((value) => value + 1);
+    inputRef.current?.focus({ preventScroll: true });
+  };
+  const listbox = (
+    <div
+      id={`${inputId}-list`}
+      role="listbox"
+      aria-label="Search results"
+      className="choice-options"
+    >
+      {groupedHits.map((group) => {
+        const groupRows = group.hits;
+        if (!groupRows.length) return null;
+        const Icon = group.icon;
+        const headingId = `${inputId}-group-${group.category}`;
+        return (
+          <div key={group.category} role="group" aria-labelledby={headingId}>
+            <p
+              id={headingId}
+              className="search-group-heading"
+              role="presentation"
+            >
+              {group.label}
+            </p>
+            {groupRows.map((hit) => {
+              const position = rows.indexOf(hit);
+              return (
+                <button
+                  type="button"
+                  role="option"
+                  tabIndex={-1}
+                  aria-selected={position === index}
+                  id={`${inputId}-${position}`}
+                  key={`${hit.category}-${hit.id}`}
+                  className="choice-option"
+                  data-highlighted={position === index || undefined}
+                  onPointerMove={(event) => {
+                    // Ignore moves at the same screen point, sent when the
+                    // list scrolls under a still pointer, so arrow keys keep
+                    // the highlight.
+                    const last = lastPointer.current;
+                    if (last?.x === event.clientX && last.y === event.clientY)
+                      return;
+                    lastPointer.current = {
+                      x: event.clientX,
+                      y: event.clientY,
+                    };
+                    if (position !== index) setHighlighted(position);
+                  }}
+                  onClick={() => choose(hit)}
+                >
+                  <span className="choice-row-icon">
+                    <Icon className="size-(--icon-size)" aria-hidden />
+                  </span>
+                  <span className="choice-option-main">
                     <span className="choice-option-text">
                       <span className="block font-medium">{hit.title}</span>
                       {hit.subtitle && (
-                        <span className="block text-xs text-muted-foreground">
-                          {hit.subtitle}
+                        <span className="block text-(length:--text-meta) text-muted-foreground">
+                          {formatSearchSubtitle(hit.subtitle)}
                         </span>
                       )}
                     </span>
                     {hit.badge && (
-                      <span className="search-badge">{hit.badge}</span>
+                      <span className="search-badge">
+                        {formatSearchBadge(hit.badge)}
+                      </span>
                     )}
-                    <ArrowRight
-                      className="size-4 shrink-0 text-muted-foreground"
-                      aria-hidden
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
-        {!trimmed && category !== "settings" && (
-          <p className="search-status">
-            {category === "all"
-              ? "Search by order, challan, lot, party, color, or setting."
-              : "Type to search this category."}
-          </p>
-        )}
-        {trimmed && (loading || pending) && (
-          <p className="search-status" role="status">
-            Searching...
-          </p>
-        )}
-        {trimmed && error && (
-          <p className="search-status" role="alert">
-            Search failed.{" "}
-            <button
-              type="button"
-              onClick={() => setRetry((value) => value + 1)}
-            >
-              Try again
-            </button>
-          </p>
-        )}
-        {trimmed && !loading && !pending && !error && rows.length === 0 && (
-          <p className="search-status">No results found.</p>
-        )}
-      </div>
+                  </span>
+                  <ArrowRight
+                    className="choice-option-arrow size-(--icon-size) shrink-0 text-muted-foreground"
+                    aria-hidden
+                  />
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
+    </div>
+  );
+  const statuses = (
+    <>
+      {!trimmed && category !== "settings" && (category !== "all" || phone) && (
+        <p className="search-status">
+          {category === "all"
+            ? ALL_SEARCH_HINT
+            : "Type to search this category."}
+        </p>
+      )}
+      {trimmed && (loading || pending) && (
+        <p className="search-status" role="status">
+          Searching...
+        </p>
+      )}
+      {trimmed && error && (
+        <div className="search-status" role="alert">
+          Search failed.{" "}
+          <button type="button" onClick={retrySearch}>
+            Try again
+          </button>
+        </div>
+      )}
+      {settled && rows.length === 0 && (
+        <p className="search-status" role="status">
+          No results found.
+        </p>
+      )}
     </>
+  );
+  const results = (
+    <div className="search-results-pane">
+      {listbox}
+      {statuses}
+    </div>
   );
   if (phone) {
     return (
@@ -843,19 +992,26 @@ function RouteSearchList({
             inert={closing}
             aria-hidden={closing || undefined}
           >
-            <div className="phone-search-pill" data-phone-search-pill="true">
-              <Search className="size-5" aria-hidden />
+            <div
+              ref={pillRef}
+              className="phone-search-pill"
+              data-phone-search-pill="true"
+            >
+              <Search
+                className="size-(--icon-size) shrink-0 text-muted-foreground"
+                aria-hidden
+              />
               {input}
             </div>
             <Button
               variant="outline"
               size="icon"
               shape="circle"
-              className="mobile-shell-circle phone-search-exit"
+              className="phone-search-exit"
               aria-label="Exit search"
               onClick={() => close()}
             >
-              <X className="size-5" aria-hidden />
+              <X aria-hidden />
             </Button>
           </div>
           <div
@@ -869,26 +1025,67 @@ function RouteSearchList({
                 onCloseComplete?.();
             }}
           >
-            {chipsAndResults}
+            {chips}
+            {results}
           </div>
         </div>
       </>
     );
   }
+  const footerStatus = !trimmed
+    ? category === "all"
+      ? ALL_SEARCH_HINT
+      : `Filtered to ${chipLabel(category)}`
+    : settled && rows.length
+      ? `${rows.length} ${rows.length === 1 ? "result" : "results"}${
+          category === "all" ? "" : ` in ${chipLabel(category)}`
+        }`
+      : "";
   return (
     <>
-      <div className="choice-search">
-        <InputGroup role="search">
-          <InputGroupAddon align="inline-start">
-            <Search className="size-4" aria-hidden />
-          </InputGroupAddon>
-          {input}
-        </InputGroup>
+      <div className="command-palette-header">
+        <Search className="command-palette-search-icon" aria-hidden />
+        {input}
+        {query && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            shape="circle"
+            className="command-palette-clear"
+            aria-label="Clear search"
+            onClick={clearQuery}
+          >
+            <X aria-hidden />
+          </Button>
+        )}
       </div>
-      {chipsAndResults}
-      <p className="choice-page-hint" aria-hidden>
-        &uarr; &darr; to move &middot; Enter to open &middot; Esc to close
-      </p>
+      {chips}
+      {results}
+      <div className="command-palette-footer">
+        <p className="command-palette-status" role="status">
+          {footerStatus}
+        </p>
+        <div className="command-palette-keys">
+          <span className="command-palette-key" aria-hidden>
+            <kbd>&uarr;</kbd>
+            <kbd>&darr;</kbd>
+            Move
+          </span>
+          <span className="command-palette-key" aria-hidden>
+            <kbd>Enter</kbd>
+            Open
+          </span>
+          <button
+            type="button"
+            className="command-palette-key command-palette-close"
+            aria-label="Close search"
+            onClick={() => close()}
+          >
+            <kbd>Esc</kbd>
+            Close
+          </button>
+        </div>
+      </div>
     </>
   );
 }

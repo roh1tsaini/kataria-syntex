@@ -459,24 +459,30 @@ export async function getOrderHistory(
   const partyIds = Object.keys(partyNames),
     colorIds = Object.keys(colorNames),
     locationIds = Object.keys(locationNames);
-  if (partyIds.length)
-    for (const row of await db
-      .select()
-      .from(parties)
-      .where(inArray(parties.id, partyIds)))
-      partyNames[row.id] = row.name;
-  if (colorIds.length)
-    for (const row of await db
-      .select()
-      .from(colors)
-      .where(inArray(colors.id, colorIds)))
-      colorNames[row.id] = row.name;
-  if (locationIds.length)
-    for (const row of await db
-      .select()
-      .from(locations)
-      .where(inArray(locations.id, locationIds)))
-      locationNames[row.id] = row.name;
+  // Names only: a color carries large recipe JSON that history never shows.
+  const [partyRows, colorRows, locationRows] = await Promise.all([
+    partyIds.length
+      ? db
+          .select({ id: parties.id, name: parties.name })
+          .from(parties)
+          .where(inArray(parties.id, partyIds))
+      : [],
+    colorIds.length
+      ? db
+          .select({ id: colors.id, name: colors.name })
+          .from(colors)
+          .where(inArray(colors.id, colorIds))
+      : [],
+    locationIds.length
+      ? db
+          .select({ id: locations.id, name: locations.name })
+          .from(locations)
+          .where(inArray(locations.id, locationIds))
+      : [],
+  ]);
+  for (const row of partyRows) partyNames[row.id] = row.name;
+  for (const row of colorRows) colorNames[row.id] = row.name;
+  for (const row of locationRows) locationNames[row.id] = row.name;
   return orderHistoryPayloadSchema.parse({
     versions,
     partyNames,

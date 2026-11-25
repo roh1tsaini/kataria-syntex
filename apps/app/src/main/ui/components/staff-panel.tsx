@@ -1,14 +1,17 @@
 import type { FormEvent } from "react";
-import { friendlyError } from "@kataria-syntex/app-core";
+import { ChevronRight } from "lucide-react";
+import { fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
   type UseInfiniteQueryResult,
   type UseQueryResult,
 } from "@tanstack/react-query";
 import {
+  devicePlatformLabel,
   type StaffAccount,
   type StaffDevice,
   type WorkRole,
 } from "@kataria-syntex/shared";
+import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Field, FieldError, FieldLabel } from "./ui/field";
@@ -24,6 +27,9 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
 import { RegisterCard } from "./register-card";
+
+const DESTRUCTIVE_OUTLINE =
+  "border-destructive/40 text-destructive hover:border-destructive/60 hover:bg-(--destructive-soft) hover:text-destructive active:bg-(--destructive-active)";
 
 export type StaffDraft = {
   name: string;
@@ -51,71 +57,50 @@ type Page<T> = { nextCursor: string | null } & T;
 export type StaffPage = Page<{ staff: StaffAccount[] }>;
 export type StaffDevicesQueryPage = Page<{ devices: StaffDevice[] }>;
 
+function staffStatusLabel(status: StaffAccount["status"]): string {
+  return status === "active" ? "Active" : "Disabled";
+}
+
 function StaffRow({
   person,
-  busy,
-  onEdit,
-  onToggleStatus,
-  onReset,
-  onDevices,
+  disabled,
+  onOpen,
 }: {
   person: StaffAccount;
-  busy: boolean;
-  onEdit: () => void;
-  onToggleStatus: () => void;
-  onReset: () => void;
-  onDevices: () => void;
+  disabled: boolean;
+  onOpen: () => void;
 }) {
   return (
-    <div className="settings-list-row">
-      <div className="settings-list-main">
-        <p className="settings-list-title">{person.name}</p>
-        <p className="settings-list-meta">
-          {person.phone ?? "No mobile number"} ·{" "}
-          {person.workRoleName ?? "No work role"} · {person.status}
-        </p>
-      </div>
-      <div className="settings-list-actions">
-        <Button size="sm" variant="outline" disabled={busy} onClick={onEdit}>
-          Edit
-        </Button>
-        <Button
-          size="sm"
-          variant={person.status === "active" ? "destructive" : "outline"}
-          disabled={busy}
-          onClick={onToggleStatus}
-        >
-          {person.status === "active" ? "Disable" : "Activate"}
-        </Button>
-        <Button size="sm" variant="outline" disabled={busy} onClick={onDevices}>
-          Devices
-        </Button>
-        <Button
-          size="sm"
-          variant="destructive"
-          disabled={busy}
-          onClick={onReset}
-        >
-          Reset access
-        </Button>
-      </div>
-    </div>
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onOpen}
+      className="settings-list-row -mx-(--space-grid) w-[calc(100%+var(--space-grid)*2)] cursor-pointer px-(--space-grid) text-left transition-colors hover:bg-(--surface-hover) active:bg-(--surface-active) focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-45"
+    >
+      <span className="settings-list-main">
+        <span className="settings-list-title">{person.name}</span>
+      </span>
+      <span className="flex shrink-0 items-center gap-(--space-inline)">
+        <Badge variant={person.status === "active" ? "success" : "outline"}>
+          {staffStatusLabel(person.status)}
+        </Badge>
+        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+      </span>
+    </button>
   );
 }
 
 /**
- * The staff and work-role index sections: short rows with one action each,
- * no inline forms. Add and edit open dedicated work pages.
+ * The staff and work-role index sections: staff rows show name and status,
+ * opening the dedicated staff page on tap; section header actions sit top-aligned
+ * at one shared size.
  */
 export function StaffSections({
   roles,
   staff,
   busy,
   onAddStaff,
-  onEditStaff,
-  onToggleStatus,
-  onResetStaff,
-  onOpenDevices,
+  onOpenStaff,
   onAddRole,
   onEditRole,
 }: {
@@ -126,10 +111,7 @@ export function StaffSections({
   >;
   busy: boolean;
   onAddStaff: () => void;
-  onEditStaff: (person: StaffAccount) => void;
-  onToggleStatus: (person: StaffAccount) => void;
-  onResetStaff: (person: StaffAccount) => void;
-  onOpenDevices: (person: StaffAccount) => void;
+  onOpenStaff: (person: StaffAccount) => void;
   onAddRole: () => void;
   onEditRole: (role: WorkRole) => void;
 }) {
@@ -138,7 +120,7 @@ export function StaffSections({
   return (
     <>
       <section className="settings-section" aria-labelledby="staff-heading">
-        <div className="settings-section-header">
+        <div className="settings-section-header items-start">
           <div className="settings-section-heading">
             <h3 id="staff-heading" className="settings-section-title">
               Staff
@@ -148,7 +130,12 @@ export function StaffSections({
               immediately without signing active staff out.
             </p>
           </div>
-          <Button variant="outline" disabled={busy} onClick={onAddStaff}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={onAddStaff}
+          >
             Add staff
           </Button>
         </div>
@@ -157,16 +144,13 @@ export function StaffSections({
           <FieldError>{friendlyError(staff.error)}</FieldError>
         )}
         {staff.data && (
-          <div className="settings-list">
+          <div className="settings-list overflow-clip">
             {people.map((person) => (
               <StaffRow
                 key={person.id}
                 person={person}
-                busy={busy}
-                onEdit={() => onEditStaff(person)}
-                onToggleStatus={() => onToggleStatus(person)}
-                onReset={() => onResetStaff(person)}
-                onDevices={() => onOpenDevices(person)}
+                disabled={busy}
+                onOpen={() => onOpenStaff(person)}
               />
             ))}
             {people.length === 0 && (
@@ -186,6 +170,7 @@ export function StaffSections({
           <div className="flex flex-col items-start gap-2">
             <FieldError>{friendlyError(staff.error)}</FieldError>
             <Button
+              size="sm"
               variant="outline"
               onClick={() => void staff.fetchNextPage()}
             >
@@ -198,7 +183,7 @@ export function StaffSections({
         className="settings-section"
         aria-labelledby="work-roles-heading"
       >
-        <div className="settings-section-header">
+        <div className="settings-section-header items-start">
           <div className="settings-section-heading">
             <h3 id="work-roles-heading" className="settings-section-title">
               Work roles
@@ -208,7 +193,12 @@ export function StaffSections({
               in.
             </p>
           </div>
-          <Button variant="outline" disabled={busy} onClick={onAddRole}>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={onAddRole}
+          >
             Add work role
           </Button>
         </div>
@@ -221,7 +211,7 @@ export function StaffSections({
                 </p>
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant="ghost"
                   disabled={busy}
                   onClick={() => onEditRole(role)}
                 >
@@ -237,6 +227,137 @@ export function StaffSections({
         {roles.isError && <FieldError>{friendlyError(roles.error)}</FieldError>}
       </section>
     </>
+  );
+}
+
+/**
+ * The dedicated work page for one staff member: account facts and all
+ * management actions (Edit, Devices, Disable/Activate, Reset access).
+ */
+export function StaffDetailPage({
+  person,
+  busy,
+  error,
+  onBack,
+  onEdit,
+  onToggleStatus,
+  onDevices,
+  onReset,
+}: {
+  person: StaffAccount | null;
+  busy: boolean;
+  error: string;
+  onBack: () => void;
+  onEdit: (person: StaffAccount) => void;
+  onToggleStatus: (person: StaffAccount) => void;
+  onDevices: (person: StaffAccount) => void;
+  onReset: (person: StaffAccount) => void;
+}) {
+  usePendingSaveGuard(busy);
+  return (
+    <WorkPage
+      id="staff-detail"
+      width="compact"
+      title={person?.name ?? "Staff"}
+      onBack={onBack}
+      backDisabled={busy}
+    >
+      {!person ? (
+        <p
+          role="status"
+          className="text-(length:--text-body) text-muted-foreground"
+        >
+          Loading staff…
+        </p>
+      ) : (
+        <div className="flex w-full max-w-[45rem] flex-col gap-(--space-group)">
+          <div className="ui-surface">
+            <div className="mb-(--space-grid) flex flex-wrap items-center gap-(--space-inline)">
+              <Badge
+                variant={person.status === "active" ? "success" : "outline"}
+              >
+                {staffStatusLabel(person.status)}
+              </Badge>
+            </div>
+            <dl className="grid gap-(--space-grid) sm:grid-cols-2">
+              <div className="min-w-0">
+                <dt className="text-(length:--text-meta) text-muted-foreground">
+                  Username
+                </dt>
+                <dd className="mt-(--space-unit) text-(length:--text-body) wrap-anywhere text-foreground">
+                  {person.username}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-(length:--text-meta) text-muted-foreground">
+                  Work role
+                </dt>
+                <dd className="mt-(--space-unit) text-(length:--text-body) wrap-anywhere text-foreground">
+                  {person.workRoleName ?? "No work role"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-(length:--text-meta) text-muted-foreground">
+                  Mobile number
+                </dt>
+                <dd className="mt-(--space-unit) text-(length:--text-body) tabular-nums wrap-anywhere text-foreground">
+                  {person.phone ?? "No mobile number"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-(length:--text-meta) text-muted-foreground">
+                  Email
+                </dt>
+                <dd className="mt-(--space-unit) text-(length:--text-body) wrap-anywhere text-foreground">
+                  {person.email ?? "Not set"}
+                </dd>
+              </div>
+            </dl>
+          </div>
+
+          {error && <FieldError>{error}</FieldError>}
+
+          <div className="flex flex-wrap items-center gap-(--space-inline)">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onEdit(person)}
+            >
+              Edit
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onDevices(person)}
+            >
+              Devices
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className={
+                person.status === "active" ? DESTRUCTIVE_OUTLINE : undefined
+              }
+              disabled={busy}
+              onClick={() => onToggleStatus(person)}
+            >
+              {person.status === "active" ? "Disable" : "Activate"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className={DESTRUCTIVE_OUTLINE}
+              disabled={busy}
+              onClick={() => onReset(person)}
+            >
+              Reset access
+            </Button>
+          </div>
+        </div>
+      )}
+    </WorkPage>
   );
 }
 
@@ -280,6 +401,7 @@ export function StaffFormPage({
   return (
     <WorkPage
       id="staff-form"
+      width="form"
       title={title}
       description={
         editing ? undefined : "Only the owner creates staff accounts."
@@ -290,7 +412,7 @@ export function StaffFormPage({
       {loading ? (
         <p role="status">Loading staff…</p>
       ) : (
-        <form onSubmit={onSubmit} className="work-page-form">
+        <form onSubmit={onSubmit} className="work-page-form w-full">
           <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
             <Field>
               <FieldLabel htmlFor="staff-name">Name</FieldLabel>
@@ -393,7 +515,11 @@ export function StaffFormPage({
           )}
           {error && <FieldError>{error}</FieldError>}
           <div className="work-page-actions">
-            <LoadingButton type="submit" loading={busy}>
+            <LoadingButton
+              type="submit"
+              loading={busy}
+              className="max-md:w-full"
+            >
               {editing ? "Save changes" : "Add staff"}
             </LoadingButton>
           </div>
@@ -429,6 +555,7 @@ export function StaffDevicesPage({
   return (
     <WorkPage
       id="staff-devices"
+      width="compact"
       title={person ? `${person.name}'s devices` : "Staff devices"}
       description="Revoke a device to sign this person out on it."
       onBack={onBack}
@@ -449,16 +576,19 @@ export function StaffDevicesPage({
               >
                 <div className="min-w-0 wrap-anywhere">
                   <p className="font-medium">{device.label}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {device.platform} · Last seen{" "}
-                    {new Date(device.lastSeenAt).toLocaleString()}{" "}
-                    {device.revokedAt ? "· Revoked" : ""}
+                  <p className="text-(length:--text-meta) text-muted-foreground">
+                    {devicePlatformLabel(device.platform)} · Last active{" "}
+                    <time dateTime={device.lastSeenAt}>
+                      {fmtDateTime(device.lastSeenAt)}
+                    </time>
+                    {device.revokedAt ? " · Revoked" : ""}
                   </p>
                 </div>
                 {!device.revokedAt && person && (
                   <Button
                     size="sm"
-                    variant="destructive"
+                    variant="outline"
+                    className={DESTRUCTIVE_OUTLINE}
                     disabled={busy}
                     onClick={() => onRevoke(person, device)}
                   >
@@ -483,6 +613,7 @@ export function StaffDevicesPage({
         <div className="flex flex-col items-start gap-2">
           <FieldError>{friendlyError(devices.error)}</FieldError>
           <Button
+            size="sm"
             variant="outline"
             onClick={() => void devices.fetchNextPage()}
           >

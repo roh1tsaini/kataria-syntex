@@ -1,0 +1,105 @@
+import { useState } from "react";
+import { Menu } from "@base-ui/react/menu";
+import { Ellipsis } from "lucide-react";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { Button } from "./ui/button";
+import { FieldActionSheet } from "./ui/action-sheet";
+import "@/ui/styles/job-work.css";
+
+export type MoreMenuItem = {
+  id: string;
+  label: string;
+  onSelect: () => void;
+  destructive?: boolean;
+  disabled?: boolean;
+};
+
+/**
+ * Rare record actions behind one "More" button: an anchored menu on wide
+ * layouts and a floating choice island on phone. Renders nothing when there
+ * is nothing to offer.
+ */
+export function MoreMenu({
+  items,
+  label = "More actions",
+  disabled = false,
+}: {
+  items: readonly MoreMenuItem[];
+  label?: string;
+  disabled?: boolean;
+}) {
+  const phone = useFormFactor();
+  const [open, setOpen] = useState(false);
+  if (!items.length) return null;
+  const trigger = (
+    <Button
+      type="button"
+      variant="outline"
+      size="icon"
+      shape="circle"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
+      onClick={phone ? () => setOpen(true) : undefined}
+    >
+      <Ellipsis aria-hidden />
+    </Button>
+  );
+  if (phone)
+    return (
+      <>
+        {trigger}
+        <FieldActionSheet open={open} onOpenChange={setOpen} title={label}>
+          <div className="more-menu-options">
+            {items.map((item) => (
+              <Button
+                key={item.id}
+                type="button"
+                variant="outline"
+                disabled={item.disabled}
+                className={item.destructive ? "text-destructive" : undefined}
+                onClick={() => {
+                  setOpen(false);
+                  item.onSelect();
+                }}
+              >
+                {item.label}
+              </Button>
+            ))}
+          </div>
+        </FieldActionSheet>
+      </>
+    );
+  return (
+    <Menu.Root open={open} onOpenChange={setOpen}>
+      <Menu.Trigger render={trigger} />
+      <Menu.Portal>
+        <Menu.Positioner
+          side="bottom"
+          align="end"
+          sideOffset={6}
+          collisionPadding={12}
+          className="isolate z-50"
+        >
+          <Menu.Popup
+            aria-label={label}
+            data-slot="menu-content"
+            className="ui-menu z-50 max-h-(--available-height) min-w-48 overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none"
+          >
+            {items.map((item) => (
+              <Menu.Item
+                key={item.id}
+                disabled={item.disabled}
+                className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[destructive]:text-destructive"
+                data-destructive={item.destructive || undefined}
+                onClick={item.onSelect}
+              >
+                {item.label}
+              </Menu.Item>
+            ))}
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}

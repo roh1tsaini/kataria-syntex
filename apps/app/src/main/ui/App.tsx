@@ -20,15 +20,29 @@ import {
   canOpenNavItem,
   firstWorkPath,
 } from "@/ui/components/nav-config";
-import { initUpdateChecks } from "@/store/updates";
+import { initUpdateChecks, useUpdates } from "@/store/updates";
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery, rawRegisterQuery } from "@/lib/register-queries";
-import { isNative } from "@/lib/platform";
+import { isNative, supportsWhatsAppTab } from "@/lib/platform";
+import {
+  PERMISSIONS_SETUP_PATH,
+  useDevicePermissions,
+} from "@/lib/device-permissions";
+import {
+  WHATSAPP_TAB_PATH,
+  isWhatsAppTab,
+  useWorkTabs,
+} from "@/store/work-tabs";
 import { GuestRoute, ProtectedRoute } from "@/ui/components/protected-route";
 import { AppShell } from "@/ui/components/app-shell";
 import { Toaster } from "@/ui/components/toast";
+const PermissionsSetupPage = lazy(() =>
+  import("@/ui/components/android-permissions").then((m) => ({
+    default: m.PermissionsSetupPage,
+  })),
+);
 const UpdateDialog = lazy(() =>
   import("@/ui/components/update-dialog").then((m) => ({
     default: m.UpdateDialog,
@@ -41,6 +55,7 @@ import {
   AuthSkeleton,
   DownloadSkeleton,
   ScanApproveSkeleton,
+  ShellBootSkeleton,
   routeSkeleton,
   type ShellRoute,
 } from "@/ui/components/page-skeletons";
@@ -87,6 +102,17 @@ const WorkerArrivalsPage = lazyRoute(() =>
     default: m.WorkerArrivalsPage,
   })),
 );
+const PackingPage = lazyRoute(() =>
+  import("@/ui/pages/packing").then((m) => ({ default: m.PackingPage })),
+);
+const ChallansPage = lazyRoute(() =>
+  import("@/ui/pages/challans").then((m) => ({ default: m.ChallansPage })),
+);
+const ColorRecipesPage = lazyRoute(() =>
+  import("@/ui/pages/color-recipes").then((m) => ({
+    default: m.ColorRecipesPage,
+  })),
+);
 const MastersPage = lazyRoute(() =>
   import("@/ui/pages/masters").then((m) => ({ default: m.MastersPage })),
 );
@@ -105,6 +131,9 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/raw-material": RawMaterialPage.preload,
   "/send-to-job-worker": JobWorkPage.preload,
   "/receive-from-job-worker": WorkerArrivalsPage.preload,
+  "/packing": PackingPage.preload,
+  "/challans": ChallansPage.preload,
+  "/color-recipes": ColorRecipesPage.preload,
   "/masters": MastersPage.preload,
   "/recycle-bin": RecycleBinPage.preload,
   "/settings": SettingsRoute.preload,
@@ -141,6 +170,9 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/raw-material": <RawMaterialPage />,
   "/send-to-job-worker": <JobWorkPage />,
   "/receive-from-job-worker": <WorkerArrivalsPage />,
+  "/packing": <PackingPage />,
+  "/challans": <ChallansPage />,
+  "/color-recipes": <ColorRecipesPage />,
   "/recycle-bin": <RecycleBinPage />,
   "/settings": <SettingsRoute />,
   "/masters": <MastersPage />,
@@ -154,6 +186,17 @@ function WorkScreen({ path, children }: { path: string; children: ReactNode }) {
   if (item && !canOpenNavItem(user, item))
     return <Navigate to={firstWorkPath(user)} replace />;
   return children;
+}
+
+/** Desktop: the work-tab pane hosts WhatsApp itself, so this route renders
+ *  nothing while its tab is open. Without the tab (after a reload or a phone
+ *  layout) it opens the first work page; other shells have no such page. */
+function WhatsAppRoute() {
+  const user = useAuth((state) => state.user);
+  const open = useWorkTabs((state) => state.tabs.some(isWhatsAppTab));
+  if (!supportsWhatsAppTab()) return <NotFoundPage />;
+  if (open) return null;
+  return <Navigate to={firstWorkPath(user)} replace />;
 }
 
 const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
@@ -170,6 +213,7 @@ const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
           }
         />
       ))}
+      <Route path={WHATSAPP_TAB_PATH} element={<WhatsAppRoute />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   );
@@ -191,7 +235,7 @@ function AccountAccess() {
     }
   }
   return (
-    <main className="min-h-dvh px-(--gutter) py-(--space-section)">
+    <main className="min-h-dvh px-(--gutter) pt-[calc(var(--space-section)+max(var(--safe-area-inset-top),var(--chrome-top-inset)))] pb-(--space-section)">
       <PageLayout width="compact">
         <PageHeader
           title="Account access"
@@ -225,6 +269,24 @@ function AccountAccess() {
   );
 }
 
+/**
+ * Android: the guided permission setup runs once after sign-in while required
+ * access is missing, and again whenever Settings opens it. It stays open
+ * until staff finish or skip, even after every permission is granted, so the
+ * summary step is not cut short. Statuses that fail to load never block work.
+ */
+function usePermissionsSetup(authed: boolean, pathname: string) {
+  const { supported, isLoading, needsGuidedSetup, setupCompleted } =
+    useDevicePermissions();
+  const [started, setStarted] = useState(false);
+  if (authed && needsGuidedSetup && !started) setStarted(true);
+  if (!supported || !authed) return null;
+  if (pathname === PERMISSIONS_SETUP_PATH) return "manual";
+  if (setupCompleted) return null;
+  if (started) return "first-run";
+  return isLoading ? "checking" : null;
+}
+
 function ShellAccess() {
   const renderPage = useCallback(
     (href: string) => <WorkRoutes href={href} />,
@@ -234,8 +296,20 @@ function ShellAccess() {
   const user = useAuth((s) => s.user);
   const location = useLocation();
   const phone = useFormFactor();
+  const permissionsSetup = usePermissionsSetup(
+    status === "authed",
+    location.pathname,
+  );
   if (status === "guest" && location.pathname === "/") {
     return <Navigate to={isNative() ? "/auth" : "/downloads"} replace />;
+  }
+  if (permissionsSetup === "checking") return <ShellBootSkeleton />;
+  if (permissionsSetup) {
+    return (
+      <Suspense fallback={<ShellBootSkeleton />}>
+        <PermissionsSetupPage manual={permissionsSetup === "manual"} />
+      </Suspense>
+    );
   }
   if (
     status === "authed" &&
@@ -286,6 +360,16 @@ function DownloadOrAuth() {
   return <DownloadPage />;
 }
 
+function RequiredUpdate() {
+  const required = useUpdates((s) => s.requiredMinVersion !== null);
+  if (!required) return null;
+  return (
+    <Suspense fallback={null}>
+      <UpdateDialog />
+    </Suspense>
+  );
+}
+
 export function App() {
   const bootstrap = useAuth((s) => s.bootstrap);
   const status = useAuth((s) => s.status);
@@ -320,11 +404,7 @@ export function App() {
   return (
     <ErrorBoundary resetOn={location.pathname}>
       <ChromeDragStrip />
-      {isNative() && (
-        <Suspense fallback={null}>
-          <UpdateDialog />
-        </Suspense>
-      )}
+      {isNative() && <RequiredUpdate />}
       <div ref={scrollRef} className="app-scroll">
         <Suspense fallback={null}>
           <Routes location={location}>

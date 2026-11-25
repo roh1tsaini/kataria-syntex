@@ -131,7 +131,10 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
   });
   await expect(search).toHaveAttribute("placeholder", "Search receipts");
   const sort = page.getByRole("combobox", { name: "Sort records" });
-  const filters = page.getByRole("button", { name: "Filters", exact: true });
+  const filters = page.getByRole("button", {
+    name: isMobile ? "Filter and sort" : "Filters",
+    exact: true,
+  });
   const create = page.getByRole("button", { name: "New entry", exact: true });
   const heading = page.getByRole("heading", {
     name: "Raw material",
@@ -180,31 +183,42 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     const after = await create.boundingBox();
     expect(after?.x).toBeCloseTo(before.x, 0);
     expect(after?.y).toBeCloseTo(before.y, 0);
-  } else {
-    await expectCentersAligned(heading, create);
-  }
-  await expectCentersAligned(sort, filters);
-  const radius = await filters.evaluate(
-    (el) => getComputedStyle(el).borderRadius,
-  );
-  await expect(sort).toHaveCSS("border-radius", radius);
-  await expect(page.locator(".register-search")).toHaveCSS(
-    "border-radius",
-    radius,
-  );
-  const view = page.getByRole("group", { name: "View", exact: true });
-  const filterHeight = await filters.evaluate(
-    (element) => getComputedStyle(element).height,
-  );
-  await expect(view).toHaveCSS("height", filterHeight);
-
-  if (isMobile) {
+    await expectCentersAligned(page.locator(".register-search"), filters);
+    const radius = await filters.evaluate(
+      (el) => getComputedStyle(el).borderRadius,
+    );
+    await expect(page.locator(".register-search")).toHaveCSS(
+      "border-radius",
+      radius,
+    );
+    await filters.click();
+    const view = page.getByRole("group", { name: "View", exact: true });
     for (const label of ["List", "Board"]) {
       const segment = view.getByRole("button", { name: label, exact: true });
       const size = await segment.boundingBox();
       expect(size?.height).toBeGreaterThanOrEqual(44);
       expect(size?.width).toBeGreaterThanOrEqual(44);
     }
+    await page.getByRole("button", { name: "Done", exact: true }).click();
+  } else {
+    await expectCentersAligned(heading, create);
+    await expectCentersAligned(sort, filters);
+    const radius = await filters.evaluate(
+      (el) => getComputedStyle(el).borderRadius,
+    );
+    await expect(sort).toHaveCSS("border-radius", radius);
+    await expect(page.locator(".register-search")).toHaveCSS(
+      "border-radius",
+      radius,
+    );
+    const view = page.getByRole("group", { name: "View", exact: true });
+    const filterHeight = await filters.evaluate(
+      (element) => getComputedStyle(element).height,
+    );
+    await expect(view).toHaveCSS("height", filterHeight);
+  }
+
+  if (isMobile) {
     const menu = page.getByRole("button", { name: "Open navigation" });
     const menuRadius = await menu.evaluate(
       (el) => getComputedStyle(el).borderRadius,
@@ -285,9 +299,11 @@ test("receipt unit choices and weight suffixes fit every skin and larger text", 
   await page.goto("/raw-material");
   await page.getByRole("button", { name: "New entry", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
+  const unitChoices = form.getByRole("group", { name: "Weight unit" });
   for (const unit of ["g", "kg"]) {
-    await form.getByRole("combobox", { name: /^Weight unit:/ }).click();
-    await page.getByRole("option", { name: unit, exact: true }).click();
+    const choice = unitChoices.getByRole("button", { name: unit, exact: true });
+    await choice.click();
+    await expect(choice).toHaveAttribute("aria-pressed", "true");
     for (const textSize of [16, 32]) {
       await page.evaluate(
         (size) => (document.documentElement.style.fontSize = `${size}px`),
@@ -308,7 +324,7 @@ test("receipt unit choices and weight suffixes fit every skin and larger text", 
             },
             { skin, dark },
           );
-          await expectTextFits(form.locator('[data-slot="select-value"]'));
+          await expectTextFits(choice);
           for (const suffix of await form
             .locator('[data-slot="input-group-addon"]')
             .filter({ hasText: unit })
@@ -386,10 +402,9 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     includeHidden: true,
   });
   await expect(search).toBeVisible();
-  const parentScroll =
-    initialWidth < 768
-      ? page.locator(".shell-scroll:visible").first()
-      : page.getByRole("region", { name: "Raw material records" });
+  await expect(page.getByText(/\bKS-1048\b/).first()).toBeVisible();
+  // The page scrolls the register on every layout.
+  const parentScroll = page.locator(".shell-scroll:visible").first();
   await parentScroll.evaluate((element) => {
     element.scrollTop = 180;
   });
@@ -508,7 +523,7 @@ test("master fields reset visible searches, retain all options and wrap long nam
   await page.getByRole("button", { name: "New entry", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
   const supplier = form.getByRole("combobox", {
-    name: "Sender (optional)",
+    name: "Sender",
     exact: true,
   });
   await supplier.fill("Shree");
@@ -518,7 +533,7 @@ test("master fields reset visible searches, retain all options and wrap long nam
   await page.getByRole("option").filter({ hasText: "Shreeji Yarns" }).click();
   await form
     .getByRole("button", {
-      name: "Show sender (optional) options",
+      name: "Show sender options",
       exact: true,
     })
     .click();
@@ -546,7 +561,7 @@ test("master fields reset visible searches, retain all options and wrap long nam
   );
   await form
     .getByRole("button", {
-      name: "Show sender (optional) options",
+      name: "Show sender options",
       exact: true,
     })
     .click();
@@ -683,7 +698,8 @@ test("fields use one focus edge in every skin and retain error feedback", async 
       await expect(group).toHaveCSS("outline-style", "solid");
       await expect(group).toHaveCSS("outline-width", "2px");
       await expect(group).toHaveCSS("outline-offset", "-2px");
-      await expect(group).not.toHaveCSS("box-shadow", "none");
+      // Resting and focused fields are flat; only floating layers cast shadows.
+      await expect(group).toHaveCSS("box-shadow", "none");
       await expect(weight).toHaveCSS("outline-style", "none");
       await select.focus();
       await expect(select).toHaveCSS("outline-offset", "-2px");

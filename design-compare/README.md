@@ -20,7 +20,7 @@
 
 - Open gallery files directly in a browser.
 - A gallery's samples do not approve its geometry, labels or data fields for production.
-- Physical printing and label-stock alignment remain owner-verified pending.
+- Physical printing and label-stock alignment remain user-verified pending.
 - The brand studio is the single viewing file. Fonts, images, logos and licences are embedded, so it opens offline after copying that HTML alone. [Source asset notes](brand-assets/README.md) document the editable source files. Viewer selections are drafts; they do not approve or publish a brand.
 
 ## Astra print comparisons

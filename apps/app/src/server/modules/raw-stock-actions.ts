@@ -59,7 +59,7 @@ export async function summarizeRawEntries(
 }
 
 export async function readRawStockEvidencePage(
-  db: Db,
+  db: Database,
   entryId: string,
   beforeRevision?: number,
 ): Promise<RawStockEvidencePage> {
@@ -74,21 +74,24 @@ export async function readRawStockEvidencePage(
     .where(eq(rawEntries.id, entryId))
     .limit(1);
   if (!source) throw new RawStockError("not_found", 404);
-  const checks = await loadLatestRawStockChecks(db, [source.batch.id]);
-  const rows = await db
-    .select({ record: rawStockEvidence, byName: users.name })
-    .from(rawStockEvidence)
-    .leftJoin(users, eq(users.id, rawStockEvidence.userId))
-    .where(
-      and(
-        eq(rawStockEvidence.batchId, source.batch.id),
-        beforeRevision === undefined
-          ? undefined
-          : lt(rawStockEvidence.stockRevision, beforeRevision),
-      ),
-    )
-    .orderBy(desc(rawStockEvidence.stockRevision))
-    .limit(51);
+  // The checks and the evidence page are independent reads.
+  const [checks, rows] = await Promise.all([
+    loadLatestRawStockChecks(db, [source.batch.id]),
+    db
+      .select({ record: rawStockEvidence, byName: users.name })
+      .from(rawStockEvidence)
+      .leftJoin(users, eq(users.id, rawStockEvidence.userId))
+      .where(
+        and(
+          eq(rawStockEvidence.batchId, source.batch.id),
+          beforeRevision === undefined
+            ? undefined
+            : lt(rawStockEvidence.stockRevision, beforeRevision),
+        ),
+      )
+      .orderBy(desc(rawStockEvidence.stockRevision))
+      .limit(51),
+  ]);
   const records = rows.slice(0, 50).map(({ record, byName }) => {
     const evidence: unknown = JSON.parse(record.evidence);
     return {

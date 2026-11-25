@@ -199,7 +199,7 @@ test("a saved receipt reveals the retained rows during a background refresh", as
   }
   await expect(receiptRows(page)).toHaveCount(9);
   await expect(
-    page.getByRole("button", { name: "Stock for NO-FLICKER", exact: true }),
+    receiptRows(page).filter({ hasText: "NO-FLICKER" }),
   ).toBeVisible();
   expect(await monitor.evaluate((watch) => watch.stop())).toEqual({
     skeletons: [],

@@ -56,6 +56,27 @@ test("bootstrap keeps a cached staff session when the server returns 503", async
   expect(tokenWrites).toEqual([]);
 });
 
+test("concurrent bootstraps share one request and keep an unchanged profile", async () => {
+  configureSessionCache();
+  const me = spyOn(globalThis, "fetch").mockResolvedValue(
+    Response.json({ user: cachedUser }),
+  );
+
+  const first = useAuth.getState().bootstrap();
+  const profile = useAuth.getState().user;
+  expect(profile).toEqual(cachedUser);
+  const second = useAuth.getState().bootstrap();
+  expect(second).toBe(first);
+  await Promise.all([first, second]);
+  expect(me).toHaveBeenCalledTimes(1);
+  expect(useAuth.getState().user).toBe(profile);
+
+  const renamed = { ...cachedUser, name: "Updated Name" };
+  me.mockResolvedValue(Response.json({ user: renamed }));
+  await useAuth.getState().bootstrap();
+  expect(useAuth.getState().user).toEqual(renamed);
+});
+
 test("bootstrap keeps a cached staff session when the network is offline", async () => {
   const { values, tokenWrites } = configureSessionCache();
   const offlineFetch: typeof fetch = Object.assign(

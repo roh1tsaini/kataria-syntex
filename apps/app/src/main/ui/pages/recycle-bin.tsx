@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 
 import { Link } from "react-router-dom";
 import { Info, RotateCcw, Trash2 } from "lucide-react";
@@ -27,7 +27,6 @@ import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
-  REGISTER_ACTION,
   RegisterCard,
   RegisterTable,
   RegisterToolbarSkeleton,
@@ -48,7 +47,7 @@ import {
 } from "@/ui/components/register-controls";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { buttonVariants } from "@/ui/components/ui/button";
+import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
   EmptyContent,
@@ -77,6 +76,111 @@ const DEADLINE_OPTIONS = [
   { value: "all", label: "Any deadline" },
   { value: "week", label: "Within 7 days" },
 ] as const;
+
+const RecycleRegisterRow = memo(function RecycleRegisterRow({
+  item,
+  index,
+  start,
+  measure,
+  disabled,
+  loading,
+  deletedLabel,
+  onRestore,
+}: {
+  item: RecycleItem;
+  index: number;
+  start?: number;
+  measure: (element: HTMLElement | null) => void;
+  disabled: boolean;
+  loading: boolean;
+  deletedLabel: string;
+  onRestore: (item: RecycleItem) => Promise<void>;
+}) {
+  if (start !== undefined) {
+    return (
+      <li
+        data-index={index}
+        ref={measure}
+        className="receipt-card"
+        style={{
+          transform: `translateY(${start}px)`,
+        }}
+      >
+        <div className="flex items-start gap-3">
+          <LeadTile ariaHidden>
+            <Trash2 aria-hidden />
+          </LeadTile>
+          <div className="min-w-0 flex-1">
+            <p className="receipt-title">{item.title}</p>
+            <p className="mt-1 text-(length:--text-meta) text-muted-foreground">
+              {item.entity === "order" ? "Order" : "Raw material receipt"} ·{" "}
+              {item.description}
+            </p>
+            <p className="mt-1 text-(length:--text-meta) tabular-nums text-muted-foreground">
+              Deleted {deletedLabel}{" "}
+            </p>
+          </div>
+        </div>
+        <div className="receipt-footer">
+          <span className="receipt-owner">
+            {item.purgeAt === null
+              ? "Retained for stock history"
+              : `Restore until ${fmtDay(item.purgeAt)}`}
+          </span>
+          <div className="receipt-actions">
+            <LoadingButton
+              variant="ghost"
+              size="sm"
+              disabled={disabled}
+              loading={loading}
+              aria-label={`Restore ${item.title}`}
+              onClick={() => void onRestore(item)}
+            >
+              <RotateCcw aria-hidden />
+              Restore
+            </LoadingButton>
+          </div>
+        </div>
+      </li>
+    );
+  }
+  return (
+    <tr data-index={index} ref={measure} className="group/deleted-record">
+      <td className="w-full max-w-0">
+        <p className="record-owner-name font-semibold text-foreground">
+          {item.title}
+        </p>
+        <p className="record-owner-name table-secondary">
+          {item.entity === "order" ? "Order" : "Raw material receipt"} ·{" "}
+          {item.description}
+        </p>
+      </td>
+      <td className="text-(length:--text-dense) whitespace-nowrap text-muted-foreground">
+        {deletedLabel}
+      </td>
+      <td className="text-(length:--text-dense) whitespace-nowrap tabular-nums text-muted-foreground">
+        {item.purgeAt === null
+          ? "Retained for stock history"
+          : fmtDay(item.purgeAt)}
+      </td>
+      <td className="register-col-actions">
+        <div className="register-row-actions">
+          <LoadingButton
+            variant="ghost"
+            size="sm"
+            disabled={disabled}
+            loading={loading}
+            aria-label={`Restore ${item.title}`}
+            onClick={() => void onRestore(item)}
+          >
+            <RotateCcw aria-hidden />
+            <span>Restore</span>
+          </LoadingButton>
+        </div>
+      </td>
+    </tr>
+  );
+});
 
 /**
  * Scheduled cleanup expires ordinary records after 30 days. Referenced stock
@@ -122,7 +226,7 @@ export function RecycleBinPage() {
     }
   };
 
-  const onRestore = async (item: RecycleItem) => {
+  const onRestore = useCallback(async (item: RecycleItem) => {
     const current = useAuth.getState().user;
     if (
       !canWork(current, "history.restore") ||
@@ -142,7 +246,7 @@ export function RecycleBinPage() {
     } finally {
       setRestoringId(null);
     }
-  };
+  }, []);
 
   const filteredItems = useMemo(
     () => selectRecycleItems(items ?? [], search, filters, sort),
@@ -157,12 +261,16 @@ export function RecycleBinPage() {
     reveal.rows,
     reveal.sentinelRef,
     TABLE_ROW_ESTIMATE,
+    { enabled: !phone },
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132);
+  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
+    enabled: phone,
+  });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   const cardsItems = cardsWindow.getVirtualItems();
+  const relativeTimeOptions = { now: new Date(), freshLabel: "just now" };
   const activeFilters = [
     ...(filters.period !== "all"
       ? [
@@ -281,12 +389,13 @@ export function RecycleBinPage() {
                       <EmptyTitle>Nothing in the bin</EmptyTitle>
                     </EmptyHeader>
                     <EmptyContent>
-                      <Link
-                        to="/raw-material"
-                        className={buttonVariants({ variant: "outline" })}
+                      <Button
+                        render={<Link to="/raw-material" />}
+                        nativeButton={false}
+                        variant="outline"
                       >
                         Open raw material
-                      </Link>
+                      </Button>
                     </EmptyContent>
                   </Empty>
                 ) : filteredItems.length === 0 ? (
@@ -341,51 +450,21 @@ export function RecycleBinPage() {
                               renderRow={(virtualRow) => {
                                 const item = reveal.rows[virtualRow.index];
                                 return (
-                                  <tr
+                                  <RecycleRegisterRow
                                     key={item.id}
-                                    data-index={virtualRow.index}
-                                    ref={tableWindow.measureElement}
-                                    className="group/deleted-record"
-                                  >
-                                    <td className="w-full max-w-0">
-                                      <p className="record-owner-name font-semibold text-foreground">
-                                        {item.title}
-                                      </p>
-                                      <p className="record-owner-name table-secondary">
-                                        {item.entity === "order"
-                                          ? "Order"
-                                          : "Raw material receipt"}{" "}
-                                        · {item.description}
-                                      </p>
-                                    </td>
-                                    <td className="text-sm whitespace-nowrap text-muted-foreground">
-                                      {fmtRelative(item.deletedAt, {
-                                        freshLabel: "just now",
-                                      })}
-                                    </td>
-                                    <td className="text-sm whitespace-nowrap tabular-nums text-muted-foreground">
-                                      {item.purgeAt === null
-                                        ? "Retained for stock history"
-                                        : fmtDay(item.purgeAt)}
-                                    </td>
-                                    <td className="register-col-actions">
-                                      <div className="register-row-actions">
-                                        <LoadingButton
-                                          {...REGISTER_ACTION}
-                                          disabled={
-                                            !canRestore(item) ||
-                                            restoringId !== null
-                                          }
-                                          loading={restoringId === item.id}
-                                          aria-label={`Restore ${item.title}`}
-                                          onClick={() => void onRestore(item)}
-                                        >
-                                          <RotateCcw aria-hidden />
-                                          <span>Restore</span>
-                                        </LoadingButton>
-                                      </div>
-                                    </td>
-                                  </tr>
+                                    item={item}
+                                    index={virtualRow.index}
+                                    measure={tableWindow.measureElement}
+                                    disabled={
+                                      !canRestore(item) || restoringId !== null
+                                    }
+                                    loading={restoringId === item.id}
+                                    deletedLabel={fmtRelative(
+                                      item.deletedAt,
+                                      relativeTimeOptions,
+                                    )}
+                                    onRestore={onRestore}
+                                  />
                                 );
                               }}
                             />
@@ -404,57 +483,22 @@ export function RecycleBinPage() {
                         {cardsItems.map((virtualRow) => {
                           const item = reveal.rows[virtualRow.index];
                           return (
-                            <li
+                            <RecycleRegisterRow
                               key={item.id}
-                              data-index={virtualRow.index}
-                              ref={cardsWindow.measureElement}
-                              className="receipt-card"
-                              style={{
-                                transform: `translateY(${virtualRow.start}px)`,
-                              }}
-                            >
-                              <div className="flex items-start gap-3">
-                                <LeadTile ariaHidden>
-                                  <Trash2 aria-hidden />
-                                </LeadTile>
-                                <div className="min-w-0 flex-1">
-                                  <p className="receipt-title">{item.title}</p>
-                                  <p className="mt-1 text-xs text-muted-foreground">
-                                    {item.entity === "order"
-                                      ? "Order"
-                                      : "Raw material receipt"}{" "}
-                                    · {item.description}
-                                  </p>
-                                  <p className="mt-1 text-xs tabular-nums text-muted-foreground">
-                                    Deleted{" "}
-                                    {fmtRelative(item.deletedAt, {
-                                      freshLabel: "just now",
-                                    })}{" "}
-                                  </p>
-                                </div>
-                              </div>
-                              <div className="receipt-footer">
-                                <span className="receipt-owner">
-                                  {item.purgeAt === null
-                                    ? "Retained for stock history"
-                                    : `Restore until ${fmtDay(item.purgeAt)}`}
-                                </span>
-                                <div className="receipt-actions">
-                                  <LoadingButton
-                                    {...REGISTER_ACTION}
-                                    disabled={
-                                      !canRestore(item) || restoringId !== null
-                                    }
-                                    loading={restoringId === item.id}
-                                    aria-label={`Restore ${item.title}`}
-                                    onClick={() => void onRestore(item)}
-                                  >
-                                    <RotateCcw aria-hidden />
-                                    Restore
-                                  </LoadingButton>
-                                </div>
-                              </div>
-                            </li>
+                              item={item}
+                              index={virtualRow.index}
+                              start={virtualRow.start}
+                              measure={cardsWindow.measureElement}
+                              disabled={
+                                !canRestore(item) || restoringId !== null
+                              }
+                              loading={restoringId === item.id}
+                              deletedLabel={fmtRelative(
+                                item.deletedAt,
+                                relativeTimeOptions,
+                              )}
+                              onRestore={onRestore}
+                            />
                           );
                         })}
                       </ul>

@@ -1,15 +1,30 @@
 /**
  * Electron dev orchestrator: starts the Vite dev server, waits for it to
  * answer on :1420, then launches Electron with KC_DEV=1. Ctrl+C / exit
- * tears both down.
+ * tears both down. `--demo` serves the sample-data demo API from Vite
+ * instead of proxying to the local Worker, so no sign-in is needed.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { bundleElectron } from "./bundle";
 
-const vite = spawn("bunx", ["vite", "--port", "1420", "--strictPort"], {
-  stdio: ["ignore", "pipe", "pipe"],
-  shell: process.platform === "win32",
-});
+const DEV_ORIGIN = "http://localhost:1420";
+const demo = process.argv.includes("--demo");
+
+const vite = spawn(
+  "bunx",
+  [
+    "--bun",
+    "vite",
+    "--port",
+    "1420",
+    "--strictPort",
+    ...(demo ? ["--mode", "demo"] : []),
+  ],
+  {
+    stdio: ["ignore", "pipe", "pipe"],
+    shell: process.platform === "win32",
+  },
+);
 
 let electron: ChildProcess | null = null;
 let exited = false;
@@ -26,7 +41,7 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function waitForVite(): Promise<boolean> {
   for (let i = 0; i < 60; i++) {
     try {
-      const res = await fetch("http://localhost:1420");
+      const res = await fetch(DEV_ORIGIN);
       if (res.ok) return true;
     } catch {
       // not up yet
@@ -54,9 +69,17 @@ if (!built.success) {
   shutdown(1);
 }
 
+// Electron-hosted terminals (VS Code, T3 Code) export ELECTRON_RUN_AS_NODE=1,
+// which makes electron.exe behave like plain Node and crash the main process on
+// require("electron"). Strip it so the window can start.
+// Demo mode: main's API bridge targets the Vite demo middleware.
+const electronEnv: NodeJS.ProcessEnv = { ...process.env, KC_DEV: "1" };
+if (demo) electronEnv.KC_API_ORIGIN = DEV_ORIGIN;
+delete electronEnv.ELECTRON_RUN_AS_NODE;
+
 electron = spawn("bunx", ["electron", "."], {
   stdio: "inherit",
-  env: { ...process.env, KC_DEV: "1" },
+  env: electronEnv,
   shell: process.platform === "win32",
 });
 

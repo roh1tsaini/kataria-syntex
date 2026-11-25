@@ -2,3 +2,30 @@
 .weight-scan-note {
   color: var(--warning);
 }
+
+/* Reserve the icon-only scan slot from the start so async camera detection
+   never shifts the input or its unit label. The slot is as wide as the field
+   is tall, and never taller, so a weight field lines up with the plain
+   Cones, Less and Net fields beside it. */
+.weight-scan-slot {
+  display: inline-flex;
+  width: max(var(--control-h), var(--touch-min));
+  height: 100%;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.weight-scan-trigger[data-slot="button"] {
+  width: max(var(--control-h), var(--touch-min));
+  height: 100%;
+  min-width: max(var(--control-h), var(--touch-min));
+  min-height: 0;
+  padding: 0;
+}
+
+.weight-scan-trigger[data-slot="button"] .weight-scan-icon {
+  /* --icon-size already includes the text scale. */
+  width: var(--icon-size);
+  height: var(--icon-size);
+}

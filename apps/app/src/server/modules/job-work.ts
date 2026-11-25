@@ -37,8 +37,9 @@ import { JobWorkError, jobConeBatches } from "./job-work-calculations";
 
 export { JobWorkError } from "./job-work-calculations";
 
+/** Top-level register read: the two owner-name lookups run together. */
 export async function listJobStock(
-  db: Db,
+  db: Database,
   companyId: string,
 ): Promise<JobStock[]> {
   const rows = await db
@@ -84,22 +85,19 @@ export async function listJobStock(
   const ownerIds = [
     ...new Set(availableRows.map(({ batch }) => batch.ownerId)),
   ];
-  const companyNames = new Map(
-    (
-      await db
-        .select({ id: companies.id, name: companies.name })
-        .from(companies)
-        .where(inArray(companies.id, ownerIds))
-    ).map((r) => [r.id, r.name]),
-  );
-  const partyNames = new Map(
-    (
-      await db
-        .select({ id: parties.id, name: parties.name })
-        .from(parties)
-        .where(inArray(parties.id, ownerIds))
-    ).map((r) => [r.id, r.name]),
-  );
+  // Owner names are independent reads, so they run together.
+  const [companyRows, partyRows] = await Promise.all([
+    db
+      .select({ id: companies.id, name: companies.name })
+      .from(companies)
+      .where(inArray(companies.id, ownerIds)),
+    db
+      .select({ id: parties.id, name: parties.name })
+      .from(parties)
+      .where(inArray(parties.id, ownerIds)),
+  ]);
+  const companyNames = new Map(companyRows.map((r) => [r.id, r.name]));
+  const partyNames = new Map(partyRows.map((r) => [r.id, r.name]));
   return availableRows.map(
     ({ batch, receiptId, date, bags, cones, availableKg }) => ({
       id: batch.id,
@@ -224,8 +222,9 @@ async function tareSnapshot(
 async function colorNames(tx: Transaction, ids: (string | null)[]) {
   const unique = [...new Set(ids.filter((id) => id !== null))];
   if (unique.length === 0) return new Map<string, string>();
+  // Names and codes only: the recipe JSON stays out of the send transaction.
   const rows = await tx
-    .select()
+    .select({ id: colors.id, name: colors.name, code: colors.code })
     .from(colors)
     .where(and(inArray(colors.id, unique), isNull(colors.deletedAt)));
   if (rows.length !== unique.length) throw new JobWorkError("invalid_job_work");

@@ -89,11 +89,16 @@ export function hasPendingSave() {
   return depth > 0;
 }
 
+/** Dedicated work pages on screen; pages in hidden tabs do not count. */
+function visibleWorkPages() {
+  return Array.from(
+    document.querySelectorAll<HTMLElement>("[data-work-page]"),
+  ).filter((element) => element.getClientRects().length > 0);
+}
+
 /** True while a work page is visible anywhere (it must not be swapped away). */
 function hasVisibleWorkPage() {
-  return Array.from(document.querySelectorAll("[data-work-page]")).some(
-    (element) => (element as HTMLElement).getClientRects().length > 0,
-  );
+  return visibleWorkPages().length > 0;
 }
 
 /** Toast copy shown when in-app navigation is refused mid-save. */
@@ -115,6 +120,25 @@ export function blockWorkNavigation() {
     return true;
   }
   if (hasVisibleWorkPage()) {
+    toastError(OPEN_WORK_PAGE_BLOCK_COPY);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * The work-tab strip's guard. Selecting, opening, reordering or closing tabs
+ * never replaces the visible page, so a read-only work page (such as send
+ * details) allows them. An unresolved save, or an entry form open on the
+ * visible page, still refuses them until it is finished or closed.
+ * Returns true when the caller must stop (and the user was told why).
+ */
+export function blockTabNavigation() {
+  if (hasPendingSave()) {
+    toastError(PENDING_SAVE_BLOCK_COPY);
+    return true;
+  }
+  if (visibleWorkPages().some((page) => page.querySelector("form") !== null)) {
     toastError(OPEN_WORK_PAGE_BLOCK_COPY);
     return true;
   }

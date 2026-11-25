@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { api, friendlyError, useAuth } from "@kataria-syntex/app-core";
+import { api, fmtTime, friendlyError, useAuth } from "@kataria-syntex/app-core";
 import type { ActiveStaffCode } from "@kataria-syntex/shared";
 import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
@@ -25,7 +25,7 @@ export function StaffLoginCodes() {
     .filter((row) => Date.parse(row.expiresAt) > Date.now());
   return (
     <section className="settings-section" aria-labelledby="staff-codes-heading">
-      <div className="settings-section-header">
+      <div className="settings-section-header items-start">
         <div className="settings-section-heading">
           <h3 id="staff-codes-heading" className="settings-section-title">
             Staff sign-in codes
@@ -36,6 +36,7 @@ export function StaffLoginCodes() {
           </p>
         </div>
         <LoadingButton
+          size="sm"
           variant="outline"
           loading={codes.isFetching}
           onClick={() => {
@@ -60,13 +61,12 @@ export function StaffLoginCodes() {
                 <p className="settings-list-meta">
                   {row.deviceLabel} · request {row.requestId.slice(0, 8)} ·
                   expires{" "}
-                  {new Date(row.expiresAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  <time dateTime={row.expiresAt}>{fmtTime(row.expiresAt)}</time>
                 </p>
               </div>
-              <p className="font-mono text-xl tabular-nums">{row.code}</p>
+              <p className="font-mono text-(length:--text-title) tabular-nums">
+                {row.code}
+              </p>
             </div>
           ))}
         </div>

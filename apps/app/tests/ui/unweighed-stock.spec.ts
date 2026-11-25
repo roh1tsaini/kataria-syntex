@@ -39,8 +39,8 @@ for (const theme of ["light", "dark"] as const) {
       page.getByText("1 receipt has unknown weight.", { exact: true }),
     ).toBeVisible();
     await page.getByRole("searchbox").fill("UNWEIGHED-COUNTS");
-    const row = receiptRows(page);
-    await expect(row).toHaveCount(1);
+    const row = receiptRows(page).filter({ hasText: "UNWEIGHED-COUNTS" });
+    await expect(receiptRows(page)).toHaveCount(1);
     await expect(row).toContainText("Unknown");
     await expect(row).toContainText("0 bags · 12 cones");
     await page.goto("/");

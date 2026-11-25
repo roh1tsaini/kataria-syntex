@@ -1,4 +1,5 @@
 import { and, eq, isNull } from "drizzle-orm";
+import { alias } from "drizzle-orm/mysql-core";
 import type { OwnerType, RawEntry, RawSnapshot } from "@kataria-syntex/shared";
 import { batches, companies, parties, rawEntries } from "../db/schema";
 import type { Db, Transaction } from "../lib/db";
@@ -106,7 +107,33 @@ export type JoinedRawEntry = {
   quantityReviewRequired: number;
 };
 
+const ownerCompany = alias(companies, "owner_company");
+const ownerParty = alias(parties, "owner_party");
+
+/** Owner columns joined inline: the same register rows also carry their owner name. */
+export const joinedWithOwner = {
+  ...joined,
+  ownerCompanyId: ownerCompany.id,
+  ownerCompanyName: ownerCompany.name,
+  ownerPartyId: ownerParty.id,
+  ownerPartyName: ownerParty.name,
+};
+
 /** Owner ids resolve against companies first, parties second. */
+export function entryOwner(row: {
+  ownerCompanyId: string | null;
+  ownerCompanyName: string | null;
+  ownerPartyId: string | null;
+  ownerPartyName: string | null;
+}): { type: OwnerType; name: string } | null {
+  if (row.ownerCompanyId !== null && row.ownerCompanyName !== null)
+    return { type: "company", name: row.ownerCompanyName };
+  if (row.ownerPartyId !== null && row.ownerPartyName !== null)
+    return { type: "party", name: row.ownerPartyName };
+  return null;
+}
+
+/** Owner names for one row inserted inside a transaction that already holds its lock. */
 export async function resolveOwner(
   db: Db,
   ownerId: string,
@@ -154,13 +181,15 @@ export function toEntry(
 /** One live entry, shaped for the client — null when it is missing or binned. */
 export async function readEntry(db: Db, id: string): Promise<RawEntry | null> {
   const rows = await db
-    .select(joined)
+    .select(joinedWithOwner)
     .from(rawEntries)
     .innerJoin(batches, eq(batches.id, rawEntries.batchId))
     .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+    .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+    .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
     .where(and(eq(rawEntries.id, id), isNull(rawEntries.deletedAt)));
   const row = rows[0];
   if (!row) return null;
-  const owner = await resolveOwner(db, row.ownerId);
+  const owner = entryOwner(row);
   return owner ? toEntry(row, owner) : null;
 }

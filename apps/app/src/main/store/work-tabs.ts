@@ -3,11 +3,23 @@ import { create } from "zustand";
 /** A retained work tab keeps its own identity; its page may be replaced. */
 export type WorkTab = { id: string; path: string; href: string };
 type WorkPage = { path: string; href: string };
+
+/** Desktop-only: the single dedicated WhatsApp tab. Never a page the `+`
+ *  picker offers, so it is opened by the share action alone. */
+export const WHATSAPP_TAB_PATH = "/whatsapp-tab";
+
+/** True for the dedicated Desktop WhatsApp tab, whatever its id. */
+export function isWhatsAppTab(tab: Pick<WorkTab, "path">): boolean {
+  return tab.path === WHATSAPP_TAB_PATH;
+}
+
 type WorkTabs = {
   tabs: WorkTab[];
   activeId: string | null;
   /** Adds a new tab, even for a page that is already open. */
   open: (page: WorkPage) => string | null;
+  /** Opens the single WhatsApp tab, or selects it when already open. */
+  openWhatsApp: () => string;
   /** Replaces the active tab's page in place; creates a tab when none is active. */
   navigate: (page: WorkPage) => void;
   select: (id: string) => void;
@@ -46,9 +58,21 @@ export const useWorkTabs = create<WorkTabs>()((set, get) => ({
   tabs: [],
   activeId: null,
   open: (page) => {
+    if (page.path === WHATSAPP_TAB_PATH) return get().openWhatsApp();
     if (!validPage(page)) return null;
     const tab = newTab(page);
     set((state) => ({ tabs: [...state.tabs, tab], activeId: tab.id }));
+    return tab.id;
+  },
+  openWhatsApp: () => {
+    const state = get();
+    const existing = state.tabs.find(isWhatsAppTab);
+    if (existing) {
+      if (state.activeId !== existing.id) set({ activeId: existing.id });
+      return existing.id;
+    }
+    const tab = newTab({ path: WHATSAPP_TAB_PATH, href: WHATSAPP_TAB_PATH });
+    set((current) => ({ tabs: [...current.tabs, tab], activeId: tab.id }));
     return tab.id;
   },
   navigate: (page) => {

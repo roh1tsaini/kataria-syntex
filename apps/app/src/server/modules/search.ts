@@ -12,7 +12,9 @@ import {
 import { alias } from "drizzle-orm/mysql-core";
 import {
   canWork,
+  fmtDay,
   searchResponseSchema,
+  type OrderStatus,
   type SearchHit,
   type ServerSearchCategory,
   type WorkRoleAccess,
@@ -34,6 +36,16 @@ import {
   workerReturnSources,
 } from "../db/worker-returns";
 import type { Db } from "../lib/db";
+
+const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
+  open: "Open",
+  in_progress: "In progress",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+const orderStatusLabel = (status: string): string =>
+  ORDER_STATUS_LABELS[status as OrderStatus] ?? status;
 
 const likePattern = (q: string) =>
   `%${q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`;
@@ -71,6 +83,8 @@ export async function searchWorkspaceData(
                 id: orders.id,
                 number: orders.number,
                 name: parties.name,
+                date: orders.date,
+                status: orders.status,
               })
               .from(orders)
               .leftJoin(parties, eq(parties.id, orders.partyId))
@@ -111,7 +125,10 @@ export async function searchWorkspaceData(
               id: r.id,
               category: "orders",
               title: `ORD-${r.number}`,
-              subtitle: r.name ?? undefined,
+              subtitle:
+                [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") ||
+                undefined,
+              badge: orderStatusLabel(r.status),
               href: `/orders?task=detail:${r.id}`,
             }));
           })()
@@ -125,6 +142,8 @@ export async function searchWorkspaceData(
                 id: rawEntries.id,
                 challan: rawEntries.supplierChallanNo,
                 lot: batches.lotNo,
+                date: rawEntries.date,
+                supplier: parties.name,
               })
               .from(rawEntries)
               .innerJoin(batches, eq(batches.id, rawEntries.batchId))
@@ -164,6 +183,9 @@ export async function searchWorkspaceData(
               id: r.id,
               category: "receipts",
               title: r.challan || r.lot || "Receipt",
+              subtitle:
+                [r.supplier, fmtDay(r.date)].filter(Boolean).join(" · ") ||
+                undefined,
               href: `/raw-material?task=stock.${r.id}`,
             }));
           })()
@@ -175,6 +197,7 @@ export async function searchWorkspaceData(
                 id: jobSends.id,
                 number: jobSends.number,
                 name: parties.name,
+                date: jobSends.date,
               })
               .from(jobSends)
               .innerJoin(batches, eq(batches.id, jobSends.sourceBatchId))
@@ -216,7 +239,9 @@ export async function searchWorkspaceData(
               id: r.id,
               category: "challans",
               title: r.number,
-              subtitle: r.name ?? undefined,
+              subtitle:
+                [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") ||
+                undefined,
               href: `/send-to-job-worker?task=detail:${r.id}`,
             }));
           })()
@@ -228,6 +253,7 @@ export async function searchWorkspaceData(
                 id: workerArrivals.id,
                 challan: workerArrivals.challanNo,
                 name: parties.name,
+                date: workerArrivals.date,
               })
               .from(workerArrivals)
               .leftJoin(parties, eq(parties.id, workerArrivals.workerId))
@@ -276,7 +302,10 @@ export async function searchWorkspaceData(
               id: r.id,
               category: "arrivals",
               title: r.challan || r.name || "Arrival",
-              subtitle: r.challan ? (r.name ?? undefined) : undefined,
+              subtitle:
+                [r.challan ? r.name : null, fmtDay(r.date)]
+                  .filter(Boolean)
+                  .join(" · ") || undefined,
               href: `/receive-from-job-worker?task=detail:${r.id}`,
             }));
           })()

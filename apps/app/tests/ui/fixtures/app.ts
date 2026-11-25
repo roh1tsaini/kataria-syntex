@@ -68,6 +68,19 @@ export function receiptRows(page: Page) {
   );
 }
 
+export async function openReceiptHistory(
+  page: Page,
+  row: ReturnType<typeof receiptRows>,
+) {
+  const history = { name: /^History for / };
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await row.getByRole("button", { name: /^More actions for / }).click();
+    await page.getByRole("button", history).click();
+  } else {
+    await row.getByRole("button", history).click();
+  }
+}
+
 /** The dedicated receipt work page (not a dialog). */
 export function receiptPage(page: Page) {
   return page.locator('[data-work-page="receipt"]');
@@ -89,7 +102,7 @@ export async function newReceipt(page: Page, lot = "E2E-LOT") {
   await page.getByRole("button", { name: "New entry", exact: true }).click();
   const form = receiptPage(page);
   await form
-    .getByRole("combobox", { name: "Sender (optional)", exact: true })
+    .getByRole("combobox", { name: "Sender", exact: true })
     .fill("Shreeji");
   await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
   await form.getByLabel("Net weight", { exact: false }).fill("12.345");

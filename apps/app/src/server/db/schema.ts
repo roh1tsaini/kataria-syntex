@@ -197,21 +197,25 @@ export const companies = mysqlTable("companies", {
   deletedAt: varchar("deleted_at", { length: 24 }),
 });
 
-export const parties = mysqlTable("parties", {
-  id: varchar("id", { length: 36 }).primaryKey(),
-  name: varchar("name", { length: 120 }).notNull(),
-  address: text("address"),
-  gstin: varchar("gstin", { length: 15 }),
-  mobile: varchar("mobile", { length: 24 }),
-  // JSON array — preset tags (supplier, customer, job worker) plus customs;
-  // the system adds tags by use (a first purchase tags supplier).
-  tags: text("tags")
-    .notNull()
-    .$defaultFn(() => "[]"),
-  createdAt: varchar("created_at", { length: 24 }).notNull(),
-  updatedAt: varchar("updated_at", { length: 24 }).notNull(),
-  deletedAt: varchar("deleted_at", { length: 24 }),
-});
+export const parties = mysqlTable(
+  "parties",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    name: varchar("name", { length: 120 }).notNull(),
+    address: text("address"),
+    gstin: varchar("gstin", { length: 15 }),
+    mobile: varchar("mobile", { length: 24 }),
+    // JSON array — preset tags (supplier, customer, job worker) plus customs;
+    // the system adds tags by use (a first purchase tags supplier).
+    tags: text("tags")
+      .notNull()
+      .$defaultFn(() => "[]"),
+    createdAt: varchar("created_at", { length: 24 }).notNull(),
+    updatedAt: varchar("updated_at", { length: 24 }).notNull(),
+    deletedAt: varchar("deleted_at", { length: 24 }),
+  },
+  (t) => [index("idx_parties_active_name").on(t.deletedAt, t.name)],
+);
 
 /** The denier/quality list raw material picks from. */
 export const qualities = mysqlTable("qualities", {
@@ -261,7 +265,10 @@ export const colors = mysqlTable(
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),
   },
-  (t) => [index("idx_colors_party").on(t.partyId)],
+  (t) => [
+    index("idx_colors_party").on(t.partyId),
+    index("idx_colors_active_name").on(t.deletedAt, t.name),
+  ],
 );
 
 export const tareItems = mysqlTable("tare_items", {
