@@ -1,0 +1,101 @@
+.calculator-panel {
+  position: fixed;
+  z-index: 40;
+  --calculator-panel-height: min(
+    37.5rem,
+    calc(100dvh - var(--app-bar-h) - var(--space-4) * 2)
+  );
+  --calculator-panel-top: calc(
+    100dvh - var(--calculator-panel-height) - var(--space-4)
+  );
+  inset: max(var(--app-bar-h), var(--calculator-panel-top)) var(--space-4) auto
+    auto;
+  display: flex;
+  flex-direction: column;
+  inline-size: min(25rem, calc(100% - var(--space-4) * 2));
+  block-size: var(--calculator-panel-height);
+  overflow: hidden;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-overlay);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-float);
+  outline: none;
+  transition:
+    opacity var(--duration-morph-open) var(--ease-morph),
+    transform var(--duration-morph-open) var(--ease-morph),
+    display var(--duration-morph-open) allow-discrete;
+}
+
+@starting-style {
+  .calculator-panel {
+    opacity: 0;
+    transform: translateY(var(--space-2)) scale(0.98);
+  }
+}
+
+.calculator-panel[inert] {
+  display: none;
+  opacity: 0;
+  transform: translateY(var(--space-2)) scale(0.98);
+  transition-duration: var(--duration-morph-exit);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .calculator-panel {
+    transition: none;
+  }
+}
+
+.calculator-panel-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-block-end: var(--border-w) solid var(--border);
+}
+
+.calculator-panel-header > h2 {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.calculator-panel-move {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  inline-size: 100%;
+  min-block-size: var(--control-h);
+  border-radius: var(--radius-control);
+  font-family: var(--font-heading);
+  font-size: var(--text-title);
+  font-weight: 600;
+  text-align: start;
+  touch-action: none;
+}
+
+.calculator-panel-move:not(:disabled) {
+  cursor: grab;
+}
+
+.calculator-panel-move:not(:disabled):active {
+  cursor: grabbing;
+  background: var(--secondary-active);
+}
+
+.calculator-panel-move:hover:not(:active) {
+  background: var(--surface-hover);
+}
+
+.calculator-panel-move > svg {
+  flex: none;
+  inline-size: var(--icon-size);
+  block-size: var(--icon-size);
+  color: var(--muted-foreground);
+}
+
+.calculator-panel .calculator-surface {
+  flex: 1;
+  padding: var(--space-4);
+}

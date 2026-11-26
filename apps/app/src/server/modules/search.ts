@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   and,
   asc,
@@ -12,8 +13,15 @@ import {
 import { alias } from "drizzle-orm/mysql-core";
 import {
   canWork,
+  challanRecordSchema,
+  colorDisplayName,
   fmtDay,
+  masterRecipeSchema,
+  packingRecordSchema,
+  qualityQueryWords,
   searchResponseSchema,
+  SHADE_SYSTEMS,
+  type ChallanRecord,
   type OrderStatus,
   type SearchHit,
   type ServerSearchCategory,
@@ -24,6 +32,7 @@ import {
   colors,
   companies,
   jobSends,
+  operationRecords,
   parties,
   qualities,
   rawEntries,
@@ -52,6 +61,13 @@ const likePattern = (q: string) =>
 type Person = { role: string; workRole: WorkRoleAccess | null };
 type Query = { company?: string; q: string; category?: ServerSearchCategory };
 
+const CHALLAN_TYPE_LABELS: Record<ChallanRecord["challanType"], string> = {
+  delivery: "Delivery",
+  job_send: "Job send",
+  return: "Return",
+  custom: "Custom",
+};
+
 export async function searchWorkspaceData(
   db: Db,
   user: Person | undefined,
@@ -72,311 +88,605 @@ export async function searchWorkspaceData(
   const orderNumber = query.q.match(/^(?:ord[\s-]*)?(\d+)$/i)?.[1];
   const compact = query.q.replace(/[\s-]/g, "");
   const sendNumber = sql`CONCAT('ORD-', ${orders.number})`;
-  const [orderHits, receiptHits, challanHits, arrivalHits, masterHits] =
-    await Promise.all([
-      allowed("orders") &&
-      query.company &&
-      (canWork(user, "orders.view") || canWork(user, "orders.manage"))
-        ? (async (): Promise<SearchHit[]> => {
-            const rows = await db
-              .select({
-                id: orders.id,
-                number: orders.number,
-                name: parties.name,
-                date: orders.date,
-                status: orders.status,
-              })
-              .from(orders)
-              .leftJoin(parties, eq(parties.id, orders.partyId))
-              .where(
-                and(
-                  eq(orders.companyId, query.company ?? ""),
-                  isNull(orders.deletedAt),
-                  or(
-                    like(sendNumber),
-                    orderNumber
-                      ? eq(orders.number, Number(orderNumber))
-                      : undefined,
-                    like(parties.name),
-                    like(orders.partyReference),
-                    like(orders.notes),
-                    exists(
-                      db
-                        .select({ id: orderLines.id })
-                        .from(orderLines)
-                        .leftJoin(colors, eq(colors.id, orderLines.colorId))
-                        .where(
-                          and(
-                            eq(orderLines.orderId, orders.id),
-                            or(
-                              like(orderLines.denier),
-                              like(colors.name),
-                              like(colors.code),
-                            ),
+  /** A register record's saved field, read out of its JSON document. */
+  const recordField = (path: string) =>
+    sql`json_unquote(json_extract(${operationRecords.data}, ${path}))`;
+  /** Written numbers match with or without their spacing and dashes. */
+  const compactLike = (column: SQLWrapper) =>
+    compact
+      ? sql`LOWER(REPLACE(REPLACE(${column}, '-', ''), ' ', '')) LIKE ${likePattern(compact)} ESCAPE '\\\\'`
+      : undefined;
+  const text = query.q.toLowerCase();
+  const includesQuery = (...values: (string | null | undefined)[]) =>
+    values.some((value) => value?.toLowerCase().includes(text));
+  const jsonList = (path: string) =>
+    sql`cast(json_extract(${operationRecords.data}, ${path}) as char)`;
+  const boxNumbers = jsonList("$.boxes[*].boxNo");
+  const rowBoxNumbers = jsonList("$.rows[*].boxNo");
+  const rowLots = jsonList("$.rows[*].lotNo");
+  const rowDeniers = jsonList("$.rows[*].denier");
+  const rowColors = jsonList("$.rows[*].colorLabel");
+  const [
+    orderHits,
+    receiptHits,
+    sendHits,
+    arrivalHits,
+    packingHits,
+    challanHits,
+    recipeHits,
+    masterHits,
+  ] = await Promise.all([
+    allowed("orders") &&
+    query.company &&
+    (canWork(user, "orders.view") || canWork(user, "orders.manage"))
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: orders.id,
+              number: orders.number,
+              name: parties.name,
+              date: orders.date,
+              status: orders.status,
+            })
+            .from(orders)
+            .leftJoin(parties, eq(parties.id, orders.partyId))
+            .where(
+              and(
+                eq(orders.companyId, query.company ?? ""),
+                isNull(orders.deletedAt),
+                or(
+                  like(sendNumber),
+                  orderNumber
+                    ? eq(orders.number, Number(orderNumber))
+                    : undefined,
+                  like(parties.name),
+                  like(orders.partyReference),
+                  like(orders.notes),
+                  exists(
+                    db
+                      .select({ id: orderLines.id })
+                      .from(orderLines)
+                      .leftJoin(colors, eq(colors.id, orderLines.colorId))
+                      .where(
+                        and(
+                          eq(orderLines.orderId, orders.id),
+                          or(
+                            like(orderLines.denier),
+                            like(colors.name),
+                            like(colors.code),
                           ),
                         ),
-                    ),
+                      ),
                   ),
                 ),
-              )
-              .orderBy(desc(orders.date), desc(orders.id))
-              .limit(6);
-            return rows.map((r) => ({
-              id: r.id,
-              category: "orders",
-              title: `ORD-${r.number}`,
-              subtitle:
-                [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") ||
-                undefined,
-              badge: orderStatusLabel(r.status),
-              href: `/orders?task=detail:${r.id}`,
-            }));
-          })()
-        : [],
-      allowed("receipts") &&
-      query.company &&
-      (stock || canWork(user, "receipts.manage"))
-        ? (async (): Promise<SearchHit[]> => {
-            const rows = await db
-              .select({
-                id: rawEntries.id,
-                challan: rawEntries.supplierChallanNo,
-                lot: batches.lotNo,
-                date: rawEntries.date,
-                supplier: parties.name,
-              })
-              .from(rawEntries)
-              .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-              .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-              .leftJoin(
-                ownerParty,
-                and(
-                  eq(ownerParty.id, batches.ownerId),
-                  eq(batches.ownerType, "party"),
-                ),
-              )
-              .leftJoin(
-                ownerCompany,
-                and(
-                  eq(ownerCompany.id, batches.ownerId),
-                  eq(batches.ownerType, "company"),
-                ),
-              )
-              .where(
-                and(
-                  eq(batches.companyId, query.company ?? ""),
-                  isNull(rawEntries.deletedAt),
-                  or(
-                    like(rawEntries.supplierChallanNo),
-                    like(batches.lotNo),
-                    like(parties.name),
-                    like(ownerParty.name),
-                    like(ownerCompany.name),
-                    like(batches.denier),
-                    like(rawEntries.notes),
-                  ),
-                ),
-              )
-              .orderBy(desc(rawEntries.date), desc(rawEntries.id))
-              .limit(6);
-            return rows.map((r) => ({
-              id: r.id,
-              category: "receipts",
-              title: r.challan || r.lot || "Receipt",
-              subtitle:
-                [r.supplier, fmtDay(r.date)].filter(Boolean).join(" · ") ||
-                undefined,
-              href: `/raw-material?task=stock.${r.id}`,
-            }));
-          })()
-        : [],
-      allowed("challans") && query.company && work
-        ? (async (): Promise<SearchHit[]> => {
-            const rows = await db
-              .select({
-                id: jobSends.id,
-                number: jobSends.number,
-                name: parties.name,
-                date: jobSends.date,
-              })
-              .from(jobSends)
-              .innerJoin(batches, eq(batches.id, jobSends.sourceBatchId))
-              .leftJoin(parties, eq(parties.id, jobSends.workerId))
-              .leftJoin(
-                ownerParty,
-                and(
-                  eq(ownerParty.id, batches.ownerId),
-                  eq(batches.ownerType, "party"),
-                ),
-              )
-              .leftJoin(
-                ownerCompany,
-                and(
-                  eq(ownerCompany.id, batches.ownerId),
-                  eq(batches.ownerType, "company"),
-                ),
-              )
-              .where(
-                and(
-                  eq(jobSends.companyId, query.company ?? ""),
-                  or(
-                    compact
-                      ? sql`LOWER(REPLACE(REPLACE(${jobSends.number}, '-', ''), ' ', '')) LIKE ${likePattern(compact)} ESCAPE '\\\\'`
-                      : undefined,
-                    like(parties.name),
-                    like(batches.lotNo),
-                    like(ownerParty.name),
-                    like(ownerCompany.name),
-                    like(
-                      sql`JSON_UNQUOTE(JSON_EXTRACT(${jobSends.data}, '$.remarks'))`,
-                    ),
-                  ),
-                ),
-              )
-              .orderBy(desc(jobSends.date), desc(jobSends.id))
-              .limit(6);
-            return rows.map((r) => ({
-              id: r.id,
-              category: "challans",
-              title: r.number,
-              subtitle:
-                [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") ||
-                undefined,
-              href: `/send-to-job-worker?task=detail:${r.id}`,
-            }));
-          })()
-        : [],
-      allowed("arrivals") && query.company && work
-        ? (async (): Promise<SearchHit[]> => {
-            const rows = await db
-              .select({
-                id: workerArrivals.id,
-                challan: workerArrivals.challanNo,
-                name: parties.name,
-                date: workerArrivals.date,
-              })
-              .from(workerArrivals)
-              .leftJoin(parties, eq(parties.id, workerArrivals.workerId))
-              .where(
-                and(
-                  eq(workerArrivals.companyId, query.company ?? ""),
-                  or(
-                    like(parties.name),
-                    like(workerArrivals.challanNo),
-                    like(workerArrivals.notes),
-                    exists(
-                      db
-                        .select({ id: workerReturnOutputs.id })
-                        .from(workerReturnOutputs)
-                        .leftJoin(
-                          workerReturnSources,
-                          eq(
-                            workerReturnSources.outputId,
-                            workerReturnOutputs.id,
-                          ),
-                        )
-                        .leftJoin(
-                          jobSends,
-                          eq(jobSends.id, workerReturnSources.sendId),
-                        )
-                        .where(
-                          and(
-                            eq(
-                              workerReturnOutputs.arrivalId,
-                              workerArrivals.id,
-                            ),
-                            or(
-                              like(workerReturnOutputs.lotNo),
-                              like(workerReturnOutputs.denier),
-                              like(jobSends.number),
-                            ),
-                          ),
-                        ),
-                    ),
-                  ),
-                ),
-              )
-              .orderBy(desc(workerArrivals.date), desc(workerArrivals.id))
-              .limit(6);
-            return rows.map((r) => ({
-              id: r.id,
-              category: "arrivals",
-              title: r.challan || r.name || "Arrival",
-              subtitle:
-                [r.challan ? r.name : null, fmtDay(r.date)]
-                  .filter(Boolean)
-                  .join(" · ") || undefined,
-              href: `/receive-from-job-worker?task=detail:${r.id}`,
-            }));
-          })()
-        : [],
-      allowed("masters") && (stock || canWork(user, "masters.manage"))
-        ? (async (): Promise<SearchHit[]> => {
-            const lists = await Promise.all([
-              db
-                .select({ id: companies.id, name: companies.name })
-                .from(companies)
-                .where(and(isNull(companies.deletedAt), like(companies.name)))
-                .orderBy(asc(companies.name), asc(companies.id))
-                .limit(8),
-              db
-                .select({ id: parties.id, name: parties.name })
-                .from(parties)
-                .where(and(isNull(parties.deletedAt), like(parties.name)))
-                .orderBy(asc(parties.name), asc(parties.id))
-                .limit(8),
-              db
-                .select({ id: colors.id, name: colors.name })
-                .from(colors)
-                .where(
-                  and(
-                    isNull(colors.deletedAt),
-                    or(like(colors.name), like(colors.code)),
-                  ),
-                )
-                .orderBy(asc(colors.name), asc(colors.id))
-                .limit(8),
-              db
-                .select({ id: qualities.id, name: qualities.name })
-                .from(qualities)
-                .where(and(isNull(qualities.deletedAt), like(qualities.name)))
-                .orderBy(asc(qualities.name), asc(qualities.id))
-                .limit(8),
-              db
-                .select({ id: tareItems.id, name: tareItems.name })
-                .from(tareItems)
-                .where(and(isNull(tareItems.deletedAt), like(tareItems.name)))
-                .orderBy(asc(tareItems.name), asc(tareItems.id))
-                .limit(8),
-            ]);
-            const kinds = ["company", "party", "color", "quality", "tare_item"];
-            const badges = ["Company", "Party", "Color", "Denier", "Tare"];
-            return Array.from({ length: 8 }, (_, index) =>
-              lists.flatMap((rows, i) => {
-                const r = rows[index];
-                return r
-                  ? [
-                      {
-                        id: r.id,
-                        category: "masters" as const,
-                        title: r.name,
-                        badge: badges[i],
-                        href: `/masters?list=${kinds[i]}&task=form:${r.id}`,
-                      },
-                    ]
-                  : [];
-              }),
+              ),
             )
-              .flat()
-              .slice(0, 8);
-          })()
-        : [],
-    ]);
+            .orderBy(desc(orders.date), desc(orders.id))
+            .limit(6);
+          return rows.map((r) => ({
+            id: r.id,
+            category: "orders",
+            title: `ORD-${r.number}`,
+            subtitle:
+              [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") || undefined,
+            badge: orderStatusLabel(r.status),
+            href: `/orders?task=detail:${r.id}`,
+          }));
+        })()
+      : [],
+    allowed("receipts") &&
+    query.company &&
+    (stock || canWork(user, "receipts.manage"))
+      ? (async (): Promise<SearchHit[]> => {
+          const kindText = sql<string>`concat(case when ${rawEntries.entryKind} = 'opening_stock' then 'opening stock ' else '' end, case when ${rawEntries.creditNoteWithStock} = 1 then 'credit note' else '' end)`;
+          const rows = await db
+            .select({
+              id: rawEntries.id,
+              entryKind: rawEntries.entryKind,
+              doNo: rawEntries.doNo,
+              challan: rawEntries.supplierChallanNo,
+              invoiceNo: rawEntries.invoiceNo,
+              creditNoteWithStock: rawEntries.creditNoteWithStock,
+              lot: batches.lotNo,
+              date: rawEntries.date,
+              supplier: parties.name,
+            })
+            .from(rawEntries)
+            .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+            .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+            .leftJoin(
+              ownerParty,
+              and(
+                eq(ownerParty.id, batches.ownerId),
+                eq(batches.ownerType, "party"),
+              ),
+            )
+            .leftJoin(
+              ownerCompany,
+              and(
+                eq(ownerCompany.id, batches.ownerId),
+                eq(batches.ownerType, "company"),
+              ),
+            )
+            .where(
+              and(
+                eq(batches.companyId, query.company ?? ""),
+                isNull(rawEntries.deletedAt),
+                or(
+                  like(rawEntries.doNo),
+                  like(rawEntries.supplierChallanNo),
+                  like(rawEntries.invoiceNo),
+                  like(batches.lotNo),
+                  like(parties.name),
+                  like(ownerParty.name),
+                  like(ownerCompany.name),
+                  like(batches.denier),
+                  like(rawEntries.notes),
+                  like(kindText),
+                ),
+              ),
+            )
+            .orderBy(desc(rawEntries.date), desc(rawEntries.id))
+            .limit(6);
+          return rows.map((r) => ({
+            id: r.id,
+            category: "receipts",
+            title:
+              r.entryKind === "opening_stock"
+                ? r.lot
+                  ? `Opening stock · ${r.lot}`
+                  : "Opening stock"
+                : r.challan || r.invoiceNo || r.doNo || r.lot || "Receipt",
+            subtitle:
+              [r.supplier, fmtDay(r.date)].filter(Boolean).join(" · ") ||
+              undefined,
+            badge:
+              r.entryKind === "opening_stock"
+                ? "Opening stock"
+                : r.creditNoteWithStock
+                  ? "Credit note"
+                  : undefined,
+            href: `/raw-material?task=stock.${r.id}`,
+          }));
+        })()
+      : [],
+    allowed("sends") && query.company && work
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: jobSends.id,
+              number: jobSends.number,
+              name: parties.name,
+              date: jobSends.date,
+            })
+            .from(jobSends)
+            .innerJoin(batches, eq(batches.id, jobSends.sourceBatchId))
+            .leftJoin(parties, eq(parties.id, jobSends.workerId))
+            .leftJoin(
+              ownerParty,
+              and(
+                eq(ownerParty.id, batches.ownerId),
+                eq(batches.ownerType, "party"),
+              ),
+            )
+            .leftJoin(
+              ownerCompany,
+              and(
+                eq(ownerCompany.id, batches.ownerId),
+                eq(batches.ownerType, "company"),
+              ),
+            )
+            .where(
+              and(
+                eq(jobSends.companyId, query.company ?? ""),
+                or(
+                  compact
+                    ? sql`LOWER(REPLACE(REPLACE(${jobSends.number}, '-', ''), ' ', '')) LIKE ${likePattern(compact)} ESCAPE '\\\\'`
+                    : undefined,
+                  like(parties.name),
+                  like(batches.lotNo),
+                  like(ownerParty.name),
+                  like(ownerCompany.name),
+                  like(
+                    sql`JSON_UNQUOTE(JSON_EXTRACT(${jobSends.data}, '$.remarks'))`,
+                  ),
+                  like(
+                    sql`JSON_EXTRACT(${jobSends.data}, '$.rows[*].deliveryPartyName')`,
+                  ),
+                  like(
+                    sql`JSON_EXTRACT(${jobSends.data}, '$.rows[*].brokerName')`,
+                  ),
+                ),
+              ),
+            )
+            .orderBy(desc(jobSends.date), desc(jobSends.id))
+            .limit(6);
+          return rows.map((r) => ({
+            id: r.id,
+            category: "sends",
+            title: r.number,
+            subtitle:
+              [r.name, fmtDay(r.date)].filter(Boolean).join(" · ") || undefined,
+            href: `/job-work?task=detail:${r.id}`,
+          }));
+        })()
+      : [],
+    allowed("arrivals") && query.company && work
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: workerArrivals.id,
+              challan: workerArrivals.challanNo,
+              name: parties.name,
+              date: workerArrivals.date,
+            })
+            .from(workerArrivals)
+            .leftJoin(parties, eq(parties.id, workerArrivals.workerId))
+            .where(
+              and(
+                eq(workerArrivals.companyId, query.company ?? ""),
+                or(
+                  like(parties.name),
+                  like(workerArrivals.challanNo),
+                  like(workerArrivals.workerInvoiceNo),
+                  like(workerArrivals.notes),
+                  exists(
+                    db
+                      .select({ id: workerReturnOutputs.id })
+                      .from(workerReturnOutputs)
+                      .leftJoin(
+                        workerReturnSources,
+                        eq(
+                          workerReturnSources.outputId,
+                          workerReturnOutputs.id,
+                        ),
+                      )
+                      .leftJoin(
+                        jobSends,
+                        eq(jobSends.id, workerReturnSources.sendId),
+                      )
+                      .where(
+                        and(
+                          eq(workerReturnOutputs.arrivalId, workerArrivals.id),
+                          or(
+                            like(workerReturnOutputs.lotNo),
+                            like(workerReturnOutputs.denier),
+                            like(jobSends.number),
+                          ),
+                        ),
+                      ),
+                  ),
+                ),
+              ),
+            )
+            .orderBy(desc(workerArrivals.date), desc(workerArrivals.id))
+            .limit(6);
+          return rows.map((r) => ({
+            id: r.id,
+            category: "arrivals",
+            title: r.challan || r.name || "Arrival",
+            subtitle:
+              [r.challan ? r.name : null, fmtDay(r.date)]
+                .filter(Boolean)
+                .join(" · ") || undefined,
+            href: `/job-work/receives?task=detail:${r.id}`,
+          }));
+        })()
+      : [],
+    allowed("packing") &&
+    query.company &&
+    (stock || canWork(user, "packing.manage"))
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: operationRecords.id,
+              date: operationRecords.date,
+              data: operationRecords.data,
+            })
+            .from(operationRecords)
+            .where(
+              and(
+                eq(operationRecords.kind, "packing"),
+                eq(operationRecords.companyId, query.company ?? ""),
+                isNull(operationRecords.deletedAt),
+                or(
+                  like(recordField("$.lotNo")),
+                  like(recordField("$.colorLabel")),
+                  like(recordField("$.denier")),
+                  like(recordField("$.customerName")),
+                  like(recordField("$.financialYear")),
+                  like(recordField("$.remarks")),
+                  like(boxNumbers),
+                  compactLike(boxNumbers),
+                ),
+              ),
+            )
+            .orderBy(desc(operationRecords.date), desc(operationRecords.id))
+            .limit(6);
+          return rows.map((row) => {
+            const record = packingRecordSchema.parse(JSON.parse(row.data));
+            const boxes = record.boxes.map((box) => box.boxNo).filter(Boolean);
+            const firstBox = boxes[0] ?? "";
+            const lastBox = boxes[boxes.length - 1] ?? firstBox;
+            const boxSpan =
+              firstBox === lastBox ? firstBox : `${firstBox}\u2013${lastBox}`;
+            return {
+              id: row.id,
+              category: "packing",
+              title: record.lotNo || boxSpan || "Packing entry",
+              subtitle:
+                [
+                  record.lotNo && boxSpan ? boxSpan : null,
+                  record.denier || record.colorLabel || null,
+                  fmtDay(row.date),
+                ]
+                  .filter(Boolean)
+                  .join(" \u00b7 ") || undefined,
+              badge:
+                record.rejectBoxes > 0
+                  ? `${record.rejectBoxes} reject`
+                  : `${record.totalBoxes} ${record.totalBoxes === 1 ? "box" : "boxes"}`,
+              href: `/packing?task=edit:${row.id}`,
+            };
+          });
+        })()
+      : [],
+    allowed("challans") &&
+    query.company &&
+    (stock || canWork(user, "challans.manage"))
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: operationRecords.id,
+              date: operationRecords.date,
+              data: operationRecords.data,
+            })
+            .from(operationRecords)
+            .where(
+              and(
+                eq(operationRecords.kind, "challan"),
+                eq(operationRecords.companyId, query.company ?? ""),
+                isNull(operationRecords.deletedAt),
+                or(
+                  like(recordField("$.challanNo")),
+                  compactLike(recordField("$.challanNo")),
+                  like(recordField("$.seriesCode")),
+                  like(recordField("$.financialYear")),
+                  like(recordField("$.partyName")),
+                  like(recordField("$.deliveryLocationLabel")),
+                  like(recordField("$.consigneeName")),
+                  like(recordField("$.consigneeAddress")),
+                  like(recordField("$.through")),
+                  like(recordField("$.ppRrMrNo")),
+                  like(recordField("$.lrNo")),
+                  like(recordField("$.broker")),
+                  like(recordField("$.buyersOrderNo")),
+                  like(recordField("$.invoiceNo")),
+                  like(recordField("$.customHeading")),
+                  like(recordField("$.vehicleNo")),
+                  like(recordField("$.driver")),
+                  like(recordField("$.ewayBillNo")),
+                  like(recordField("$.remarks")),
+                  like(rowBoxNumbers),
+                  compactLike(rowBoxNumbers),
+                  like(rowLots),
+                  like(rowDeniers),
+                  like(rowColors),
+                ),
+              ),
+            )
+            .orderBy(desc(operationRecords.date), desc(operationRecords.id))
+            .limit(6);
+          return rows.map((row) => {
+            const record = challanRecordSchema.parse(JSON.parse(row.data));
+            return {
+              id: row.id,
+              category: "challans",
+              title: record.challanNo,
+              subtitle:
+                [record.partyName, fmtDay(row.date)]
+                  .filter(Boolean)
+                  .join(" \u00b7 ") || undefined,
+              badge:
+                record.challanType === "custom"
+                  ? record.customHeading || CHALLAN_TYPE_LABELS.custom
+                  : CHALLAN_TYPE_LABELS[record.challanType],
+              href: `/challans?task=edit:${row.id}`,
+            };
+          });
+        })()
+      : [],
+    allowed("color_recipes") && (stock || canWork(user, "masters.manage"))
+      ? (async (): Promise<SearchHit[]> => {
+          const rows = await db
+            .select({
+              id: colors.id,
+              name: colors.name,
+              code: colors.code,
+              recipes: colors.recipes,
+              partyName: parties.name,
+            })
+            .from(colors)
+            .leftJoin(parties, eq(parties.id, colors.partyId))
+            .where(
+              and(
+                isNull(colors.deletedAt),
+                or(
+                  like(colors.name),
+                  like(colors.code),
+                  like(colors.recipes),
+                  like(parties.name),
+                ),
+              ),
+            )
+            .orderBy(asc(colors.name), asc(colors.id))
+            .limit(8);
+          const hits: SearchHit[] = [];
+          for (const row of rows) {
+            // One unreadable recipe list must not take the search down.
+            const recipes = z
+              .array(masterRecipeSchema)
+              .safeParse(JSON.parse(row.recipes));
+            if (!recipes.success) continue;
+            const shadeMatches = includesQuery(
+              row.name,
+              row.code,
+              row.partyName,
+            );
+            for (const recipe of recipes.data) {
+              const recipeMatches = includesQuery(
+                recipe.yarnName,
+                recipe.yarnType,
+                recipe.labDipRef,
+                recipe.steps,
+                ...recipe.items.map((item) => item.name),
+              );
+              if (!shadeMatches && !recipeMatches) continue;
+              hits.push({
+                id: recipe.id,
+                category: "color_recipes",
+                title: `${row.name} \u00b7 ${recipe.yarnName}`,
+                subtitle:
+                  [row.code, recipe.yarnType, row.partyName]
+                    .filter(Boolean)
+                    .join(" \u00b7 ") || undefined,
+                badge: `${recipe.items.length} ${
+                  recipe.items.length === 1 ? "ingredient" : "ingredients"
+                }`,
+                href: `/color-recipes?task=color:${row.id}:${recipe.id}`,
+              });
+              if (hits.length >= 8) return hits;
+            }
+          }
+          return hits;
+        })()
+      : [],
+    allowed("masters") && (stock || canWork(user, "masters.manage"))
+      ? (async (): Promise<SearchHit[]> => {
+          const wordLike = (column: SQLWrapper, word: string) =>
+            sql`LOWER(${column}) LIKE ${likePattern(word)} ESCAPE '\\\\'`;
+          const words = query.q.trim().split(/\s+/).filter(Boolean);
+          const colorMatch = words.length
+            ? and(
+                ...words.map((word) =>
+                  or(
+                    wordLike(colors.name, word),
+                    wordLike(colors.code, word),
+                    wordLike(colors.aliases, word),
+                  ),
+                ),
+              )
+            : like(colors.name);
+          const qualityMatch = words.length
+            ? and(
+                ...words.map((word) =>
+                  or(
+                    ...qualityQueryWords(word).flatMap((spelling) => [
+                      wordLike(qualities.name, spelling),
+                      wordLike(qualities.aliases, spelling),
+                      wordLike(qualities.hsnCode, spelling),
+                      wordLike(qualities.tubeColor, spelling),
+                    ]),
+                  ),
+                ),
+              )
+            : like(qualities.name);
+          const lists = await Promise.all([
+            db
+              .select({ id: companies.id, name: companies.name })
+              .from(companies)
+              .where(and(isNull(companies.deletedAt), like(companies.name)))
+              .orderBy(asc(companies.name), asc(companies.id))
+              .limit(8),
+            db
+              .select({ id: parties.id, name: parties.name })
+              .from(parties)
+              .where(
+                and(
+                  isNull(parties.deletedAt),
+                  or(
+                    like(parties.name),
+                    like(parties.shortCode),
+                    like(parties.city),
+                    like(parties.state),
+                    like(parties.bookingStation),
+                  ),
+                ),
+              )
+              .orderBy(asc(parties.name), asc(parties.id))
+              .limit(8),
+            db
+              .select({
+                id: colors.id,
+                name: colors.name,
+                code: colors.code,
+                shadeSystem: colors.shadeSystem,
+              })
+              .from(colors)
+              .where(and(isNull(colors.deletedAt), colorMatch))
+              .orderBy(asc(colors.name), asc(colors.id))
+              .limit(8),
+            db
+              .select({ id: qualities.id, name: qualities.name })
+              .from(qualities)
+              .where(and(isNull(qualities.deletedAt), qualityMatch))
+              .orderBy(asc(qualities.name), asc(qualities.id))
+              .limit(8),
+            db
+              .select({ id: tareItems.id, name: tareItems.name })
+              .from(tareItems)
+              .where(
+                and(
+                  isNull(tareItems.deletedAt),
+                  or(
+                    like(tareItems.name),
+                    like(tareItems.type),
+                    like(tareItems.material),
+                  ),
+                ),
+              )
+              .orderBy(asc(tareItems.name), asc(tareItems.id))
+              .limit(8),
+          ]);
+          const kinds = ["company", "party", "color", "quality", "tare_item"];
+          const badges = ["Company", "Party", "Color", "Denier", "Tare"];
+          return Array.from({ length: 8 }, (_, index) =>
+            lists.flatMap((rows, i) => {
+              const r = rows[index];
+              if (!r) return [];
+              const title =
+                "code" in r
+                  ? colorDisplayName({
+                      name: r.name,
+                      code: r.code ?? "",
+                      shadeSystem:
+                        SHADE_SYSTEMS.find((s) => s === r.shadeSystem) ?? null,
+                    })
+                  : r.name;
+              return [
+                {
+                  id: r.id,
+                  category: "masters" as const,
+                  title,
+                  badge: badges[i],
+                  href: `/masters?list=${kinds[i]}&task=form:${r.id}`,
+                },
+              ];
+            }),
+          )
+            .flat()
+            .slice(0, 8);
+        })()
+      : [],
+  ]);
   return searchResponseSchema.parse({
     orders: orderHits,
     receipts: receiptHits,
-    challans: challanHits,
+    sends: sendHits,
     arrivals: arrivalHits,
+    packing: packingHits,
+    challans: challanHits,
+    color_recipes: recipeHits,
     masters: masterHits,
   });
 }

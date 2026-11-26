@@ -1,4 +1,10 @@
-import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import {
+  test,
+  expect,
+  newReceipt,
+  openReceiptHistory,
+  receiptRows,
+} from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import type { JobWorkData } from "@kataria-syntex/shared";
 
@@ -12,18 +18,21 @@ async function choose(page: Page, field: string, option: string | RegExp) {
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: unweighed receipt keeps counts, unknown totals and editable measurements`, async ({
     page,
+    isMobile,
   }) => {
     await page.emulateMedia({ colorScheme: theme });
     const form = await newReceipt(page, "UNWEIGHED-COUNTS");
     await form.getByLabel("Net weight", { exact: false }).fill("");
     await form.getByLabel(/^Bags/).fill("0");
-    await form.getByLabel(/^Cones/).fill("12");
+    await form.getByLabel(/^Cheese \(cones\)/).fill("12");
     const saved = page.waitForRequest(
       (request) =>
         request.method() === "POST" &&
         request.url().endsWith("/api/raw-material"),
     );
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     expect((await saved).postDataJSON()).toMatchObject({
       netKg: null,
       grossKg: null,
@@ -50,6 +59,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       page.getByText("1 receipt has unknown weight.", { exact: true }),
     ).toBeVisible();
+    if (isMobile) {
+      await page.getByRole("tab", { name: /^Factory stock\b/ }).click();
+    }
     const stockCard = page.getByRole("article").filter({
       has: page.getByRole("link", {
         name: "Lot UNWEIGHED-COUNTS",
@@ -67,7 +79,7 @@ for (const theme of ["light", "dark"] as const) {
       "",
     );
     await expect(edit.getByLabel(/^Bags/)).toHaveValue("0");
-    await expect(edit.getByLabel(/^Cones/)).toHaveValue("12");
+    await expect(edit.getByLabel(/^Cheese \(cones\)/)).toHaveValue("12");
     await edit.getByLabel("Gross weight", { exact: false }).fill("10");
     await edit.getByLabel("Tare weight", { exact: false }).fill("0");
     await expect(edit.getByLabel("Net weight", { exact: false })).toHaveValue(
@@ -78,7 +90,7 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await expect(edit).toBeHidden();
     await expect(row).not.toContainText("Unknown");
-    await row.getByRole("button", { name: /^History for / }).click();
+    await openReceiptHistory(page, row);
     const history = page.locator(`[data-work-page="receipt-history"]`);
     const creation = history.getByRole("listitem").filter({
       has: page.getByText("Version 1", { exact: true }),
@@ -89,6 +101,7 @@ for (const theme of ["light", "dark"] as const) {
     const netChange = editVersion.locator(".history-diff-row").filter({
       has: page.getByText("Net", { exact: true }),
     });
+    await creation.getByRole("button", { name: "Show details" }).click();
     await expect(
       creation.getByText("Weight unknown", { exact: true }),
     ).toBeVisible();
@@ -117,15 +130,15 @@ test("an actual partial send keeps unknown availability until explicit final clo
   const form = await newReceipt(page, "UNWEIGHED-SEND");
   await form.getByLabel("Net weight", { exact: false }).fill("");
   await form.getByLabel(/^Bags/).fill("5");
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(form).toBeHidden();
   await page.goto("/send-to-job-worker");
 
   for (const final of [false, true]) {
     await page.getByRole("button", { name: "Send yarn", exact: true }).click();
     const send = page.locator('[data-work-page="job-send"]');
-    await choose(page, "Job worker", "Surat Dye Works");
-    await choose(page, "Source yarn", /UNWEIGHED-SEND/);
+    await choose(page, "Worker", "Surat Dye Works");
+    await choose(page, "Yarn source", /UNWEIGHED-SEND/);
     const close = send.getByRole("checkbox", {
       name: "All material moved",
       exact: true,
@@ -136,16 +149,17 @@ test("an actual partial send keeps unknown availability until explicit final clo
     );
     if (!final) {
       await close.check();
-      await choose(page, "Source yarn", /KS-1048/);
+      await choose(page, "Yarn source", /KS-1048/);
       await expect(close).toHaveCount(0);
-      await choose(page, "Source yarn", /UNWEIGHED-SEND/);
+      await choose(page, "Yarn source", /UNWEIGHED-SEND/);
       await expect(close).not.toBeChecked();
     } else await close.check();
     await send
-      .getByLabel("Gross (kg)", { exact: true })
+      .getByLabel("Gross weight", { exact: true })
       .fill(final ? "60" : "40");
+    await send.getByRole("button", { name: "Packaging tare and bags" }).click();
     await send.getByLabel("Enter less manually").check();
-    await send.getByLabel("Less (kg)", { exact: true }).fill("0");
+    await send.getByLabel("Less weight", { exact: true }).fill("0");
     await send
       .getByRole("button", { name: "Review send-out", exact: true })
       .click();

@@ -94,6 +94,7 @@ export function TextSizeControl() {
           <Button
             type="button"
             variant="outline"
+            size="icon"
             shape="circle"
             className="text-size-step-button"
             aria-label="Decrease text size"
@@ -220,6 +221,7 @@ export function TextSizeControl() {
           <Button
             type="button"
             variant="outline"
+            size="icon"
             shape="circle"
             className="text-size-step-button"
             aria-label="Increase text size"

@@ -4,6 +4,8 @@ import {
   masterInputSchema,
   masterKindSchema,
   newMaster,
+  masterRegisterCriteriaSchema,
+  masterRegisterCursorSchema,
 } from "@kataria-syntex/shared";
 import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
@@ -12,6 +14,8 @@ import { getDb } from "../lib/db";
 import { apiError } from "../lib/api-error";
 import { readJson } from "../lib/validate";
 import { listDyeSuggestions } from "../modules/dye-catalog";
+import { masterRegister } from "../modules/master-register";
+import { readScopedCursor, registerScope } from "../lib/register-read";
 import {
   listMasters,
   listPartyMasters,
@@ -58,6 +62,37 @@ mastersRoute.get("/:kind", async (c) => {
         ? await listPartyMasters(db)
         : await listMasters(db, kind.data),
   });
+});
+mastersRoute.get("/:kind/register", async (c) => {
+  const kind = masterKindSchema.safeParse(c.req.param("kind"));
+  const criteria = masterRegisterCriteriaSchema.safeParse(c.req.query());
+  if (!kind.success || !criteria.success) return apiError(c, "invalid_request");
+  const scope = await registerScope(
+    c.get("auth"),
+    `master:${kind.data}`,
+    criteria.data,
+  );
+  const cursor = readScopedCursor(
+    c.req.query("cursor"),
+    scope,
+    masterRegisterCursorSchema,
+  );
+  if (cursor === null) return apiError(c, "invalid_request");
+  return c.json(
+    await masterRegister(getDb(c.env), kind.data, criteria.data, scope, cursor),
+  );
+});
+mastersRoute.get("/:kind/:id", async (c) => {
+  const params = paramsSchema.safeParse(c.req.param());
+  if (!params.success) return apiError(c, "invalid_request");
+  const { kind, id } = params.data;
+  const db = getDb(c.env);
+  const [record] =
+    kind === "party"
+      ? await listPartyMasters(db, id)
+      : await listMasters(db, kind, id);
+  if (!record) return apiError(c, "not_found", 404);
+  return c.json({ record });
 });
 mastersRoute.post("/:kind", async (c) => {
   const kind = masterKindSchema.safeParse(c.req.param("kind"));

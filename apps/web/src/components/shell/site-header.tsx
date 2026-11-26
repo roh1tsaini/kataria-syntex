@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { copy } from "@/content/copy";
-import { site } from "@/content/site";
 import { ButtonLink } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
+import { Wordmark } from "@/components/ui/wordmark";
 import { NavLink } from "@/components/shell/nav-link";
 import { navCta, navItems } from "@/components/shell/nav-items";
 import { PhoneMenu } from "@/components/shell/phone-menu";
@@ -18,9 +18,9 @@ export function SiteHeader() {
         <Link
           href="/"
           aria-label={copy.nav.homeLabel}
-          className="-ml-1 inline-flex min-h-11 items-center px-1 font-display text-[1.375rem] font-bold tracking-[-0.035em] whitespace-nowrap"
+          className="-ml-1 inline-flex min-h-11 items-center px-1 text-ink"
         >
-          {site.name}
+          <Wordmark className="h-[15px] w-auto sm:h-[17px]" />
         </Link>
         <nav aria-label={copy.nav.label} className="ml-auto hidden md:block">
           <ul className="flex items-center gap-1 lg:gap-3">

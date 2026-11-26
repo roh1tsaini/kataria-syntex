@@ -18,12 +18,11 @@ export const copy = {
   },
   meta: {
     title: "Shared document · Kataria Syntex",
-    description:
-      "Opens a job-work challan that Kataria Syntex staff shared as a link.",
+    description: "Opens a challan that Kataria Syntex staff shared as a link.",
   },
   landing: {
     heading: "Open a challan link",
-    body: "This site shows job-work challans shared by Kataria Syntex. Use the link or QR code you were given.",
+    body: "This site shows challans shared by Kataria Syntex. Use the link or QR code you were given.",
   },
   loading: {
     status: "Opening the challan",
@@ -53,6 +52,8 @@ export const copy = {
     copied: "Copied",
     copyFailed: "Copy the link from the address bar.",
     printNote: "Prints as original and duplicate on two A5 pages.",
+    deliveryPrintNote:
+      "Prints original and duplicate side by side on an A5 landscape sheet.",
     printBlocked:
       "Printing is blocked in this browser. Open the link in a new tab and print from there.",
     paperLabel: "Challan preview",

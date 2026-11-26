@@ -1,6 +1,6 @@
 import type { SharedChallan } from "@kataria-syntex/shared";
 
-export type ChallanResult =
+type ChallanResult =
   { status: "ready"; challan: SharedChallan } | { status: "unavailable" };
 
 /**
@@ -11,12 +11,25 @@ export type ChallanResult =
 function isSharedChallan(value: unknown): value is SharedChallan {
   if (typeof value !== "object" || value === null) return false;
   const record = value as Record<string, unknown>;
+  if (
+    typeof record.number !== "string" ||
+    typeof record.date !== "string" ||
+    !Array.isArray(record.rows)
+  ) {
+    return false;
+  }
+  if (record.kind === "challan") {
+    return (
+      typeof record.title === "string" &&
+      typeof record.firm === "object" &&
+      record.firm !== null &&
+      typeof record.party === "object" &&
+      record.party !== null
+    );
+  }
   return (
-    typeof record.number === "string" &&
-    typeof record.date === "string" &&
     typeof record.companyName === "string" &&
-    typeof record.workerName === "string" &&
-    Array.isArray(record.rows)
+    typeof record.workerName === "string"
   );
 }
 

@@ -4,18 +4,40 @@ import {
   jobSendRecordSchema,
   jobSendRequestHash,
   jobSendCreateQuerySchema,
+  jobSendCursorSchema,
+  jobSendListCriteriaSchema,
   JOB_SEND_CREATE_SCOPE,
   roundJobKg,
   type JobSource,
   type JobSend,
+  type JobSendCursor,
   type JobVersion,
 } from "@kataria-syntex/shared/job-work";
+import {
+  readScopedCursor,
+  REGISTER_BATCH,
+  registerScope,
+  registerWords,
+} from "../../src/server/lib/register-read.ts";
 import { IN_HOUSE_PARTY_ID } from "@kataria-syntex/shared/masters";
 import {
+  colourProgramCreateSchema,
+  colourProgramDeliveryCreateSchema,
+  colourProgramEntrySchema,
+  colourProgramListResponseSchema,
+  colourProgramQuerySchema,
+  colourProgramStatus,
+  computeColourProgramPendingKg,
+  computeWorkerQualityLedger,
+  normalizeQualityKey,
   rawStockEvidenceRecordSchema,
   replacesKnownRawMeasurements,
   resolveRawStockSummary,
   sharedChallanUrl,
+  workerQualityLedgerQuerySchema,
+  workerQualityLedgerResponseSchema,
+  workerQualityOpeningUpsertSchema,
+  type ColourProgramEntry,
   type RawSnapshot,
   type RawStockActionResult,
   type RawStockEvidencePage,
@@ -30,6 +52,7 @@ import {
 } from "../../src/server/modules/job-work-calculations.ts";
 import type { createDemoRecords } from "./content/records.ts";
 import { demoWorkerArrivalsApi } from "./worker-arrivals.ts";
+import { demoWorkerReconciliationApi } from "./worker-reconciliation.ts";
 
 /** In-memory sample API only. Real transactions are verified separately with the TiDB driver. */
 export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
@@ -45,13 +68,22 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
   );
   const requests = new Map<string, string>();
   const companyNumbers = new Map<string, number>();
+  const colourProgram: ColourProgramEntry[] = [];
+  const workerOpenings = new Map<string, number>();
+  const colorRecord = (id: string | null) =>
+    data.masters.find((row) => row.kind === "color" && row.id === id);
   const colorName = (id: string | null) => {
-    const color = data.masters.find(
-      (row) => row.kind === "color" && row.id === id,
-    );
+    const color = colorRecord(id);
     return color?.kind === "color"
       ? `${color.name}${color.code ? `-${color.code}` : ""}`
       : null;
+  };
+  const partyName = (id: string | null) => {
+    if (!id) return null;
+    const found = data.masters.find(
+      (row) => row.kind === "party" && row.id === id,
+    );
+    return found?.kind === "party" ? found.name : null;
   };
   const entryById = (id: string) => data.entries.find((row) => row.id === id);
   const latestCheck = (id: string) =>
@@ -323,8 +355,45 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       (input.material === "soft" && input.colorIds.some((id) => id === null))
     )
       throw new JobWorkError("invalid_job_work");
+    for (const plan of input.colorPlans ?? []) {
+      if (plan.deliveryPartyId && !partyName(plan.deliveryPartyId))
+        throw new JobWorkError("invalid_job_work");
+      if (plan.brokerId && !partyName(plan.brokerId))
+        throw new JobWorkError("invalid_job_work");
+    }
     const serial = companyNumbers.get(company.id) ?? 1;
+    const allowanceKg =
+      input.allowanceKg == null ? null : roundJobKg(input.allowanceKg);
     const now = new Date().toISOString();
+    const rows = counts.map((cones, index) => {
+      const id = crypto.randomUUID();
+      const colorId =
+        input.colorIds.length === 1
+          ? (input.colorIds[0] ?? null)
+          : (input.colorIds[index] ?? null);
+      const plan =
+        input.colorPlans &&
+        (input.colorPlans.length === 1
+          ? index === 0
+            ? input.colorPlans[0]
+            : undefined
+          : input.colorPlans[index]);
+      const plannedKg =
+        plan?.plannedKg != null ? roundJobKg(plan.plannedKg) : null;
+      const deliveryPartyId = plan?.deliveryPartyId ?? null;
+      const deliveryPartyName = partyName(deliveryPartyId);
+      const brokerId = plan?.brokerId ?? null;
+      const brokerName = partyName(brokerId);
+      return {
+        id,
+        colorId,
+        colorName: colorName(colorId),
+        cones,
+        ...(plannedKg !== null ? { plannedKg } : {}),
+        ...(deliveryPartyId ? { deliveryPartyId, deliveryPartyName } : {}),
+        ...(brokerId ? { brokerId, brokerName } : {}),
+      };
+    });
     const send: JobSend = {
       id: input.id,
       companyId: company.id,
@@ -350,6 +419,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       grossKg: roundJobKg(input.grossKg),
       lessKg,
       netKg,
+      ...(allowanceKg !== null ? { allowanceKg } : {}),
       allMaterialMoved: input.allMaterialMoved,
       cones: input.cones,
       bags: input.bags,
@@ -361,20 +431,40 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       remarks: input.remarks,
       byName: data.user.name,
       createdAt: now,
-      rows: counts.map((cones, index) => {
-        const id = crypto.randomUUID();
-        const colorId =
-          input.colorIds.length === 1
-            ? (input.colorIds[0] ?? null)
-            : (input.colorIds[index] ?? null);
-        return {
-          id,
-          colorId,
-          colorName: colorName(colorId),
-          cones,
-        };
-      }),
+      rows,
     };
+    for (const row of rows) {
+      if (row.plannedKg == null) continue;
+      const color = colorRecord(row.colorId);
+      colourProgram.push(
+        colourProgramEntrySchema.parse({
+          id: crypto.randomUUID(),
+          companyId: company.id,
+          date: send.date,
+          sendId: send.id,
+          sendNumber: send.number,
+          sendRowId: row.id,
+          workerId: worker.id,
+          workerName: worker.name,
+          denier: entry.denier,
+          colorId: row.colorId,
+          colorCode: color?.kind === "color" ? color.code : null,
+          colorName: color?.kind === "color" ? color.name : null,
+          deliveryPartyId: row.deliveryPartyId ?? null,
+          deliveryPartyName: row.deliveryPartyName ?? null,
+          brokerId: row.brokerId ?? null,
+          brokerName: row.brokerName ?? null,
+          plannedKg: row.plannedKg,
+          deliveredKg: 0,
+          pendingKg: row.plannedKg,
+          status: "pending",
+          notes: input.remarks,
+          deliveries: [],
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
+    }
     allocations.set(
       entry.id,
       roundJobKg((allocations.get(entry.id) ?? 0) + netKg),
@@ -409,7 +499,14 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       }),
     );
   const workerArrivalsApi = demoWorkerArrivalsApi(data, () => sends);
+  const reconciliationApi = demoWorkerReconciliationApi(data, {
+    listSends: () => sends,
+    listArrivals: workerArrivalsApi.listArrivals,
+    balanceForSend: (sendId) => workerArrivalsApi.balanceForSend(sendId),
+    openings: workerOpenings,
+  });
   app.route("/arrivals", workerArrivalsApi.app);
+  app.route("/reconciliation", reconciliationApi.app);
   app.route("/", workerArrivalsApi.sendApp);
 
   app.onError((error, c) => {
@@ -425,10 +522,8 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
           : 400;
     return c.json({ error: code }, status);
   });
-  app.get("/", (c) => {
-    const company = c.req.query("company");
-    if (!company) return c.json({ error: "invalid_request" }, 400);
-    const stock: JobSource[] = data.entries
+  const stockFor = (company: string): JobSource[] =>
+    data.entries
       .filter(
         (entry) =>
           entry.companyId === company &&
@@ -453,12 +548,193 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       })
       .filter((entry) => entry.availableKg === null || entry.availableKg > 0)
       .sort((a, b) => b.date.localeCompare(a.date));
+  app.get("/", (c) => {
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
     return c.json({
       sends: sends
         .filter((send) => send.companyId === company)
         .map((send) => jobSendRecordSchema.parse(send)),
-      stock,
+      stock: stockFor(company),
     });
+  });
+  app.get("/stock", (c) => {
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
+    return c.json({ stock: stockFor(company) });
+  });
+  app.get("/sends", async (c) => {
+    const parsed = jobSendListCriteriaSchema.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const criteria = parsed.data;
+    const scope = await registerScope(
+      { userId: data.user.id, permissionVersion: data.user.permissionVersion },
+      "job-sends",
+      criteria,
+    );
+    const cursor = readScopedCursor(
+      c.req.query("cursor"),
+      scope,
+      jobSendCursorSchema,
+    );
+    if (cursor === null) return c.json({ error: "invalid_request" }, 400);
+    const companySends = sends.filter(
+      (send) => send.companyId === criteria.company,
+    );
+    const balanceOf = new Map(
+      companySends.map((send) => [
+        send.id,
+        workerArrivalsApi.balanceForSend(send.id),
+      ]),
+    );
+    const words = registerWords(criteria.q);
+    const direction = criteria.direction === "asc" ? 1 : -1;
+    const matching = companySends
+      .filter((send) => {
+        const balance = balanceOf.get(send.id);
+        if (criteria.workerId && send.workerId !== criteria.workerId)
+          return false;
+        if (
+          criteria.status === "pending" &&
+          balance?.quantities.closed !== false
+        )
+          return false;
+        if (
+          criteria.status === "completed" &&
+          balance?.quantities.closed !== true
+        )
+          return false;
+        if (!words.length) return true;
+        const text = [
+          send.workerName,
+          send.number,
+          send.lotNo,
+          send.ownerName,
+          send.denier,
+          ...send.rows.flatMap((row) => [
+            row.colorName,
+            row.deliveryPartyName,
+            row.brokerName,
+          ]),
+          send.remarks,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return words.every((word) => text.includes(word));
+      })
+      .sort((a, b) => {
+        let compared = 0;
+        if (criteria.sort === "pendingKg") {
+          const aPending = balanceOf.get(a.id)?.quantities.pendingKg ?? null;
+          const bPending = balanceOf.get(b.id)?.quantities.pendingKg ?? null;
+          if (aPending !== bPending && (aPending === null || bPending === null))
+            return aPending === null ? 1 : -1;
+          compared = (aPending ?? 0) - (bPending ?? 0);
+        } else if (criteria.sort === "workerName") {
+          compared = a.workerName
+            .toLowerCase()
+            .localeCompare(b.workerName.toLowerCase());
+        } else {
+          compared = a.date.localeCompare(b.date);
+        }
+        return (
+          direction * compared ||
+          b.createdAt.localeCompare(a.createdAt) ||
+          a.id.localeCompare(b.id)
+        );
+      });
+    const reverse = cursor?.edge === "prev";
+    const foundIndex = cursor
+      ? matching.findIndex((send) => send.id === cursor.id)
+      : -1;
+    const end = reverse
+      ? Math.max(0, foundIndex)
+      : Math.min(
+          matching.length,
+          (foundIndex === -1 ? 0 : foundIndex + 1) + REGISTER_BATCH,
+        );
+    const start = reverse
+      ? Math.max(0, end - REGISTER_BATCH)
+      : foundIndex === -1
+        ? 0
+        : foundIndex + 1;
+    const page = matching.slice(start, end);
+    const first = page[0];
+    const last = page.at(-1);
+    const makeCursor = (item: JobSend, edge?: "prev"): JobSendCursor => {
+      const pendingKg = balanceOf.get(item.id)?.quantities.pendingKg ?? null;
+      return {
+        scope,
+        id: item.id,
+        date: item.date,
+        createdAt: item.createdAt,
+        ...(criteria.sort === "date"
+          ? {}
+          : {
+              value:
+                criteria.sort === "workerName"
+                  ? item.workerName.toLowerCase()
+                  : pendingKg === null
+                    ? null
+                    : Math.round(pendingKg * 1000),
+            }),
+        ...(edge ? { edge } : {}),
+      };
+    };
+    const openWorkers = new Set<string>();
+    let openCount = 0;
+    let closedCount = 0;
+    let knownPendingKg = 0;
+    let unweighedPending = 0;
+    for (const send of matching) {
+      const balance = balanceOf.get(send.id);
+      if (balance?.quantities.closed) {
+        closedCount += 1;
+        continue;
+      }
+      openCount += 1;
+      openWorkers.add(send.workerId);
+      const pending = balance?.quantities.pendingKg ?? null;
+      if (pending === null) unweighedPending += 1;
+      else knownPendingKg = roundJobKg(knownPendingKg + pending);
+    }
+    const workers = cursor
+      ? undefined
+      : [
+          ...new Map(
+            companySends.map((send) => [
+              send.workerId,
+              { id: send.workerId, name: send.workerName },
+            ]),
+          ).values(),
+        ].sort((a, b) => a.name.localeCompare(b.name));
+    return c.json({
+      sends: page.map((send) => jobSendRecordSchema.parse(send)),
+      summary: {
+        count: matching.length,
+        total: companySends.length,
+        openCount,
+        closedCount,
+        knownPendingKg,
+        unweighedPending,
+        openWorkers: openWorkers.size,
+        hasAvailableStock: stockFor(criteria.company).length > 0,
+      },
+      workers,
+      nextCursor: last && end < matching.length ? makeCursor(last) : null,
+      prevCursor: first && start > 0 ? makeCursor(first, "prev") : null,
+    });
+  });
+  app.get("/sends/:id", (c) => {
+    const company = c.req.query("company");
+    const id = c.req.param("id");
+    if (!company || !id) return c.json({ error: "invalid_request" }, 400);
+    const send = sends.find(
+      (item) => item.id === id && item.companyId === company,
+    );
+    if (!send) return c.json({ error: "not_found" }, 404);
+    return c.json({ send: jobSendRecordSchema.parse(send) });
   });
   app.post("/send", async (c) => {
     const parsed = jobSendSchema.safeParse(await c.req.json<unknown>());
@@ -529,6 +805,337 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
     shareLinks.delete(c.req.param("id"));
     return c.json({ ok: true } as const);
   });
+
+  const sampleSky = colorRecord("demo-color-sky");
+  if (source && sampleSky?.kind === "color") {
+    const sampleDate = source.date;
+    const plannedKg = 240;
+    const deliveredKg = 100;
+    const sampleTimestamp = new Date().toISOString();
+    colourProgram.push(
+      colourProgramEntrySchema.parse({
+        id: "30000000-0000-4000-8000-000000000001",
+        companyId: "demo-company",
+        date: sampleDate,
+        sendId: sends[0]?.id ?? null,
+        sendNumber: sends[0]?.number ?? null,
+        sendRowId: sends[0]?.rows[0]?.id ?? null,
+        workerId: "demo-worker",
+        workerName: "Surat Dye Works",
+        denier: "300 LICHI",
+        colorId: sampleSky.id,
+        colorCode: sampleSky.code,
+        colorName: sampleSky.name,
+        deliveryPartyId: "demo-owner",
+        deliveryPartyName: "Shah Textiles",
+        brokerId: "demo-broker",
+        brokerName: "Navkar Yarn Agency",
+        plannedKg,
+        deliveredKg,
+        pendingKg: computeColourProgramPendingKg(plannedKg, deliveredKg),
+        status: colourProgramStatus(plannedKg, deliveredKg),
+        notes: "Dispatch on paper-tube batch",
+        deliveries: [
+          {
+            id: "31000000-0000-4000-8000-000000000001",
+            date: sampleDate,
+            kg: deliveredKg,
+            challanNo: "DC-101",
+            notes: "First part delivery",
+            byName: data.user.name,
+            createdAt: sampleTimestamp,
+          },
+        ],
+        createdAt: sampleTimestamp,
+        updatedAt: sampleTimestamp,
+      }),
+    );
+  }
+
+  app.get("/colour-program", (c) => {
+    const parsed = colourProgramQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const query = parsed.data;
+    const words = registerWords(query.q);
+    const filtered = colourProgram
+      .filter((entry) => {
+        if (entry.companyId !== query.company) return false;
+        if (query.workerId && entry.workerId !== query.workerId) return false;
+        if (
+          query.deliveryPartyId &&
+          entry.deliveryPartyId !== query.deliveryPartyId
+        )
+          return false;
+        if (query.brokerId && entry.brokerId !== query.brokerId) return false;
+        if (query.status === "pending" && entry.status === "delivered")
+          return false;
+        if (query.status === "delivered" && entry.status !== "delivered")
+          return false;
+        if (!words.length) return true;
+        const haystack = [
+          entry.date,
+          entry.sendNumber,
+          entry.workerName,
+          entry.denier,
+          entry.colorCode,
+          entry.colorName,
+          entry.deliveryPartyName,
+          entry.brokerName,
+          entry.notes,
+          ...entry.deliveries.map((d) => d.challanNo),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        return words.every((word) => haystack.includes(word));
+      })
+      .sort(
+        (a, b) =>
+          b.date.localeCompare(a.date) ||
+          b.createdAt.localeCompare(a.createdAt),
+      );
+    const plannedGrams = filtered.reduce(
+      (sum, item) => sum + Math.round(item.plannedKg * 1000),
+      0,
+    );
+    const deliveredGrams = filtered.reduce(
+      (sum, item) => sum + Math.round(item.deliveredKg * 1000),
+      0,
+    );
+    const pendingGrams = filtered.reduce(
+      (sum, item) => sum + Math.round(item.pendingKg * 1000),
+      0,
+    );
+    return c.json(
+      colourProgramListResponseSchema.parse({
+        items: filtered,
+        summary: {
+          plannedKg: roundJobKg(plannedGrams / 1000),
+          deliveredKg: roundJobKg(deliveredGrams / 1000),
+          pendingKg: roundJobKg(pendingGrams / 1000),
+          pendingCount: filtered.filter((item) => item.status !== "delivered")
+            .length,
+          deliveredCount: filtered.filter((item) => item.status === "delivered")
+            .length,
+        },
+      }),
+    );
+  });
+
+  app.post("/colour-program", async (c) => {
+    const parsed = colourProgramCreateSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) return c.json({ error: "invalid_job_work" }, 400);
+    const input = parsed.data;
+    const existing = colourProgram.find((entry) => entry.id === input.id);
+    if (existing) {
+      if (existing.companyId !== input.companyId)
+        return c.json({ error: "job_work_conflict" }, 409);
+      return c.json({ entry: existing });
+    }
+    const company = data.masters.find(
+      (row) => row.kind === "company" && row.id === input.companyId,
+    );
+    if (!company || input.workerId === IN_HOUSE_PARTY_ID)
+      return c.json({ error: "invalid_job_work" }, 400);
+    if (input.workerId && !partyName(input.workerId))
+      return c.json({ error: "invalid_job_work" }, 400);
+    if (input.deliveryPartyId && !partyName(input.deliveryPartyId))
+      return c.json({ error: "invalid_job_work" }, 400);
+    if (input.brokerId && !partyName(input.brokerId))
+      return c.json({ error: "invalid_job_work" }, 400);
+    const color = input.colorId ? colorRecord(input.colorId) : null;
+    if (input.colorId && color?.kind !== "color")
+      return c.json({ error: "invalid_job_work" }, 400);
+    const now = new Date().toISOString();
+    const plannedKg = roundJobKg(input.plannedKg);
+    const entry = colourProgramEntrySchema.parse({
+      id: input.id,
+      companyId: input.companyId,
+      date: input.date,
+      sendId: null,
+      sendNumber: null,
+      sendRowId: null,
+      workerId: input.workerId ?? null,
+      workerName: partyName(input.workerId ?? null),
+      denier: input.denier ?? null,
+      colorId: input.colorId ?? null,
+      colorCode: color?.kind === "color" ? color.code : null,
+      colorName: color?.kind === "color" ? color.name : null,
+      deliveryPartyId: input.deliveryPartyId ?? null,
+      deliveryPartyName: partyName(input.deliveryPartyId ?? null),
+      brokerId: input.brokerId ?? null,
+      brokerName: partyName(input.brokerId ?? null),
+      plannedKg,
+      deliveredKg: 0,
+      pendingKg: plannedKg,
+      status: "pending",
+      notes: input.notes ?? null,
+      deliveries: [],
+      createdAt: now,
+      updatedAt: now,
+    });
+    colourProgram.unshift(entry);
+    return c.json({ entry }, 201);
+  });
+
+  app.post("/colour-program/:id/deliveries", async (c) => {
+    const raw = await c.req.json<unknown>().catch(() => null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+      return c.json({ error: "invalid_job_work" }, 400);
+    const parsed = colourProgramDeliveryCreateSchema.safeParse({
+      ...raw,
+      entryId: c.req.param("id"),
+    });
+    if (!parsed.success) return c.json({ error: "invalid_job_work" }, 400);
+    const input = parsed.data;
+    const index = colourProgram.findIndex(
+      (item) => item.id === input.entryId && item.companyId === input.companyId,
+    );
+    const current = index >= 0 ? colourProgram[index] : undefined;
+    if (!current) return c.json({ error: "not_found" }, 404);
+    const existingDelivery = current.deliveries.find(
+      (item) => item.id === input.id,
+    );
+    if (existingDelivery) return c.json({ entry: current });
+    const now = new Date().toISOString();
+    const deliveries = [
+      ...current.deliveries,
+      {
+        id: input.id,
+        date: input.date,
+        kg: roundJobKg(input.kg),
+        challanNo: input.challanNo ?? null,
+        notes: input.notes ?? null,
+        byName: data.user.name,
+        createdAt: now,
+      },
+    ];
+    const deliveredKg = roundJobKg(
+      deliveries.reduce((sum, item) => sum + Math.round(item.kg * 1000), 0) /
+        1000,
+    );
+    const updated = colourProgramEntrySchema.parse({
+      ...current,
+      deliveries,
+      deliveredKg,
+      pendingKg: computeColourProgramPendingKg(current.plannedKg, deliveredKg),
+      status: colourProgramStatus(current.plannedKg, deliveredKg),
+      updatedAt: now,
+    });
+    colourProgram[index] = updated;
+    return c.json({ entry: updated }, 201);
+  });
+
+  app.delete("/colour-program/:id", (c) => {
+    const id = c.req.param("id");
+    const company = c.req.query("company");
+    if (!company) return c.json({ error: "invalid_request" }, 400);
+    const index = colourProgram.findIndex(
+      (item) => item.id === id && item.companyId === company,
+    );
+    if (index < 0) return c.json({ error: "not_found" }, 404);
+    colourProgram.splice(index, 1);
+    return c.json({ ok: true });
+  });
+
+  const buildWorkerLedger = (companyId: string, workerId: string) => {
+    const worker = data.masters.find(
+      (row) => row.kind === "party" && row.id === workerId,
+    );
+    if (!worker || worker.kind !== "party") return null;
+    const companySends = sends.filter(
+      (send) => send.companyId === companyId && send.workerId === workerId,
+    );
+    const sendDenier = new Map(companySends.map((s) => [s.id, s.denier]));
+    const companyArrivals = workerArrivalsApi
+      .listArrivals(companyId)
+      .filter((record) => record.arrival.workerId === workerId);
+    const returns: { quality: string | null; netKg: number }[] = [];
+    for (const record of companyArrivals) {
+      const outputs = record.arrival.outputs;
+      for (const output of outputs) {
+        const kg =
+          output.measurements.netKg !== null
+            ? output.measurements.netKg
+            : outputs.length === 1
+              ? record.arrival.measurements.netKg
+              : null;
+        if (kg === null || kg <= 0) continue;
+        if (output.denier?.trim()) {
+          returns.push({ quality: output.denier, netKg: kg });
+          continue;
+        }
+        const splitLinks = output.sourceLinks.filter((l) => l.netKg !== null);
+        if (
+          splitLinks.length > 0 &&
+          splitLinks.length === output.sourceLinks.length
+        ) {
+          for (const link of splitLinks) {
+            if (link.netKg !== null && link.netKg > 0) {
+              returns.push({
+                quality: sendDenier.get(link.sendId) ?? null,
+                netKg: link.netKg,
+              });
+            }
+          }
+          continue;
+        }
+        returns.push({
+          quality: output.sourceLinks[0]
+            ? (sendDenier.get(output.sourceLinks[0].sendId) ?? null)
+            : null,
+          netKg: kg,
+        });
+      }
+    }
+    const openings = [...workerOpenings.entries()]
+      .filter(([key]) => key.startsWith(`${companyId}\0${workerId}\0`))
+      .map(([key, openingKg]) => ({
+        quality: key.split("\0")[2] ?? "Unspecified",
+        openingKg,
+      }));
+    return workerQualityLedgerResponseSchema.parse({
+      companyId,
+      workerId,
+      workerName: worker.name,
+      ...computeWorkerQualityLedger({
+        openings,
+        sends: companySends.map((s) => ({
+          quality: s.denier,
+          netKg: s.netKg,
+        })),
+        returns,
+      }),
+    });
+  };
+
+  app.get("/worker-ledger", (c) => {
+    const parsed = workerQualityLedgerQuerySchema.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const ledger = buildWorkerLedger(parsed.data.company, parsed.data.workerId);
+    if (!ledger) return c.json({ error: "not_found" }, 404);
+    return c.json(ledger);
+  });
+
+  app.put("/worker-ledger/opening", async (c) => {
+    const parsed = workerQualityOpeningUpsertSchema.safeParse(
+      await c.req.json<unknown>().catch(() => null),
+    );
+    if (!parsed.success) return c.json({ error: "invalid_job_work" }, 400);
+    const input = parsed.data;
+    if (input.workerId === IN_HOUSE_PARTY_ID)
+      return c.json({ error: "invalid_job_work" }, 400);
+    const quality = normalizeQualityKey(input.quality);
+    workerOpenings.set(
+      `${input.companyId}\0${input.workerId}\0${quality}`,
+      roundJobKg(input.openingKg),
+    );
+    const ledger = buildWorkerLedger(input.companyId, input.workerId);
+    if (!ledger) return c.json({ error: "not_found" }, 404);
+    return c.json(ledger);
+  });
   return {
     app,
     listSends: (companyId: string) =>
@@ -552,8 +1159,19 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
           .map((entry) => [entry.id, stockSummary(entry.id)]),
       ),
     stockSummary,
+    setOperationAllocation: (id: string, allocatedKg: number) => {
+      allocations.set(id, allocatedKg);
+      advanceStockRevision(id);
+    },
     hasIssuedSend: (id: string) =>
       sends.some((send) => send.sourceBatchId === id),
+    balanceOf: (sendId: string) => workerArrivalsApi.balanceForSend(sendId),
+    missingBalanceCount: (companyId: string) =>
+      sends.filter(
+        (send) =>
+          send.companyId === companyId &&
+          !workerArrivalsApi.balanceForSend(send.id),
+      ).length,
   };
 }
 

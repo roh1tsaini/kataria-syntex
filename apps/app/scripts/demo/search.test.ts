@@ -25,8 +25,11 @@ describe("demo search", () => {
     ).json();
     expect(filtered.receipts).toEqual([]);
     expect(filtered.orders).toEqual([]);
-    expect(filtered.challans).toEqual([]);
+    expect(filtered.sends).toEqual([]);
     expect(filtered.arrivals).toEqual([]);
+    expect(filtered.packing).toEqual([]);
+    expect(filtered.challans).toEqual([]);
+    expect(filtered.color_recipes).toEqual([]);
     const other = await (
       await app.request(`/api/search?company=other&q=${query}`)
     ).json();
@@ -109,7 +112,7 @@ test("searches real orders, sends, arrivals and masters without empty number mat
   expect((await search("ORD-1")).orders.length).toBeGreaterThan(0);
   expect((await search("ord 1")).orders.length).toBeGreaterThan(0);
   expect(
-    (await search(send.number.replaceAll("-", " "))).challans.some(
+    (await search(send.number.replaceAll("-", " "))).sends.some(
       (row: { id: string }) => row.id === sendId,
     ),
   ).toBe(true);
@@ -124,7 +127,9 @@ test("searches real orders, sends, arrivals and masters without empty number mat
   );
   const punctuation = await search("---");
   expect(punctuation.orders).toEqual([]);
-  expect(punctuation.challans).toEqual([]);
+  expect(punctuation.sends).toEqual([]);
+  expect(punctuation.packing).toEqual([]);
+  expect(punctuation.color_recipes).toEqual([]);
   const invalid = await api.request("/api/search?q=test&category=invalid");
   expect(invalid.status).toBe(400);
   expect(await invalid.json()).toEqual({ error: "invalid_request" });
@@ -163,5 +168,202 @@ test("master links use the selected kind and color recipe text is excluded", asy
     expect(
       body.masters.some((hit: { id: string }) => hit.id === color.id),
     ).toBe(false);
+  }
+});
+
+test("finds a packed box, a challan number with its series and a colour recipe", async () => {
+  const api = createDemoApi();
+  const data = createDemoRecords();
+  const headers = () => ({
+    "Content-Type": "application/json",
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  });
+  const search = async (q: string, category?: string) =>
+    (
+      await api.request(
+        `/api/search?company=demo-company&q=${encodeURIComponent(q)}${
+          category ? `&category=${category}` : ""
+        }`,
+      )
+    ).json();
+
+  const stockBody = await (
+    await api.request("/api/packing/stock?company=demo-company")
+  ).json();
+  const source: { id: string } | undefined = stockBody.stock[0];
+  if (!source) throw new Error("Missing demo stock");
+  const box = (boxNo: string, gross: string) => ({
+    key: crypto.randomUUID(),
+    boxNo,
+    unit: "kg",
+    gross,
+    cones: "12",
+    manualLess: false,
+    less: "",
+    isReject: false,
+    rejectNote: "",
+  });
+  const packingResponse = await api.request("/api/packing", {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: "demo-company",
+        sourceBatchId: source.id,
+        date: "2026-11-26",
+        lotNo: "KS-SEARCH-LOT",
+        colorId: null,
+        colorLabel: "Sunrise Orange",
+        denier: "150D/48",
+        tubeTareId: null,
+        tubeTareLabel: "",
+        tubeGrams: 0,
+        boxTareId: null,
+        boxTareLabel: "",
+        boxGrams: 0,
+        remarks: "",
+        boxes: [box("BX-401", "12"), box("BX-402", "11")],
+      },
+    }),
+  });
+  expect(packingResponse.status).toBe(201);
+  const packing = (await packingResponse.json()) as { id: string };
+
+  const byLot = await search("KS-SEARCH-LOT", "packing");
+  expect(byLot.packing).toContainEqual(
+    expect.objectContaining({
+      id: packing.id,
+      href: `/packing?task=edit:${packing.id}`,
+    }),
+  );
+  // Packing numbers its boxes, and a written number matches without its dash.
+  const packingDetail = await (
+    await api.request(`/api/packing/${packing.id}?company=demo-company`)
+  ).json();
+  const boxNumbers: string[] = packingDetail.record.boxes.map(
+    (row: { boxNo: string }) => row.boxNo,
+  );
+  expect(boxNumbers).toHaveLength(2);
+  const byBox = await search(
+    boxNumbers[1].toLowerCase().replace("-", ""),
+    "packing",
+  );
+  expect(
+    byBox.packing.some((hit: { id: string }) => hit.id === packing.id),
+  ).toBe(true);
+  expect(byBox.packing[0].subtitle).toContain(
+    `${boxNumbers[0]}–${boxNumbers[1]}`,
+  );
+
+  const party = data.parties[0];
+  if (!party) throw new Error("Missing demo party");
+  const challanResponse = await api.request("/api/challans", {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: "demo-company",
+        challanType: "custom",
+        seriesCode: "CH9",
+        customHeading: "Sample document",
+        date: "2026-11-26",
+        partyId: party.id,
+        partyName: party.name,
+        deliveryLocationId: null,
+        deliveryLocationLabel: "",
+        vehicleNo: "MH12AB1234",
+        driver: "",
+        ewayBillNo: "",
+        hsnCode: "",
+        remarks: "",
+        rows: [
+          {
+            key: crypto.randomUUID(),
+            sourceBatchId: null,
+            boxNo: "BX-401",
+            lotNo: "KS-SEARCH-LOT",
+            denier: "150D/48",
+            colorId: null,
+            colorLabel: "Sunrise Orange",
+            bags: "2",
+            cones: "2",
+            grossKg: "10",
+            lessKg: "",
+          },
+        ],
+      },
+    }),
+  });
+  expect(challanResponse.status).toBe(201);
+  const challan = (await challanResponse.json()) as { id: string };
+  const challanDetail = await (
+    await api.request(`/api/challans/${challan.id}?company=demo-company`)
+  ).json();
+  const challanNo: string = challanDetail.record.challanNo;
+  expect(challanNo).toBe("CH9-1");
+
+  const byNumber = await search(challanNo.replace("-", " "), "challans");
+  expect(byNumber.challans).toContainEqual(
+    expect.objectContaining({
+      id: challan.id,
+      title: challanNo,
+      subtitle: expect.stringContaining(party.name),
+      href: `/challans?task=edit:${challan.id}`,
+    }),
+  );
+  const bySeries = await search("ch9", "challans");
+  expect(
+    bySeries.challans.some((hit: { id: string }) => hit.id === challan.id),
+  ).toBe(true);
+
+  const recipeId = crypto.randomUUID();
+  const recipeResponse = await api.request("/api/color-recipes", {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({
+      colorId: null,
+      expectedVersion: null,
+      shadeName: "Peacock Search",
+      shadeCode: "PS-77",
+      isDark: false,
+      recipe: {
+        id: recipeId,
+        version: 1,
+        yarnName: "300D/96 bright",
+        yarnType: "Polyester",
+        steps: "Boil for twenty minutes.",
+        items: [{ name: "Soda Ash", role: "salt_alkali", gramsPerKg: 3 }],
+      },
+    }),
+  });
+  expect(recipeResponse.status).toBe(200);
+  const recipe = (await recipeResponse.json()) as { id: string };
+
+  const byShade = await search("Peacock Search", "color_recipes");
+  expect(byShade.color_recipes).toContainEqual(
+    expect.objectContaining({
+      id: recipeId,
+      title: "Peacock Search · 300D/96 bright",
+      badge: "1 ingredient",
+      href: `/color-recipes?task=color:${recipe.id}:${recipeId}`,
+    }),
+  );
+  const byShadeCode = await search("ps-77", "color_recipes");
+  expect(
+    byShadeCode.color_recipes.some(
+      (hit: { id: string }) => hit.id === recipeId,
+    ),
+  ).toBe(true);
+  // The recipe's yarn quality and dye names find it too.
+  for (const query of ["300d/96 bright", "soda ash", "polyester"]) {
+    const body = await search(query, "color_recipes");
+    expect(
+      body.color_recipes.some((hit: { id: string }) => hit.id === recipeId),
+    ).toBe(true);
   }
 });

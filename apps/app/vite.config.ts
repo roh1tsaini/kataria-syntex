@@ -133,12 +133,24 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
                 test: /node_modules[\\/](?:@tanstack[\\/](?:react-query|query-core|react-virtual|virtual-core)|zustand)[\\/]/,
               },
               {
+                name: "vendor-icons",
+                test: /node_modules[\\/]lucide-react[\\/]/,
+              },
+              {
+                name: "vendor-capacitor",
+                test: /node_modules[\\/]@capacitor[\\/]/,
+              },
+              {
                 name: "vendor-zod",
                 test: /node_modules[\\/]zod[\\/]/,
               },
               {
                 name: "shell-shared",
-                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|business-api|next-path)|store[\\/](?:masters|updates)|ui[\\/](?:lib[\\/](?:motion|task-stack)|components[\\/](?:icon-button|page-layout|page-header|page-skeletons|register-loading|title-bar|loading-button|theme-select)))\./,
+                test: /src[\\/]main[\\/](?:lib[\\/](?:platform|masters-api|next-path|device-permissions)|store[\\/](?:masters|updates)|ui[\\/](?:lib[\\/](?:motion|task-stack)|components[\\/](?:icon-button|page-layout|page-header|page-skeletons|public-skeletons|protected-route|error-boundary|register-chrome|register-loading|title-bar|loading-button|theme-select|toast|toast-store)))\./,
+              },
+              {
+                name: "ui-forms",
+                test: /src[\\/]main[\\/](?:lib[\\/]indexed-errors|ui[\\/](?:hooks[\\/]use-pending-save-guard|components[\\/](?:disclosure-row|dye-suggestion-field|lead-tile|query-more|screen-notice|sliding-choice|suffix-input|history-comparison|history-version-card|job-work-fields|weight-input|ui[\\/](?:badge|checkbox|combobox|date-field|picker|textarea))))\./,
               },
             ],
           },

@@ -17,23 +17,38 @@ test("manual device proof approves only the owner without fetching staff targets
   await page.getByRole("button", { name: "Sign in device" }).click();
   const back = page.getByRole("button", { name: "Choose another method" });
   await expect(back).toHaveCount(0);
+  const phone = (page.viewportSize()?.width ?? 1440) < 768;
   await page.getByRole("button", { name: /Enter login code/ }).click();
-  const header = page.locator(".device-approval-header");
+  const header = phone
+    ? page.locator('[data-slot="sheet-top-bar"]')
+    : page.locator(".device-approval-header");
   await expect(
     header.getByRole("button", { name: "Choose another method" }),
   ).toBeVisible();
   const backBox = await back.boundingBox();
-  const closeBox = await header
-    .getByRole("button", { name: "Close" })
-    .boundingBox();
+  const rightButton = header.getByRole("button", {
+    name: phone ? "Approve device" : "Close",
+  });
+  const rightBox = await rightButton.boundingBox();
   expect(backBox).not.toBeNull();
-  expect(closeBox).not.toBeNull();
-  expect(backBox?.y).toBe(closeBox?.y);
-  expect(backBox?.x).toBeLessThan(closeBox?.x ?? 0);
+  expect(rightBox).not.toBeNull();
+  expect(backBox?.y).toBe(rightBox?.y);
+  expect(backBox?.x).toBeLessThan(rightBox?.x ?? 0);
+  // Back and the right header action are matched circles.
+  expect(backBox?.width).toBe(rightBox?.width);
+  expect(backBox?.height).toBe(rightBox?.height);
+  expect(backBox?.width).toBe(backBox?.height);
+  if (!phone) {
+    const fill = (name: string) =>
+      header
+        .getByRole("button", { name, exact: true })
+        .evaluate((element) => getComputedStyle(element).backgroundColor);
+    expect(await fill("Choose another method")).toBe(await fill("Close"));
+  }
   await back.click();
   await expect(back).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Sign in another owner device" }),
+    page.getByRole("heading", { name: "Sign in another device" }),
   ).toBeFocused();
   await page.getByRole("button", { name: /Enter login code/ }).click();
   const code = page.getByLabel("Login code");

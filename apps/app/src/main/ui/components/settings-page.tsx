@@ -1,3 +1,4 @@
+import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import {
   Suspense,
@@ -17,13 +18,11 @@ import {
   useSearchParams,
 } from "react-router-dom";
 import {
-  ChevronLeft,
   ChevronRight,
   KeyRound,
   Palette,
   RefreshCw,
   ShieldCheck,
-  X,
   type LucideIcon,
 } from "lucide-react";
 import { updateAction } from "@/lib/platform";
@@ -33,15 +32,17 @@ import {
 } from "@/lib/device-permissions";
 import { useAuth } from "@kataria-syntex/app-core";
 import { parseSecurityTasks, TASK_PARAM } from "@/ui/lib/task-stack";
-import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
-import { UPDATE_ACTION_COPY } from "@/ui/components/update-dialog";
+import {
+  UPDATE_ACTION_COPY,
+  UPDATE_FAILURE_COPY,
+  useUpdates,
+} from "@/store/updates";
 import { Skeleton } from "@/ui/components/motion";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { nearestScrollContainer } from "@/ui/components/work-page";
-import { Button } from "@/ui/components/ui/button";
 import {
   Dialog,
   DialogClose,
@@ -65,6 +66,7 @@ import {
   TextSizeControl,
 } from "@/ui/components/appearance-settings";
 import { cn } from "@/ui/lib/cn";
+import { SETTINGS_LINKS, canOpenNavItem } from "./nav-config";
 import "./shell.css";
 
 const PermissionsPane = lazy(() =>
@@ -108,22 +110,22 @@ const SECTION_META: Record<
   appearance: {
     label: "Appearance",
     icon: Palette,
-    description: "Color mode, themes, text size and contrast.",
+    description: "Color mode, themes, text size and contrast",
   },
   updates: {
     label: "Updates",
     icon: RefreshCw,
-    description: "Installed version and available updates.",
+    description: "Installed version and available updates",
   },
   permissions: {
     label: "Permissions",
     icon: ShieldCheck,
-    description: "Camera and app update access on this phone.",
+    description: "Camera and app update access on this phone",
   },
   security: {
     label: "Security",
     icon: KeyRound,
-    description: "Staff access, sign-in approval and account security.",
+    description: "Staff access, sign-in approval and account security",
   },
 };
 
@@ -213,6 +215,9 @@ function AppearancePane() {
     <div>
       <fieldset className="appearance-section">
         <legend className="appearance-legend">Color scheme</legend>
+        <p className="appearance-hint">
+          Follows this device, or stays light or dark.
+        </p>
         <div className="mode-options">
           {THEME_OPTIONS.map((option) => (
             <label key={option.value} className="mode-option">
@@ -413,7 +418,7 @@ function UpdateRow() {
               onClick={() => void (retrying ? retry() : check())}
               loading={checking || retryInFlight}
             >
-              <RefreshCw className="size-3.5" aria-hidden />
+              <RefreshCw aria-hidden />
               {retrying ? "Try again" : "Check for updates"}
             </LoadingButton>
           )}
@@ -506,6 +511,51 @@ function PaneBody({ id }: { id: SectionId }) {
   }
 }
 
+function SettingsLinks({ phone = false }: { phone?: boolean }) {
+  const user = useAuth((state) => state.user);
+  return SETTINGS_LINKS.filter((item) => canOpenNavItem(user, item)).map(
+    ({ to, label, icon: Icon, description }) => (
+      <Link
+        key={to}
+        to={to}
+        className={cn(
+          "settings-nav-item",
+          phone &&
+            "!rounded-none !border-0 !bg-transparent hover:!bg-(--surface-hover) active:!bg-(--surface-active)",
+        )}
+      >
+        <Icon aria-hidden />
+        {phone ? (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block">{label}</span>
+              <span
+                data-setting-description
+                className="block text-muted-foreground"
+              >
+                {description}
+              </span>
+            </span>
+            <ChevronRight
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+          </>
+        ) : (
+          <>
+            <span>{label}</span>
+            {/* Leaves Settings for its own page, unlike a section row. */}
+            <ChevronRight
+              className="settings-nav-leave size-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+          </>
+        )}
+      </Link>
+    ),
+  );
+}
+
 export function SettingsRoute() {
   const phone = useFormFactor();
   return phone ? <SettingsPage /> : <SettingsWindow />;
@@ -585,18 +635,7 @@ function SettingsWindow() {
         >
           <header className="settings-dialog-header">
             <DialogTitle>Settings</DialogTitle>
-            <DialogClose
-              render={
-                <Button
-                  variant="secondary"
-                  size="icon-sm"
-                  shape="circle"
-                  aria-label="Close settings"
-                />
-              }
-            >
-              <X aria-hidden />
-            </DialogClose>
+            <DialogClose render={<CloseButton label="Close settings" />} />
           </header>
           <div className="settings-dialog-body">
             <nav
@@ -620,6 +659,7 @@ function SettingsWindow() {
                     </Link>
                   );
                 })}
+                <SettingsLinks />
               </div>
             </nav>
             <section
@@ -710,17 +750,11 @@ function SettingsPage() {
             className="work-page-topline settings-back-wide"
             aria-label="Settings location"
           >
-            <Button
-              variant="outline"
-              size="icon"
-              shape="circle"
+            <BackButton
+              label="Back to Settings"
               className="work-page-back"
-              aria-label="Back to Settings"
-              title="Back to Settings"
               onClick={onBack}
-            >
-              <ChevronLeft className="size-6 -translate-x-px" aria-hidden />
-            </Button>
+            />
           </nav>
         )}
         <PageHeader
@@ -765,6 +799,7 @@ function SettingsPage() {
                 </Link>
               );
             })}
+            <SettingsLinks phone />
           </div>
         </nav>
       )}

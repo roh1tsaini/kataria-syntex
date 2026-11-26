@@ -68,12 +68,7 @@
   gap: var(--space-3);
 }
 .text-size-step-button[data-slot="button"] {
-  width: max(40px, var(--touch-min));
-  height: max(40px, var(--touch-min));
-  min-height: max(40px, var(--touch-min));
-  flex: 0 0 max(40px, var(--touch-min));
-  padding: 0;
-  border-radius: var(--radius-full);
+  flex: none;
 }
 .text-size-track {
   position: relative;
@@ -248,6 +243,16 @@
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .text-size-preset:not(:disabled):active {
+    transform: scale(0.975);
+  }
 }
 .text-size-preset:hover {
   border-color: var(--input);
@@ -697,7 +702,7 @@ legend.contrast-group-title + * {
 }
 .appearance-switch:disabled {
   cursor: default;
-  opacity: 0.55;
+  opacity: 0.45;
 }
 
 @media (forced-colors: active) {

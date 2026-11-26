@@ -31,7 +31,11 @@ export function OfflineBanner() {
       onOpenChange={() => undefined}
       disablePointerDismissal
     >
-      <DialogContent showCloseButton={false}>
+      <DialogContent
+        presentation="form"
+        className="ui-compact-dialog"
+        showCloseButton={false}
+      >
         <DialogHeader>
           <div className="inline-flex size-12 items-center justify-center rounded-(--radius-full) bg-muted text-muted-foreground">
             <CloudOff className="size-6" aria-hidden />

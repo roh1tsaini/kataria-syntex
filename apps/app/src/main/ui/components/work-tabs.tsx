@@ -1,5 +1,7 @@
+import { workTabPath } from "@/lib/work-route";
 import {
   Activity,
+  lazy,
   memo,
   Suspense,
   useCallback,
@@ -10,18 +12,13 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentType,
   type CSSProperties,
   type ReactNode,
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  LoaderCircle,
-  MessageCircle,
-  Plus,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { LoaderCircle, Plus, X } from "lucide-react";
 import { Menu } from "@base-ui/react/menu";
 import { prefetchRoute } from "@/ui/App";
 import { useCloseOnChoiceOpen } from "./choice-page";
@@ -43,11 +40,22 @@ import {
   type WhatsAppTabBounds,
 } from "@/lib/platform";
 import { toast } from "@/ui/components/toast";
+import { setToastsDocked } from "@/ui/components/toast-store";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { WhatsAppToolbar, useWhatsAppHostState } from "./whatsapp-toolbar";
+import { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
+const WhatsAppToolbar = lazy(() =>
+  import("./whatsapp-toolbar").then((module) => ({
+    default: module.WhatsAppToolbar,
+  })),
+);
 import { blockTabNavigation } from "@/ui/lib/save-guard";
 import { PageTransitionStage } from "@/ui/components/ui/motion-helpers";
-import { SECTIONS, canOpenNavItem, firstWorkPath } from "./nav-config";
+import {
+  SECTIONS,
+  SETTINGS_LINKS,
+  canOpenNavItem,
+  firstWorkPath,
+} from "./nav-config";
 import { routeSkeleton } from "./page-skeletons";
 import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
@@ -61,14 +69,16 @@ const paneId = (id: string) => `work-page-${encodeURIComponent(id)}`;
 const tabId = (id: string) => `work-tab-${encodeURIComponent(id)}`;
 const TAB_LIFT_SCALE = 1.03;
 
-type TabMeta = { label: string; icon: LucideIcon };
-const WHATSAPP_TAB_META: TabMeta = { label: "WhatsApp", icon: MessageCircle };
+/** A Lucide icon, or WhatsApp's own logo for the WhatsApp tab. */
+type TabIcon = ComponentType<{ "aria-hidden"?: boolean | "true" | "false" }>;
+type TabMeta = { label: string; icon: TabIcon };
+const WHATSAPP_TAB_META: TabMeta = { label: "WhatsApp", icon: WhatsAppLogo };
 
 /** The label and icon a tab shows. The Desktop WhatsApp tab is not a `+`
  *  picker page, so it carries its own. */
 function tabMeta(path: string): TabMeta | undefined {
   if (path === WHATSAPP_TAB_PATH) return WHATSAPP_TAB_META;
-  return pages.find((page) => page.to === path);
+  return [...pages, ...SETTINGS_LINKS].find((page) => page.to === path);
 }
 
 /** Bumped whenever a shell starts a fresh workspace or the workspace ends,
@@ -109,18 +119,22 @@ function cssTimeMs(value: string) {
   return Number(match[1]) * (match[2] === "s" ? 1000 : 1);
 }
 
-const WORK_DIALOG_SELECTOR = '[role="dialog"], [role="alertdialog"]';
+const CALCULATOR_PANEL_SELECTOR = '[data-calculator-scope="floating"]';
+const WORK_DIALOG_SELECTOR = `[role="dialog"]:not(${CALCULATOR_PANEL_SELECTOR}), [role="alertdialog"]`;
 
 // Native WhatsApp views draw above every app layer, so any visible menu,
 // popup or dialog must hide them instead of being covered.
 const APP_OVERLAY_SELECTOR = [
   WORK_DIALOG_SELECTOR,
+  `${CALCULATOR_PANEL_SELECTOR}:not([inert])`,
   '[role="menu"]',
   '[role="listbox"]',
   '[data-slot="menu-content"]',
   '[data-slot="popover-content"]',
   '[data-slot="select-content"]',
   '[data-slot="combobox-content"]',
+  // An opened docked notification stack reaches below the toolbar row.
+  '.toast-region[data-docked] .toast-stack[data-expanded="true"]',
 ].join(", ");
 
 function anyVisible(selector: string) {
@@ -154,7 +168,7 @@ export function useCurrentWorkTabs(enabled: boolean) {
   const activeId = useWorkTabs((state) => state.activeId);
   const href = `${location.pathname}${location.search}${location.hash}`;
   const allowedPaths = useMemo(() => {
-    const paths = pages
+    const paths = [...pages, ...SETTINGS_LINKS]
       .filter((item) => canOpenNavItem(user, item))
       .map((item) => item.to);
     // Web and Android never allow, keep or render a WhatsApp tab.
@@ -162,7 +176,8 @@ export function useCurrentWorkTabs(enabled: boolean) {
     return paths;
   }, [user]);
   const allowed = useMemo(() => new Set(allowedPaths), [allowedPaths]);
-  const permitted = enabled && allowed.has(location.pathname);
+  const path = workTabPath(location.pathname);
+  const permitted = enabled && allowed.has(path);
   const visibleTabs = useMemo(
     () => tabs.filter((tab) => allowed.has(tab.path)),
     [tabs, allowed],
@@ -199,8 +214,8 @@ export function useCurrentWorkTabs(enabled: boolean) {
     }
     // Only a committed URL change replaces page content. Selecting or opening a
     // tab updates its identity first and must not sync the outgoing URL into it.
-    useWorkTabs.getState().navigate({ path: location.pathname, href });
-  }, [href, location.pathname, navigate, permitted, user]);
+    useWorkTabs.getState().navigate({ path, href });
+  }, [href, location.pathname, navigate, path, permitted, user]);
 
   return {
     tabs: visibleTabs,
@@ -211,7 +226,7 @@ export function useCurrentWorkTabs(enabled: boolean) {
 type ClosingTabGhost = {
   id: string;
   label: string;
-  icon: LucideIcon;
+  icon: TabIcon;
   index: number;
   width: number;
   active: boolean;
@@ -873,10 +888,12 @@ function releaseWhatsApp(hosted: RefObject<string | null>) {
 // the sidebar. Pane size and position changes reach the resize observers.
 const WATCHED_ATTRIBUTES = [
   "hidden",
+  "inert",
   "data-open",
   "data-state",
   "aria-hidden",
   "data-sidebar",
+  "data-expanded",
 ];
 
 /** Every presentation sent to the host carries a larger number than the
@@ -884,6 +901,11 @@ const WATCHED_ATTRIBUTES = [
 let presentationRevision = 0;
 
 const TOAST_REGION_SELECTOR = ".toast-region";
+const DOCK_VARS = [
+  "--toast-dock-top",
+  "--toast-dock-right",
+  "--toast-dock-width",
+] as const;
 const TOAST_BUTTON_SELECTOR =
   '.toast-region .toast-slot[data-tier="front"]:not([data-closing="true"]) button';
 
@@ -915,13 +937,13 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
   occluded: boolean;
 }) {
   const paneRef = useRef<HTMLDivElement>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const hintId = useId();
   const host = useWhatsAppHostState();
   const [covered, setCovered] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [toolbarNode, setToolbarNode] = useState<HTMLDivElement | null>(null);
   // The toolbar's own menu and dialogs hide WhatsApp before they paint.
   const held = useRef(false);
   const measureRef = useRef<() => void>(() => undefined);
@@ -962,10 +984,9 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
 
   useLayoutEffect(() => {
     const pane = paneRef.current;
-    const stage = stageRef.current;
     const frame = frameRef.current;
     const canvas = canvasRef.current;
-    if (!pane || !stage || !frame || !canvas) return;
+    if (!pane || !frame || !canvas) return;
     // Per run, so a remount always re-sends its presentation.
     let sent: string | null = null;
     let frameId = 0;
@@ -975,23 +996,41 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     const sidebarState = () =>
       document.querySelector(".app-shell-root")?.getAttribute("data-sidebar");
     let sidebar = sidebarState();
-    let toastRegion: Element | null = null;
     const root = document.documentElement;
-    const toolbar = pane.querySelector(".whatsapp-toolbar");
+    const toolbar = pane.querySelector<HTMLElement>(".whatsapp-toolbar");
+    const pill = pane.querySelector(".whatsapp-account-pill");
+    const context = pane.querySelector(".whatsapp-toolbar-context");
+    const reload = pane.querySelector(".whatsapp-toolbar-icon");
     const setRootVar = (name: string, value: string) => {
       if (root.style.getPropertyValue(name) !== value)
         root.style.setProperty(name, value);
     };
-    // Notifications start below the toolbar and end at the canvas's right
-    // edge, so they never cover Reload or the waiting note.
-    const placeToasts = () => {
-      const bar = toolbar?.getBoundingClientRect();
-      if (!bar) return;
-      const frameBox = frame.getBoundingClientRect();
-      setRootVar("--wa-toast-top", `${Math.round(bar.bottom)}px`);
+    // WhatsApp draws above the app, so notifications dock in the toolbar
+    // row: the free slot between the account pill (or the waiting note) and
+    // Reload, at the row's fixed height. The canvas never moves for them.
+    const placeDock = () => {
+      if (!toolbar || !reload) return;
+      const bar = toolbar.getBoundingClientRect();
+      const style = getComputedStyle(toolbar);
+      const gap = Number.parseFloat(style.columnGap) || 0;
+      const end = reload.getBoundingClientRect().left - gap;
+      const start =
+        Math.max(
+          bar.left + (Number.parseFloat(style.paddingLeft) || 0),
+          pill?.getBoundingClientRect().right ?? 0,
+          context?.firstElementChild?.getBoundingClientRect().right ?? 0,
+        ) + gap;
       setRootVar(
-        "--wa-toast-right",
-        `${Math.max(0, Math.round(root.clientWidth - frameBox.right))}px`,
+        "--toast-dock-top",
+        `${Math.round(bar.top + (Number.parseFloat(style.paddingTop) || 0))}px`,
+      );
+      setRootVar(
+        "--toast-dock-right",
+        `${Math.max(0, Math.round(root.clientWidth - end))}px`,
+      );
+      setRootVar(
+        "--toast-dock-width",
+        `${Math.max(0, Math.round(Math.min(tokenPx("--toast-dock-max-w"), end - start)))}px`,
       );
     };
 
@@ -1017,33 +1056,13 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       }).catch(() => undefined);
     };
 
-    // Notifications draw in the app, beneath native views. When they reach
-    // into the canvas, the canvas starts below them until they leave.
-    const toastLane = () => {
-      const region = document.querySelector(TOAST_REGION_SELECTOR);
-      if (!region) return 0;
-      const box = region.getBoundingClientRect();
-      if (box.height < 1) return 0;
-      const stageBox = stage.getBoundingClientRect();
-      if (box.right <= stageBox.left || box.left >= stageBox.right) return 0;
-      // Capped: taller stacks scroll inside the lane, so the canvas always
-      // keeps a usable height.
-      return Math.min(
-        tokenPx("--wa-toast-lane-max"),
-        Math.max(
-          0,
-          Math.ceil(box.bottom + tokenPx("--space-2") - stageBox.top),
-        ),
-      );
-    };
-
     const measure = () => {
       if (!visible) {
         present(null, false);
         return;
       }
       overlayShown = appOverlayOpen();
-      placeToasts();
+      placeDock();
       if (
         occluded ||
         held.current ||
@@ -1053,9 +1072,6 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
         present(null, true);
         return;
       }
-      const lane = `${toastLane()}px`;
-      if (stage.style.getPropertyValue("--wa-toast-lane") !== lane)
-        stage.style.setProperty("--wa-toast-lane", lane);
       const rect = canvas.getBoundingClientRect();
       // A closing sidebar slides over the already widened pane. WhatsApp
       // keeps its left edge until the slide ends, then widens once.
@@ -1078,8 +1094,8 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       );
     };
     measureRef.current = measure;
-    if (visible) root.setAttribute("data-whatsapp-active", "true");
     measure();
+    if (visible) setToastsDocked(true);
     if (!visible) {
       return () => {
         measureRef.current = () => undefined;
@@ -1130,21 +1146,10 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       )
         releaseHold();
     };
-    const toastResize = new ResizeObserver(schedule);
-    const watchToastRegion = () => {
-      const region = document.querySelector(TOAST_REGION_SELECTOR);
-      if (region === toastRegion) return;
-      if (toastRegion) toastResize.unobserve(toastRegion);
-      toastRegion = region;
-      if (region) toastResize.observe(region);
-      schedule();
-    };
-    watchToastRegion();
     // Checked as soon as the DOM changes, before the next paint: a menu,
     // popup or dialog hides WhatsApp in the same frame it appears.
     const onMutation = () => {
       onSidebarChange();
-      watchToastRegion();
       const shown = appOverlayOpen();
       if (shown === overlayShown) return;
       overlayShown = shown;
@@ -1230,6 +1235,9 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     const resize = new ResizeObserver(schedule);
     resize.observe(pane);
     resize.observe(canvas);
+    // The dock slot follows the account name and the waiting note.
+    if (pill) resize.observe(pill);
+    if (context) resize.observe(context);
     const mutations = new MutationObserver(onMutation);
     mutations.observe(document.body, {
       subtree: true,
@@ -1244,13 +1252,11 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
     document.addEventListener("transitioncancel", onTransitionEnd);
     return () => {
       measureRef.current = () => undefined;
-      root.removeAttribute("data-whatsapp-active");
-      root.style.removeProperty("--wa-toast-top");
-      root.style.removeProperty("--wa-toast-right");
+      setToastsDocked(false);
+      DOCK_VARS.forEach((name) => root.style.removeProperty(name));
       cancelAnimationFrame(frameId);
       window.clearTimeout(holdTimer);
       resize.disconnect();
-      toastResize.disconnect();
       mutations.disconnect();
       stopFocusReturn();
       window.removeEventListener("resize", schedule);
@@ -1259,7 +1265,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       document.removeEventListener("transitionend", onTransitionEnd);
       document.removeEventListener("transitioncancel", onTransitionEnd);
     };
-  }, [tab.id, visible, occluded]);
+  }, [tab.id, visible, occluded, toolbarNode]);
 
   function retry() {
     if (retrying) return;
@@ -1298,15 +1304,20 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
       inert={!visible}
       className="shell-tab-pane shell-tab-pane-whatsapp"
     >
-      <WhatsAppToolbar
-        tabId={tab.id}
-        state={host}
-        covered={covered}
-        onCover={onCover}
-        focusWhatsApp={focusWhatsApp}
-        onTabOut={onTabOut}
-      />
-      <div ref={stageRef} className="whatsapp-stage">
+      <Suspense
+        fallback={<div className="whatsapp-toolbar" aria-hidden="true" />}
+      >
+        <WhatsAppToolbar
+          toolbarRef={setToolbarNode}
+          tabId={tab.id}
+          state={host}
+          covered={covered}
+          onCover={onCover}
+          focusWhatsApp={focusWhatsApp}
+          onTabOut={onTabOut}
+        />
+      </Suspense>
+      <div className="whatsapp-stage">
         <div
           ref={frameRef}
           className="whatsapp-canvas-frame"
@@ -1318,7 +1329,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
                 bright blank card under it. */}
             {covered && (
               <div className="whatsapp-pane-covered" aria-hidden="true">
-                <MessageCircle />
+                <WhatsAppLogo />
               </div>
             )}
             {!covered && load === "loading" && (
@@ -1371,16 +1382,17 @@ const WorkTabPage = memo(function WorkTabPage({
   const scroll = useRef<HTMLDivElement>(null);
   const position = useRef(0);
   const deferredHref = useDeferredValue(tab.href);
-  const lastPath = useRef(tab.path);
+  const pathname = tab.href.split(/[?#]/, 1)[0] ?? tab.path;
+  const lastPath = useRef(pathname);
   useLayoutEffect(() => {
     if (visible && scroll.current) scroll.current.scrollTop = position.current;
   }, [visible]);
   useLayoutEffect(() => {
-    if (lastPath.current === tab.path) return;
-    lastPath.current = tab.path;
+    if (lastPath.current === pathname) return;
+    lastPath.current = pathname;
     position.current = 0;
     if (scroll.current) scroll.current.scrollTop = 0;
-  }, [tab.path]);
+  }, [pathname]);
   return (
     <div
       ref={scroll}
@@ -1397,7 +1409,7 @@ const WorkTabPage = memo(function WorkTabPage({
     >
       <Activity mode={visible ? "visible" : "hidden"}>
         <div className="shell-tab-page">
-          <Suspense fallback={routeSkeleton(tab.path)}>
+          <Suspense fallback={routeSkeleton(pathname)}>
             <PageTransitionStage
               href={deferredHref}
               phone={false}

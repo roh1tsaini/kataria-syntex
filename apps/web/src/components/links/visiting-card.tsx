@@ -13,6 +13,7 @@ import { OpenStatusBadge } from "@/components/contact/open-status";
 import { StrandPaths } from "@/components/thread/thread-strand";
 import { threadTones } from "@/components/thread/tones";
 import { buttonClasses } from "@/components/ui/button";
+import { Wordmark } from "@/components/ui/wordmark";
 import { copy } from "@/content/copy";
 import { shadeColors, threadShade } from "@/content/home-shades";
 import { cardLinks, contactCard, type CardLink } from "@/content/links";
@@ -73,8 +74,9 @@ export function VisitingCard() {
 
           <div className="grid lg:grid-cols-[5fr_6fr]">
             <div className="flex flex-col px-5 pt-6 pb-6 sm:px-7 lg:border-r-2 lg:border-ink lg:px-9 lg:pt-8 lg:pb-9">
-              <h1 className="type-display-2 text-[clamp(2.5rem,9vw,6rem)]">
-                {links.heading}
+              <h1 className="text-ink">
+                <span className="sr-only">{links.heading}</span>
+                <Wordmark className="h-auto w-full" />
               </h1>
               <p className="mt-4 type-lede text-pretty">{links.summary}</p>
               <p className="mt-1 text-ink-soft">{site.base}</p>

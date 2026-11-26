@@ -32,6 +32,9 @@ export function arrivalRegisterRow(
     workerId: arrival.workerId,
     date: arrival.date,
     challanNo: arrival.challanNo,
+    ...(arrival.workerInvoiceNo
+      ? { workerInvoiceNo: arrival.workerInvoiceNo }
+      : {}),
     notes: arrival.notes,
     netKg: workerArrivalDisplayNetKg(
       arrival.measurements.netKg,
@@ -75,7 +78,13 @@ export function WorkerArrivalDetails({
       id="worker-arrival-details"
       width="compact"
       title={`Worker arrival · ${workerName}`}
-      description={`${fmtDay(arrival.date)}${arrival.challanNo ? ` · ${arrival.challanNo}` : ""}`}
+      description={[
+        fmtDay(arrival.date),
+        arrival.challanNo ? `Challan ${arrival.challanNo}` : null,
+        arrival.workerInvoiceNo ? `Inv ${arrival.workerInvoiceNo}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
       onBack={onBack}
     >
       <dl className="job-facts">
@@ -87,6 +96,12 @@ export function WorkerArrivalDetails({
           <dt>Original sends</dt>
           <dd>{arrivalMatchingLabel(record.matchingStatus)}</dd>
         </div>
+        {arrival.workerInvoiceNo && (
+          <div>
+            <dt>Worker invoice no</dt>
+            <dd className="record-id">{arrival.workerInvoiceNo}</dd>
+          </div>
+        )}
       </dl>
       {arrival.outputs.map((output, index) => (
         <section
@@ -96,18 +111,23 @@ export function WorkerArrivalDetails({
         >
           <h3 className="job-detail-title">Portion {index + 1}</h3>
           <div className="flex flex-wrap gap-2">
-            {output.recovered && (
-              <Badge variant="outline">Missing-case allocation pending</Badge>
-            )}
             <Badge variant="outline">
               {arrivalMatchingLabel(output.matchingStatus)}
             </Badge>
-            <Badge variant="outline">
+            <Badge
+              variant={
+                output.qcStatus === "failed"
+                  ? "destructive"
+                  : output.qcStatus === "good"
+                    ? "success"
+                    : "secondary"
+              }
+            >
               {output.qcStatus === "failed"
                 ? "Failed / keep separate"
                 : output.qcStatus === "good"
                   ? "Good"
-                  : "Quality not recorded"}
+                  : "QC not recorded"}
             </Badge>
           </div>
           <dl className="job-facts">
@@ -157,7 +177,12 @@ export function WorkerArrivalDetails({
           )}
           {output.recovered && (
             <p className="text-(length:--text-body) text-muted-foreground">
-              Recovered yarn; missing-case allocation is waiting for a manager.
+              Recovered missing yarn.
+            </p>
+          )}
+          {output.gainKg !== null && output.gainKg !== undefined && (
+            <p className="text-(length:--text-body) text-muted-foreground tabular-nums">
+              Gain yarn: {fmtKg(output.gainKg)} kg (quantity only)
             </p>
           )}
           {output.sourceLinks.map((link) => {

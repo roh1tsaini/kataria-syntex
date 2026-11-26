@@ -53,8 +53,11 @@ test("catalog refresh only inserts and advances last-seen, even when products di
   expect(insert).toMatch(/^insert into `dye_catalog`/i);
   expect(insert).toMatch(/values .*blue.*red.*on duplicate key update/i);
   expect(insert.split(/on duplicate key update/i)[1]?.trim()).toBe(
-    "`last_seen_at` = GREATEST(`dye_catalog`.`last_seen_at`, VALUES(last_seen_at))",
+    "`match_key` = VALUES(match_key), `last_seen_at` = GREATEST(`dye_catalog`.`last_seen_at`, VALUES(last_seen_at))",
   );
+  // Each row carries its comparable shop form for short-name search.
+  expect(insert).toContain("'BLUE'");
+  expect(insert).toContain("'RED'");
   expect(statements[4]).toContain("red");
   expect(statements[4]).not.toContain("blue");
 });

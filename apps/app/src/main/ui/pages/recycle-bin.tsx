@@ -1,25 +1,38 @@
-import { memo, useCallback, useEffect, useMemo, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Info, RotateCcw, Trash2 } from "lucide-react";
 import {
   canWork,
+  operationPermissions,
   fmtDay,
   fmtRelative,
+  type RecycleBinCriteria,
   type RecycleItem,
 } from "@kataria-syntex/shared";
 import {
   friendlyError,
   toastError,
   toastSuccess,
-  selectRecycleItems,
+  registerPeriodBounds,
   useAuth,
   type RecycleFilters,
   type RecycleSortKey,
   type RegisterSort,
 } from "@kataria-syntex/app-core";
 
-import { listRecycleBin, restoreRecycleItem } from "@/lib/business-api";
+import { invalidateOperations } from "@/lib/operation-queries";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { restoreRecycleItem } from "@/lib/business-api";
+import { recycleBinKeys, recycleBinPageQuery } from "@/lib/recycle-bin-queries";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { LeadTile } from "@/ui/components/lead-tile";
@@ -27,6 +40,7 @@ import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
+  REGISTER_ACTION,
   RegisterCard,
   RegisterTable,
   RegisterToolbarSkeleton,
@@ -35,16 +49,18 @@ import {
   REGISTER_PERIOD_OPTIONS,
   RegisterFilterField,
   RegisterNoMatches,
-  RegisterRevealEnd,
   RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   SortableHeading,
-  useRegisterReveal,
   TABLE_ROW_ESTIMATE,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
+import {
+  RegisterServerEnd,
+  RegisterServerStart,
+} from "@/ui/components/register-server-end";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
@@ -61,6 +77,19 @@ const DEFAULT_SORT: RegisterSort<RecycleSortKey> = {
   key: "deletedAt",
   direction: "desc",
 };
+const entityLabels: Record<RecycleItem["entity"], string> = {
+  raw_entry: "Raw material receipt",
+  order: "Order",
+  packing: "Packing",
+  challan: "Challan",
+  color_recipe: "Color recipe",
+};
+function restorePermission(entity: RecycleItem["entity"]) {
+  if (entity === "order") return "orders.manage";
+  if (entity === "raw_entry") return "receipts.manage";
+  return operationPermissions[entity];
+}
+
 const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
   { label: "Newest deleted first", sort: DEFAULT_SORT },
   {
@@ -113,8 +142,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
           <div className="min-w-0 flex-1">
             <p className="receipt-title">{item.title}</p>
             <p className="mt-1 text-(length:--text-meta) text-muted-foreground">
-              {item.entity === "order" ? "Order" : "Raw material receipt"} ·{" "}
-              {item.description}
+              {entityLabels[item.entity]} · {item.description}
             </p>
             <p className="mt-1 text-(length:--text-meta) tabular-nums text-muted-foreground">
               Deleted {deletedLabel}{" "}
@@ -129,8 +157,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
           </span>
           <div className="receipt-actions">
             <LoadingButton
-              variant="ghost"
-              size="sm"
+              {...REGISTER_ACTION}
               disabled={disabled}
               loading={loading}
               aria-label={`Restore ${item.title}`}
@@ -151,8 +178,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
           {item.title}
         </p>
         <p className="record-owner-name table-secondary">
-          {item.entity === "order" ? "Order" : "Raw material receipt"} ·{" "}
-          {item.description}
+          {entityLabels[item.entity]} · {item.description}
         </p>
       </td>
       <td className="text-(length:--text-dense) whitespace-nowrap text-muted-foreground">
@@ -166,8 +192,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
       <td className="register-col-actions">
         <div className="register-row-actions">
           <LoadingButton
-            variant="ghost"
-            size="sm"
+            {...REGISTER_ACTION}
             disabled={disabled}
             loading={loading}
             aria-label={`Restore ${item.title}`}
@@ -182,6 +207,18 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   );
 });
 
+function periodIsoBounds(period: RecycleFilters["period"]) {
+  const bounds = registerPeriodBounds(period);
+  if (!bounds) return {};
+  const [y1, m1, d1] = bounds.first.split("-").map(Number);
+  const [y2, m2, d2] = bounds.last.split("-").map(Number);
+  if (!y1 || !m1 || !d1 || !y2 || !m2 || !d2) return {};
+  return {
+    deletedAfter: new Date(y1, m1 - 1, d1, 0, 0, 0, 0).toISOString(),
+    deletedBefore: new Date(y2, m2 - 1, d2, 23, 59, 59, 999).toISOString(),
+  };
+}
+
 /**
  * Scheduled cleanup expires ordinary records after 30 days. Referenced stock
  * protects its source; the page shows that retention without an expiry date.
@@ -190,57 +227,63 @@ export function RecycleBinPage() {
   const user = useAuth((state) => state.user);
   const canRestore = (item: RecycleItem) =>
     canWork(user, "history.restore") &&
-    canWork(
-      user,
-      item.entity === "order" ? "orders.manage" : "receipts.manage",
-    );
+    canWork(user, restorePermission(item.entity));
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [sort, setSort] = useState(DEFAULT_SORT);
-  const [items, setItems] = useState<RecycleItem[] | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [retrying, setRetrying] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
-  const [reloadTick, setReloadTick] = useState(0);
-
-  const load = useCallback(async () => {
-    try {
-      const res = await listRecycleBin();
-      setItems(res.items);
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(friendlyError(err, "Could not load the recycle bin."));
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load, reloadTick]);
-
-  const retry = async () => {
-    setRetrying(true);
-    try {
-      await load();
-    } finally {
-      setRetrying(false);
-    }
-  };
+  const periodBounds = useMemo(
+    () => periodIsoBounds(filters.period),
+    [filters.period],
+  );
+  const criteria: RecycleBinCriteria = useMemo(
+    () => ({
+      ...(deferredSearch.trim() ? { q: deferredSearch.trim() } : {}),
+      ...periodBounds,
+      deadline: filters.deadline,
+      sort: sort.key,
+      direction: sort.direction,
+    }),
+    [deferredSearch, periodBounds, filters.deadline, sort.key, sort.direction],
+  );
+  const account = registerAccountKey(user);
+  const query = useInfiniteQuery({
+    ...recycleBinPageQuery(account, criteria),
+    placeholderData: (previous) => previous,
+  });
+  const pages = query.data?.pages;
+  const rows = useMemo(
+    () => pages?.flatMap((page) => page.items) ?? [],
+    [pages],
+  );
+  const summary = pages?.at(-1)?.summary;
+  const loadError = query.error
+    ? friendlyError(query.error, "Could not load the recycle bin.")
+    : null;
 
   const onRestore = useCallback(async (item: RecycleItem) => {
     const current = useAuth.getState().user;
     if (
       !canWork(current, "history.restore") ||
-      !canWork(
-        current,
-        item.entity === "order" ? "orders.manage" : "receipts.manage",
-      )
+      !canWork(current, restorePermission(item.entity))
     )
       return;
     setRestoringId(item.id);
     try {
       await restoreRecycleItem(item.id, item.entity);
+      await appQueryClient.invalidateQueries({ queryKey: recycleBinKeys.all });
+      if (item.entity === "color_recipe") {
+        void Promise.all([
+          appQueryClient.invalidateQueries({ queryKey: ["master-list"] }),
+          appQueryClient.invalidateQueries({ queryKey: ["master-register"] }),
+          appQueryClient.invalidateQueries({ queryKey: ["master-detail"] }),
+        ]).catch(() => undefined);
+      }
+      if (item.entity === "packing" || item.entity === "challan") {
+        void invalidateOperations().catch(() => undefined);
+      }
       toastSuccess("Restored.");
-      setReloadTick((t) => t + 1);
     } catch (err) {
       toastError("Could not restore", friendlyError(err));
     } finally {
@@ -248,23 +291,38 @@ export function RecycleBinPage() {
     }
   }, []);
 
-  const filteredItems = useMemo(
-    () => selectRecycleItems(items ?? [], search, filters, sort),
-    [items, search, filters, sort],
-  );
-  const viewKey = JSON.stringify([search, filters, sort]);
+  const viewKey = JSON.stringify([deferredSearch.trim(), filters, sort]);
   const phone = useFormFactor();
   const presentation = phone ? "cards" : "table";
-  const reveal = useRegisterReveal(filteredItems, viewKey, presentation);
-  const revealEnd = <RegisterRevealEnd {...reveal} />;
-  const tableWindow = useRegisterWindow(
-    reveal.rows,
-    reveal.sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: !phone },
+  const listVisible = Boolean(query.data && rows.length > 0);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const revealStart = (
+    <RegisterServerStart
+      active={query.hasPreviousPage && !query.isPlaceholderData && listVisible}
+      loading={query.isFetchingPreviousPage}
+      error={query.isFetchPreviousPageError ? query.error : null}
+      load={query.fetchPreviousPage}
+      version={rows.length}
+    />
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
+  const revealEnd = (
+    <RegisterServerEnd
+      sentinelRef={sentinelRef}
+      active={query.hasNextPage && !query.isPlaceholderData && listVisible}
+      loading={query.isFetchingNextPage}
+      error={query.isFetchNextPageError ? query.error : null}
+      load={query.fetchNextPage}
+      shown={rows.length}
+      total={summary?.count ?? rows.length}
+    />
+  );
+  const tableWindow = useRegisterWindow(rows, sentinelRef, TABLE_ROW_ESTIMATE, {
+    enabled: !phone,
+    windowKey: viewKey,
+  });
+  const cardsWindow = useRegisterWindow(rows, sentinelRef, 132, {
     enabled: phone,
+    windowKey: viewKey,
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
@@ -321,8 +379,8 @@ export function RecycleBinPage() {
             <LoadingButton
               variant="outline"
               size="sm"
-              onClick={() => void retry()}
-              loading={retrying}
+              onClick={() => void query.refetch()}
+              loading={query.isRefetching}
             >
               Try again
             </LoadingButton>
@@ -332,9 +390,9 @@ export function RecycleBinPage() {
         </ScreenNotice>
       )}
 
-      {!(loadError && items === null) && (
+      {!(loadError && !query.data) && (
         <section className="register-section">
-          {items === null ? (
+          {!query.data ? (
             <DelayedSkeleton>
               <RegisterToolbarSkeleton />
               <RegisterCard>
@@ -349,8 +407,8 @@ export function RecycleBinPage() {
             <>
               <RegisterToolbar
                 title="Deleted records"
-                count={filteredItems.length}
-                total={items.length}
+                count={summary?.count ?? rows.length}
+                total={summary?.total}
                 search={search}
                 onSearchChange={setSearch}
                 searchLabel="Search deleted records"
@@ -380,7 +438,7 @@ export function RecycleBinPage() {
                 />
               </RegisterToolbar>
               <RegisterCard>
-                {items.length === 0 ? (
+                {(summary?.total ?? 0) === 0 ? (
                   <Empty className="m-3 border-0 md:m-4">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
@@ -398,10 +456,11 @@ export function RecycleBinPage() {
                       </Button>
                     </EmptyContent>
                   </Empty>
-                ) : filteredItems.length === 0 ? (
+                ) : rows.length === 0 ? (
                   <RegisterNoMatches onClear={clearAll} />
                 ) : (
                   <>
+                    {revealStart}
                     {!phone ? (
                       <RegisterTable
                         label="Deleted records"
@@ -448,10 +507,10 @@ export function RecycleBinPage() {
                               items={tableItems}
                               colSpan={4}
                               renderRow={(virtualRow) => {
-                                const item = reveal.rows[virtualRow.index];
+                                const item = rows[virtualRow.index];
                                 return (
                                   <RecycleRegisterRow
-                                    key={item.id}
+                                    key={`${item.entity}:${item.id}`}
                                     item={item}
                                     index={virtualRow.index}
                                     measure={tableWindow.measureElement}
@@ -481,10 +540,10 @@ export function RecycleBinPage() {
                         style={{ height: cardsWindow.getTotalSize() }}
                       >
                         {cardsItems.map((virtualRow) => {
-                          const item = reveal.rows[virtualRow.index];
+                          const item = rows[virtualRow.index];
                           return (
                             <RecycleRegisterRow
-                              key={item.id}
+                              key={`${item.entity}:${item.id}`}
                               item={item}
                               index={virtualRow.index}
                               start={virtualRow.start}

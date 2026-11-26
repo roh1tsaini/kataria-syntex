@@ -20,8 +20,10 @@ import {
 import {
   WorkerArrivalSaveController,
   friendlyError,
+  randomId,
 } from "@kataria-syntex/app-core";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
+import { colorPickerOptions } from "@/lib/master-options";
 import { jobNumber } from "./job-work-fields";
 import { PickerField, type PickerOption } from "./ui/picker";
 import { DateField, todayIso } from "./ui/date-field";
@@ -61,6 +63,7 @@ type Portion = {
   id: string;
   recovered: boolean;
   measurements: Measurements;
+  gainKg: string;
   links: Link[];
   incomplete: boolean;
   qc: "good" | "failed" | "unchecked";
@@ -92,9 +95,10 @@ const newLink = (sendId: string | null = null): Link => ({
   relation: "unknown",
 });
 const newPortion = (send: JobSend | null = null): Portion => ({
-  id: crypto.randomUUID(),
+  id: randomId(),
   recovered: false,
   measurements: weights(),
+  gainKg: "",
   links: send ? [newLink(send.id)] : [],
   incomplete: false,
   qc: "unchecked",
@@ -111,6 +115,7 @@ function portionFromRecord(
     id: output.id,
     recovered: output.recovered,
     measurements: weights(output.measurements),
+    gainKg: output.gainKg?.toString() ?? "",
     incomplete: output.matchingStatus === "needs_matching",
     qc: output.qcStatus,
     lot: output.lotNo ?? "",
@@ -200,6 +205,7 @@ function ArrivalField({
           label={accessibleLabel}
           aria-label={accessibleLabel}
           unit="kg"
+          showUnit
           value={value}
           onChange={onChange}
           maxLength={maxLength}
@@ -271,31 +277,25 @@ function ArrivalSelectField<Value extends string>({
   );
 }
 
-function MeasurementFields({
-  prefix,
-  value,
-  setValue,
-  path,
-  errors,
-}: {
+type MeasurementProps = {
   prefix: string;
   value: Measurements;
   setValue: (next: Measurements) => void;
   path: string;
   errors: Record<string, string>;
-}) {
-  const both = Boolean(value.gross.trim() && value.tare.trim());
-  const parsed = workerReturnMeasurementsSchema.safeParse(measured(value));
-  const net =
-    both && parsed.success
-      ? (parsed.data.netKg?.toString() ?? "")
-      : both
-        ? ""
-        : value.net;
+};
+
+function GrossAndTareFields({
+  prefix,
+  value,
+  setValue,
+  path,
+  errors,
+}: MeasurementProps) {
   return (
-    <div className="receipt-weight-grid">
+    <>
       <ArrivalField
-        label="Gross kg"
+        label="Gross weight"
         accessibleLabel={`${prefix} gross kg`}
         weight
         value={value.gross}
@@ -303,27 +303,48 @@ function MeasurementFields({
         error={errors[`${path}.grossKg`]}
       />
       <ArrivalField
-        label="Tare kg"
+        label="Tare weight"
         accessibleLabel={`${prefix} tare kg`}
         weight
         value={value.tare}
         onChange={(tare) => setValue({ ...value, tare })}
         error={errors[`${path}.tareKg`]}
       />
-      <ArrivalField
-        label="Net kg"
-        accessibleLabel={`${prefix} net kg`}
-        weight
-        value={net}
-        readOnly={both}
-        onChange={(nextNet) => setValue({ ...value, net: nextNet })}
-        error={errors[`${path}.netKg`]}
-        description={
-          both
-            ? "Calculated from gross minus tare."
-            : "Leave blank if not weighed."
-        }
-      />
+    </>
+  );
+}
+
+function ArrivalNetField({
+  prefix,
+  value,
+  setValue,
+  path,
+  errors,
+}: MeasurementProps) {
+  const derived = Boolean(value.gross.trim() && value.tare.trim());
+  return (
+    <ArrivalField
+      label="Net weight"
+      accessibleLabel={`${prefix} net kg`}
+      weight
+      value={derived ? measuredNet(value) : value.net}
+      readOnly={derived}
+      onChange={(net) => setValue({ ...value, net })}
+      error={errors[`${path}.netKg`]}
+      description={
+        derived
+          ? "Calculated from gross minus tare."
+          : "Leave blank if not weighed."
+      }
+    />
+  );
+}
+
+function MeasurementFields(props: MeasurementProps) {
+  return (
+    <div className="receipt-weight-grid">
+      <GrossAndTareFields {...props} />
+      <ArrivalNetField {...props} />
     </div>
   );
 }
@@ -338,6 +359,7 @@ type PortionFieldProps = {
   linkLimitReached: boolean;
   colors: PickerOption[];
   sendOptions: PickerOption[];
+  sendDeniers: ReadonlyMap<string, string>;
   errors: Record<string, string>;
 };
 
@@ -353,7 +375,12 @@ function unshownPortionErrors(
 ): string[] {
   const own = `outputs.${index}`;
   const shown = (rest: string) => {
-    if (rest === "cones" || rest === "bags" || rest === "sourceLinks")
+    if (
+      rest === "cones" ||
+      rest === "bags" ||
+      rest === "gainKg" ||
+      rest === "sourceLinks"
+    )
       return true;
     if (/^measurements\.(grossKg|tareKg|netKg)$/.test(rest)) return true;
     const link = /^sourceLinks\.(\d+)\.(sendId|netKg|cones)$/.exec(rest);
@@ -387,6 +414,7 @@ function PortionInputs({
   linkLimitReached,
   colors,
   sendOptions,
+  sendDeniers,
   errors,
   patch,
   patchLink,
@@ -395,165 +423,271 @@ function PortionInputs({
   patchLink: (position: number, change: Partial<Link>) => void;
 }) {
   const prefix = `Portion ${index + 1}`;
+  const path = `outputs.${index}`;
   const unshown = unshownPortionErrors(portion, index, errors);
+  const measurementProps: MeasurementProps = {
+    prefix,
+    value: portion.measurements,
+    setValue: (measurements) => patch({ measurements }),
+    path: `${path}.measurements`,
+    errors,
+  };
+  const firstLink = portion.links[0];
+  const inheritedDenier = firstLink?.sendId
+    ? (sendDeniers.get(firstLink.sendId) ?? "")
+    : "";
+  const showSendDetails =
+    portion.links.length > 1 ||
+    portion.incomplete ||
+    portion.links.some(
+      (link) => link.net || link.cones || link.relation !== "unknown",
+    ) ||
+    Object.keys(errors).some((key) => key.startsWith(`${path}.sourceLinks`));
+  function setFirstSend(sendId: string | null) {
+    if (firstLink) {
+      if (sendId) patchLink(0, { sendId });
+      else
+        patch({
+          links: portion.links.slice(1),
+          incomplete: portion.links.length > 1 && portion.incomplete,
+        });
+    } else if (sendId) {
+      patch({ links: [newLink(sendId)] });
+    }
+  }
+
   return (
     <>
       {unshown.length > 0 && (
-        // Focus lands here when no field can show the problem.
         <FieldError tabIndex={-1} data-row-invalid="true">
           {unshown.join(" ")}
         </FieldError>
       )}
-      <MeasurementFields
-        prefix={prefix}
-        value={portion.measurements}
-        setValue={(measurements) => patch({ measurements })}
-        path={`outputs.${index}.measurements`}
-        errors={errors}
-      />
-      <label className="job-check">
-        <Checkbox
-          checked={portion.recovered}
-          onChange={(event) => patch({ recovered: event.target.checked })}
+      <ArrivalNetField {...measurementProps} />
+      <fieldset
+        disabled={!hasWorker || (!firstLink && linkLimitReached)}
+        className="min-w-0"
+      >
+        <PickerField
+          label="Original send"
+          optional={portion.links.length <= 1}
+          clearLabel="Original send not known"
+          value={firstLink?.sendId ?? null}
+          onChange={setFirstSend}
+          options={sendOptions}
+          placeholder={
+            hasWorker ? "Choose original send" : "Choose a worker first"
+          }
+          error={errors[`${path}.sourceLinks.0.sendId`]}
         />
-        Portion {index + 1} is recovered missing yarn
-      </label>
-      {portion.recovered && (
+      </fieldset>
+      {!firstLink && (
         <p className="text-(length:--text-meta) text-muted-foreground">
-          Record the actual yarn and original send. Missing-case allocation
-          waits for a manager; it does not hold otherwise cleared stock.
+          This portion stays held until its original send is matched.
         </p>
       )}
-      <div className="job-field-grid">
-        <ArrivalField
-          label="Cones"
-          accessibleLabel={`${prefix} cones`}
-          integer
-          value={portion.cones}
-          onChange={(cones) => patch({ cones })}
-          error={errors[`outputs.${index}.cones`]}
-        />
-        <ArrivalField
-          label="Bags"
-          accessibleLabel={`${prefix} bags`}
-          integer
-          value={portion.bags}
-          onChange={(bags) => patch({ bags })}
-          error={errors[`outputs.${index}.bags`]}
-        />
+      <DisclosureRow
+        summary={`Quality check (QC) · ${QUALITY_OPTIONS.find((item) => item.value === portion.qc)?.label ?? "Not recorded"}`}
+        openWhen={portion.qc !== "unchecked"}
+      >
         <ArrivalSelectField
-          label="Quality"
+          label="QC result"
           accessibleLabel={`${prefix} quality`}
           value={portion.qc}
           onChange={(qc) => patch({ qc })}
           options={QUALITY_OPTIONS}
         />
-        <PickerField
-          label="Color"
-          optional
-          clearLabel="Color not recorded"
-          value={portion.colorId}
-          options={colors}
-          onChange={(colorId) => patch({ colorId })}
-          placeholder="Color not recorded"
-        />
-      </div>
-      {portion.links.map((link, position) => (
-        <div
-          className="grid gap-3 border-t border-border pt-3"
-          key={`${portion.id}-${position}`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-(length:--text-meta) font-medium text-muted-foreground">
-              Original send {position + 1}
-            </span>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              aria-label={`Remove original send ${position + 1}`}
-              onClick={() =>
-                patch({
-                  links: portion.links.filter(
-                    (_item, target) => target !== position,
-                  ),
-                })
-              }
-            >
-              <Trash2 className="size-4" aria-hidden />
-              Remove
-            </Button>
-          </div>
-          <PickerField
-            label="Original send"
-            value={link.sendId}
-            onChange={(sendId) => patchLink(position, { sendId })}
-            options={sendOptions}
-            placeholder="Choose original send"
-            error={errors[`outputs.${index}.sourceLinks.${position}.sendId`]}
-          />
-          {portion.links.length > 1 && (
-            <ArrivalField
-              label="Returned share kg"
-              accessibleLabel={`${prefix} send ${position + 1} returned share kg`}
-              numeric
-              value={link.net}
-              onChange={(net) => patchLink(position, { net })}
-              description="Leave blank when mixed and unknown."
-              error={errors[`outputs.${index}.sourceLinks.${position}.netKg`]}
-            />
-          )}
-          <ArrivalSelectField
-            label="Cone tracking"
-            accessibleLabel={`${prefix} send ${position + 1} cone tracking`}
-            value={link.relation}
-            onChange={(relation) => patchLink(position, { relation })}
-            options={CONE_TRACKING_OPTIONS}
-          />
-          {portion.links.length > 1 && link.relation === "same" && (
-            <ArrivalField
-              label="Cones"
-              accessibleLabel={`${prefix} send ${position + 1} cones`}
-              integer
-              value={link.cones}
-              onChange={(cones) => patchLink(position, { cones })}
-              error={errors[`outputs.${index}.sourceLinks.${position}.cones`]}
-            />
-          )}
-        </div>
-      ))}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={!hasWorker || linkLimitReached}
-        onClick={() => patch({ links: [...portion.links, newLink()] })}
+        {portion.qc === "failed" && (
+          <ScreenNotice tone="error">
+            Failed portions remain blocked from packing and dispatch until
+            redyed or settled.
+          </ScreenNotice>
+        )}
+      </DisclosureRow>
+      <DisclosureRow
+        summary="Gross and tare"
+        openWhen={Boolean(
+          portion.measurements.gross ||
+          portion.measurements.tare ||
+          errors[`${measurementProps.path}.grossKg`] ||
+          errors[`${measurementProps.path}.tareKg`],
+        )}
       >
-        <Plus className="size-4" aria-hidden />
-        Add original send
-      </Button>
-      {linkLimitReached && (
-        <p className="text-(length:--text-meta) text-muted-foreground">
-          A receipt can link to at most 200 original sends across all portions.
-        </p>
-      )}
-      {portion.links.length === 0 ? (
-        <p className="text-(length:--text-meta) text-muted-foreground">
-          Needs matching. This portion stays held until its original sends are
-          identified.
-        </p>
-      ) : (
+        <div className="job-field-grid">
+          <GrossAndTareFields {...measurementProps} />
+        </div>
+      </DisclosureRow>
+      <DisclosureRow
+        summary="Original sends and yarn"
+        openWhen={
+          showSendDetails ||
+          Boolean(errors[`${path}.gainKg`]) ||
+          portion.recovered ||
+          Boolean(
+            portion.gainKg.trim() ||
+            portion.cones ||
+            portion.bags ||
+            portion.colorId ||
+            portion.lot ||
+            (portion.denier && portion.denier !== inheritedDenier) ||
+            errors[`${path}.cones`] ||
+            errors[`${path}.bags`],
+          )
+        }
+      >
+        {portion.links.map((link, position) => (
+          <div className="grid gap-3" key={position}>
+            {portion.links.length > 1 && (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-(length:--text-meta) font-medium text-muted-foreground">
+                  Original send {position + 1}
+                </span>
+                <Button
+                  type="button"
+                  variant="destructive"
+                  size="sm"
+                  aria-label={`Remove original send ${position + 1}`}
+                  onClick={() =>
+                    patch({
+                      links: portion.links.filter(
+                        (_, target) => target !== position,
+                      ),
+                    })
+                  }
+                >
+                  <Trash2 aria-hidden />
+                  Remove
+                </Button>
+              </div>
+            )}
+            {position > 0 && (
+              <PickerField
+                label="Original send"
+                value={link.sendId}
+                onChange={(sendId) => patchLink(position, { sendId })}
+                options={sendOptions}
+                placeholder="Choose original send"
+                error={errors[`${path}.sourceLinks.${position}.sendId`]}
+              />
+            )}
+            {portion.links.length > 1 && (
+              <ArrivalField
+                label="Returned share kg"
+                accessibleLabel={`${prefix} send ${position + 1} returned share kg`}
+                numeric
+                value={link.net}
+                onChange={(net) => patchLink(position, { net })}
+                description="Leave blank when mixed and unknown."
+                error={errors[`${path}.sourceLinks.${position}.netKg`]}
+              />
+            )}
+            <ArrivalSelectField
+              label="Cone tracking"
+              accessibleLabel={`${prefix} send ${position + 1} cone tracking`}
+              value={link.relation}
+              onChange={(relation) => patchLink(position, { relation })}
+              options={CONE_TRACKING_OPTIONS}
+            />
+            {portion.links.length > 1 && link.relation === "same" && (
+              <ArrivalField
+                label="Cones"
+                accessibleLabel={`${prefix} send ${position + 1} cones`}
+                integer
+                value={link.cones}
+                onChange={(cones) => patchLink(position, { cones })}
+                error={errors[`${path}.sourceLinks.${position}.cones`]}
+              />
+            )}
+          </div>
+        ))}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="self-start"
+          disabled={!firstLink?.sendId || linkLimitReached}
+          onClick={() => patch({ links: [...portion.links, newLink()] })}
+        >
+          <Plus aria-hidden />
+          Add original send
+        </Button>
+        {linkLimitReached && (
+          <p className="text-(length:--text-meta) text-muted-foreground">
+            A receipt can link to at most 200 original sends across all
+            portions.
+          </p>
+        )}
+        {firstLink && (
+          <label className="job-check">
+            <Checkbox
+              checked={portion.incomplete}
+              onChange={(event) => patch({ incomplete: event.target.checked })}
+            />
+            Some original sends are still unknown
+          </label>
+        )}
+        <FieldError>{errors[`${path}.sourceLinks`]}</FieldError>
         <label className="job-check">
           <Checkbox
-            checked={portion.incomplete}
-            onChange={(event) => patch({ incomplete: event.target.checked })}
+            checked={portion.recovered}
+            onChange={(event) => patch({ recovered: event.target.checked })}
           />
-          Some original sends are still unknown
+          Portion {index + 1} is recovered missing yarn
         </label>
-      )}
-      <FieldError>{errors[`outputs.${index}.sourceLinks`]}</FieldError>
-      <DisclosureRow summary="Lot and yarn details">
+        {portion.recovered && (
+          <p className="text-(length:--text-meta) text-muted-foreground">
+            Record the actual yarn and its original send.
+          </p>
+        )}
+        <label className="job-check">
+          <Checkbox
+            checked={
+              Boolean(portion.measurements.net.trim()) &&
+              portion.gainKg.trim() === portion.measurements.net.trim()
+            }
+            onChange={(event) =>
+              patch({
+                gainKg: event.target.checked
+                  ? portion.measurements.net.trim()
+                  : "",
+              })
+            }
+          />
+          Whole portion is gain yarn (excess return, quantity only)
+        </label>
         <div className="job-field-grid">
+          <ArrivalField
+            label="Gain yarn (kg)"
+            accessibleLabel={`${prefix} gain yarn kg`}
+            value={portion.gainKg}
+            onChange={(gainKg) => patch({ gainKg })}
+            error={errors[`${path}.gainKg`]}
+          />
+          <ArrivalField
+            label="Cones"
+            accessibleLabel={`${prefix} cones`}
+            integer
+            value={portion.cones}
+            onChange={(cones) => patch({ cones })}
+            error={errors[`${path}.cones`]}
+          />
+          <ArrivalField
+            label="Bags"
+            accessibleLabel={`${prefix} bags`}
+            integer
+            value={portion.bags}
+            onChange={(bags) => patch({ bags })}
+            error={errors[`${path}.bags`]}
+          />
+          <PickerField
+            label="Color"
+            optional
+            clearLabel="Color not recorded"
+            value={portion.colorId}
+            options={colors}
+            onChange={(colorId) => patch({ colorId })}
+            placeholder="Color not recorded"
+          />
           <ArrivalField
             label="Lot no"
             accessibleLabel={`${prefix} lot no`}
@@ -587,6 +721,15 @@ const ArrivalPortionFields = memo(function ArrivalPortionFields({
   remove: (id: string) => void;
 }) {
   const { portion, index } = props;
+  if (index === 0 && !canRemove) {
+    return (
+      <PortionInputs
+        {...props}
+        patch={(change) => patch(index, change)}
+        patchLink={(position, change) => patchLink(index, position, change)}
+      />
+    );
+  }
   return (
     <section className="job-batch" aria-label={`Arrival portion ${index + 1}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -599,12 +742,12 @@ const ArrivalPortionFields = memo(function ArrivalPortionFields({
         {canRemove && (
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
             aria-label={`Remove portion ${index + 1}`}
             onClick={() => remove(portion.id)}
           >
-            <Trash2 className="size-4" aria-hidden />
+            <Trash2 aria-hidden />
             Remove
           </Button>
         )}
@@ -639,11 +782,13 @@ function portionFacts(
     portion.colorId ||
     portion.links.length > 0 ||
     portion.recovered ||
+    portion.gainKg.trim() ||
     portion.lot.trim() ||
     portion.denier.trim();
   if (!touched) return [];
   return [
     portion.recovered && "Recovered yarn",
+    portion.gainKg.trim() && `Gain ${portion.gainKg.trim()} kg`,
     portion.cones.trim() && `${portion.cones.trim()} cones`,
     portion.bags.trim() && `${portion.bags.trim()} bags`,
     portion.qc !== "unchecked" && QUALITY_LABELS.get(portion.qc),
@@ -687,13 +832,16 @@ export function WorkerArrivalForm({
   onSaved: (id: string) => void;
   onReload: (id: string) => void;
 }) {
-  const [id] = useState(() => record?.arrival.id ?? crypto.randomUUID());
+  const [id] = useState(() => record?.arrival.id ?? randomId());
   const [workerId, setWorkerId] = useState<string | null>(
     record?.arrival.workerId ?? initialSend?.workerId ?? null,
   );
   const [date, setDate] = useState(record?.arrival.date ?? todayIso());
   const [invalidDate, setInvalidDate] = useState(false);
   const [challan, setChallan] = useState(record?.arrival.challanNo ?? "");
+  const [workerInvoiceNo, setWorkerInvoiceNo] = useState(
+    record?.arrival.workerInvoiceNo ?? "",
+  );
   const [notes, setNotes] = useState(record?.arrival.notes ?? "");
   const [overall, setOverall] = useState(() =>
     weights(record?.arrival.measurements),
@@ -755,23 +903,30 @@ export function WorkerArrivalForm({
       options.set(send.workerId, { id: send.workerId, name: send.workerName });
     return [...options.values()];
   }, [masters, sends]);
+  // The form opens on one send, which may have closed since the list loaded,
+  // so its picker keeps naming that send instead of showing an empty field.
+  const sendChoices = useMemo(
+    () =>
+      initialSend && !sends.some((send) => send.id === initialSend.id)
+        ? [...sends, initialSend]
+        : sends,
+    [sends, initialSend],
+  );
+  const sendDeniers = useMemo(
+    () => new Map(sendChoices.map((send) => [send.id, send.denier ?? ""])),
+    [sendChoices],
+  );
   const sendOptions = useMemo(
     () =>
-      sends
+      sendChoices
         .filter((send) => send.workerId === workerId)
         .map((send) => ({
           id: send.id,
           name: `${send.number} · ${send.lotNo ?? "No lot"} · ${send.ownerName}`,
         })),
-    [sends, workerId],
+    [sendChoices, workerId],
   );
-  const colors = useMemo(
-    () =>
-      masters
-        .filter((master) => master.kind === "color")
-        .map((master) => ({ id: master.id, name: master.name })),
-    [masters],
-  );
+  const colors = useMemo(() => colorPickerOptions(masters), [masters]);
   const colorNames = useMemo(
     () => new Map(colors.map(({ id, name }) => [id, name])),
     [colors],
@@ -867,12 +1022,14 @@ export function WorkerArrivalForm({
       workerId: workerId ?? "",
       date,
       challanNo: challan.trim() || null,
+      workerInvoiceNo: workerInvoiceNo.trim() || null,
       notes: notes.trim() || null,
       measurements: measured(overall),
       outputs: outputs.map((portion) => ({
         id: portion.id,
         recovered: portion.recovered,
         measurements: measured(portion.measurements),
+        ...(portion.gainKg.trim() ? { gainKg: jobNumber(portion.gainKg) } : {}),
         matchingStatus:
           portion.incomplete || !portion.links.length
             ? "needs_matching"
@@ -975,12 +1132,12 @@ export function WorkerArrivalForm({
             key === "date" ||
             key === "workerId" ||
             key === "challanNo" ||
+            key === "workerInvoiceNo" ||
             key === "notes"
           )
             return false;
-          if (showOverall && /^measurements\.(grossKg|tareKg|netKg)$/.test(key))
-            return false;
-          if (/^outputs\.\d+\.(cones|bags|sourceLinks)$/.test(key))
+          if (/^measurements\.(grossKg|tareKg|netKg)$/.test(key)) return false;
+          if (/^outputs\.\d+\.(cones|bags|gainKg|sourceLinks)$/.test(key))
             return false;
           if (/^outputs\.\d+\.measurements\.(grossKg|tareKg|netKg)$/.test(key))
             return false;
@@ -1005,7 +1162,6 @@ export function WorkerArrivalForm({
       id="worker-arrival"
       width="form"
       title={record ? "Update worker arrival" : "Receive from job worker"}
-      description="Match each portion to its original sends when known."
       onBack={requestBack}
       backDisabled={locked}
     >
@@ -1030,20 +1186,9 @@ export function WorkerArrivalForm({
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
             )}
             <div className="job-field-grid">
-              <DateField
-                label="Arrival date"
-                value={date}
-                onChange={(next) => {
-                  setErrors(NO_ERRORS);
-                  setError(null);
-                  setDate(next);
-                }}
-                error={errors.date}
-                onInvalidChange={setInvalidDate}
-              />
               <fieldset disabled={Boolean(record)}>
                 <PickerField
-                  label="Job worker"
+                  label="Worker"
                   value={workerId}
                   options={workers}
                   placeholder="Choose a worker"
@@ -1062,94 +1207,140 @@ export function WorkerArrivalForm({
                   error={errors.workerId}
                 />
               </fieldset>
-              <ArrivalField
-                label="Worker challan no"
-                accessibleLabel="Worker challan no"
-                value={challan}
-                onChange={setChallan}
-                maxLength={60}
-                error={errors.challanNo}
-              />
-            </div>
-            {phone
-              ? portions.map((portion, index) => {
-                  const own = `outputs.${index}`;
-                  const portionError = Object.entries(errors).find(
-                    ([key]) => key === own || key.startsWith(`${own}.`),
-                  )?.[1];
-                  const net = measuredNet(portion.measurements);
-                  return (
-                    <RowSummaryCard
-                      key={portion.id}
-                      title={`Portion ${index + 1}`}
-                      label={`Arrival portion ${index + 1}`}
-                      quantity={net ? { value: net, unit: "kg" } : null}
-                      facts={portionFacts(portion, colorNames, sendNames)}
-                      emptyText="All details optional"
-                      error={portionError}
-                      editLabel={`Edit portion ${index + 1}`}
-                      onEdit={() =>
-                        setPortionSheet({
-                          id: portion.id,
-                          draft: portion,
-                          errors: Object.fromEntries(
-                            Object.entries(errors).filter(
-                              ([key]) =>
-                                key === own || key.startsWith(`${own}.`),
-                            ),
-                          ),
-                        })
-                      }
-                      removeLabel={`Remove portion ${index + 1}`}
-                      onRemove={
-                        !record && portions.length > 1
-                          ? () => removePortion(portion.id)
-                          : undefined
-                      }
-                    />
-                  );
-                })
-              : portions.map((portion, index) => (
-                  <ArrivalPortionFields
-                    key={portion.id}
-                    portion={portion}
-                    index={index}
-                    canRemove={!record && portions.length > 1}
-                    hasWorker={Boolean(workerId)}
-                    linkLimitReached={totalLinks >= 200}
-                    colors={colors}
-                    sendOptions={sendOptions}
-                    errors={errors}
-                    patch={patch}
-                    patchLink={patchLink}
-                    remove={removePortion}
-                  />
-                ))}
-            {!record && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="self-start"
-                disabled={portions.length >= 200}
-                onClick={() => {
-                  if (phone) {
-                    setPortionSheet({
-                      id: null,
-                      draft: newPortion(),
-                      errors: NO_ERRORS,
-                    });
-                    return;
-                  }
+              <DateField
+                label="Arrival date"
+                value={date}
+                onChange={(next) => {
                   setErrors(NO_ERRORS);
                   setError(null);
-                  setPortions((current) => [...current, newPortion()]);
+                  setDate(next);
                 }}
-              >
-                <Plus className="size-4" aria-hidden />
-                Add separate portion
-              </Button>
+                error={errors.date}
+                onInvalidChange={setInvalidDate}
+              />
+            </div>
+            {portions[0] && (
+              <ArrivalPortionFields
+                key={portions[0].id}
+                portion={portions[0]}
+                index={0}
+                canRemove={!record && portions.length > 1}
+                hasWorker={Boolean(workerId)}
+                linkLimitReached={totalLinks >= 200}
+                colors={colors}
+                sendOptions={sendOptions}
+                sendDeniers={sendDeniers}
+                errors={errors}
+                patch={patch}
+                patchLink={patchLink}
+                remove={removePortion}
+              />
             )}
+            <DisclosureRow
+              summary="Extra portions and combined weight"
+              openWhen={
+                showOverall ||
+                Object.keys(errors).some(
+                  (key) =>
+                    key.startsWith("measurements.") ||
+                    /^outputs\.[1-9]/.test(key),
+                )
+              }
+            >
+              {phone
+                ? portions.slice(1).map((portion, position) => {
+                    const index = position + 1;
+                    const own = `outputs.${index}`;
+                    const portionError = Object.entries(errors).find(
+                      ([key]) => key === own || key.startsWith(`${own}.`),
+                    )?.[1];
+                    const net = measuredNet(portion.measurements);
+                    return (
+                      <RowSummaryCard
+                        key={portion.id}
+                        title={`Portion ${index + 1}`}
+                        label={`Arrival portion ${index + 1}`}
+                        quantity={net ? { value: net, unit: "kg" } : null}
+                        facts={portionFacts(portion, colorNames, sendNames)}
+                        emptyText="All details optional"
+                        error={portionError}
+                        editLabel={`Edit portion ${index + 1}`}
+                        onEdit={() =>
+                          setPortionSheet({
+                            id: portion.id,
+                            draft: portion,
+                            errors: Object.fromEntries(
+                              Object.entries(errors).filter(
+                                ([key]) =>
+                                  key === own || key.startsWith(`${own}.`),
+                              ),
+                            ),
+                          })
+                        }
+                        removeLabel={`Remove portion ${index + 1}`}
+                        onRemove={
+                          !record && portions.length > 1
+                            ? () => removePortion(portion.id)
+                            : undefined
+                        }
+                      />
+                    );
+                  })
+                : portions
+                    .slice(1)
+                    .map((portion, position) => (
+                      <ArrivalPortionFields
+                        key={portion.id}
+                        portion={portion}
+                        index={position + 1}
+                        canRemove={!record && portions.length > 1}
+                        hasWorker={Boolean(workerId)}
+                        linkLimitReached={totalLinks >= 200}
+                        colors={colors}
+                        sendOptions={sendOptions}
+                        sendDeniers={sendDeniers}
+                        errors={errors}
+                        patch={patch}
+                        patchLink={patchLink}
+                        remove={removePortion}
+                      />
+                    ))}
+              {!record && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="self-start"
+                  disabled={portions.length >= 200}
+                  onClick={() => {
+                    if (phone) {
+                      setPortionSheet({
+                        id: null,
+                        draft: newPortion(),
+                        errors: NO_ERRORS,
+                      });
+                      return;
+                    }
+                    setErrors(NO_ERRORS);
+                    setError(null);
+                    setPortions((current) => [...current, newPortion()]);
+                  }}
+                >
+                  <Plus className="size-4" aria-hidden />
+                  Add separate portion
+                </Button>
+              )}
+              <section className="job-batch">
+                <h3 className="form-section-title">Combined arrival weight</h3>
+                <MeasurementFields
+                  prefix="Combined arrival"
+                  value={overall}
+                  setValue={setOverall}
+                  path="measurements"
+                  errors={errors}
+                />
+              </section>
+            </DisclosureRow>
             {phone && (
               <RowSheetDialog
                 open={portionSheet !== null}
@@ -1188,6 +1379,7 @@ export function WorkerArrivalForm({
                     }
                     colors={colors}
                     sendOptions={sendOptions}
+                    sendDeniers={sendDeniers}
                     errors={portionSheet.errors}
                     patch={patchDraft}
                     patchLink={patchDraftLink}
@@ -1195,26 +1387,44 @@ export function WorkerArrivalForm({
                 )}
               </RowSheetDialog>
             )}
-            {showOverall && (
-              <section className="job-batch">
-                <h3 className="form-section-title">Combined arrival weight</h3>
-                <MeasurementFields
-                  prefix="Combined arrival"
-                  value={overall}
-                  setValue={setOverall}
-                  path="measurements"
-                  errors={errors}
+            <DisclosureRow
+              summary="Challan and notes"
+              openWhen={Boolean(
+                challan ||
+                workerInvoiceNo ||
+                notes ||
+                errors.challanNo ||
+                errors.workerInvoiceNo ||
+                errors.notes,
+              )}
+            >
+              <div className="job-field-grid">
+                <ArrivalField
+                  label="Worker challan no"
+                  accessibleLabel="Worker challan no"
+                  value={challan}
+                  onChange={setChallan}
+                  maxLength={60}
+                  error={errors.challanNo}
                 />
-              </section>
-            )}
-            <ArrivalField
-              label="Notes"
-              accessibleLabel="Notes"
-              value={notes}
-              onChange={setNotes}
-              maxLength={1000}
-              error={errors.notes}
-            />
+                <ArrivalField
+                  label="Worker invoice no"
+                  accessibleLabel="Worker invoice no"
+                  value={workerInvoiceNo}
+                  onChange={setWorkerInvoiceNo}
+                  maxLength={60}
+                  error={errors.workerInvoiceNo}
+                />
+              </div>
+              <ArrivalField
+                label="Notes"
+                accessibleLabel="Notes"
+                value={notes}
+                onChange={setNotes}
+                maxLength={1000}
+                error={errors.notes}
+              />
+            </DisclosureRow>
             {record && (
               <ArrivalField
                 label="Correction reason"

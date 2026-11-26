@@ -39,7 +39,7 @@ export function motionTiming() {
   };
 }
 
-export function reducedMotion(): boolean {
+function reducedMotion(): boolean {
   return (
     typeof window !== "undefined" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches

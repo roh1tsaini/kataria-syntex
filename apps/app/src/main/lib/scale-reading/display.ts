@@ -4,7 +4,7 @@ import type { ScaleRegion } from "./types";
 export type Tone = "green" | "red" | "blue" | "light" | "dark";
 export type Proposal = ScaleRegion & { tone: Tone; strength: number };
 
-export function luminance(r: number, g: number, b: number) {
+function luminance(r: number, g: number, b: number) {
   return (54 * r + 183 * g + 19 * b) >> 8;
 }
 

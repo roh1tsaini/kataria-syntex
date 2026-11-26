@@ -1,4 +1,5 @@
 import { test, expect } from "./fixtures/app";
+import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { rowFields, saveRowSheet } from "./fixtures/row-sheet";
 import {
   jobSendRecordSchema,
@@ -110,7 +111,7 @@ async function switchView(
   if (isMobile) {
     await page.getByRole("button", { name: /^Filter and sort/ }).click();
     await page.getByRole("button", { name: view, exact: true }).click();
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await closeFilterSheet(page);
   } else {
     await page.getByRole("button", { name: view, exact: true }).click();
   }
@@ -161,7 +162,7 @@ test("list and board show the same arrivals with matching, failed quality and re
     needs.locator(`[data-record-id="${unmatched.arrival.id}"]`),
   ).toContainText("BOARD-UNMATCHED");
   await expect(needs).toContainText("1 failed portion");
-  await expect(needs).toContainText("1 recovered portion awaiting allocation");
+  await expect(needs).not.toContainText("awaiting allocation");
   await expect(needs).toContainText("Unknown");
   const partly = await openColumn(page, isMobile, "Partly matched");
   await expect(
@@ -277,9 +278,6 @@ test("a partial matching save stays in the actual server group", async ({
     ? await rowFields(page, form, isMobile, "Edit portion 2")
     : form.getByRole("region", { name: "Arrival portion 2" });
   await portion
-    .getByRole("button", { name: "Add original send", exact: true })
-    .click();
-  await portion
     .getByRole("combobox", { name: "Original send", exact: true })
     .click();
   await page.getByRole("option", { name: new RegExp(send.number) }).click();
@@ -366,7 +364,7 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
       scroller?.scrollTo({ top: scroller.scrollHeight });
     });
     await expect(
-      table.getByRole("button", { name: "Retry loading arrivals" }),
+      table.getByRole("button", { name: "Try again", exact: true }),
     ).toBeVisible();
   }
   await switchView(page, isMobile, "Board");
@@ -381,7 +379,7 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
     scroller?.scrollTo({ top: scroller.scrollHeight });
   });
   const retry = page.getByRole("button", {
-    name: "Retry loading arrivals",
+    name: "Try again",
     exact: true,
   });
   await expect(retry).toBeVisible();
@@ -420,20 +418,17 @@ test("seed survives reload and Back/Forward; an invalid or stale seed has an inl
     await expect(page).toHaveURL(
       (url) => url.searchParams.get("task") === `new:send:${send.id}:recovered`,
     );
-    if (isMobile) {
-      // Phone shows the seeded portion as a card without weights or counts.
-      const card = form.getByRole("region", { name: "Arrival portion 1" });
-      await expect(card).toContainText(`Recovered yarn · From ${send.number}`);
-      await expect(card).not.toContainText("kg");
-      await expect(card).not.toContainText("cones");
-      return;
-    }
     await expect(
       form.getByRole("combobox", { name: "Original send", exact: true }),
     ).toHaveValue(new RegExp(send.number));
     await expect(
       form.getByLabel("Portion 1 is recovered missing yarn"),
     ).toBeChecked();
+    const sendDetails = form.getByRole("button", {
+      name: "Original sends and yarn",
+    });
+    if ((await sendDetails.getAttribute("aria-expanded")) !== "true")
+      await sendDetails.click();
     for (const name of [
       "Portion 1 net kg",
       "Portion 1 cones",
@@ -445,9 +440,9 @@ test("seed survives reload and Back/Forward; an invalid or stale seed has an inl
   await page.reload();
   await checkSeed();
   await page.goBack({ waitUntil: "domcontentloaded" });
-  await expect(page).toHaveURL(/\/send-to-job-worker/);
+  await expect(page).toHaveURL(/\/job-work$/);
   await expect(
-    page.getByRole("heading", { name: "Send to job worker", exact: true }),
+    page.getByRole("heading", { name: "Job work", exact: true }),
   ).toBeVisible();
   await page.goForward({ waitUntil: "domcontentloaded" });
   await checkSeed();
@@ -542,7 +537,7 @@ test("empty arrivals register keeps one create action and hides view controls", 
 test("a forbidden original-send lookup keeps an error and Back in the task", async ({
   page,
 }) => {
-  await page.route("**/api/job-work?**", (route) =>
+  await page.route("**/api/job-work/**", (route) =>
     route.fulfill({ status: 403, json: { error: "forbidden" } }),
   );
   const writes = watchWrites(page);
@@ -579,16 +574,12 @@ test("an uncertain matching save keeps the task guarded until the original save 
     .getByRole("button", { name: /^Match arrival / })
     .click();
   const form = page.locator('[data-work-page="worker-arrival"]');
-  const portion = await rowFields(page, form, isMobile, "Edit portion 1");
-  await portion
-    .getByRole("button", { name: "Add original send", exact: true })
-    .click();
+  const portion = form;
   await portion
     .getByRole("combobox", { name: "Original send", exact: true })
     .click();
   await page.getByRole("option", { name: new RegExp(send.number) }).click();
   await portion.getByLabel("Some original sends are still unknown").uncheck();
-  if (isMobile) await saveRowSheet(portion, "Save changes");
   await page.route(
     `**/api/job-work/arrivals/${arrival.arrival.id}`,
     async (route) => {
@@ -627,4 +618,32 @@ test("an uncertain matching save keeps the task guarded until the original save 
     ),
   ).toBeVisible();
   expect(writes).toEqual(["PUT"]);
+});
+
+test("receives register avoids eager whole-list job-work/master loads and paginates with total count", async ({
+  page,
+  demoApi,
+}) => {
+  const send = await createSend(demoApi);
+  for (let i = 0; i < 55; i++) {
+    await createArrival(demoApi, send.id, `RCV-${String(i).padStart(2, "0")}`, [
+      "needs_matching",
+    ]);
+  }
+  const eagerCalls: string[] = [];
+  page.on("request", (req) => {
+    const path = new URL(req.url()).pathname;
+    if (path === "/api/job-work" || path.startsWith("/api/masters/"))
+      eagerCalls.push(path);
+  });
+  await page.goto("/receive-from-job-worker");
+  await expect(page.locator(".register-reveal-end")).toContainText(
+    /Showing 50 of 55 records/,
+  );
+  expect(eagerCalls).toEqual([]);
+  await page
+    .getByRole("searchbox", { name: "Search worker arrivals" })
+    .fill("RCV-03");
+  await expect(page.locator(".register-result-count")).toContainText(/1 of 55/);
+  await expect(page.locator(".register-reveal-end")).toContainText(/1 record/);
 });

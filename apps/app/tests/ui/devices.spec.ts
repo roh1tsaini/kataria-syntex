@@ -81,6 +81,36 @@ async function expectPopupGeometry(page: Page) {
     .toBe(isPhone(page) ? "island" : "centered");
 }
 
+/**
+ * Outline Done is the last footer action: right of the destructive-outline
+ * Revoke on a row (equal halves on phone), and above it once stacked.
+ */
+async function expectFooterOrder(page: Page) {
+  const dialog = popup(page);
+  const revoke = dialog.locator(".device-popup-revoke");
+  const done = dialog.getByRole("button", { name: "Done", exact: true });
+  await expect(done).toHaveAttribute("data-variant", "outline");
+  await expect(revoke).toHaveAttribute("data-variant", "destructive-outline");
+  const r = await revoke.boundingBox();
+  const d = await done.boundingBox();
+  if (!r || !d) throw new Error("Missing footer buttons");
+  const width = page.viewportSize()?.width ?? 1440;
+  const stacked = await page.evaluate(
+    (narrow) =>
+      narrow ||
+      (window.innerWidth < 768 &&
+        document.documentElement.hasAttribute("data-text-large")),
+    width <= 360,
+  );
+  if (stacked) {
+    expect(d.y + d.height).toBeLessThanOrEqual(r.y + 0.5);
+  } else {
+    expect(Math.abs(d.y - r.y)).toBeLessThanOrEqual(0.5);
+    expect(d.x).toBeGreaterThan(r.x);
+    if (isPhone(page)) expect(Math.abs(d.width - r.width)).toBeLessThan(1);
+  }
+}
+
 test.beforeEach(async ({ page }) => {
   const api = createDemoApi();
   await page.route("**/api/**", async (route) => {
@@ -152,6 +182,7 @@ test("sessions stay simple and open device details in a popup", async ({
     dialog.getByRole("button", { name: "Revoke Factory computer" }),
   ).toBeVisible();
   await expectFits(page);
+  await expectFooterOrder(page);
 
   // Escape closes and returns focus to the row.
   await page.keyboard.press("Escape");

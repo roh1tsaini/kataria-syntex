@@ -1,43 +1,58 @@
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { BookOpen, History, Plus, Search } from "lucide-react";
-import {
-  SlidingChoiceGroup,
-  SlidingChoiceIndicator,
-} from "@/ui/components/ui/sliding-choice";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
+import { BookOpen, History, ListFilter, Plus, Search } from "lucide-react";
 import {
   friendlyError,
+  ApiError,
   toastError,
   useAuth,
   type RegisterSort,
 } from "@kataria-syntex/app-core";
 import {
   MASTER_LISTS,
+  QUALITY_FAMILY_LABELS,
+  SHADE_SYSTEM_LABELS,
+  TARE_TYPE_LABELS,
+  TUBE_MATERIAL_LABELS,
   canWork,
+  colorDisplayName,
   masterKindSchema,
-  masterSearchText,
   type MasterKind,
   type MasterRecord,
 } from "@kataria-syntex/shared";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
+import {
+  masterDetailQuery,
+  masterRegisterPageQuery,
+} from "@/lib/master-register-queries";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useMasters } from "@/store/masters";
 import { MasterFormPage } from "@/ui/components/master-form";
-import { MasterHistoryPage } from "@/ui/components/master-history";
+const MasterHistoryPage = lazy(() =>
+  import("@/ui/components/master-history").then((module) => ({
+    default: module.MasterHistoryPage,
+  })),
+);
 import { PageHeader } from "@/ui/components/page-header";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { PageLayout } from "@/ui/components/page-layout";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
+import { WorkPage } from "@/ui/components/work-page";
+import {
+  RegisterServerEnd,
+  RegisterServerStart,
+} from "@/ui/components/register-server-end";
 import {
   WORK_LAYER_PARAM,
   createWorkLayers,
@@ -46,15 +61,18 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
-import { RegisterCard, RegisterTable } from "@/ui/components/register-card";
+import {
+  REGISTER_ACTION,
+  RegisterCard,
+  RegisterCardActions,
+  RegisterTable,
+} from "@/ui/components/register-card";
 import {
   RegisterNoMatches,
-  RegisterRevealEnd,
   RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   SortableHeading,
-  useRegisterReveal,
   TABLE_ROW_ESTIMATE,
   useRegisterWindow,
   type RegisterSortOption,
@@ -80,37 +98,15 @@ const SORTS: RegisterSortOption<"name">[] = [
   { label: "Name: A to Z", sort: { key: "name", direction: "asc" } },
   { label: "Name: Z to A", sort: { key: "name", direction: "desc" } },
 ];
-const collator = new Intl.Collator("en-IN", {
-  numeric: true,
-  sensitivity: "base",
-});
 
-/** Keep the active master-list tab visible inside its horizontal strip without touching vertical scroll. */
-function revealActiveListTab(strip: HTMLElement | null) {
-  if (!strip || strip.scrollWidth <= strip.clientWidth + 1) return;
-  const active = strip.querySelector<HTMLElement>('a[aria-current="page"]');
-  if (!active) return;
-  const stripRect = strip.getBoundingClientRect();
-  const activeRect = active.getBoundingClientRect();
-  if (stripRect.width <= 0 || activeRect.width <= 0) return;
-  const pad = 8;
-  const leftDelta = activeRect.left - stripRect.left;
-  const rightDelta = activeRect.right - stripRect.right;
-  let nextLeft: number | null = null;
-  if (activeRect.width >= stripRect.width - pad * 2) {
-    nextLeft = strip.scrollLeft + leftDelta;
-  } else if (leftDelta < pad) {
-    nextLeft = strip.scrollLeft + leftDelta - pad;
-  } else if (rightDelta > -pad) {
-    nextLeft = strip.scrollLeft + rightDelta + pad;
-  }
-  if (nextLeft === null) return;
-  const maxLeft = Math.max(0, strip.scrollWidth - strip.clientWidth);
-  const clamped = Math.max(0, Math.min(maxLeft, nextLeft));
-  if (Math.abs(clamped - strip.scrollLeft) > 0.5) {
-    strip.scrollLeft = clamped;
-  }
-}
+/** Each list names what it searches, like the other registers. */
+const SEARCH_PLACEHOLDERS: Record<MasterKind, string> = {
+  company: "Search companies",
+  party: "Search parties",
+  color: "Search colors",
+  quality: "Search denier or quality",
+  tare_item: "Search tare items",
+};
 
 type MasterLayer =
   { kind: "form"; id: string | null } | { kind: "history"; id: string };
@@ -138,6 +134,7 @@ const masterLayers = createWorkLayers<MasterLayer>(
 function details(
   record: MasterRecord,
   partyNames: ReadonlyMap<string, string>,
+  recipeCount: number,
 ): string {
   switch (record.kind) {
     case "company":
@@ -149,8 +146,12 @@ function details(
     case "party":
       return (
         [
+          record.shortCode,
           record.tags.join(", "),
+          record.city,
           record.mobile,
+          record.distanceKm ? `${record.distanceKm} km` : "",
+          record.printNameOnDocument ? "" : "Name not printed",
           record.locations.length
             ? `${record.locations.length} delivery location${record.locations.length === 1 ? "" : "s"}`
             : "",
@@ -164,11 +165,12 @@ function details(
     case "color":
       return (
         [
-          record.code,
+          record.code ? colorDisplayName(record) : "",
+          record.code ? SHADE_SYSTEM_LABELS[record.shadeSystem] : "",
           record.partyId === null ? undefined : partyNames.get(record.partyId),
           record.isDark ? "Dark color" : "",
-          record.recipes.length
-            ? `${record.recipes.length} recipe${record.recipes.length === 1 ? "" : "s"}`
+          recipeCount
+            ? `${recipeCount} recipe${recipeCount === 1 ? "" : "s"}`
             : "",
         ]
           .filter(Boolean)
@@ -176,14 +178,25 @@ function details(
       );
     case "tare_item":
       return [
-        record.type,
+        record.material
+          ? `${TUBE_MATERIAL_LABELS[record.material]} ${TARE_TYPE_LABELS[record.type].toLowerCase()}`
+          : TARE_TYPE_LABELS[record.type],
         record.grams === null
           ? "Weight not filled in"
           : `${Number((record.grams / 1000).toPrecision(12))} kg per piece`,
         record.active ? "Active" : "Inactive",
       ].join(" · ");
     case "quality":
-      return "Available in material entry pickers";
+      return (
+        [
+          record.family ? QUALITY_FAMILY_LABELS[record.family] : "",
+          record.hsnCode ? `HSN ${record.hsnCode}` : "",
+          record.tubeColor ? `${record.tubeColor} tube nose` : "",
+          record.aliases.length ? `Also ${record.aliases.join(", ")}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || "Quality details not filled in"
+      );
   }
 }
 
@@ -224,19 +237,18 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
         >
           {record.name}
         </button>
-        <div className="master-card-details">
-          <p className="master-card-info">{info}</p>
+        <p className="master-card-info">{info}</p>
+        <RegisterCardActions>
           <Button
-            variant="ghost"
-            size="sm"
+            {...REGISTER_ACTION}
             className="master-card-history"
             aria-label={`History for ${record.name}`}
             onClick={() => history(record)}
           >
-            <History className="size-4" aria-hidden />
+            <History aria-hidden />
             History
           </Button>
-        </div>
+        </RegisterCardActions>
       </li>
     );
   }
@@ -252,21 +264,18 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           {record.name}
         </button>
       </td>
-      {record.kind !== "quality" && (
-        <td className="text-(length:--text-dense) text-muted-foreground">
-          {info}
-        </td>
-      )}
+      <td className="text-(length:--text-dense) text-muted-foreground">
+        {info}
+      </td>
       <td className="text-right">
         <div className="register-row-actions">
           <Button
-            variant="ghost"
-            size="sm"
+            {...REGISTER_ACTION}
             aria-label={`History for ${record.name}`}
             title="History"
             onClick={() => history(record)}
           >
-            <History className="size-4" aria-hidden />
+            <History aria-hidden />
             <span>History</span>
           </Button>
         </div>
@@ -282,22 +291,50 @@ export function MastersPage() {
   const user = useAuth((state) => state.user);
   const canManage = canWork(user, "masters.manage");
   const account = registerAccountKey(user);
-  const query = useQuery({
-    ...masterListQuery(account, requestedKind),
+  const [criteriaKind, setCriteriaKind] = useState(requestedKind);
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<RegisterSort<"name">>(SORTS[0].sort);
+  if (criteriaKind !== requestedKind) {
+    setCriteriaKind(requestedKind);
+    setSearch("");
+    setSort(SORTS[0].sort);
+  }
+  const searchQuery = useDeferredValue(search);
+  const query = useInfiniteQuery({
+    ...masterRegisterPageQuery(account, requestedKind, {
+      q: searchQuery.trim().slice(0, 1000) || undefined,
+      direction: sort.direction,
+    }),
     enabled: account !== null,
     placeholderData: (previous, query) =>
       query?.queryKey[1] === account ? previous : undefined,
   });
-  const kind = query.data?.kind ?? requestedKind;
-  const records = query.data?.records ?? null;
+  const pages = query.data?.pages;
+  const firstPage = pages?.[0];
+  const kind = firstPage?.kind ?? requestedKind;
+  const records = useMemo(
+    () =>
+      pages
+        ? [
+            ...new Map(
+              pages
+                .flatMap((page) => page.records)
+                .map((record) => [record.id, record]),
+            ).values(),
+          ]
+        : null,
+    [pages],
+  );
   const changingList = kind !== requestedKind;
-  const error = query.error ? friendlyError(query.error) : null;
+  const error =
+    query.error && !query.isFetchNextPageError
+      ? friendlyError(query.error)
+      : null;
   const list =
     MASTER_LISTS.find((item) => item.kind === kind) ?? MASTER_LISTS[0];
   const parties = useMasters((s) => s.parties);
   const acceptRecord = useMasters((s) => s.acceptRecord);
   const rootRef = useRef<HTMLDivElement>(null);
-  const listNavRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   // The task stack is derived from the URL: browser/Android Back walks the
   // open pages, and a reload restores them.
@@ -310,17 +347,18 @@ export function MastersPage() {
     setSearchParams,
   );
   useWorkLayerMemory(rootRef, layers.length);
-  const [criteriaKind, setCriteriaKind] = useState(kind);
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState<RegisterSort<"name">>({
-    key: "name",
-    direction: "asc",
+  const detailIds = [
+    ...new Set(layers.flatMap((layer) => (layer.id ? [layer.id] : []))),
+  ];
+  const detailQueries = useQueries({
+    queries: detailIds.map((id) => ({
+      ...masterDetailQuery(account, requestedKind, id),
+      enabled: Boolean(account),
+    })),
   });
-  if (criteriaKind !== kind) {
-    setCriteriaKind(kind);
-    setSearch("");
-    setSort({ key: "name", direction: "asc" });
-  }
+  const detailById = new Map(
+    detailIds.map((id, index) => [id, detailQueries[index]]),
+  );
 
   useEffect(() => {
     if (!account) return;
@@ -334,96 +372,75 @@ export function MastersPage() {
     if (!account || !query.isSuccess || changingList) return;
     for (const { kind: sibling } of MASTER_LISTS) {
       if (sibling !== kind)
-        void appQueryClient.prefetchQuery(masterListQuery(account, sibling));
+        void appQueryClient.prefetchInfiniteQuery(
+          masterRegisterPageQuery(account, sibling),
+        );
     }
   }, [account, changingList, kind, query.isSuccess]);
 
-  const searchQuery = useDeferredValue(search);
-  const hasSearch = Boolean(searchQuery.trim());
   const partyNames = useMemo(
     () => new Map(parties.map((party) => [party.id, party.name])),
     [parties],
   );
-  const detailsById = useMemo(
-    () =>
-      new Map(
-        (records ?? []).map((record) => [
-          record.id,
-          details(record, partyNames),
-        ]),
-      ),
-    [records, partyNames],
-  );
-  const searchById = useMemo(
-    () =>
-      new Map(
-        (hasSearch ? (records ?? []) : []).map((record) => [
-          record.id,
-          [...masterSearchText(record), detailsById.get(record.id)]
-            .join(" ")
-            .toLowerCase(),
-        ]),
-      ),
-    [hasSearch, records, detailsById],
-  );
-  const sorted = useMemo(
-    () =>
-      [...(records ?? [])].sort(
-        (a, b) =>
-          (sort.direction === "asc" ? 1 : -1) *
-            collator.compare(a.name, b.name) || a.id.localeCompare(b.id),
-      ),
-    [records, sort],
-  );
-  const filtered = useMemo(() => {
-    const words = searchQuery.toLowerCase().trim().split(/\s+/).filter(Boolean);
-    if (!words.length) return sorted;
-    return sorted.filter((record) => {
-      const text = searchById.get(record.id) ?? "";
-      return words.every((word) => text.includes(word));
-    });
-  }, [searchQuery, searchById, sorted]);
+  const detailsById = useMemo(() => {
+    const recipeCounts = new Map(
+      pages?.flatMap((page) => Object.entries(page.recipeCounts)),
+    );
+    return new Map(
+      (records ?? []).map((record) => [
+        record.id,
+        details(record, partyNames, recipeCounts.get(record.id) ?? 0),
+      ]),
+    );
+  }, [pages, records, partyNames]);
+  const filtered = records ?? [];
   const viewKey = JSON.stringify([kind, searchQuery, sort]);
   const phone = useFormFactor();
   const listVisible = layers.length === 0;
-  useLayoutEffect(() => {
-    if (!listVisible) return;
-    revealActiveListTab(listNavRef.current);
-    let cancelled = false;
-    void document.fonts?.ready.then(() => {
-      if (!cancelled) revealActiveListTab(listNavRef.current);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [requestedKind, listVisible, phone]);
-  const presentation = phone ? "cards" : "table";
-  const reveal = useRegisterReveal(filtered, viewKey, presentation);
-  const revealEnd = <RegisterRevealEnd {...reveal} />;
-  const tableWindow = useRegisterWindow(
-    reveal.rows,
-    reveal.sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: !phone },
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const revealStart = (
+    <RegisterServerStart
+      active={query.hasPreviousPage && !query.isPlaceholderData && listVisible}
+      loading={query.isFetchingPreviousPage}
+      error={query.isFetchPreviousPageError ? query.error : null}
+      load={query.fetchPreviousPage}
+      version={filtered.length}
+    />
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 112, {
+  const revealEnd = (
+    <RegisterServerEnd
+      sentinelRef={sentinelRef}
+      active={query.hasNextPage && !query.isPlaceholderData && listVisible}
+      loading={query.isFetchingNextPage}
+      error={query.isFetchNextPageError ? query.error : null}
+      load={query.fetchNextPage}
+      shown={filtered.length}
+      total={firstPage?.count ?? 0}
+    />
+  );
+  const tableWindow = useRegisterWindow(
+    filtered,
+    sentinelRef,
+    TABLE_ROW_ESTIMATE,
+    { enabled: !phone, windowKey: viewKey },
+  );
+  const cardsWindow = useRegisterWindow(filtered, sentinelRef, 112, {
     enabled: phone,
+    windowKey: viewKey,
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
   const cardsItems = cardsWindow.getVirtualItems();
-  // A layer whose record vanished from the refreshed list is dropped with a toast.
+  const missing = layers.findIndex((layer) => {
+    const error = layer.id ? detailById.get(layer.id)?.error : null;
+    return error instanceof ApiError && error.status === 404;
+  });
   useEffect(() => {
-    if (records === null || changingList) return;
-    const missing = layers.findIndex((layer) => {
-      const id = layer.id;
-      return id !== null && !records.some((record) => record.id === id);
-    });
     if (missing === -1) return;
     toastError("That record isn't available anymore.");
     closeLayers(missing);
-  }, [records, layers, closeLayers, changingList]);
+  }, [missing, closeLayers]);
   const startForm = useCallback(
     (record: MasterRecord | null) => {
       if (!record && !canWork(useAuth.getState().user, "masters.manage"))
@@ -454,7 +471,37 @@ export function MastersPage() {
       "data-work-layer": index,
       className: "work-page-layer",
     };
-    if (records === null || changingList)
+    const detail = layer.id ? detailById.get(layer.id) : undefined;
+    const record = detail?.data?.record;
+    if (
+      detail?.error &&
+      !(detail.error instanceof ApiError && detail.error.status === 404)
+    )
+      return (
+        <div key={`${layer.kind}:${index}`} {...layerProps}>
+          <WorkPage
+            id="master-load-error"
+            title="Master record"
+            onBack={() => closeLayers(index)}
+          >
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void detail.refetch()}
+                >
+                  Try again
+                </Button>
+              }
+            >
+              {friendlyError(detail.error)}
+            </ScreenNotice>
+          </WorkPage>
+        </div>
+      );
+    if ((layer.id && !record) || changingList)
       return (
         <div key={`${layer.kind}:${index}`} {...layerProps}>
           <WorkLayerSkeleton
@@ -463,11 +510,7 @@ export function MastersPage() {
         </div>
       );
     if (layer.kind === "form") {
-      const editing =
-        layer.id === null
-          ? null
-          : (records.find((record) => record.id === layer.id) ?? null);
-      if (layer.id !== null && !editing) return null;
+      const editing = layer.id === null ? null : (record ?? null);
       return (
         <div key={`form:${layer.id ?? "new"}:${index}`} {...layerProps}>
           <MasterFormPage
@@ -480,16 +523,17 @@ export function MastersPage() {
         </div>
       );
     }
-    const record = records.find((row) => row.id === layer.id) ?? null;
     if (!record) return null;
     return (
       <div key={`history:${record.id}:${index}`} {...layerProps}>
-        <MasterHistoryPage
-          key={record.id}
-          record={record}
-          onBack={() => closeLayers(index)}
-          onRestored={saved}
-        />
+        <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+          <MasterHistoryPage
+            key={record.id}
+            record={record}
+            onBack={() => closeLayers(index)}
+            onRestored={saved}
+          />
+        </Suspense>
       </div>
     );
   };
@@ -509,23 +553,19 @@ export function MastersPage() {
             action={
               <>
                 {canManage && (
-                  <Button
-                    shape="capsule"
-                    className="page-primary-action"
+                  <PagePrimaryAction
                     disabled={changingList || records === null}
                     onClick={() => startForm(null)}
-                    aria-label={addLabel}
-                  >
-                    <Plus className="size-4" aria-hidden />
-                    <span>{addLabel}</span>
-                  </Button>
+                    icon={<Plus aria-hidden />}
+                    label={addLabel}
+                  />
                 )}
               </>
             }
           />
           <div className="flex flex-col gap-2">
             <nav aria-label="Master lists">
-              <SlidingChoiceGroup ref={listNavRef} className="master-list-nav">
+              <div className="section-chips master-list-nav">
                 {MASTER_LISTS.map((item) => (
                   <Link
                     key={item.kind}
@@ -534,25 +574,21 @@ export function MastersPage() {
                       item.kind === requestedKind ? "page" : undefined
                     }
                     onFocus={() =>
-                      void appQueryClient.prefetchQuery(
-                        masterListQuery(account, item.kind),
+                      void appQueryClient.prefetchInfiniteQuery(
+                        masterRegisterPageQuery(account, item.kind),
                       )
                     }
                     onPointerEnter={() =>
-                      void appQueryClient.prefetchQuery(
-                        masterListQuery(account, item.kind),
+                      void appQueryClient.prefetchInfiniteQuery(
+                        masterRegisterPageQuery(account, item.kind),
                       )
                     }
-                    data-choice-item=""
+                    className="section-chip"
                   >
-                    <SlidingChoiceIndicator
-                      active={item.kind === requestedKind}
-                      className="border-primary bg-primary shadow-none"
-                    />
-                    <span>{item.label}</span>
+                    {item.label}
                   </Link>
                 ))}
-              </SlidingChoiceGroup>
+              </div>
             </nav>
             <div className="master-section-heading">
               <p className="text-(length:--text-body) text-muted-foreground">
@@ -584,10 +620,8 @@ export function MastersPage() {
             >
               {records === null ? (
                 <div className="register-tools">
-                  <div className="register-heading-row">
-                    <div className="register-heading">
-                      <h2>{list.label}</h2>
-                    </div>
+                  <div className="register-heading">
+                    <h2>{list.label}</h2>
                   </div>
                   <div className="register-toolbar">
                     <InputGroup className="register-search" role="search">
@@ -596,32 +630,44 @@ export function MastersPage() {
                       </InputGroupAddon>
                       <InputGroupInput
                         type="search"
-                        aria-label={`Search ${list.label.toLowerCase()}`}
-                        placeholder="Search records"
+                        aria-label={SEARCH_PLACEHOLDERS[kind]}
+                        placeholder={SEARCH_PLACEHOLDERS[kind]}
                         value=""
                         disabled
                         readOnly
                       />
                     </InputGroup>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      disabled
-                      className="register-sort-picker"
-                    >
-                      {SORTS[0].label}
-                    </Button>
+                    {phone ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled
+                        className="register-filter-button"
+                      >
+                        <ListFilter aria-hidden />
+                        Filter and sort
+                      </Button>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled
+                        className="register-sort-picker"
+                      >
+                        {SORTS[0].label}
+                      </Button>
+                    )}
                   </div>
                 </div>
               ) : (
                 <RegisterToolbar
                   title={list.label}
-                  count={filtered.length}
-                  total={records.length}
+                  count={firstPage?.count}
+                  total={firstPage?.total}
                   search={search}
                   onSearchChange={setSearch}
-                  searchLabel={`Search ${list.label.toLowerCase()}`}
-                  placeholder="Search records"
+                  searchLabel={SEARCH_PLACEHOLDERS[kind]}
+                  placeholder={SEARCH_PLACEHOLDERS[kind]}
                   sort={sort}
                   sortOptions={SORTS}
                   onSortChange={setSort}
@@ -635,11 +681,10 @@ export function MastersPage() {
                   <DelayedSkeleton>
                     <RegisterRowsSkeleton
                       kind="masters"
-                      simpleMaster={kind === "quality"}
                       label={`Loading ${list.label.toLowerCase()}`}
                     />
                   </DelayedSkeleton>
-                ) : records.length === 0 ? (
+                ) : firstPage?.total === 0 ? (
                   <Empty className="m-3 border-0 md:m-4">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
@@ -658,6 +703,7 @@ export function MastersPage() {
                   <RegisterNoMatches onClear={() => setSearch("")} />
                 ) : (
                   <>
+                    {revealStart}
                     {!phone ? (
                       <RegisterTable
                         label={`${list.label} records`}
@@ -675,9 +721,7 @@ export function MastersPage() {
                               >
                                 Name
                               </SortableHeading>
-                              {kind !== "quality" && (
-                                <th scope="col">Details</th>
-                              )}
+                              <th scope="col">Details</th>
                               <th scope="col" className="text-right">
                                 Actions
                               </th>
@@ -688,7 +732,7 @@ export function MastersPage() {
                               items={tableItems}
                               colSpan={3}
                               renderRow={(virtualRow) => {
-                                const record = reveal.rows[virtualRow.index];
+                                const record = filtered[virtualRow.index];
                                 return (
                                   <MasterRegisterRow
                                     key={record.id}
@@ -716,7 +760,7 @@ export function MastersPage() {
                         style={{ height: cardsWindow.getTotalSize() }}
                       >
                         {cardsItems.map((virtualRow) => {
-                          const record = reveal.rows[virtualRow.index];
+                          const record = filtered[virtualRow.index];
                           return (
                             <MasterRegisterRow
                               key={record.id}
@@ -733,7 +777,7 @@ export function MastersPage() {
                         })}
                       </ul>
                     )}
-                    {presentation !== "table" && revealEnd}
+                    {phone && revealEnd}
                   </>
                 )}
               </RegisterCard>

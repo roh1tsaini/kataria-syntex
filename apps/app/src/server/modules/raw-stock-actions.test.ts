@@ -80,6 +80,7 @@ const source: Row = {
   batch_id: "batch",
   company_id: "company",
   owner_id: "company",
+  entry_kind: "receipt",
   lot_no: "L-1",
   kg: 80,
   allocated_kg: 90,
@@ -91,10 +92,15 @@ const source: Row = {
   gross_kg: null,
   tare_kg: null,
   bags: null,
+  each_bag_kg: null,
   cones: null,
+  boxes: null,
   notes: null,
   denier: null,
+  do_no: null,
   supplier_challan_no: null,
+  invoice_no: null,
+  credit_note_with_stock: 0,
 };
 const begin: Step = { query: /^BEGIN$/ };
 const commit: Step = { query: /^COMMIT$/ };

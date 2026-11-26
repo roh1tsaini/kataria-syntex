@@ -166,13 +166,16 @@ describe("orders route validation and permissions", () => {
     expect(transport).toHaveBeenCalledTimes(1);
   });
 
-  test("rejects an incomplete cursor", async () => {
+  test.each([
+    "/api/orders?company=company&beforeDate=2026-11-22",
+    "/api/orders?company=company&edge=prev",
+    "/api/orders?company=company&sort=date&beforeValue=2026-11-22",
+    "/api/orders?company=company&sort=number&beforeDate=2026-11-22&beforeId=id&beforeValue=abc",
+    "/api/orders?company=company&sort=due&beforeDate=2026-11-22&beforeId=id&beforeValue=bad-date",
+    "/api/orders?company=company&sort=party&beforeDate=2026-11-22&beforeId=id",
+  ])("rejects invalid cursor %s", async (path) => {
     const transport = authorized(["orders.view"]);
-    const response = await app.request(
-      "/api/orders?company=company&beforeDate=2026-11-22",
-      { headers },
-      databaseEnv,
-    );
+    const response = await app.request(path, { headers }, databaseEnv);
     expect(response.status).toBe(400);
     expect(transport).toHaveBeenCalledTimes(1);
   });

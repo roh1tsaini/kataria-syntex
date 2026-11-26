@@ -1,11 +1,5 @@
 import type { ComponentProps } from "react";
-import {
-  ChevronLeft,
-  CameraOff,
-  Keyboard,
-  RefreshCw,
-  ScanLine,
-} from "lucide-react";
+import { CameraOff, Keyboard, RefreshCw, ScanLine } from "lucide-react";
 import { useCameraScanner } from "@/ui/hooks/use-camera-scanner";
 import {
   CameraAccessPanel,
@@ -13,6 +7,7 @@ import {
   useCameraAccess,
   useRetryWhenCameraAllowed,
 } from "@/ui/components/android-permissions";
+import { BackButton } from "@/ui/components/icon-button";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import {
@@ -54,15 +49,10 @@ export function QrScannerDialog({
         finalFocus={finalFocus}
       >
         <header className="camera-scanner-header">
-          <Button
-            variant="outline"
-            size="icon"
-            shape="circle"
-            aria-label="Back from scanner"
+          <BackButton
+            label="Back from scanner"
             onClick={() => onOpenChange(false)}
-          >
-            <ChevronLeft className="size-5.5 -translate-x-px" aria-hidden />
-          </Button>
+          />
           <DialogTitle>Scan QR code</DialogTitle>
         </header>
         <div className="camera-scanner-stage" data-camera-state={stageState}>

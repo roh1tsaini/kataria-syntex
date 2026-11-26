@@ -1,5 +1,6 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
+  ApiError,
   friendlyError,
   toastSuccess,
   toastUpdate,
@@ -10,7 +11,6 @@ import {
   canWork,
   masterInputSchema,
   newMaster,
-  type MasterInput,
   type MasterKind,
   type MasterRecord,
 } from "@kataria-syntex/shared";
@@ -25,42 +25,6 @@ import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/styles/masters.css";
-
-function canonicalMasterPayload(value: MasterInput): unknown {
-  const parsed = masterInputSchema.parse(value);
-  switch (parsed.kind) {
-    case "party": {
-      const tags = parsed.jobWorker
-        ? [...new Set([...parsed.tags, "job worker"])]
-        : [...parsed.tags];
-      tags.sort();
-      return { ...parsed, tags };
-    }
-    case "color":
-      return {
-        ...parsed,
-        recipes: parsed.recipes.map((recipe) => {
-          const { version, ...content } = recipe;
-          void version;
-          return content;
-        }),
-      };
-    default:
-      return parsed;
-  }
-}
-
-function hasMasterChanges(draft: MasterInput, original: MasterRecord): boolean {
-  const parsed = masterInputSchema.safeParse(draft);
-  // An invalid draft has necessarily diverged from the valid saved record,
-  // so Save stays enabled to surface inline field errors on submit.
-  if (!parsed.success) return true;
-  if (parsed.data.kind !== original.kind) return true;
-  return (
-    JSON.stringify(canonicalMasterPayload(parsed.data)) !==
-    JSON.stringify(canonicalMasterPayload(original))
-  );
-}
 
 export function MasterFormPage({
   kind,
@@ -93,15 +57,10 @@ export function MasterFormPage({
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
-  const hasChanges = useMemo(
-    () => (editing ? hasMasterChanges(draft, editing) : true),
-    [draft, editing],
-  );
 
   async function submit() {
     if (!canWork(useAuth.getState().user, "masters.manage") || pending.current)
       return;
-    if (editing && !hasChanges) return;
     const parsed = masterInputSchema.safeParse(draft);
     if (!parsed.success) {
       const issues = Object.fromEntries(
@@ -125,7 +84,10 @@ export function MasterFormPage({
       if (editing) toastUpdate("Details saved");
       else toastSuccess("Record added");
     } catch (cause) {
-      setError(friendlyError(cause));
+      if (cause instanceof ApiError && cause.code === "master_name_taken") {
+        setErrors({ name: friendlyError(cause) });
+        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      } else setError(friendlyError(cause));
     } finally {
       pending.current = false;
       setSaving(false);
@@ -170,13 +132,12 @@ export function MasterFormPage({
           </fieldset>
         </form>
         {canManage && (
-          <div className="work-page-actions master-form-actions">
+          <div className="work-page-actions">
             <LoadingButton
               type="submit"
               form={formId}
               loading={saving}
-              disabled={saving || (editing !== null && !hasChanges)}
-              className="max-md:w-full"
+              disabled={saving}
             >
               {editing ? "Save changes" : `Add ${label}`}
             </LoadingButton>

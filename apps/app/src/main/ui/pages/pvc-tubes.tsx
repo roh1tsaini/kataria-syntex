@@ -1,0 +1,1533 @@
+import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { Layers, PencilLine, Plus, Undo2 } from "lucide-react";
+import {
+  PVC_DIRECTION_LABELS,
+  PVC_LEDGER_DIRECTIONS,
+  canWork,
+  fmtDay,
+  fmtKg,
+  formatPvcPieceWeight,
+  pvcAllowanceKg,
+  pvcDefaultOpeningYear,
+  pvcTubeEntryInputSchema,
+  pvcTubeItemInputSchema,
+  pvcWeightPerPieceKg,
+  type PvcLedgerDirection,
+  type PvcTubeEntry,
+  type PvcTubeItem,
+  type PvcTubeItemInput,
+  type StockOperationReference,
+} from "@kataria-syntex/shared";
+import {
+  friendlyError,
+  randomId,
+  toastSuccess,
+  toastUpdate,
+  useAuth,
+  type RegisterSort,
+} from "@kataria-syntex/app-core";
+import {
+  createPvcTubeEntry,
+  createPvcTubeItem,
+  pvcTubeItemsQuery,
+  pvcTubeLedgerQuery,
+  updatePvcTubeEntry,
+  updatePvcTubeItem,
+} from "@/lib/pvc-tubes-api";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { useMasters } from "@/store/masters";
+import { LoadingButton } from "@/ui/components/loading-button";
+import { MetricStrip } from "@/ui/components/metric-strip";
+import { PageHeader } from "@/ui/components/page-header";
+import { PageLayout } from "@/ui/components/page-layout";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import {
+  RegisterActions,
+  RegisterCard,
+  RegisterCardActions,
+  RegisterCardFacts,
+  RegisterCardHeader,
+  RegisterTable,
+  type RegisterAction,
+} from "@/ui/components/register-card";
+import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import {
+  RegisterNoMatches,
+  RegisterRevealEnd,
+  RegisterToolbar,
+  RegisterVirtualSpacer,
+  RegisterWindowRows,
+  SortableHeading,
+  TABLE_ROW_ESTIMATE,
+  useRegisterReveal,
+  useRegisterWindow,
+  type RegisterSortOption,
+} from "@/ui/components/register-controls";
+import { ScreenNotice } from "@/ui/components/screen-notice";
+import { UnitSuffixInput } from "@/ui/components/suffix-input";
+import { WeightInput } from "@/ui/components/weight-input";
+import { Button } from "@/ui/components/ui/button";
+import { DateField, todayIso } from "@/ui/components/ui/date-field";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/ui/components/ui/field";
+import { Input } from "@/ui/components/ui/input";
+import { PickerField } from "@/ui/components/ui/picker";
+import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/ui/components/ui/select";
+import { WorkPage } from "@/ui/components/work-page";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
+import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import {
+  WORK_LAYER_PARAM,
+  createWorkLayers,
+  isWorkLayerId,
+  useWorkLayerMemory,
+  useWorkLayers,
+} from "@/ui/lib/work-layers";
+import "@/ui/styles/pvc-tubes.css";
+
+type PvcLayer =
+  { kind: "item"; id?: string } | { kind: "ledger"; itemId: string };
+
+const pvcLayers = createWorkLayers<PvcLayer>(
+  (part) => {
+    if (part === "new") return { kind: "item" };
+    const ledger = /^ledger:(.+)$/.exec(part);
+    if (ledger && isWorkLayerId(ledger[1]))
+      return { kind: "ledger", itemId: ledger[1] };
+    const edit = /^edit:(.+)$/.exec(part);
+    if (edit && isWorkLayerId(edit[1])) return { kind: "item", id: edit[1] };
+    return null;
+  },
+  (layer) =>
+    layer.kind === "ledger"
+      ? `ledger:${layer.itemId}`
+      : layer.id
+        ? `edit:${layer.id}`
+        : "new",
+);
+
+type PvcSortKey = "supplier" | "size" | "balance";
+
+const DEFAULT_SORT: RegisterSort<PvcSortKey> = {
+  key: "supplier",
+  direction: "asc",
+};
+
+const SORT_OPTIONS: RegisterSortOption<PvcSortKey>[] = [
+  { label: "Supplier: A to Z", sort: DEFAULT_SORT },
+  { label: "Supplier: Z to A", sort: { key: "supplier", direction: "desc" } },
+  { label: "Tube size", sort: { key: "size", direction: "asc" } },
+  {
+    label: "Balance: high to low",
+    sort: { key: "balance", direction: "desc" },
+  },
+  { label: "Balance: low to high", sort: { key: "balance", direction: "asc" } },
+];
+
+const nameOrder = new Intl.Collator("en-IN", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+function kgLabel(kg: number) {
+  return `${fmtKg(kg)} kg`;
+}
+
+function allowanceLabel(percent: number) {
+  return `${fmtKg(percent)}%`;
+}
+
+/** Typed text becomes a number, or null for a blank optional field. */
+function numberOrNull(text: string): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : null;
+}
+
+function pvcIssueMessage(path: string): string {
+  switch (path) {
+    case "supplierId":
+      return "Choose the supplier.";
+    case "size":
+      return "Enter the tube size, such as 57x170.";
+    case "piecesPerBag":
+      return "Enter whole pieces per bag.";
+    case "lossPercent":
+      return "Enter a percentage from 0 to 100.";
+    case "openingKg":
+      return "Enter the opening weight in kg.";
+    case "openingYear":
+      return "Enter the year as 2026-27.";
+    case "date":
+      return "Choose the movement date.";
+    case "bags":
+      return "Enter whole bags.";
+    case "pieces":
+      return "Enter whole pieces for an inward movement.";
+    case "kg":
+      return "Enter the weight in kg.";
+    default:
+      return "Check this field.";
+  }
+}
+
+function issuesByField(issues: readonly { path: PropertyKey[] }[]) {
+  return Object.fromEntries(
+    issues.map((issue) => [
+      issue.path.join("."),
+      pvcIssueMessage(String(issue.path[0] ?? "")),
+    ]),
+  );
+}
+
+function usePartyOptions(
+  preservedSupplier?: { id: string; name: string } | null,
+) {
+  const parties = useMasters((state) => state.parties);
+  return useMemo(() => {
+    const options = [...parties].map((party) => ({
+      id: party.id,
+      name: party.name,
+      tags: party.tags,
+    }));
+    if (
+      preservedSupplier &&
+      !options.some((party) => party.id === preservedSupplier.id)
+    ) {
+      options.push({
+        id: preservedSupplier.id,
+        name: preservedSupplier.name,
+        tags: [],
+      });
+    }
+    return options.sort((a, b) => nameOrder.compare(a.name, b.name));
+  }, [parties, preservedSupplier]);
+}
+
+type PvcFact = { label: string; value: string };
+
+function PvcFacts({ facts }: { facts: readonly PvcFact[] }) {
+  return (
+    <section className="ui-surface" aria-label="Tube item details">
+      <dl className="pvc-facts">
+        {facts.map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
+export function PvcTubesPage() {
+  const user = useAuth((state) => state.user);
+  const account = registerAccountKey(user);
+  const canManage = canWork(user, "pvc.manage");
+  const canManageMasters = canWork(user, "masters.manage");
+  const phone = useFormFactor();
+  const [params, setParams] = useSearchParams();
+  const layers = useMemo(
+    () => pvcLayers.parse(params.get(WORK_LAYER_PARAM)),
+    [params],
+  );
+  const { appendLayer, closeLayers } = useWorkLayers(pvcLayers, setParams);
+  const rootRef = useRef<HTMLDivElement>(null);
+  useWorkLayerMemory(rootRef, layers.length);
+
+  const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<RegisterSort<PvcSortKey>>(DEFAULT_SORT);
+  const deferredSearch = useDeferredValue(search);
+
+  const itemsQuery = useQuery({
+    ...pvcTubeItemsQuery(account),
+    enabled: Boolean(account),
+  });
+  const items = useMemo(() => itemsQuery.data?.items ?? [], [itemsQuery.data]);
+
+  const filtered = useMemo(() => {
+    const words = deferredSearch
+      .trim()
+      .toLocaleLowerCase()
+      .split(/\s+/)
+      .filter(Boolean);
+    const list = items.filter((item) => {
+      if (!words.length) return true;
+      const haystack = [item.supplierName, item.size, item.openingYear]
+        .join(" ")
+        .toLocaleLowerCase();
+      return words.every((word) => haystack.includes(word));
+    });
+    const direction = sort.direction === "asc" ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (sort.key === "balance")
+        return (a.totals.balanceKg - b.totals.balanceKg) * direction;
+      if (sort.key === "size")
+        return nameOrder.compare(a.size, b.size) * direction;
+      return nameOrder.compare(a.supplierName, b.supplierName) * direction;
+    });
+  }, [deferredSearch, items, sort]);
+
+  const totals = useMemo(
+    () =>
+      items.reduce(
+        (sum, item) => ({
+          inKg: sum.inKg + item.totals.inKg,
+          netOutKg: sum.netOutKg + item.totals.netOutKg,
+          balanceKg: sum.balanceKg + item.totals.balanceKg,
+        }),
+        { inKg: 0, netOutKg: 0, balanceKg: 0 },
+      ),
+    [items],
+  );
+
+  const loading = itemsQuery.isPending || itemsQuery.isError;
+  const viewKey = JSON.stringify([account, deferredSearch, sort]);
+  const presentation = phone ? "cards" : "table";
+  const reveal = useRegisterReveal(filtered, viewKey, presentation);
+  const revealEnd = <RegisterRevealEnd {...reveal} />;
+  const tableWindow = useRegisterWindow(
+    reveal.rows,
+    reveal.sentinelRef,
+    TABLE_ROW_ESTIMATE,
+    { enabled: !phone && reveal.rows.length > 0, windowKey: viewKey },
+  );
+  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
+    enabled: phone && reveal.rows.length > 0,
+    windowKey: viewKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const cardsItems = cardsWindow.getVirtualItems();
+
+  const refresh = () =>
+    void appQueryClient
+      .invalidateQueries({ queryKey: ["pvc-tubes", account] })
+      .catch(() => undefined);
+
+  const actionsFor = (item: PvcTubeItem): RegisterAction[] => [
+    {
+      label: "Ledger",
+      name: `Open the ledger for ${item.supplierName} ${item.size}`,
+      icon: Layers,
+      onSelect: () => appendLayer({ kind: "ledger", itemId: item.id }),
+    },
+    ...(canManage
+      ? [
+          {
+            label: "Edit",
+            name: `Edit the ${item.size} tube from ${item.supplierName}`,
+            icon: PencilLine,
+            onSelect: () => appendLayer({ kind: "item", id: item.id }),
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <>
+      <div
+        ref={rootRef}
+        hidden={layers.length > 0}
+        inert={layers.length > 0}
+        className="work-page-host"
+      >
+        <PageLayout>
+          <PageHeader
+            title="PVC tubes"
+            description="Tube stock for each supplier: inward bags and pieces, outward tubes with their loss allowance, and used tubes that come back."
+            action={
+              canManage && (
+                <PagePrimaryAction
+                  onClick={() => appendLayer({ kind: "item" })}
+                  icon={<Plus aria-hidden />}
+                  label="New tube item"
+                />
+              )
+            }
+          />
+
+          <MetricStrip
+            className="register-summary"
+            label="PVC tube summary"
+            metrics={[
+              {
+                label: "Inward",
+                value: loading ? undefined : fmtKg(totals.inKg),
+                unit: "kg",
+              },
+              {
+                label: "Outward",
+                value: loading ? undefined : fmtKg(totals.netOutKg),
+                unit: "kg",
+                detail: "After loss allowance",
+              },
+              {
+                label: "Balance",
+                value: loading ? undefined : fmtKg(totals.balanceKg),
+                unit: "kg",
+                detail: "Opening, in and returned less out",
+              },
+            ]}
+          />
+
+          <section className="register-section">
+            <RegisterToolbar
+              title="Tube suppliers"
+              count={loading ? undefined : filtered.length}
+              total={loading ? undefined : items.length}
+              search={search}
+              onSearchChange={setSearch}
+              searchLabel="Search PVC tubes"
+              placeholder="Search supplier, size or year"
+              sort={sort}
+              sortOptions={SORT_OPTIONS}
+              onSortChange={setSort}
+              filters={[]}
+              onClearFilters={() => undefined}
+              onClearAll={() => setSearch("")}
+            />
+
+            <RegisterCard>
+              {itemsQuery.isError ? (
+                <div className="m-3 md:m-4">
+                  <ScreenNotice
+                    tone="error"
+                    action={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void itemsQuery.refetch()}
+                      >
+                        Retry
+                      </Button>
+                    }
+                  >
+                    Could not load the PVC tube register. Check the connection
+                    and try again.
+                  </ScreenNotice>
+                </div>
+              ) : itemsQuery.isPending ? (
+                <DelayedSkeleton>
+                  <RegisterRowsSkeleton
+                    kind="masters"
+                    rows={3}
+                    label="Loading PVC tube items"
+                  />
+                </DelayedSkeleton>
+              ) : items.length === 0 ? (
+                <Empty className="m-3 border-0 md:m-4">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <Layers aria-hidden />
+                    </EmptyMedia>
+                    <EmptyTitle>No tube items yet</EmptyTitle>
+                    <EmptyDescription>
+                      Add each supplier&apos;s tube size once, then record its
+                      inward, outward and returned tubes. PVC stock is counted
+                      separately from yarn.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : filtered.length === 0 ? (
+                <RegisterNoMatches onClear={() => setSearch("")} />
+              ) : phone ? (
+                <>
+                  <ul
+                    className="receipt-cards register-virtual-list"
+                    style={{ height: cardsWindow.getTotalSize() }}
+                  >
+                    {cardsItems.map((virtualRow) => {
+                      const item = reveal.rows[virtualRow.index];
+                      return (
+                        <li
+                          key={item.id}
+                          data-index={virtualRow.index}
+                          data-last={
+                            virtualRow.index === reveal.rows.length - 1
+                              ? ""
+                              : undefined
+                          }
+                          ref={cardsWindow.measureElement}
+                          className="receipt-card"
+                          style={{
+                            transform: `translateY(${virtualRow.start}px)`,
+                          }}
+                        >
+                          <RegisterCardHeader
+                            quantity={
+                              <span className="receipt-weight-number">
+                                {kgLabel(item.totals.balanceKg)}
+                              </span>
+                            }
+                          >
+                            <button
+                              type="button"
+                              className="receipt-title text-left"
+                              onClick={() =>
+                                appendLayer({
+                                  kind: "ledger",
+                                  itemId: item.id,
+                                })
+                              }
+                            >
+                              {item.supplierName}
+                            </button>
+                          </RegisterCardHeader>
+                          <RegisterCardFacts
+                            facts={[
+                              item.size,
+                              `${item.piecesPerBag.toLocaleString("en-IN")} pieces per bag`,
+                              item.totals.weightPerPieceKg === null
+                                ? "Tube weight not counted"
+                                : `${formatPvcPieceWeight(item.totals.weightPerPieceKg)} kg per tube`,
+                              `${allowanceLabel(item.lossPercent)} allowance`,
+                              `Opening ${kgLabel(item.totals.openingKg)} · ${item.openingYear}`,
+                            ]}
+                          />
+                          <RegisterCardActions>
+                            <RegisterActions
+                              record={`${item.supplierName} ${item.size}`}
+                              actions={actionsFor(item)}
+                              layout="card"
+                            />
+                          </RegisterCardActions>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {revealEnd}
+                </>
+              ) : (
+                <RegisterTable
+                  label="PVC tube items"
+                  criteriaKey={viewKey}
+                  footer={revealEnd}
+                >
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <SortableHeading
+                          column="supplier"
+                          sort={sort}
+                          onSortChange={setSort}
+                        >
+                          Supplier
+                        </SortableHeading>
+                        <SortableHeading
+                          column="size"
+                          sort={sort}
+                          onSortChange={setSort}
+                        >
+                          Tube size
+                        </SortableHeading>
+                        <th scope="col" className="numeric">
+                          Pieces / bag
+                        </th>
+                        <th scope="col" className="numeric">
+                          Weight / tube
+                        </th>
+                        <th scope="col" className="numeric">
+                          Allowance
+                        </th>
+                        <SortableHeading
+                          column="balance"
+                          numeric
+                          sort={sort}
+                          onSortChange={setSort}
+                        >
+                          Balance
+                        </SortableHeading>
+                        <th
+                          scope="col"
+                          className="register-col-actions text-right"
+                        >
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <RegisterWindowRows
+                        items={tableItems}
+                        colSpan={7}
+                        renderRow={(virtualRow) => {
+                          const item = reveal.rows[virtualRow.index];
+                          return (
+                            <tr
+                              key={item.id}
+                              data-index={virtualRow.index}
+                              data-last={
+                                virtualRow.index === reveal.rows.length - 1
+                                  ? ""
+                                  : undefined
+                              }
+                              ref={tableWindow.measureElement}
+                            >
+                              <td>
+                                <div className="min-w-0">
+                                  <button
+                                    type="button"
+                                    className="record-link"
+                                    onClick={() =>
+                                      appendLayer({
+                                        kind: "ledger",
+                                        itemId: item.id,
+                                      })
+                                    }
+                                  >
+                                    {item.supplierName}
+                                  </button>
+                                  <div className="table-secondary">
+                                    Opening {kgLabel(item.totals.openingKg)} ·{" "}
+                                    {item.openingYear}
+                                  </div>
+                                </div>
+                              </td>
+                              <td>{item.size}</td>
+                              <td className="numeric">
+                                {item.piecesPerBag.toLocaleString("en-IN")}
+                              </td>
+                              <td className="numeric">
+                                {item.totals.weightPerPieceKg === null
+                                  ? "Not counted"
+                                  : `${formatPvcPieceWeight(
+                                      item.totals.weightPerPieceKg,
+                                    )} kg`}
+                              </td>
+                              <td className="numeric">
+                                {allowanceLabel(item.lossPercent)}
+                              </td>
+                              <td className="numeric">
+                                {kgLabel(item.totals.balanceKg)}
+                              </td>
+                              <td className="register-col-actions">
+                                <div className="register-row-actions">
+                                  <RegisterActions
+                                    record={`${item.supplierName} ${item.size}`}
+                                    actions={actionsFor(item)}
+                                    layout="row"
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        }}
+                      />
+                      <RegisterVirtualSpacer height={tableBottom} colSpan={7} />
+                    </tbody>
+                  </table>
+                </RegisterTable>
+              )}
+            </RegisterCard>
+          </section>
+        </PageLayout>
+      </div>
+
+      {layers.map((layer, index) => {
+        const visible = index === layers.length - 1;
+        const back = () => closeLayers(index);
+        const itemId = layer.kind === "ledger" ? layer.itemId : layer.id;
+        const seed =
+          layer.kind === "item" ? items.find((row) => row.id === itemId) : null;
+        return (
+          <div
+            key={`${layer.kind}-${itemId ?? "new"}-${index}`}
+            data-work-layer={index}
+            hidden={!visible}
+            inert={!visible}
+            className="work-page-host"
+          >
+            {layer.kind === "ledger" ? (
+              <PvcLedgerPage
+                account={account}
+                itemId={layer.itemId}
+                canManage={canManage}
+                onBack={back}
+                onChanged={refresh}
+              />
+            ) : layer.id && !seed ? (
+              <PvcItemLookupState
+                isPending={itemsQuery.isPending}
+                isError={itemsQuery.isError}
+                onRetry={() => void itemsQuery.refetch()}
+                onBack={back}
+              />
+            ) : (
+              <PvcItemForm
+                key={seed?.id ?? "new"}
+                item={seed ?? null}
+                siblings={items}
+                canManage={canManage}
+                canManageMasters={canManageMasters}
+                onBack={back}
+                onSaved={() => {
+                  refresh();
+                  back();
+                }}
+              />
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function PvcItemLookupState({
+  isPending,
+  isError,
+  onRetry,
+  onBack,
+}: {
+  isPending: boolean;
+  isError: boolean;
+  onRetry: () => void;
+  onBack: () => void;
+}) {
+  return (
+    <WorkPage
+      id="pvc-tube-item"
+      width="form"
+      title="Edit tube item"
+      onBack={onBack}
+    >
+      {isError ? (
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              Retry
+            </Button>
+          }
+        >
+          Could not load this tube item. Check the connection and try again.
+        </ScreenNotice>
+      ) : isPending ? (
+        <DelayedSkeleton>
+          <RegisterRowsSkeleton
+            kind="masters"
+            rows={3}
+            label="Loading tube item"
+          />
+        </DelayedSkeleton>
+      ) : (
+        <ScreenNotice tone="error">
+          That tube item could not be found.
+        </ScreenNotice>
+      )}
+    </WorkPage>
+  );
+}
+
+function PvcItemForm({
+  item,
+  siblings,
+  canManage,
+  canManageMasters,
+  onBack,
+  onSaved,
+}: {
+  item: PvcTubeItem | null;
+  siblings: readonly PvcTubeItem[];
+  canManage: boolean;
+  canManageMasters: boolean;
+  onBack: () => void;
+  onSaved: () => void;
+}) {
+  const preservedSupplier = useMemo(
+    () => (item ? { id: item.supplierId, name: item.supplierName } : undefined),
+    [item],
+  );
+  const parties = usePartyOptions(preservedSupplier);
+  const formId = useId();
+  const defaultYear = useMemo(() => pvcDefaultOpeningYear(), []);
+  const initialSupplierId = item?.supplierId ?? "";
+  const initialSize = item?.size ?? "";
+  const initialPieces = item ? String(item.piecesPerBag) : "";
+  const initialLoss = item ? String(item.lossPercent) : "";
+  const initialOpening = String(item?.openingKg ?? 0);
+  const initialYear = item?.openingYear ?? defaultYear;
+
+  const [supplierId, setSupplierId] = useState(initialSupplierId);
+  const [size, setSize] = useState(initialSize);
+  const [pieces, setPieces] = useState(initialPieces);
+  const [loss, setLoss] = useState(initialLoss);
+  const [opening, setOpening] = useState(initialOpening);
+  const [year, setYear] = useState(initialYear);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const operation = useRef<StockOperationReference | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  usePendingSaveGuard(saving);
+
+  const dirty =
+    canManage &&
+    (supplierId !== initialSupplierId ||
+      size !== initialSize ||
+      pieces !== initialPieces ||
+      loss !== initialLoss ||
+      opening !== initialOpening ||
+      year !== initialYear);
+  const { requestBack, dialog } = useDiscardGuard(dirty, onBack);
+
+  const clearFieldError = (key: string) => {
+    setErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+
+  async function submit() {
+    if (!canManage || pending.current) return;
+    const candidate: PvcTubeItemInput = {
+      supplierId,
+      size,
+      piecesPerBag: numberOrNull(pieces) ?? Number.NaN,
+      lossPercent: numberOrNull(loss) ?? Number.NaN,
+      openingKg: numberOrNull(opening) ?? Number.NaN,
+      openingYear: year.trim(),
+    };
+    const parsed = pvcTubeItemInputSchema.safeParse(candidate);
+    if (!parsed.success) {
+      setErrors(issuesByField(parsed.error.issues));
+      setError("Check the highlighted fields before saving.");
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
+    const taken = siblings.some(
+      (row) =>
+        row.id !== item?.id &&
+        row.supplierId === parsed.data.supplierId &&
+        row.size.toLocaleLowerCase() === parsed.data.size.toLocaleLowerCase(),
+    );
+    if (taken) {
+      setErrors({ size: "This supplier already has a tube of this size." });
+      setError("Check the highlighted fields before saving.");
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
+    pending.current = true;
+    setSaving(true);
+    setError(null);
+    setErrors({});
+    try {
+      if (item) {
+        await updatePvcTubeItem(item.id, parsed.data);
+        toastUpdate("Tube details saved");
+      } else {
+        operation.current ??= {
+          id: randomId(),
+          createdAt: new Date().toISOString(),
+        };
+        await createPvcTubeItem(parsed.data, operation.current);
+        toastSuccess("Tube item added");
+      }
+      onSaved();
+    } catch (cause) {
+      setError(friendlyError(cause));
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+
+  return (
+    <WorkPage
+      id="pvc-tube-item"
+      width="form"
+      title={item ? "Edit tube item" : "New tube item"}
+      description={
+        item
+          ? "A new allowance applies to later outward movements; saved rows keep their own figures."
+          : "Record one supplier's tube size once. Its ledger then tracks bags, pieces and weight."
+      }
+      onBack={() => {
+        if (!pending.current) requestBack();
+      }}
+      backDisabled={saving}
+    >
+      {dialog}
+      <form
+        ref={formRef}
+        id={formId}
+        noValidate
+        className="work-page-form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <fieldset disabled={saving || !canManage} className="work-page-form">
+          {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+          <PickerField
+            label="Tube supplier"
+            value={supplierId || null}
+            options={parties}
+            onChange={(next) => {
+              setSupplierId(next ?? "");
+              clearFieldError("supplierId");
+            }}
+            addLabel={canManageMasters ? "Add supplier" : undefined}
+            onAdd={
+              canManageMasters
+                ? async (name) =>
+                    (await useMasters.getState().addParty(name, "supplier")).id
+                : undefined
+            }
+            placeholder={
+              canManageMasters
+                ? "Choose or add a supplier"
+                : "Choose a supplier"
+            }
+            error={errors.supplierId}
+          />
+          <div className="pvc-field-grid">
+            <Field data-invalid={Boolean(errors.size) || undefined}>
+              <FieldLabel htmlFor="pvc-size">Tube size</FieldLabel>
+              <Input
+                id="pvc-size"
+                value={size}
+                maxLength={40}
+                placeholder="57x170"
+                autoComplete="off"
+                aria-invalid={Boolean(errors.size) || undefined}
+                onChange={(event) => {
+                  setSize(event.target.value);
+                  clearFieldError("size");
+                }}
+              />
+              {errors.size ? (
+                <FieldError>{errors.size}</FieldError>
+              ) : (
+                <FieldDescription>
+                  As the supplier prints it, for example 57x170.
+                </FieldDescription>
+              )}
+            </Field>
+            <Field data-invalid={Boolean(errors.piecesPerBag) || undefined}>
+              <FieldLabel htmlFor="pvc-pieces">Pieces per bag</FieldLabel>
+              <UnitSuffixInput
+                id="pvc-pieces"
+                suffix="pieces"
+                inputMode="numeric"
+                value={pieces}
+                placeholder="350"
+                aria-invalid={Boolean(errors.piecesPerBag) || undefined}
+                onChange={(value) => {
+                  setPieces(value);
+                  clearFieldError("piecesPerBag");
+                }}
+              />
+              {errors.piecesPerBag && (
+                <FieldError>{errors.piecesPerBag}</FieldError>
+              )}
+            </Field>
+            <Field data-invalid={Boolean(errors.lossPercent) || undefined}>
+              <FieldLabel htmlFor="pvc-loss">Outward allowance</FieldLabel>
+              <UnitSuffixInput
+                id="pvc-loss"
+                suffix="%"
+                inputMode="decimal"
+                value={loss}
+                placeholder="2"
+                aria-invalid={Boolean(errors.lossPercent) || undefined}
+                onChange={(value) => {
+                  setLoss(value);
+                  clearFieldError("lossPercent");
+                }}
+              />
+              {errors.lossPercent ? (
+                <FieldError>{errors.lossPercent}</FieldError>
+              ) : (
+                <FieldDescription>
+                  Taken off each outward weight, usually 2% or 3%.
+                </FieldDescription>
+              )}
+            </Field>
+            <Field data-invalid={Boolean(errors.openingYear) || undefined}>
+              <FieldLabel htmlFor="pvc-year">Opening year</FieldLabel>
+              <Input
+                id="pvc-year"
+                value={year}
+                maxLength={9}
+                placeholder="2026-27"
+                autoComplete="off"
+                aria-invalid={Boolean(errors.openingYear) || undefined}
+                onChange={(event) => {
+                  setYear(event.target.value);
+                  clearFieldError("openingYear");
+                }}
+              />
+              {errors.openingYear && (
+                <FieldError>{errors.openingYear}</FieldError>
+              )}
+            </Field>
+            <Field data-invalid={Boolean(errors.openingKg) || undefined}>
+              <FieldLabel htmlFor="pvc-opening">Opening balance</FieldLabel>
+              <WeightInput
+                id="pvc-opening"
+                label="Opening balance"
+                showUnit
+                unit="kg"
+                value={opening}
+                placeholder="0.000"
+                aria-invalid={Boolean(errors.openingKg) || undefined}
+                onChange={(value) => {
+                  setOpening(value);
+                  clearFieldError("openingKg");
+                }}
+              />
+              {errors.openingKg ? (
+                <FieldError>{errors.openingKg}</FieldError>
+              ) : (
+                <FieldDescription>
+                  Tubes already held when this hisab starts.
+                </FieldDescription>
+              )}
+            </Field>
+          </div>
+        </fieldset>
+      </form>
+      {canManage && (
+        <div className="work-page-actions">
+          <LoadingButton
+            type="submit"
+            form={formId}
+            loading={saving}
+            disabled={saving}
+          >
+            {item ? "Save changes" : "Add tube item"}
+          </LoadingButton>
+        </div>
+      )}
+    </WorkPage>
+  );
+}
+
+function PvcLedgerPage({
+  account,
+  itemId,
+  canManage,
+  onBack,
+  onChanged,
+}: {
+  account: string | null;
+  itemId: string;
+  canManage: boolean;
+  onBack: () => void;
+  onChanged: () => void;
+}) {
+  const ledgerQuery = useQuery({
+    ...pvcTubeLedgerQuery(account, itemId),
+    enabled: Boolean(account),
+  });
+  const ledger = ledgerQuery.data;
+  const formId = useId();
+  const initialDate = useMemo(() => todayIso(), []);
+  const [editing, setEditing] = useState<PvcTubeEntry | null>(null);
+  const [direction, setDirection] = useState<PvcLedgerDirection>("in");
+  const [date, setDate] = useState(initialDate);
+  const [challan, setChallan] = useState("");
+  const [bags, setBags] = useState("");
+  const [pieces, setPieces] = useState("");
+  const [kg, setKg] = useState("");
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const pending = useRef(false);
+  const operation = useRef<StockOperationReference | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const formHeadingRef = useRef<HTMLHeadingElement>(null);
+  usePendingSaveGuard(saving);
+
+  const dirty =
+    canManage &&
+    (editing
+      ? direction !== editing.direction ||
+        date !== editing.date ||
+        challan !== (editing.challanNo ?? "") ||
+        bags !== (editing.bags === null ? "" : String(editing.bags)) ||
+        pieces !== (editing.pieces === null ? "" : String(editing.pieces)) ||
+        kg !== String(editing.kg)
+      : direction !== "in" ||
+        date !== initialDate ||
+        challan !== "" ||
+        bags !== "" ||
+        pieces !== "" ||
+        kg !== "");
+  const { requestBack, dialog } = useDiscardGuard(dirty, onBack);
+
+  const clearFieldError = (key: string) => {
+    setErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const startEdit = (entry: PvcTubeEntry) => {
+    setEditing(entry);
+    setDirection(entry.direction);
+    setDate(entry.date);
+    setChallan(entry.challanNo ?? "");
+    setBags(entry.bags === null ? "" : String(entry.bags));
+    setPieces(entry.pieces === null ? "" : String(entry.pieces));
+    setKg(String(entry.kg));
+    setErrors({});
+    setError(null);
+    operation.current = null;
+    requestAnimationFrame(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      formHeadingRef.current?.focus({ preventScroll: true });
+    });
+  };
+
+  const resetForm = () => {
+    setEditing(null);
+    setDirection("in");
+    setDate(initialDate);
+    setChallan("");
+    setBags("");
+    setPieces("");
+    setKg("");
+    setErrors({});
+    setError(null);
+    operation.current = null;
+  };
+
+  async function submit() {
+    if (!canManage || pending.current) return;
+    const parsed = pvcTubeEntryInputSchema.safeParse({
+      itemId,
+      direction,
+      date,
+      challanNo: challan.trim() || null,
+      bags: numberOrNull(bags),
+      pieces: numberOrNull(pieces),
+      kg: numberOrNull(kg) ?? Number.NaN,
+    });
+    if (!parsed.success) {
+      setErrors(issuesByField(parsed.error.issues));
+      setError("Check the highlighted fields before saving.");
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
+    pending.current = true;
+    setSaving(true);
+    setError(null);
+    setErrors({});
+    try {
+      if (editing) {
+        await updatePvcTubeEntry(editing.id, parsed.data);
+        toastUpdate("Movement corrected");
+      } else {
+        operation.current ??= {
+          id: randomId(),
+          createdAt: new Date().toISOString(),
+        };
+        await createPvcTubeEntry(parsed.data, operation.current);
+        operation.current = null;
+        toastSuccess("Movement added");
+      }
+      resetForm();
+      onChanged();
+    } catch (cause) {
+      setError(friendlyError(cause));
+    } finally {
+      pending.current = false;
+      setSaving(false);
+    }
+  }
+
+  if (!ledger) {
+    return (
+      <WorkPage
+        id="pvc-ledger"
+        width="form"
+        title="Supplier ledger"
+        onBack={onBack}
+      >
+        {ledgerQuery.isError ? (
+          <ScreenNotice
+            tone="error"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void ledgerQuery.refetch()}
+              >
+                Retry
+              </Button>
+            }
+          >
+            Could not load this tube ledger. Check the connection and try again.
+          </ScreenNotice>
+        ) : (
+          <DelayedSkeleton>
+            <RegisterRowsSkeleton
+              kind="masters"
+              rows={3}
+              label="Loading tube ledger"
+            />
+          </DelayedSkeleton>
+        )}
+      </WorkPage>
+    );
+  }
+
+  const item = ledger.item;
+  const rows = ledger.rows;
+  const derivedPerPiece =
+    direction === "in"
+      ? (pvcWeightPerPieceKg(Number(kg), Number(pieces)) ??
+        item.totals.weightPerPieceKg)
+      : item.totals.weightPerPieceKg;
+  const effectiveLossPercent =
+    editing && editing.direction === "out"
+      ? editing.lossPercent
+      : item.lossPercent;
+  const enteredKg = numberOrNull(kg);
+  const outwardAllowancePreview =
+    direction === "out" &&
+    enteredKg !== null &&
+    enteredKg > 0 &&
+    enteredKg === Math.round(enteredKg * 1000) / 1000
+      ? pvcAllowanceKg(enteredKg, effectiveLossPercent)
+      : null;
+  const directionItems = PVC_LEDGER_DIRECTIONS.map((value) => (
+    <SelectItem key={value} value={value}>
+      {PVC_DIRECTION_LABELS[value]}
+    </SelectItem>
+  ));
+
+  return (
+    <WorkPage
+      id="pvc-ledger"
+      width="form"
+      title={`${item.supplierName} · ${item.size}`}
+      description={`Tube hisab for ${item.openingYear}. PVC stock stays separate from yarn weights.`}
+      onBack={() => {
+        if (!pending.current) requestBack();
+      }}
+      backDisabled={saving}
+    >
+      {dialog}
+      <PvcFacts
+        facts={[
+          { label: "Supplier", value: item.supplierName },
+          { label: "Tube size", value: item.size },
+          {
+            label: "Pieces per bag",
+            value: item.piecesPerBag.toLocaleString("en-IN"),
+          },
+          {
+            label: "Weight per tube",
+            value:
+              item.totals.weightPerPieceKg === null
+                ? "Not counted"
+                : `${formatPvcPieceWeight(item.totals.weightPerPieceKg)} kg`,
+          },
+          {
+            label: "Outward allowance",
+            value: allowanceLabel(item.lossPercent),
+          },
+          {
+            label: `Opening ${item.openingYear}`,
+            value: kgLabel(item.totals.openingKg),
+          },
+        ]}
+      />
+
+      <MetricStrip
+        className="register-summary"
+        label="Supplier tube ledger"
+        metrics={[
+          {
+            label: "Inward",
+            value: fmtKg(item.totals.inKg),
+            unit: "kg",
+            detail: `${item.totals.inBags.toLocaleString("en-IN")} bags`,
+          },
+          {
+            label: "Outward",
+            value: fmtKg(item.totals.netOutKg),
+            unit: "kg",
+            detail: `Less ${fmtKg(item.totals.allowanceKg)} kg allowance`,
+          },
+          {
+            label: "Balance",
+            value: fmtKg(item.totals.balanceKg),
+            unit: "kg",
+            detail: `Includes ${fmtKg(item.totals.returnKg)} kg returned`,
+          },
+        ]}
+      />
+
+      <RegisterCard>
+        {rows.length === 0 ? (
+          <Empty className="m-3 border-0 md:m-4">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Layers aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>No movements yet</EmptyTitle>
+              <EmptyDescription>
+                Record the inward bags and pieces this supplier sent, then each
+                outward issue and any used tubes that come back.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ul className="pvc-movements">
+            {rows.map((row) => (
+              <li key={row.id} className="pvc-movement">
+                <div className="pvc-movement-identity">
+                  <p className="pvc-movement-title">
+                    {PVC_DIRECTION_LABELS[row.direction]}
+                    <span className="pvc-movement-meta">
+                      {fmtDay(row.date)}
+                    </span>
+                  </p>
+                  <p className="pvc-movement-meta">
+                    {[
+                      row.challanNo ? `Challan ${row.challanNo}` : null,
+                      row.bags !== null ? `${row.bags} bags` : null,
+                      row.pieces !== null ? `${row.pieces} pieces` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || "No challan or counts recorded"}
+                  </p>
+                </div>
+                <div className="pvc-movement-figures">
+                  {kgLabel(row.kg)}
+                  {row.direction === "out" && row.allowanceKg > 0 && (
+                    <div className="pvc-movement-note">
+                      {allowanceLabel(row.lossPercent)} less{" "}
+                      {fmtKg(row.allowanceKg)} kg
+                    </div>
+                  )}
+                  <div className="pvc-movement-note">
+                    Balance {fmtKg(row.balanceKg)} kg
+                  </div>
+                </div>
+                {canManage && (
+                  <div className="pvc-movement-actions">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      aria-label={`Correct the ${PVC_DIRECTION_LABELS[row.direction]} of ${fmtDay(row.date)}`}
+                      onClick={() => startEdit(row)}
+                    >
+                      <PencilLine aria-hidden />
+                      Correct
+                    </Button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </RegisterCard>
+
+      {canManage && (
+        <form
+          ref={formRef}
+          id={formId}
+          noValidate
+          className="work-page-form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submit();
+          }}
+        >
+          <fieldset disabled={saving} className="work-page-form">
+            {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+            <div className="pvc-form-heading">
+              <h2
+                ref={formHeadingRef}
+                tabIndex={-1}
+                className="pvc-form-title focus:outline-none"
+              >
+                {editing ? "Correct movement" : "Add movement"}
+              </h2>
+              {editing && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={resetForm}
+                >
+                  <Undo2 aria-hidden />
+                  Cancel
+                </Button>
+              )}
+            </div>
+            <div className="pvc-field-grid">
+              <Field data-invalid={Boolean(errors.direction) || undefined}>
+                <FieldLabel id="pvc-direction-label">Movement</FieldLabel>
+                <Select
+                  value={direction}
+                  items={PVC_LEDGER_DIRECTIONS.map((value) => ({
+                    value,
+                    label: PVC_DIRECTION_LABELS[value],
+                  }))}
+                  onValueChange={(next) => {
+                    if (!next) return;
+                    const value = next as PvcLedgerDirection;
+                    setDirection(value);
+                    clearFieldError("direction");
+                    if (value !== "in") clearFieldError("pieces");
+                  }}
+                  sheetTitle="Movement"
+                >
+                  <SelectTrigger
+                    aria-labelledby="pvc-direction-label"
+                    layout="field"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent alignItemWithTrigger={false}>
+                    {directionItems}
+                  </SelectContent>
+                </Select>
+                <FieldDescription>
+                  Inward is new tubes from the supplier. Returned is used tubes
+                  that came back.
+                </FieldDescription>
+              </Field>
+              <Field data-invalid={Boolean(errors.date) || undefined}>
+                <DateField
+                  label="Movement date"
+                  value={date}
+                  onChange={(value) => {
+                    setDate(value);
+                    clearFieldError("date");
+                  }}
+                  error={errors.date}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="pvc-challan">Challan number</FieldLabel>
+                <Input
+                  id="pvc-challan"
+                  value={challan}
+                  maxLength={40}
+                  autoComplete="off"
+                  onChange={(event) => {
+                    setChallan(event.target.value);
+                    clearFieldError("challanNo");
+                  }}
+                />
+                {errors.challanNo && (
+                  <FieldError>{errors.challanNo}</FieldError>
+                )}
+              </Field>
+              <Field data-invalid={Boolean(errors.bags) || undefined}>
+                <FieldLabel htmlFor="pvc-bags">Bags</FieldLabel>
+                <UnitSuffixInput
+                  id="pvc-bags"
+                  suffix="bags"
+                  inputMode="numeric"
+                  value={bags}
+                  aria-invalid={Boolean(errors.bags) || undefined}
+                  onChange={(value) => {
+                    setBags(value);
+                    clearFieldError("bags");
+                  }}
+                />
+                {errors.bags && <FieldError>{errors.bags}</FieldError>}
+              </Field>
+              <Field data-invalid={Boolean(errors.pieces) || undefined}>
+                <FieldLabel htmlFor="pvc-pieces-in">Pieces</FieldLabel>
+                <UnitSuffixInput
+                  id="pvc-pieces-in"
+                  suffix="pieces"
+                  inputMode="numeric"
+                  value={pieces}
+                  placeholder={direction === "in" ? "7000" : undefined}
+                  aria-invalid={Boolean(errors.pieces) || undefined}
+                  onChange={(value) => {
+                    setPieces(value);
+                    clearFieldError("pieces");
+                  }}
+                />
+                {errors.pieces && <FieldError>{errors.pieces}</FieldError>}
+              </Field>
+              <Field data-invalid={Boolean(errors.kg) || undefined}>
+                <FieldLabel htmlFor="pvc-kg">Weight</FieldLabel>
+                <WeightInput
+                  id="pvc-kg"
+                  label="Weight"
+                  showUnit
+                  unit="kg"
+                  value={kg}
+                  placeholder="000.000"
+                  aria-invalid={Boolean(errors.kg) || undefined}
+                  onChange={(value) => {
+                    setKg(value);
+                    clearFieldError("kg");
+                  }}
+                />
+                {errors.kg ? (
+                  <FieldError>{errors.kg}</FieldError>
+                ) : (
+                  <FieldDescription>
+                    {outwardAllowancePreview !== null
+                      ? `${allowanceLabel(effectiveLossPercent)} allowance takes off ${fmtKg(outwardAllowancePreview)} kg.`
+                      : derivedPerPiece
+                        ? `${formatPvcPieceWeight(derivedPerPiece)} kg per tube`
+                        : "Pieces and weight set the weight per tube."}
+                  </FieldDescription>
+                )}
+              </Field>
+            </div>
+          </fieldset>
+        </form>
+      )}
+
+      {canManage && (
+        <div className="work-page-actions">
+          <LoadingButton
+            type="submit"
+            form={formId}
+            loading={saving}
+            disabled={saving}
+          >
+            {editing ? "Save correction" : "Add movement"}
+          </LoadingButton>
+        </div>
+      )}
+    </WorkPage>
+  );
+}

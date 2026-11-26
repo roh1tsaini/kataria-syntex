@@ -91,6 +91,8 @@ function matchesSend(input: JobSendInput, send: JobSend): boolean {
     send.manualLess === (input.manualLessKg !== null) &&
     (input.manualLessKg === null ||
       send.lessKg === roundJobKg(input.manualLessKg)) &&
+    (send.allowanceKg ?? null) ===
+      (input.allowanceKg == null ? null : roundJobKg(input.allowanceKg)) &&
     send.cones === input.cones &&
     send.bags === input.bags &&
     send.allMaterialMoved === input.allMaterialMoved &&
@@ -98,11 +100,20 @@ function matchesSend(input: JobSendInput, send: JobSend): boolean {
     send.rows.length > 0 &&
     (input.colorIds.length === 1 ||
       send.rows.length === input.colorIds.length) &&
-    send.rows.every(
-      (row, i) =>
+    send.rows.every((row, i) => {
+      const plan = input.colorPlans?.[i];
+      return (
         row.colorId ===
-        (input.colorIds.length === 1 ? input.colorIds[0] : input.colorIds[i]),
-    )
+          (input.colorIds.length === 1
+            ? input.colorIds[0]
+            : input.colorIds[i]) &&
+        (!plan ||
+          ((row.plannedKg ?? null) ===
+            (plan.plannedKg === null ? null : roundJobKg(plan.plannedKg)) &&
+            (row.deliveryPartyId ?? null) === plan.deliveryPartyId &&
+            (row.brokerId ?? null) === plan.brokerId))
+      );
+    })
   );
 }
 
@@ -149,6 +160,13 @@ export class JobSendCreateSaveController {
     const frozen = Object.freeze({
       ...parsed.data,
       colorIds: Object.freeze([...parsed.data.colorIds]),
+      ...(parsed.data.colorPlans
+        ? {
+            colorPlans: Object.freeze(
+              parsed.data.colorPlans.map((plan) => Object.freeze({ ...plan })),
+            ),
+          }
+        : {}),
     }) as JobSendInput;
     const generation = this.generation;
     this.state = { status: "saving" };

@@ -5,6 +5,8 @@ import { changedRows, type Db, type Transaction } from "./db";
 
 const MAX_BYTES = 128 * 1024;
 const DAY = 86_400_000;
+const EXPIRED_INTENT_MIN_AGE_MS = DAY + 60_000;
+const EXPIRED_INTENT_MAX_AGE_MS = 29 * DAY;
 const uuid = z.uuid();
 const scopeSchema = z
   .string()
@@ -214,6 +216,56 @@ export async function getStockOperation(
     .where(and(eq(receipts.userId, userId), eq(receipts.id, id)))
     .limit(1);
   if (!row || row.state === "pending") return { status: "unknown" };
+  if (
+    row.state !== "committed" ||
+    !scopeSchema.safeParse(row.scope).success ||
+    !Number.isFinite(Date.parse(row.createdAt)) ||
+    new Date(row.createdAt).toISOString() !== row.createdAt
+  )
+    throw new OperationError("operation_corrupt", 500);
+  return {
+    status: "committed",
+    scope: row.scope,
+    result: decode(row.result, row.resultVersion),
+    createdAt: row.createdAt,
+  };
+}
+
+export function isExpiredIntentResolutionWindow(
+  createdAt: string,
+  now = Date.now(),
+): boolean {
+  const date = new Date(createdAt);
+  const time = date.getTime();
+  if (!Number.isFinite(time) || date.toISOString() !== createdAt) return false;
+  const age = now - time;
+  return age > EXPIRED_INTENT_MIN_AGE_MS && age < EXPIRED_INTENT_MAX_AGE_MS;
+}
+
+/** Caller must already hold assertBusinessWriteAccess locks in this transaction so any in-flight create settles first. Never writes stock or receipts. */
+export async function resolveRawStockOperationLookup(
+  tx: Transaction,
+  userId: string,
+  id: string,
+  createdAt: string,
+): Promise<
+  | { status: "unknown" }
+  | { status: "not_saved"; createdAt: string }
+  | { status: "committed"; scope: string; result: unknown; createdAt: string }
+> {
+  metadata(userId, id);
+  if (!isExpiredIntentResolutionWindow(createdAt)) {
+    return getStockOperation(tx, userId, id);
+  }
+  // TiDB's snapshot can predate a create that committed while we waited for authority locks.
+  const [row] = await tx
+    .select()
+    .from(receipts)
+    .where(and(eq(receipts.userId, userId), eq(receipts.id, id)))
+    .limit(1)
+    .for("update");
+  if (!row) return { status: "not_saved", createdAt };
+  if (row.state === "pending") return { status: "unknown" };
   if (
     row.state !== "committed" ||
     !scopeSchema.safeParse(row.scope).success ||

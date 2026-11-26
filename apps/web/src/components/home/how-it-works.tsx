@@ -23,7 +23,6 @@ export function HowItWorks() {
           id="how-heading"
           size="display"
           title={howItWorks.heading}
-          intro={howItWorks.intro}
         />
       </Reveal>
       <ol className="relative mt-14 grid gap-12 lg:mt-24 lg:grid-cols-3 lg:gap-8">

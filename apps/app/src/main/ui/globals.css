@@ -235,6 +235,16 @@
   --sheet-island-gap: 12px;
   --approval-dialog-w: 480px;
   --toast-w: 384px;
+  /* A docked notice: a title line and a description line, or one row of
+     small buttons, whichever is taller. Grows with the text size setting. */
+  --toast-dock-max-w: 480px;
+  --toast-dock-h: calc(
+    max(
+        var(--control-h-sm),
+        var(--text-body) * 1.35 + var(--text-meta) * 1.45
+      ) +
+      2 * var(--space-1-5) + 2 * var(--border-w)
+  );
   --scanner-frame-size: 288px;
   --scanner-corner-size: 36px;
   --scanner-corner-width: 4px;
@@ -348,6 +358,7 @@
       .table-sort-button,
       .data-table tbody tr,
       .master-list-nav a,
+      .section-chip,
       .register-board-column,
       .receipt-card,
       .master-subsection,
@@ -357,6 +368,10 @@
       .work-tab,
       .work-tab-add,
       .work-tab-close,
+      .text-size-preset,
+      .register-board-tab,
+      .search-chips button,
+      .command-palette-close,
       .whatsapp-account-pill,
       .whatsapp-toolbar-icon,
       .whatsapp-waiting-switch,
@@ -409,6 +424,18 @@
   --destructive-soft: color-mix(in srgb, var(--card), var(--destructive) 8%);
   --destructive-hover: color-mix(in srgb, var(--card), var(--destructive) 14%);
   --destructive-active: color-mix(in srgb, var(--card), var(--destructive) 20%);
+  /* Outlined destructive actions: the edge follows the status edge mix, so
+     every contrast setting strengthens it the same way as notice edges. */
+  --destructive-edge: color-mix(
+    in srgb,
+    var(--destructive) var(--status-edge-mix),
+    var(--input)
+  );
+  --destructive-edge-hover: color-mix(
+    in srgb,
+    var(--destructive) min(100%, calc(var(--status-edge-mix) + 25%)),
+    var(--input)
+  );
   --destructive-solid-hover: color-mix(
     in srgb,
     var(--destructive),
@@ -733,8 +760,16 @@
     --work-tab-bar-h: 56px;
     --wc-btn-w: 48px;
   }
+  /* Inline text links stay inline in running text. Record names reach the
+   * touch minimum through their own stretched ::after target (the whole
+   * phone card), so the title keeps the card's text rhythm. */
   :is(button, input, select, textarea, [role="option"], [role="combobox"]):not(
-    .ui-input-group-button
+    :where(
+      .ui-input-group-button,
+      [data-variant="link"],
+      .record-link,
+      .receipt-card .receipt-title
+    )
   ) {
     min-height: var(--touch-min);
   }
@@ -1142,7 +1177,7 @@
 }
 
 @media (width < 768px) {
-  [data-slot="button"]:not(.ui-input-group-button) {
+  [data-slot="button"]:not(.ui-input-group-button, [data-variant="link"]) {
     min-height: var(--touch-min);
   }
 }
@@ -1489,16 +1524,6 @@
   }
 }
 
-@keyframes app-page-enter {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
 @keyframes app-approval-enter {
   from {
     opacity: 0;
@@ -1510,9 +1535,6 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .shell-page-enter {
-    animation: app-page-enter var(--duration-morph-open) var(--ease-morph) both;
-  }
   .approval-enter {
     animation: app-approval-enter var(--duration-morph-open) var(--ease-morph)
       both;

@@ -1,24 +1,26 @@
 import * as React from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { TriangleAlert } from "lucide-react";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { Button } from "@/ui/components/ui/button";
-import { AlertTriangle } from "lucide-react";
+import "./error-boundary.css";
 
 type Props = { children: React.ReactNode; resetOn?: string };
-type State = { hasError: boolean; message: string };
+type State = { error: Error | null };
 
 export class ErrorBoundary extends React.Component<Props, State> {
-  state: State = { hasError: false, message: "" };
+  state: State = { error: null };
 
   static getDerivedStateFromError(error: unknown): State {
     return {
-      hasError: true,
-      message: error instanceof Error ? error.message : "Unknown error",
+      error: error instanceof Error ? error : new Error(String(error)),
     };
   }
 
@@ -27,36 +29,86 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidUpdate(previous: Props) {
-    if (this.state.hasError && previous.resetOn !== this.props.resetOn) {
-      this.setState({ hasError: false, message: "" });
+    if (this.state.error && previous.resetOn !== this.props.resetOn) {
+      this.setState({ error: null });
     }
   }
 
+  private reset = () => this.setState({ error: null });
+
   render() {
-    if (this.state.hasError) {
-      return (
-        <div className="mx-auto flex min-h-[50vh] w-full max-w-xl items-center justify-center px-4 py-12">
-          <Empty>
-            <EmptyMedia variant="icon">
-              <AlertTriangle aria-hidden />
-            </EmptyMedia>
-            <EmptyHeader>
-              <EmptyTitle>Something went wrong</EmptyTitle>
-              <EmptyDescription>
-                This page could not be displayed. Try opening it again.
-              </EmptyDescription>
-            </EmptyHeader>
-            <Button
-              size="lg"
-              className="touch-44"
-              onClick={() => this.setState({ hasError: false, message: "" })}
-            >
-              Try again
-            </Button>
-          </Empty>
-        </div>
-      );
+    if (this.state.error) {
+      return <ErrorFallback error={this.state.error} onReset={this.reset} />;
     }
     return this.props.children;
   }
+}
+
+/** A failed lazy chunk only recovers with a fresh page load. */
+function isStaleBundle(error: Error) {
+  return /dynamically imported module|Importing a module script failed|Loading chunk/i.test(
+    error.message,
+  );
+}
+
+function ErrorFallback({
+  error,
+  onReset,
+}: {
+  error: Error;
+  onReset: () => void;
+}) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const stale = isStaleBundle(error);
+  const atHome = pathname === "/";
+
+  return (
+    <div className="error-fallback" role="alert">
+      <Empty>
+        <EmptyMedia variant="icon">
+          <TriangleAlert aria-hidden />
+        </EmptyMedia>
+        <EmptyHeader>
+          <EmptyTitle role="heading" aria-level={1} className="text-2xl">
+            {stale ? "App needs a reload" : "This page could not open"}
+          </EmptyTitle>
+          <EmptyDescription>
+            {stale
+              ? "A newer version of the app is ready. Reload to continue."
+              : "Saved records are safe. Anything typed here that was not saved may need to be entered again."}
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="error-fallback-actions">
+          {stale ? (
+            <Button size="lg" onClick={() => window.location.reload()}>
+              Reload app
+            </Button>
+          ) : (
+            <Button size="lg" onClick={onReset}>
+              Try again
+            </Button>
+          )}
+          {!atHome && (
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={() => {
+                onReset();
+                navigate("/");
+              }}
+            >
+              Go home
+            </Button>
+          )}
+        </EmptyContent>
+        {error.message && (
+          <details className="error-fallback-details">
+            <summary>Error details</summary>
+            <code>{error.message}</code>
+          </details>
+        )}
+      </Empty>
+    </div>
+  );
 }

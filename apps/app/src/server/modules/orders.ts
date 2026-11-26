@@ -4,6 +4,7 @@ import {
   desc,
   eq,
   exists,
+  gt,
   inArray,
   getTableColumns,
   isNull,
@@ -16,12 +17,21 @@ import {
   type ApiCode,
   type OrderRecord,
   type OrderStatus,
+  type OrderSortKey,
+  type OrderCursor,
 } from "@kataria-syntex/shared";
 import { alias } from "drizzle-orm/mysql-core";
-import type { SQLWrapper } from "drizzle-orm";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { colors, orderLines, orders, parties } from "../db/schema";
 import type { Db } from "../lib/db";
+import {
+  containsWord,
+  oppositeDirection,
+  registerAfter,
+  registerBefore,
+  registerOrder,
+  registerWords,
+} from "../lib/register-read";
 
 export class OrderError extends Error {
   constructor(
@@ -75,15 +85,20 @@ export async function hydrateOrders(
         .where(inArray(parties.id, missingPartyIds))
     : [];
   const partyMap = new Map(partyRows.map((party) => [party.id, party.name]));
+  const linesByOrder = new Map<string, typeof lines>();
+  for (const item of lines) {
+    const group = linesByOrder.get(item.line.orderId) ?? [];
+    group.push(item);
+    linesByOrder.set(item.line.orderId, group);
+  }
   return rows.map(({ createdBy: _createdBy, deletedAt: _deletedAt, ...row }) =>
     orderRecordSchema.parse({
       ...row,
       partyName:
         ("partyName" in row ? row.partyName : partyMap.get(row.partyId)) ??
         "Unknown party",
-      lines: lines
-        .filter(({ line }) => line.orderId === row.id)
-        .map(({ line, colorName, colorCode, colorPartyId, colorPartyName }) => {
+      lines: (linesByOrder.get(row.id) ?? []).map(
+        ({ line, colorName, colorCode, colorPartyId, colorPartyName }) => {
           return {
             id: line.id,
             position: line.position,
@@ -100,7 +115,8 @@ export async function hydrateOrders(
             statusReason: line.statusReason,
             statusChangedAt: line.statusChangedAt,
           };
-        }),
+        },
+      ),
     }),
   );
 }
@@ -134,14 +150,30 @@ type ListQuery = {
   q?: string;
   beforeDate?: string;
   beforeId?: string;
+  beforeValue?: OrderCursor["value"];
+  edge?: "next" | "prev";
+  sort?: OrderSortKey;
+  direction?: "asc" | "desc";
 };
 export async function listOrders(db: Db, query: ListQuery) {
   const denier = query.denier?.toLowerCase();
-  const pattern = query.q
-    ? `%${query.q.toLowerCase().replace(/[\\%_]/g, "\\$&")}%`
-    : undefined;
-  const like = (column: SQLWrapper) =>
-    sql`LOWER(${column}) LIKE ${pattern} ESCAPE '\\\\'`;
+  const sort = query.sort ?? "date";
+  const direction = query.direction ?? "desc";
+  const edge = query.edge ?? "next";
+  const reverse = Boolean(
+    query.beforeDate && query.beforeId && edge === "prev",
+  );
+  const partyName = sql`coalesce(${parties.name}, 'Unknown party')`;
+  const sortColumn = {
+    date: orders.date,
+    due: orders.dueDate,
+    party: sql`lower(${partyName})`,
+    number: orders.number,
+  }[sort];
+  const colorParty = alias(parties, "search_color_party");
+  const statusLabel = sql<string>`case ${orders.status} when 'in_progress' then 'in progress' when 'completed' then 'completed' when 'cancelled' then 'cancelled' else 'open' end`;
+  const formattedDate = sql<string>`concat(${orders.date}, ' ', coalesce(date_format(${orders.date}, '%e %b %Y'), ''))`;
+  const formattedDue = sql<string>`concat(coalesce(${orders.dueDate}, ''), ' ', coalesce(date_format(${orders.dueDate}, '%e %b %Y'), ''))`;
   const base = and(
     eq(orders.companyId, query.companyId),
     isNull(orders.deletedAt),
@@ -159,48 +191,81 @@ export async function listOrders(db: Db, query: ListQuery) {
             ),
         )
       : undefined,
-    pattern
-      ? or(
-          sql`LOWER(CONCAT('ord-', ${orders.number})) LIKE ${pattern} ESCAPE '\\\\'`,
-          like(orders.partyReference),
-          like(orders.notes),
-          exists(
-            db
-              .select({ id: parties.id })
-              .from(parties)
-              .where(and(eq(parties.id, orders.partyId), like(parties.name))),
-          ),
-          exists(
-            db
-              .select({ id: orderLines.id })
-              .from(orderLines)
-              .leftJoin(colors, eq(colors.id, orderLines.colorId))
-              .where(
-                and(
-                  eq(orderLines.orderId, orders.id),
-                  or(
-                    like(orderLines.denier),
-                    like(orderLines.notes),
-                    like(colors.name),
-                    like(colors.code),
-                  ),
+    ...registerWords(query.q).map((word) =>
+      or(
+        containsWord(
+          word,
+          sql`concat('ord-', ${orders.number})`,
+          partyName,
+          orders.partyReference,
+          orders.notes,
+          statusLabel,
+          formattedDate,
+          formattedDue,
+        ),
+        exists(
+          db
+            .select({ id: orderLines.id })
+            .from(orderLines)
+            .leftJoin(colors, eq(colors.id, orderLines.colorId))
+            .leftJoin(colorParty, eq(colorParty.id, colors.partyId))
+            .where(
+              and(
+                eq(orderLines.orderId, orders.id),
+                containsWord(
+                  word,
+                  orderLines.denier,
+                  orderLines.notes,
+                  colors.name,
+                  colors.code,
+                  colorParty.name,
                 ),
               ),
-          ),
-        )
-      : undefined,
+            ),
+        ),
+      ),
+    ),
   );
-  const cursor =
-    query.beforeDate && query.beforeId
-      ? or(
-          lt(orders.date, query.beforeDate),
-          and(eq(orders.date, query.beforeDate), lt(orders.id, query.beforeId)),
-        )
-      : undefined;
+  const cursor = (() => {
+    const { beforeDate, beforeId } = query;
+    if (!beforeDate || !beforeId) return undefined;
+    const value = sort === "date" ? beforeDate : (query.beforeValue ?? null);
+    if (reverse) {
+      const backwardTie =
+        sort === "date"
+          ? gt(orders.id, beforeId)
+          : or(
+              gt(orders.date, beforeDate),
+              and(eq(orders.date, beforeDate), gt(orders.id, beforeId)),
+            );
+      return registerBefore(
+        sortColumn,
+        direction,
+        value,
+        backwardTie,
+        sort === "due",
+      );
+    }
+    const forwardTie =
+      sort === "date"
+        ? lt(orders.id, beforeId)
+        : or(
+            lt(orders.date, beforeDate),
+            and(eq(orders.date, beforeDate), lt(orders.id, beforeId)),
+          );
+    return registerAfter(
+      sortColumn,
+      direction,
+      value,
+      forwardTie,
+      sort === "due",
+    );
+  })();
   const [counts, rows] = await Promise.all([
     db
       .select({ status: orders.status, count: sql<number>`count(*)` })
       .from(orders)
+      .leftJoin(parties, eq(parties.id, orders.partyId))
       .where(base)
       .groupBy(orders.status),
     db
@@ -214,7 +279,20 @@ export async function listOrders(db: Db, query: ListQuery) {
           cursor,
         ),
       )
-      .orderBy(desc(orders.date), desc(orders.id))
+      .orderBy(
+        ...(reverse
+          ? [
+              ...(sort === "due" ? [desc(isNull(sortColumn))] : []),
+              ...registerOrder(sortColumn, oppositeDirection(direction), false),
+              ...(sort === "date" ? [] : [asc(orders.date)]),
+              asc(orders.id),
+            ]
+          : [
+              ...registerOrder(sortColumn, direction, sort === "due"),
+              ...(sort === "date" ? [] : [desc(orders.date)]),
+              desc(orders.id),
+            ]),
+      )
       .limit(51),
   ]);
   const summary = {
@@ -230,14 +308,41 @@ export async function listOrders(db: Db, query: ListQuery) {
     if (row.status === "in_progress") summary.inProgressCount = count;
     if (row.status === "completed") summary.completedCount = count;
     if (row.status === "cancelled") summary.cancelledCount = count;
-    summary.totalMatching += count;
+    if (!query.status || query.status === row.status)
+      summary.totalMatching += count;
   }
   const hasMore = rows.length > 50;
-  const result = await hydrateOrders(db, rows.slice(0, 50));
+  const ordered = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
+  const result = await hydrateOrders(db, ordered);
+  const makeCursor = (item: OrderRecord, cursorEdge?: "prev") => ({
+    date: item.date,
+    id: item.id,
+    ...(sort === "date"
+      ? {}
+      : {
+          value:
+            sort === "due"
+              ? item.dueDate
+              : sort === "number"
+                ? item.number
+                : item.partyName.toLowerCase(),
+        }),
+    ...(cursorEdge ? { edge: cursorEdge } : {}),
+  });
+  const first = result[0];
   const last = result.at(-1);
   return {
     orders: result,
-    nextCursor: hasMore && last ? { date: last.date, id: last.id } : null,
+    nextCursor:
+      (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
+        ? makeCursor(last)
+        : null,
+    prevCursor:
+      (reverse
+        ? hasMore && Boolean(first)
+        : Boolean(query.beforeId && first)) && first
+        ? makeCursor(first, "prev")
+        : null,
     summary,
   };
 }

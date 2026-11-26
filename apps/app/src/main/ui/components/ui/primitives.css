@@ -43,6 +43,13 @@
   opacity: 0.85;
 }
 
+.ui-button[aria-disabled="true"]:not(:disabled) {
+  opacity: 0.45;
+  cursor: default;
+  pointer-events: none;
+  box-shadow: none;
+}
+
 .ui-input,
 .ui-input-group,
 .ui-select-trigger,
@@ -115,6 +122,57 @@
   border-radius: var(--radius-full);
 }
 
+/* Coarse pointers raise every control to the touch minimum height
+   (globals.css). Raise the width with it so circles never become ovals. */
+@media (pointer: coarse) {
+  .ui-button:is([data-shape="circle"], [data-size^="icon"]):where(
+      :not(.ui-input-group-button)
+    ),
+  .ui-select-trigger[data-size="icon"] {
+    min-width: var(--touch-min);
+    min-height: var(--touch-min);
+    aspect-ratio: 1;
+  }
+}
+
+/* Small circles cap their default glyph so enlarged text never crowds the
+   edge; larger circles and labelled buttons follow --icon-size. */
+.ui-button:is([data-size="icon-xs"], [data-size="icon-sm"])
+  svg:not([class*="size-"]) {
+  width: min(var(--icon-size), 20px);
+  height: min(var(--icon-size), 20px);
+}
+
+/* Circular toggles (aria-pressed, such as Torch) show their on state in
+   every contrast mode: an accent fill and a primary edge, or system
+   highlight colors. Segmented choices draw their own sliding indicator. */
+.ui-button[data-shape="circle"][aria-pressed="true"] {
+  border-color: var(--ring);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+@media (hover: hover) {
+  .ui-button[data-shape="circle"][aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--accent), var(--foreground) 6%);
+  }
+}
+
+.ui-button[data-shape="circle"][aria-pressed="true"]:active {
+  background: color-mix(in srgb, var(--accent), var(--foreground) 12%);
+}
+
+/* Hover and press never replace the system highlight of an on toggle. */
+@media (forced-colors: active) {
+  .ui-button[data-shape="circle"][aria-pressed="true"],
+  .ui-button[data-shape="circle"][aria-pressed="true"]:is(:hover, :active) {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
+}
+
 .ui-input-group {
   height: auto;
   min-height: var(--control-h);
@@ -138,16 +196,22 @@
   outline-offset: var(--field-focus-offset);
 }
 
-@media (width < 768px), (pointer: coarse) {
-  .ui-input-group .ui-input-group-button {
-    min-height: calc(var(--touch-min) - var(--space-inline));
-  }
+/* Inline field buttons are --touch-min on every pointer: they fill a phone
+   or coarse-pointer field (44px), and fit inside the 36px wide field as 32px
+   targets. The addon drops the padding it held around a smaller button, so
+   the field keeps its token height instead of growing by it. */
+.ui-input-group .ui-input-group-button {
+  min-height: var(--touch-min);
+}
 
-  .ui-input-group
-    .ui-input-group-button:is([data-size="icon-xs"], [data-size="icon-sm"]) {
-    width: calc(var(--touch-min) - var(--space-inline));
-    height: calc(var(--touch-min) - var(--space-inline));
-  }
+.ui-input-group [data-slot="input-group-addon"]:has(.ui-input-group-button) {
+  padding-block: 0;
+}
+
+.ui-input-group
+  .ui-input-group-button:is([data-size="icon-xs"], [data-size="icon-sm"]) {
+  width: var(--touch-min);
+  height: var(--touch-min);
 }
 
 .ui-input-group [data-slot="input-group-control"] {
@@ -281,34 +345,20 @@
     max(var(--sheet-island-gap), var(--safe-area-inset-right));
   bottom: calc(
     max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) +
-      var(--sheet-keyboard-inset, 0px)
+      var(--sheet-keyboard-inset, 0px) + var(--weight-scan-pill-space, 0px)
   );
   max-height: calc(
     100dvh - var(--sheet-top-gap) - var(--sheet-island-gap) -
       max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
       max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) -
-      var(--sheet-keyboard-inset, 0px)
+      var(--sheet-keyboard-inset, 0px) - var(--weight-scan-pill-space, 0px)
   );
   border-radius: var(--radius-overlay);
   transform-origin: center bottom;
 }
 
-.ui-field-sheet-header,
-.ui-form-sheet-choice-header {
-  display: grid;
-  flex-shrink: 0;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--space-unit) var(--surface-padding);
-  border-bottom: var(--border-w) solid var(--border);
-}
-.ui-field-sheet-title {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  text-wrap: balance;
-}
+/* The current value under a top bar title. */
 .ui-field-sheet-selection {
-  grid-column: 2;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   overflow-wrap: anywhere;
@@ -318,15 +368,10 @@
   display: none;
 }
 
-.ui-field-sheet-header,
 .ui-field-sheet-body {
   padding: var(--space-grid)
     max(var(--space-grid), var(--safe-area-inset-right)) var(--space-grid)
     max(var(--space-grid), var(--safe-area-inset-left));
-}
-
-.ui-field-sheet-body {
-  padding-bottom: var(--space-grid);
 }
 
 .ui-popover {
@@ -361,7 +406,11 @@
 
 .ui-dialog:is([data-has-close="true"], :has(> [data-slot="dialog-close"]))
   [data-slot="dialog-header"] {
-  padding-inline-end: calc(var(--control-h-sm) + var(--space-grid));
+  /* Clear the close button, which grows to the touch minimum on coarse
+     pointers. */
+  padding-inline-end: calc(
+    max(var(--control-h-sm), var(--touch-min)) + var(--space-grid)
+  );
 }
 
 .ui-dialog > [data-slot="card"] {
@@ -407,6 +456,37 @@
   translate: -50% -50%;
 }
 
+.ui-compact-dialog {
+  --form-dialog-w: 28rem;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.ui-compact-dialog-sm {
+  --form-dialog-w: 24rem;
+}
+
+.ui-alert-dialog {
+  --alert-top-inset: max(var(--safe-area-inset-top), var(--chrome-top-inset));
+  top: calc(50% + (var(--alert-top-inset) - var(--safe-area-inset-bottom)) / 2);
+  left: calc(
+    50% + (var(--safe-area-inset-left) - var(--safe-area-inset-right)) / 2
+  );
+  width: min(
+    28rem,
+    calc(
+      100vw - var(--space-8) - var(--safe-area-inset-left) -
+        var(--safe-area-inset-right)
+    )
+  );
+  max-height: calc(
+    100dvh - var(--space-8) - var(--alert-top-inset) -
+      var(--safe-area-inset-bottom)
+  );
+  translate: -50% -50%;
+}
+
 .ui-form-sheet-choice[hidden] {
   display: none;
 }
@@ -421,12 +501,6 @@
   display: flex;
   min-height: 0;
   flex-direction: column;
-}
-/* The divider runs edge to edge, like a standalone choice island. */
-.ui-form-sheet-choice-header {
-  margin-inline: calc(-1 * var(--overlay-padding));
-  padding-inline: var(--overlay-padding);
-  padding-block-end: var(--space-grid);
 }
 .ui-form-sheet-choice-scroll {
   min-height: 0;
@@ -675,6 +749,20 @@
   text-align: left;
 }
 
+/* Phone action sheets (More, Change status): one full-width outlined row per
+   action, left-aligned; destructive rows use variant="destructive-outline". */
+.action-sheet-options {
+  display: grid;
+  gap: var(--space-inline);
+}
+
+.action-sheet-options > [data-slot="button"] {
+  width: 100%;
+  min-height: var(--row-h-menu);
+  justify-content: flex-start;
+  text-align: start;
+}
+
 .ui-dialog-footer {
   display: flex;
   min-inline-size: 0;
@@ -689,7 +777,7 @@
     left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
     bottom: calc(
       max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) +
-        var(--sheet-keyboard-inset, 0px)
+        var(--sheet-keyboard-inset, 0px) + var(--weight-scan-pill-space, 0px)
     );
     width: auto;
     translate: none;
@@ -698,7 +786,7 @@
       100dvh - var(--sheet-top-gap) -
         max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
         max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) -
-        var(--sheet-keyboard-inset, 0px)
+        var(--sheet-keyboard-inset, 0px) - var(--weight-scan-pill-space, 0px)
     );
     transform-origin: center bottom;
   }
@@ -706,10 +794,18 @@
     > :not([data-slot="form-sheet-choice"]) {
     display: none;
   }
+  /* A phone island dismisses from its top left edge, beside the title. */
+  .ui-form-dialog[data-has-close="true"] [data-slot="dialog-header"] {
+    padding-inline-start: calc(
+      max(var(--control-h-sm), var(--touch-min)) + var(--space-grid)
+    );
+    padding-inline-end: 0;
+  }
 }
 
 @media (width < 768px) {
-  .ui-form-dialog[data-slot="dialog-content"] {
+  .ui-form-dialog[data-slot="dialog-content"],
+  .ui-alert-dialog[data-slot="alert-dialog-content"] {
     transition-timing-function: var(--ease-drawer);
   }
 
@@ -717,21 +813,160 @@
       [data-starting-style],
       [data-ending-style],
       [data-closed]
+    ),
+  .ui-alert-dialog[data-slot="alert-dialog-content"]:is(
+      [data-starting-style],
+      [data-ending-style],
+      [data-closed]
     ) {
     transform: translateY(calc(100% + var(--sheet-island-gap)));
   }
+
+  .ui-alert-dialog {
+    top: auto;
+    right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
+    left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
+    bottom: max(var(--sheet-island-gap), var(--safe-area-inset-bottom));
+    width: auto;
+    max-height: calc(
+      100dvh - var(--sheet-top-gap) - var(--alert-top-inset) -
+        max(var(--sheet-island-gap), var(--safe-area-inset-bottom))
+    );
+    translate: none;
+    border-radius: var(--radius-overlay);
+    transform-origin: center bottom;
+  }
+
+  /* One responsive footer for confirmations, compact sheets and other
+     bottom islands that opt in (.ui-responsive-footer). Buttons share the row
+     equally; the last action (the confirming or safe one) sits on the right
+     and stacks on top when narrow, enlarged or holding three or more. */
+  :is(
+    .ui-alert-dialog-footer,
+    .ui-compact-dialog [data-slot="dialog-footer"],
+    .ui-responsive-footer
+  ) {
+    flex-wrap: wrap-reverse;
+  }
+
+  :is(
+      .ui-alert-dialog-footer,
+      .ui-compact-dialog [data-slot="dialog-footer"],
+      .ui-responsive-footer
+    )
+    > * {
+    min-inline-size: fit-content;
+    flex: 1 1 0;
+  }
+
+  :is(
+      .ui-alert-dialog-footer,
+      .ui-compact-dialog [data-slot="dialog-footer"],
+      .ui-responsive-footer
+    ):has(> :nth-child(3))
+    > *,
+  :root[data-text-large]
+    :is(
+      .ui-alert-dialog-footer,
+      .ui-compact-dialog [data-slot="dialog-footer"],
+      .ui-responsive-footer
+    )
+    > * {
+    flex-basis: 100%;
+  }
 }
 
-/* Row entry island: a pinned title and actions around a scrolling body. */
+@media (width <= 360px) {
+  :is(
+      .ui-alert-dialog-footer,
+      .ui-compact-dialog [data-slot="dialog-footer"],
+      .ui-responsive-footer
+    )
+    > * {
+    flex-basis: 100%;
+  }
+}
+
+/* Phone popup top bar: X, title, Tick, pinned above a scrolling body. The
+   equal end circles keep the title centered whether or not there is an
+   action. The bar cancels its form island's padding so it and its hairline
+   run edge to edge; even padding and a hairline drawn inside the box keep the
+   row on the bar's centre. */
+.sheet-top-bar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--surface-padding);
+  row-gap: var(--space-unit);
+  /* Cancel the island's own side padding so the bar runs edge to edge;
+     its top padding is cancelled on the dialog below. */
+  margin-inline: calc(-1 * var(--overlay-padding));
+  padding: var(--space-grid)
+    max(var(--space-grid), var(--safe-area-inset-right)) var(--space-grid)
+    max(var(--space-grid), var(--safe-area-inset-left));
+  background: var(--popover);
+  box-shadow: inset 0 calc(-1 * var(--border-w)) 0 0 var(--border);
+}
+
+.sheet-top-bar-title {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  outline: none;
+}
+
+/* Enlarged text fits the full label and order number on two lines. */
+:root[data-text-large] .sheet-top-bar-title {
+  display: -webkit-box;
+  overflow: hidden;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* The current value spans the bar so it stays under the centered title. */
+.sheet-top-bar .ui-field-sheet-selection {
+  grid-column: 1 / -1;
+  text-align: center;
+}
+
+/* Holds the title's center when one end has no circle. */
+.sheet-top-bar-space {
+  inline-size: max(var(--control-h-sm), var(--touch-min));
+  block-size: var(--control-h-sm);
+}
+
+/* An island that opens with the bar needs no top padding: the bar starts
+   at its edge and stays pinned while the body scrolls. */
+.ui-form-dialog[data-slot="dialog-content"]:has(
+    > .sheet-top-bar,
+    > .ui-form-sheet-choice > .sheet-top-bar
+  ) {
+  padding-block-start: 0;
+}
+
+/* A standalone choice island is already edge to edge; the bar stays inside. */
+.field-sheet-top-bar {
+  margin-inline: 0;
+}
+
 .row-sheet {
   --row-sheet-scroll-room: var(--overlay-padding);
+  /* The bar's own padding spaces the fields from its hairline. */
+  row-gap: 0;
 }
 
-.row-sheet-header {
-  flex-shrink: 0;
-  /* Center a one-line title on the close button beside it. */
-  min-block-size: var(--control-h-sm);
-  justify-content: center;
+.row-sheet-intro {
+  padding-block-end: var(--space-grid);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
 }
 
 .row-sheet-body {
@@ -741,10 +976,12 @@
   flex: 1 1 auto;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* Scroll edge to edge so focus outlines and the scrollbar are never cut. */
+  /* Scroll edge to edge so focus outlines and the scrollbar are never cut,
+     and so the fields run to the island's bottom edge. */
   margin-inline: calc(-1 * var(--row-sheet-scroll-room));
+  margin-block-end: calc(-1 * var(--overlay-padding));
+  padding-block: var(--space-grid);
   padding-inline: var(--row-sheet-scroll-room);
-  border-block: var(--border-w) solid transparent;
   scroll-padding-block: var(--space-grid);
 }
 
@@ -754,43 +991,15 @@
   }
 }
 
-/* A hairline shows above or below the fields only while more of a tall form
-   is hidden that way. */
-.row-sheet-body[data-more-above] {
-  border-block-start-color: var(--border);
-}
-
-.row-sheet-body[data-more-below] {
-  border-block-end-color: var(--border);
-}
-
 .row-sheet-fields {
   display: grid;
   gap: var(--space-grid);
 }
 
 /* A standalone action such as Add chemical keeps its own width. */
-.row-sheet-fields :is(> [data-slot="button"], > * > [data-slot="button"]) {
+.row-sheet-fields > [data-slot="button"],
+.row-sheet-fields > * > [data-slot="button"] {
   justify-self: start;
-}
-
-.row-sheet-footer {
-  flex-shrink: 0;
-  /* Stacked buttons keep the primary action on top. */
-  flex-wrap: wrap-reverse;
-}
-
-@media (width < 768px) {
-  .row-sheet-footer > [data-slot="button"] {
-    min-inline-size: fit-content;
-    flex: 1 1 0;
-  }
-}
-
-@media (width <= 360px) {
-  .row-sheet-footer > [data-slot="button"] {
-    flex-basis: 100%;
-  }
 }
 
 /* A committed row on a phone work form. */

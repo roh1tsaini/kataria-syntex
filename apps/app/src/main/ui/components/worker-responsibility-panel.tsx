@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { Link } from "react-router-dom";
 import {
   canWork,
   fmtDay,
@@ -16,6 +23,7 @@ import {
   friendlyError,
   useAuth,
   type WorkerResponsibilitySaveState,
+  randomId,
 } from "@kataria-syntex/app-core";
 import {
   listWorkerResponsibility,
@@ -33,7 +41,6 @@ import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { DateField, todayIso } from "./ui/date-field";
 import { DisclosureRow } from "./disclosure-row";
-import type { MoreMenuItem } from "./more-menu";
 import "@/ui/styles/job-work.css";
 
 type Page = Awaited<ReturnType<typeof listWorkerResponsibility>>;
@@ -62,14 +69,16 @@ export function WorkerResponsibilityPanel({
   onChanged,
   onPendingChange,
   onOpenCasesChange,
-  onMenuItemsChange,
+  completion,
+  completionReview = false,
   initialCompletionReview = false,
 }: {
   send: JobSend;
   onChanged: () => void;
   onPendingChange: (pending: boolean) => void;
   onOpenCasesChange?: (hasOpenCases: boolean) => void;
-  onMenuItemsChange?: (items: MoreMenuItem[]) => void;
+  completion?: ReactNode;
+  completionReview?: boolean;
   initialCompletionReview?: boolean;
 }) {
   const user = useAuth((state) => state.user);
@@ -84,7 +93,7 @@ export function WorkerResponsibilityPanel({
   const [moreBusy, setMoreBusy] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [mode, setMode] = useState<Mode | null>(null);
-  const [draftCaseId, setDraftCaseId] = useState(() => crypto.randomUUID());
+  const [draftCaseId, setDraftCaseId] = useState(() => randomId());
   const [selected, setSelected] = useState<WorkerMissingCase | null>(null);
   const [net, setNet] = useState("");
   const [cones, setCones] = useState("");
@@ -155,7 +164,7 @@ export function WorkerResponsibilityPanel({
       setInputError(null);
       setFieldErrors({});
       setMode(next);
-      if (next === "declare") setDraftCaseId(crypto.randomUUID());
+      if (next === "declare") setDraftCaseId(randomId());
       setSelected(record);
       setNet("");
       setCones("");
@@ -204,37 +213,6 @@ export function WorkerResponsibilityPanel({
     },
     [history?.next, historyBusy, send.companyId, send.id],
   );
-
-  const menuItems = useMemo<MoreMenuItem[]>(() => {
-    if (!page) return [];
-    const items: MoreMenuItem[] = [];
-    if (canManage && page.cases.length > 0 && !page.balance.physicalCompleteAt)
-      items.push({
-        id: "physical-complete",
-        label: "Nothing remains there",
-        disabled: locked,
-        onSelect: () => choose("physical_complete"),
-      });
-    if (canSettle && page.balance.physicalCompleteAt)
-      items.push({
-        id: "reopen-send",
-        label: "Reopen worker balance",
-        disabled: locked,
-        onSelect: () => choose("reopen_send"),
-      });
-    items.push({
-      id: "responsibility-history",
-      label: "Responsibility history",
-      disabled: historyBusy,
-      onSelect: () => void loadHistory(false),
-    });
-    return items;
-  }, [canManage, canSettle, choose, historyBusy, loadHistory, locked, page]);
-
-  useEffect(() => {
-    onMenuItemsChange?.(menuItems);
-    return () => onMenuItemsChange?.([]);
-  }, [menuItems, onMenuItemsChange]);
 
   const run = async (
     action: (value: WorkerResponsibilitySaveController) => Promise<unknown>,
@@ -359,21 +337,36 @@ export function WorkerResponsibilityPanel({
   return (
     <section
       className="ui-surface job-detail-section"
-      aria-label="Missing yarn"
+      aria-label="Close or report missing"
     >
       <div className="job-detail-head">
         <div className="flex flex-wrap items-center gap-2">
-          <h2 className="job-detail-title">Missing yarn</h2>
+          <h2 className="job-detail-title">Close or report missing</h2>
           {page?.balance.physicalCompleteAt && (
             <Badge variant="secondary">Nothing remains there</Badge>
           )}
         </div>
-        {page && !mode && canManage && !page.balance.quantities.closed && (
-          <Button variant="outline" size="sm" onClick={() => choose("declare")}>
-            Record missing yarn
-          </Button>
-        )}
+        {page &&
+          !mode &&
+          !completionReview &&
+          canManage &&
+          !page.balance.quantities.closed && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => choose("declare")}
+            >
+              Record missing yarn
+            </Button>
+          )}
       </div>
+      <p className="text-(length:--text-meta) text-muted-foreground">
+        For month-end quality shortages and gain yarn reconciliation, open{" "}
+        <Link className="underline text-foreground" to="/job-work/hisab">
+          Monthly Job hisab
+        </Link>
+        .
+      </p>
       {error && (
         <ScreenNotice
           tone="error"
@@ -451,7 +444,7 @@ export function WorkerResponsibilityPanel({
                   {record.notes}
                 </p>
               )}
-              {canSettle && !mode && (
+              {canSettle && !mode && !completionReview && (
                 <div className="flex flex-wrap gap-2">
                   {!record.state.open.empty && (
                     <Button
@@ -499,7 +492,8 @@ export function WorkerResponsibilityPanel({
             load={more}
             loadingLabel="missing cases"
           />
-          {!onMenuItemsChange && !mode && (
+          {!mode && completion}
+          {!mode && !completionReview && (
             <div className="flex flex-wrap gap-2">
               {canManage &&
                 page.cases.length > 0 &&
@@ -515,6 +509,15 @@ export function WorkerResponsibilityPanel({
                 <Button variant="outline" onClick={() => choose("reopen_send")}>
                   Reopen worker balance
                 </Button>
+              )}
+              {!historyOpen && (
+                <LoadingButton
+                  variant="outline"
+                  loading={historyBusy}
+                  onClick={() => void loadHistory(false)}
+                >
+                  Responsibility history
+                </LoadingButton>
               )}
             </div>
           )}

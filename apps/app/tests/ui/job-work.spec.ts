@@ -16,7 +16,7 @@ async function choose(page: Page, field: string, option: string | RegExp) {
 async function fits(page: Page) {
   const overflow = await page
     .locator(
-      ".work-page-body, .job-field-grid, .job-batch, .job-weight-summary, .job-facts, .receipt-card",
+      ".work-page-body > :not(.work-page-actions), .work-page-actions, .job-field-grid, .job-batch, .job-weight-summary, .job-facts, .receipt-card",
     )
     .evaluateAll((nodes) =>
       nodes
@@ -64,10 +64,8 @@ test("a send form link survives the first company load", async ({ page }) => {
     companies.resolve();
   }
   const form = page.locator('[data-work-page="job-send"]');
-  await expect(
-    form.getByRole("combobox", { name: "Job worker" }),
-  ).toBeVisible();
-  await expect(page).toHaveURL(/\/send-to-job-worker\?task=send$/);
+  await expect(form.getByRole("combobox", { name: "Worker" })).toBeVisible();
+  await expect(page).toHaveURL(/\/job-work\?task=send$/);
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -174,11 +172,12 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Send yarn", exact: true }).click();
     const form = page.locator('[data-work-page="job-send"]');
     await expect(form).toBeVisible();
-    await choose(page, "Job worker", "Surat Dye Works");
-    await choose(page, "Source yarn", /KS-1048/);
-    await form.getByLabel("Gross (kg)", { exact: true }).fill("100");
+    await choose(page, "Worker", "Surat Dye Works");
+    await choose(page, "Yarn source", /KS-1048/);
+    await form.getByLabel("Gross weight", { exact: true }).fill("100");
+    await form.getByRole("button", { name: "Packaging tare and bags" }).click();
     await form.getByLabel("Enter less manually").check();
-    await form.getByLabel("Less (kg)", { exact: true }).fill("0");
+    await form.getByLabel("Less weight", { exact: true }).fill("0");
     await fits(page);
     await form
       .getByRole("button", { name: "Review send-out", exact: true })
@@ -225,15 +224,14 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Stock for KS-1048" }).click();
     const stock = page.locator('[data-work-page="receipt-stock"]');
     for (const [label, amount] of [
-      ["Receipt net", 1248.5],
-      ["Available now", 1148.5],
+      ["On receipt", 1248.5],
+      ["Left here", 1148.5],
     ] as const) {
       await expect(
-        stock
-          .getByText(label, { exact: true })
-          .locator("..")
-          .locator("dd, .stock-summary-value"),
-      ).toHaveText(`${fmtKg(amount)} kg`);
+        stock.getByText(label, { exact: true }).locator("..").locator("dd"),
+      ).toHaveText(
+        new RegExp(`^${fmtKg(amount).replaceAll(".", "\\.")}\\s*kg$`),
+      );
     }
   });
 }
@@ -243,19 +241,22 @@ test("soft send validates availability, plans cone groups and preserves a failed
 }) => {
   await page.goto("/send-to-job-worker");
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
-  await choose(page, "Job worker", "Surat Dye Works");
-  await choose(page, "Source yarn", /KS-1048/);
+  await choose(page, "Worker", "Surat Dye Works");
+  await choose(page, "Yarn source", /KS-1048/);
   await choose(page, "Yarn being sent", "Soft yarn · known cones");
   const form = page.locator('[data-work-page="job-send"]');
+  await form.getByRole("button", { name: "Soft-cone count" }).click();
   await form.getByLabel("Soft cones", { exact: true }).fill("100");
+  await form.getByRole("button", { name: "Packaging tare and bags" }).click();
   await choose(page, "Tube tare", "Paper tube · 25 g");
+  await form.getByRole("button", { name: "Planned color groups" }).click();
   await choose(page, "Planned color", "Maroon-8016");
-  await form.getByLabel("Gross (kg)", { exact: true }).fill("99999");
+  await form.getByLabel("Gross weight", { exact: true }).fill("99999");
   await form
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();
   await expect(form.getByText(/Only .* kg is available/)).toBeVisible();
-  await form.getByLabel("Gross (kg)", { exact: true }).fill("102.5");
+  await form.getByLabel("Gross weight", { exact: true }).fill("102.5");
   await expect(form.getByText(/The last dye batch is partial/)).toBeVisible();
   await form
     .getByRole("button", { name: "Review send-out", exact: true })
@@ -278,6 +279,7 @@ test("soft send validates availability, plans cone groups and preserves a failed
   ).toBeDisabled();
   await review.getByRole("button", { name: "Retry original save" }).click();
   const details = page.locator('[data-work-page="job-send-details"]');
+  await details.getByRole("button", { name: "Planned color groups" }).click();
   await expect(
     details.getByText("Group 2 · Maroon-8016", { exact: true }),
   ).toBeVisible();
@@ -291,7 +293,7 @@ test("register recovers from loading failure and no-match filters, and prints tw
   page,
   browserName,
 }, testInfo) => {
-  const failPattern = /\/api\/job-work\?company=/;
+  const failPattern = /\/api\/job-work\/sends\?company=/;
   await page.route(failPattern, (route) =>
     route.fulfill({
       status: 500,
@@ -317,6 +319,9 @@ test("register recovers from loading failure and no-match filters, and prints tw
     .filter({ visible: true })
     .last()
     .click();
+  await expect(
+    page.getByText("JW1-1").filter({ visible: true }).first(),
+  ).toBeVisible();
   await fits(page);
   const api = createDemoApi();
   const payload: JobWorkData = await (

@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -13,10 +12,8 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
 } from "@/ui/components/ui/dialog";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
@@ -27,29 +24,6 @@ import { cn } from "@/ui/lib/cn";
  */
 export const INVALID_CONTROL =
   'input[aria-invalid="true"], textarea[aria-invalid="true"], select[aria-invalid="true"], button[aria-invalid="true"], [role="combobox"][aria-invalid="true"], [tabindex][aria-invalid="true"], [data-row-invalid="true"]';
-
-/**
- * Marks a scrolling body with `data-more-above` and `data-more-below` while
- * part of it is hidden that way, so a hairline can show there is more.
- */
-function trackHiddenContent(body: HTMLElement) {
-  const update = () => {
-    body.toggleAttribute("data-more-above", body.scrollTop > 1);
-    body.toggleAttribute(
-      "data-more-below",
-      body.scrollTop + body.clientHeight < body.scrollHeight - 1,
-    );
-  };
-  update();
-  body.addEventListener("scroll", update, { passive: true });
-  const size = new ResizeObserver(update);
-  size.observe(body);
-  for (const child of Array.from(body.children)) size.observe(child);
-  return () => {
-    body.removeEventListener("scroll", update);
-    size.disconnect();
-  };
-}
 
 /** Focus and reveal the first visible, enabled invalid control in `root`. */
 export function focusFirstInvalid(root: HTMLElement | null) {
@@ -86,7 +60,7 @@ export function RowSheetDialog({
   onOpenChange: (open: boolean) => void;
   /** Names the row and the action, such as "Add item" or "Edit item 2". */
   title: string;
-  /** One short line under the title. */
+  /** One short line above the fields. */
   description?: ReactNode;
   /** "Add item" for a new row, "Save changes" for an existing one. */
   submitLabel: string;
@@ -100,10 +74,6 @@ export function RowSheetDialog({
 }) {
   const formId = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const bodyRef = useCallback((form: HTMLFormElement | null) => {
-    formRef.current = form;
-    return form ? trackHiddenContent(form) : undefined;
-  }, []);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const phone = useFormFactor();
   const latest = useRef({ open, onOpenChange });
@@ -136,19 +106,20 @@ export function RowSheetDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         presentation="form"
+        showCloseButton={false}
         className={cn("row-sheet", className)}
         // Start at the title: a field would raise the phone keyboard over
         // half of the island before staff have read what it is for.
         initialFocus={titleRef}
       >
-        <DialogHeader className="row-sheet-header">
-          <DialogTitle ref={titleRef} tabIndex={-1}>
-            {title}
-          </DialogTitle>
-          {description && <DialogDescription>{description}</DialogDescription>}
-        </DialogHeader>
+        <SheetTopBar
+          title={title}
+          titleRef={titleRef}
+          back={{ label: "Cancel", onClick: () => onOpenChange(false) }}
+          action={{ label: submitLabel, form: formId }}
+        />
         <form
-          ref={bodyRef}
+          ref={formRef}
           id={formId}
           noValidate
           className="row-sheet-body"
@@ -163,20 +134,13 @@ export function RowSheetDialog({
             requestAnimationFrame(() => focusFirstInvalid(formRef.current));
           }}
         >
+          {description && (
+            <DialogDescription className="row-sheet-intro">
+              {description}
+            </DialogDescription>
+          )}
           <div className="row-sheet-fields ring-room">{children}</div>
         </form>
-        <DialogFooter className="row-sheet-footer">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => onOpenChange(false)}
-          >
-            Cancel
-          </Button>
-          <Button type="submit" form={formId}>
-            {submitLabel}
-          </Button>
-        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

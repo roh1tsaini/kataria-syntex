@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   canWork,
   fmtKg,
@@ -27,10 +28,9 @@ import {
 import { fetchRawStockEvidence } from "@/lib/business-api";
 import { readReceiptSaveContext } from "@/lib/receipt-save-context";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { RawStockFacts } from "./raw-stock-facts";
+import { RawStockFacts, RawStockFigures } from "./raw-stock-facts";
 import { ReceiptWeightField } from "./raw-material-form";
 import { LoadingButton } from "./loading-button";
-import { Skeleton } from "./motion";
 import { nearestScrollContainer, WorkPage } from "./work-page";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { QueryMore } from "./query-more";
@@ -43,10 +43,49 @@ import { Textarea } from "./ui/textarea";
 import "@/ui/styles/job-work.css";
 
 type Mode = "view" | "physical-check" | "weight-correction";
+const STOCK_ACTION_PARAM = "stockAction";
+const COUNT_TITLE = "Count what's left";
+const CORRECTION_TITLE = "Fix receipt weight";
 const weightText = (value: number | null) =>
   value === null ? "" : String(value);
 const enteredWeight = (value: string) =>
   value.trim() === "" ? null : Number(value);
+
+function stockFieldMessage(
+  field: string,
+  issue: { code: string; message: string },
+  {
+    remainingBlank,
+    derivedNegative,
+  }: { remainingBlank: boolean; derivedNegative: boolean },
+): string {
+  if (issue.code === "custom") return issue.message;
+  if (field === "remainingKg")
+    return remainingBlank
+      ? "Enter the actual remaining net weight, including 0 if none remains."
+      : issue.code === "too_big"
+        ? "Enter a weight within 100,000,000 kg."
+        : "Enter a valid non-negative remaining weight.";
+  if (field === "netKg")
+    return derivedNegative
+      ? "Gross must be greater than tare."
+      : issue.code === "too_big"
+        ? "Enter a net weight within 100,000,000 kg."
+        : "Enter a valid net weight greater than 0.";
+  if (field === "grossKg")
+    return issue.code === "too_big"
+      ? "Enter a gross weight within 100,000,000 kg."
+      : "Enter a valid gross weight greater than 0.";
+  if (field === "tareKg")
+    return issue.code === "too_big"
+      ? "Enter a tare weight within 100,000,000 kg."
+      : "Enter a valid non-negative tare weight.";
+  if (field === "reason")
+    return issue.code === "too_big"
+      ? "Keep the reason within 1000 characters."
+      : "Enter a reason for the correction.";
+  return issue.message;
+}
 
 const StockEvidenceRow = memo(function StockEvidenceRow({
   item: { record, byName },
@@ -136,9 +175,18 @@ export function RawStockPage({
   const formRef = useRef<HTMLDivElement>(null);
   const recoveryRef = useRef<HTMLDivElement>(null);
   const loadedEntryId = useRef(entry.id);
+  const [params, setParams] = useSearchParams();
   const [page, setPage] = useState<RawStockEvidencePage | null>(null);
-  const [mode, setMode] = useState<Mode>(
-    initialCheck && canManage ? "physical-check" : "view",
+  const [directCheck, setDirectCheck] = useState(initialCheck);
+  const action = params.get(STOCK_ACTION_PARAM);
+  let mode: Mode = "view";
+  if (canManage) {
+    if (action === `weight-correction.${entry.id}`) mode = "weight-correction";
+    else if (directCheck || action === `physical-check.${entry.id}`)
+      mode = "physical-check";
+  }
+  const [loaded, setLoaded] = useState<{ mode: Mode; entryId: string } | null>(
+    null,
   );
   const [loading, setLoading] = useState(true);
   const [moreLoading, setMoreLoading] = useState(false);
@@ -162,6 +210,9 @@ export function RawStockPage({
   const stale = save.status === "rejected" && save.freshInputRequired === true;
   const locked = busy || uncertain;
   const hasPage = page !== null;
+  const ready =
+    !loading && loaded?.mode === mode && loaded.entryId === entry.id;
+  const fieldsDisabled = locked || stale || !ready || !canManage;
   const evidenceRef = useRef<HTMLOListElement>(null);
   const evidence = useMemo(
     () => (page?.records ?? []).map((row) => ({ id: row.record.id, row })),
@@ -180,7 +231,7 @@ export function RawStockPage({
   }, [save]);
 
   useEffect(() => {
-    if (loading || !hasPage) return;
+    if (!ready) return;
     nearestScrollContainer(formRef.current)?.scrollTo({ top: 0 });
     if (mode === "view" || phone)
       titleRef.current?.focus({ preventScroll: true });
@@ -188,11 +239,12 @@ export function RawStockPage({
       formRef.current?.querySelector<HTMLInputElement>("input")?.focus({
         preventScroll: true,
       });
-  }, [loading, mode, hasPage, phone]);
+  }, [ready, mode, phone]);
 
   const load = useCallback(async () => {
     const request = ++sequence.current;
     setLoading(true);
+    setLoaded(null);
     setError(null);
     if (loadedEntryId.current !== entry.id) {
       loadedEntryId.current = entry.id;
@@ -205,20 +257,32 @@ export function RawStockPage({
     }
     try {
       const fresh = await pending.result;
-      if (request !== sequence.current) return null;
+      if (request !== sequence.current) return;
       setPage(fresh);
-      return fresh;
+      if (mode === "weight-correction") {
+        setNet(weightText(fresh.measurements.netKg));
+        setGross(weightText(fresh.measurements.grossKg));
+        setTare(weightText(fresh.measurements.tareKg));
+      }
+      setLoaded({ mode, entryId: entry.id });
     } catch (failure) {
       if (request === sequence.current)
         setError(friendlyError(failure, "Could not load this stock."));
-      return null;
     } finally {
       if (pendingLoad.current === pending) pendingLoad.current = null;
       if (request === sequence.current) setLoading(false);
     }
-  }, [entry.id]);
+  }, [entry.id, mode]);
+
+  const resetForm = () => {
+    setSave({ status: "idle" });
+    setFieldErrors({});
+    setRemaining("");
+    setReason("");
+  };
 
   useEffect(() => {
+    resetForm();
     void load();
     return () => {
       sequence.current += 1;
@@ -227,31 +291,24 @@ export function RawStockPage({
     };
   }, [load]);
 
-  const begin = async (next: Exclude<Mode, "view">) => {
-    if (locked || !canManage) return;
-    controller.current?.dispose();
-    controller.current = null;
-    setSave({ status: "idle" });
-    setFieldErrors({});
-    setRemaining("");
-    setReason("");
-    if (page && next === "weight-correction") {
-      setNet(weightText(page.measurements.netKg));
-      setGross(weightText(page.measurements.grossKg));
-      setTare(weightText(page.measurements.tareKg));
-    }
-    setMode(next);
-    const fresh = await load();
-    if (!fresh) return;
-    setNet(weightText(fresh.measurements.netKg));
-    setGross(weightText(fresh.measurements.grossKg));
-    setTare(weightText(fresh.measurements.tareKg));
+  const setStockAction = (next: Mode) => {
+    setParams(
+      (current) => {
+        const updated = new URLSearchParams(current);
+        if (next === "view") updated.delete(STOCK_ACTION_PARAM);
+        else updated.set(STOCK_ACTION_PARAM, `${next}.${entry.id}`);
+        return updated;
+      },
+      { replace: next === "view" },
+    );
   };
 
-  const finish = async (
-    result: RawStockSaveState,
-    owner: RawStockSaveController,
-  ) => {
+  const reloadForm = () => {
+    resetForm();
+    void load();
+  };
+
+  const finish = (result: RawStockSaveState, owner: RawStockSaveController) => {
     if (controller.current !== owner) return;
     const state = owner.getState();
     setSave(state.status === "invalidated" ? state : result);
@@ -268,9 +325,9 @@ export function RawStockPage({
       controller.current = null;
       owner.dispose();
       setSave({ status: "idle" });
-      setMode("view");
+      setDirectCheck(false);
+      if (action) setStockAction("view");
       onChanged();
-      await load();
     } else if (state.status === "rejected") {
       if (state.freshInputRequired) setRemaining("");
       owner.dispose();
@@ -294,7 +351,7 @@ export function RawStockPage({
       mode === "view" ||
       locked ||
       stale ||
-      loading ||
+      !ready ||
       !canManage ||
       controller.current
     )
@@ -315,9 +372,18 @@ export function RawStockPage({
           });
     if (!parsed.success) {
       const errors: Record<string, string> = {};
-      for (const issue of parsed.error.issues)
-        errors[String(issue.path[0])] = issue.message;
-      if (mode === "physical-check" && remaining.trim() === "")
+      const remainingBlank =
+        mode === "physical-check" && remaining.trim() === "";
+      const derivedNegative = derivedNet !== null && derivedNet < 0.001;
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0] ?? "");
+        if (!key || errors[key]) continue;
+        errors[key] = stockFieldMessage(key, issue, {
+          remainingBlank,
+          derivedNegative,
+        });
+      }
+      if (remainingBlank)
         errors.remainingKg =
           "Enter the actual remaining net weight, including 0 if none remains.";
       setFieldErrors(errors);
@@ -329,7 +395,7 @@ export function RawStockPage({
       parsed.data.grossKg === page.measurements.grossKg &&
       parsed.data.tareKg === page.measurements.tareKg
     ) {
-      setError("The measurements are unchanged.");
+      setFieldErrors({ netKg: "The measurements are unchanged." });
       return;
     }
     setFieldErrors({});
@@ -341,7 +407,7 @@ export function RawStockPage({
     controller.current = owner;
     const request = owner.submit(mode, parsed.data);
     setSave(owner.getState());
-    await finish(await request, owner);
+    finish(await request, owner);
   };
 
   const reconcile = async (retry: boolean) => {
@@ -349,7 +415,7 @@ export function RawStockPage({
     if (!owner || busy) return;
     const request = retry ? owner.retry() : owner.check();
     setSave(owner.getState());
-    await finish(await request, owner);
+    finish(await request, owner);
   };
 
   const loadMore = useCallback(async () => {
@@ -385,25 +451,18 @@ export function RawStockPage({
   }, [entry.id, page?.nextRevision]);
 
   const requestBack = () => {
-    if (!locked) onBack();
-  };
-  const back = () => {
     if (locked) return;
-    controller.current?.dispose();
-    controller.current = null;
-    setSave({ status: "idle" });
-    setFieldErrors({});
-    setError(null);
-    setMode("view");
+    if (mode === "view" || directCheck) onBack();
+    else setStockAction("view");
   };
   const title =
     mode === "view"
       ? "Receipt stock"
       : mode === "physical-check"
-        ? "Check remaining stock"
-        : "Correct receipt weight";
+        ? COUNT_TITLE
+        : CORRECTION_TITLE;
   const description = [
-    entry.lotNo ? `Lot ${entry.lotNo}` : "Receipt without lot number",
+    entry.lotNo && `Lot ${entry.lotNo}`,
     entry.supplierName,
     entry.ownerName,
   ]
@@ -421,86 +480,70 @@ export function RawStockPage({
       headingRef={titleRef}
     >
       <div ref={formRef} className="work-page-form">
-        <form
-          id={formId}
-          noValidate
-          className="contents"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          {loading && !page && (
-            <div
-              role="status"
-              aria-label="Loading current stock"
-              className="flex flex-col gap-4"
+        {loading && !hasPage && (
+          <span role="status" className="sr-only">
+            Loading current stock
+          </span>
+        )}
+        {(hasPage || loading) && <RawStockFigures stock={page?.stock} />}
+        {busy && (
+          <span role="status" className="sr-only">
+            {save.status === "checking" ? "Checking save status" : "Saving"}
+          </span>
+        )}
+        {error && (
+          <ScreenNotice
+            tone="error"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (mode === "view") void load();
+                  else reloadForm();
+                }}
+              >
+                Try again
+              </Button>
+            }
+          >
+            {error}
+          </ScreenNotice>
+        )}
+        {mode === "view" && canManage && (
+          <div className="receipt-stock-actions">
+            <Button
+              type="button"
+              disabled={!ready}
+              onClick={() => setStockAction("physical-check")}
             >
-              <span className="sr-only">Loading current stock</span>
-              <div aria-hidden className="ui-surface grid gap-4 md:grid-cols-2">
-                {Array.from({ length: 4 }, (_, index) => (
-                  <div key={index} className="space-y-2">
-                    <Skeleton className="h-3 w-24 max-w-full" />
-                    <Skeleton className="h-5 w-32 max-w-full" />
-                  </div>
-                ))}
-              </div>
-              <div aria-hidden className="ui-surface space-y-3">
-                <Skeleton className="h-4 w-44 max-w-full" />
-                <Skeleton className="h-(--control-h) w-full rounded-(--radius-control)" />
-              </div>
-            </div>
-          )}
-          {busy && (
-            <span role="status" className="sr-only">
-              {save.status === "checking" ? "Checking save status" : "Saving"}
-            </span>
-          )}
-          {error && (
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    if (mode === "view") void load();
-                    else void begin(mode);
-                  }}
-                >
-                  Try again
-                </Button>
-              }
+              {COUNT_TITLE}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!ready}
+              onClick={() => setStockAction("weight-correction")}
             >
-              {error}
-            </ScreenNotice>
-          )}
-          {page &&
-            (mode === "view" ? (
-              <RawStockFacts stock={page.stock} />
-            ) : (
-              <p className="ui-surface stock-compact-line">
-                <span>
-                  Paper balance{" "}
-                  <strong>
-                    {formatReceiptWeight(page.stock.receiptRemainingKg)}
-                  </strong>
-                </span>
-                <span aria-hidden>·</span>
-                <span>
-                  Available{" "}
-                  <strong>
-                    {page.stock.allMaterialMoved
-                      ? "No material remaining"
-                      : formatReceiptWeight(page.stock.availableKg)}
-                  </strong>
-                </span>
-              </p>
-            ))}
-          {mode !== "view" && page && (
+              {CORRECTION_TITLE}
+            </Button>
+          </div>
+        )}
+        {mode === "view" && page && <RawStockFacts stock={page.stock} />}
+        {mode !== "view" && page && (
+          <form
+            id={formId}
+            noValidate
+            onSubmit={(event) => {
+              if (event.target !== event.currentTarget) return;
+              event.preventDefault();
+              void submit();
+            }}
+          >
             <fieldset
-              disabled={locked || stale || loading || !canManage}
+              disabled={fieldsDisabled}
+              data-save-locked={(locked && canManage) || undefined}
               className="work-page-form"
             >
               {mode === "physical-check" ? (
@@ -512,6 +555,7 @@ export function RawStockPage({
                     id={`${formId}-remaining`}
                     label="Remaining net weight (kg)"
                     value={remaining}
+                    disabled={fieldsDisabled}
                     onChange={(value) => {
                       setRemaining(value);
                       setFieldErrors((current) => ({
@@ -560,6 +604,7 @@ export function RawStockPage({
                         }));
                       }}
                       unit="kg"
+                      disabled={fieldsDisabled}
                       readOnly={derivedNet !== null}
                       emphasis
                       hint={
@@ -582,6 +627,7 @@ export function RawStockPage({
                           }));
                         }}
                         unit="kg"
+                        disabled={fieldsDisabled}
                         error={fieldErrors.grossKg}
                       />
                       <ReceiptWeightField
@@ -596,6 +642,7 @@ export function RawStockPage({
                           }));
                         }}
                         unit="kg"
+                        disabled={fieldsDisabled}
                         error={fieldErrors.tareKg}
                       />
                     </div>
@@ -632,130 +679,92 @@ export function RawStockPage({
                 </>
               )}
             </fieldset>
-          )}
-          {(save.status === "uncertain" || save.status === "rejected") && (
-            <div
-              ref={recoveryRef}
-              role="status"
-              aria-live="polite"
-              tabIndex={-1}
-              className="ui-surface space-y-3"
-            >
-              <p className="text-(length:--text-body)">{save.error.message}</p>
-              {stale && mode !== "view" && (
+          </form>
+        )}
+        {(save.status === "uncertain" || save.status === "rejected") && (
+          <div
+            ref={recoveryRef}
+            role="status"
+            aria-live="polite"
+            tabIndex={-1}
+            className="ui-surface space-y-3"
+          >
+            <p className="text-(length:--text-body)">{save.error.message}</p>
+            {stale && mode !== "view" && (
+              <Button type="button" variant="outline" onClick={reloadForm}>
+                Reload stock and re-enter
+              </Button>
+            )}
+            {save.status === "uncertain" && (
+              <div className="flex flex-wrap gap-2">
                 <Button
                   type="button"
                   variant="outline"
-                  onClick={() => void begin(mode)}
+                  onClick={() => void reconcile(false)}
                 >
-                  Reload stock and re-enter
+                  Check save status
                 </Button>
-              )}
-              {save.status === "uncertain" && (
-                <div className="flex flex-wrap gap-2">
+                {!save.retryBlocked && (
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() => void reconcile(false)}
+                    onClick={() => void reconcile(true)}
                   >
-                    Check save status
+                    Retry original save
                   </Button>
-                  {!save.retryBlocked && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => void reconcile(true)}
-                    >
-                      Retry same save
-                    </Button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-          {mode === "view" && page && (
-            <section
-              aria-label="Stock evidence"
-              className="space-y-3 border-t border-border pt-4"
-            >
-              <h2 className="job-detail-title">Stock checks and corrections</h2>
-              {page.records.length === 0 && (
-                <p className="text-(length:--text-body) text-muted-foreground">
-                  No stock checks or weight corrections recorded.
-                </p>
-              )}
-              <ol
-                ref={evidenceRef}
-                className="register-virtual-list"
-                style={{ height: evidenceWindow.getTotalSize() }}
-              >
-                {evidenceWindow.getVirtualItems().map(({ index, start }) => (
-                  <StockEvidenceRow
-                    key={evidence[index].id}
-                    item={evidence[index].row}
-                    index={index}
-                    start={start}
-                    last={index === evidence.length - 1}
-                    measure={evidenceWindow.measureElement}
-                  />
-                ))}
-              </ol>
-              <QueryMore
-                active={page.nextRevision !== null && !error}
-                loading={moreLoading}
-                load={loadMore}
-                loadingLabel="stock evidence"
-              />
-            </section>
-          )}
-        </form>
-      </div>
-      <div className="work-page-actions stock-page-actions">
-        {mode === "view" ? (
-          <>
-            {canManage && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={loading || !page}
-                  onClick={() => void begin("weight-correction")}
-                >
-                  Correct weight
-                </Button>
-                <Button
-                  type="button"
-                  disabled={loading || !page}
-                  onClick={() => void begin("physical-check")}
-                >
-                  Check remaining stock
-                </Button>
-              </>
+                )}
+              </div>
             )}
-          </>
-        ) : (
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={locked}
-              onClick={back}
+          </div>
+        )}
+        {mode === "view" && page && (
+          <section
+            aria-label="Stock evidence"
+            className="space-y-3 border-t border-border pt-4"
+          >
+            <h2 className="job-detail-title">Stock checks and corrections</h2>
+            {page.records.length === 0 && (
+              <p className="text-(length:--text-body) text-muted-foreground">
+                No stock activity yet.
+              </p>
+            )}
+            <ol
+              ref={evidenceRef}
+              className="register-virtual-list"
+              style={{ height: evidenceWindow.getTotalSize() }}
             >
-              Back to stock
-            </Button>
-            <LoadingButton
-              type="submit"
-              form={formId}
-              loading={busy}
-              disabled={locked || stale || loading || !page || !canManage}
-            >
-              {mode === "physical-check"
-                ? "Save stock check"
-                : "Save correction"}
-            </LoadingButton>
-          </>
+              {evidenceWindow.getVirtualItems().map(({ index, start }) => (
+                <StockEvidenceRow
+                  key={evidence[index].id}
+                  item={evidence[index].row}
+                  index={index}
+                  start={start}
+                  last={index === evidence.length - 1}
+                  measure={evidenceWindow.measureElement}
+                />
+              ))}
+            </ol>
+            <QueryMore
+              active={page.nextRevision !== null && !error}
+              loading={moreLoading}
+              load={loadMore}
+              loadingLabel="stock evidence"
+            />
+          </section>
         )}
       </div>
+      {mode !== "view" && (
+        <div className="work-page-actions">
+          <LoadingButton
+            type="submit"
+            form={formId}
+            loading={busy}
+            disabled={fieldsDisabled}
+          >
+            {mode === "physical-check" ? "Save stock check" : "Save correction"}
+          </LoadingButton>
+        </div>
+      )}
     </WorkPage>
   );
 }

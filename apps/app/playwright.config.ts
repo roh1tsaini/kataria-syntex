@@ -16,7 +16,13 @@ export default defineConfig({
   // Give Playwright time to write reports before the runner stops the job.
   globalTimeout: ci ? 16 * 60_000 : 0,
   workers: 2,
-  timeout: 30_000,
+  // Every test pays a cold start of the demo dev server's module graph, and a
+  // contended two-worker CI runner spends several seconds on it before the
+  // first screen paints. A five-second wait then fails whichever step runs
+  // first, which reads as an unrelated control timing out. Retries and
+  // failOnFlakyTests stay the flake signal, so a real defect still fails.
+  timeout: 90_000,
+  expect: { timeout: 15_000 },
   reporter: [
     ["list"],
     ...(ci

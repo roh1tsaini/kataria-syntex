@@ -10,8 +10,8 @@ import {
   useSheetResizeMotion,
 } from "./sheet-morph";
 
-import { Button } from "@/ui/components/ui/button";
-import { ChevronLeft, XIcon } from "lucide-react";
+import { CloseButton } from "@/ui/components/icon-button";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 
 /** Closes the choice shown inside an open phone form island, if any. */
 const DialogChoiceCloseContext = React.createContext<React.RefObject<
@@ -136,17 +136,18 @@ function DialogContent({
             <DialogPrimitive.Close
               data-slot="dialog-close"
               render={
-                <Button
-                  variant="secondary"
-                  shape="circle"
-                  className="absolute top-(--overlay-padding) right-(--overlay-padding)"
-                  size="icon-sm"
+                <CloseButton
+                  className={cn(
+                    "absolute top-(--overlay-padding)",
+                    // A phone island dismisses from its top left, where the
+                    // X, title and action bar reads from.
+                    sheet
+                      ? "left-(--overlay-padding)"
+                      : "right-(--overlay-padding)",
+                  )}
                 />
               }
-            >
-              <XIcon />
-              <span className="sr-only">Close</span>
-            </DialogPrimitive.Close>
+            />
           )}
           {sheet && (
             <div
@@ -154,32 +155,20 @@ function DialogContent({
               data-slot="form-sheet-choice"
               hidden={!choice}
             >
-              <div className="ui-form-sheet-choice-header">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  shape="circle"
-                  size="icon-sm"
-                  aria-label="Back to form"
-                  onClick={choice?.close}
-                >
-                  <ChevronLeft
-                    className="size-5.5 -translate-x-px"
-                    aria-hidden="true"
-                  />
-                </Button>
-                <h2
-                  className="ui-field-sheet-title font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-heading)"
-                  id={choiceTitleId}
-                >
-                  {choice?.title}
-                </h2>
-                {choice?.selectedLabel !== undefined && (
-                  <p className="ui-field-sheet-selection">
-                    Current: {choice.selectedLabel}
-                  </p>
-                )}
-              </div>
+              <SheetTopBar
+                titleId={choiceTitleId}
+                title={choice?.title ?? ""}
+                hint={
+                  choice?.selectedLabel !== undefined
+                    ? `Current: ${choice.selectedLabel}`
+                    : undefined
+                }
+                back={{
+                  label: "Back to form",
+                  onClick: () => choice?.close(),
+                  chevron: true,
+                }}
+              />
               <div className="ui-form-sheet-choice-scroll">
                 <div ref={slot} />
               </div>

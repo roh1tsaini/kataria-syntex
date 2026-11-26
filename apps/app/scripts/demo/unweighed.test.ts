@@ -13,6 +13,7 @@ import {
 import { createDemoApi } from "./api.ts";
 
 const unweighedSnapshot: RawSnapshot = {
+  entryKind: "receipt",
   date: "2026-10-28",
   supplierId: null,
   ownerId: "demo-company",
@@ -21,10 +22,15 @@ const unweighedSnapshot: RawSnapshot = {
   grossKg: null,
   tareKg: null,
   bags: 0,
+  eachBagKg: null,
   cones: null,
+  boxes: null,
   notes: "Weight not recorded yet",
   denier: "150/48",
+  doNo: null,
   challanNo: null,
+  invoiceNo: null,
+  creditNoteWithStock: false,
 };
 
 const jobWorkDataSchema = z.object({
@@ -140,12 +146,20 @@ describe("local demo unweighed stock", () => {
     expect((await api.request(path, { method: "DELETE" })).status).toBe(204);
     const bin = z
       .object({
-        items: z.array(z.object({ id: z.string(), title: z.string() })),
+        items: z.array(
+          z.object({
+            id: z.string(),
+            title: z.string(),
+            description: z.string(),
+          }),
+        ),
       })
       .parse(await (await api.request("/api/recycle-bin")).json());
     const binItem = bin.items.find((item) => item.id === entry.id);
-    expect(binItem?.title).toContain("Unweighed");
+    expect(binItem?.title).toContain("Lot DEMO-UNWEIGHED");
+    expect(binItem?.description).toContain("kg unknown");
     expect(binItem?.title).not.toContain("null kg");
+    expect(binItem?.description).not.toContain("null kg");
 
     const recovered = await api.request(
       `/api/recycle-bin/raw_entry/${entry.id}/restore`,

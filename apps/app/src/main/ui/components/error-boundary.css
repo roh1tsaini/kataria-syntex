@@ -1,0 +1,62 @@
+/* Crash fallback: same centered compact layout as the unknown-route page. */
+.error-fallback {
+  display: flex;
+  width: 100%;
+  max-width: var(--content-max-compact);
+  min-height: min(40rem, 72dvh);
+  margin-inline: auto;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6) var(--space-4);
+}
+
+/* Phone: full-width stacked actions within thumb reach. Wide: side by side. */
+.error-fallback-actions {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+@media (min-width: 30rem) {
+  .error-fallback-actions {
+    flex-direction: row;
+    justify-content: center;
+  }
+}
+
+.error-fallback-details {
+  width: 100%;
+  max-width: 24rem;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  text-align: start;
+}
+
+.error-fallback-details > summary {
+  width: fit-content;
+  margin-inline: auto;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.error-fallback-details > summary:hover {
+  color: var(--foreground);
+}
+
+.error-fallback-details > summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.error-fallback-details > code {
+  display: block;
+  margin-top: var(--space-2);
+  padding: var(--space-3);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--muted);
+  font-family: var(--font-code);
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}

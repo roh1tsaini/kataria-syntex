@@ -1,24 +1,27 @@
-import { products, type YarnProduct } from "@kataria-syntex/shared";
+import {
+  products,
+  yarnFamilyLabels,
+  YARN_FAMILIES,
+  type YarnFamily,
+} from "@kataria-syntex/shared";
 
-export type Category = YarnProduct["category"];
+export type { YarnFamily };
 
-/** Fibre groups in catalogue order, each with its yarns. */
-export const fibreGroups = (
-  ["Cotton", "Polyester", "Dyed"] as const satisfies readonly Category[]
-)
-  .map((category) => ({
-    category,
-    /** Value of the `?type=` filter and the group's element id. */
-    key: category.toLowerCase(),
-    items: products.filter((product) => product.category === category),
-  }))
-  .filter((group) => group.items.length > 0);
+/** Yarn families in catalogue order, each with its qualities. */
+export const familyGroups = YARN_FAMILIES.map((family) => ({
+  family,
+  /** Heading and filter label. */
+  label: yarnFamilyLabels[family],
+  /** Value of the `?type=` filter and the group's element id. */
+  key: family,
+  items: products.filter((product) => product.family === family),
+})).filter((group) => group.items.length > 0);
 
-export type FibreGroup = (typeof fibreGroups)[number];
+export type FamilyGroup = (typeof familyGroups)[number];
 
 /** The `?type=` value as a group, or null for the whole range. */
-export function activeGroup(type: string | null): FibreGroup | null {
-  return fibreGroups.find((group) => group.key === type) ?? null;
+export function activeGroup(type: string | null): FamilyGroup | null {
+  return familyGroups.find((group) => group.key === type) ?? null;
 }
 
 /** Two-digit catalogue numbers: 01, 02, 03. */

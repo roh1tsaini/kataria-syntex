@@ -33,7 +33,7 @@ function localDay(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
-function periodBounds(period: RegisterPeriod, now: Date) {
+export function registerPeriodBounds(period: RegisterPeriod, now = new Date()) {
   if (period === "all") return null;
   const start = new Date(now);
   if (period === "week") start.setDate(start.getDate() - 6);
@@ -77,7 +77,7 @@ export function selectRawEntries(
   now = new Date(),
 ): RawEntry[] {
   const words = searchWords(search);
-  const period = periodBounds(filters.period, now);
+  const period = registerPeriodBounds(filters.period, now);
   return entries
     .filter(
       (entry) =>
@@ -88,11 +88,15 @@ export function selectRawEntries(
           (entry.date >= period.first && entry.date <= period.last)) &&
         (!words.length ||
           matchesSearch(words, [
+            entry.entryKind === "opening_stock" ? "opening stock" : null,
+            entry.creditNoteWithStock ? "credit note" : null,
             entry.supplierName,
             entry.ownerName,
             entry.lotNo,
             entry.denier,
+            entry.doNo,
             entry.challanNo,
+            entry.invoiceNo,
             entry.notes,
           ])),
     )
@@ -113,7 +117,7 @@ export function selectRecycleItems(
   now = new Date(),
 ): RecycleItem[] {
   const words = searchWords(search);
-  const period = periodBounds(filters.period, now);
+  const period = registerPeriodBounds(filters.period, now);
   const start = now.getTime();
   const deadline = new Date(now).setDate(now.getDate() + 7);
   const matching: {

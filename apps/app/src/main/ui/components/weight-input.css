@@ -3,23 +3,83 @@
   color: var(--warning);
 }
 
+/* Phone: the Scan action floats centered just above the soft keyboard while
+   a weight field has focus. Solid surface, so no backdrop blur to pay for. */
+.weight-scan-pill {
+  position: fixed;
+  z-index: 60;
+  bottom: max(
+    calc(var(--weight-scan-pill-offset, 0px) + var(--space-3)),
+    var(--safe-area-inset-bottom)
+  );
+  left: 50%;
+  display: inline-flex;
+  min-height: max(var(--control-h), var(--touch-min));
+  align-items: center;
+  gap: var(--space-2);
+  padding-inline: var(--space-4) var(--space-5);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--card);
+  box-shadow: var(--shadow-float);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 500;
+  white-space: nowrap;
+  translate: -50% 0;
+  animation: weight-scan-pill-in var(--duration-morph-open) var(--ease-morph);
+  transition:
+    scale var(--duration-fast),
+    background-color var(--duration-fast);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.weight-scan-pill > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--primary);
+}
+
+.weight-scan-pill:active {
+  background: var(--surface-active);
+  scale: 0.975;
+}
+
+.weight-scan-pill:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+@keyframes weight-scan-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-2)) scale(0.95);
+  }
+}
+
 /* Reserve the icon-only scan slot from the start so async camera detection
-   never shifts the input or its unit label. The slot is as wide as the field
-   is tall, and never taller, so a weight field lines up with the plain
-   Cones, Less and Net fields beside it. */
+   never shifts the input or its unit label. The slot stretches to the field's
+   inner height and is at least --touch-min wide, so the icon sits centred in
+   the same band as the unit and a weight field keeps the token height it
+   shares with the plain Cones, Less and Net fields beside it. A stretched
+   slot never sets a percentage height: the field's height is auto, so 100%
+   would collapse the slot and squeeze the icon into a short strip. */
 .weight-scan-slot {
   display: inline-flex;
   width: max(var(--control-h), var(--touch-min));
-  height: 100%;
+  height: auto;
+  align-self: stretch;
   flex-shrink: 0;
-  align-items: center;
+  align-items: stretch;
   justify-content: center;
 }
 
 .weight-scan-trigger[data-slot="button"] {
-  width: max(var(--control-h), var(--touch-min));
-  height: 100%;
-  min-width: max(var(--control-h), var(--touch-min));
+  width: 100%;
+  height: auto;
+  align-self: stretch;
+  min-width: 0;
   min-height: 0;
   padding: 0;
 }

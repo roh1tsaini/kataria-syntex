@@ -3,11 +3,12 @@
  * The adapter supplies request credentials and can override fetch.
  */
 
-import { hasUpdateFloor } from "@kataria-syntex/shared";
-import { parseUserRole, type UserRole } from "@kataria-syntex/shared";
 import {
-  stockOperationReferenceSchema,
+  hasUpdateFloor,
+  isStockOperationReference,
+  parseUserRole,
   type StockOperationReference,
+  type UserRole,
 } from "@kataria-syntex/shared";
 import { core, type CoreStorage, type PlatformAdapter } from "./adapter";
 import { randomId } from "./id";
@@ -153,12 +154,14 @@ function stockOperationHeaders(
   operation: StockOperationReference | undefined,
 ): Record<string, string> {
   if (operation === undefined) return {};
-  const parsed = stockOperationReferenceSchema.safeParse(operation);
-  if (!parsed.success || !WRITE_METHODS.has(method.toUpperCase()))
+  if (
+    !isStockOperationReference(operation) ||
+    !WRITE_METHODS.has(method.toUpperCase())
+  )
     throw new ApiError(400, "invalid_request");
   return {
-    "X-Operation-Id": parsed.data.id,
-    "X-Operation-Created-At": parsed.data.createdAt,
+    "X-Operation-Id": operation.id,
+    "X-Operation-Created-At": operation.createdAt,
   };
 }
 

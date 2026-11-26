@@ -65,9 +65,12 @@ import type {
 } from "../../electron/whatsapp/types";
 import {
   ACTIVE_CHAT_KEY_EXPRESSION,
-  DROP_POINT_EXPRESSION,
+  ATTACH_BUTTON_POINT_EXPRESSION,
+  CHAT_ELEMENT_EXPRESSIONS,
+  DOCUMENT_ITEM_POINT_EXPRESSION,
   PANE_STATE_EXPRESSION,
   PREVIEW_OPEN_EXPRESSION,
+  acceptsPdf,
   isPaneState,
   isPoint,
 } from "../../electron/whatsapp/whatsapp-dom";
@@ -399,6 +402,20 @@ describe("WhatsApp tab policy", () => {
     ).toBeNull();
   });
 
+  test("only inputs that take a PDF receive files", () => {
+    for (const accept of [
+      null,
+      "",
+      "*",
+      "*/*",
+      "application/pdf",
+      "image/*, .pdf",
+    ])
+      expect(acceptsPdf(accept)).toBe(true);
+    for (const accept of ["image/*", "image/*,video/*", "audio/*"])
+      expect(acceptsPdf(accept)).toBe(false);
+  });
+
   test("page probes return only expected shapes", () => {
     expect(isPaneState("chat")).toBe(true);
     expect(isPaneState("other")).toBe(false);
@@ -454,7 +471,9 @@ describe("WhatsApp tab policy", () => {
     expect(
       probe(["false_first@lid_message", "true_second@lid_other"]),
     ).toBeNull();
-    expect(probe([])).toBeNull();
+    // Without identifiers the title still describes the chat; main adds
+    // the conversation's element identities (CHAT_ELEMENT_EXPRESSIONS).
+    expect(typeof probe([])).toBe("string");
     expect(probe([], false)).toBeNull();
   });
 });
@@ -729,6 +748,12 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
   let clearCodeCaches: () => Promise<void>;
   let pageState: string;
   let evaluate: (expression: string) => unknown;
+  /** Answers a DevTools command before the default evaluate reply. */
+  let command: (
+    method: string,
+    params: { expression?: string; type?: string },
+    dbg: EventEmitter,
+  ) => unknown;
 
   class FakeContents extends EventEmitter {
     mainFrame = { url: "" };
@@ -753,14 +778,23 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
       this.mainFrame.url = url;
       this.emit("did-finish-load");
     }
-    debugger = {
+    debugger = Object.assign(new EventEmitter(), {
       isAttached: () => false,
       attach: () => trace.push("attach debugger"),
-      async sendCommand(method: string, params: { expression?: string }) {
+      detach() {},
+      sendCommand: async (
+        method: string,
+        params: { expression?: string; type?: string } = {},
+      ) => {
         trace.push(method);
-        return { result: { value: evaluate(params.expression ?? "") } };
+        const reply = command(method, params, this.debugger);
+        if (reply !== undefined) return reply;
+        const expression = params.expression ?? "";
+        if (CHAT_ELEMENT_EXPRESSIONS.includes(expression))
+          return { result: { objectId: expression } };
+        return { result: { value: evaluate(expression) } };
       },
-    };
+    });
 
     destroy() {
       if (this.destroyed) return;
@@ -779,6 +813,7 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
   class FakeView {
     webContents = new FakeContents();
     currentBounds = { ...bounds };
+    backgroundThrottling: boolean | undefined;
     visible = true;
     getVisible = () => this.visible;
     setVisible = (value: boolean) => {
@@ -794,8 +829,12 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     constructor({
       webPreferences,
     }: {
-      webPreferences: { session?: { partition: string } };
+      webPreferences: {
+        session?: { partition: string };
+        backgroundThrottling?: boolean;
+      };
     }) {
+      this.backgroundThrottling = webPreferences.backgroundThrottling;
       if (webPreferences.session)
         guests.set(webPreferences.session.partition, this);
       else overlay = this;
@@ -853,6 +892,10 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     clearData = async () => {};
     clearCodeCaches = async () => {};
     evaluate = () => "no-chat";
+    command = (method) =>
+      method === "DOM.describeNode"
+        ? { node: { backendNodeId: 7, attributes: [] } }
+        : undefined;
     mock.module("electron", () => ({
       app: { getPath: () => directory, on() {} },
       BrowserWindow: FakeWindow,
@@ -1083,7 +1126,7 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
         if (expression === PANE_STATE_EXPRESSION) return "chat";
         if (expression === ACTIVE_CHAT_KEY_EXPRESSION) return chat;
         if (expression === PREVIEW_OPEN_EXPRESSION) return false;
-        if (expression === DROP_POINT_EXPRESSION) {
+        if (expression === ATTACH_BUTTON_POINT_EXPRESSION) {
           if (change === "geometry") present(2, 600);
           else chat = "second";
           return { x: 350, y: 350 };
@@ -1091,11 +1134,71 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
         return undefined;
       };
       await invoke("kc:wa-overlay:attach", overlayEvent(), revision);
+      expect(trace).not.toContain("Input.dispatchMouseEvent");
       expect(trace).not.toContain("Input.dispatchDragEvent");
       expect(trace).not.toContain("DOM.setFileInputFiles");
       expect((await state()).waiting?.count).toBe(1);
     },
   );
+
+  /** A signed-in chat whose attach menu opens on the first click and whose
+   *  Document item opens a picker for an input that accepts `accept`. */
+  function attachableChat(accept: string) {
+    let menuOpen = false;
+    let preview = false;
+    evaluate = (expression) => {
+      if (expression === PANE_STATE_EXPRESSION) return "chat";
+      if (expression === ACTIVE_CHAT_KEY_EXPRESSION) return "chat";
+      if (expression === PREVIEW_OPEN_EXPRESSION) return preview;
+      if (expression === ATTACH_BUTTON_POINT_EXPRESSION)
+        return { x: 300, y: 500 };
+      if (expression === DOCUMENT_ITEM_POINT_EXPRESSION)
+        return menuOpen ? { x: 300, y: 300 } : null;
+      return undefined;
+    };
+    command = (method, params, dbg) => {
+      if (
+        method === "Input.dispatchMouseEvent" &&
+        params.type === "mouseReleased"
+      ) {
+        if (!menuOpen) menuOpen = true;
+        else {
+          menuOpen = false;
+          dbg.emit("message", {}, "Page.fileChooserOpened", {
+            backendNodeId: 42,
+            mode: "selectMultiple",
+          });
+        }
+      }
+      if (method === "DOM.describeNode")
+        return {
+          node: {
+            backendNodeId: 42,
+            attributes: ["type", "file", "accept", accept],
+          },
+        };
+      if (method === "DOM.setFileInputFiles") preview = true;
+      return undefined;
+    };
+  }
+
+  test("attaches through Attach, Document and the intercepted file picker", async () => {
+    attachableChat("*");
+    expect(await share()).toEqual({ queued: 1 });
+    await invoke("kc:wa-overlay:attach", overlayEvent(), await showCard());
+    expect(trace).toContain("Page.setInterceptFileChooserDialog");
+    expect(trace).toContain("DOM.setFileInputFiles");
+    expect(trace).not.toContain("Input.dispatchDragEvent");
+    expect((await state()).waiting).toBeNull();
+  });
+
+  test("never hands a PDF to a picker that cannot take one", async () => {
+    attachableChat("image/*");
+    expect(await share()).toEqual({ queued: 1 });
+    await invoke("kc:wa-overlay:attach", overlayEvent(), await showCard());
+    expect(trace).not.toContain("DOM.setFileInputFiles");
+    expect((await state()).waiting?.count).toBe(1);
+  });
 
   test("reports signed out without a queued share", async () => {
     const contents = guest(`persist:whatsapp-${secondary}`);
@@ -1110,4 +1213,39 @@ describe("WhatsApp Electron IPC with disposable storage", () => {
     contents.emit("did-fail-load", undefined, -2, "", "", true);
     expect((await state()).paneState).toBe("failed");
   });
+
+  test("closing the tab keeps the active page loaded and hidden for the next tab", async () => {
+    const partition = `persist:whatsapp-${secondary}`;
+    const contents = guest(partition);
+    expect(await share()).toEqual({ queued: 1 });
+    invoke("kc:wa:tab", trusted, null);
+    expect(contents.isDestroyed()).toBe(false);
+    expect(guests.get(partition)?.visible).toBe(false);
+    expect((await state()).waiting).toBeNull();
+    // Requests from the closed tab go stale.
+    expect(
+      await invoke("kc:wa:account:select", trusted, tabId, PRIMARY_ACCOUNT_ID),
+    ).toEqual({ ok: false, error: "invalid" });
+    present();
+    await state();
+    expect(guest(partition)).toBe(contents);
+    expect(guests.get(partition)?.visible).toBe(true);
+  });
+
+  test("preloading loads the active account hidden before any tab opens", async () => {
+    const partition = `persist:whatsapp-${secondary}`;
+    backend?.closeWhatsApp();
+    guests.clear();
+    backend?.preloadWhatsApp();
+    await Bun.sleep(3_100);
+    await state();
+    const view = guests.get(partition);
+    expect(view?.visible).toBe(false);
+    expect(view?.backgroundThrottling).toBe(true);
+    const contents = guest(partition);
+    present();
+    await state();
+    expect(guest(partition)).toBe(contents);
+    expect(guests.get(partition)?.visible).toBe(true);
+  }, 8_000);
 });

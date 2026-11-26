@@ -255,3 +255,168 @@ export function resolveRawStockSummary(
     differenceKg: differenceGrams === null ? null : fromGrams(differenceGrams),
   });
 }
+
+export type RawQualityStockSourceInput = {
+  entryId: string;
+  entryKind: "receipt" | "opening_stock";
+  date: string;
+  lotNo: string | null;
+  supplierName: string | null;
+  challanNo: string | null;
+  doNo: string | null;
+  invoiceNo: string | null;
+  denier: string | null;
+  ownerId: string;
+  ownerType: "company" | "party";
+  ownerName: string;
+  stock: RawStockSummary;
+};
+
+export type RawQualityStockGroup = {
+  denier: string | null;
+  ownerId: string;
+  ownerType: "company" | "party";
+  ownerName: string;
+  receiptCount: number;
+  openingCount: number;
+  knownReceiptKg: number;
+  allocatedKg: number;
+  availableKg: number;
+  paperRemainingKg: number;
+  differenceKg: number;
+  unweighedCount: number;
+  checkRequiredCount: number;
+  sources: Array<
+    Omit<
+      RawQualityStockSourceInput,
+      "denier" | "ownerId" | "ownerType" | "ownerName"
+    >
+  >;
+};
+
+const qualityCollator = new Intl.Collator("en-IN", {
+  numeric: true,
+  sensitivity: "base",
+});
+
+/**
+ * Group raw stock by denier/quality and owner using integer grams so monthly
+ * stock checks surface unweighed stock, pending checks and check differences.
+ */
+export function buildRawQualityStockGroups(
+  rows: readonly RawQualityStockSourceInput[],
+): RawQualityStockGroup[] {
+  const buckets = new Map<
+    string,
+    {
+      denier: string | null;
+      ownerId: string;
+      ownerType: "company" | "party";
+      ownerName: string;
+      receiptCount: number;
+      openingCount: number;
+      knownReceiptGrams: number;
+      allocatedGrams: number;
+      availableGrams: number;
+      paperRemainingGrams: number;
+      differenceGrams: number;
+      unweighedCount: number;
+      checkRequiredCount: number;
+      sources: RawQualityStockGroup["sources"];
+    }
+  >();
+
+  for (const row of rows) {
+    const key = `${row.denier ?? ""}\0${row.ownerId}`;
+    let group = buckets.get(key);
+    if (!group) {
+      group = {
+        denier: row.denier,
+        ownerId: row.ownerId,
+        ownerType: row.ownerType,
+        ownerName: row.ownerName,
+        receiptCount: 0,
+        openingCount: 0,
+        knownReceiptGrams: 0,
+        allocatedGrams: 0,
+        availableGrams: 0,
+        paperRemainingGrams: 0,
+        differenceGrams: 0,
+        unweighedCount: 0,
+        checkRequiredCount: 0,
+        sources: [],
+      };
+      buckets.set(key, group);
+    }
+    group.receiptCount += 1;
+    if (row.entryKind === "opening_stock") group.openingCount += 1;
+    if (row.stock.receiptKg !== null) {
+      group.knownReceiptGrams += toGrams(row.stock.receiptKg);
+    }
+    group.allocatedGrams += toGrams(row.stock.allocatedKg);
+    if (row.stock.availableKg !== null) {
+      group.availableGrams += toGrams(row.stock.availableKg);
+    } else if (!row.stock.allMaterialMoved && !row.stock.requiresCheck) {
+      group.unweighedCount += 1;
+    }
+    if (row.stock.receiptRemainingKg !== null) {
+      group.paperRemainingGrams += toGrams(row.stock.receiptRemainingKg);
+    }
+    if (row.stock.differenceKg !== null) {
+      group.differenceGrams += toGrams(row.stock.differenceKg);
+    }
+    if (row.stock.requiresCheck) {
+      group.checkRequiredCount += 1;
+    }
+    const isActiveSource =
+      row.stock.requiresCheck ||
+      (row.stock.differenceKg !== null && row.stock.differenceKg !== 0) ||
+      (!row.stock.allMaterialMoved &&
+        (row.stock.availableKg === null || row.stock.availableKg > 0));
+    if (isActiveSource) {
+      group.sources.push({
+        entryId: row.entryId,
+        entryKind: row.entryKind,
+        date: row.date,
+        lotNo: row.lotNo,
+        supplierName: row.supplierName,
+        challanNo: row.challanNo,
+        doNo: row.doNo,
+        invoiceNo: row.invoiceNo,
+        stock: row.stock,
+      });
+    }
+  }
+
+  return [...buckets.values()]
+    .map((group) => ({
+      denier: group.denier,
+      ownerId: group.ownerId,
+      ownerType: group.ownerType,
+      ownerName: group.ownerName,
+      receiptCount: group.receiptCount,
+      openingCount: group.openingCount,
+      knownReceiptKg: fromGrams(group.knownReceiptGrams),
+      allocatedKg: fromGrams(group.allocatedGrams),
+      availableKg: fromGrams(group.availableGrams),
+      paperRemainingKg: fromGrams(group.paperRemainingGrams),
+      differenceKg: fromGrams(group.differenceGrams),
+      unweighedCount: group.unweighedCount,
+      checkRequiredCount: group.checkRequiredCount,
+      sources: group.sources.sort((a, b) => b.date.localeCompare(a.date)),
+    }))
+    .sort((a, b) => {
+      const aAttention = Number(
+        a.checkRequiredCount > 0 || a.differenceKg !== 0,
+      );
+      const bAttention = Number(
+        b.checkRequiredCount > 0 || b.differenceKg !== 0,
+      );
+      if (aAttention !== bAttention) return bAttention - aAttention;
+      if ((a.denier === null) !== (b.denier === null))
+        return a.denier === null ? 1 : -1;
+      const denierCmp = qualityCollator.compare(a.denier ?? "", b.denier ?? "");
+      if (denierCmp !== 0) return denierCmp;
+      return qualityCollator.compare(a.ownerName, b.ownerName);
+    });
+}

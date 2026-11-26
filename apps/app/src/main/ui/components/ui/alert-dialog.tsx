@@ -1,6 +1,7 @@
 import * as React from "react";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { cn } from "@/ui/lib/utils";
+import "./primitives.css";
 
 import { Button } from "@/ui/components/ui/button";
 
@@ -40,7 +41,7 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Popup
         data-slot="alert-dialog-content"
         className={cn(
-          "ui-dialog group/alert-dialog-content fixed top-[calc(50%+(max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))/2)] left-[calc(50%+(var(--safe-area-inset-left)-var(--safe-area-inset-right))/2)] z-50 grid w-[calc(100%-2rem-var(--safe-area-inset-left)-var(--safe-area-inset-right))] max-h-[calc(100dvh-2rem-max(var(--safe-area-inset-top),var(--chrome-top-inset))-var(--safe-area-inset-bottom))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-y-auto rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-popover-foreground shadow-(--shadow-float) outline-none max-w-md",
+          "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-50 grid gap-5 overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
           className,
         )}
         {...props}
@@ -73,8 +74,7 @@ function AlertDialogFooter({
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        // Phone confirmations center their header, so actions share the row.
-        "ui-dialog-footer gap-(--space-2) bg-popover pt-(--space-1) max-md:*:flex-1",
+        "ui-dialog-footer ui-alert-dialog-footer gap-(--space-2) bg-popover pt-(--space-1)",
         className,
       )}
       {...props}

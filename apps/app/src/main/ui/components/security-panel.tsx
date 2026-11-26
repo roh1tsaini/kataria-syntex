@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -35,13 +36,16 @@ import { Button } from "./ui/button";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { useConfirm } from "./confirm-dialog";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "./ui/dialog";
+import { SheetTopBar } from "./ui/sheet-top-bar";
 import { nearestScrollContainer } from "./work-page";
 import {
   TASK_PARAM,
@@ -110,6 +114,14 @@ export function SecurityPanel({
   const [draft, setDraft] = useState<StaffDraft>(emptyStaffDraft);
   const { confirm, dialog } = useConfirm();
   const rootRef = useRef<HTMLDivElement>(null);
+  const phone = useFormFactor();
+  const proofFormId = useId();
+  const proofInputRef = useRef<HTMLInputElement>(null);
+  const closeProof = useCallback(() => {
+    setProofAction(null);
+    setCode("");
+    setProofError("");
+  }, []);
 
   const userId = user?.id ?? "";
   const permissionVersion = user?.permissionVersion ?? 0;
@@ -544,7 +556,7 @@ export function SecurityPanel({
   if (!user) return null;
   const roleLabel =
     user.role === "super_admin"
-      ? "Super Admin"
+      ? "Owner"
       : (user.workRole?.name ?? "No work role");
 
   async function signOut() {
@@ -591,7 +603,7 @@ export function SecurityPanel({
                 <Button
                   render={<Link to="/devices" />}
                   nativeButton={false}
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
                 >
                   Devices
@@ -609,7 +621,7 @@ export function SecurityPanel({
                   <Button
                     render={<Link to="/auth?mode=owner-setup" />}
                     nativeButton={false}
-                    variant="ghost"
+                    variant="outline"
                     size="sm"
                   >
                     Replace authenticator
@@ -758,31 +770,56 @@ export function SecurityPanel({
       <Dialog
         open={!!proofAction}
         onOpenChange={(open) => {
-          if (!open && !busy) {
-            setProofAction(null);
-            setCode("");
-            setProofError("");
-          }
+          if (!open && !busy) closeProof();
         }}
       >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Confirm with authenticator</DialogTitle>
-            <DialogDescription>
-              Enter your current authenticator code to complete the requested
-              change.
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent
+          presentation="form"
+          className="ui-compact-dialog"
+          showCloseButton={!phone}
+          // The code is the only field, so start there and never on the
+          // bar's Cancel.
+          initialFocus={proofInputRef}
+        >
+          {phone ? (
+            <SheetTopBar
+              title="Confirm with authenticator"
+              back={{
+                label: "Cancel",
+                onClick: () => closeProof(),
+                disabled: busy,
+              }}
+              action={{
+                label: "Confirm",
+                form: proofFormId,
+                loading: busy,
+              }}
+            />
+          ) : (
+            <DialogHeader>
+              <DialogTitle>Confirm with authenticator</DialogTitle>
+              <DialogDescription>
+                Enter your current authenticator code to complete the requested
+                change.
+              </DialogDescription>
+            </DialogHeader>
+          )}
           <form
+            id={proofFormId}
             onSubmit={(event) => void prove(event)}
             className="flex flex-col gap-3"
           >
+            {phone && (
+              <DialogDescription>
+                Enter your current authenticator code to complete the requested
+                change.
+              </DialogDescription>
+            )}
             <Field>
               <FieldLabel htmlFor="owner-proof">Authenticator code</FieldLabel>
               <Input
+                ref={proofInputRef}
                 id="owner-proof"
-                // eslint-disable-next-line jsx-a11y/no-autofocus -- The user opened this dialog to enter an authenticator code.
-                autoFocus
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 value={code}
@@ -792,9 +829,13 @@ export function SecurityPanel({
               />
             </Field>
             {proofError && <FieldError>{proofError}</FieldError>}
-            <LoadingButton type="submit" loading={busy}>
-              Confirm
-            </LoadingButton>
+            {!phone && (
+              <DialogFooter>
+                <LoadingButton type="submit" loading={busy}>
+                  Confirm
+                </LoadingButton>
+              </DialogFooter>
+            )}
           </form>
         </DialogContent>
       </Dialog>

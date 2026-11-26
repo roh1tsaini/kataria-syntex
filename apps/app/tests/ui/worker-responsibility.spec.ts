@@ -76,31 +76,21 @@ async function seed(api: Demo) {
   expect(returned.status).toBe(201);
   return send;
 }
-async function chooseMore(
-  page: Page,
-  details: ReturnType<Page["locator"]>,
-  label: string,
-) {
-  await details
-    .getByRole("button", { name: "More actions", exact: true })
-    .click();
-  const isPhone = (page.viewportSize()?.width ?? 1440) < 768;
-  await (
-    isPhone
-      ? page
-          .getByRole("dialog", { name: "More actions" })
-          .getByRole("button", { name: label, exact: true })
-      : page.getByRole("menuitem", { name: label, exact: true })
-  ).click();
-}
 async function open(page: Page, number: string) {
   await page.goto("/send-to-job-worker");
+  if ((page.viewportSize()?.width ?? 1440) < 768) {
+    await page
+      .locator(".receipt-card")
+      .filter({ hasText: number })
+      .getByRole("button", { name: /^More actions for / })
+      .click();
+  }
   await page
     .getByRole("button", { name: "Details " + number, exact: true })
     .click();
   const details = page.locator('[data-work-page="job-send-details"]');
   const panel = details.getByRole("region", {
-    name: "Missing yarn",
+    name: "Close or report missing",
     exact: true,
   });
   await expect(
@@ -135,7 +125,9 @@ async function declare(
 async function fits(page: Page) {
   expect(
     await page
-      .locator(".work-page-body, .job-batch, .job-field-grid, .job-facts")
+      .locator(
+        ".work-page-body > :not(.work-page-actions), .work-page-actions, .job-batch, .job-field-grid, .job-facts",
+      )
       .evaluateAll((nodes) =>
         nodes
           .filter(
@@ -160,7 +152,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       details.getByRole("button", { name: "Mark fully returned", exact: true }),
     ).toHaveCount(0);
-    await chooseMore(page, details, "Nothing remains there");
+    await details
+      .getByRole("button", { name: "Nothing remains there", exact: true })
+      .click();
     await panel
       .getByRole("button", { name: "Nothing remains there", exact: true })
       .click();
@@ -199,14 +193,20 @@ for (const theme of ["light", "dark"] as const) {
     await panel
       .getByRole("button", { name: "Settle missing yarn", exact: true })
       .click();
-    await expect(details.getByText("Closed", { exact: true })).toBeVisible();
+    await expect(
+      details
+        .getByRole("region", { name: "Send summary" })
+        .getByText("Closed", { exact: true }),
+    ).toBeVisible();
     await expect(
       details.getByText("Received net", { exact: true }).locator(".."),
     ).toContainText("80 kg");
     await expect(
       details.getByText("Return difference", { exact: true }).locator(".."),
     ).toContainText("-20 kg");
-    await chooseMore(page, details, "Responsibility history");
+    await details
+      .getByRole("button", { name: "Responsibility history", exact: true })
+      .click();
     await expect(panel.locator(".disclosure-row")).toHaveCount(4);
     await panel
       .getByRole("button", { name: "Reopen part of this case", exact: true })
@@ -218,7 +218,12 @@ for (const theme of ["light", "dark"] as const) {
         exact: true,
       })
       .click();
-    await expect(details.getByText("Open", { exact: true })).toBeVisible();
+    await expect(
+      details
+        .getByRole("region", { name: "Send summary" })
+        .getByText("Open", { exact: true }),
+    ).toBeVisible();
+    await expect(currentCase.getByText("Open", { exact: true })).toBeVisible();
     await expect(
       currentCase.getByText("Still open", { exact: true }).locator(".."),
     ).toContainText("5 kg");
@@ -385,7 +390,7 @@ test("a settle-only role sees settlement controls without send or physical-compl
     .getByRole("button", { name: "Details " + send.number, exact: true })
     .click();
   const panel = page.getByRole("region", {
-    name: "Missing yarn",
+    name: "Close or report missing",
     exact: true,
   });
   await expect(

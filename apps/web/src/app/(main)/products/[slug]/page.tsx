@@ -2,7 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { getProduct, products, shadeBand } from "@kataria-syntex/shared";
+import {
+  getProduct,
+  products,
+  shadeBand,
+  yarnFamilyLabels,
+} from "@kataria-syntex/shared";
 import { HankStrip } from "@/components/products/hank-strip";
 import { ProductImage } from "@/components/products/product-image";
 import { YarnLabel } from "@/components/products/yarn-label";
@@ -59,8 +64,8 @@ const dyedShades = shadeBand(11);
 
 /**
  * A yarn's sheet: the name set large beside its photo, the specifications
- * as a swing tag on the site thread, its uses, the shade card for dyed
- * yarns, the rest of the range and a closing inquiry for this yarn.
+ * as a swing tag on the site thread, its yarn family, the shade card, the
+ * rest of the range and a closing inquiry for this yarn.
  */
 export default async function ProductPage({
   params,
@@ -72,9 +77,12 @@ export default async function ProductPage({
   if (!product) notFound();
 
   const { detail } = copy.products;
+  const familyLabel = yarnFamilyLabels[product.family];
+  // Jari is bought in gold and silver, so the dyed-shade band stays on the
+  // yarn we dye rather than promising shade matching on the jari page.
+  const dyeable = product.family !== "jari";
   const inquiryHref = `/contact?product=${encodeURIComponent(product.slug)}`;
   const others = products.filter((other) => other.slug !== product.slug);
-  const dyed = product.category === "Dyed";
 
   // No offer: the site publishes inquiries and direct quotes and has no
   // public price or live stock, so price and availability claims are left out.
@@ -84,7 +92,7 @@ export default async function ProductPage({
     name: product.name,
     description: product.description,
     image: `${site.url}${product.image}`,
-    category: product.category,
+    category: familyLabel,
   };
 
   return (
@@ -105,11 +113,9 @@ export default async function ProductPage({
           <div className="mt-8 grid gap-12 lg:mt-10 lg:grid-cols-12 lg:gap-x-8">
             <div className="lg:col-span-7 lg:pt-6">
               <p className="ks-enter flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-soft md:text-base">
-                <span className="font-mono">{product.code}</span>
+                <span className="font-mono">{product.reference}</span>
                 <span aria-hidden="true" className="h-px w-8 bg-ink-soft" />
-                <span>
-                  {product.category} {copy.products.groupSuffix}
-                </span>
+                <span>{familyLabel}</span>
               </p>
               <h1
                 className="ks-enter mt-6 type-display-1"
@@ -136,7 +142,7 @@ export default async function ProductPage({
                 <ButtonLink href={inquiryHref} size="lg">
                   {copy.products.inquireCta}
                 </ButtonLink>
-                {dyed ? (
+                {dyeable ? (
                   <ButtonLink href="/shade-card" variant="ghost" size="lg">
                     {detail.matchShadeCta}
                   </ButtonLink>
@@ -171,34 +177,22 @@ export default async function ProductPage({
           <YarnLabel product={product} headingId="specs-heading" />
         </div>
         <section
-          aria-labelledby="uses-heading"
+          aria-labelledby="family-heading"
           className="lg:col-span-4 lg:col-start-9 lg:pt-16"
         >
-          <h2 id="uses-heading" className="type-display-3">
-            {detail.applicationsHeading}
+          <h2 id="family-heading" className="type-display-3">
+            {familyLabel}
           </h2>
-          <ul className="mt-8 border-t-2 border-ink">
-            {product.applications.map((use, index) => (
-              <li
-                key={use}
-                className="flex min-h-14 items-baseline gap-4 border-b border-line py-3"
-              >
-                <span
-                  aria-hidden="true"
-                  className="font-mono text-xs text-ink-soft"
-                >
-                  {String(index + 1).padStart(2, "0")}
-                </span>
-                <span className="font-display text-xl font-bold tracking-tight md:text-2xl">
-                  {use}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-6 max-w-md text-pretty text-ink-soft">
+            {copy.products.groups[product.family]}
+          </p>
+          <TextLink href={`/products?type=${product.family}`} className="mt-6">
+            {detail.familyLink}
+          </TextLink>
         </section>
       </Section>
 
-      {dyed ? (
+      {dyeable ? (
         <Section
           tone="dark"
           wide
@@ -228,7 +222,7 @@ export default async function ProductPage({
         <h2 id="other-heading" className="type-display-3">
           {detail.otherHeading}
         </h2>
-        <ul className="mt-8 grid border-t-2 border-ink sm:grid-cols-2 lg:grid-cols-5">
+        <ul className="mt-8 grid border-t-2 border-ink sm:grid-cols-2 lg:grid-cols-6">
           {others.map((other) => (
             <li
               key={other.slug}
@@ -239,7 +233,7 @@ export default async function ProductPage({
                 className="group flex h-full min-h-28 flex-col justify-between gap-6 p-4 transition-colors duration-200 hover:bg-surface lg:min-h-44 lg:p-5"
               >
                 <span className="font-mono text-xs text-ink-soft">
-                  {other.code}
+                  {other.reference}
                 </span>
                 <span className="flex items-end justify-between gap-3">
                   <span className="font-display text-xl leading-tight font-bold tracking-tight transition-colors duration-200 group-hover:text-accent lg:text-2xl">
@@ -257,7 +251,7 @@ export default async function ProductPage({
       </Section>
 
       <Section
-        tone={dyed ? "surface" : "dark"}
+        tone="surface"
         wide
         space="lg"
         aria-labelledby="inquire-heading"
@@ -267,14 +261,13 @@ export default async function ProductPage({
           <h2 id="inquire-heading" className="type-display-2">
             {detail.inquireHeading}
           </h2>
-          <p className="mt-6 max-w-xl type-lede text-ink-soft in-data-[surface=dark]:text-on-dark-soft">
+          <p className="mt-6 max-w-xl type-lede text-ink-soft">
             {detail.inquireBody}
           </p>
         </div>
         <ButtonLink
           href={inquiryHref}
           size="lg"
-          variant={dyed ? "primary" : "on-dark"}
           className="justify-self-start lg:col-span-3 lg:col-start-10 lg:justify-self-end"
         >
           {copy.products.inquireCta}

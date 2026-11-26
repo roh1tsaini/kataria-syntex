@@ -11,7 +11,9 @@
 
 export type WorkTaskLayer =
   | { kind: "receipt"; mode: "new" }
+  | { kind: "receipt"; mode: "opening" }
   | { kind: "receipt"; mode: "edit"; id: string }
+  | { kind: "quality-stock" }
   | { kind: "stock"; id: string }
   | { kind: "check"; id: string }
   | { kind: "send"; id: string }
@@ -24,6 +26,7 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
 const MAX_LAYERS = 4;
 
 function parseLayer(part: string): WorkTaskLayer | null {
+  if (part === "quality-stock") return { kind: "quality-stock" };
   const separator = part.indexOf(".");
   if (separator === -1) return null;
   const kind = part.slice(0, separator);
@@ -31,6 +34,7 @@ function parseLayer(part: string): WorkTaskLayer | null {
   switch (kind) {
     case "receipt":
       if (payload === "new") return { kind: "receipt", mode: "new" };
+      if (payload === "opening") return { kind: "receipt", mode: "opening" };
       if (ID_PATTERN.test(payload))
         return { kind: "receipt", mode: "edit", id: payload };
       return null;
@@ -65,7 +69,13 @@ export function serializeWorkTaskStack(
     .map((layer) => {
       switch (layer.kind) {
         case "receipt":
-          return layer.mode === "new" ? "receipt.new" : `receipt.${layer.id}`;
+          return layer.mode === "new"
+            ? "receipt.new"
+            : layer.mode === "opening"
+              ? "receipt.opening"
+              : `receipt.${layer.id}`;
+        case "quality-stock":
+          return "quality-stock";
         case "stock":
           return `stock.${layer.id}`;
         case "check":

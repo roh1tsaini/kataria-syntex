@@ -1,0 +1,669 @@
+import type { Page } from "@playwright/test";
+import { expect, test } from "./fixtures/app";
+
+const PHONE_WIDTH = 768;
+const SCROLL_CONTAINER =
+  ".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible";
+
+type FloatingState = {
+  present: boolean;
+  visible: boolean;
+  blocked: boolean;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+};
+
+type Placement = {
+  insideShellColumn: boolean;
+  insideScroll: boolean;
+  insidePageFrame: boolean;
+  insideEmpty: boolean;
+  inPageHeader: boolean;
+  position: string;
+} | null;
+
+type FrameSample = {
+  mounted: boolean;
+  right: number;
+  bottom: number;
+  width: number;
+  height: number;
+  insideScroll: boolean;
+  insidePageFrame: boolean;
+  insideEmpty: boolean;
+};
+
+function phoneLayout(page: Page) {
+  return (page.viewportSize()?.width ?? 1440) < PHONE_WIDTH;
+}
+
+/** Mounted primary actions only: a leaving page keeps a hidden ghost clone. */
+function visiblePrimaryAction(page: Page) {
+  return page.locator(".page-primary-action").filter({ visible: true });
+}
+
+/** Geometry and availability of the one mounted floating action. */
+async function floatingState(page: Page): Promise<FloatingState> {
+  return page.evaluate(() => {
+    const buttons = Array.from(
+      document.querySelectorAll<HTMLElement>(".page-primary-action"),
+    );
+    const button = buttons.find((node) => node.getClientRects().length > 0);
+    if (!button)
+      return {
+        present: false,
+        visible: false,
+        blocked: true,
+        right: 0,
+        bottom: 0,
+        width: 0,
+        height: 0,
+      };
+    const rect = button.getBoundingClientRect();
+    const style = window.getComputedStyle(button);
+    let blocked =
+      style.display === "none" ||
+      style.visibility === "hidden" ||
+      style.opacity === "0";
+    for (
+      let node: HTMLElement | null = button;
+      node;
+      node = node.parentElement
+    ) {
+      if (
+        node.hasAttribute("inert") ||
+        node.getAttribute("aria-hidden") === "true"
+      ) {
+        blocked = true;
+        break;
+      }
+    }
+    return {
+      present: true,
+      visible: !blocked && rect.width > 0 && rect.height > 0,
+      blocked,
+      right: window.innerWidth - rect.right,
+      bottom: window.innerHeight - rect.bottom,
+      width: rect.width,
+      height: rect.height,
+    };
+  });
+}
+
+/** Waits until the floating action has mounted and finished its enter motion. */
+async function settledFloatingState(page: Page): Promise<FloatingState> {
+  await expect(visiblePrimaryAction(page)).toHaveCount(1);
+  await expect
+    .poll(async () =>
+      page.evaluate(() => {
+        const button = Array.from(
+          document.querySelectorAll<HTMLElement>(".page-primary-action"),
+        ).find((node) => node.getClientRects().length > 0);
+        if (!button) return false;
+        const style = window.getComputedStyle(button);
+        return (
+          parseFloat(style.opacity) >= 0.99 &&
+          style.transform === "none" &&
+          button.getBoundingClientRect().height > 0
+        );
+      }),
+    )
+    .toBe(true);
+  return floatingState(page);
+}
+
+/** Where the action lives: the shell's floating layer, never the page frame. */
+async function placement(page: Page): Promise<Placement> {
+  return page.evaluate(() => {
+    const buttons = Array.from(
+      document.querySelectorAll<HTMLElement>(".page-primary-action"),
+    );
+    const button = buttons.find((node) => node.getClientRects().length > 0);
+    if (!button) return null;
+    return {
+      insideShellColumn: Boolean(button.closest(".app-shell-col")),
+      insideScroll: Boolean(button.closest(".shell-scroll, .shell-workspace")),
+      insidePageFrame: Boolean(
+        button.closest(
+          ".shell-page-frame, .shell-page-stage, .work-page-host, .work-page-layer",
+        ),
+      ),
+      insideEmpty: Boolean(button.closest('[data-slot="empty"]')),
+      inPageHeader: Boolean(button.closest(".page-header")),
+      position: window.getComputedStyle(button).position,
+    };
+  });
+}
+
+/**
+ * Samples the action on every animation frame. The handle stays usable across
+ * client-side route changes, and stops itself after the cap.
+ */
+async function startFrameSampler(page: Page) {
+  return page.evaluateHandle((cap: number) => {
+    const samples: FrameSample[] = [];
+    const start = performance.now();
+    let frame = 0;
+    let stopped = false;
+    const read = () => {
+      const buttons = Array.from(
+        document.querySelectorAll<HTMLElement>(".page-primary-action"),
+      );
+      const button = buttons.find((node) => node.getClientRects().length > 0);
+      if (!button) {
+        samples.push({
+          mounted: false,
+          right: 0,
+          bottom: 0,
+          width: 0,
+          height: 0,
+          insideScroll: false,
+          insidePageFrame: false,
+          insideEmpty: false,
+        });
+        return;
+      }
+      const rect = button.getBoundingClientRect();
+      samples.push({
+        mounted: true,
+        right: window.innerWidth - rect.right,
+        bottom: window.innerHeight - rect.bottom,
+        width: rect.width,
+        height: rect.height,
+        insideScroll: Boolean(
+          button.closest(".shell-scroll, .shell-workspace"),
+        ),
+        insidePageFrame: Boolean(
+          button.closest(
+            ".shell-page-frame, .shell-page-stage, .work-page-host, .work-page-layer",
+          ),
+        ),
+        insideEmpty: Boolean(button.closest('[data-slot="empty"]')),
+      });
+    };
+    const tick = (now: number) => {
+      if (stopped) return;
+      read();
+      if (now - start < cap) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return {
+      read: () => samples,
+      stop: () => {
+        stopped = true;
+        cancelAnimationFrame(frame);
+      },
+    };
+  }, 5_000);
+}
+
+async function stopFrameSampler(
+  sampler: Awaited<ReturnType<typeof startFrameSampler>>,
+) {
+  const samples = (await sampler.evaluate((watch) =>
+    watch.read(),
+  )) as FrameSample[];
+  await sampler.evaluate((watch) => watch.stop());
+  await sampler.dispose();
+  return samples;
+}
+
+/** Samples frames from the first click through the end of the transition. */
+async function sampleThrough(page: Page, action: () => Promise<void>) {
+  const sampler = await startFrameSampler(page);
+  let failure: unknown = null;
+  try {
+    await action();
+  } catch (error) {
+    failure = error;
+  }
+  await page.waitForTimeout(500);
+  const samples = await stopFrameSampler(sampler);
+  if (failure) throw failure;
+  return samples;
+}
+
+function assertAnchored(samples: FrameSample[], restingBottom: number) {
+  const mounted = samples.filter((sample) => sample.mounted);
+  expect(mounted.length, "The action stays mounted").toBeGreaterThan(0);
+  // Every frame keeps the same distance from the bottom edge, so the button
+  // never rides up inside an empty table and then drops back down.
+  expect(
+    mounted.filter((sample) => Math.abs(sample.bottom - restingBottom) > 4),
+  ).toEqual([]);
+  expect(
+    mounted.filter(
+      (sample) =>
+        sample.insideEmpty || sample.insidePageFrame || sample.insideScroll,
+    ),
+  ).toEqual([]);
+}
+
+async function openDrawerLink(page: Page, name: string) {
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  await page
+    .getByRole("link", { name, exact: true })
+    .filter({ visible: true })
+    .click();
+}
+
+/** Grows the scroller past the fold threshold, shrinking the window if needed. */
+async function ensureScrollable(page: Page) {
+  const scroll = page.locator(SCROLL_CONTAINER).first();
+  const overflow = () =>
+    scroll.evaluate((element) => element.scrollHeight - element.clientHeight);
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("The primary action test needs a viewport.");
+  let measured = await overflow();
+  for (const height of [640, 560, 480, 420]) {
+    if (measured > 200) break;
+    await page.setViewportSize({ width: viewport.width, height });
+    await page.waitForTimeout(80);
+    measured = await overflow();
+  }
+  expect(
+    measured,
+    "The register scrolls far enough to fold the action",
+  ).toBeGreaterThan(200);
+}
+
+/** Scrolls in small steps so each one dispatches its own scroll event. */
+async function scrollSteps(page: Page, from: number, to: number, step: number) {
+  const scroll = page.locator(SCROLL_CONTAINER).first();
+  const direction = to > from ? 1 : -1;
+  let top = from;
+  for (;;) {
+    top = direction > 0 ? Math.min(top + step, to) : Math.max(top - step, to);
+    await scroll.evaluate((element, value) => {
+      element.scrollTop = value;
+    }, top);
+    await page.waitForTimeout(24);
+    if (top === to) break;
+  }
+}
+
+test("empty registers keep their one create action outside the empty state", async ({
+  page,
+  demoApi,
+}) => {
+  const emptyOrders = {
+    orders: [],
+    nextCursor: null,
+    summary: {
+      totalMatching: 0,
+      openCount: 0,
+      inProgressCount: 0,
+      completedCount: 0,
+      cancelledCount: 0,
+    },
+  };
+  let jobStock = 0;
+  await page.route(
+    (url) =>
+      url.pathname === "/api/raw-material" ||
+      url.pathname === "/api/raw-material/register",
+    (route) => {
+      if (route.request().method() !== "GET") return route.fallback();
+      const url = new URL(route.request().url());
+      return route.fulfill({
+        json:
+          url.pathname === "/api/raw-material/register"
+            ? {
+                entries: [],
+                stock: {},
+                summary: {
+                  count: 0,
+                  total: 0,
+                  knownKg: 0,
+                  unweighedCount: 0,
+                  supplierCount: 0,
+                },
+                facets: { suppliers: [], owners: [], deniers: [] },
+                nextCursor: null,
+                prevCursor: null,
+              }
+            : { entries: [], stock: {} },
+      });
+    },
+  );
+  await page.route(
+    (url) => url.pathname === "/api/orders",
+    (route) => route.fulfill({ json: emptyOrders }),
+  );
+  await page.route(
+    (url) =>
+      url.pathname === "/api/job-work" ||
+      url.pathname === "/api/job-work/sends",
+    async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/api/job-work/sends") {
+        const company = url.searchParams.get("company") ?? "demo-company";
+        const stockRes = await demoApi.request(
+          `/api/job-work/stock?company=${encodeURIComponent(company)}`,
+        );
+        const stockBody = (await stockRes.json()) as { stock: unknown[] };
+        jobStock = stockBody.stock.length;
+        await route.fulfill({
+          json: {
+            sends: [],
+            summary: {
+              count: 0,
+              total: 0,
+              openCount: 0,
+              closedCount: 0,
+              knownPendingKg: 0,
+              unweighedPending: 0,
+              openWorkers: 0,
+              hasAvailableStock: jobStock > 0,
+            },
+            workers: [],
+            nextCursor: null,
+            prevCursor: null,
+          },
+        });
+        return;
+      }
+      const response = await demoApi.request(route.request().url());
+      const body = (await response.json()) as {
+        sends: unknown[];
+        stock: unknown[];
+      };
+      jobStock = body.stock.length;
+      await route.fulfill({ json: { sends: [], stock: body.stock } });
+    },
+  );
+
+  const registers = [
+    { path: "/packing", title: "Packing", empty: "No packing records yet" },
+    { path: "/challans", title: "Challans", empty: "No challan records yet" },
+    {
+      path: "/raw-material",
+      title: "Raw material",
+      empty: "No yarn received yet",
+    },
+    { path: "/orders", title: "Orders", empty: "No orders yet" },
+    {
+      path: "/send-to-job-worker",
+      title: "Job work",
+      empty: "No send-outs yet",
+    },
+  ];
+  for (const register of registers) {
+    await page.goto(register.path);
+    const empty = page.locator('[data-slot="empty"]').filter({ visible: true });
+    await expect(empty).toHaveCount(1);
+    await expect(
+      empty.getByText(register.empty, { exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: register.title, exact: true }),
+    ).toBeVisible();
+    // The page header owns the create action, so the empty state repeats none.
+    await expect(empty.getByRole("button")).toHaveCount(0);
+    await expect(visiblePrimaryAction(page)).toHaveCount(1);
+  }
+  // Stock is what used to add a second create button to the empty send-outs.
+  expect(jobStock).toBeGreaterThan(0);
+});
+
+test.describe("phone floating primary action", () => {
+  test.use({ reducedMotion: "no-preference" });
+
+  test("a route change never parks the floating action inside an empty register", async ({
+    page,
+  }) => {
+    test.skip(!phoneLayout(page), "Phone layout only");
+    await page.goto("/raw-material");
+    await expect(
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
+    ).toBeVisible();
+    const resting = await settledFloatingState(page);
+    expect(resting.visible).toBe(true);
+    const before = await placement(page);
+    expect(before?.insideShellColumn).toBe(true);
+    expect(before?.insideScroll).toBe(false);
+    expect(before?.insidePageFrame).toBe(false);
+    expect(before?.insideEmpty).toBe(false);
+
+    // Packing has no drafts, so the destination register is an empty table.
+    const packing = await sampleThrough(page, async () => {
+      await openDrawerLink(page, "Packing");
+      await expect(
+        page.getByText("No packing records yet", { exact: true }),
+      ).toBeVisible();
+    });
+    assertAnchored(packing, resting.bottom);
+
+    await page.route(
+      (url) => url.pathname === "/api/orders",
+      (route) =>
+        route.fulfill({
+          json: {
+            orders: [],
+            nextCursor: null,
+            summary: {
+              totalMatching: 0,
+              openCount: 0,
+              inProgressCount: 0,
+              completedCount: 0,
+              cancelledCount: 0,
+            },
+          },
+        }),
+    );
+    const orders = await sampleThrough(page, async () => {
+      await openDrawerLink(page, "Orders");
+      await expect(
+        page.getByText("No orders yet", { exact: true }),
+      ).toBeVisible();
+    });
+    assertAnchored(orders, resting.bottom);
+
+    const empty = page.locator('[data-slot="empty"]').filter({ visible: true });
+    await expect(empty).toHaveCount(1);
+    await expect(empty.getByRole("button")).toHaveCount(0);
+    await expect(visiblePrimaryAction(page)).toHaveCount(1);
+    expect(await placement(page)).toMatchObject({
+      insideShellColumn: true,
+      insideScroll: false,
+      insidePageFrame: false,
+    });
+  });
+
+  test("a downward scroll folds the action without a wrap jump or an idle bounce", async ({
+    page,
+  }) => {
+    test.skip(!phoneLayout(page), "Phone layout only");
+    await page.goto("/raw-material");
+    await expect(
+      page.locator(".receipt-card:not(.register-loading-card)").first(),
+    ).toBeVisible();
+    await ensureScrollable(page);
+
+    const expanded = await settledFloatingState(page);
+    expect(expanded.visible).toBe(true);
+    expect(expanded.width).toBeGreaterThan(expanded.height);
+    expect(expanded.height).toBeGreaterThanOrEqual(48);
+    await expect(visiblePrimaryAction(page).first()).toHaveAttribute(
+      "data-fab-measured",
+      "true",
+    );
+
+    const sampler = await startFrameSampler(page);
+    await scrollSteps(page, 0, 160, 40);
+    const column = page.locator(".app-shell-col").first();
+    await expect(column).toHaveAttribute("data-scroll-direction", "down");
+    await expect
+      .poll(async () => {
+        const state = await floatingState(page);
+        return Math.abs(state.width - state.height);
+      })
+      .toBeLessThanOrEqual(1.5);
+    const samples = await stopFrameSampler(sampler);
+
+    // The fold is horizontal only: a wrapping label would change the height.
+    const heights = samples
+      .filter((sample) => sample.mounted)
+      .map((sample) => sample.height);
+    expect(heights.length).toBeGreaterThan(1);
+    expect(
+      heights.filter((height) => Math.abs(height - expanded.height) > 2),
+    ).toEqual([]);
+
+    // Folded means an exact circle that is still anchored to the same corner.
+    const folded = await floatingState(page);
+    expect(Math.abs(folded.width - folded.height)).toBeLessThanOrEqual(1.5);
+    expect(Math.abs(folded.bottom - expanded.bottom)).toBeLessThanOrEqual(2);
+    expect(Math.abs(folded.right - expanded.right)).toBeLessThanOrEqual(2);
+
+    // Folding must interpolate smoothly rather than snapping in one frame.
+    const collapseIntermediate = samples.filter(
+      (sample) =>
+        sample.mounted &&
+        sample.width > folded.width + 6 &&
+        sample.width < expanded.width - 6,
+    );
+    expect(collapseIntermediate.length).toBeGreaterThan(0);
+
+    // A pause mid-page keeps the folded shape: no idle timer reopens it.
+    await page.waitForTimeout(450);
+    await expect(column).toHaveAttribute("data-scroll-direction", "down");
+    const paused = await floatingState(page);
+    expect(Math.abs(paused.width - paused.height)).toBeLessThanOrEqual(1.5);
+
+    // A deliberate upward scroll smoothly unfolds the labelled capsule again.
+    const expandSampler = await startFrameSampler(page);
+    await scrollSteps(page, 160, 40, 40);
+    await expect(column).not.toHaveAttribute("data-scroll-direction", "down");
+    await expect
+      .poll(async () => {
+        const state = await floatingState(page);
+        return Math.abs(state.width - expanded.width);
+      })
+      .toBeLessThanOrEqual(2);
+    const expandSamples = await stopFrameSampler(expandSampler);
+    const expandMounted = expandSamples.filter((sample) => sample.mounted);
+    expect(
+      expandMounted.filter(
+        (sample) => Math.abs(sample.height - expanded.height) > 2,
+      ),
+    ).toEqual([]);
+    const expandIntermediate = expandMounted.filter(
+      (sample) =>
+        sample.width > folded.width + 6 && sample.width < expanded.width - 6,
+    );
+    expect(expandIntermediate.length).toBeGreaterThan(0);
+    const labelDelay = await visiblePrimaryAction(page)
+      .locator("span")
+      .evaluate((element) =>
+        parseFloat(window.getComputedStyle(element).transitionDelay),
+      );
+    expect(labelDelay).toBeGreaterThan(0);
+
+    // Keyboard focus unfolds it even while the page stays scrolled down.
+    await scrollSteps(page, 40, 160, 40);
+    await expect(column).toHaveAttribute("data-scroll-direction", "down");
+    await page.keyboard.press("Tab");
+    await page
+      .locator(".page-primary-action")
+      .first()
+      .evaluate((element) => (element as HTMLElement).focus());
+    await expect
+      .poll(async () => {
+        const state = await floatingState(page);
+        return state.width - state.height;
+      })
+      .toBeGreaterThan(20);
+  });
+
+  test("short pages stay calm and work pages plus Search step the action aside", async ({
+    page,
+  }) => {
+    test.skip(!phoneLayout(page), "Phone layout only");
+    await page.goto("/packing");
+    await expect(
+      page.getByText("No packing records yet", { exact: true }),
+    ).toBeVisible();
+    const resting = await settledFloatingState(page);
+    expect(resting.visible).toBe(true);
+    // A page that cannot scroll keeps the labelled capsule.
+    expect(resting.width).toBeGreaterThan(resting.height + 20);
+    await expect(page.locator(".app-shell-col").first()).not.toHaveAttribute(
+      "data-scroll-direction",
+      "down",
+    );
+
+    await page
+      .getByRole("button", { name: "New packing", exact: true })
+      .click();
+    const form = page.locator('[data-work-page="packing-form"]');
+    await expect(form).toBeVisible();
+    // The form owns the screen, so the floating action steps aside at once.
+    await expect
+      .poll(async () => (await floatingState(page)).blocked)
+      .toBe(true);
+
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(form).toBeHidden();
+    await expect
+      .poll(async () => (await floatingState(page)).visible)
+      .toBe(true);
+    const restored = await floatingState(page);
+    expect(Math.abs(restored.bottom - resting.bottom)).toBeLessThanOrEqual(4);
+    expect(Math.abs(restored.right - resting.right)).toBeLessThanOrEqual(4);
+
+    // Search takes over the phone header and the floating action steps back.
+    await page
+      .locator(".mobile-shell-header")
+      .getByRole("button", { name: "Search" })
+      .click();
+    await expect(page.getByRole("combobox", { name: "Search" })).toBeVisible();
+    await expect
+      .poll(async () => (await floatingState(page)).blocked)
+      .toBe(true);
+    await page.getByRole("button", { name: "Exit search" }).click();
+    await expect(page.getByRole("combobox", { name: "Search" })).toBeHidden();
+    await expect
+      .poll(async () => (await floatingState(page)).visible)
+      .toBe(true);
+    expect(await placement(page)).toMatchObject({
+      insideScroll: false,
+      insidePageFrame: false,
+    });
+  });
+
+  test("wide layouts keep the action inline beside the heading", async ({
+    page,
+  }) => {
+    test.skip(phoneLayout(page), "Wide layout only");
+    await page.goto("/packing");
+    const create = page.getByRole("button", {
+      name: "New packing",
+      exact: true,
+    });
+    await expect(create).toBeVisible();
+    const placed = await placement(page);
+    expect(placed?.inPageHeader).toBe(true);
+    expect(placed?.insideEmpty).toBe(false);
+    expect(["fixed", "absolute", "sticky"]).not.toContain(placed?.position);
+    await expect(visiblePrimaryAction(page)).toHaveCount(1);
+
+    const heading = page.getByRole("heading", {
+      name: "Packing",
+      exact: true,
+    });
+    const [action, title] = await Promise.all([
+      create.boundingBox(),
+      heading.boundingBox(),
+    ]);
+    if (!action || !title) throw new Error("Both controls must be visible");
+    expect(
+      Math.abs(action.y + action.height / 2 - title.y - title.height / 2),
+    ).toBeLessThan(2);
+    expect(action.x).toBeGreaterThan(title.x + title.width);
+  });
+});

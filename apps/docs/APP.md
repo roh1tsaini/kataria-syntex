@@ -2,8 +2,8 @@
 
 ## Scope
 
-- Serves one job-work challan to whoever holds a link. It is a separate site from the public website ([apps/web](../web/APP.md)).
-- Owner rules for sharing, turning links off and what a link holder sees: [spec.md](../app/spec.md) Shared documents.
+- Serves one shared job-work or operation challan to whoever holds a link. It is a separate site from the public website ([apps/web](../web/APP.md)).
+- Owner rules for sharing, turning links off and what a link holder sees: [spec.md](../app/spec.md#shared-documents).
 - Look and feel match the business app ([apps/app/design.md](../app/design.md)): its fonts, Tokyo colours, shapes and motion. Values: Section 7.
 - Agent rules and commands: [AGENTS.md](../../AGENTS.md). Workspace map: [README.md](../../README.md).
 
@@ -84,7 +84,7 @@
 - The code is a bearer secret. It sits after `#`, so it is never in a page request or a referrer; it travels only in the POST body to `/api/challan`, and Cloudflare's request logs do not record bodies.
 - [wrangler.jsonc](wrangler.jsonc) keeps Workers Logs on for errors and console output, and turns the per-request invocation log off (`observability.logs.invocation_logs: false`) so link holders' addresses and request details are not stored.
 - The site lives only on `docs.katariasyntex.workers.dev` (`workers_dev: true`). Version preview URLs are off (`preview_urls: false`), so no second hostname serves the viewer.
-- **Emergency shutdown:** set `workers_dev` to `false` and deploy. Every link stops at once; turning one link off stays in the business app.
+- **Emergency shutdown:** see [DEPLOY.md](../../DEPLOY.md#monitoring-and-upgrades) for turning off the `workers.dev` route and `workers_dev: false` across deploys; turning one link off stays in the business app.
 
 ### Guessing codes
 

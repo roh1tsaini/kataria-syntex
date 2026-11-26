@@ -4,7 +4,6 @@ import { Ellipsis } from "lucide-react";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "./ui/button";
 import { FieldActionSheet } from "./ui/action-sheet";
-import "@/ui/styles/job-work.css";
 
 export type MoreMenuItem = {
   id: string;
@@ -50,14 +49,13 @@ export function MoreMenu({
       <>
         {trigger}
         <FieldActionSheet open={open} onOpenChange={setOpen} title={label}>
-          <div className="more-menu-options">
+          <div className="action-sheet-options">
             {items.map((item) => (
               <Button
                 key={item.id}
                 type="button"
-                variant="outline"
+                variant={item.destructive ? "destructive-outline" : "outline"}
                 disabled={item.disabled}
-                className={item.destructive ? "text-destructive" : undefined}
                 onClick={() => {
                   setOpen(false);
                   item.onSelect();

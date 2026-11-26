@@ -1,19 +1,40 @@
 import { memo, useCallback, useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2 } from "lucide-react";
-import type { MasterRecord } from "@kataria-syntex/shared";
-import { useAuth } from "@kataria-syntex/app-core";
-import { registerAccountKey } from "@/lib/query";
+import {
+  DOSE_UNIT_LABEL,
+  canWork,
+  colorRecipeSaveSchema,
+  convertDoseText,
+  doseTextFromGramsPerKg,
+  formatDoseText,
+  gramsPerKgFromDoseText,
+  type DoseUnit,
+  type MasterRecord,
+} from "@kataria-syntex/shared";
+import {
+  useAuth,
+  randomId,
+  saveColorRecipeEntry,
+  deleteColorRecipeEntry,
+  friendlyError,
+} from "@kataria-syntex/app-core";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
+import { useOperationSave } from "@/ui/hooks/use-operation-save";
+import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
+import { ScreenNotice } from "@/ui/components/screen-notice";
+import { useConfirm } from "@/ui/components/confirm-dialog";
 import { masterListQuery } from "@/lib/register-queries";
 import {
   formatScaledWeight,
   parseNumberField,
   scaledWeightParts,
-  useDraftWorkspaces,
-  type ColorRecipeDraft,
+  useRecipeDoseUnit,
   type IngredientRole,
   type RecipeIngredientDraft,
 } from "@/store/draft-workspaces";
+import { useMasters } from "@/store/masters";
 import { DyeSuggestionField } from "@/ui/components/dye-suggestion-field";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
@@ -28,6 +49,10 @@ import {
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
+import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
 import {
   Select,
   SelectContent,
@@ -45,6 +70,10 @@ import "@/ui/styles/draft-forms.css";
 
 type ColorRecord = Extract<MasterRecord, { kind: "color" }>;
 
+function recipeShade(color: ColorRecord) {
+  return { shadeName: color.name, shadeCode: color.code, isDark: color.isDark };
+}
+
 const ROLE_ITEMS: { value: IngredientRole; label: string }[] = [
   { value: "dye", label: "Dye" },
   { value: "auxiliary", label: "Auxiliary" },
@@ -52,36 +81,56 @@ const ROLE_ITEMS: { value: IngredientRole; label: string }[] = [
   { value: "other", label: "Other" },
 ];
 
-export function roleLabel(role: IngredientRole): string {
+function roleLabel(role: IngredientRole): string {
   return ROLE_ITEMS.find((item) => item.value === role)?.label ?? "Dye";
 }
 
 type IngredientErrors = {
   name?: string;
-  gramsPerKg?: string;
+  dose?: string;
 };
+
+const DOSE_UNITS: { value: DoseUnit; label: string }[] = [
+  { value: "percent", label: "% on weight" },
+  { value: "grams_per_kg", label: "g per kg" },
+];
+
+/** A read-only dose: percent with three decimals, grams per kg as typed. */
+function formatDose(gramsPerKg: number, unit: DoseUnit): string {
+  return unit === "percent"
+    ? (gramsPerKg / 10).toLocaleString("en-IN", {
+        minimumFractionDigits: 3,
+        maximumFractionDigits: 4,
+      })
+    : gramsPerKg.toLocaleString("en-IN", { maximumFractionDigits: 3 });
+}
 
 function createIngredient(): RecipeIngredientDraft {
   return {
-    key: crypto.randomUUID(),
+    key: randomId(),
     name: "",
     role: "dye",
-    gramsPerKg: "",
+    dose: "",
   };
 }
 
 /** Grams per kg of yarn, or null when blank, invalid or not above zero. */
-function gramsPerKgOf(row: RecipeIngredientDraft): number | null {
-  const grams = parseNumberField(row.gramsPerKg);
+function gramsPerKgOf(
+  row: RecipeIngredientDraft,
+  unit: DoseUnit,
+): number | null {
+  const grams = gramsPerKgFromDoseText(row.dose, unit);
   return grams !== null && !Number.isNaN(grams) && grams > 0 ? grams : null;
 }
 
-function validateIngredient(row: RecipeIngredientDraft): IngredientErrors {
+function validateIngredient(
+  row: RecipeIngredientDraft,
+  unit: DoseUnit,
+): IngredientErrors {
   const issues: IngredientErrors = {};
   if (!row.name.trim()) issues.name = "Enter a dye or chemical name.";
-  const grams = parseNumberField(row.gramsPerKg);
-  if (grams === null || Number.isNaN(grams) || grams <= 0) {
-    issues.gramsPerKg = "Enter a quantity above zero.";
+  if (gramsPerKgOf(row, unit) === null) {
+    issues.dose = "Enter a dose above zero.";
   }
   return issues;
 }
@@ -89,18 +138,20 @@ function validateIngredient(row: RecipeIngredientDraft): IngredientErrors {
 /** Shared dye/chemical row inputs for wide cards and the phone RowSheetDialog. */
 function IngredientInputs({
   item,
+  unit,
   batchKg,
   errors,
   onChange,
 }: {
   item: RecipeIngredientDraft;
+  unit: DoseUnit;
   batchKg: number | null;
   errors: IngredientErrors;
   onChange: (change: Partial<RecipeIngredientDraft>) => void;
 }) {
   const roleLabelId = useId();
   const qtyId = useId();
-  const gramsPerKg = gramsPerKgOf(item);
+  const gramsPerKg = gramsPerKgOf(item, unit);
   const scaled =
     batchKg !== null && gramsPerKg !== null
       ? scaledWeightParts(gramsPerKg * batchKg)
@@ -147,22 +198,25 @@ function IngredientInputs({
       </div>
 
       <div className="job-field-grid">
-        <Field data-invalid={Boolean(errors.gramsPerKg) || undefined}>
-          <FieldLabel htmlFor={qtyId}>Quantity</FieldLabel>
+        <Field data-invalid={Boolean(errors.dose) || undefined}>
+          <FieldLabel htmlFor={qtyId}>Dose</FieldLabel>
           <UnitSuffixInput
             id={qtyId}
-            suffix="g/kg"
+            suffix={DOSE_UNIT_LABEL[unit]}
             inputMode="decimal"
-            value={item.gramsPerKg}
-            placeholder="0.00"
-            aria-invalid={Boolean(errors.gramsPerKg) || undefined}
-            aria-describedby={errors.gramsPerKg ? `${qtyId}-error` : undefined}
-            onChange={(gramsPerKgValue) =>
-              onChange({ gramsPerKg: gramsPerKgValue })
-            }
+            value={item.dose}
+            placeholder={unit === "percent" ? "0.000" : "0.00"}
+            aria-invalid={Boolean(errors.dose) || undefined}
+            aria-describedby={errors.dose ? `${qtyId}-error` : undefined}
+            onChange={(dose) => onChange({ dose })}
+            onBlur={() => {
+              // The card form 0.000.500 settles to 0.500 once typed.
+              const tidy = formatDoseText(item.dose, unit);
+              if (tidy !== item.dose) onChange({ dose: tidy });
+            }}
           />
-          {errors.gramsPerKg && (
-            <FieldError id={`${qtyId}-error`}>{errors.gramsPerKg}</FieldError>
+          {errors.dose && (
+            <FieldError id={`${qtyId}-error`}>{errors.dose}</FieldError>
           )}
         </Field>
         <Field>
@@ -187,6 +241,7 @@ const IngredientCard = memo(function IngredientCard({
   item,
   index,
   canRemove,
+  unit,
   batchKg,
   errors,
   onPatch,
@@ -195,6 +250,7 @@ const IngredientCard = memo(function IngredientCard({
   item: RecipeIngredientDraft;
   index: number;
   canRemove: boolean;
+  unit: DoseUnit;
   batchKg: number | null;
   errors: IngredientErrors;
   onPatch: (key: string, change: Partial<RecipeIngredientDraft>) => void;
@@ -212,18 +268,19 @@ const IngredientCard = memo(function IngredientCard({
         {canRemove && (
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
             aria-label={`Remove ingredient ${index + 1}`}
             onClick={() => onRemove(item.key)}
           >
-            <Trash2 className="size-4" aria-hidden />
+            <Trash2 aria-hidden />
             Remove
           </Button>
         )}
       </div>
       <IngredientInputs
         item={item}
+        unit={unit}
         batchKg={batchKg}
         errors={errors}
         onChange={(change) => onPatch(item.key, change)}
@@ -239,13 +296,11 @@ type IngredientSheetState = {
 };
 
 export function ColorRecipeForm({
-  initialDraft,
   seedColor,
   seedRecipeId,
   onBack,
   onSaved,
 }: {
-  initialDraft: ColorRecipeDraft | null;
   seedColor?: ColorRecord | null;
   seedRecipeId?: string | null;
   onBack: () => void;
@@ -253,7 +308,11 @@ export function ColorRecipeForm({
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
-  const saveRecipeDraft = useDraftWorkspaces((state) => state.saveRecipeDraft);
+  const canSave = canWork(user, "masters.manage");
+  const operationSave = useOperationSave("color_recipe");
+  const { save, locked, recovery } = operationSave;
+  const { confirm, dialog: deleteDialog } = useConfirm();
+  const [recipeId] = useState(() => seedRecipeId ?? randomId());
 
   const colorsQuery = useQuery({
     ...masterListQuery(account, "color"),
@@ -267,13 +326,7 @@ export function ColorRecipeForm({
     [colorsQuery.data],
   );
   const colorOptions = useMemo<PickerOption[]>(
-    () =>
-      [...colors]
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((color) => ({
-          id: color.id,
-          name: color.code ? `${color.name} · ${color.code}` : color.name,
-        })),
+    () => colorPickerOptions(colors),
     [colors],
   );
 
@@ -284,57 +337,55 @@ export function ColorRecipeForm({
         seedColor.recipes.find((recipe) => recipe.id === seedRecipeId) ?? null
       );
     }
-    return seedColor.recipes[0] ?? null;
+    return null;
   }, [seedColor, seedRecipeId]);
 
-  const [colorId, setColorId] = useState<string | null>(
-    initialDraft?.colorId ?? seedColor?.id ?? null,
+  const [colorId, setColorId] = useState<string | null>(seedColor?.id ?? null);
+  const [expectedShade, setExpectedShade] = useState(() =>
+    seedColor ? recipeShade(seedColor) : undefined,
   );
-  const [shadeName, setShadeName] = useState(
-    initialDraft?.shadeName ?? seedColor?.name ?? "",
-  );
-  const [shadeCode, setShadeCode] = useState(
-    initialDraft?.shadeCode ?? seedColor?.code ?? "",
-  );
-  const [isDark, setIsDark] = useState(
-    initialDraft?.isDark ?? seedColor?.isDark ?? false,
-  );
-  const [yarnName, setYarnName] = useState(
-    initialDraft?.yarnName ?? seededRecipe?.yarnName ?? "",
-  );
-  const [yarnType, setYarnType] = useState(
-    initialDraft?.yarnType ?? seededRecipe?.yarnType ?? "",
-  );
+  const [shadeName, setShadeName] = useState(seedColor?.name ?? "");
+  const [shadeCode, setShadeCode] = useState(seedColor?.code ?? "");
+  const [isDark, setIsDark] = useState(seedColor?.isDark ?? false);
+  const [yarnName, setYarnName] = useState(seededRecipe?.yarnName ?? "");
+  const [yarnType, setYarnType] = useState(seededRecipe?.yarnType ?? "");
+  const [labDipRef, setLabDipRef] = useState(seededRecipe?.labDipRef ?? "");
+  const qualities = useMasters((state) => state.qualities);
+  const addQuality = useMasters((state) => state.addQuality);
+  const qualityOptions = useMemo<PickerOption[]>(() => {
+    const options: PickerOption[] = qualityPickerOptions(qualities);
+    // An older recipe may name a yarn that is not in the quality list.
+    const saved = seededRecipe?.yarnName.trim();
+    if (saved && !options.some((option) => option.id === saved))
+      options.unshift({ id: saved, name: saved });
+    return options;
+  }, [qualities, seededRecipe]);
+  // Each open form keeps its own unit, so a hidden form never misreads its
+  // typed doses when another form switches.
+  const rememberedUnit = useRecipeDoseUnit((state) => state.unit);
+  const rememberUnit = useRecipeDoseUnit((state) => state.setUnit);
+  const [unit, setUnit] = useState<DoseUnit>(rememberedUnit);
   const [timeMinutes, setTimeMinutes] = useState(
-    initialDraft?.timeMinutes ??
-      (seededRecipe?.timeMinutes != null
-        ? String(seededRecipe.timeMinutes)
-        : ""),
+    seededRecipe?.timeMinutes != null ? String(seededRecipe.timeMinutes) : "",
   );
   const [temperatureC, setTemperatureC] = useState(
-    initialDraft?.temperatureC ??
-      (seededRecipe?.temperatureC != null
-        ? String(seededRecipe.temperatureC)
-        : ""),
+    seededRecipe?.temperatureC != null ? String(seededRecipe.temperatureC) : "",
   );
   const [liquorRatio, setLiquorRatio] = useState(
-    initialDraft?.liquorRatio ?? "",
+    seededRecipe?.liquorRatio ?? "",
   );
-  const [bathPh, setBathPh] = useState(initialDraft?.bathPh ?? "");
+  const [bathPh, setBathPh] = useState(seededRecipe?.bathPh ?? "");
   const [targetBatchKg, setTargetBatchKg] = useState(
-    initialDraft?.targetBatchKg ?? "",
+    seededRecipe?.targetBatchKg?.toString() ?? "",
   );
-  const [steps, setSteps] = useState(
-    initialDraft?.steps ?? seededRecipe?.steps ?? "",
-  );
+  const [steps, setSteps] = useState(seededRecipe?.steps ?? "");
   const [items, setItems] = useState<RecipeIngredientDraft[]>(() => {
-    if (initialDraft?.items.length) return initialDraft.items;
     if (seededRecipe?.items.length) {
       return seededRecipe.items.map((item) => ({
-        key: crypto.randomUUID(),
+        key: randomId(),
         name: item.name,
-        role: "dye" as const,
-        gramsPerKg: String(item.gramsPerKg),
+        role: item.role ?? "dye",
+        dose: doseTextFromGramsPerKg(item.gramsPerKg, unit),
       }));
     }
     return [createIngredient()];
@@ -359,13 +410,19 @@ export function ColorRecipeForm({
     isDark,
     yarnName,
     yarnType,
+    labDipRef,
     timeMinutes,
     temperatureC,
     liquorRatio,
     bathPh,
     targetBatchKg,
     steps,
-    items,
+    // Compared as grams per kg, so switching the unit alone is not a change.
+    items.map((row) => [
+      row.name,
+      row.role,
+      gramsPerKgFromDoseText(row.dose, unit),
+    ]),
   ]);
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
@@ -376,7 +433,7 @@ export function ColorRecipeForm({
   const phone = useFormFactor();
   const shadeNameId = useId();
   const shadeCodeId = useId();
-  const yarnNameId = useId();
+  const labDipId = useId();
   const yarnTypeId = useId();
   const timeId = useId();
   const tempId = useId();
@@ -395,14 +452,14 @@ export function ColorRecipeForm({
   // the rows and the total always agree.
   const summary = useMemo(() => {
     let exactGramsPerKg = 0;
-    for (const row of items) exactGramsPerKg += gramsPerKgOf(row) ?? 0;
+    for (const row of items) exactGramsPerKg += gramsPerKgOf(row, unit) ?? 0;
     return {
       count: items.length,
       totalGramsPerKg: Math.round(exactGramsPerKg * 1000) / 1000,
       totalBatchGrams:
         validBatchKg !== null ? exactGramsPerKg * validBatchKg : null,
     };
-  }, [items, validBatchKg]);
+  }, [items, unit, validBatchKg]);
   const batchTotal =
     summary.totalBatchGrams === null
       ? null
@@ -439,7 +496,7 @@ export function ColorRecipeForm({
         if (!current) return current;
         const cleared = { ...current.errors };
         if ("name" in change) cleared.name = undefined;
-        if ("gramsPerKg" in change) cleared.gramsPerKg = undefined;
+        if ("dose" in change) cleared.dose = undefined;
         return {
           ...current,
           draft: { ...current.draft, ...change },
@@ -452,7 +509,7 @@ export function ColorRecipeForm({
 
   const commitItemSheet = () => {
     if (!itemSheet) return false;
-    const issues = validateIngredient(itemSheet.draft);
+    const issues = validateIngredient(itemSheet.draft, unit);
     if (Object.values(issues).some(Boolean)) {
       setItemSheet({ ...itemSheet, errors: issues });
       return false;
@@ -474,7 +531,30 @@ export function ColorRecipeForm({
     return true;
   };
 
+  const switchUnit = (next: DoseUnit) => {
+    if (next === unit) return;
+    setItems((current) =>
+      current.map((row) => ({
+        ...row,
+        dose: convertDoseText(row.dose, unit, next),
+      })),
+    );
+    setItemSheet(
+      (current) =>
+        current && {
+          ...current,
+          draft: {
+            ...current.draft,
+            dose: convertDoseText(current.draft.dose, unit, next),
+          },
+        },
+    );
+    setUnit(next);
+    rememberUnit(next);
+  };
+
   const handleSubmit = () => {
+    if (!canSave || locked) return;
     const nextHeader: {
       shadeName?: string;
       yarnName?: string;
@@ -486,7 +566,7 @@ export function ColorRecipeForm({
       nextHeader.shadeName = "Choose a color or enter a shade name.";
     }
     if (!yarnName.trim()) {
-      nextHeader.yarnName = "Enter the yarn or raw material name.";
+      nextHeader.yarnName = "Choose the denier / quality.";
     }
     const parsedTime = parseNumberField(timeMinutes);
     if (parsedTime !== null && (Number.isNaN(parsedTime) || parsedTime < 0)) {
@@ -507,59 +587,115 @@ export function ColorRecipeForm({
     }
     const nextItems: Record<string, IngredientErrors> = {};
     for (const row of items) {
-      const issues = validateIngredient(row);
+      const issues = validateIngredient(row, unit);
       if (Object.values(issues).some(Boolean)) nextItems[row.key] = issues;
     }
     setHeaderErrors(nextHeader);
     setItemErrors(nextItems);
     if (Object.keys(nextHeader).length || Object.keys(nextItems).length) return;
 
-    saveRecipeDraft({
-      id: initialDraft?.id ?? crypto.randomUUID(),
+    const parsed = colorRecipeSaveSchema.safeParse({
       colorId,
-      shadeName: shadeName.trim(),
-      shadeCode: shadeCode.trim(),
+      expectedVersion: seededRecipe?.version ?? null,
+      ...(expectedShade ? { expectedShade } : {}),
+      shadeName,
+      shadeCode,
       isDark,
-      yarnName: yarnName.trim(),
-      yarnType: yarnType.trim(),
-      timeMinutes: timeMinutes.trim(),
-      temperatureC: temperatureC.trim(),
-      liquorRatio: liquorRatio.trim(),
-      bathPh: bathPh.trim(),
-      targetBatchKg: targetBatchKg.trim(),
-      steps: steps.trim(),
-      items,
-      totalGramsPerKg: summary.totalGramsPerKg,
-      updatedAt: new Date().toISOString(),
-    });
-    toast.success(
-      initialDraft ? "Color recipe draft updated" : "Color recipe draft saved",
-      {
-        description: `${shadeName.trim()}${shadeCode.trim() ? ` · ${shadeCode.trim()}` : ""} · ${summary.count} ${summary.count === 1 ? "ingredient" : "ingredients"}`,
+      recipe: {
+        id: recipeId,
+        yarnName,
+        yarnType,
+        labDipRef,
+        timeMinutes: parsedTime,
+        temperatureC: parsedTemp,
+        liquorRatio,
+        bathPh,
+        targetBatchKg: parsedBatchKg,
+        steps,
+        items: items.map(({ name, role, dose }) => ({
+          name,
+          role,
+          gramsPerKg: gramsPerKgFromDoseText(dose, unit),
+        })),
       },
-    );
-    onSaved();
+    });
+    if (!parsed.success) {
+      toast.error("Check the recipe fields and ingredient quantities");
+      return;
+    }
+    save(parsed.data, saveColorRecipeEntry, () => {
+      refreshColors();
+      toast.success(
+        seededRecipe ? "Color recipe updated" : "Color recipe saved",
+        {
+          description: `${shadeName.trim()}${shadeCode.trim() ? ` · ${shadeCode.trim()}` : ""} · ${summary.count} ${summary.count === 1 ? "ingredient" : "ingredients"}`,
+        },
+      );
+      onSaved();
+    });
   };
+
+  function refreshColors() {
+    void Promise.all([
+      appQueryClient.invalidateQueries({
+        queryKey: ["master-list", account, "color"],
+      }),
+      appQueryClient.invalidateQueries({
+        queryKey: ["master-register", account, "color"],
+      }),
+      appQueryClient.invalidateQueries({
+        queryKey: ["master-detail", account, "color"],
+      }),
+    ]).catch(() => undefined);
+  }
+
+  function removeRecipe() {
+    if (!seedColor || !seededRecipe || !canSave) return;
+    void confirm({
+      title: "Delete this recipe?",
+      description:
+        "The recipe moves to the Recycle bin. The shade and its other recipes stay in the Color book.",
+      confirmLabel: "Delete recipe",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteColorRecipeEntry({
+            colorId: seedColor.id,
+            recipeId: seededRecipe.id,
+            version: seededRecipe.version,
+          });
+          refreshColors();
+          void appQueryClient
+            .invalidateQueries({ queryKey: ["recycle-bin", account] })
+            .catch(() => undefined);
+          toast.success("Recipe moved to the Recycle bin");
+          onSaved();
+        } catch (error) {
+          toast.error("Could not delete the recipe", {
+            description: friendlyError(error),
+          });
+          throw error;
+        }
+      },
+    });
+  }
 
   return (
     <WorkPage
       id="color-recipe-form"
       width="form"
-      title={
-        initialDraft
-          ? `Edit recipe for ${initialDraft.shadeName}`
-          : seedColor
-            ? `Recipe for ${seedColor.name}`
-            : "New color recipe"
-      }
+      title={seedColor ? `Recipe for ${seedColor.name}` : "New color recipe"}
       description="Set the shade, bath settings and each dye or chemical. Batch amounts update as you type."
       onBack={requestBack}
+      backDisabled={locked}
     >
       {dialog}
+      {deleteDialog}
       <form
         id="color-recipe-form-fields"
         className="work-page-form"
         noValidate
+        inert={!canSave || locked}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -567,28 +703,54 @@ export function ColorRecipeForm({
         }}
       >
         <div className="job-section">
-          <h2 className="job-detail-title">Shade and yarn</h2>
+          <h2 className="job-detail-title">Quality and shade</h2>
           <PickerField
-            label="Color book shade"
-            value={colorId}
-            options={colorOptions}
-            placeholder="Choose a saved color or type a new shade below"
-            optional
-            clearLabel="New / custom shade"
-            onChange={(id) => {
-              setColorId(id);
-              if (!id) return;
-              const chosen = colors.find((row) => row.id === id);
-              if (!chosen) return;
-              setShadeName(chosen.name);
-              setShadeCode(chosen.code);
-              setIsDark(chosen.isDark);
+            label="Denier / quality"
+            value={yarnName.trim() || null}
+            options={qualityOptions}
+            placeholder="Choose the quality"
+            addLabel="Add quality"
+            onAdd={async (name) => (await addQuality(name)).name}
+            error={headerErrors.yarnName}
+            onChange={(name) => {
+              setYarnName(name ?? "");
               setHeaderErrors((current) => ({
                 ...current,
-                shadeName: undefined,
+                yarnName: undefined,
               }));
             }}
           />
+          {!seededRecipe && (
+            <PickerField
+              label="Color book shade"
+              value={colorId}
+              options={colorOptions}
+              placeholder="Choose a saved color or type a new shade below"
+              optional
+              clearLabel="New / custom shade"
+              onChange={(id) => {
+                setColorId(id);
+                if (!id) return;
+                const chosen = colors.find((row) => row.id === id);
+                if (!chosen) return;
+                setShadeName(chosen.name);
+                setShadeCode(chosen.code);
+                setIsDark(chosen.isDark);
+                // The shade's usual quality, else the one it was last dyed on.
+                const lastQuality =
+                  qualities.find(
+                    (quality) => quality.id === chosen.defaultQualityId,
+                  )?.name ?? chosen.recipes.at(-1)?.yarnName;
+                const fillQuality = !yarnName.trim() && Boolean(lastQuality);
+                if (fillQuality && lastQuality) setYarnName(lastQuality);
+                setHeaderErrors((current) => ({
+                  ...current,
+                  shadeName: undefined,
+                  yarnName: fillQuality ? undefined : current.yarnName,
+                }));
+              }}
+            />
+          )}
           <div className="job-field-grid">
             <Field data-invalid={Boolean(headerErrors.shadeName) || undefined}>
               <FieldLabel htmlFor={shadeNameId}>Shade name</FieldLabel>
@@ -596,7 +758,7 @@ export function ColorRecipeForm({
                 id={shadeNameId}
                 value={shadeName}
                 maxLength={120}
-                placeholder="Maroon"
+                placeholder="Off white"
                 aria-invalid={Boolean(headerErrors.shadeName) || undefined}
                 aria-describedby={
                   headerErrors.shadeName ? `${shadeNameId}-error` : undefined
@@ -621,7 +783,6 @@ export function ColorRecipeForm({
                 id={shadeCodeId}
                 value={shadeCode}
                 maxLength={40}
-                placeholder="Optional"
                 className="font-mono tracking-(--tracking-code)"
                 onChange={(event) => setShadeCode(event.target.value)}
               />
@@ -635,30 +796,16 @@ export function ColorRecipeForm({
             Dark color
           </label>
           <div className="job-field-grid">
-            <Field data-invalid={Boolean(headerErrors.yarnName) || undefined}>
-              <FieldLabel htmlFor={yarnNameId}>Yarn / raw material</FieldLabel>
+            <Field>
+              <FieldLabel htmlFor={labDipId}>Lab-dip reference</FieldLabel>
               <Input
-                id={yarnNameId}
-                value={yarnName}
-                maxLength={120}
-                placeholder="150/48 textured polyester"
-                aria-invalid={Boolean(headerErrors.yarnName) || undefined}
-                aria-describedby={
-                  headerErrors.yarnName ? `${yarnNameId}-error` : undefined
-                }
-                onChange={(event) => {
-                  setYarnName(event.target.value);
-                  setHeaderErrors((current) => ({
-                    ...current,
-                    yarnName: undefined,
-                  }));
-                }}
+                id={labDipId}
+                value={labDipRef}
+                maxLength={40}
+                placeholder="115/10"
+                className="font-mono tracking-(--tracking-code)"
+                onChange={(event) => setLabDipRef(event.target.value)}
               />
-              {headerErrors.yarnName && (
-                <FieldError id={`${yarnNameId}-error`}>
-                  {headerErrors.yarnName}
-                </FieldError>
-              )}
             </Field>
             <Field>
               <FieldLabel htmlFor={yarnTypeId}>Yarn type</FieldLabel>
@@ -666,7 +813,7 @@ export function ColorRecipeForm({
                 id={yarnTypeId}
                 value={yarnType}
                 maxLength={60}
-                placeholder="Polyester or viscose"
+                placeholder="Polyester"
                 onChange={(event) => setYarnType(event.target.value)}
               />
             </Field>
@@ -779,7 +926,6 @@ export function ColorRecipeForm({
                 suffix="kg"
                 inputMode="decimal"
                 value={targetBatchKg}
-                placeholder="Optional"
                 aria-invalid={Boolean(headerErrors.targetBatchKg) || undefined}
                 aria-describedby={
                   headerErrors.targetBatchKg ? `${batchId}-error` : undefined
@@ -799,14 +945,35 @@ export function ColorRecipeForm({
               )}
             </Field>
             <p className="draft-calc-hint">
-              Shows how much of each dye and chemical this batch needs. The
-              recipe itself stays in grams per kg.
+              Shows how much of each dye and chemical this batch needs.
             </p>
           </div>
         </section>
 
         <div className="job-section">
-          <h2 className="job-detail-title">Dyes and chemicals</h2>
+          <div className="draft-row-head">
+            <h2 className="job-detail-title">Dyes and chemicals</h2>
+            <SlidingChoiceGroup
+              role="group"
+              aria-label="Dose unit"
+              className="segmented-choice"
+            >
+              {DOSE_UNITS.map((option) => (
+                <Button
+                  key={option.value}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-pressed={unit === option.value}
+                  data-choice-item=""
+                  onClick={() => switchUnit(option.value)}
+                >
+                  <SlidingChoiceIndicator active={unit === option.value} />
+                  {option.label}
+                </Button>
+              ))}
+            </SlidingChoiceGroup>
+          </div>
           <div
             className="draft-totals-bar"
             aria-live="polite"
@@ -821,10 +988,10 @@ export function ColorRecipeForm({
             <div className="draft-total-cell">
               <span className="draft-total-label">Recipe total</span>
               <span className="draft-total-value">
-                {summary.totalGramsPerKg.toLocaleString("en-IN", {
-                  maximumFractionDigits: 3,
-                })}{" "}
-                <span className="draft-total-unit">g/kg</span>
+                {formatDose(summary.totalGramsPerKg, unit)}{" "}
+                <span className="draft-total-unit">
+                  {DOSE_UNIT_LABEL[unit]}
+                </span>
               </span>
             </div>
             {validBatchKg !== null && (
@@ -850,7 +1017,7 @@ export function ColorRecipeForm({
 
           {phone
             ? items.map((item, index) => {
-                const grams = gramsPerKgOf(item);
+                const grams = gramsPerKgOf(item, unit);
                 const scaledGrams =
                   validBatchKg !== null && grams !== null
                     ? grams * validBatchKg
@@ -858,7 +1025,7 @@ export function ColorRecipeForm({
                 const firstError = Object.values(
                   itemErrors[item.key] ?? {},
                 ).find(Boolean);
-                const blank = !item.name.trim() && !item.gramsPerKg.trim();
+                const blank = !item.name.trim() && !item.dose.trim();
                 return (
                   <RowSummaryCard
                     key={item.key}
@@ -872,10 +1039,8 @@ export function ColorRecipeForm({
                     quantity={
                       grams !== null
                         ? {
-                            value: grams.toLocaleString("en-IN", {
-                              maximumFractionDigits: 3,
-                            }),
-                            unit: "g/kg",
+                            value: formatDose(grams, unit),
+                            unit: DOSE_UNIT_LABEL[unit],
                           }
                         : null
                     }
@@ -887,7 +1052,7 @@ export function ColorRecipeForm({
                               ? `${formatScaledWeight(scaledGrams)} for ${validBatchKg.toLocaleString("en-IN")} kg batch`
                               : grams !== null
                                 ? "No batch weight set"
-                                : "Quantity not entered yet",
+                                : "Dose not entered yet",
                           ]
                     }
                     emptyText="Dye or chemical not chosen yet"
@@ -913,6 +1078,7 @@ export function ColorRecipeForm({
                   item={item}
                   index={index}
                   canRemove={items.length > 1}
+                  unit={unit}
                   batchKg={validBatchKg}
                   errors={itemErrors[item.key] ?? {}}
                   onPatch={patchItem}
@@ -934,7 +1100,7 @@ export function ColorRecipeForm({
               }
             }}
           >
-            <Plus className="size-4" aria-hidden />
+            <Plus aria-hidden />
             Add ingredient
           </Button>
         </div>
@@ -946,11 +1112,11 @@ export function ColorRecipeForm({
             rows={3}
             maxLength={4000}
             value={steps}
-            placeholder="Optional dyeing stages, dosing order or wash-off notes"
+            placeholder="Dyeing stages, dosing order or wash-off notes"
             onChange={(event) => setSteps(event.target.value)}
           />
           <FieldDescription>
-            Saved with this draft. The Color book in Masters does not change.
+            Saved with the recipe in the Color book.
           </FieldDescription>
         </Field>
 
@@ -965,7 +1131,7 @@ export function ColorRecipeForm({
                 ? "Add ingredient"
                 : `Edit ingredient ${items.findIndex((row) => row.key === itemSheet.key) + 1}`
             }
-            description="Choose a dye or chemical and its grams per kg of yarn."
+            description="Choose a dye or chemical and its dose on the weight of yarn."
             submitLabel={
               itemSheet?.key == null ? "Add ingredient" : "Save changes"
             }
@@ -974,6 +1140,7 @@ export function ColorRecipeForm({
             {itemSheet && (
               <IngredientInputs
                 item={itemSheet.draft}
+                unit={unit}
                 batchKg={validBatchKg}
                 errors={itemSheet.errors}
                 onChange={patchSheetDraft}
@@ -983,10 +1150,28 @@ export function ColorRecipeForm({
         )}
       </form>
 
+      {recovery && <ScreenNotice tone="error">{recovery.message}</ScreenNotice>}
       <div className="work-page-actions">
-        <Button type="submit" form="color-recipe-form-fields">
-          Save recipe draft
-        </Button>
+        {canSave && <OperationSaveRecovery {...operationSave} />}
+        {canSave && !recovery && seededRecipe && (
+          <Button
+            variant="destructive"
+            type="button"
+            onClick={removeRecipe}
+            disabled={locked}
+          >
+            Delete recipe
+          </Button>
+        )}
+        {canSave && !recovery && (
+          <Button
+            type="submit"
+            form="color-recipe-form-fields"
+            disabled={locked}
+          >
+            {operationSave.busy === "write" ? "Saving…" : "Save recipe"}
+          </Button>
+        )}
       </div>
     </WorkPage>
   );

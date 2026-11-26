@@ -69,6 +69,7 @@ describe("stock operation proof validation", () => {
   test("register receipts require matching stock summaries", () => {
     const entry = {
       id: "entry",
+      entryKind: "receipt",
       date: "2026-11-01",
       supplierId: null,
       supplierName: null,
@@ -80,10 +81,15 @@ describe("stock operation proof validation", () => {
       grossKg: null,
       tareKg: null,
       bags: null,
+      eachBagKg: null,
       cones: null,
+      boxes: null,
       notes: null,
       denier: null,
+      doNo: null,
       challanNo: null,
+      invoiceNo: null,
+      creditNoteWithStock: false,
       createdAt: check.at,
     };
     expect(

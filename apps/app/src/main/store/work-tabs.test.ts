@@ -35,6 +35,15 @@ test("the first navigation initializes one tab, further navigation replaces it",
   expect(state()).toBe(unchanged);
 });
 
+test("the receives address belongs to the same Job work tab", () => {
+  const id = open("/job-work");
+  const href = "/job-work/receives?task=new#entry";
+  visit("/job-work", href);
+  expect(state().tabs).toEqual([{ id, path: "/job-work", href }]);
+  visit("/job-work", "/orders");
+  expect(state().tabs).toEqual([{ id, path: "/job-work", href }]);
+});
+
 test("new tabs and current-tab navigation can show the same page independently", () => {
   const first = open("/raw-material", "/raw-material?lot=first");
   const second = open("/raw-material", "/raw-material?lot=second");

@@ -31,7 +31,9 @@ test("a create sends one operation reference and a repeated submit cannot post a
     await route.fallback();
   });
   try {
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     await expect(
       page.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
@@ -70,7 +72,9 @@ for (const theme of ["light", "dark"] as const) {
       await route.abort("failed");
     });
 
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     await expect(form).toBeHidden();
     await page.getByRole("searchbox").fill(lot);
     await expect(receiptRows(page)).toHaveCount(1);
@@ -109,7 +113,7 @@ test("an unknown save stays locked, checks without posting, then retries the sam
     await route.fallback();
   });
 
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   const uncertain = form.getByText(
     "Save not confirmed. Check its status before trying again.",
     { exact: true },
@@ -196,7 +200,7 @@ test("a definitive rejection keeps the draft and a later save uses a fresh refer
     { times: 1 },
   );
 
-  const save = form.getByRole("button", { name: "Add entry", exact: true });
+  const save = form.getByRole("button", { name: "Save receipt", exact: true });
   await save.click();
   await expect(
     page.getByRole("group", {
@@ -240,7 +244,9 @@ for (const [code, label] of [
       { times: 1 },
     );
 
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     const locked = form.getByText(
       "This save can't be retried. Check its status instead.",
       { exact: true },
@@ -289,7 +295,7 @@ test("a rejected retry stays uncertain instead of claiming the first save failed
     await route.fulfill({ status: 429, json: { error: "rate_limited" } });
   });
 
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   const uncertain = form.getByText(
     "Save not confirmed. Check its status before trying again.",
     { exact: true },

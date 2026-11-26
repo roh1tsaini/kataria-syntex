@@ -1,25 +1,18 @@
-import type { Page } from "@playwright/test";
-import { test, expect, openReceiptHistory, receiptRows } from "./fixtures/app";
-
-async function createReceipt(page: Page, lot = "E2E-LOT") {
-  await page.goto("/raw-material");
-  await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
-  const form = page.locator('[data-work-page="receipt"]');
-  await form
-    .getByRole("combobox", { name: /^Sender/, exact: false })
-    .fill("Shreeji");
-  await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
-  await form.getByLabel("Net weight", { exact: false }).fill("12.345");
-  await form.getByLabel("Lot no", { exact: false }).fill(lot);
-  return form;
-}
+import {
+  test,
+  expect,
+  newReceipt,
+  openReceiptHistory,
+  receiptRows,
+} from "./fixtures/app";
 
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: history comparison layout and restore`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    const form = await createReceipt(page, "<b>escaped</b>");
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    const form = await newReceipt(page, "<b>escaped</b>");
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     await page
       .getByRole("searchbox", { name: "Search raw material entries" })
       .fill("<b>escaped</b>");
@@ -91,8 +84,8 @@ test("legacy changes disclose missing evidence while creation remains visible", 
   page,
   demoApi,
 }) => {
-  const form = await createReceipt(page);
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  const form = await newReceipt(page);
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await page
     .getByRole("searchbox", { name: "Search raw material entries" })
     .fill("E2E-LOT");

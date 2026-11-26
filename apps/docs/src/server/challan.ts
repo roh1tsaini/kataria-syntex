@@ -55,7 +55,7 @@ export function apiJson(
  * cross-site requests and binding errors look identical, so a code cannot be
  * tested for existence and nothing internal leaks.
  */
-export function notAvailable(): Response {
+function notAvailable(): Response {
   return apiJson(NOT_AVAILABLE, 404);
 }
 

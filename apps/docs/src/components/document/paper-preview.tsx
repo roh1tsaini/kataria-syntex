@@ -11,7 +11,7 @@ import {
 } from "react";
 import { cn } from "@kataria-syntex/shared";
 import { documentCopy } from "@/content/document-copy";
-import { A4_HALF_MM, type PaperSize } from "@/lib/challan-html";
+import { A4_HALF_MM, type PaperSize, type SheetSpec } from "@/lib/challan-html";
 import { MM, sheetPixels } from "@/lib/document-view";
 import { motionTiming, play } from "./motion";
 
@@ -24,6 +24,7 @@ type PaperPreviewProps = {
   ref?: Ref<PaperHandle>;
   html: string;
   paper: PaperSize;
+  sheetSpec?: SheetSpec;
   /** Screen scale of the sheet; 0 until the scroll area has been measured. */
   scale: number;
   /** Animate the next size change: true only for a change the viewer made. */
@@ -50,6 +51,7 @@ export function PaperPreview({
   ref,
   html,
   paper,
+  sheetSpec,
   scale,
   animate,
   offscreen,
@@ -58,7 +60,7 @@ export function PaperPreview({
   onPrintBlocked,
   onCopyHeight,
 }: PaperPreviewProps) {
-  const sheet = sheetPixels(paper);
+  const sheet = sheetPixels(paper, sheetSpec);
   const [contentHeight, setContentHeight] = useState(sheet.pageContent);
   const area = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -228,7 +230,8 @@ export function PaperPreview({
 
   /** A4 on screen: the original fills the top half; say what prints below it. */
   const halfPx = A4_HALF_MM * MM;
-  const showDuplicateHint = paper === "a4" && contentHeight <= halfPx + 2 * MM;
+  const showDuplicateHint =
+    !sheetSpec && paper === "a4" && contentHeight <= halfPx + 2 * MM;
 
   return (
     <div

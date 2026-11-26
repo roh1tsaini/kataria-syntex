@@ -195,4 +195,68 @@ describe("challan details", () => {
     expect(sharedOnly).toBe(true);
     expect(Object.keys(props)).toEqual(["challan"]);
   });
+
+  test("renders operation delivery challans including transport references and hidden buyer privacy", () => {
+    const html = render({
+      kind: "challan",
+      title: "Delivery Challan",
+      number: "DC1-42",
+      date: "2026-11-26",
+      financialYear: "FY 2026-27",
+      firm: {
+        name: "Kataria Syntex",
+        address: "Ring Road, Surat",
+        mobile: "+91 93758 30760",
+        gstin: "24ABCDE1234F1Z5",
+        pan: "ABCDE1234F",
+        terms: "",
+      },
+      party: {
+        name: "",
+        address: "",
+        mobile: "",
+        gstin: "",
+        printName: false,
+      },
+      deliveryAt: { name: "Bharat Dyeing", address: "Plot 8, Sachin" },
+      through: "Ratan Transport",
+      ppRrMrNo: "PP-12",
+      lrNo: "LR-88",
+      vehicleNo: "GJ-05-AB-1234",
+      driver: "Ramesh",
+      ewayBillNo: "987654321000",
+      broker: "Mehta Agency",
+      buyersOrderNo: "PO-42",
+      invoiceNo: "G-90",
+      hsnCode: "5402",
+      remarks: "Gate 2",
+      rows: [
+        {
+          boxNo: "1596",
+          bags: null,
+          cheese: 24,
+          grossKg: 40,
+          lessKg: 3.2,
+          netKg: 36.8,
+          denier: "300 LICHI",
+          color: "COFFEE",
+          lotNo: "KS-10",
+        },
+      ],
+    });
+    for (const expectedText of [
+      "DC1-42",
+      "FY 2026-27",
+      "Bharat Dyeing",
+      "Ratan Transport",
+      "PP-12",
+      "LR-88",
+      "Mehta Agency",
+      "PO-42",
+      "G-90",
+      "36.800 kg",
+    ]) {
+      expect(html).toContain(expectedText);
+    }
+  });
 });

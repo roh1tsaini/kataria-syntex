@@ -65,13 +65,24 @@ function database(steps: Step[]) {
         );
 
       const resultRows = step.rows ?? (step.row ? [step.row] : []);
-      const fields =
-        /^select (.+?) from /i
-          .exec(query)?.[1]
-          ?.split(", ")
-          .map(
-            (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
-          ) ?? [];
+      const rawSelect = /^select (.+?) from /i.exec(query)?.[1];
+      const fieldList: string[] = [];
+      if (rawSelect) {
+        let depth = 0;
+        let start = 0;
+        for (let i = 0; i < rawSelect.length; i++) {
+          if (rawSelect[i] === "(") depth++;
+          else if (rawSelect[i] === ")") depth--;
+          else if (depth === 0 && rawSelect.startsWith(", ", i)) {
+            fieldList.push(rawSelect.slice(start, i));
+            start = i + 2;
+          }
+        }
+        fieldList.push(rawSelect.slice(start));
+      }
+      const fields = fieldList.map(
+        (field) => [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field,
+      );
       return Response.json(
         {
           rows: resultRows.map((row) =>
@@ -897,4 +908,98 @@ describe("worker arrival writes", () => {
     ).rejects.toMatchObject({ code: "operation_conflict" });
     recoveryConflict.done();
   });
+});
+
+test("arrival list computes company total vs matching count and paginates backward on worker sort", async () => {
+  const firstId = crypto.randomUUID();
+  const secondId = crypto.randomUUID();
+  const row = (id: string, date: string, workerName: string): Row => ({
+    id,
+    company_id: "company",
+    worker_id: "worker",
+    date,
+    challan_no: null,
+    notes: null,
+    net_kg: null,
+    revision: 1,
+    register_worker_name: workerName.toLowerCase(),
+    name: workerName,
+  });
+  const portion = (arrivalId: string): Row => ({
+    arrival_id: arrivalId,
+    matching_status: "matched",
+    recovered: 0,
+    qc_status: "good",
+    net_kg: null,
+  });
+  const fixture = database([
+    begin,
+    {
+      query: /^select .* from `worker_arrivals`/,
+      rows: [
+        row(secondId, "2026-11-02", "Beta"),
+        row(firstId, "2026-11-03", "Alpha"),
+      ],
+      inspect: ({ query }) => {
+        expect(query).toContain(
+          "lower(coalesce(`parties`.`name`, 'Worker unavailable')) < 'gamma'",
+        );
+        expect(query).toContain(
+          "order by lower(coalesce(`parties`.`name`, 'Worker unavailable')) desc",
+        );
+      },
+    },
+    {
+      query: /^select count\(\*\) from `worker_arrivals`.*left join `parties`/,
+      rows: [{ "count(*)": 2 }],
+    },
+    {
+      query: /^select count\(\*\) from `worker_arrivals`/,
+      rows: [{ "count(*)": 7 }],
+    },
+    {
+      query:
+        /^select .* from `worker_arrivals` left join \(select .* from `worker_return_outputs`/,
+      rows: [
+        {
+          "count(*)": 2,
+          received_kg: 80,
+          unweighed_count: 0,
+          partly_matched_count: 1,
+          needs_matching_count: 0,
+        },
+      ],
+    },
+    {
+      query: /^select .* from `worker_return_outputs`/,
+      rows: [portion(firstId), portion(secondId)],
+    },
+    commit,
+  ]);
+
+  const page = await listWorkerArrivals(
+    fixture.db,
+    "company",
+    {
+      date: "2026-11-04",
+      id: crypto.randomUUID(),
+      worker: "gamma",
+      edge: "prev",
+    },
+    { q: "alpha", sort: "worker", direction: "asc" },
+  );
+  expect(page.total).toBe(7);
+  expect(page.totalMatching).toBe(2);
+  expect(page.summary).toEqual({
+    totalMatching: 2,
+    netKg: 80,
+    unweighedCount: 0,
+    partlyMatchedCount: 1,
+    needsMatchingCount: 0,
+  });
+  expect(page.arrivals.map((item) => item.id)).toEqual([firstId, secondId]);
+  expect(page.arrivals[0]?.workerName).toBe("Alpha");
+  expect(page.prevCursor).toBeNull();
+  expect(page.nextCursor?.id).toBe(secondId);
+  fixture.done();
 });

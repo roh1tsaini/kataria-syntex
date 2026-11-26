@@ -36,6 +36,7 @@ import {
   usesManifestUpdateFlow,
   watchAndroidResume,
   watchUpdateCheckTriggers,
+  type UpdateAction,
 } from "@/lib/platform";
 
 /**
@@ -85,6 +86,33 @@ export const UPDATE_FAILURE_COPY: Record<UpdateFailure, string> = {
   stalled: "The update was interrupted. Try again.",
   update_feed_missing:
     "This build has no update feed. Reinstall from the download page.",
+};
+
+/** One line per host: what the tap does, and therefore what it must say. */
+export const UPDATE_ACTION_COPY: Record<
+  UpdateAction,
+  { description: string; cta: string }
+> = {
+  reload: {
+    description:
+      "A required update is ready to install. Reload the page to continue.",
+    cta: "Reload now",
+  },
+  restart: {
+    description:
+      "This version can no longer reach the server. The new version installs when the app restarts.",
+    cta: "Restart and update",
+  },
+  download: {
+    description:
+      "This version can no longer reach the server. Download the new version to continue.",
+    cta: "Download update",
+  },
+  install: {
+    description:
+      "This version can no longer reach the server. Install the latest version to continue.",
+    cta: "Update app",
+  },
 };
 
 type UpdateState = {

@@ -56,7 +56,7 @@ test("the phone company picker blurs the open drawer behind its panel", async ({
   await page.emulateMedia({ contrast: "more" });
   await expect(backdrop).toHaveCSS("backdrop-filter", "none");
   await expect(picker).toBeVisible();
-  await picker.getByRole("button", { name: "Back", exact: true }).click();
+  await picker.getByRole("button", { name: "Close", exact: true }).click();
   await expect(picker).toBeHidden();
   await expect(backdrop).toBeHidden();
   await expect(page.locator(".shell-nav-drawer")).toBeVisible();
@@ -135,7 +135,7 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     name: isMobile ? "Filter and sort" : "Filters",
     exact: true,
   });
-  const create = page.getByRole("button", { name: "New entry", exact: true });
+  const create = page.getByRole("button", { name: "New receipt", exact: true });
   const heading = page.getByRole("heading", {
     name: "Raw material",
     exact: true,
@@ -199,7 +199,17 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
       expect(size?.height).toBeGreaterThanOrEqual(44);
       expect(size?.width).toBeGreaterThanOrEqual(44);
     }
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    // The top bar's X closes the sheet; no bottom Done duplicates it.
+    const filterSheet = page.getByRole("dialog", {
+      name: "Filter and sort",
+      exact: true,
+    });
+    await expect(filterSheet.getByRole("button", { name: "Done" })).toHaveCount(
+      0,
+    );
+    await filterSheet
+      .getByRole("button", { name: "Close", exact: true })
+      .click();
   } else {
     await expectCentersAligned(heading, create);
     await expectCentersAligned(sort, filters);
@@ -242,7 +252,7 @@ test("register controls, page actions and phone sheet headers stay aligned", asy
     });
     await expectCentersAligned(
       title,
-      sheet.getByRole("button", { name: "Back", exact: true }),
+      sheet.getByRole("button", { name: "Close", exact: true }),
     );
     await expect(sheet.getByText(/^Current:/)).toHaveCount(0);
 
@@ -297,7 +307,7 @@ test("receipt unit choices and weight suffixes fit every skin and larger text", 
   page,
 }) => {
   await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
   const unitChoices = form.getByRole("group", { name: "Weight unit" });
   for (const unit of ["g", "kg"]) {
@@ -347,6 +357,7 @@ test("company dropdown keeps every option after switching, keyboard selection an
   for (let index = 0; index < 8; index++) {
     await trigger.click();
     await expect(page.getByRole("option")).toHaveCount(2);
+    await expect(page.getByRole("option").first()).toBeVisible();
     const chosen = index % 2 === 0 ? "Second demo company" : "Kataria Syntex";
     if (index % 3 === 0) {
       await page.keyboard.press("Home");
@@ -520,7 +531,7 @@ test("master fields reset visible searches, retain all options and wrap long nam
   expect(created.status).toBe(201);
   const partyCount = createDemoRecords().parties.length + 1;
   await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
   const supplier = form.getByRole("combobox", {
     name: "Sender",
@@ -574,8 +585,19 @@ test("master fields reset visible searches, retain all options and wrap long nam
       query: "Second",
       count: createDemoRecords().companies.length + partyCount + 1,
     },
-    { label: "Denier", query: "150", count: 4 },
+    {
+      label: "Denier",
+      query: "150",
+      count:
+        createDemoRecords().masters.filter((m) => m.kind === "quality").length +
+        1,
+    },
   ]) {
+    // Denier lives in the collapsed More details group below the weights.
+    if (label === "Denier")
+      await form
+        .getByRole("button", { name: "More details", exact: true })
+        .click();
     const field = form.getByRole("combobox", { name: label, exact: true });
     await field.fill(query);
     await expect(page.getByRole("option").first()).toBeVisible();
@@ -601,17 +623,24 @@ test("sort pickers open as in-context lists that keep the register and draft vis
     includeHidden: true,
   });
   await search.fill("sort-draft-query");
-  const sortTrigger = page.getByRole("combobox", {
-    name: "Sort records",
-    exact: true,
-  });
+  // On phone the sort list sits inside the Filter and sort sheet.
+  if (phone)
+    await page
+      .getByRole("button", { name: "Filter and sort", exact: true })
+      .click();
+  const sortTrigger = phone
+    ? page
+        .getByRole("dialog", { name: "Filter and sort", exact: true })
+        .getByRole("combobox", { name: "Sort by", exact: true })
+    : page.getByRole("combobox", { name: "Sort records", exact: true });
   await expect(sortTrigger).toBeVisible();
   await sortTrigger.click();
   // Even with >4 sort options, Select opens as a wide popup or phone island
   // rather than replacing the register with a choice page.
   await expect(page.locator('[data-work-page="choice"]')).toHaveCount(0);
+  // A phone choice names its own island from the bar title.
   const surface = phone
-    ? page.getByRole("dialog", { name: "Sort records", exact: true })
+    ? page.getByRole("dialog", { name: "Sort by", exact: true })
     : page.locator('[data-slot="select-content"]:visible');
   await expect(surface).toBeVisible();
   await expect(search).toBeVisible();

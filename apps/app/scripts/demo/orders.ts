@@ -2,13 +2,15 @@ import { Hono } from "hono";
 import { z } from "zod";
 import {
   deriveOrderStatus,
+  fmtDay,
   formatOrderNumber,
   orderDeleteInputSchema,
   ORDER_CREATE_OPERATION_SCOPE,
   orderCreateInputSchema,
   orderUpdateInputSchema,
   orderStatusActionSchema,
-  orderStatusSchema,
+  orderRegisterCursorValue,
+  orderRegisterQuerySchema,
   orderRecordSchema,
   type OrderRecord,
   type OrderHistoryVersion,
@@ -189,21 +191,46 @@ export function demoOrdersApi(data: Data) {
   const find = (id: string) =>
     orders.find((r) => r.order.id === id && !r.deletedAt);
   app.get("/", (c) => {
-    const company = c.req.query("company");
-    if (!company) return c.json({ error: "invalid_request" }, 400);
-    const status = c.req.query("status"),
-      party = c.req.query("party"),
-      denier = c.req.query("denier")?.toLowerCase(),
-      q = c.req.query("q")?.toLowerCase();
-    const beforeDate = c.req.query("beforeDate"),
-      beforeId = c.req.query("beforeId");
-    if (
-      (status && !orderStatusSchema.safeParse(status).success) ||
-      (beforeDate && !beforeId) ||
-      (!beforeDate && beforeId) ||
-      (beforeDate && !z.iso.date().safeParse(beforeDate).success)
-    )
-      return c.json({ error: "invalid_request" }, 400);
+    const query = orderRegisterQuerySchema.safeParse(c.req.query());
+    if (!query.success) return c.json({ error: "invalid_request" }, 400);
+    const {
+      company,
+      status,
+      party,
+      beforeDate,
+      beforeId,
+      beforeValue,
+      edge,
+      sort,
+      direction,
+    } = query.data;
+    const denier = query.data.denier?.toLowerCase();
+    const q = query.data.q?.toLowerCase();
+    const parsedValue = orderRegisterCursorValue(sort, beforeValue);
+    const words = (q ?? "").trim().split(/\s+/).filter(Boolean);
+    const statusWords: Record<string, string> = {
+      open: "open",
+      in_progress: "in progress",
+      completed: "completed",
+      cancelled: "cancelled",
+    };
+    // The same words the API matches: status, order date and due date.
+    const searchableText = (o: OrderRecord) => [
+      o.partyName,
+      o.partyReference ?? "",
+      formatOrderNumber(o.number),
+      o.notes ?? "",
+      statusWords[o.status] ?? "",
+      `${o.date} ${fmtDay(o.date)}`,
+      o.dueDate ? `${o.dueDate} ${fmtDay(o.dueDate)}` : "",
+      ...o.lines.flatMap((l) => [
+        l.denier,
+        l.colorName ?? "",
+        l.colorCode ?? "",
+        l.colorPartyName ?? "",
+        l.notes ?? "",
+      ]),
+    ];
     let matching = orders
       .filter((r) => !r.deletedAt && r.order.companyId === company)
       .map((r) => r.order)
@@ -211,19 +238,11 @@ export function demoOrdersApi(data: Data) {
         (o) =>
           (!party || o.partyId === party) &&
           (!denier || o.lines.some((l) => l.denier.toLowerCase() === denier)) &&
-          (!q ||
-            [
-              o.partyName,
-              o.partyReference ?? "",
-              formatOrderNumber(o.number),
-              o.notes ?? "",
-              ...o.lines.flatMap((l) => [
-                l.denier,
-                l.colorName ?? "",
-                l.colorCode ?? "",
-                l.notes ?? "",
-              ]),
-            ].some((s) => s.toLowerCase().includes(q))),
+          words.every((word) =>
+            searchableText(o).some((field) =>
+              field.toLowerCase().includes(word),
+            ),
+          ),
       );
     const summary = {
       totalMatching: matching.filter((o) => !status || o.status === status)
@@ -235,20 +254,69 @@ export function demoOrdersApi(data: Data) {
       cancelledCount: matching.filter((o) => o.status === "cancelled").length,
     };
     matching = matching.filter((o) => !status || o.status === status);
-    matching.sort(
-      (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
-    );
-    if (beforeDate && beforeId)
-      matching = matching.filter(
-        (o) =>
-          o.date < beforeDate || (o.date === beforeDate && o.id < beforeId),
-      );
-    const page = matching.slice(0, 50),
+    const value = (order: OrderRecord) => {
+      switch (sort) {
+        case "number":
+          return order.number;
+        case "party":
+          return order.partyName.toLowerCase();
+        case "due":
+          return order.dueDate;
+        case "date":
+          return order.date;
+      }
+    };
+    const compare = (a: string | number | null, b: string | number | null) => {
+      if (a === null || b === null)
+        return Number(a === null) - Number(b === null);
+      const order =
+        typeof a === "number" && typeof b === "number"
+          ? a - b
+          : String(a).localeCompare(String(b));
+      return direction === "asc" ? order : -order;
+    };
+    const tie = (
+      a: Pick<OrderRecord, "date" | "id">,
+      b: Pick<OrderRecord, "date" | "id">,
+    ) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id);
+    const reverse = Boolean(beforeDate && beforeId && edge === "prev");
+    const forwardCompare = (a: OrderRecord, b: OrderRecord) =>
+      compare(value(a), value(b)) || tie(a, b);
+    matching.sort(reverse ? (a, b) => -forwardCompare(a, b) : forwardCompare);
+    if (beforeDate && beforeId) {
+      const cursorValue =
+        sort === "date" ? beforeDate : (parsedValue?.value ?? null);
+      matching = matching.filter((o) => {
+        const diff =
+          compare(value(o), cursorValue) ||
+          tie(o, { date: beforeDate, id: beforeId });
+        return reverse ? diff < 0 : diff > 0;
+      });
+    }
+    const page = reverse
+      ? matching.slice(0, 50).reverse()
+      : matching.slice(0, 50);
+    const makeCursor = (item: OrderRecord, cursorEdge?: "prev") => ({
+      date: item.date,
+      id: item.id,
+      ...(sort === "date" ? {} : { value: value(item) }),
+      ...(cursorEdge ? { edge: cursorEdge } : {}),
+    });
+    const first = page[0],
       last = page.at(-1);
     return c.json({
       orders: page,
       nextCursor:
-        matching.length > 50 && last ? { date: last.date, id: last.id } : null,
+        (reverse ? Boolean(last) : matching.length > 50 && Boolean(last)) &&
+        last
+          ? makeCursor(last)
+          : null,
+      prevCursor:
+        (reverse
+          ? matching.length > 50 && Boolean(first)
+          : Boolean(beforeId && first)) && first
+          ? makeCursor(first, "prev")
+          : null,
       summary,
     });
   });
@@ -487,16 +555,15 @@ export function demoOrdersApi(data: Data) {
     return c.json({ order: row.order });
   });
   function recycleItems(): RecycleItem[] {
+    const cutoff = Date.now() - 30 * day;
     return orders.flatMap(({ order, deletedAt }) =>
-      deletedAt
+      deletedAt && Date.parse(deletedAt) > cutoff
         ? [
             {
               entity: "order" as const,
               id: order.id,
-              title: `ORD-${order.number} · ${order.partyName}`,
-              description:
-                data.companies.find((c) => c.id === order.companyId)?.name ??
-                "",
+              title: `${formatOrderNumber(order.number)} · ${order.partyName}`,
+              description: `${order.lines.length} ${order.lines.length === 1 ? "line" : "lines"} · ordered ${fmtDay(order.date)}`,
               deletedAt,
               purgeAt: new Date(Date.parse(deletedAt) + 30 * day).toISOString(),
             },
@@ -505,7 +572,11 @@ export function demoOrdersApi(data: Data) {
     );
   }
   function restore(id: string): boolean {
-    const row = orders.find((r) => r.order.id === id && r.deletedAt);
+    const cutoff = Date.now() - 30 * day;
+    const row = orders.find(
+      (r) =>
+        r.order.id === id && r.deletedAt && Date.parse(r.deletedAt) > cutoff,
+    );
     if (!row) return false;
     const before = snapshot(row.order);
     row.deletedAt = null;

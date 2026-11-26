@@ -19,7 +19,7 @@ import { WHATSAPP_PARTITION } from "./policy";
 export const PRIMARY_ACCOUNT_ID = "default";
 export const ACCOUNTS_FILE = "whatsapp-accounts.json";
 export const MAX_ACCOUNTS = 8;
-export const ACCOUNT_LABEL_MAX = 40;
+const ACCOUNT_LABEL_MAX = 40;
 
 export type WhatsAppAccount = {
   id: string;

@@ -29,7 +29,7 @@ import {
 } from "./auth-shared";
 
 const proof = z.object({
-  requestId: z.string().uuid(),
+  requestId: z.uuid().toLowerCase(),
   claimSecret: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
 });
 const startBody = proof
@@ -144,7 +144,7 @@ authStaffLoginRoute.get(
   async (c) => {
     c.header("Cache-Control", "no-store");
     const query = z
-      .object({ cursor: z.string().uuid().optional() })
+      .object({ cursor: z.uuid().toLowerCase().optional() })
       .strict()
       .safeParse(c.req.query());
     if (!query.success) return badRequest(c, "invalid_request");
@@ -164,7 +164,7 @@ authStaffLoginRoute.post(
   requireAuth,
   requireSuperAdmin,
   async (c) => {
-    const target = z.string().uuid().safeParse(c.req.param("id"));
+    const target = z.uuid().toLowerCase().safeParse(c.req.param("id"));
     if (!target.success) return badRequest(c, "invalid_request");
     return c.json(
       await resetStaffAccess(getDb(c.env), c.get("auth"), target.data),

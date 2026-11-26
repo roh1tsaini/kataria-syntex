@@ -1,11 +1,22 @@
 import type { JSX, ReactNode } from "react";
-import { fmtDay, fmtKg, type SharedChallan } from "@kataria-syntex/shared";
+import {
+  boxCell,
+  challanExtras,
+  challanTotals,
+  fmtDay,
+  fmtKg,
+  isSharedDeliveryChallan,
+  printKg,
+  printShortDate,
+  type SharedChallan,
+  type SharedDeliveryChallan,
+  type SharedJobChallan,
+} from "@kataria-syntex/shared";
 
 /**
  * Phone "Details" view: the printed challan read as labelled rows instead of a
- * scaled sheet. Labels, order and formatting come from
- * `packages/shared/src/job-challan.ts`, so a person comparing the screen with
- * the paper reads the same words and the same numbers.
+ * scaled sheet. Labels, order and formatting match the printed paper layout,
+ * so a person comparing the screen with the paper reads the same words and numbers.
  */
 
 /** Printed empty-value glyph; the paper challan uses it for every blank field. */
@@ -26,12 +37,12 @@ function show(value: string | number | null | undefined): string {
 }
 
 /** "Paper tube · 8 g each" — the printed tare line, name and weight in one value. */
-function tare(value: SharedChallan["tubeTare"]): string {
+function tare(value: SharedJobChallan["tubeTare"]): string {
   return value ? `${value.name} · ${value.grams} g each` : EMPTY;
 }
 
 /** Colours once each, in planned order, the way the per-batch table lists them. */
-function colors(challan: SharedChallan): string {
+function colors(challan: SharedJobChallan): string {
   const planned = challan.rows.map((row) => row.colorName ?? "Not planned");
   return show([...new Set(planned)].join(", "));
 }
@@ -113,11 +124,179 @@ function Group({
   );
 }
 
+function DeliveryChallanDetails({
+  challan,
+}: {
+  challan: SharedDeliveryChallan;
+}): JSX.Element {
+  const totals = challanTotals(challan.rows);
+  const extras = challanExtras({
+    ...challan,
+    copies: ["Original", "Duplicate"],
+  });
+  const toFields: Field[] = [
+    {
+      label: "Party",
+      value: challan.party.printName ? show(challan.party.name) : EMPTY,
+    },
+    ...(challan.party.printName
+      ? [
+          {
+            label: "Address",
+            value: show(challan.party.address),
+            lines: true,
+          },
+          { label: "Mobile", value: show(challan.party.mobile) },
+          { label: "GSTIN", value: show(challan.party.gstin) },
+        ]
+      : []),
+    ...(challan.deliveryAt
+      ? [
+          {
+            label: "Consignee / Delivery At",
+            value: show(
+              [challan.deliveryAt.name, challan.deliveryAt.address]
+                .filter(Boolean)
+                .join("\n"),
+            ),
+            lines: true,
+          },
+        ]
+      : []),
+  ];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Group name="from" title="From">
+        <Card>
+          <Rows
+            fields={[
+              { label: "Name", value: show(challan.firm.name) },
+              {
+                label: "Address",
+                value: show(challan.firm.address),
+                lines: true,
+              },
+              { label: "GSTIN", value: show(challan.firm.gstin) },
+              { label: "PAN", value: show(challan.firm.pan) },
+              { label: "Mobile", value: show(challan.firm.mobile) },
+            ]}
+          />
+        </Card>
+      </Group>
+
+      <Group name="to" title="To">
+        <Card>
+          <Rows fields={toFields} />
+        </Card>
+      </Group>
+
+      <Group name="challan" title={challan.title}>
+        <Card>
+          <Rows
+            fields={[
+              { label: "Challan No.", value: show(challan.number) },
+              {
+                label: "Financial year",
+                value: show(challan.financialYear),
+              },
+              { label: "Date", value: printShortDate(challan.date) },
+              ...extras.map((extra) => ({
+                label: extra.label,
+                value: show(extra.value),
+              })),
+            ]}
+          />
+        </Card>
+      </Group>
+
+      <Group name="items" title="Items">
+        <div className="flex flex-col gap-3">
+          {challan.rows.map((row, index) => (
+            <Card key={`${index}-${row.boxNo}-${row.lotNo}`}>
+              <Rows
+                fields={[
+                  {
+                    label: `Row ${index + 1}`,
+                    value: show(boxCell(row.boxNo, row.bags)),
+                  },
+                  { label: "Lot No.", value: show(row.lotNo) },
+                  { label: "Denier", value: show(row.denier) },
+                  { label: "Color", value: show(row.color) },
+                  { label: "Cheese", value: show(row.cheese) },
+                  { label: "Gross Wt.", value: `${printKg(row.grossKg)} kg` },
+                  { label: "Less Wt.", value: `${printKg(row.lessKg)} kg` },
+                  {
+                    label: "Nett Wt.",
+                    value: `${printKg(row.netKg)} kg`,
+                    strong: true,
+                  },
+                ]}
+              />
+            </Card>
+          ))}
+        </div>
+      </Group>
+
+      <Group name="totals" title="Totals">
+        <Card>
+          <Rows
+            fields={[
+              { label: "Total Box", value: String(totals.boxes), strong: true },
+              {
+                label: "Total Cheese",
+                value: String(totals.cheese),
+                strong: true,
+              },
+              {
+                label: "Total Gross Wt.",
+                value: `${printKg(totals.grossKg)} kg`,
+              },
+              {
+                label: "Total Less Wt.",
+                value: `${printKg(totals.lessKg)} kg`,
+              },
+              {
+                label: "Total Nett Wt.",
+                value: `${printKg(totals.netKg)} kg`,
+                strong: true,
+              },
+            ]}
+          />
+        </Card>
+      </Group>
+
+      {challan.remarks ? (
+        <Group name="remarks" title="Remarks">
+          <Card>
+            <p className="px-4 py-3 text-body whitespace-pre-wrap text-ink [overflow-wrap:anywhere]">
+              {challan.remarks}
+            </p>
+          </Card>
+        </Group>
+      ) : null}
+
+      {challan.firm.terms ? (
+        <Group name="terms" title="Terms">
+          <Card>
+            <p className="px-4 py-3 text-meta whitespace-pre-wrap text-ink-soft [overflow-wrap:anywhere]">
+              {challan.firm.terms}
+            </p>
+          </Card>
+        </Group>
+      ) : null}
+    </div>
+  );
+}
+
 export function ChallanDetails({
   challan,
 }: {
   challan: SharedChallan;
 }): JSX.Element {
+  if (isSharedDeliveryChallan(challan)) {
+    return <DeliveryChallanDetails challan={challan} />;
+  }
   const tares: Field[] = [
     { label: "Tube tare", value: tare(challan.tubeTare) },
     { label: "Bag tare", value: tare(challan.bagTare) },

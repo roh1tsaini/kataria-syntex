@@ -12,6 +12,7 @@ import {
 import { createDemoApi } from "./api.ts";
 
 const receipt: RawSnapshot = {
+  entryKind: "receipt",
   date: "2026-10-28",
   supplierId: null,
   ownerId: "demo-company",
@@ -20,10 +21,15 @@ const receipt: RawSnapshot = {
   grossKg: null,
   tareKg: null,
   bags: 0,
+  eachBagKg: null,
   cones: null,
+  boxes: null,
   notes: null,
   denier: "150/48",
+  doNo: null,
   challanNo: null,
+  invoiceNo: null,
+  creditNoteWithStock: false,
 };
 
 type Operation = {

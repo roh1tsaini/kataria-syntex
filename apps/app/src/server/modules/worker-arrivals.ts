@@ -103,6 +103,7 @@ export function recordWorkerArrival(
           workerId: input.workerId,
           date: input.date,
           challanNo: input.challanNo,
+          workerInvoiceNo: input.workerInvoiceNo ?? null,
           notes: input.notes,
           ...input.measurements,
           revision: 1,
@@ -151,6 +152,7 @@ export function recordWorkerArrival(
             bags: output.bags,
             cones: output.cones,
             ...output.measurements,
+            gainKg: output.gainKg ?? null,
           });
           for (const link of output.sourceLinks) {
             const sourceSend = sends.find((send) => send.id === link.sendId);

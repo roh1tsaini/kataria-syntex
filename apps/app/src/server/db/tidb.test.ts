@@ -127,6 +127,8 @@ describe("TiDB master writes", () => {
     const { db, done } = scriptedDatabase([
       begin,
       ...writeSteps(),
+      // Duplicate-name check reads the live quality names first.
+      { query: /^select `id`, `name` from `qualities`/ },
       { query: /^insert into `qualities`/, changed: 1 },
       ...historyAllocation(),
       {

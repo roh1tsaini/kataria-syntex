@@ -13,7 +13,6 @@ import {
 import {
   ArrowDownUp,
   ChevronDown,
-  ChevronLeft,
   ChevronsUpDown,
   ChevronUp,
   ListFilter,
@@ -21,7 +20,6 @@ import {
   SearchX,
   X,
 } from "lucide-react";
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
   defaultRangeExtractor,
   measureElement as measureVirtualElement,
@@ -32,20 +30,8 @@ import {
 import type { RegisterSort } from "@kataria-syntex/app-core";
 
 import { CountPill } from "@/ui/components/register-card";
-import { IconButton } from "@/ui/components/icon-button";
-import { useCloseOnChoiceOpen } from "@/ui/components/choice-page";
+import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Dialog,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
-import {
-  SheetHostContext,
-  useSheetChoiceHost,
-  useSheetResizeMotion,
-} from "@/ui/components/ui/sheet-morph";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
 import {
   InputGroup,
@@ -147,7 +133,6 @@ export function RegisterToolbar<Key extends string>({
   onClearFilters,
   onClearAll,
   viewControl,
-  compact = viewControl !== undefined,
   children,
 }: {
   title: string;
@@ -163,9 +148,8 @@ export function RegisterToolbar<Key extends string>({
   filters: { key: string; label: string; onRemove: () => void }[];
   onClearFilters: () => void;
   onClearAll: () => void;
+  /** Wide: beside sort. Phone: inside the Filter and sort sheet. */
   viewControl?: ReactNode;
-  /** Phone: search and one Filter and sort button, with no title row. */
-  compact?: boolean;
   children?: ReactNode;
 }) {
   const phone = useFormFactor();
@@ -175,7 +159,6 @@ export function RegisterToolbar<Key extends string>({
     (total !== undefined && total > 0) ||
     filters.length > 0 ||
     search.length > 0;
-  const sheet = phone && compact;
   const sortValue = `${sort.key}:${sort.direction}`;
   const sortItems = sortOptions.map((option) => ({
     value: `${option.sort.key}:${option.sort.direction}`,
@@ -192,7 +175,8 @@ export function RegisterToolbar<Key extends string>({
       {item.label}
     </SelectItem>
   ));
-  const filterLabel = sheet ? "Filter and sort" : "Filters";
+  // Phone pairs search with one Filter and sort button that holds sort and view.
+  const filterLabel = phone ? "Filter and sort" : "Filters";
   const filterButton = (
     <Button
       variant="outline"
@@ -214,13 +198,13 @@ export function RegisterToolbar<Key extends string>({
   );
   const filterContent = (
     <div className="register-filter-panel">
-      {sheet && viewControl && (
+      {phone && viewControl && (
         <div className="register-sheet-view">
           <p className="register-sheet-label">View</p>
           {viewControl}
         </div>
       )}
-      {sheet && (
+      {phone && (
         <RegisterSortField
           value={sortValue}
           items={sortItems}
@@ -230,8 +214,8 @@ export function RegisterToolbar<Key extends string>({
         </RegisterSortField>
       )}
       {children}
-      <div className="register-filter-footer">
-        {children ? (
+      {phone ? (
+        children && (
           <Button
             variant="ghost"
             onClick={onClearFilters}
@@ -239,53 +223,46 @@ export function RegisterToolbar<Key extends string>({
           >
             Clear filters
           </Button>
-        ) : (
-          <span />
-        )}
-        <Button onClick={() => setFiltersOpen(false)}>Done</Button>
-      </div>
+        )
+      ) : (
+        <div className="register-filter-footer">
+          {children ? (
+            <Button
+              variant="ghost"
+              onClick={onClearFilters}
+              disabled={!filters.length}
+            >
+              Clear filters
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Button onClick={() => setFiltersOpen(false)}>Done</Button>
+        </div>
+      )}
     </div>
   );
   const countLabel = registerCountLabel(count, total);
 
   return (
     <div className="register-tools">
-      {sheet ? (
-        <>
-          <h2 className="sr-only">{title}</h2>
-          {countLabel !== null && (
-            <span
-              className="register-result-count sr-only"
-              role="status"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              {countLabel} matching records
-            </span>
-          )}
-        </>
-      ) : (
-        <div className="register-heading-row">
-          <div className="register-heading">
-            <h2>{title}</h2>
-            {countLabel !== null && (
-              <span
-                className="register-result-count"
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-              >
-                <CountPill>{countLabel}</CountPill>
-                <span className="sr-only">matching records</span>
-              </span>
-            )}
-          </div>
-          {enabled && phone && viewControl}
-        </div>
-      )}
+      <div className="register-heading">
+        <h2>{title}</h2>
+        {countLabel !== null && (
+          <span
+            className="register-result-count"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
+            <CountPill>{countLabel}</CountPill>
+            <span className="sr-only">matching records</span>
+          </span>
+        )}
+      </div>
       {enabled && (
         <>
-          <div className="register-toolbar" data-compact={sheet || undefined}>
+          <div className="register-toolbar">
             <InputGroup className="register-search" role="search">
               <InputGroupAddon align="inline-start">
                 <Search aria-hidden className="size-4" />
@@ -306,23 +283,21 @@ export function RegisterToolbar<Key extends string>({
                   aria-label="Clear search"
                   onClick={() => onSearchChange("")}
                 >
-                  <X className="size-4" aria-hidden />
+                  <X aria-hidden />
                 </InputGroupButton>
               )}
             </InputGroup>
-            {(children || sheet) &&
+            {(children || phone) &&
               (phone ? (
                 <>
                   {filterButton}
-                  <RegisterFilterSheet
+                  <FieldActionSheet
                     open={filtersOpen}
                     onOpenChange={setFiltersOpen}
-                    title={
-                      filterLabel === "Filters" ? "Filter records" : filterLabel
-                    }
+                    title={filterLabel}
                   >
                     {filterContent}
-                  </RegisterFilterSheet>
+                  </FieldActionSheet>
                 </>
               ) : (
                 <Popover open={filtersOpen} onOpenChange={setFiltersOpen}>
@@ -337,7 +312,7 @@ export function RegisterToolbar<Key extends string>({
                   </PopoverContent>
                 </Popover>
               ))}
-            {!sheet && (
+            {!phone && (
               <Select
                 value={sortValue}
                 items={sortItems}
@@ -347,7 +322,7 @@ export function RegisterToolbar<Key extends string>({
                 <SelectTrigger
                   className="register-sort-picker"
                   aria-label="Sort records"
-                  layout={phone ? "field" : "content"}
+                  layout="content"
                 >
                   <ArrowDownUp
                     className="size-4 text-muted-foreground"
@@ -379,7 +354,7 @@ export function RegisterToolbar<Key extends string>({
                   onClick={filter.onRemove}
                 >
                   <span>{filter.label}</span>
-                  <X className="size-3.5" aria-hidden />
+                  <X aria-hidden />
                 </Button>
               ))}
               {count !== 0 && (
@@ -396,122 +371,12 @@ export function RegisterToolbar<Key extends string>({
 }
 
 /** One count in one pill: "8", or "3 of 8" while criteria narrow it. */
-export function registerCountLabel(count?: number, total?: number) {
+function registerCountLabel(count?: number, total?: number) {
   if (count === undefined) return null;
   const number = (value: number) => value.toLocaleString("en-IN");
   return total === undefined || count === total
     ? number(count)
     : `${number(count)} of ${number(total)}`;
-}
-
-/**
- * Phone filter/sort sheet. Uses the soft close button at the top level
- * (not a back chevron) while keeping the shared SheetHostContext so nested
- * Select fields morph cleanly inside the same floating island.
- */
-function RegisterFilterSheet({
-  open,
-  onOpenChange,
-  title,
-  children,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  children: ReactNode;
-}) {
-  const { choice, slot, context } = useSheetChoiceHost(open);
-  const popup = useSheetResizeMotion(open);
-  const closeOnChoice = useCallback(() => onOpenChange(false), [onOpenChange]);
-  useCloseOnChoiceOpen(closeOnChoice, open);
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(next, details) => {
-        if (!next && details.reason === "escape-key")
-          details.event.preventDefault();
-        onOpenChange(next);
-      }}
-    >
-      <DialogPortal keepMounted>
-        <DialogOverlay
-          forceRender
-          data-slot="field-action-sheet-overlay"
-          className="w-screen"
-        />
-        <DialogPrimitive.Popup
-          ref={popup}
-          data-slot="field-action-sheet-content"
-          data-choosing={choice ? "true" : undefined}
-          className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none"
-        >
-          <div
-            className={
-              choice ? "ui-field-sheet-header" : "register-filter-sheet-header"
-            }
-          >
-            {choice ? (
-              <>
-                <IconButton
-                  type="button"
-                  aria-label={`Back to ${title}`}
-                  variant="secondary"
-                  shape="circle"
-                  onClick={choice.close}
-                >
-                  <ChevronLeft
-                    className="size-5.5 -translate-x-px"
-                    aria-hidden="true"
-                  />
-                </IconButton>
-                <DialogTitle className="ui-field-sheet-title">
-                  {choice.title}
-                </DialogTitle>
-                {choice.selectedLabel !== undefined && (
-                  <p className="ui-field-sheet-selection">
-                    Current: {choice.selectedLabel}
-                  </p>
-                )}
-              </>
-            ) : (
-              <>
-                <DialogTitle className="ui-field-sheet-title">
-                  {title}
-                </DialogTitle>
-                <DialogPrimitive.Close
-                  render={
-                    <IconButton
-                      type="button"
-                      aria-label="Close"
-                      variant="secondary"
-                      shape="circle"
-                    />
-                  }
-                >
-                  <X aria-hidden="true" />
-                </DialogPrimitive.Close>
-              </>
-            )}
-          </div>
-          <SheetHostContext.Provider value={context}>
-            <div className="ui-field-sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
-              <div className="ui-field-sheet-primary" hidden={Boolean(choice)}>
-                <div className="ui-field-sheet-body">
-                  <div className="ring-room">{children}</div>
-                </div>
-              </div>
-              <div
-                className="ui-field-sheet-choice"
-                hidden={!choice}
-                ref={slot}
-              />
-            </div>
-          </SheetHostContext.Provider>
-        </DialogPrimitive.Popup>
-      </DialogPortal>
-    </Dialog>
-  );
 }
 
 /** Sort as a labelled field inside the phone Filter and sort sheet. */
@@ -743,8 +608,14 @@ export function useRegisterWindow<T extends { id: string }>(
   {
     enabled = true,
     anchorIsList = false,
-  }: { enabled?: boolean; anchorIsList?: boolean } = {},
+    windowKey,
+  }: { enabled?: boolean; anchorIsList?: boolean; windowKey?: string } = {},
 ) {
+  const rowHeights = useRef(new Map<string, number>());
+  const previousWindow = useRef<{ rows: readonly T[]; key?: string }>({
+    rows: [],
+    key: windowKey,
+  });
   const [geometry, setGeometry] = useState<{
     root: HTMLElement | null;
     register: Element | null;
@@ -888,6 +759,8 @@ export function useRegisterWindow<T extends { id: string }>(
     scrollMargin: geometry.margin,
     estimateSize: () => estimateSize,
     overscan: 8,
+    // Leave the scroll event free to finish before rendering the next window.
+    useFlushSync: false,
     useAnimationFrameWithResizeObserver: true,
     observeElementRect: (instance, onRect) =>
       observeElementRect(instance, (rect) => {
@@ -902,6 +775,9 @@ export function useRegisterWindow<T extends { id: string }>(
       const size = measureVirtualElement(element, entry, instance);
       if (size > 0) {
         measuredSizes.current.set(element, size);
+        const index = Number((element as HTMLElement).dataset.index);
+        const id = currentRows.current[index]?.id;
+        if (id) rowHeights.current.set(id, size);
         return size;
       }
       return previous;
@@ -909,6 +785,49 @@ export function useRegisterWindow<T extends { id: string }>(
     getItemKey,
     rangeExtractor,
   });
+  useLayoutEffect(() => {
+    const previous = previousWindow.current;
+    previousWindow.current = { rows, key: windowKey };
+    if (
+      !enabled ||
+      !geometry.root ||
+      previous.key !== windowKey ||
+      previous.rows.length === 0 ||
+      rows.length === 0 ||
+      previous.rows[0]?.id === rows[0]?.id
+    )
+      return;
+    const dropped = previous.rows.findIndex((row) => row.id === rows[0]?.id);
+    if (
+      dropped > 0 &&
+      (rows.length === 1 || previous.rows[dropped + 1]?.id === rows[1]?.id)
+    ) {
+      const delta = previous.rows
+        .slice(0, dropped)
+        .reduce(
+          (sum, row) => sum + (rowHeights.current.get(row.id) ?? estimateSize),
+          0,
+        );
+      geometry.root.scrollTop = Math.max(0, geometry.root.scrollTop - delta);
+      virtualizer.measure();
+      return;
+    }
+    const prepended = rows.findIndex((row) => row.id === previous.rows[0]?.id);
+    if (
+      prepended > 0 &&
+      (previous.rows.length === 1 ||
+        rows[prepended + 1]?.id === previous.rows[1]?.id)
+    ) {
+      const delta = rows
+        .slice(0, prepended)
+        .reduce(
+          (sum, row) => sum + (rowHeights.current.get(row.id) ?? estimateSize),
+          0,
+        );
+      geometry.root.scrollTop += delta;
+      virtualizer.measure();
+    }
+  }, [enabled, estimateSize, geometry.root, rows, virtualizer, windowKey]);
   return {
     getTotalSize: virtualizer.getTotalSize,
     measureElement: virtualizer.measureElement,

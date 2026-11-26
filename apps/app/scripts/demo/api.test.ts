@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { z } from "zod";
 import {
   managementEventsPageSchema,
+  masterInputSchema,
+  rawRegisterPageSchema,
   telegramAdminsPageSchema,
   type RawSnapshot,
 } from "@kataria-syntex/shared";
@@ -10,6 +12,7 @@ import { createDemoApi } from "./api.ts";
 import { DEMO_LOGIN } from "./content/records.ts";
 
 const input = {
+  entryKind: "receipt",
   date: "2026-10-28",
   supplierId: null,
   ownerId: "demo-company",
@@ -18,10 +21,15 @@ const input = {
   grossKg: null,
   tareKg: null,
   bags: null,
+  eachBagKg: null,
   cones: null,
+  boxes: null,
   notes: "Printed box reference 06-26",
   denier: null,
+  doNo: null,
   challanNo: null,
+  invoiceNo: null,
+  creditNoteWithStock: false,
 } satisfies RawSnapshot;
 
 describe("local UI demo", () => {
@@ -499,5 +507,205 @@ describe("local UI demo", () => {
         ),
     ).toBe(false);
     expect(production.define?.["import.meta.env.VITE_API_URL"]).toBeUndefined();
+  });
+
+  test("raw-material and masters register endpoints paginate forward and backward across full datasets", async () => {
+    const api = createDemoApi();
+    for (let index = 0; index < 55; index += 1) {
+      const response = await api.request("/api/raw-material", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Operation-Id": crypto.randomUUID(),
+          "X-Operation-Created-At": new Date().toISOString(),
+        },
+        body: JSON.stringify({
+          ...input,
+          companyId: "demo-company",
+          lotNo: `PAGE-LOT-${String(index + 1).padStart(3, "0")}`,
+          netKg: 100 + index,
+        }),
+      });
+      expect(response.status).toBe(201);
+      const color = await api.request("/api/masters/color", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          masterInputSchema.parse({
+            kind: "color",
+            name: `Page Shade ${String(index + 1).padStart(3, "0")}`,
+          }),
+        ),
+      });
+      expect(color.status).toBe(201);
+    }
+
+    const rawPage1 = rawRegisterPageSchema.parse(
+      await (
+        await api.request(
+          "/api/raw-material/register?company=demo-company&sort=netKg&direction=asc",
+        )
+      ).json(),
+    );
+    expect(rawPage1.entries).toHaveLength(50);
+    expect(rawPage1.prevCursor).toBeNull();
+    expect(rawPage1.nextCursor).not.toBeNull();
+    expect(rawPage1.summary.total).toBeGreaterThanOrEqual(55);
+
+    const rawPage2 = rawRegisterPageSchema.parse(
+      await (
+        await api.request(
+          `/api/raw-material/register?company=demo-company&sort=netKg&direction=asc&cursor=${encodeURIComponent(JSON.stringify(rawPage1.nextCursor))}`,
+        )
+      ).json(),
+    );
+    expect(rawPage2.entries.length).toBeGreaterThan(0);
+    expect(rawPage2.prevCursor?.edge).toBe("prev");
+
+    const rawBack = rawRegisterPageSchema.parse(
+      await (
+        await api.request(
+          `/api/raw-material/register?company=demo-company&sort=netKg&direction=asc&cursor=${encodeURIComponent(JSON.stringify(rawPage2.prevCursor))}`,
+        )
+      ).json(),
+    );
+    expect(rawBack.entries.map((entry) => entry.id)).toEqual(
+      rawPage1.entries.map((entry) => entry.id),
+    );
+    expect(rawBack.prevCursor).toBeNull();
+
+    const stockRes = await api.request(
+      "/api/job-work/stock?company=demo-company",
+    );
+    expect(stockRes.status).toBe(200);
+    const stockPayload = (await stockRes.json()) as {
+      stock: Array<{ receiptId: string }>;
+    };
+    expect(stockPayload.stock.length).toBeGreaterThanOrEqual(55);
+
+    const colorPage1 = (await (
+      await api.request("/api/masters/color/register?direction=asc")
+    ).json()) as {
+      records: Array<{ id: string }>;
+      nextCursor: { scope: string; id: string; name: string } | null;
+      prevCursor: {
+        scope: string;
+        id: string;
+        name: string;
+        edge: "prev";
+      } | null;
+      count: number;
+      total: number;
+    };
+    expect(colorPage1.records).toHaveLength(50);
+    expect(colorPage1.prevCursor).toBeNull();
+    expect(colorPage1.nextCursor).not.toBeNull();
+
+    const colorPage2 = (await (
+      await api.request(
+        `/api/masters/color/register?direction=asc&cursor=${encodeURIComponent(JSON.stringify(colorPage1.nextCursor))}`,
+      )
+    ).json()) as typeof colorPage1;
+    expect(colorPage2.records.length).toBeGreaterThan(0);
+    expect(colorPage2.prevCursor?.edge).toBe("prev");
+
+    const colorBack = (await (
+      await api.request(
+        `/api/masters/color/register?direction=asc&cursor=${encodeURIComponent(JSON.stringify(colorPage2.prevCursor))}`,
+      )
+    ).json()) as typeof colorPage1;
+    expect(colorBack.records.map((row) => row.id)).toEqual(
+      colorPage1.records.map((row) => row.id),
+    );
+    expect(colorBack.prevCursor).toBeNull();
+  });
+
+  test("recycle bin paginates forward and backward, applies 30-day retention with link protection, and sign-out gates protected routes", async () => {
+    const api = createDemoApi();
+    const lotBase = Date.now();
+    for (let index = 0; index < 55; index += 1) {
+      const created = await api.request("/api/raw-material", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...input,
+          companyId: "demo-company",
+          lotNo: `BIN-${lotBase}-${index + 1}`,
+          netKg: 80 + index,
+        }),
+      });
+      expect(created.status).toBe(201);
+      const { entry } = (await created.json()) as { entry: { id: string } };
+      const deleted = await api.request(`/api/raw-material/${entry.id}`, {
+        method: "DELETE",
+      });
+      expect(deleted.status).toBe(204);
+    }
+
+    const binPage1 = (await (
+      await api.request("/api/recycle-bin?sort=title&direction=asc")
+    ).json()) as {
+      items: Array<{
+        id: string;
+        entity: string;
+        title: string;
+        purgeAt: string | null;
+      }>;
+      summary: { count: number; total: number };
+      nextCursor: unknown;
+      prevCursor: { edge?: string } | null;
+    };
+    expect(binPage1.items).toHaveLength(50);
+    expect(binPage1.prevCursor).toBeNull();
+    expect(binPage1.nextCursor).not.toBeNull();
+    expect(binPage1.summary.total).toBeGreaterThanOrEqual(55);
+
+    const binPage2 = (await (
+      await api.request(
+        `/api/recycle-bin?sort=title&direction=asc&cursor=${encodeURIComponent(JSON.stringify(binPage1.nextCursor))}`,
+      )
+    ).json()) as typeof binPage1;
+    expect(binPage2.items.length).toBeGreaterThan(0);
+    expect(binPage2.prevCursor?.edge).toBe("prev");
+
+    const binBack = (await (
+      await api.request(
+        `/api/recycle-bin?sort=title&direction=asc&cursor=${encodeURIComponent(JSON.stringify(binPage2.prevCursor))}`,
+      )
+    ).json()) as typeof binPage1;
+    expect(binBack.items.map((item) => item.id)).toEqual(
+      binPage1.items.map((item) => item.id),
+    );
+    expect(binBack.prevCursor).toBeNull();
+
+    const filteredBin = (await (
+      await api.request(
+        `/api/recycle-bin?q=${encodeURIComponent(`BIN-${lotBase}-55`)}`,
+      )
+    ).json()) as typeof binPage1;
+    expect(filteredBin.summary.count).toBe(1);
+    expect(filteredBin.items[0]?.purgeAt).not.toBeNull();
+
+    // Sign-out cookie gates protected API routes while health/config remain reachable
+    const logoutRes = await api.request("/api/auth/logout", { method: "POST" });
+    expect(logoutRes.status).toBe(200);
+    const cookie =
+      logoutRes.headers.get("set-cookie")?.split(";")[0] ?? "demo-signed-out=1";
+    expect(
+      (await api.request("/api/health", { headers: { Cookie: cookie } }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await api.request("/api/auth/config", { headers: { Cookie: cookie } }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await api.request("/api/auth/me", { headers: { Cookie: cookie } }))
+        .status,
+    ).toBe(401);
+    expect(
+      (await api.request("/api/recycle-bin", { headers: { Cookie: cookie } }))
+        .status,
+    ).toBe(401);
   });
 });

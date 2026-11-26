@@ -36,6 +36,7 @@ export function MasterHistoryPage({
   const canRestore =
     canWork(user, "masters.manage") && canWork(user, "history.restore");
   const parties = useMasters((state) => state.parties);
+  const qualities = useMasters((state) => state.qualities);
   const [versions, setVersions] = useState<MasterVersion[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [reload, setReload] = useState(0);
@@ -171,9 +172,9 @@ export function MasterHistoryPage({
                 before={
                   version.before == null
                     ? version.before
-                    : masterFields(version.before, parties)
+                    : masterFields(version.before, parties, qualities)
                 }
-                after={masterFields(version.data, parties)}
+                after={masterFields(version.data, parties, qualities)}
                 canRestore={canRestore}
                 restoring={restoringVersion === version.version}
                 mutationPending={saving}

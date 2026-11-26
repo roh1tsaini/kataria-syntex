@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect, receiptPage, receiptRows } from "./fixtures/app";
 import type { ScaleScript } from "./fixtures/fake-scale-reading";
 
@@ -10,9 +10,14 @@ import type { ScaleScript } from "./fixtures/fake-scale-reading";
 
 type Camera = "working" | "blocked" | "none";
 
-async function setUp(page: Page, camera: Camera, script?: ScaleScript) {
+async function setUp(
+  page: Page,
+  camera: Camera,
+  script?: ScaleScript,
+  torch = false,
+) {
   await page.addInitScript(
-    ({ camera, script }) => {
+    ({ camera, script, torch }) => {
       if (script) window.__kcScaleScript = script;
       const devices = navigator.mediaDevices;
       devices.enumerateDevices = async () =>
@@ -48,28 +53,72 @@ async function setUp(page: Page, camera: Camera, script?: ScaleScript) {
           requestAnimationFrame(draw);
         };
         draw();
-        return canvas.captureStream(15);
+        const stream = canvas.captureStream(15);
+        if (torch) {
+          // A rear camera with a flash: report torch and accept the toggle.
+          for (const track of stream.getVideoTracks()) {
+            track.getCapabilities = () =>
+              ({ torch: true }) as MediaTrackCapabilities;
+            track.applyConstraints = async () => {};
+          }
+        }
+        return stream;
       };
     },
-    { camera, script },
+    { camera, script, torch },
   );
 }
 
 async function openReceipt(page: Page) {
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = receiptPage(page);
   const gross = form.getByRole("textbox", { name: /^Gross weight/ });
   await expect(gross).toBeVisible();
   return { form, gross };
 }
 
-const scanButton = (page: Page) =>
-  receiptPage(page).getByRole("button", {
-    name: "Scan from scale",
-    description: "For Gross weight",
-  });
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
+
+/**
+ * The scan affordance for one weight field: an icon button inside the field on
+ * wide layouts, and the floating "Scan weight" pill that appears while the
+ * field has focus on phone.
+ */
+async function scanFrom(page: Page, field: Locator) {
+  if (isPhone(page)) {
+    await field.focus();
+    const pill = page.getByRole("button", {
+      name: "Scan weight",
+      description: "For Gross weight",
+    });
+    await expect(pill).toBeVisible();
+    await pill.click();
+    return;
+  }
+  await page
+    .getByRole("button", {
+      name: "Scan from scale",
+      description: "For Gross weight",
+    })
+    .click();
+}
+
+/** Whether the affordance is offered at all, without opening the scanner. */
+async function expectScanOffered(page: Page, field: Locator, offered: boolean) {
+  if (isPhone(page)) await field.focus();
+  const scan = isPhone(page)
+    ? page.getByRole("button", {
+        name: "Scan weight",
+        description: "For Gross weight",
+      })
+    : page.getByRole("button", {
+        name: "Scan from scale",
+        description: "For Gross weight",
+      });
+  await expect(scan).toHaveCount(offered ? 1 : 0);
+}
 
 test("typing stays the default and Scan hides without a camera", async ({
   page,
@@ -78,7 +127,7 @@ test("typing stays the default and Scan hides without a camera", async ({
   const { gross } = await openReceipt(page);
   await gross.fill("12.5");
   await expect(gross).toHaveValue("12.5");
-  await expect(scanButton(page)).toHaveCount(0);
+  await expectScanOffered(page, gross, false);
 });
 
 test("locks a steady reading and fills the field only when used", async ({
@@ -91,7 +140,7 @@ test("locks a steady reading and fills the field only when used", async ({
   const { gross } = await openReceipt(page);
   await gross.fill("1");
   const id = await gross.getAttribute("id");
-  await scanButton(page).click();
+  await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("For Gross weight")).toBeVisible();
@@ -120,7 +169,7 @@ test("explains a reading the form would reject and leaves it to fix", async ({
 }) => {
   await setUp(page, "working", { reads: ["2.3455"] });
   const { form, gross } = await openReceipt(page);
-  await scanButton(page).click();
+  await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog.getByRole("alert")).toContainText("3 decimal places");
   await dialog.getByRole("button", { name: "Use 2.3455 kg" }).click();
@@ -134,7 +183,7 @@ test("guides staff when the display stays unreadable", async ({ page }) => {
   await setUp(page, "working", { reads: [null] });
   const { gross } = await openReceipt(page);
   await gross.fill("7");
-  await scanButton(page).click();
+  await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(
     dialog.getByText("Fit the scale display in the box"),
@@ -151,8 +200,8 @@ test("guides staff when the display stays unreadable", async ({ page }) => {
 
 test("explains blocked camera access in plain words", async ({ page }) => {
   await setUp(page, "blocked", { reads: [null] });
-  await openReceipt(page);
-  await scanButton(page).click();
+  const { gross } = await openReceipt(page);
+  await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog.getByRole("alert")).toContainText(
     "Camera access blocked",
@@ -167,8 +216,8 @@ test("explains blocked camera access in plain words", async ({ page }) => {
 
 test("offers a retry when the reader cannot start", async ({ page }) => {
   await setUp(page, "working", { reads: [null], failLoad: true });
-  await openReceipt(page);
-  await scanButton(page).click();
+  const { gross } = await openReceipt(page);
+  await scanFrom(page, gross);
   const dialog = page.getByRole("dialog", { name: "Scan weight" });
   await expect(dialog.getByRole("alert")).toContainText(
     "Weight reader didn’t start",
@@ -178,12 +227,86 @@ test("offers a retry when the reader cannot start", async ({ page }) => {
 
 test("job-work send weights offer Scan too", async ({ page }) => {
   await setUp(page, "working", { reads: ["25.000"] });
-  await page.goto("/send-to-job-worker");
+  await page.goto("/job-work");
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
-  await expect(
-    page.getByRole("button", {
-      name: "Scan from scale",
-      description: "For Gross (kg)",
-    }),
-  ).toBeVisible();
+  const gross = page.getByRole("textbox", { name: /^Gross weight/ });
+  await expect(gross).toBeVisible();
+  await expectScanOffered(page, gross, true);
+});
+
+test("the scanner Back is a visible outline circle and Torch shows when it is on", async ({
+  page,
+}) => {
+  await setUp(page, "working", { reads: [] }, true);
+  const { gross } = await openReceipt(page);
+  await scanFrom(page, gross);
+  const dialog = page.getByRole("dialog", { name: "Scan weight" });
+  await expect(dialog).toBeVisible();
+  const phone = (page.viewportSize()?.width ?? 1440) < 768;
+  const circle = phone
+    ? dialog.getByRole("button", { name: "Back from scanner" })
+    : dialog.getByRole("button", { name: "Close", exact: true });
+  await expect(circle).toBeVisible();
+  const look = await circle.evaluate((element) => {
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return {
+      ratio: rect.width / rect.height,
+      background: style.backgroundColor,
+      border: style.borderTopColor,
+      borderWidth: parseFloat(style.borderTopWidth),
+    };
+  });
+  expect(look.ratio).toBeCloseTo(1, 2);
+  expect(look.background).not.toBe("rgba(0, 0, 0, 0)");
+  if (phone) {
+    // Same page Back as the QR scanner: --card fill and a visible edge.
+    expect(look.borderWidth).toBeGreaterThan(0);
+    expect(look.border).not.toBe("rgba(0, 0, 0, 0)");
+  }
+
+  const torch = dialog.getByRole("button", { name: "Torch" });
+  await expect(torch).toHaveAttribute("aria-pressed", "false");
+  const off = await torch.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  );
+  await torch.click();
+  await expect(torch).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() =>
+      torch.evaluate((element) => getComputedStyle(element).backgroundColor),
+    )
+    .not.toBe(off);
+});
+
+test("Torch stays tappable while the reading tips are open", async ({
+  page,
+}) => {
+  await setUp(page, "working", { reads: [null] }, true);
+  const { gross } = await openReceipt(page);
+  await scanFrom(page, gross);
+  const dialog = page.getByRole("dialog", { name: "Scan weight" });
+  await expect(dialog.getByText("Can’t read the display")).toBeVisible({
+    timeout: 8_000,
+  });
+  const torch = dialog.getByRole("button", { name: "Torch" });
+  // Nothing covers the centre of Torch, so a tap reaches it.
+  const onTop = await torch.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(
+      rect.left + rect.width / 2,
+      rect.top + rect.height / 2,
+    );
+    return hit !== null && element.contains(hit);
+  });
+  expect(onTop).toBe(true);
+  const tips = await dialog
+    .locator(".weight-scan-help")
+    .evaluate((element) => element.getBoundingClientRect().top);
+  const torchBottom = await torch.evaluate(
+    (element) => element.getBoundingClientRect().bottom,
+  );
+  expect(tips).toBeGreaterThanOrEqual(torchBottom);
+  await torch.click();
+  await expect(torch).toHaveAttribute("aria-pressed", "true");
 });

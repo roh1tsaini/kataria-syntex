@@ -191,6 +191,7 @@ function normalizePayload(
 function samePayload(left: RawCreatePayload, right: RawCreatePayload): boolean {
   return (
     left.companyId === right.companyId &&
+    left.entryKind === right.entryKind &&
     left.date === right.date &&
     left.supplierId === right.supplierId &&
     left.ownerId === right.ownerId &&
@@ -199,10 +200,15 @@ function samePayload(left: RawCreatePayload, right: RawCreatePayload): boolean {
     left.grossKg === right.grossKg &&
     left.tareKg === right.tareKg &&
     left.bags === right.bags &&
+    left.eachBagKg === right.eachBagKg &&
     left.cones === right.cones &&
+    left.boxes === right.boxes &&
     left.notes === right.notes &&
     left.denier === right.denier &&
-    left.challanNo === right.challanNo
+    left.doNo === right.doNo &&
+    left.challanNo === right.challanNo &&
+    left.invoiceNo === right.invoiceNo &&
+    left.creditNoteWithStock === right.creditNoteWithStock
   );
 }
 
@@ -546,7 +552,7 @@ export class RawCreateSaveController {
     const parsed = rawCreateOperationLookupSchema.safeParse(body);
     if (!parsed.success)
       return this.receiptUnavailable(fallback, INVALID_RECEIPT);
-    if (parsed.data.status === "unknown")
+    if (parsed.data.status !== "committed")
       return this.receiptUnavailable(fallback, RECEIPT_UNKNOWN);
     if (
       parsed.data.scope !== RAW_CREATE_OPERATION_SCOPE ||

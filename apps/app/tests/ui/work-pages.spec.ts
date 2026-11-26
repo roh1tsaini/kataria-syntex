@@ -11,8 +11,61 @@ const SCROLL_CONTAINER =
   ".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible";
 
 test("empty registers keep one create action", async ({ page }) => {
-  await page.route("**/api/raw-material?**", (route) =>
-    route.fulfill({ json: { entries: [], stock: {} } }),
+  await page.route("**/api/overview?*", async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as {
+      summary: { raw: Record<string, unknown> | null; [k: string]: unknown };
+      raw: {
+        entries: unknown[];
+        stock: Record<string, unknown>;
+        [k: string]: unknown;
+      } | null;
+      [k: string]: unknown;
+    };
+    await route.fulfill({
+      json: {
+        ...body,
+        summary: {
+          ...body.summary,
+          raw: body.summary.raw
+            ? {
+                total: 0,
+                actionable: 0,
+                knownKg: 0,
+                unweighedCount: 0,
+                supplierCount: 0,
+              }
+            : null,
+        },
+        raw: body.raw
+          ? {
+              ...body.raw,
+              entries: [],
+              stock: {},
+              nextCursor: null,
+              prevCursor: null,
+            }
+          : null,
+      },
+    });
+  });
+  await page.route("**/api/raw-material/register?**", (route) =>
+    route.fulfill({
+      json: {
+        entries: [],
+        stock: {},
+        summary: {
+          count: 0,
+          total: 0,
+          knownKg: 0,
+          unweighedCount: 0,
+          supplierCount: 0,
+        },
+        facets: { suppliers: [], owners: [], deniers: [] },
+        nextCursor: null,
+        prevCursor: null,
+      },
+    }),
   );
   for (const path of ["/", "/raw-material"]) {
     await page.goto(path);
@@ -23,7 +76,7 @@ test("empty registers keep one create action", async ({ page }) => {
       ),
     ).toBeVisible();
     const create = page.getByRole("button", {
-      name: path === "/" ? "Receive raw yarn" : "New entry",
+      name: "New receipt",
       exact: true,
     });
     await expect(create).toHaveCount(1);
@@ -31,6 +84,14 @@ test("empty registers keep one create action", async ({ page }) => {
     await expect(
       page.getByRole("button", { name: "Add first entry", exact: true }),
     ).toHaveCount(0);
+    if (path === "/raw-material") {
+      // The header owns the only create action, so the empty state adds none.
+      const empty = page
+        .locator('[data-slot="empty"]')
+        .filter({ visible: true });
+      await expect(empty).toHaveCount(1);
+      await expect(empty.getByRole("button")).toHaveCount(0);
+    }
     await create.click();
     await expect(page.locator('[data-work-page="receipt"]')).toBeVisible();
   }
@@ -61,7 +122,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
       .locator(".receipt-footer, td:last-child")
       .getByRole("button", { name: /^Edit / }),
   ).toHaveCount(0);
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
 
   const form = page.locator('[data-work-page="receipt"]');
   await expect(form).toBeVisible();
@@ -120,7 +181,7 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
 
 test("nested stock page returns to the receipt draft", async ({ page }) => {
   const form = await newReceipt(page, "NESTED-DRAFT-1");
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(form).toBeHidden();
 
   const search = page.getByRole("searchbox", {
@@ -215,9 +276,12 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
   }
   await expect(receiptRows(page)).toHaveCount(8);
 
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = page.locator('[data-work-page="receipt"]');
-  await form.getByLabel("Net weight", { exact: false }).fill("10");
+  const net = form.getByLabel("Net weight", { exact: false });
+  await net.fill("10");
+  await net.blur();
+  await form.getByRole("button", { name: "More details", exact: true }).click();
   await form.getByLabel("Lot no", { exact: false }).fill("UNSAFE-BACK-1");
 
   let posts = 0;
@@ -227,7 +291,7 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
     if (posts === 1) return route.abort("failed");
     return route.fallback();
   });
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(
     form.getByText(
       "Save not confirmed. Check its status before trying again.",
@@ -349,9 +413,12 @@ test("a long company picker cannot cover or discard an unresolved save", async (
   }
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = page.locator('[data-work-page="receipt"]');
-  await form.getByLabel("Net weight", { exact: false }).fill("10");
+  const net = form.getByLabel("Net weight", { exact: false });
+  await net.fill("10");
+  await net.blur();
+  await form.getByRole("button", { name: "More details", exact: true }).click();
   await form
     .getByLabel("Lot no", { exact: false })
     .fill("PROTECTED-COMPANY-PICK");
@@ -359,7 +426,7 @@ test("a long company picker cannot cover or discard an unresolved save", async (
     if (route.request().method() === "POST") return route.abort("failed");
     return route.fallback();
   });
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(
     form.getByRole("button", { name: "Retry original save", exact: true }),
   ).toBeVisible();
@@ -440,7 +507,7 @@ test("Settings follows section history and keyboard access at each width", async
       dialog
         .getByRole("navigation", { name: "Settings sections" })
         .getByRole("link"),
-    ).toHaveCount(3);
+    ).toHaveCount(5);
     await expect(dialog.getByRole("searchbox")).toHaveCount(0);
     await dialog.getByRole("link", { name: "Updates", exact: true }).click();
     await dialog.getByRole("link", { name: "Security", exact: true }).click();
@@ -570,9 +637,12 @@ test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
   ).toBeVisible();
 
   await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = page.locator('[data-work-page="receipt"]');
-  await form.getByLabel("Net weight", { exact: false }).fill("10");
+  const net = form.getByLabel("Net weight", { exact: false });
+  await net.fill("10");
+  await net.blur();
+  await form.getByRole("button", { name: "More details", exact: true }).click();
   await form.getByLabel("Lot no", { exact: false }).fill("UNSAFE-COMMA-1");
   let posts = 0;
   await page.route("**/api/raw-material", async (route) => {
@@ -580,7 +650,7 @@ test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
     posts += 1;
     return route.abort("failed");
   });
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(
     form.getByText(
       "Save not confirmed. Check its status before trying again.",

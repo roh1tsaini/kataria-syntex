@@ -528,26 +528,15 @@
   flex-shrink: 0;
 }
 
-/* Stacked buttons keep the primary action on top. */
+/* Phone stacking follows the shared .ui-responsive-footer (primitives.css),
+   keeping the primary action on top. */
 .perm-sheet-footer {
   flex: 0 0 auto;
-  flex-wrap: wrap-reverse;
   padding-inline: var(--overlay-padding);
   padding-bottom: var(--overlay-padding);
 }
 
-@media (width < 768px) {
-  .perm-sheet-footer > [data-slot="button"] {
-    min-inline-size: fit-content;
-    flex: 1 1 0;
-  }
-}
-
 @media (width <= 360px) {
-  .perm-sheet-footer > [data-slot="button"] {
-    flex-basis: 100%;
-  }
-
   :root[data-text-large] .perm-sheet-header {
     grid-template-areas:
       "title close"

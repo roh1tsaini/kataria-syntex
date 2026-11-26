@@ -23,18 +23,22 @@ function prefersReducedMotion(): boolean {
 function prepareGhostClone(source: HTMLElement): HTMLElement {
   const clone = source.cloneNode(true) as HTMLElement;
   clone.removeAttribute("id");
+  clone.removeAttribute("data-work-page");
   clone.setAttribute("aria-hidden", "true");
   clone.inert = true;
   for (const el of clone.querySelectorAll<HTMLElement>("[id]")) {
     el.removeAttribute("id");
   }
+  for (const el of clone.querySelectorAll<HTMLElement>("[data-work-page]")) {
+    el.removeAttribute("data-work-page");
+  }
   for (const el of clone.querySelectorAll<HTMLElement>("input[name]")) {
     el.removeAttribute("name");
   }
-  for (const fab of clone.querySelectorAll<HTMLElement>(
-    ".page-primary-action",
+  for (const action of clone.querySelectorAll<HTMLElement>(
+    ".page-primary-action, .page-primary-action-anchor",
   )) {
-    fab.remove();
+    action.remove();
   }
   return clone;
 }

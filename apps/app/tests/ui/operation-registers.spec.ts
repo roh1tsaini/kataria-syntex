@@ -1,0 +1,724 @@
+import { expect, test, type Page } from "@playwright/test";
+import { createDemoApi } from "../../scripts/demo/api";
+import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+
+let demoApi: ReturnType<typeof createDemoApi>;
+
+test.beforeEach(async ({ page }) => {
+  demoApi = createDemoApi();
+  await page.route("**/api/**", async (route) => {
+    const request = route.request();
+    const headers: Record<string, string> = {};
+    for (const [key, value] of Object.entries(request.headers())) {
+      headers[key] = value;
+    }
+    const result = await demoApi.request(request.url(), {
+      method: request.method(),
+      headers,
+      body: request.postData() ?? undefined,
+    });
+    await route.fulfill({
+      status: result.status,
+      contentType: "application/json",
+      body: await result.text(),
+    });
+  });
+});
+
+async function pickOption(
+  page: Page,
+  scope: Page | ReturnType<Page["locator"]>,
+  fieldLabel: string,
+  searchQuery: string,
+  optionMatch: RegExp,
+  isMobile: boolean,
+) {
+  const combobox = scope.getByRole("combobox", {
+    name: fieldLabel,
+    exact: true,
+  });
+  await combobox.click();
+  const input = isMobile
+    ? page.getByRole("combobox", {
+        name: new RegExp(`Search ${fieldLabel}`, "i"),
+      })
+    : combobox;
+  if (await input.count()) {
+    await input.fill(searchQuery);
+  }
+  const option = page.getByRole("option", { name: optionMatch }).first();
+  await expect(option).toBeVisible();
+  if (isMobile) {
+    await option.tap();
+  } else {
+    await option.click();
+  }
+}
+
+async function seedMeasuredRawLot(lotNo = "KS-PACK-90") {
+  const companiesRes = await demoApi.request("http://localhost/api/companies");
+  const { companies } = (await companiesRes.json()) as {
+    companies: {
+      id: string;
+      name: string;
+    }[];
+  };
+  const companyId = companies[0]!.id;
+  const partyRes = await demoApi.request("http://localhost/api/masters/party");
+  const parties = (
+    (await partyRes.json()) as {
+      records: { id: string; name: string; tags?: string[] }[];
+    }
+  ).records;
+  const partyId = parties[0]!.id;
+  const customerName =
+    parties.find((p) => p.tags?.includes("customer"))?.name ?? parties[0]!.name;
+
+  const receiptRes = await demoApi.request(
+    "http://localhost/api/raw-material",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operation-Id": crypto.randomUUID(),
+        "X-Operation-Created-At": new Date().toISOString(),
+      },
+      body: JSON.stringify({
+        companyId,
+        supplierId: partyId,
+        ownerId: companyId,
+        date: "2026-11-26",
+        lotNo,
+        denier: "150D/48",
+        netKg: 80,
+        grossKg: 82,
+        tareKg: 2,
+      }),
+    },
+  );
+  expect(receiptRes.status).toBe(201);
+  return {
+    companyId,
+    partyId,
+    lotNo,
+    partyName: parties[0]!.name,
+    customerName,
+  };
+}
+
+test("packing, delivery challan packed-box lock, history, and recycle bin persist across reload", async ({
+  page,
+  isMobile,
+}) => {
+  const { lotNo, partyName } = await seedMeasuredRawLot("KS-LOCK-1");
+
+  await page.goto("/packing");
+  await expect(page.getByText("No packing records yet")).toBeVisible();
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await expect(packingForm).toBeVisible();
+  await pickOption(
+    page,
+    packingForm,
+    "Stock source",
+    lotNo,
+    new RegExp(lotNo),
+    isMobile,
+  );
+
+  if (isMobile) {
+    const box1 = await openRowSheet(
+      page,
+      packingForm.getByRole("button", { name: "Edit box 1", exact: true }),
+      "Edit box 1",
+    );
+    await box1.getByLabel("Gross weight", { exact: true }).fill("10");
+    await box1.getByLabel("Cones", { exact: true }).fill("10");
+    await saveRowSheet(box1, "Save changes");
+
+    const box2 = await openRowSheet(
+      page,
+      packingForm.getByRole("button", { name: "Add box", exact: true }),
+      "Add box",
+    );
+    await box2.getByLabel("Gross weight", { exact: true }).fill("12");
+    await box2.getByLabel("Cones", { exact: true }).fill("12");
+    await saveRowSheet(box2, "Add box");
+  } else {
+    const cards = packingForm.locator("section.job-batch");
+    await cards.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
+    await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
+    await packingForm
+      .getByRole("button", { name: "Add box", exact: true })
+      .click();
+    await cards.nth(1).getByLabel("Gross weight", { exact: true }).fill("12");
+    await cards.nth(1).getByLabel("Cones", { exact: true }).fill("12");
+  }
+
+  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await expect(packingForm).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: lotNo, exact: true }),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: lotNo, exact: true }),
+  ).toBeVisible();
+
+  await page.goto("/challans");
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const challanForm = page.locator('[data-work-page="challan-form"]');
+  await pickOption(
+    page,
+    challanForm,
+    "Party",
+    partyName,
+    new RegExp(partyName),
+    isMobile,
+  );
+
+  if (isMobile) {
+    const row1 = await openRowSheet(
+      page,
+      challanForm.getByRole("button", { name: "Edit row 1", exact: true }),
+      "Edit row 1",
+    );
+    await pickOption(
+      page,
+      row1,
+      "Stock source",
+      lotNo,
+      new RegExp(`BOX-.*${lotNo}`),
+      isMobile,
+    );
+    await expect(
+      row1.getByLabel("Gross weight", { exact: true }),
+    ).toHaveAttribute("readonly", "");
+    await saveRowSheet(row1, "Save changes");
+  } else {
+    const row1 = challanForm.locator("section.job-batch").first();
+    await pickOption(
+      page,
+      row1,
+      "Stock source",
+      lotNo,
+      new RegExp(`BOX-.*${lotNo}`),
+      isMobile,
+    );
+    await expect(
+      row1.getByLabel("Gross weight", { exact: true }),
+    ).toHaveAttribute("readonly", "");
+  }
+
+  await page.getByRole("button", { name: "Save challan", exact: true }).click();
+  await expect(challanForm).toBeHidden();
+  await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
+
+  // Reopen the challan and verify edit reason validation & history.
+  await page.getByRole("button", { name: /^DC1-1\b/ }).click();
+  await expect(challanForm).toBeVisible();
+  await page.getByRole("button", { name: "Save challan", exact: true }).click();
+  await expect(
+    page.getByText("Enter a reason for these changes."),
+  ).toBeVisible();
+  await challanForm
+    .getByLabel("Reason for changes", { exact: true })
+    .fill("Updated gate pass note");
+  await challanForm.getByLabel("Remarks", { exact: true }).fill("Gate 2");
+  await page.getByRole("button", { name: "Save challan", exact: true }).click();
+  await expect(challanForm).toBeHidden();
+  await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
+
+  const moreActions = page.getByRole("button", {
+    name: "More actions for DC1-1",
+    exact: true,
+  });
+  if (await moreActions.isVisible()) {
+    await moreActions.click();
+  }
+  await page
+    .getByRole("button", { name: "History for DC1-1", exact: true })
+    .click();
+  await expect(page.getByText("Updated gate pass note")).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+
+  // Verify packed-box lock on packing: box 1 locked, box 2 still editable!
+  await page.goto("/packing");
+  await page.getByRole("button", { name: lotNo, exact: true }).click();
+  await expect(page.getByText("Used in challan")).toBeVisible();
+  await expect(page.getByLabel("Lot number", { exact: true })).toHaveAttribute(
+    "readonly",
+    "",
+  );
+  if (isMobile) {
+    await expect(
+      page.getByRole("button", { name: "Remove box 1", exact: true }),
+    ).toHaveCount(0);
+    const box2 = await openRowSheet(
+      page,
+      page.getByRole("button", { name: "Edit box 2", exact: true }),
+      "Edit box 2",
+    );
+    const box2Gross = box2.getByLabel("Gross weight", { exact: true });
+    await box2Gross.fill("13");
+    await saveRowSheet(box2, "Save changes");
+  } else {
+    const cards = page.locator(
+      '[data-work-page="packing-form"] section.job-batch',
+    );
+    await expect(
+      cards.nth(0).getByLabel("Gross weight", { exact: true }),
+    ).toHaveAttribute("readonly", "");
+    await expect(
+      cards.nth(1).getByLabel("Gross weight", { exact: true }),
+    ).not.toHaveAttribute("readonly", "");
+    await cards.nth(1).getByLabel("Gross weight", { exact: true }).fill("13");
+  }
+  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await expect(page.locator('[data-work-page="packing-form"]')).toBeHidden();
+});
+
+test("color recipes save, search, delete to recycle bin, and restore across reload", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/color-recipes");
+  await page.getByRole("button", { name: "New recipe", exact: true }).click();
+  const form = page.locator('[data-work-page="color-recipe-form"]');
+  await form.getByLabel("Shade name", { exact: true }).fill("Peacock Blue");
+  await form.getByLabel("Shade code", { exact: true }).fill("PB-88");
+  await pickOption(
+    page,
+    form,
+    "Denier / quality",
+    "300 LICHI",
+    /300 LICHI/,
+    isMobile,
+  );
+  await form.getByLabel("Lab-dip reference", { exact: true }).fill("115/10");
+
+  if (isMobile) {
+    const ing = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Edit ingredient 1", exact: true }),
+      "Edit ingredient 1",
+    );
+    await ing
+      .getByRole("combobox", { name: "Dye / chemical", exact: true })
+      .click();
+    await page
+      .getByRole("combobox", { name: "Search dye / chemical", exact: true })
+      .fill("Soda Ash");
+    await page
+      .getByRole("button", { name: "Use “Soda Ash”", exact: true })
+      .tap();
+    await ing.getByLabel("Dose", { exact: true }).fill("3");
+    await saveRowSheet(ing, "Save changes");
+  } else {
+    const dye = form.getByRole("combobox", {
+      name: "Dye / chemical",
+      exact: true,
+    });
+    await dye.fill("Soda Ash");
+    const dose = form.getByLabel("Dose", { exact: true });
+    // The dye-house card form 0.000.500 settles to percent on weight.
+    await dose.fill("0.000.500");
+    await dose.blur();
+    await expect(dose).toHaveValue("0.500");
+    await form.getByRole("button", { name: "g per kg", exact: true }).click();
+    await expect(dose).toHaveValue("5");
+    await dose.fill("30");
+    await form
+      .getByRole("button", { name: "% on weight", exact: true })
+      .click();
+    await expect(dose).toHaveValue("3.000");
+  }
+
+  let dropped = false;
+  await page.route("**/api/color-recipes", async (route) => {
+    const request = route.request();
+    if (request.method() !== "POST" || dropped) return route.fallback();
+    dropped = true;
+    const saved = await demoApi.request(request.url(), {
+      method: "POST",
+      headers: request.headers(),
+      body: request.postData(),
+    });
+    expect(saved.ok).toBe(true);
+    await route.abort("connectionreset");
+  });
+  const formUrl = page.url();
+  await page.getByRole("button", { name: "Save recipe", exact: true }).click();
+  const check = page.getByRole("button", { name: "Check save status" });
+  await expect(check).toBeVisible();
+  await expect(form.locator("form")).toHaveAttribute("inert", "");
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("Expected a viewport");
+  await page.setViewportSize(
+    isMobile ? { width: 1280, height: 800 } : { width: 390, height: 844 },
+  );
+  await expect(check).toBeVisible();
+  await expect(form.getByLabel("Shade name", { exact: true })).toHaveValue(
+    "Peacock Blue",
+  );
+  await page.setViewportSize(viewport);
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(formUrl);
+  await check.click();
+  await expect(form).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: /^(PB-88 )?Peacock Blue\b/ }),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: /^(PB-88 )?Peacock Blue\b/ }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: /^(PB-88 )?Peacock Blue\b/ }).click();
+  await expect(
+    form.getByLabel("Lab-dip reference", { exact: true }),
+  ).toHaveValue("115/10");
+  await expect(
+    form.getByRole("combobox", { name: "Denier / quality", exact: true }),
+  ).toHaveValue("300 LICHI");
+  await page
+    .getByRole("button", { name: "Delete recipe", exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Delete recipe", exact: true })
+    .click();
+  await expect(form).toBeHidden();
+
+  await page.goto("/recycle-bin");
+  await expect(page.getByText(/Peacock Blue · 300 LICHI/)).toBeVisible();
+  await page
+    .getByRole("button", {
+      name: "Restore Peacock Blue · 300 LICHI",
+      exact: true,
+    })
+    .click();
+  await expect(page.getByText(/Peacock Blue · 300 LICHI/)).toBeHidden();
+
+  await page.goto("/color-recipes");
+  await expect(
+    page
+      .locator("tr, li")
+      .filter({ hasText: "Peacock Blue" })
+      .filter({ hasText: "1 recipe" })
+      .first(),
+  ).toBeVisible();
+});
+
+test("packing customer defaults stickers, challan transport and references persist, and series FY reset toggles cleanly", async ({
+  page,
+  isMobile,
+}) => {
+  const { lotNo, customerName } = await seedMeasuredRawLot("KS-FIELDS-1");
+
+  // Configure DC1 financial-year reset in Series settings.
+  await page.goto("/challans");
+  await page
+    .getByRole("button", { name: "Series settings", exact: true })
+    .click();
+  const seriesDialog = page.getByRole("dialog");
+  await expect(seriesDialog).toBeVisible();
+  const dcReset = seriesDialog.getByLabel("Reset DC1 every 1 April", {
+    exact: true,
+  });
+  await expect(dcReset).not.toBeChecked();
+  await dcReset.click();
+  await expect(dcReset).toBeChecked();
+  await seriesDialog
+    .getByRole("button", {
+      name: isMobile ? "Save" : "Save settings",
+      exact: true,
+    })
+    .click();
+  await expect(seriesDialog).toBeHidden();
+
+  // Save a packing entry with a customer, then confirm Stickers defaults to that customer.
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await pickOption(
+    page,
+    packingForm,
+    "Stock source",
+    lotNo,
+    new RegExp(lotNo),
+    isMobile,
+  );
+  await pickOption(
+    page,
+    packingForm,
+    "Customer",
+    customerName,
+    new RegExp(customerName),
+    isMobile,
+  );
+  if (isMobile) {
+    const box1 = await openRowSheet(
+      page,
+      packingForm.getByRole("button", { name: "Edit box 1", exact: true }),
+      "Edit box 1",
+    );
+    await box1.getByLabel("Gross weight", { exact: true }).fill("10");
+    await box1.getByLabel("Cones", { exact: true }).fill("10");
+    await saveRowSheet(box1, "Save changes");
+  } else {
+    const card = packingForm.locator("section.job-batch").first();
+    await card.getByLabel("Gross weight", { exact: true }).fill("10");
+    await card.getByLabel("Cones", { exact: true }).fill("10");
+  }
+  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await expect(packingForm).toBeHidden();
+
+  const printStickersBtn = page.getByRole("button", {
+    name: `Print stickers for ${lotNo}`,
+    exact: true,
+  });
+  if (!(await printStickersBtn.isVisible())) {
+    const packMore = page.getByRole("button", {
+      name: `More actions for ${lotNo}`,
+      exact: true,
+    });
+    if (await packMore.isVisible()) await packMore.click();
+  }
+  await printStickersBtn.click();
+  const stickerDialog = page.getByRole("dialog");
+  const stickerParty = stickerDialog.getByRole("combobox", {
+    name: "Party on stickers",
+    exact: true,
+  });
+  if (isMobile) {
+    await expect(stickerParty).toContainText(customerName);
+  } else {
+    await expect(stickerParty).toHaveValue(customerName);
+  }
+  await stickerDialog
+    .getByRole("button", { name: isMobile ? "Close" : "Cancel", exact: true })
+    .click();
+
+  // Create a challan, open collapsible Transport and references, save, check share actions, and reopen.
+  await page.goto("/challans");
+  await page.getByRole("button", { name: "New challan", exact: true }).click();
+  const challanForm = page.locator('[data-work-page="challan-form"]');
+  await pickOption(
+    page,
+    challanForm,
+    "Party",
+    customerName,
+    new RegExp(customerName),
+    isMobile,
+  );
+  if (isMobile) {
+    const row1 = await openRowSheet(
+      page,
+      challanForm.getByRole("button", { name: "Edit row 1", exact: true }),
+      "Edit row 1",
+    );
+    await pickOption(
+      page,
+      row1,
+      "Stock source",
+      lotNo,
+      new RegExp(`BOX-.*${lotNo}`),
+      isMobile,
+    );
+    await saveRowSheet(row1, "Save changes");
+  } else {
+    const row1 = challanForm.locator("section.job-batch").first();
+    await pickOption(
+      page,
+      row1,
+      "Stock source",
+      lotNo,
+      new RegExp(`BOX-.*${lotNo}`),
+      isMobile,
+    );
+  }
+
+  await challanForm
+    .getByRole("button", { name: "Transport and references", exact: true })
+    .click();
+  await challanForm
+    .getByLabel("P/P / R.R / M.R. No.", { exact: true })
+    .fill("PP-77");
+  await challanForm.getByLabel("L.R. No.", { exact: true }).fill("LR-88");
+  await challanForm
+    .getByLabel("Vehicle no", { exact: true })
+    .fill("GJ05CD5678");
+  await challanForm
+    .getByLabel("Buyer's Order No.", { exact: true })
+    .fill("PO-55");
+  await challanForm.getByLabel("Invoice No.", { exact: true }).fill("G-99");
+  await challanForm
+    .getByLabel("Consignee / delivery address", { exact: true })
+    .fill("Plot 12, Udhna");
+
+  await page.getByRole("button", { name: "Save challan", exact: true }).click();
+  await expect(challanForm).toBeHidden();
+  await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
+
+  // Share link copy & turn-off actions work on the saved challan.
+  const challanMore = page.getByRole("button", {
+    name: "More actions for DC1-1",
+    exact: true,
+  });
+  const copyLinkBtn = page.getByRole("button", {
+    name: "Copy link for DC1-1",
+    exact: true,
+  });
+  if (!(await copyLinkBtn.isVisible()) && (await challanMore.isVisible())) {
+    await challanMore.click();
+  }
+  await copyLinkBtn.click();
+  const turnOffLinkBtn = page.getByRole("button", {
+    name: "Turn off link for DC1-1",
+    exact: true,
+  });
+  if (!(await turnOffLinkBtn.isVisible()) && (await challanMore.isVisible())) {
+    await challanMore.click();
+  }
+  await turnOffLinkBtn.click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Turn off link", exact: true })
+    .click();
+
+  // Reopen the challan and confirm Transport and references auto-opens with saved values.
+  await page.getByRole("button", { name: /^DC1-1\b/ }).click();
+  await expect(
+    challanForm.getByLabel("P/P / R.R / M.R. No.", { exact: true }),
+  ).toHaveValue("PP-77");
+  await expect(challanForm.getByLabel("L.R. No.", { exact: true })).toHaveValue(
+    "LR-88",
+  );
+  await expect(
+    challanForm.getByLabel("Buyer's Order No.", { exact: true }),
+  ).toHaveValue("PO-55");
+  await expect(
+    challanForm.getByLabel("Invoice No.", { exact: true }),
+  ).toHaveValue("G-99");
+  await expect(
+    challanForm.getByLabel("Consignee / delivery address", { exact: true }),
+  ).toHaveValue("Plot 12, Udhna");
+});
+
+test("phone row sheet holds steady between pointerdown and click when tapping Tick straight after typing a weight", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone row sheet only");
+  await page.setViewportSize({ width: 412, height: 915 });
+  await page.addInitScript(() => {
+    navigator.mediaDevices.enumerateDevices = async () => [
+      {
+        deviceId: "test-camera",
+        groupId: "test",
+        kind: "videoinput",
+        label: "",
+        toJSON: () => ({}),
+      } as MediaDeviceInfo,
+    ];
+  });
+  const { lotNo } = await seedMeasuredRawLot("KS-STEADY-1");
+  await page.goto("/packing");
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await pickOption(
+    page,
+    packingForm,
+    "Stock source",
+    lotNo,
+    new RegExp(lotNo),
+    isMobile,
+  );
+
+  const box1 = await openRowSheet(
+    page,
+    packingForm.getByRole("button", { name: "Edit box 1", exact: true }),
+    "Edit box 1",
+  );
+  await box1.getByLabel("Cones", { exact: true }).fill("10");
+  const gross = box1.getByLabel("Gross weight", { exact: true });
+  await gross.tap();
+  await gross.fill("12.5");
+  const pill = page.getByRole("button", {
+    name: "Scan weight",
+    description: "For Gross weight",
+  });
+  await expect(pill).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement).getPropertyValue(
+          "--weight-scan-pill-space",
+        ),
+      ),
+    )
+    .not.toBe("");
+
+  const tick = box1.getByRole("button", { name: "Save changes", exact: true });
+  await tick.evaluate((button) => {
+    const sheet = button.closest('[data-slot="dialog-content"]');
+    const record: Record<
+      string,
+      { top: number; bottom: number; height: number }
+    > = {};
+    (
+      window as unknown as {
+        __sheetBoxes?: typeof record;
+      }
+    ).__sheetBoxes = record;
+    const capture = (phase: string) => {
+      const rect = sheet?.getBoundingClientRect();
+      if (rect) {
+        record[phase] = {
+          top: rect.top,
+          bottom: rect.bottom,
+          height: rect.height,
+        };
+      }
+    };
+    button.addEventListener("pointerdown", () => capture("pointerdown"), true);
+    button.addEventListener("pointerup", () => capture("pointerup"), true);
+    button.addEventListener("click", () => capture("click"), true);
+  });
+
+  await tick.tap();
+  await expect(box1).toBeHidden();
+
+  const boxes = await page.evaluate(
+    () =>
+      (
+        window as unknown as {
+          __sheetBoxes?: Record<
+            string,
+            { top: number; bottom: number; height: number }
+          >;
+        }
+      ).__sheetBoxes,
+  );
+  expect(boxes?.pointerdown).toBeDefined();
+  expect(boxes?.pointerup).toBeDefined();
+  expect(boxes?.click).toEqual(boxes?.pointerdown);
+  await expect(packingForm.getByText(/10 cones/).first()).toBeVisible();
+  await expect(packingForm.getByText(/Gross 12\.5/).first()).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--weight-scan-pill-space")
+          .trim(),
+      ),
+    )
+    .toBe("");
+});

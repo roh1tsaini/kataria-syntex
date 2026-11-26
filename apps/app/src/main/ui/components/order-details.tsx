@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { FileQuestion } from "lucide-react";
 import { ApiError, fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
   fmtDay,
@@ -16,12 +17,20 @@ import { LoadingButton } from "./loading-button";
 import { ScreenNotice } from "./screen-notice";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "./ui/empty";
 import { Field, FieldLabel } from "./ui/field";
 import { Textarea } from "./ui/textarea";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
 
-export type OrderDetailsPageProps = {
+type OrderDetailsPageProps = {
   order: OrderRecord;
   canManage: boolean;
   onBack: () => void;
@@ -42,6 +51,47 @@ export function orderStatusLabel(status: OrderStatus): string {
 }
 export function orderTypeLabel(type: OrderYarnType): string {
   return type === "own_yarn" ? "Our yarn" : "Party's yarn";
+}
+/** A load failure that can never succeed on retry is not an error state. */
+export type OrderLoadFailure =
+  { kind: "missing" } | { kind: "error"; message: string };
+/**
+ * A 404 means the order is gone for good, so it opens the not-found state
+ * instead of a Retry button that would fail every time.
+ */
+export function orderLoadFailure(cause: unknown): OrderLoadFailure {
+  return cause instanceof ApiError && cause.code === "not_found"
+    ? { kind: "missing" }
+    : { kind: "error", message: friendlyError(cause) };
+}
+/** Deleted or missing order: say what happened and offer the way back. */
+export function OrderNotAvailablePage({ onBack }: { onBack: () => void }) {
+  return (
+    <WorkPage
+      id="order-not-available"
+      width="compact"
+      title="Order"
+      onBack={onBack}
+    >
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FileQuestion aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>Order not found</EmptyTitle>
+          <EmptyDescription>
+            This order was deleted, or the link is out of date. Deleted orders
+            stay in the Recycle bin for 30 days.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={onBack}>
+            Back to orders
+          </Button>
+        </EmptyContent>
+      </Empty>
+    </WorkPage>
+  );
 }
 function statusBadgeVariant(status: OrderStatus) {
   switch (status) {
@@ -252,70 +302,76 @@ export function OrderDetailsPage({
           {error}
         </ScreenNotice>
       )}
-      <dl className="job-facts">
-        <div>
-          <dt>Order number</dt>
-          <dd>{formatOrderNumber(order.number)}</dd>
-        </div>
-        <div>
-          <dt>Status</dt>
-          <dd>
-            <Status
-              status={order.status}
-              reason={order.statusReason}
-              at={order.statusChangedAt}
-            />
-          </dd>
-        </div>
-        <div>
-          <dt>Party</dt>
-          <dd>{order.partyName}</dd>
-        </div>
-        <div>
-          <dt>Order date</dt>
-          <dd>{fmtDay(order.date)}</dd>
-        </div>
-        <div>
-          <dt>Delivery / Due date</dt>
-          <dd>
-            {order.dueDate ? fmtDay(order.dueDate) : "Not set"}
-            {overdue && (
-              <span className="ml-2 font-medium text-destructive">Overdue</span>
-            )}
-          </dd>
-        </div>
-        {order.orderType && (
+      <section
+        className="ui-surface job-detail-section p-(--space-grid)"
+        aria-label="Order summary"
+      >
+        <dl className="job-facts">
           <div>
-            <dt>Order type</dt>
-            <dd>{orderTypeLabel(order.orderType)}</dd>
+            <dt>Order number</dt>
+            <dd>{formatOrderNumber(order.number)}</dd>
           </div>
-        )}
-        {(order.deliveryLocationName || order.deliveryLocationAddress) && (
           <div>
-            <dt>Delivery location</dt>
+            <dt>Status</dt>
             <dd>
-              {[order.deliveryLocationName, order.deliveryLocationAddress]
-                .filter(Boolean)
-                .join(" · ")}
+              <Status
+                status={order.status}
+                reason={order.statusReason}
+                at={order.statusChangedAt}
+              />
             </dd>
           </div>
-        )}
-        {order.partyReference && (
           <div>
-            <dt>Party reference / PO</dt>
-            <dd>{order.partyReference}</dd>
+            <dt>Party</dt>
+            <dd>{order.partyName}</dd>
           </div>
-        )}
-        {order.notes && (
           <div>
-            <dt>Notes</dt>
-            <dd className="whitespace-pre-wrap wrap-anywhere">{order.notes}</dd>
+            <dt>Order date</dt>
+            <dd>{fmtDay(order.date)}</dd>
           </div>
-        )}
-      </dl>
-      <section className="job-section">
-        <h2 className="job-detail-title">Order actions</h2>
-        <div className="flex flex-wrap gap-2">
+          <div>
+            <dt>Delivery / Due date</dt>
+            <dd>
+              {order.dueDate ? fmtDay(order.dueDate) : "No due date"}
+              {overdue && (
+                <span className="ml-2 font-medium text-destructive">
+                  Overdue
+                </span>
+              )}
+            </dd>
+          </div>
+          {order.orderType && (
+            <div>
+              <dt>Order type</dt>
+              <dd>{orderTypeLabel(order.orderType)}</dd>
+            </div>
+          )}
+          {(order.deliveryLocationName || order.deliveryLocationAddress) && (
+            <div>
+              <dt>Delivery location</dt>
+              <dd>
+                {[order.deliveryLocationName, order.deliveryLocationAddress]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </dd>
+            </div>
+          )}
+          {order.partyReference && (
+            <div>
+              <dt>Party reference / PO</dt>
+              <dd>{order.partyReference}</dd>
+            </div>
+          )}
+          {order.notes && (
+            <div>
+              <dt>Notes</dt>
+              <dd className="whitespace-pre-wrap wrap-anywhere">
+                {order.notes}
+              </dd>
+            </div>
+          )}
+        </dl>
+        <div className="flex flex-wrap gap-2 border-t border-border pt-(--space-grid)">
           {canManage && hasOpen && (
             <Button
               variant={primaryAction === "in_progress" ? "default" : "outline"}
@@ -422,7 +478,8 @@ export function OrderDetailsPage({
             ))}
           {canManage && (
             <Button
-              variant="destructive"
+              variant="destructive-outline"
+              className="ms-auto"
               disabled={disabled}
               onClick={() => void remove()}
             >

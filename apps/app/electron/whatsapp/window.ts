@@ -61,6 +61,12 @@ import {
   type ShareDocument,
 } from "./files";
 import {
+  LOGO_LIMITS,
+  createLogoCache,
+  fetchBestLogo,
+  type LogoCache,
+} from "./logo";
+import {
   WHATSAPP_URL,
   allowWhatsAppPermission,
   checkWhatsAppPermission,
@@ -78,10 +84,13 @@ import {
 import {
   ACTIVE_CHAT_KEY_EXPRESSION,
   ATTACH_BUTTON_POINT_EXPRESSION,
+  CHAT_ELEMENT_EXPRESSIONS,
   DOCUMENT_INPUT_EXPRESSION,
+  DOCUMENT_ITEM_POINT_EXPRESSION,
   DROP_POINT_EXPRESSION,
   PANE_STATE_EXPRESSION,
   PREVIEW_OPEN_EXPRESSION,
+  acceptsPdf,
   isPaneState,
   isPoint,
   type Point,
@@ -116,8 +125,13 @@ const PROBE_WORLD_ID = 1077;
 const LOAD_ABORTED = -3;
 /** Fail clearing if Chromium has yet to confirm destruction by this deadline. */
 const CLOSE_TIMEOUT_MS = 5_000;
+/** Surfaces no work tab owns yet: WhatsApp loads hidden ahead of the first
+ *  share. Never a valid tab id (`parseTabPresentation` needs 1 character). */
+const WARM_ID = "";
+/** Lets the business app finish its own start-up before WhatsApp loads. */
+const PRELOAD_DELAY_MS = 3_000;
 
-export type WhatsAppHost = {
+type WhatsAppHost = {
   /** URL of an app-bundle page, e.g. `whatsapp.html`. */
   appPageUrl: (page: string) => string;
   /** Folder holding the built preload bundles. */
@@ -154,6 +168,9 @@ type AccountView = {
   paneRevision: number;
   boundsRevision: number;
   closing: boolean;
+  /** This page load already reported its icons; later reports are
+   *  WhatsApp redrawing them with an unread count. */
+  faviconSeen: boolean;
 };
 
 type Surfaces = {
@@ -197,10 +214,20 @@ let queueRevision = 0;
 let queueSeq = 0;
 let lastOverlayState = "";
 let lastRendererState = "";
+let logoCache: LogoCache | null = null;
+/** WhatsApp's own logo for the tab, as an image data URL (logo.ts). */
+let logo: string | null = null;
+/** Changes with the logo, so state pushes compare a number, not the image. */
+let logoRevision = 0;
+let logoFetch: AbortController | null = null;
 let cardColor: string | null = null;
 let pollTimer: NodeJS.Timeout | null = null;
 /** One pending layout while a resize burst runs; see scheduleLayout. */
 let layoutTimer: NodeJS.Timeout | null = null;
+let preloadTimer: NodeJS.Timeout | null = null;
+/** Changes whenever a tab closes, so requests from a closed tab go stale even
+ *  though its preloaded surfaces carry on. */
+let tabGeneration = 0;
 /** The job object identifies the request across asynchronous PDF generation. */
 let activeShare: ShareJob | null = null;
 let shareRootReady: Promise<boolean> | null = null;
@@ -383,6 +410,8 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
       sandbox: true,
       spellcheck: true,
       devTools: h.devTools,
+      // Opting out bypasses frame throttling for the whole business window.
+      backgroundThrottling: true,
     },
   });
   // Hidden on the card color until WhatsApp's first page has loaded.
@@ -400,6 +429,7 @@ function createAccountView(s: Surfaces, accountId: string): AccountView | null {
     paneRevision: 0,
     boundsRevision: 0,
     closing: false,
+    faviconSeen: false,
   };
   s.views.set(accountId, entry);
   partitionViews.set(partition, { surface: s, entry });
@@ -487,6 +517,11 @@ function layout(): void {
       entry.view.setBounds(bounds);
     }
     entry.view.setBorderRadius(fitTabRadius(s.radius, zoom));
+  } else if (entry && viewAlive(entry) && entry.view.getBounds().width === 0) {
+    // A preloaded page lays out at window size, so WhatsApp builds its wide
+    // layout before the tab first shows it.
+    const { width, height } = s.win.getContentBounds();
+    entry.view.setBounds({ x: 0, y: 0, width, height });
   }
   const show =
     !!entry && viewAlive(entry) && !!bounds && entry.load === "ready";
@@ -626,6 +661,7 @@ function rendererState(): WhatsAppState {
         ? { accountId: queue.accountId, count: queue.files.length }
         : null,
     attachCard: !!s && alive(s) && s.overlay.getVisible(),
+    logo,
   };
 }
 
@@ -633,7 +669,7 @@ function pushState(): void {
   const win = host?.getWindow();
   if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
   const next = rendererState();
-  const key = JSON.stringify(next);
+  const key = JSON.stringify({ ...next, logo: logoRevision });
   if (key === lastRendererState) return;
   lastRendererState = key;
   win.webContents.send("kc:wa:state", next);
@@ -689,11 +725,15 @@ function setTabPresentation(
   presentation: WhatsAppTabPresentation,
 ): void {
   if (!presentation) {
-    if (surfaces) closeWhatsApp();
+    closeWhatsAppTab();
     return;
   }
-  if (surfaces && (surfaces.win !== win || surfaces.id !== presentation.id))
-    closeWhatsApp();
+  if (surfaces && surfaces.win !== win) closeWhatsApp();
+  if (surfaces && surfaces.id !== presentation.id) {
+    closeWhatsAppTab();
+    // The new tab adopts the preloaded page.
+    if (surfaces) surfaces.id = presentation.id;
+  }
   const s = surfaces ?? createSurfaces(win, presentation.id);
   // Messages arrive in order, but a stale one must never reshow a view a
   // newer one hid.
@@ -770,6 +810,7 @@ function configureWhatsAppView(s: Surfaces, entry: AccountView): void {
   });
   wc.on("did-start-navigation", (details) => {
     if (details.isMainFrame && !details.isSameDocument) {
+      entry.faviconSeen = false;
       entry.load = "loading";
       resetPane(s, entry);
       if (surfaces === s) layout();
@@ -789,12 +830,44 @@ function configureWhatsAppView(s: Surfaces, entry: AccountView): void {
     layout();
     void probePane();
   });
+  // The first icons a fresh page declares are WhatsApp's plain logo.
+  wc.on("page-favicon-updated", (_event, favicons) => {
+    if (entry.faviconSeen || !isWhatsAppAppUrl(wc.getURL())) return;
+    entry.faviconSeen = true;
+    void refreshLogo(wc.session, favicons);
+  });
   wc.on("render-process-gone", () => {
     if (surfaces !== s) return;
     entry.load = "failed";
     resetPane(s, entry);
     layout();
   });
+}
+
+/** Fetches the icon WhatsApp declares through that account's session and
+ *  keeps it when it differs, so the tab follows WhatsApp's own logo. */
+async function refreshLogo(ses: Session, favicons: string[]): Promise<void> {
+  logoFetch?.abort();
+  const controller = new AbortController();
+  logoFetch = controller;
+  const timer = setTimeout(() => controller.abort(), LOGO_LIMITS.timeoutMs);
+  try {
+    const next = await fetchBestLogo(
+      favicons,
+      (url, init) => ses.fetch(url, init),
+      controller.signal,
+    );
+    if (!next || controller.signal.aborted || next.dataUrl === logo) return;
+    logo = next.dataUrl;
+    logoRevision++;
+    pushState();
+    await logoCache?.write(next.dataUrl);
+  } catch {
+    // Keep the current logo; the next page load tries again.
+  } finally {
+    clearTimeout(timer);
+    if (logoFetch === controller) logoFetch = null;
+  }
 }
 
 function resetPane(s: Surfaces, entry: AccountView): void {
@@ -1147,6 +1220,33 @@ async function evaluateObject(
   return reply.result?.objectId ?? null;
 }
 
+/** Identifies the open chat: its title and identifiers plus the node
+ *  identities of its page elements. Null when any part is missing, which
+ *  stops the handoff. */
+async function activeChatKey(dbg: Debugger): Promise<string | null> {
+  const described = await evaluate(dbg, ACTIVE_CHAT_KEY_EXPRESSION);
+  if (typeof described !== "string" || described.length === 0) return null;
+  const nodes: number[] = [];
+  for (const expression of CHAT_ELEMENT_EXPRESSIONS) {
+    const objectId = await evaluateObject(dbg, expression);
+    if (!objectId) return null;
+    const reply: unknown = await dbg.sendCommand("DOM.describeNode", {
+      objectId,
+    });
+    const node =
+      reply !== null && typeof reply === "object" && "node" in reply
+        ? reply.node
+        : null;
+    const backendNodeId =
+      node !== null && typeof node === "object" && "backendNodeId" in node
+        ? node.backendNodeId
+        : null;
+    if (typeof backendNodeId !== "number") return null;
+    nodes.push(backendNodeId);
+  }
+  return JSON.stringify([described, nodes]);
+}
+
 async function waitForPreview(
   dbg: Debugger,
   ms: number,
@@ -1163,7 +1263,7 @@ async function waitForPreview(
   return false;
 }
 
-/** Primary: a trusted drag-and-drop of the real files onto the chat. */
+/** Fallback: a trusted drag-and-drop of the real files onto the chat. */
 async function dropFiles(
   dbg: Debugger,
   paths: string[],
@@ -1227,8 +1327,53 @@ async function pressEscape(dbg: Debugger): Promise<void> {
   await dbg.sendCommand("Input.dispatchKeyEvent", { type: "keyUp", ...key });
 }
 
-/** Fallback: hand the files to WhatsApp's document input, opening the
- *  composer's attach menu first when the input is not mounted yet. */
+type FileInputTarget = { objectId: string } | { backendNodeId: number };
+
+/** The input's `accept` value; null when it has none or cannot be read. */
+async function inputAccept(
+  dbg: Debugger,
+  target: FileInputTarget,
+): Promise<string | null> {
+  try {
+    const reply: unknown = await dbg.sendCommand("DOM.describeNode", target);
+    const node =
+      reply !== null && typeof reply === "object" && "node" in reply
+        ? reply.node
+        : null;
+    const attributes =
+      node !== null && typeof node === "object" && "attributes" in node
+        ? node.attributes
+        : null;
+    if (!Array.isArray(attributes)) return null;
+    const index = attributes.indexOf("accept");
+    const value: unknown = index >= 0 ? attributes[index + 1] : null;
+    return typeof value === "string" ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Gives the files to a file input that can take a PDF, then waits for
+ *  WhatsApp's preview. */
+async function handOver(
+  dbg: Debugger,
+  target: FileInputTarget,
+  paths: string[],
+  signal: AbortSignal,
+  verifyChat: () => Promise<void>,
+  verifyBounds: () => void,
+): Promise<boolean> {
+  if (!acceptsPdf(await inputAccept(dbg, target))) return false;
+  await verifyChat();
+  verifyBounds();
+  await dbg.sendCommand("DOM.setFileInputFiles", { files: paths, ...target });
+  return waitForPreview(dbg, 4_000, signal);
+}
+
+/** Primary: the same steps as staff, Attach then Document, with the file
+ *  picker WhatsApp opens taken over so no system dialog appears. Works
+ *  however WhatsApp mounts its input, as long as Document opens a picker;
+ *  a document input WhatsApp already shows is the fallback. */
 async function setInputFiles(
   dbg: Debugger,
   paths: string[],
@@ -1236,36 +1381,65 @@ async function setInputFiles(
   verifyChat: () => Promise<void>,
   verifyBounds: () => void,
 ): Promise<boolean> {
-  let input = await evaluateObject(dbg, DOCUMENT_INPUT_EXPRESSION);
-  let openedMenu = false;
-  if (!input) {
-    verifyBounds();
-    const point = await evaluate(dbg, ATTACH_BUTTON_POINT_EXPRESSION);
-    if (!isPoint(point)) return false;
-    await verifyChat();
-    signal.throwIfAborted();
-    await click(dbg, point, verifyChat, verifyBounds);
-    openedMenu = true;
-    for (let i = 0; i < 10 && !input; i++) {
-      await wait(100, undefined, { signal });
-      input = await evaluateObject(dbg, DOCUMENT_INPUT_EXPRESSION);
-    }
-  }
-  if (input) {
-    await verifyChat();
-    verifyBounds();
-    await dbg.sendCommand("DOM.setFileInputFiles", {
-      files: paths,
-      objectId: input,
+  let chooser: number | null = null;
+  const onMessage = (_event: unknown, method: string, params: unknown) => {
+    if (
+      method === "Page.fileChooserOpened" &&
+      params !== null &&
+      typeof params === "object" &&
+      "backendNodeId" in params &&
+      typeof params.backendNodeId === "number"
+    )
+      chooser = params.backendNodeId;
+  };
+  dbg.on("message", onMessage);
+  let menuOpen = false;
+  try {
+    await dbg.sendCommand("Page.enable");
+    await dbg.sendCommand("Page.setInterceptFileChooserDialog", {
+      enabled: true,
     });
-    if (await waitForPreview(dbg, 4_000, signal)) return true;
+    verifyBounds();
+    // A menu left open is used as is: pressing Attach again would close it.
+    let item: unknown = await evaluate(dbg, DOCUMENT_ITEM_POINT_EXPRESSION);
+    if (!isPoint(item)) {
+      const button = await evaluate(dbg, ATTACH_BUTTON_POINT_EXPRESSION);
+      if (!isPoint(button)) return false;
+      await verifyChat();
+      await click(dbg, button, verifyChat, verifyBounds);
+      menuOpen = true;
+      for (let i = 0; i < 15 && !isPoint(item); i++) {
+        await wait(100, undefined, { signal });
+        item = await evaluate(dbg, DOCUMENT_ITEM_POINT_EXPRESSION);
+      }
+    } else menuOpen = true;
+    if (!isPoint(item)) return false;
+    await click(dbg, item, verifyChat, verifyBounds);
+    // Picking an item closes the menu.
+    menuOpen = false;
+    for (let i = 0; i < 20 && chooser === null; i++)
+      await wait(100, undefined, { signal });
+    // An input left from an earlier attach may no longer be wired up, so
+    // it is used only when no picker opened.
+    const input =
+      chooser === null
+        ? await evaluateObject(dbg, DOCUMENT_INPUT_EXPRESSION)
+        : null;
+    const picked: FileInputTarget | null =
+      chooser !== null
+        ? { backendNodeId: chooser }
+        : input
+          ? { objectId: input }
+          : null;
+    if (!picked) return false;
+    return await handOver(dbg, picked, paths, signal, verifyChat, verifyBounds);
+  } finally {
+    dbg.removeListener("message", onMessage);
+    await dbg
+      .sendCommand("Page.setInterceptFileChooserDialog", { enabled: false })
+      .catch(() => {});
+    if (menuOpen && !signal.aborted) await pressEscape(dbg).catch(() => {});
   }
-  if (openedMenu) {
-    await verifyChat();
-    signal.throwIfAborted();
-    await pressEscape(dbg).catch(() => {});
-  }
-  return false;
 }
 
 async function attach(): Promise<void> {
@@ -1317,7 +1491,7 @@ async function attach(): Promise<void> {
     if (state !== "chat") {
       next = "no-chat";
     } else {
-      const chatKey = await evaluate(dbg, ACTIVE_CHAT_KEY_EXPRESSION);
+      const chatKey = await activeChatKey(dbg).catch(() => null);
       if ((await evaluate(dbg, PREVIEW_OPEN_EXPRESSION)) === true) {
         next = "preview-open";
       } else if (typeof chatKey === "string" && chatKey.length > 0) {
@@ -1325,22 +1499,30 @@ async function attach(): Promise<void> {
           signal.throwIfAborted();
           const matches =
             canAttach() &&
-            (await evaluate(dbg, ACTIVE_CHAT_KEY_EXPRESSION)) === chatKey;
+            (await activeChatKey(dbg).catch(() => null)) === chatKey;
           if (!matches || !canAttach()) controller.abort();
           signal.throwIfAborted();
         };
         const paths = current.files.map((file) => file.path);
         await verifyChat();
-        attached = await dropFiles(
+        attached = await setInputFiles(
           dbg,
           paths,
           signal,
           verifyChat,
           verifyBounds,
         ).catch(() => false);
+        // A preview that opened late still counts; dropping again would add
+        // a second copy of the files.
+        if (
+          !attached &&
+          !signal.aborted &&
+          (await evaluate(dbg, PREVIEW_OPEN_EXPRESSION)) === true
+        )
+          attached = true;
         if (!attached && !signal.aborted) {
           await verifyChat();
-          attached = await setInputFiles(
+          attached = await dropFiles(
             dbg,
             paths,
             signal,
@@ -1568,7 +1750,9 @@ function registerIpc(h: WhatsAppHost): void {
   ): Promise<WhatsAppAccountResult> => {
     const requestedTab = forTab(event, tabId);
     if (!requestedTab) return fail("invalid");
-    const stillCurrent = () => forTab(event, tabId) === requestedTab;
+    const generation = tabGeneration;
+    const stillCurrent = () =>
+      forTab(event, tabId) === requestedTab && tabGeneration === generation;
     await accountsReady;
     if (!stillCurrent()) return fail("invalid");
     if (accountActionInProgress) return fail("busy");
@@ -1616,7 +1800,7 @@ function registerIpc(h: WhatsAppHost): void {
     setTabPresentation(win, presentation);
   });
   ipcMain.handle("kc:wa:reset-workspace", (event) => {
-    if (h.isTrustedAppSender(event)) closeWhatsApp();
+    if (h.isTrustedAppSender(event)) closeWhatsAppTab();
   });
   ipcMain.handle(
     "kc:wa:tab-focus",
@@ -1736,6 +1920,14 @@ export function initWhatsApp(next: WhatsAppHost): void {
     .finally(() => {
       accountsLoaded = true;
     });
+  logoCache = createLogoCache(next.dataDir);
+  void logoCache.read().then((saved) => {
+    // A logo fetched meanwhile is newer than the saved one.
+    if (!saved || logo !== null) return;
+    logo = saved;
+    logoRevision++;
+    pushState();
+  });
   registerIpc(next);
   // Nothing can be in use at startup (single-instance lock): sweep leftovers.
   shareRootReady = prepareShareRoot();
@@ -1757,13 +1949,60 @@ export function setWhatsAppBackgroundColor(color: string): void {
   }
 }
 
-/** Discard the work tab and queued files while keeping every signed-in
- *  account on this PC. */
+/** Loads the active account's WhatsApp hidden in the background, so sharing
+ *  opens an already-loaded tab. Call after the business app has loaded. */
+export function preloadWhatsApp(): void {
+  if (preloadTimer) clearTimeout(preloadTimer);
+  preloadTimer = setTimeout(() => {
+    preloadTimer = null;
+    const win = host?.getWindow();
+    if (surfaces || !win || win.isDestroyed() || win.webContents.isDestroyed())
+      return;
+    createSurfaces(win, WARM_ID);
+  }, PRELOAD_DELAY_MS);
+}
+
+/** Closes the work tab and its queued files but keeps the active account's
+ *  page loaded and hidden for the next share. Other visited accounts close. */
+export function closeWhatsAppTab(): void {
+  const s = surfaces;
+  if (!s || s.id === WARM_ID) return;
+  if (!alive(s)) {
+    closeWhatsApp();
+    return;
+  }
+  tabGeneration++;
+  cancelShare();
+  stopPolling();
+  attaching?.controller.abort();
+  if (attaching && attaching.queue !== queue)
+    removeShareFolderSync(root(), attaching.queue.folder);
+  s.id = WARM_ID;
+  s.revision = -1;
+  s.bounds = null;
+  const active = activeEntry(s);
+  for (const entry of s.views.values())
+    if (entry !== active && !entry.closing)
+      void destroyAccountView(s, entry).catch(() => {});
+  status = "ready";
+  overlayHeight = 140;
+  lastOverlayState = "";
+  removeAllShareFiles();
+  layout();
+}
+
+/** Discard the work tab, the preloaded page and queued files while keeping
+ *  every signed-in account on this PC. */
 export function closeWhatsApp(): void {
   const s = surfaces;
   surfaces = null;
+  if (preloadTimer) {
+    clearTimeout(preloadTimer);
+    preloadTimer = null;
+  }
   cancelShare();
   stopPolling();
+  logoFetch?.abort();
   if (layoutTimer) {
     clearTimeout(layoutTimer);
     layoutTimer = null;

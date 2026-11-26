@@ -33,7 +33,7 @@ import {
 import { apiError } from "../lib/api-error";
 
 export const authQrRoute = new Hono<AuthEnv>();
-const id = z.string().uuid();
+const id = z.uuid().toLowerCase();
 const startBody = z
   .object({
     identifier: z

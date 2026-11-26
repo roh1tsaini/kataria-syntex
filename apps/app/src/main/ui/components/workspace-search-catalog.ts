@@ -137,7 +137,7 @@ const entries: CatalogEntry[] = [
   {
     id: "new-receipt",
     category: "actions",
-    title: "Receive raw yarn",
+    title: "New receipt",
     href: "/raw-material?task=receipt.new",
     keywords: "receipt stock",
     permission: "receipts.manage",
@@ -147,7 +147,7 @@ const entries: CatalogEntry[] = [
     id: "new-send",
     category: "actions",
     title: "Send to job worker",
-    href: "/send-to-job-worker?task=send",
+    href: "/job-work?task=send",
     keywords: "challan send",
     permission: "job_work.manage",
     company: true,
@@ -156,7 +156,7 @@ const entries: CatalogEntry[] = [
     id: "new-arrival",
     category: "actions",
     title: "Receive from job worker",
-    href: "/receive-from-job-worker?task=new",
+    href: "/job-work/receives?task=new",
     keywords: "arrival receive",
     permission: "job_work.manage",
     company: true,
@@ -167,7 +167,7 @@ const entries: CatalogEntry[] = [
     title: "New packing",
     href: "/packing?task=new",
     keywords: "packing carton box tare weight",
-    permission: "stock.view",
+    permission: "packing.manage",
     company: true,
   },
   {
@@ -176,8 +176,16 @@ const entries: CatalogEntry[] = [
     title: "New challan",
     href: "/challans?task=new",
     keywords: "challan delivery return custom dispatch",
-    permission: "stock.view",
+    permission: "challans.manage",
     company: true,
+  },
+  {
+    id: "new-pvc-tube",
+    category: "actions",
+    title: "New PVC tube",
+    href: "/pvc-tubes?task=new",
+    keywords: "pvc tube cone consumable supplier hisab",
+    permission: "pvc.manage",
   },
   {
     id: "new-staff",
@@ -219,8 +227,7 @@ export function workspaceSearchCatalog(
   query = "",
 ): SearchHit[] {
   const needle = query.trim().toLowerCase();
-  // Color recipes open for stock viewers and for Masters managers.
-  const recipePermission: WorkPermission = canWork(user, "stock.view")
+  const recipeReadPermission: WorkPermission = canWork(user, "stock.view")
     ? "stock.view"
     : "masters.manage";
   const recipeActions: CatalogEntry[] = [
@@ -230,7 +237,7 @@ export function workspaceSearchCatalog(
       title: "New color recipe",
       href: "/color-recipes?task=new",
       keywords: "color recipe shade dye formula batch",
-      permission: recipePermission,
+      permission: "masters.manage",
     },
   ];
   // Only shells that report Android permissions have this Settings section.
@@ -277,15 +284,32 @@ export function workspaceSearchCatalog(
     },
     ...(
       [
-        ["send", "Send to job worker"],
-        ["receive", "Receive from job worker"],
+        ["send", "Send to job worker", "/job-work", "send to job worker"],
+        [
+          "receive",
+          "Receive from job worker",
+          "/job-work/receives",
+          "receive from job worker arrivals",
+        ],
+        [
+          "colour-program",
+          "Colour program",
+          "/job-work/colour-program",
+          "colour program color program planned delivered pending broker",
+        ],
+        [
+          "job-hisab",
+          "Job hisab",
+          "/job-work/hisab",
+          "job hisab dyer reconciliation monthly shortage gain yarn settlement",
+        ],
       ] as const
-    ).map(([id, title]) => ({
+    ).map(([id, title, href, keywords]) => ({
       id: `open-${id}`,
       category: "actions" as const,
       title: `Open ${title}`,
-      href: id === "send" ? "/send-to-job-worker" : "/receive-from-job-worker",
-      keywords: title,
+      href,
+      keywords,
       permission: canWork(user, "stock.view")
         ? ("stock.view" as const)
         : canWork(user, "job_work.manage")
@@ -298,7 +322,7 @@ export function workspaceSearchCatalog(
       title: "Open Packing",
       href: "/packing",
       keywords: "packing cartons boxes",
-      permission: "stock.view",
+      permission: canWork(user, "stock.view") ? "stock.view" : "packing.manage",
     },
     {
       id: "open-challans",
@@ -306,7 +330,9 @@ export function workspaceSearchCatalog(
       title: "Open Challans",
       href: "/challans",
       keywords: "challans delivery return custom",
-      permission: "stock.view",
+      permission: canWork(user, "stock.view")
+        ? "stock.view"
+        : "challans.manage",
     },
     {
       id: "open-color-recipes",
@@ -314,7 +340,15 @@ export function workspaceSearchCatalog(
       title: "Open Color recipes",
       href: "/color-recipes",
       keywords: "color recipes shades dyes formula",
-      permission: recipePermission,
+      permission: recipeReadPermission,
+    },
+    {
+      id: "open-pvc-tubes",
+      category: "actions",
+      title: "Open PVC tubes",
+      href: "/pvc-tubes",
+      keywords: "pvc tubes cones hisab supplier ledger",
+      permission: canWork(user, "stock.view") ? "stock.view" : "pvc.manage",
     },
     {
       id: "open-masters",

@@ -8,6 +8,7 @@ test("compares identities and empty values", () => {
     partyNames: { a: "Same", b: "Same" },
   };
   const raw = {
+    entryKind: "receipt" as const,
     date: "2026-01-01",
     supplierId: "a",
     ownerId: "a",
@@ -16,10 +17,15 @@ test("compares identities and empty values", () => {
     grossKg: null,
     tareKg: null,
     bags: null,
+    eachBagKg: null,
     cones: null,
+    boxes: null,
     notes: null,
     denier: null,
+    doNo: null,
     challanNo: null,
+    invoiceNo: null,
+    creditNoteWithStock: false,
   };
   const rows = compareFields(
     rawFields(raw, payload),
@@ -41,15 +47,46 @@ test("compares identities and empty values", () => {
     ),
   ).toMatchObject([
     {
-      label: "Notes / other references",
+      label: "Notes",
       before: "Empty",
       after: "Box reference",
+    },
+  ]);
+  expect(
+    compareFields(
+      rawFields(raw, payload),
+      rawFields(
+        {
+          ...raw,
+          entryKind: "opening_stock",
+          eachBagKg: 42.5,
+          boxes: 6,
+          doNo: "DO-12",
+          challanNo: "GC-34",
+          invoiceNo: "INV-56",
+          creditNoteWithStock: true,
+        },
+        payload,
+      ),
+    ),
+  ).toMatchObject([
+    { label: "Entry type", before: "Receipt", after: "Opening stock" },
+    { label: "Each bag weight", before: "Empty", after: "42.5 kg" },
+    { label: "Boxes", before: "Empty", after: "6" },
+    { label: "DO no", before: "Empty", after: "DO-12" },
+    { label: "Godown challan no", before: "Empty", after: "GC-34" },
+    { label: "Supplier invoice no", before: "Empty", after: "INV-56" },
+    {
+      label: "Credit note with stock",
+      before: "Empty",
+      after: "Yes",
     },
   ]);
 });
 
 test("history distinguishes unknown kg and absent counts from recorded zero counts", () => {
   const data = {
+    entryKind: "receipt" as const,
     date: "2026-11-07",
     supplierId: null,
     ownerId: "company",
@@ -58,10 +95,15 @@ test("history distinguishes unknown kg and absent counts from recorded zero coun
     grossKg: null,
     tareKg: null,
     bags: 0,
+    eachBagKg: null,
     cones: 10,
+    boxes: null,
     notes: null,
     denier: null,
+    doNo: null,
     challanNo: null,
+    invoiceNo: null,
+    creditNoteWithStock: false,
   };
   const fields = rawFields(data, {
     versions: [],

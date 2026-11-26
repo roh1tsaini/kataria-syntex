@@ -3,7 +3,9 @@ import { fmtKg, type RawStockSummary } from "@kataria-syntex/shared";
 import { formatReceiptWeight } from "@kataria-syntex/app-core";
 import { Badge } from "./ui/badge";
 import { ScreenNotice } from "./screen-notice";
+import { MetricStrip } from "./metric-strip";
 import "@/ui/styles/job-work.css";
+import "@/ui/styles/screens.css";
 
 export function RawStockStatus({
   stock,
@@ -27,21 +29,44 @@ export function RawStockStatus({
   return null;
 }
 
+export function RawStockFigures({ stock }: { stock?: RawStockSummary }) {
+  return (
+    <MetricStrip
+      className="register-summary receipt-stock-figures"
+      label="Stock summary"
+      metrics={[
+        stockWeight("On receipt", stock?.receiptKg),
+        stockWeight("Already moved", stock?.allocatedKg),
+        stock?.requiresCheck
+          ? { label: "Left here", value: "Count needed" }
+          : stock?.allMaterialMoved
+            ? { label: "Left here", value: "None" }
+            : stockWeight("Left here", stock?.availableKg),
+      ]}
+    />
+  );
+}
+
+function stockWeight(label: string, kg: number | null | undefined) {
+  if (kg === undefined) return { label, value: undefined };
+  if (kg === null) return { label, value: "Unknown" };
+  return { label, value: fmtKg(kg), unit: "kg" };
+}
+
 export const RawStockFacts = memo(function RawStockFacts({
   stock,
 }: {
   stock: RawStockSummary;
 }) {
-  const availableText = stock.allMaterialMoved
-    ? "No material remaining"
-    : formatReceiptWeight(stock.availableKg);
   const facts = [
-    { label: "Receipt net", value: formatReceiptWeight(stock.receiptKg) },
-    { label: "Moved from source", value: `${fmtKg(stock.allocatedKg)} kg` },
-    {
-      label: "Paper balance",
-      value: formatReceiptWeight(stock.receiptRemainingKg),
-    },
+    ...(paperBalanceRepeatsLeftHere(stock)
+      ? []
+      : [
+          {
+            label: "Paper balance",
+            value: formatReceiptWeight(stock.receiptRemainingKg),
+          },
+        ]),
     ...(stock.latestCheck
       ? [
           {
@@ -59,17 +84,21 @@ export const RawStockFacts = memo(function RawStockFacts({
           },
         ]),
   ];
+  const notice = stock.requiresCheck ? (
+    <ScreenNotice tone="warning">
+      Count what&apos;s left before moving more yarn.
+    </ScreenNotice>
+  ) : stock.differenceKg !== null && stock.differenceKg !== 0 ? (
+    <ScreenNotice>
+      Stock differs from the receipt. Use the counted balance for moves.
+    </ScreenNotice>
+  ) : null;
+  if (!facts.length && !notice) return null;
   return (
-    <div className="flex flex-col gap-4">
-      <section className="ui-surface stock-summary" aria-label="Stock summary">
-        <div className="stock-summary-head">
-          <div className="stock-summary-lead">
-            <span className="stock-summary-label">Available now</span>
-            <span className="stock-summary-value">{availableText}</span>
-          </div>
-          <RawStockStatus stock={stock} />
-        </div>
-        <dl className="job-facts">
+    <div className="work-page-form">
+      {notice}
+      {facts.length > 0 && (
+        <dl className="job-facts ui-surface" aria-label="Stock balances">
           {facts.map(({ label, value }) => (
             <div key={label} className="min-w-0">
               <dt>{label}</dt>
@@ -77,17 +106,22 @@ export const RawStockFacts = memo(function RawStockFacts({
             </div>
           ))}
         </dl>
-      </section>
-      {stock.requiresCheck ? (
-        <ScreenNotice tone="warning">
-          Check this source&apos;s remaining stock before moving more.
-        </ScreenNotice>
-      ) : stock.differenceKg !== null && stock.differenceKg !== 0 ? (
-        <ScreenNotice>
-          Documents and physical stock differ. Movements use the checked
-          remainder.
-        </ScreenNotice>
-      ) : null}
+      )}
     </div>
   );
 });
+
+/**
+ * Whether the paper balance is already the figure the summary leads with as
+ * Left here. Before a physical check the two are the same number, so a
+ * separate paper balance would only repeat it; it returns as soon as a check
+ * or a difference gives the comparison something to say.
+ */
+function paperBalanceRepeatsLeftHere(stock: RawStockSummary): boolean {
+  if (stock.latestCheck !== null || stock.requiresCheck) return false;
+  const leftHere = stock.allMaterialMoved ? 0 : stock.availableKg;
+  const paperBalance = stock.receiptRemainingKg;
+  if (leftHere === null || paperBalance === null)
+    return leftHere === paperBalance;
+  return Math.round(leftHere * 1000) === Math.round(paperBalance * 1000);
+}

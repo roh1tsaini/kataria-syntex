@@ -12,7 +12,7 @@ import {
   type RefObject,
 } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Combobox as ComboboxPrimitive } from "@base-ui/react";
+import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { ChevronDown, Plus } from "lucide-react";
 
 import { friendlyError } from "@kataria-syntex/app-core";
@@ -47,6 +47,7 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { SELECT_TRIGGER_CLASS } from "@/ui/components/ui/select";
 import { SheetHostContext } from "@/ui/components/ui/sheet-morph";
 import { Spinner } from "@/ui/components/ui/spinner";
@@ -65,6 +66,8 @@ export type PickerOption = {
   tags?: string[];
   /** Section head the row sits under; options arrive already grouped. */
   group?: string;
+  /** Other spellings typing also matches ("2-40", "COFFEE-1006", Hindi names). */
+  keywords?: readonly string[];
 };
 
 /** Group shape handed to Combobox: leaves are ids, labels come from the map. */
@@ -93,6 +96,8 @@ export function ThinCreateDialog({
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const fieldId = useId();
+  const formId = useId();
+  const phone = useFormFactor();
   const nameInputRef = useRef<HTMLInputElement>(null);
 
   // A save closes on its own; every user dismissal waits for it to land.
@@ -129,11 +134,29 @@ export function ThinCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent initialFocus={nameInputRef}>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-        </DialogHeader>
+      <DialogContent
+        presentation="form"
+        className="ui-compact-dialog"
+        showCloseButton={!phone}
+        initialFocus={nameInputRef}
+      >
+        {phone ? (
+          <SheetTopBar
+            title={title}
+            back={{
+              label: "Cancel",
+              onClick: () => handleOpenChange(false),
+              disabled: saving,
+            }}
+            action={{ label: "Add", form: formId, loading: saving }}
+          />
+        ) : (
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+          </DialogHeader>
+        )}
         <form
+          id={formId}
           onSubmit={(e) => {
             e.preventDefault();
             // Never let this submit reach an enclosing form through the React
@@ -160,19 +183,21 @@ export function ThinCreateDialog({
             />
             {error && <FieldError>{error}</FieldError>}
           </Field>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              type="button"
-              onClick={() => handleOpenChange(false)}
-              disabled={saving}
-            >
-              Cancel
-            </Button>
-            <LoadingButton type="submit" loading={saving}>
-              Add
-            </LoadingButton>
-          </DialogFooter>
+          {!phone && (
+            <DialogFooter>
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => handleOpenChange(false)}
+                disabled={saving}
+              >
+                Cancel
+              </Button>
+              <LoadingButton type="submit" loading={saving}>
+                Add
+              </LoadingButton>
+            </DialogFooter>
+          )}
         </form>
       </DialogContent>
     </Dialog>
@@ -198,7 +223,9 @@ function groupOptions(options: PickerOption[]): PickerComboboxGroup[] | null {
 function indexOptions(options: PickerOption[]) {
   const entries = options.map((option) => ({
     option,
-    searchName: option.name.toLocaleLowerCase(),
+    searchName: option.keywords?.length
+      ? [option.name, ...option.keywords].join("|").toLocaleLowerCase()
+      : option.name.toLocaleLowerCase(),
   }));
   const ids = options.map((option) => option.id);
   return {

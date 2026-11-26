@@ -15,10 +15,14 @@
 
 .process-why-trigger {
   position: relative;
+  padding: 0;
+  border: var(--border-w) solid transparent;
   border-radius: var(--shape-sm);
+  background: transparent;
   color: var(--primary);
   font-size: var(--text-meta);
   font-weight: 500;
+  line-height: inherit;
   cursor: pointer;
 }
 
@@ -34,7 +38,7 @@
 
 .process-why-trigger:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-outline-offset);
 }
 
 .process-why-popover.ui-popover {

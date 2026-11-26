@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures/app";
+import { createDemoApi } from "../../scripts/demo/api";
 
 test("search shows categories and quick actions", async ({
   page,
@@ -15,8 +16,10 @@ test("search shows categories and quick actions", async ({
     "All",
     "Orders",
     "Receipts",
+    "Job work",
+    "Packing",
     "Challans",
-    "Arrivals",
+    "Color recipes",
     "Masters",
     "Settings",
   ]) {
@@ -27,6 +30,101 @@ test("search shows categories and quick actions", async ({
   await expect(page.getByRole("option", { name: /^Home/ })).toHaveCount(0);
   await page.getByRole("combobox", { name: "Search" }).fill("Text size");
   await expect(page.getByRole("option", { name: /Text size/ })).toBeVisible();
+});
+
+async function seedPackingRecord(
+  demoApi: ReturnType<typeof createDemoApi>,
+): Promise<{ id: string; boxNo: string }> {
+  const headers = {
+    "Content-Type": "application/json",
+    "X-Operation-Id": crypto.randomUUID(),
+    "X-Operation-Created-At": new Date().toISOString(),
+  };
+  const stock = await demoApi.request(
+    "http://localhost/api/packing/stock?company=demo-company",
+  );
+  const source = ((await stock.json()) as { stock: { id: string }[] }).stock[0];
+  if (!source) throw new Error("Missing demo stock");
+  const saved = await demoApi.request("http://localhost/api/packing", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      revision: null,
+      reason: "",
+      fields: {
+        companyId: "demo-company",
+        sourceBatchId: source.id,
+        date: "2026-11-26",
+        lotNo: "KS-UI-SEARCH",
+        colorId: null,
+        colorLabel: "Sunrise Orange",
+        denier: "150D/48",
+        tubeTareId: null,
+        tubeTareLabel: "",
+        tubeGrams: 0,
+        boxTareId: null,
+        boxTareLabel: "",
+        boxGrams: 0,
+        remarks: "",
+        boxes: [
+          {
+            key: crypto.randomUUID(),
+            boxNo: "",
+            unit: "kg",
+            gross: "12",
+            cones: "12",
+            manualLess: false,
+            less: "",
+            isReject: false,
+            rejectNote: "",
+          },
+        ],
+      },
+    }),
+  });
+  if (saved.status !== 201) throw new Error("Could not seed packing");
+  const { id } = (await saved.json()) as { id: string };
+  const detail = await demoApi.request(
+    `http://localhost/api/packing/${id}?company=demo-company`,
+  );
+  const record = (await detail.json()) as {
+    record: { boxes: { boxNo: string }[] };
+  };
+  return { id, boxNo: record.record.boxes[0]?.boxNo ?? "" };
+}
+
+test("search finds a packed box and opens the packing record", async ({
+  page,
+  demoApi,
+}) => {
+  const packed = await seedPackingRecord(demoApi);
+  await page.goto("/raw-material");
+  await page
+    .getByRole("button", { name: "Search", exact: true })
+    .filter({ visible: true })
+    .click();
+  const input = page.getByRole("combobox", { name: "Search" });
+  await input.fill(packed.boxNo);
+  const hit = page.getByRole("option", {
+    name: new RegExp(packed.boxNo, "i"),
+  });
+  await expect(hit.first()).toBeVisible();
+
+  // Each register chip keeps only its own records for the same words.
+  await page
+    .getByRole("button", { name: "Color recipes", exact: true })
+    .click();
+  await expect(page.getByText("No results found.")).toBeVisible();
+  await page.getByRole("button", { name: "Packing", exact: true }).click();
+  await expect(hit.first()).toBeVisible();
+
+  await hit.first().click();
+  await expect(page).toHaveURL(
+    (url) =>
+      url.pathname === "/packing" &&
+      url.searchParams.get("task") === `edit:${packed.id}`,
+  );
+  await expect(page.locator('[data-work-page="packing-form"]')).toBeVisible();
 });
 
 test("search filters settings and opens the first typed result with Enter", async ({
@@ -212,8 +310,10 @@ const SEARCH_CHIPS = [
   "All",
   "Orders",
   "Receipts",
+  "Job work",
+  "Packing",
   "Challans",
-  "Arrivals",
+  "Color recipes",
   "Masters",
   "Settings",
 ];
@@ -238,6 +338,13 @@ test("wide search is a spacious command palette with a fixed search field", asyn
   expect(box.y).toBeLessThan(viewport.height * 0.25);
 
   const chips = palette.locator(".search-chips");
+  const touchMin = await page.evaluate(() =>
+    Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        "--touch-min",
+      ),
+    ),
+  );
   for (const name of SEARCH_CHIPS) {
     const chip = chips.getByRole("button", { name, exact: true });
     await expect(chip).toBeVisible();
@@ -245,6 +352,9 @@ test("wide search is a spacious command palette with a fixed search field", asyn
     if (!chipBox) throw new Error(`Missing ${name} chip`);
     expect(chipBox.x).toBeGreaterThanOrEqual(box.x);
     expect(chipBox.x + chipBox.width).toBeLessThanOrEqual(box.x + box.width);
+    // A short label such as All still fills the touch minimum.
+    expect(chipBox.width).toBeGreaterThanOrEqual(touchMin);
+    expect(chipBox.height).toBeGreaterThanOrEqual(touchMin);
   }
   expect(
     await chips.evaluate(
@@ -550,6 +660,32 @@ test("phone search filters scroll inside the results panel without page overflow
   if (!panelBox) throw new Error("Missing search results");
   expect(panelBox.x).toBeGreaterThanOrEqual(0);
   expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(viewport.width);
+  // Chips wrap onto another row instead of scrolling, so no label is ever cut
+  // off mid-word and every chip fills the touch minimum.
+  const chipsRow = panel.locator(".search-chips");
+  expect(
+    await chipsRow.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true);
+  const touchMin = await page.evaluate(() =>
+    Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue(
+        "--touch-min",
+      ),
+    ),
+  );
+  expect(
+    await chipsRow.evaluate(
+      (element, minimum) =>
+        Array.from(element.querySelectorAll("button")).filter(
+          (chip) =>
+            chip.scrollWidth > chip.clientWidth + 1 ||
+            chip.getBoundingClientRect().width < minimum,
+        ).length,
+      touchMin,
+    ),
+  ).toBe(0);
   const settings = panel.getByRole("button", { name: "Settings", exact: true });
   await settings.scrollIntoViewIfNeeded();
   await expect(settings).toBeInViewport({ ratio: 1 });

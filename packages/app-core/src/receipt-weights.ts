@@ -5,15 +5,21 @@ export function formatReceiptWeight(netKg: RawEntry["netKg"]): string {
 }
 
 export function formatReceiptCounts(
-  entry: Pick<RawEntry, "bags" | "cones">,
+  entry: Pick<RawEntry, "bags" | "cones"> &
+    Partial<Pick<RawEntry, "eachBagKg" | "boxes">>,
 ): string {
   return [
     entry.bags == null
       ? null
-      : `${entry.bags.toLocaleString("en-IN")} ${entry.bags === 1 ? "bag" : "bags"}`,
+      : `${entry.bags.toLocaleString("en-IN")} ${entry.bags === 1 ? "bag" : "bags"}${
+          entry.eachBagKg != null ? ` × ${fmtKg(entry.eachBagKg)} kg` : ""
+        }`,
     entry.cones == null
       ? null
       : `${entry.cones.toLocaleString("en-IN")} ${entry.cones === 1 ? "cone" : "cones"}`,
+    entry.boxes == null
+      ? null
+      : `${entry.boxes.toLocaleString("en-IN")} ${entry.boxes === 1 ? "box" : "boxes"}`,
   ]
     .filter((value) => value !== null)
     .join(" · ");

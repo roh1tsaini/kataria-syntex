@@ -1,7 +1,10 @@
 import type { Device, useAuth } from "@kataria-syntex/app-core";
 import {
   IN_HOUSE_PARTY_ID,
+  IN_HOUSE_PARTY_NAME,
+  masterInputSchema,
   newMaster,
+  type MasterInput,
   type MasterRecord,
 } from "@kataria-syntex/shared/masters";
 import type {
@@ -152,8 +155,11 @@ export function createDemoRecords() {
       tags: ["supplier"],
     },
     { id: "demo-owner", name: "Shah Textiles", tags: ["customer"] },
-    { id: IN_HOUSE_PARTY_ID, name: "in-house", tags: ["job worker"] },
+    { id: IN_HOUSE_PARTY_ID, name: IN_HOUSE_PARTY_NAME, tags: ["job worker"] },
     { id: "demo-worker", name: "Surat Dye Works", tags: ["job worker"] },
+    { id: "demo-broker", name: "Navkar Yarn Agency", tags: ["broker"] },
+    { id: "demo-transport", name: "Shivam Roadlines", tags: ["transporter"] },
+    { id: "demo-quiet-buyer", name: "Om Lace Works", tags: ["customer"] },
   ];
   const qualities: Quality[] = [
     { id: "demo-quality-1", name: "150/48" },
@@ -187,7 +193,8 @@ export function createDemoRecords() {
     },
   ];
   const entries: DemoEntry[] = Array.from({ length: 10 }, (_, index) => {
-    const sender = index === 6 ? null : (parties[index % 3] ?? null);
+    const opening = index === 7;
+    const sender = index === 6 || opening ? null : (parties[index % 3] ?? null);
     const company = companies[index === 8 ? 1 : 0];
     const quality = qualities[index % qualities.length];
     if (!company || !quality) throw new Error("Missing demo data");
@@ -195,6 +202,7 @@ export function createDemoRecords() {
     const date = ago(index).slice(0, 10);
     const snapshot = {
       date,
+      entryKind: opening ? ("opening_stock" as const) : ("receipt" as const),
       supplierId: sender?.id ?? null,
       ownerId: partyOwned ? "demo-owner" : company.id,
       lotNo: index === 6 ? null : `KS-${1048 - index}`,
@@ -204,11 +212,21 @@ export function createDemoRecords() {
         ] ?? 360,
       grossKg: null,
       tareKg: null,
-      bags: null,
-      cones: null,
-      notes: index === 6 ? "Box label: printed reference 06-26" : null,
+      bags: index === 1 ? 20 : null,
+      eachBagKg: index === 1 ? 42.8 : null,
+      cones: index === 3 ? 240 : null,
+      boxes: index === 3 ? 12 : null,
+      notes:
+        index === 6
+          ? "Box label: printed reference 06-26"
+          : opening
+            ? "Opening balance on 1 April"
+            : null,
       denier: quality.name,
-      challanNo: index === 6 ? null : `SY-${268 - index}`,
+      doNo: index === 1 ? "DO-412" : null,
+      challanNo: index === 6 || opening ? null : `SY-${268 - index}`,
+      invoiceNo: index === 1 ? "INV-2026-118" : index === 3 ? "MIL-889" : null,
+      creditNoteWithStock: index === 4,
     };
     const initialSnapshot = {
       ...snapshot,
@@ -246,39 +264,195 @@ export function createDemoRecords() {
       versions,
     };
   });
+  // Invented sample values in the trade's shapes; never copied from real records.
+  const seed = (
+    id: string,
+    input: Partial<MasterInput> & Pick<MasterInput, "kind">,
+  ) =>
+    ({
+      ...masterInputSchema.parse({ ...newMaster(input.kind), ...input }),
+      id,
+    }) as MasterRecord;
+  const partyDetails: Record<
+    string,
+    Partial<Extract<MasterInput, { kind: "party" }>>
+  > = {
+    "demo-owner": {
+      shortCode: "SHAH",
+      city: "Surat",
+      state: "Gujarat",
+      defaultBrokerId: "demo-broker",
+    },
+    "demo-worker": { shortCode: "SDW", city: "Surat", state: "Gujarat" },
+    "demo-broker": { shortCode: "NAVKAR", city: "Surat", state: "Gujarat" },
+    "demo-transport": {
+      city: "Surat",
+      state: "Gujarat",
+      bookingStation: "Surat",
+      godownAddress: "Plot 14, Transport Nagar, Surat",
+      distanceKm: 310,
+    },
+    "demo-quiet-buyer": {
+      city: "Bhiwandi",
+      state: "Maharashtra",
+      printNameOnDocument: false,
+    },
+  };
+  const qualityDetails: Record<
+    string,
+    Partial<Extract<MasterInput, { kind: "quality" }>>
+  > = {
+    "demo-quality-1": {
+      family: "filament_dty",
+      denierOrCount: 150,
+      hsnCode: "54023300",
+      tubeColor: "Green",
+    },
+    "demo-quality-2": {
+      family: "filament_dty",
+      denierOrCount: 75,
+      hsnCode: "54023300",
+      tubeColor: "Yellow",
+    },
+    "demo-quality-3": {
+      family: "filament_dty",
+      denierOrCount: 300,
+      hsnCode: "54023300",
+      tubeColor: "Orange",
+    },
+  };
   const masters: MasterRecord[] = [
-    ...companies.map((row) => ({ ...newMaster("company"), ...row })),
-    ...parties.map((row) => ({
-      ...newMaster("party"),
-      ...row,
-      jobWorker:
-        row.id === IN_HOUSE_PARTY_ID || row.id === "demo-worker"
-          ? {
-              capacityCones: row.id === "demo-worker" ? 80 : null,
-              alertDays: row.id === "demo-worker" ? 3 : null,
-            }
-          : null,
-    })),
-    ...qualities.map((row) => ({ ...newMaster("quality"), ...row })),
-    {
-      ...newMaster("color"),
-      id: "demo-color",
+    ...companies.map((row) =>
+      seed(row.id, { kind: "company", name: row.name }),
+    ),
+    ...parties.map((row) =>
+      seed(row.id, {
+        kind: "party",
+        name: row.name,
+        tags: row.tags,
+        ...partyDetails[row.id],
+        jobWorker:
+          row.id === IN_HOUSE_PARTY_ID || row.id === "demo-worker"
+            ? {
+                capacityCones: row.id === "demo-worker" ? 80 : null,
+                alertDays: row.id === "demo-worker" ? 3 : null,
+              }
+            : null,
+      }),
+    ),
+    ...qualities.map((row) =>
+      seed(row.id, {
+        kind: "quality",
+        name: row.name,
+        ...qualityDetails[row.id],
+      }),
+    ),
+    seed("demo-quality-4", {
+      kind: "quality",
+      name: "300 LICHI",
+      family: "filament_dty",
+      denierOrCount: 300,
+      qualityName: "LICHI",
+      hsnCode: "54023300",
+      tubeColor: "Red",
+      aliases: ["300D LICHI"],
+    }),
+    seed("demo-quality-5", {
+      kind: "quality",
+      name: "255 NEPS",
+      family: "filament_dty",
+      denierOrCount: 255,
+      qualityName: "NEPS",
+      hsnCode: "54023300",
+      tubeColor: "Blue",
+    }),
+    seed("demo-quality-6", {
+      kind: "quality",
+      name: "2/40 SPUN",
+      family: "spun",
+      denierOrCount: 40,
+      ply: 2,
+      qualityName: "SPUN",
+      hsnCode: "55092100",
+      tubeColor: "Black",
+      aliases: ["2/40 SPUN YARN"],
+    }),
+    seed("demo-quality-7", {
+      kind: "quality",
+      name: "40/1 SPUN",
+      family: "spun",
+      denierOrCount: 40,
+      ply: 1,
+      qualityName: "SPUN",
+      hsnCode: "55092100",
+      tubeColor: "White",
+    }),
+    seed("demo-color", {
       kind: "color",
       name: "Maroon",
       code: "8016",
+      shadeSystem: "block_code",
       partyId: "demo-owner",
       notes: "Sample shade",
       isDark: true,
-      recipes: [],
-    },
-    {
+    }),
+    seed("demo-color-sky", {
+      kind: "color",
+      name: "SKY",
+      code: "60L",
+      shadeSystem: "raj_card",
+      depth: "L",
+      defaultQualityId: "demo-quality-4",
+    }),
+    seed("demo-color-coffee", {
+      kind: "color",
+      name: "COFFEE",
+      code: "2215",
+      shadeSystem: "customer_name",
+      isDark: true,
+      aliases: ["COFFY"],
+    }),
+    seed("demo-color-mehndi", {
+      kind: "color",
+      name: "MEHNDI",
+      code: "1043",
+      shadeSystem: "block_code",
+      defaultQualityId: "demo-quality-6",
+      aliases: ["MEHANDI", "मेहंदी"],
+    }),
+    seed("demo-color-red", {
+      kind: "color",
+      name: "RED",
+      shadeSystem: "customer_name",
+      aliases: ["लाल"],
+    }),
+    seed("demo-color-offwhite", {
+      kind: "color",
+      name: "OFF WHITE",
+      code: "LD-117",
+      shadeSystem: "lab_dip",
+      defaultQualityId: "demo-quality-4",
+    }),
+    seed("demo-tube", {
       kind: "tare_item",
-      id: "demo-tube",
       name: "Paper tube",
       type: "tube",
+      material: "paper",
       grams: 25,
-      active: true,
-    },
+    }),
+    seed("demo-pvc-tube", {
+      kind: "tare_item",
+      name: "PVC tube",
+      type: "tube",
+      material: "pvc",
+      grams: 42,
+    }),
+    seed("demo-carton", {
+      kind: "tare_item",
+      name: "Carton",
+      type: "box",
+      grams: 1860,
+    }),
   ];
   return {
     user,

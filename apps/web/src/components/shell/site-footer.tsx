@@ -2,6 +2,7 @@ import Link from "next/link";
 import { copy } from "@/content/copy";
 import { site } from "@/content/site";
 import { Container } from "@/components/ui/container";
+import { Wordmark } from "@/components/ui/wordmark";
 import { navItems } from "@/components/shell/nav-items";
 
 const pages = [...navItems, { href: "/links", label: copy.nav.visitingCard }];
@@ -24,7 +25,9 @@ export function SiteFooter() {
       <Container wide>
         <div className="overflow-hidden rounded-card border-2 border-ink bg-surface">
           <div className="flex flex-col gap-4 border-b-2 border-ink p-4 md:flex-row md:items-end md:justify-between md:p-5">
-            <p className="type-display-2">{site.name}</p>
+            <p className="w-full shrink-0 text-ink md:w-[26rem] lg:w-[32rem]">
+              <Wordmark label={site.name} className="h-auto w-full" />
+            </p>
             <p className="max-w-xs text-pretty text-ink-soft md:text-right">
               {footer.summary}
             </p>

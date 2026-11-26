@@ -285,6 +285,17 @@ describe("staff access management", () => {
           expect(query).toContain("`users`.`permission_version`");
         },
       },
+      {
+        ...audit("staff.codes.reveal", "telegram", "67890", staffId),
+        inspect: (query) => {
+          expect(query).toContain("'staff.codes.reveal'");
+          expect(query).toContain("'telegram'");
+          expect(query).toContain("'67890'");
+          expect(query).toContain(`'${ownerId}'`);
+          expect(query).toContain(`'${staffId}'`);
+          expect(query).not.toContain("12345678");
+        },
+      },
       commit,
     ]);
     const page = await activeStaffCodes(

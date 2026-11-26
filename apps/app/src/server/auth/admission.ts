@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Context } from "hono";
 import type { AuthEnv } from "../routes/auth-shared";
 import { readBoundedJson } from "../lib/http-json";
-import { sha256Hex } from "../lib/token";
+import { sha256Hex, timingSafeEqual } from "../lib/token";
 import { AuthFlowError } from "./errors";
 
 const TICKET_MS = 10 * 60_000;
@@ -135,7 +135,7 @@ export async function verifyLoginTicket(
       parsed.success &&
       parsed.data.context === context &&
       parsed.data.installation === installation &&
-      parsed.data.hash === (await sha256Hex(claimSecret)) &&
+      timingSafeEqual(parsed.data.hash, await sha256Hex(claimSecret)) &&
       parsed.data.expires > now &&
       parsed.data.expires <= now + TICKET_MS
     );

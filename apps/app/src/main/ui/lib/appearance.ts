@@ -13,7 +13,7 @@ export type BorderContrast = "subtle" | "standard" | "strong" | "bold";
 export type ContrastColor =
   "default" | "neutral" | "primary" | "blue" | "green" | "amber" | "rose";
 
-export const DEFAULT_SKIN: Skin = "tokyo";
+const DEFAULT_SKIN: Skin = "tokyo";
 export const SKINS: readonly {
   value: Skin;
   label: string;
@@ -178,7 +178,7 @@ export const parseContrastColor = (value: string | null): ContrastColor =>
 export const parseSolidSurfaces = (value: string | null): boolean =>
   value === "true";
 
-export type AppearanceValues = {
+type AppearanceValues = {
   theme: Theme;
   skin: Skin;
   textSize: number;
@@ -188,7 +188,7 @@ export type AppearanceValues = {
   solidSurfaces: boolean;
 };
 
-export type AppearanceRoot = {
+type AppearanceRoot = {
   dataset: Record<string, string | undefined>;
   style: {
     colorScheme: string;

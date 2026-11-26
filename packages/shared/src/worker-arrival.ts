@@ -34,6 +34,7 @@ const workerArrivalOutputInputSchema = z
     matchingStatus: z.enum(["matched", "needs_matching"]),
     recovered: z.boolean(),
     measurements: workerReturnMeasurementsSchema,
+    gainKg: positiveKg.nullable().optional(),
     qcStatus: z.enum(["unchecked", "good", "failed"]),
     lotNo: note(40),
     denier: note(60),
@@ -52,6 +53,21 @@ const workerArrivalOutputInputSchema = z
       .max(200),
   })
   .superRefine((value, ctx) => {
+    if (value.gainKg !== null && value.gainKg !== undefined) {
+      if (value.measurements.netKg === null)
+        ctx.addIssue({
+          code: "custom",
+          path: ["gainKg"],
+          message: "Weigh the returned portion before recording gain yarn.",
+        });
+      else if (value.gainKg > value.measurements.netKg)
+        ctx.addIssue({
+          code: "custom",
+          path: ["gainKg"],
+          message:
+            "Gain yarn kg cannot exceed the returned portion net weight.",
+        });
+    }
     if (value.matchingStatus === "matched" && value.sourceLinks.length === 0)
       ctx.addIssue({
         code: "custom",
@@ -76,6 +92,7 @@ export const workerArrivalCreateSchema = z
     workerId: reference,
     date: z.iso.date(),
     challanNo: note(60),
+    workerInvoiceNo: note(60).optional(),
     notes: note(1000),
     measurements: workerReturnMeasurementsSchema,
     outputs: z.array(workerArrivalOutputInputSchema).min(1).max(200),
@@ -153,6 +170,8 @@ export function requiresWorkerArrivalCorrectionReason(
   if (
     before.date !== after.date ||
     (before.challanNo !== null && before.challanNo !== after.challanNo) ||
+    ((before.workerInvoiceNo ?? null) !== null &&
+      (before.workerInvoiceNo ?? null) !== (after.workerInvoiceNo ?? null)) ||
     replaced(before.measurements, after.measurements)
   )
     return true;
@@ -161,6 +180,7 @@ export function requiresWorkerArrivalCorrectionReason(
     if (!next || replaced(previous.measurements, next.measurements))
       return true;
     if (previous.recovered !== next.recovered) return true;
+    if ((previous.gainKg ?? null) !== (next.gainKg ?? null)) return true;
     return (
       previous.matchingStatus === "matched" &&
       (next.matchingStatus !== "matched" ||
@@ -293,37 +313,80 @@ export type WorkerArrivalSaveResult = z.output<
 export const workerArrivalCursorSchema = z.strictObject({
   date: z.iso.date(),
   id: z.uuid(),
+  worker: z.string().min(1).max(250).optional(),
+  edge: z.enum(["next", "prev"]).optional(),
 });
+export const workerArrivalListCriteriaSchema = z.object({
+  q: z.string().trim().max(1000).optional(),
+  sort: z.enum(["date", "worker"]).default("date"),
+  direction: z.enum(["asc", "desc"]).default("desc"),
+});
+export type WorkerArrivalListCriteria = z.output<
+  typeof workerArrivalListCriteriaSchema
+>;
+/** One request shape for the API route and the demo route. */
+export const workerArrivalRegisterQuerySchema = z
+  .strictObject({
+    company: reference,
+    beforeDate: z.iso.date().optional(),
+    beforeId: z.uuid().optional(),
+    beforeWorker: z.string().min(1).max(250).optional(),
+    edge: z.enum(["next", "prev"]).optional(),
+    ...workerArrivalListCriteriaSchema.shape,
+  })
+  .refine(
+    (query) =>
+      (query.beforeDate === undefined) === (query.beforeId === undefined) &&
+      Boolean(query.beforeWorker) ===
+        Boolean(query.beforeId && query.sort === "worker") &&
+      (query.edge === undefined || query.beforeId !== undefined),
+  );
+export type WorkerArrivalRegisterQuery = z.output<
+  typeof workerArrivalRegisterQuerySchema
+>;
+export const workerArrivalListItemSchema = z.strictObject({
+  id: z.uuid(),
+  companyId: reference,
+  workerId: reference,
+  workerName: z.string().optional(),
+  date: z.iso.date(),
+  challanNo: note(60),
+  workerInvoiceNo: note(60).optional(),
+  notes: note(1000),
+  netKg: z
+    .number()
+    .finite()
+    .min(0.001)
+    .max(Number.MAX_SAFE_INTEGER / 1000)
+    .nullable(),
+  revision,
+  matchingStatus: z.enum(["matched", "partially_matched", "needs_matching"]),
+  portionCount: z.number().int().min(1).max(200),
+  pendingRecoveryPortionCount: z.number().int().min(0).max(200),
+  uncheckedPortionCount: z.number().int().min(0).max(200),
+  failedPortionCount: z.number().int().min(0).max(200),
+});
+export type WorkerArrivalListItem = z.output<
+  typeof workerArrivalListItemSchema
+>;
+/** Figures over every matching receipt, read once per request for the summary strip. */
+export const workerArrivalsSummarySchema = z.strictObject({
+  totalMatching: z.number().int().nonnegative(),
+  netKg: z.number().nonnegative(),
+  unweighedCount: z.number().int().nonnegative(),
+  partlyMatchedCount: z.number().int().nonnegative(),
+  needsMatchingCount: z.number().int().nonnegative(),
+});
+export type WorkerArrivalsSummary = z.output<
+  typeof workerArrivalsSummarySchema
+>;
 export const workerArrivalPageSchema = z.strictObject({
-  arrivals: z
-    .array(
-      z.strictObject({
-        id: z.uuid(),
-        companyId: reference,
-        workerId: reference,
-        date: z.iso.date(),
-        challanNo: note(60),
-        notes: note(1000),
-        netKg: z
-          .number()
-          .finite()
-          .min(0.001)
-          .max(Number.MAX_SAFE_INTEGER / 1000)
-          .nullable(),
-        revision,
-        matchingStatus: z.enum([
-          "matched",
-          "partially_matched",
-          "needs_matching",
-        ]),
-        portionCount: z.number().int().min(1).max(200),
-        pendingRecoveryPortionCount: z.number().int().min(0).max(200),
-        uncheckedPortionCount: z.number().int().min(0).max(200),
-        failedPortionCount: z.number().int().min(0).max(200),
-      }),
-    )
-    .max(50),
+  arrivals: z.array(workerArrivalListItemSchema).max(50),
   nextCursor: workerArrivalCursorSchema.nullable(),
+  prevCursor: workerArrivalCursorSchema.nullable().optional(),
+  total: z.number().int().nonnegative().optional(),
+  totalMatching: z.number().int().nonnegative().optional(),
+  summary: workerArrivalsSummarySchema.optional(),
 });
 export type WorkerArrivalPage = z.output<typeof workerArrivalPageSchema>;
 

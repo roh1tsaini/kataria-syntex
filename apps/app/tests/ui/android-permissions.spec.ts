@@ -1,5 +1,30 @@
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import { test, expect, receiptPage } from "./fixtures/app";
+
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
+
+/**
+ * Wide places the scan button inside the field; phone shows a floating
+ * "Scan weight" pill only while the weight input holds focus.
+ */
+async function scanGrossWeight(page: Page, gross: Locator) {
+  if (isPhone(page)) {
+    await gross.focus();
+    const pill = page.getByRole("button", {
+      name: "Scan weight",
+      description: "For Gross weight",
+    });
+    await expect(pill).toBeVisible();
+    await pill.click();
+    return;
+  }
+  await receiptPage(page)
+    .getByRole("button", {
+      name: "Scan from scale",
+      description: "For Gross weight",
+    })
+    .click();
+}
 
 /**
  * Android permissions through the demo preview bridge
@@ -78,7 +103,7 @@ test("setup never opens when every permission is already allowed", async ({
     "/raw-material?androidPermissions=1&permCamera=granted&permInstallPackages=granted",
   );
   await expect(
-    page.getByRole("button", { name: "New entry", exact: true }),
+    page.getByRole("button", { name: "New receipt", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".perm-setup")).toHaveCount(0);
 });
@@ -146,15 +171,10 @@ test("the in-app prompt explains the camera before scanning a weight", async ({
     ];
   });
   await page.goto("/raw-material?androidPermissions=1");
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = receiptPage(page);
   const gross = form.getByRole("textbox", { name: /^Gross weight/ });
-  await form
-    .getByRole("button", {
-      name: "Scan from scale",
-      description: "For Gross weight",
-    })
-    .click();
+  await scanGrossWeight(page, gross);
 
   const sheet = page.getByRole("dialog", { name: "Allow camera access" });
   await expect(sheet).toBeVisible();
@@ -162,12 +182,7 @@ test("the in-app prompt explains the camera before scanning a weight", async ({
   await expect(sheet).toHaveCount(0);
   await expect(gross).toBeFocused();
 
-  await form
-    .getByRole("button", {
-      name: "Scan from scale",
-      description: "For Gross weight",
-    })
-    .click();
+  await scanGrossWeight(page, gross);
   await page
     .getByRole("dialog", { name: "Allow camera access" })
     .getByRole("button", { name: "Allow camera" })
@@ -265,13 +280,11 @@ test("the weight scanner offers Retry when the camera check fails", async ({
     ];
   });
   await page.goto("/raw-material?androidPermissions=1");
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
-  await receiptPage(page)
-    .getByRole("button", {
-      name: "Scan from scale",
-      description: "For Gross weight",
-    })
-    .click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  await scanGrossWeight(
+    page,
+    receiptPage(page).getByRole("textbox", { name: /^Gross weight/ }),
+  );
   const scanner = page.getByRole("dialog", { name: "Scan weight" });
   await expect(
     scanner.getByRole("heading", { name: "Couldn’t check camera access" }),
@@ -348,13 +361,11 @@ test("the in-app prompt keeps its primary action on top when stacked", async ({
     ];
   });
   await page.goto("/raw-material?androidPermissions=1");
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
-  await receiptPage(page)
-    .getByRole("button", {
-      name: "Scan from scale",
-      description: "For Gross weight",
-    })
-    .click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  await scanGrossWeight(
+    page,
+    receiptPage(page).getByRole("textbox", { name: /^Gross weight/ }),
+  );
   const sheet = page.getByRole("dialog", { name: "Allow camera access" });
   const primary = await sheet
     .getByRole("button", { name: "Allow camera" })

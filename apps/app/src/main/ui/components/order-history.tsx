@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { friendlyError } from "@kataria-syntex/app-core";
+import { History } from "lucide-react";
+import { friendlyError, toastUpdate } from "@kataria-syntex/app-core";
 import {
   formatOrderNumber,
   type OrderHistoryPayload,
@@ -7,17 +8,22 @@ import {
 } from "@kataria-syntex/shared";
 import { fetchOrderHistory, restoreOrderVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { HistoryComparison } from "@/ui/components/history-comparison";
 import type { DiffField } from "@/ui/components/history-diff";
-import { LoadingButton } from "@/ui/components/loading-button";
+import { HistoryVersionCard } from "@/ui/components/history-version-card";
+import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 
-export type OrderHistoryPageProps = {
-  orderId: string;
-  orderNumber: number;
+type OrderHistoryPageProps = {
+  order: OrderRecord;
   canRestore: boolean;
   onBack: () => void;
   onRestored: (order: OrderRecord) => void;
@@ -75,24 +81,27 @@ function fields(order: OrderRecord): DiffField[] {
     ),
   ];
 }
+/**
+ * Order change history: the same shared version cards as raw material and
+ * masters, newest first, with one Restore action on older versions.
+ */
 export function OrderHistoryPage({
-  orderId,
-  orderNumber,
+  order,
   canRestore,
   onBack,
   onRestored,
 }: OrderHistoryPageProps) {
   const [history, setHistory] = useState<OrderHistoryPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [restoring, setRestoring] = useState<number | null>(null);
   const [reload, setReload] = useState(0);
-  const [saving, setSaving] = useState(false);
   const pending = useRef(false);
+  const saving = restoring !== null;
   const { confirm, dialog } = useConfirm();
   usePendingSaveGuard(saving);
   useEffect(() => {
     let alive = true;
-    void fetchOrderHistory(orderId)
+    void fetchOrderHistory(order.id)
       .then((result) => {
         if (alive) {
           setHistory(result);
@@ -105,7 +114,7 @@ export function OrderHistoryPage({
     return () => {
       alive = false;
     };
-  }, [orderId, reload]);
+  }, [order.id, reload]);
   async function restore(version: number) {
     if (!canRestore || pending.current) return;
     pending.current = true;
@@ -119,18 +128,25 @@ export function OrderHistoryPage({
       pending.current = false;
       return;
     }
-    setSaving(true);
+    setRestoring(version);
     setError(null);
     try {
-      const result = await restoreOrderVersion(orderId, version);
-      onRestored(result);
-      setSelected(null);
-      setReload((value) => value + 1);
+      const restored = await restoreOrderVersion(order.id, version);
+      onRestored(restored);
+      setHistory(null);
+      toastUpdate("Version restored");
+      try {
+        setHistory(await fetchOrderHistory(order.id));
+      } catch (cause) {
+        setError(
+          `Version restored. Could not refresh history. ${friendlyError(cause)}`,
+        );
+      }
     } catch (cause) {
       setError(friendlyError(cause));
     } finally {
       pending.current = false;
-      setSaving(false);
+      setRestoring(null);
     }
   }
   return (
@@ -138,14 +154,14 @@ export function OrderHistoryPage({
       id="order-history"
       width="standard"
       title="History"
-      description={formatOrderNumber(orderNumber)}
+      description={`${formatOrderNumber(order.number)} · ${order.partyName}`}
       onBack={() => {
         if (!pending.current) onBack();
       }}
       backDisabled={saving}
     >
-      <div className="flex min-w-0 flex-col gap-3">
-        <p className="text-(length:--text-meta) text-muted-foreground">
+      <div className="history-page-body">
+        <p className="mb-3 text-(length:--text-meta) text-muted-foreground">
           Changes are retained for 30 days.
         </p>
         {error && (
@@ -155,6 +171,7 @@ export function OrderHistoryPage({
               <Button
                 size="sm"
                 variant="outline"
+                disabled={saving}
                 onClick={() => setReload((value) => value + 1)}
               >
                 Try again
@@ -164,68 +181,57 @@ export function OrderHistoryPage({
             {error}
           </ScreenNotice>
         )}
-        {!history && !error && <p role="status">Loading history…</p>}
-        {history?.versions.length === 0 && <p>No saved changes yet.</p>}
-        {history?.versions.map((version, index) => (
-          <section key={version.version} className="master-subsection">
-            <div className="master-section-heading">
-              <div>
-                <h3 className="form-section-title">
-                  Version {version.version} ·{" "}
-                  {version.kind === "create"
-                    ? "Created"
-                    : version.kind === "restore"
-                      ? "Restored"
-                      : version.kind === "delete"
-                        ? "Deleted"
-                        : "Edited"}
-                  {index === 0 ? " · Current" : ""}
-                </h3>
-                <p className="text-muted-foreground">
-                  {version.byName} ·{" "}
-                  {new Date(version.at).toLocaleString("en-IN")}
-                </p>
+        {history === null && !error ? (
+          <div
+            role="status"
+            aria-label="Loading history"
+            className="flex flex-col gap-3"
+          >
+            {Array.from({ length: 2 }, (_, index) => (
+              <div key={index} aria-hidden className="history-version">
+                <div className="flex items-center gap-2">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-5 w-16 rounded-full" />
+                  <Skeleton className="ml-auto h-3 w-16" />
+                </div>
+                <Skeleton className="mt-2 h-3 w-28" />
+                <Skeleton className="mt-3 h-12 w-full" />
               </div>
-              <Button
-                variant="outline"
-                size="sm"
-                aria-expanded={selected === version.version}
-                onClick={() =>
-                  setSelected(
-                    selected === version.version ? null : version.version,
-                  )
+            ))}
+          </div>
+        ) : history?.versions.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <History aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>No saved changes yet.</EmptyTitle>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ol className="flex flex-col gap-3">
+            {history?.versions.map((version, index) => (
+              <HistoryVersionCard
+                key={version.version}
+                version={version.version}
+                kind={version.kind}
+                at={version.at}
+                byName={version.byName}
+                isCurrent={index === 0}
+                before={
+                  version.before == null
+                    ? version.before
+                    : fields(version.before)
                 }
-              >
-                View details
-              </Button>
-            </div>
-            {selected === version.version && (
-              <>
-                <HistoryComparison
-                  before={
-                    version.before == null
-                      ? version.before
-                      : fields(version.before)
-                  }
-                  after={fields(version.data)}
-                  created={version.kind === "create"}
-                />
-                {index > 0 && canRestore && (
-                  <div className="flex justify-end border-t border-border pt-3">
-                    <LoadingButton
-                      variant="outline"
-                      size="sm"
-                      loading={saving}
-                      onClick={() => void restore(version.version)}
-                    >
-                      Restore this version
-                    </LoadingButton>
-                  </div>
-                )}
-              </>
-            )}
-          </section>
-        ))}
+                after={fields(version.data)}
+                canRestore={canRestore}
+                restoring={restoring === version.version}
+                mutationPending={saving}
+                onRestore={() => void restore(version.version)}
+              />
+            ))}
+          </ol>
+        )}
       </div>
       {dialog}
     </WorkPage>

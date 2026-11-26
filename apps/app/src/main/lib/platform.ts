@@ -18,6 +18,7 @@ import {
   type PlatformAdapter,
 } from "@kataria-syntex/app-core";
 import { DEVICE_LABELS, type ReleaseManifest } from "@kataria-syntex/shared";
+import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
 import type { DesktopBridge } from "../../../electron/preload";
 import type {
   WhatsAppAccountResult,
@@ -71,6 +72,24 @@ function detectHost(): Host {
   return "web";
 }
 
+// ── Android native modules (imported lazily, once) ──────────────────────────
+
+/** Shares one load per module or plugin. A failed load is forgotten so the
+ *  next call retries instead of replaying the same rejection. */
+function loadOnce<T>(load: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | undefined;
+  return () =>
+    (pending ??= load().catch((error: unknown) => {
+      pending = undefined;
+      throw error;
+    }));
+}
+
+const capacitorCore = loadOnce(() => import("@capacitor/core"));
+const capacitorApp = loadOnce(() => import("@capacitor/app"));
+const capacitorNetwork = loadOnce(() => import("@capacitor/network"));
+const capacitorPreferences = loadOnce(() => import("@capacitor/preferences"));
+
 /** The Electron IPC bridge (see electron/preload.ts). Null on web.
  * Everything that touches window.desktop outside this file goes through
  * here (or desktopWindow below) so the bridge surface stays in one module. */
@@ -79,9 +98,23 @@ export function desktopBridge(): DesktopBridge | null {
   return window.desktop ?? null;
 }
 
+/** Windows uses the floating in-app calculator panel. */
+export function supportsFloatingCalculator(): boolean {
+  return desktopBridge()?.platform === "win32";
+}
+
 type AppAppearancePlugin = {
   setTheme(options: { light: boolean; background: string }): Promise<void>;
 };
+
+const appAppearance = loadOnce(() =>
+  capacitorCore().then(({ registerPlugin }): AppAppearancePlugin => {
+    const plugin = registerPlugin<AppAppearancePlugin>("AppAppearance");
+    // Bound methods: the Capacitor proxy itself must never be awaited (see
+    // installer below).
+    return { setTheme: (options) => plugin.setTheme(options) };
+  }),
+);
 
 /** Save the desktop canvas (and the card color behind WhatsApp) and keep
  *  Android's system bars readable. */
@@ -96,20 +129,20 @@ export function syncNativeAppearance(
       // Keep the renderer theme if the window is closing.
     });
   } else if (host === "android") {
-    void import("@capacitor/core")
-      .then(({ registerPlugin }) => {
+    void appAppearance()
+      .then((plugin) => {
         // CSS serializes registered colors as rgb(). Canvas normalizes our
         // opaque canvas colors to hex for Android's Color.parseColor().
         const color = document.createElement("canvas").getContext("2d");
         if (!color) return;
         color.fillStyle = background;
-        return registerPlugin<AppAppearancePlugin>("AppAppearance").setTheme({
+        return plugin.setTheme({
           light: theme === "light",
           background: color.fillStyle,
         });
       })
       .catch(() => {
-        // Older shells can still follow the system bar appearance from Android.
+        // A failed native call keeps the current system bar appearance.
       });
   }
 }
@@ -296,12 +329,6 @@ export async function detectDownloadTarget(): Promise<DownloadTarget | null> {
  *  token goes to the keystore-backed SecureToken plugin. */
 const androidMemory = new Map<string, string>();
 const androidTouched = new Set<string>();
-let preferencesImport:
-  Promise<typeof import("@capacitor/preferences")> | undefined;
-
-function preferences() {
-  return (preferencesImport ??= import("@capacitor/preferences"));
-}
 
 function androidStorage(): CoreStorage {
   return {
@@ -311,7 +338,7 @@ function androidStorage(): CoreStorage {
     set(key, value) {
       androidTouched.add(key);
       androidMemory.set(key, value);
-      void preferences()
+      void capacitorPreferences()
         .then(({ Preferences }) => Preferences.set({ key, value }))
         .catch(() => {
           // native store unavailable — the memory map still serves this session
@@ -320,7 +347,7 @@ function androidStorage(): CoreStorage {
     delete(key) {
       androidTouched.add(key);
       androidMemory.delete(key);
-      void preferences()
+      void capacitorPreferences()
         .then(({ Preferences }) => Preferences.remove({ key }))
         .catch(() => {
           // native store unavailable — the memory map still serves this session
@@ -336,7 +363,9 @@ function androidStorage(): CoreStorage {
 export async function hydrateAndroidStorage(): Promise<void> {
   if (detectHost() !== "android") return;
   try {
-    const { registerPlugin } = await import("@capacitor/core");
+    // LocalCachePlugin.kt reads every Preferences entry in one bridge call on
+    // a background thread, so start-up never waits on one call per key.
+    const { registerPlugin } = await capacitorCore();
     const plugin = registerPlugin<{
       readAll(): Promise<{ entries: Record<string, unknown> }>;
     }>("LocalCache");
@@ -350,30 +379,6 @@ export async function hydrateAndroidStorage(): Promise<void> {
         androidMemory.set(key, value);
       }
     }
-    return;
-  } catch {
-    // Older shells and native read failures use Preferences instead.
-  }
-  try {
-    const { Preferences } = await preferences();
-    const { keys } = await Preferences.keys();
-    await Promise.all(
-      keys
-        .filter((key) => !androidMemory.has(key))
-        .map(async (key) => {
-          try {
-            const { value } = await Preferences.get({ key });
-            if (
-              value !== null &&
-              !androidTouched.has(key) &&
-              !androidMemory.has(key)
-            )
-              androidMemory.set(key, value);
-          } catch {
-            // single-key read failed — the session value (if any) stands
-          }
-        }),
-    );
   } catch {
     // native store unavailable — the memory map stays authoritative
   }
@@ -497,7 +502,7 @@ export function watchUpdateCheckTriggers(
   if (host === "android") {
     removeNetworkListener = nativeListener(
       () =>
-        import("@capacitor/network").then(({ Network }) =>
+        capacitorNetwork().then(({ Network }) =>
           Network.addListener("networkStatusChange", ({ connected }) =>
             onNetworkChange(connected),
           ),
@@ -506,7 +511,7 @@ export function watchUpdateCheckTriggers(
     );
     removeAppListener = nativeListener(
       () =>
-        import("@capacitor/app").then(({ App }) =>
+        capacitorApp().then(({ App }) =>
           App.addListener("appStateChange", ({ isActive }) =>
             setForeground(isActive, isActive),
           ),
@@ -542,7 +547,7 @@ export function watchAndroidResume(onResume: () => void): () => void {
   if (detectHost() !== "android") return () => {};
   return nativeListener(
     () =>
-      import("@capacitor/app").then(({ App }) =>
+      capacitorApp().then(({ App }) =>
         App.addListener("appStateChange", ({ isActive }) => {
           if (isActive) {
             androidResumeCount += 1;
@@ -596,10 +601,8 @@ type PermissionsPlugin = {
   }): Promise<{ permissions: DevicePermissionsMap }>;
 };
 
-let permissionsPlugin: Promise<PermissionsPlugin> | undefined;
-
-function androidPermissionsPlugin(): Promise<PermissionsPlugin> {
-  permissionsPlugin ??= import("@capacitor/core").then(({ registerPlugin }) => {
+const androidPermissionsPlugin = loadOnce(() =>
+  capacitorCore().then(({ registerPlugin }): PermissionsPlugin => {
     const plugin = registerPlugin<PermissionsPlugin>("Permissions");
     // An async return of the Capacitor proxy would be treated as a thenable.
     return {
@@ -608,9 +611,8 @@ function androidPermissionsPlugin(): Promise<PermissionsPlugin> {
       request: (options) => plugin.request(options),
       openSettings: (options) => plugin.openSettings(options),
     };
-  });
-  return permissionsPlugin;
-}
+  }),
+);
 
 const androidPermissions: DevicePermissionsBridge = {
   checkAll: async () =>
@@ -807,23 +809,35 @@ function bakedApiOrigin(): string {
   return `https://${raw.replace(/^https?:\/\//i, "").replace(/\/+$/, "")}`;
 }
 
-async function printDocumentInHost(html: string, title: string): Promise<void> {
-  const host = detectHost();
-  if (host === "electron") {
-    const desktop = desktopBridge();
-    if (!desktop?.printDocument)
-      throw new Error("Install the latest desktop app to print challans.");
-    await desktop.printDocument(html, title);
+type DocumentPrintPlugin = {
+  printDocument(options: {
+    html: string;
+    title: string;
+    paper: PrintPaper;
+  }): Promise<void>;
+};
+
+const documentPrint = loadOnce(() =>
+  capacitorCore().then(({ registerPlugin }): DocumentPrintPlugin => {
+    const plugin = registerPlugin<DocumentPrintPlugin>("DocumentPrint");
+    return { printDocument: (options) => plugin.printDocument(options) };
+  }),
+);
+
+/** Each shell ships this bundle inside its own package, so the desktop
+ *  bridge and the Android plugin are always present in their shell. */
+async function printDocumentInHost(
+  html: string,
+  title: string,
+  paper: PrintPaper = "a5-portrait",
+): Promise<void> {
+  const desktop = desktopBridge();
+  if (desktop) {
+    await desktop.printDocument(html, title, paper);
     return;
   }
-  if (host === "android") {
-    const { registerPlugin, Capacitor } = await import("@capacitor/core");
-    if (!Capacitor.isPluginAvailable("DocumentPrint"))
-      throw new Error("Install the latest Android app to print challans.");
-    const plugin = registerPlugin<{
-      printDocument(options: { html: string; title: string }): Promise<void>;
-    }>("DocumentPrint");
-    await plugin.printDocument({ html, title });
+  if (detectHost() === "android") {
+    await (await documentPrint()).printDocument({ html, title, paper });
     return;
   }
   await new Promise<void>((resolve, reject) => {
@@ -947,7 +961,7 @@ export function configureWebCore(appVersion: string): void {
       if (detectHost() !== "android") return windowNetworkListener(onChange);
       return nativeListener(
         () =>
-          import("@capacitor/network").then(({ Network }) =>
+          capacitorNetwork().then(({ Network }) =>
             Network.addListener("networkStatusChange", (status) =>
               onChange(status.connected),
             ),
@@ -1015,7 +1029,7 @@ export async function initAndroidDeepLinks(): Promise<void> {
   if (detectHost() !== "android" || deepLinksWired) return;
   deepLinksWired = true;
   try {
-    const { App } = await import("@capacitor/app");
+    const { App } = await capacitorApp();
     // A cold start hands the launch URL immediately; a warm resume fires it
     // when the user taps a link from another app. Both route the same way.
     await App.addListener("appUrlOpen", (event) => {
@@ -1084,7 +1098,7 @@ export async function readNativeAndroidVersion(): Promise<string | null> {
     }
   }
   try {
-    const { App } = await import("@capacitor/app");
+    const { App } = await capacitorApp();
     const info = await App.getInfo();
     return info.version || null;
   } catch {
@@ -1196,24 +1210,24 @@ export function pluginErrorCode(error: unknown): string | null {
   return error instanceof Error ? error.message : null;
 }
 
-/** Both custom plugins (Installer, SecureToken) are fetched through the
- *  Capacitor proxy object. The proxy answers every property — `then`
- *  included — with a plugin-method wrapper, so awaiting or returning the
- *  proxy itself makes the runtime treat it as a thenable whose `then` never
- *  settles: the call hangs with an unhandled "then() is not implemented"
- *  rejection and whatever awaited it never completes. (On Android that was
- *  the auth boot: the K splash never resolved.) Hand back bound methods —
- *  calling one returns the real native promise. */
-async function installer(): Promise<InstallerPlugin> {
-  const { registerPlugin } = await import("@capacitor/core");
-  const plugin = registerPlugin<InstallerPlugin>("Installer");
-  return {
-    downloadApk: (options) => plugin.downloadApk(options),
-    installApk: (options) => plugin.installApk(options),
-    getInstalledVersion: () => plugin.getInstalledVersion(),
-    addListener: (event, listener) => plugin.addListener(event, listener),
-  };
-}
+/** Every custom plugin is reached through the Capacitor proxy object. The
+ *  proxy answers every property — `then` included — with a plugin-method
+ *  wrapper, so awaiting or returning the proxy itself makes the runtime treat
+ *  it as a thenable whose `then` never settles: the call hangs and whatever
+ *  awaited it never completes (on Android, the auth boot splash never
+ *  resolved). Hand back bound methods — calling one returns the real native
+ *  promise. Each plugin registers once: Capacitor warns on every repeat. */
+const installer = loadOnce(() =>
+  capacitorCore().then(({ registerPlugin }): InstallerPlugin => {
+    const plugin = registerPlugin<InstallerPlugin>("Installer");
+    return {
+      downloadApk: (options) => plugin.downloadApk(options),
+      installApk: (options) => plugin.installApk(options),
+      getInstalledVersion: () => plugin.getInstalledVersion(),
+      addListener: (event, listener) => plugin.addListener(event, listener),
+    };
+  }),
+);
 
 /** Native session-token store (SecureTokenPlugin.kt) — AES-GCM under a
  *  non-exportable Android Keystore key. */
@@ -1222,14 +1236,15 @@ type SecureTokenPlugin = {
   writeToken(options: { token: string }): Promise<void>;
 };
 
-async function secureToken(): Promise<SecureTokenPlugin> {
-  const { registerPlugin } = await import("@capacitor/core");
-  const plugin = registerPlugin<SecureTokenPlugin>("SecureToken");
-  return {
-    readToken: () => plugin.readToken(),
-    writeToken: (options) => plugin.writeToken(options),
-  };
-}
+const secureToken = loadOnce(() =>
+  capacitorCore().then(({ registerPlugin }): SecureTokenPlugin => {
+    const plugin = registerPlugin<SecureTokenPlugin>("SecureToken");
+    return {
+      readToken: () => plugin.readToken(),
+      writeToken: (options) => plugin.writeToken(options),
+    };
+  }),
+);
 
 function apkUrl(apiBase: string, manifest: ReleaseManifest): string {
   const apk = manifest.android?.apk;
@@ -1363,15 +1378,33 @@ export function onWhatsAppFocusReturn(
   return desktopBridge()?.onWhatsAppFocusReturn?.(cb) ?? (() => {});
 }
 
+const WHATSAPP_LOGO_SOURCE =
+  /^data:image\/(?:svg\+xml|png|x-icon|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+
+/** WhatsApp's own logo arrives from the host as an image data URL; anything
+ *  else falls back to the generic WhatsApp icon. */
+function withCheckedLogo(state: WhatsAppState): WhatsAppState {
+  const logo: unknown = state.logo;
+  return {
+    ...state,
+    logo:
+      typeof logo === "string" && WHATSAPP_LOGO_SOURCE.test(logo) ? logo : null,
+  };
+}
+
 /** The WhatsApp tab's accounts and status, or null where there is none. */
 export async function getWhatsAppState(): Promise<WhatsAppState | null> {
-  return (await desktopBridge()?.getWhatsAppState?.()) ?? null;
+  const state = await desktopBridge()?.getWhatsAppState?.();
+  return state ? withCheckedLogo(state) : null;
 }
 
 export function onWhatsAppState(
   cb: (state: WhatsAppState) => void,
 ): () => void {
-  return desktopBridge()?.onWhatsAppState?.(cb) ?? (() => {});
+  return (
+    desktopBridge()?.onWhatsAppState?.((state) => cb(withCheckedLogo(state))) ??
+    (() => {})
+  );
 }
 
 /** App shortcuts pressed while WhatsApp had keyboard focus. */
@@ -1439,7 +1472,7 @@ export function watchCameraAvailability(
         if (active) onChange(status !== "unavailable");
       },
       () => {
-        // Keep Scan available if an older Android shell lacks the bridge.
+        // Offer Scan when the check fails; the camera request still asks.
         if (active) onChange(true);
       },
     );

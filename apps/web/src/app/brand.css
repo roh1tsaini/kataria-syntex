@@ -7,7 +7,7 @@
  * To switch the brand:
  * 1. Add the new font files to ./fonts/ and their @font-face rules below
  *    (latin and latin-ext subsets only, `font-display: swap`).
- * 2. Copy the `baseline` block, rename it (for example `:root[data-brand="loom"]`)
+ * 2. Copy the `ink-blue` block, rename it (for example `:root[data-brand="loom"]`)
  *    and set every `--brand-*` value.
  * 3. Add the preset to `brands` in src/content/brand.ts (browser theme colour)
  *    and set `ACTIVE_BRAND` to its name.
@@ -16,48 +16,26 @@
 
 /* Self-hosted fonts, zero CDN requests. */
 @font-face {
-  font-family: "Inter Variable";
+  font-family: "Manrope Variable";
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 200 800;
   font-display: swap;
-  src: url("./fonts/inter-latin.woff2") format("woff2");
+  src: url("./fonts/manrope-latin.woff2") format("woff2");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
     U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
     U+2215, U+FEFF, U+FFFD;
 }
 @font-face {
-  font-family: "Inter Variable";
+  font-family: "Manrope Variable";
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 200 800;
   font-display: swap;
-  src: url("./fonts/inter-latin-ext.woff2") format("woff2");
+  src: url("./fonts/manrope-latin-ext.woff2") format("woff2");
   unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
-}
-@font-face {
-  font-family: "Space Grotesk Variable";
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url("./fonts/space-grotesk-latin.woff2") format("woff2");
-  unicode-range:
-    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
-    U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212,
-    U+2215, U+FEFF, U+FFFD;
-}
-@font-face {
-  font-family: "Space Grotesk Variable";
-  font-style: normal;
-  font-weight: 300 700;
-  font-display: swap;
-  src: url("./fonts/space-grotesk-latin-ext.woff2") format("woff2");
-  unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
   font-family: "IBM Plex Mono";
@@ -77,9 +55,9 @@
   font-display: swap;
   src: url("./fonts/ibm-plex-mono-400-latin-ext.woff2") format("woff2");
   unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 @font-face {
   font-family: "IBM Plex Mono";
@@ -99,39 +77,39 @@
   font-display: swap;
   src: url("./fonts/ibm-plex-mono-500-latin-ext.woff2") format("woff2");
   unicode-range:
-    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD, U+02FF,
-    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020,
-    U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+    U+0100-02BA, U+02BD-02C5, U+02C7, U+02CC, U+02CE-02D7, U+02DD-02FF, U+0304,
+    U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 /*
- * Baseline: unbleached-cotton paper, indigo ink and one action colour. The
- * yarn shades on the home page are product content (shades.ts), so they stay
- * the same whatever these values become.
+ * Ink blue: a pale blue paper ground, deep ink type and one strong action
+ * blue, set in Manrope with the Open K lettering as the mark. The yarn
+ * shades on the site are product content (shades.ts), so they stay the same
+ * whatever these values become.
  */
-:root[data-brand="baseline"] {
+:root[data-brand="ink-blue"] {
   /* Paper: page ground, label stock and a deeper fold for recessed bands. */
-  --brand-bg: #f3efe6;
-  --brand-surface: #fbf9f4;
-  --brand-surface-sunken: #e7e1d3;
-  --brand-ink: #0a2540;
-  --brand-ink-soft: #4a5566;
-  --brand-line: rgb(10 37 64 / 0.14);
-  --brand-accent: #1e3a8a;
-  --brand-accent-hover: #0a2540;
+  --brand-bg: #f4f6fa;
+  --brand-surface: #ffffff;
+  --brand-surface-sunken: #e6ecf7;
+  --brand-ink: #101d35;
+  --brand-ink-soft: #4b5a72;
+  --brand-line: rgb(16 29 53 / 0.14);
+  --brand-accent: #1746d1;
+  --brand-accent-hover: #101d35;
   --brand-on-accent: #ffffff;
-  --brand-accent-soft: #c9d6ee;
-  --brand-dark: #0a2540;
+  --brand-accent-soft: #d8e5ff;
+  --brand-dark: #101d35;
   --brand-on-dark: #ffffff;
-  --brand-on-dark-soft: rgb(214 225 240 / 0.76);
-  --brand-dark-line: rgb(214 225 240 / 0.16);
-  --brand-dark-accent: #9ec5f5;
+  --brand-on-dark-soft: rgb(216 229 255 / 0.78);
+  --brand-dark-line: rgb(216 229 255 / 0.18);
+  --brand-dark-accent: #d8e5ff;
   --brand-danger: #c10328;
   --brand-success: #286e44;
 
-  --brand-font-display:
-    "Space Grotesk Variable", "Avenir Next", "Segoe UI", sans-serif;
-  --brand-font-body: "Inter Variable", "Avenir Next", "Segoe UI", sans-serif;
+  --brand-font-display: "Manrope Variable", "Segoe UI", sans-serif;
+  --brand-font-body: "Manrope Variable", "Segoe UI", sans-serif;
   --brand-font-mono:
     "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
@@ -139,9 +117,9 @@
    * Display type tuning. Tracking and line height depend on the display
    * face, so they belong to the preset; sizes live in globals.css.
    */
-  --brand-display-weight: 700;
-  --brand-display-tracking: -0.045em;
-  --brand-display-leading: 0.92;
+  --brand-display-weight: 750;
+  --brand-display-tracking: -0.035em;
+  --brand-display-leading: 0.98;
 
   --brand-radius-chip: 8px;
   --brand-radius-control: 11px;
@@ -150,5 +128,5 @@
 
   /* Floating menus and dialogs only; resting surfaces stay flat. */
   --brand-shadow-float:
-    0 2px 6px rgb(10 37 64 / 0.06), 0 28px 56px -16px rgb(10 37 64 / 0.22);
+    0 2px 6px rgb(16 29 53 / 0.06), 0 28px 56px -16px rgb(16 29 53 / 0.22);
 }

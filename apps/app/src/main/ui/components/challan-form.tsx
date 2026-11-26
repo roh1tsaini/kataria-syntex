@@ -1,16 +1,36 @@
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2, TriangleAlert } from "lucide-react";
-import { fmtKg } from "@kataria-syntex/shared";
-import { useAuth } from "@kataria-syntex/app-core";
+import {
+  canWork,
+  CHALLAN_SERIES,
+  challanFieldsSchema,
+  financialYearLabel,
+  fmtKg,
+  type StockChoice,
+} from "@kataria-syntex/shared";
+import {
+  useAuth,
+  randomId,
+  readNextChallanNumber,
+  saveOperationEntry,
+} from "@kataria-syntex/app-core";
+import {
+  invalidateOperations,
+  useOperationStock,
+} from "@/lib/operation-queries";
+import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
+import { partyOptionsForRole } from "@/lib/party-options";
+import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { useOperationSave } from "@/ui/hooks/use-operation-save";
+import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
+import { ScreenNotice } from "@/ui/components/screen-notice";
 import { registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
 import {
-  nextChallanNumberPreview,
   parseNumberField,
   roundKg3,
-  useDraftWorkspaces,
   type ChallanDraft,
   type ChallanItemDraft,
   type ChallanType,
@@ -47,16 +67,34 @@ const NONE_LOCATION = "__none__";
 /** Use the chosen party's default delivery location once parties load. */
 const DEFAULT_LOCATION = "__default__";
 const SERIES_PATTERN = /^[A-Za-z0-9/-]{1,16}$/;
+const RESERVED_SERIES_CODES = new Set<string>([
+  CHALLAN_SERIES.delivery,
+  CHALLAN_SERIES.job_send,
+  CHALLAN_SERIES.return,
+  "JW1",
+]);
 
 export const CHALLAN_TYPE_ITEMS: {
   value: ChallanType;
   label: string;
   series: string;
 }[] = [
-  { value: "delivery", label: "Delivery challan (DC1)", series: "DC1" },
-  { value: "job_send", label: "Job-worker send-out (JW1)", series: "JW1" },
-  { value: "return", label: "Return challan (RT1)", series: "RT1" },
-  { value: "custom", label: "Custom challan", series: "CH1" },
+  {
+    value: "delivery",
+    label: "Delivery challan (DC1)",
+    series: CHALLAN_SERIES.delivery,
+  },
+  {
+    value: "job_send",
+    label: "Job-worker document (JWS1)",
+    series: CHALLAN_SERIES.job_send,
+  },
+  {
+    value: "return",
+    label: "Return challan (RT1)",
+    series: CHALLAN_SERIES.return,
+  },
+  { value: "custom", label: "Custom challan", series: CHALLAN_SERIES.custom },
 ];
 
 type RowErrors = {
@@ -80,7 +118,8 @@ type RowMetrics = {
 
 function createItemRow(): ChallanItemDraft {
   return {
-    key: crypto.randomUUID(),
+    key: randomId(),
+    sourceBatchId: null,
     boxNo: "",
     lotNo: "",
     denier: "",
@@ -119,13 +158,18 @@ function computeRowMetrics(row: ChallanItemDraft): RowMetrics {
   };
 }
 
-function validateChallanRow(row: ChallanItemDraft): RowErrors {
+function validateChallanRow(
+  row: ChallanItemDraft,
+  delivery: boolean,
+): RowErrors {
   const issues: RowErrors = {};
   const metrics = computeRowMetrics(row);
-  if (!row.lotNo.trim() && !row.boxNo.trim()) {
+  if (delivery && !row.sourceBatchId)
+    issues.lotNo = "Choose stock for this row.";
+  if (!delivery && !row.lotNo.trim() && !row.boxNo.trim()) {
     issues.lotNo = "Enter a lot number or box number.";
   }
-  if (!row.denier.trim()) {
+  if (!delivery && !row.denier.trim()) {
     issues.denier = "Choose a denier or quality.";
   }
   const rawBags = parseNumberField(row.bags);
@@ -144,8 +188,8 @@ function validateChallanRow(row: ChallanItemDraft): RowErrors {
     issues.lessKg = "Enter zero or a valid less weight.";
   }
   // Uses the same whole-gram weights as the net shown beside it.
-  if (metrics.negativeNet) {
-    issues.netKg = "Less weight is more than the gross weight.";
+  if (metrics.netKg !== null && metrics.netKg <= 0) {
+    issues.netKg = "Net weight must be above zero.";
   }
   return issues;
 }
@@ -153,12 +197,16 @@ function validateChallanRow(row: ChallanItemDraft): RowErrors {
 /** Shared challan row fields for both wide inline cards and phone RowSheetDialog. */
 function ChallanRowInputs({
   row,
+  stock,
+  usedBatchIds,
   qualityOptions,
   colorOptions,
   errors,
   onChange,
 }: {
   row: ChallanItemDraft;
+  stock?: StockChoice[];
+  usedBatchIds?: ReadonlySet<string>;
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
@@ -172,6 +220,14 @@ function ChallanRowInputs({
   const lessId = useId();
   const netErrorId = useId();
   const metrics = computeRowMetrics(row);
+  const pickedStock = stock?.find((item) => item.id === row.sourceBatchId);
+  const isDelivery = Boolean(stock);
+  const isPackedRow =
+    isDelivery && (Boolean(pickedStock?.box) || Boolean(row.boxNo.trim()));
+  const selectedColorName = row.colorId
+    ? (colorOptions.find((option) => option.id === row.colorId)?.name ??
+      (row.colorLabel || "Selected shade"))
+    : "Undyed / Raw";
   // A negative net is fixed in the less weight.
   const lessInvalid = Boolean(errors.lessKg) || Boolean(errors.netKg);
   const lessDescribedBy =
@@ -181,59 +237,150 @@ function ChallanRowInputs({
 
   return (
     <div className="grid gap-(--space-grid)">
+      {stock && (
+        <PickerField
+          label="Stock source"
+          options={[
+            ...stock
+              .filter(
+                (item) =>
+                  !item.box ||
+                  item.id === row.sourceBatchId ||
+                  !usedBatchIds?.has(item.id),
+              )
+              .map((item) => ({
+                id: item.id,
+                name: [
+                  item.box?.boxNo,
+                  item.lotNo || "No lot",
+                  item.denier,
+                  fmtKg(item.availableKg) + " kg",
+                ]
+                  .filter(Boolean)
+                  .join(" · "),
+              })),
+            ...(row.sourceBatchId &&
+            !stock.some((item) => item.id === row.sourceBatchId)
+              ? [
+                  {
+                    id: row.sourceBatchId,
+                    name: row.boxNo || row.lotNo || "Saved stock source",
+                  },
+                ]
+              : []),
+          ]}
+          value={row.sourceBatchId}
+          placeholder="Choose measured stock"
+          description={
+            pickedStock
+              ? `${fmtKg(pickedStock.availableKg)} kg available`
+              : isPackedRow
+                ? "Packed box locked to this challan row"
+                : undefined
+          }
+          error={errors.lotNo}
+          onChange={(id) => {
+            const item = stock.find((entry) => entry.id === id);
+            if (!item) return;
+            const resolvedColorLabel = item.colorId
+              ? (colorOptions.find((option) => option.id === item.colorId)
+                  ?.name ?? "")
+              : "";
+            onChange({
+              sourceBatchId: item.id,
+              lotNo: item.lotNo ?? "",
+              denier: item.denier ?? "",
+              colorId: item.colorId,
+              colorLabel: resolvedColorLabel,
+              boxNo: item.box?.boxNo ?? "",
+              ...(item.box
+                ? {
+                    grossKg: String(item.box.grossKg),
+                    lessKg: String(item.box.lessKg),
+                    cones: String(item.box.cones),
+                  }
+                : {}),
+            });
+          }}
+        />
+      )}
       <div className="job-field-grid">
         <Field>
           <FieldLabel htmlFor={boxNoId}>Box no</FieldLabel>
           <Input
             id={boxNoId}
             value={row.boxNo}
+            readOnly={isDelivery}
             maxLength={32}
             placeholder="Blank for loose lot"
             className="font-mono tracking-(--tracking-code)"
             onChange={(event) => onChange({ boxNo: event.target.value })}
           />
         </Field>
-        <Field data-invalid={Boolean(errors.lotNo) || undefined}>
+        <Field
+          data-invalid={(!isDelivery && Boolean(errors.lotNo)) || undefined}
+        >
           <FieldLabel htmlFor={lotNoId}>Lot no</FieldLabel>
           <Input
             id={lotNoId}
             value={row.lotNo}
+            readOnly={isDelivery}
             maxLength={60}
             placeholder="KS-1048"
             className="font-mono tracking-(--tracking-code)"
-            aria-invalid={Boolean(errors.lotNo) || undefined}
-            aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+            aria-invalid={(!isDelivery && Boolean(errors.lotNo)) || undefined}
+            aria-describedby={
+              !isDelivery && errors.lotNo ? `${lotNoId}-error` : undefined
+            }
             onChange={(event) => onChange({ lotNo: event.target.value })}
           />
-          {errors.lotNo && (
+          {!isDelivery && errors.lotNo && (
             <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
           )}
         </Field>
-        <PickerField
-          label="Denier / quality"
-          value={row.denier || null}
-          options={qualityOptions}
-          placeholder="Choose denier"
-          error={errors.denier}
-          onChange={(denier) => onChange({ denier: denier ?? "" })}
-        />
-        <PickerField
-          label="Color"
-          value={row.colorId}
-          options={colorOptions}
-          placeholder="Undyed / Raw"
-          optional
-          clearLabel="Undyed / Raw"
-          onChange={(colorId) =>
-            onChange({
-              colorId,
-              colorLabel: colorId
-                ? (colorOptions.find((option) => option.id === colorId)?.name ??
-                  "")
-                : "",
-            })
-          }
-        />
+        {isDelivery ? (
+          <Field>
+            <FieldLabel>Denier / quality</FieldLabel>
+            <div className="draft-derived-value">
+              <span>{row.denier || "Not specified"}</span>
+            </div>
+          </Field>
+        ) : (
+          <PickerField
+            label="Denier / quality"
+            value={row.denier || null}
+            options={qualityOptions}
+            placeholder="Choose denier"
+            error={errors.denier}
+            onChange={(denier) => onChange({ denier: denier ?? "" })}
+          />
+        )}
+        {isDelivery ? (
+          <Field>
+            <FieldLabel>Color</FieldLabel>
+            <div className="draft-derived-value">
+              <span>{selectedColorName}</span>
+            </div>
+          </Field>
+        ) : (
+          <PickerField
+            label="Color"
+            value={row.colorId}
+            options={colorOptions}
+            placeholder="Undyed / Raw"
+            optional
+            clearLabel="Undyed / Raw"
+            onChange={(colorId) =>
+              onChange({
+                colorId,
+                colorLabel: colorId
+                  ? (colorOptions.find((option) => option.id === colorId)
+                      ?.name ?? "")
+                  : "",
+              })
+            }
+          />
+        )}
         <Field data-invalid={Boolean(errors.bags) || undefined}>
           <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
           <UnitSuffixInput
@@ -241,7 +388,6 @@ function ChallanRowInputs({
             suffix="bags"
             inputMode="numeric"
             value={row.bags}
-            placeholder="Optional"
             aria-invalid={Boolean(errors.bags) || undefined}
             aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
             onChange={(bags) => onChange({ bags })}
@@ -256,8 +402,8 @@ function ChallanRowInputs({
             id={conesId}
             suffix="cones"
             inputMode="numeric"
+            readOnly={isPackedRow}
             value={row.cones}
-            placeholder="Optional"
             aria-invalid={Boolean(errors.cones) || undefined}
             aria-describedby={errors.cones ? `${conesId}-error` : undefined}
             onChange={(cones) => onChange({ cones })}
@@ -276,6 +422,7 @@ function ChallanRowInputs({
             label="Gross weight"
             unit="kg"
             showUnit
+            readOnly={isPackedRow}
             value={row.grossKg}
             placeholder="0.000"
             aria-invalid={Boolean(errors.grossKg) || undefined}
@@ -292,6 +439,7 @@ function ChallanRowInputs({
             id={lessId}
             suffix="kg"
             inputMode="decimal"
+            readOnly={isPackedRow}
             value={row.lessKg}
             placeholder="0.000"
             aria-invalid={lessInvalid || undefined}
@@ -323,6 +471,8 @@ function ChallanRowInputs({
 
 const ChallanRowCard = memo(function ChallanRowCard({
   row,
+  stock,
+  usedBatchIds,
   index,
   canRemove,
   qualityOptions,
@@ -332,6 +482,8 @@ const ChallanRowCard = memo(function ChallanRowCard({
   onRemove,
 }: {
   row: ChallanItemDraft;
+  stock?: StockChoice[];
+  usedBatchIds?: ReadonlySet<string>;
   index: number;
   canRemove: boolean;
   qualityOptions: PickerOption[];
@@ -347,17 +499,19 @@ const ChallanRowCard = memo(function ChallanRowCard({
         {canRemove && (
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
             aria-label={`Remove row ${index + 1}`}
             onClick={() => onRemove(row.key)}
           >
-            <Trash2 className="size-4" aria-hidden />
+            <Trash2 aria-hidden />
             Remove
           </Button>
         )}
       </div>
       <ChallanRowInputs
+        stock={stock}
+        usedBatchIds={usedBatchIds}
         row={row}
         qualityOptions={qualityOptions}
         colorOptions={colorOptions}
@@ -388,17 +542,13 @@ export function ChallanForm({
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
   const parties = useMasters((state) => state.parties);
+  const addParty = useMasters((state) => state.addParty);
   const qualities = useMasters((state) => state.qualities);
-  const allChallanDrafts = useDraftWorkspaces((state) => state.challanDrafts);
-  // Each company numbers its own challans.
-  const challanDrafts = useMemo(
-    () => allChallanDrafts.filter((draft) => draft.companyId === companyId),
-    [allChallanDrafts, companyId],
-  );
-  const saveChallanDraft = useDraftWorkspaces(
-    (state) => state.saveChallanDraft,
-  );
-
+  const canSave = canWork(user, "challans.manage");
+  const canCreateParty = canWork(user, "masters.manage");
+  const operationSave = useOperationSave("challan");
+  const { save, locked, recovery } = operationSave;
+  const [reason, setReason] = useState("");
   const partyMastersQuery = useQuery({
     ...masterListQuery(account, "party"),
     enabled: Boolean(account),
@@ -421,19 +571,24 @@ export function ChallanForm({
         })),
     [parties],
   );
+  const consigneeOptions = useMemo<PickerOption[]>(
+    () => partyOptionsForRole(parties, "customer"),
+    [parties],
+  );
+  const transporterOptions = useMemo<PickerOption[]>(
+    () => partyOptionsForRole(parties, "transporter"),
+    [parties],
+  );
+  const brokerOptions = useMemo<PickerOption[]>(
+    () => partyOptionsForRole(parties, "broker"),
+    [parties],
+  );
   const qualityOptions = useMemo<PickerOption[]>(
-    () => qualities.map(({ name }) => ({ id: name, name })),
+    () => qualityPickerOptions(qualities),
     [qualities],
   );
   const colorOptions = useMemo<PickerOption[]>(
-    () =>
-      (colorsQuery.data?.records ?? [])
-        .filter((record) => record.kind === "color")
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((color) => ({
-          id: color.id,
-          name: color.code ? `${color.name} · ${color.code}` : color.name,
-        })),
+    () => colorPickerOptions(colorsQuery.data?.records),
     [colorsQuery.data],
   );
   const colorNameById = useMemo(
@@ -443,6 +598,16 @@ export function ChallanForm({
 
   const [challanType, setChallanType] = useState<ChallanType>(
     initialDraft?.challanType ?? "delivery",
+  );
+  const stockQuery = useOperationStock(
+    "challan",
+    companyId,
+    canSave && challanType === "delivery",
+  );
+  const stock = useMemo(
+    () =>
+      challanType === "delivery" ? (stockQuery.data?.stock ?? []) : undefined,
+    [challanType, stockQuery.data?.stock],
   );
   const [customHeading, setCustomHeading] = useState(
     initialDraft?.customHeading ?? "",
@@ -460,9 +625,32 @@ export function ChallanForm({
       ? (initialDraft.deliveryLocationId ?? NONE_LOCATION)
       : DEFAULT_LOCATION,
   );
+  const [consigneePartyId, setConsigneePartyId] = useState<string | null>(
+    initialDraft?.consigneePartyId ?? null,
+  );
+  const [consigneeName, setConsigneeName] = useState(
+    initialDraft?.consigneeName ?? "",
+  );
+  const [consigneeAddress, setConsigneeAddress] = useState(
+    initialDraft?.consigneeAddress ?? "",
+  );
+  const [throughPartyId, setThroughPartyId] = useState<string | null>(
+    initialDraft?.throughPartyId ?? null,
+  );
+  const [through, setThrough] = useState(initialDraft?.through ?? "");
+  const [ppRrMrNo, setPpRrMrNo] = useState(initialDraft?.ppRrMrNo ?? "");
+  const [lrNo, setLrNo] = useState(initialDraft?.lrNo ?? "");
   const [vehicleNo, setVehicleNo] = useState(initialDraft?.vehicleNo ?? "");
   const [driver, setDriver] = useState(initialDraft?.driver ?? "");
   const [ewayBillNo, setEwayBillNo] = useState(initialDraft?.ewayBillNo ?? "");
+  const [brokerId, setBrokerId] = useState<string | null>(
+    initialDraft?.brokerId ?? null,
+  );
+  const [broker, setBroker] = useState(initialDraft?.broker ?? "");
+  const [buyersOrderNo, setBuyersOrderNo] = useState(
+    initialDraft?.buyersOrderNo ?? "",
+  );
+  const [invoiceNo, setInvoiceNo] = useState(initialDraft?.invoiceNo ?? "");
   const [hsnCode, setHsnCode] = useState(initialDraft?.hsnCode ?? "");
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
   const [rows, setRows] = useState<ChallanItemDraft[]>(() =>
@@ -473,6 +661,7 @@ export function ChallanForm({
     partyId?: string;
     customHeading?: string;
     customSeries?: string;
+    reason?: string;
   }>({});
   const [rowErrors, setRowErrors] = useState<Record<string, RowErrors>>({});
   const [rowSheet, setRowSheet] = useState<RowSheetState | null>(null);
@@ -484,12 +673,24 @@ export function ChallanForm({
     date,
     partyId,
     deliveryLocationId,
+    consigneePartyId,
+    consigneeName,
+    consigneeAddress,
+    throughPartyId,
+    through,
+    ppRrMrNo,
+    lrNo,
     vehicleNo,
     driver,
     ewayBillNo,
+    brokerId,
+    broker,
+    buyersOrderNo,
+    invoiceNo,
     hsnCode,
     remarks,
     rows,
+    reason,
   ]);
   const [baseline] = useState(snapshot);
   const { requestBack, dialog } = useDiscardGuard(
@@ -502,12 +703,69 @@ export function ChallanForm({
   const headingId = useId();
   const seriesId = useId();
   const locationLabelId = useId();
+  const ppRrMrId = useId();
+  const lrId = useId();
   const vehicleId = useId();
   const driverId = useId();
   const ewayId = useId();
+  const consigneeAddressId = useId();
+  const buyersOrderId = useId();
+  const invoiceId = useId();
   const hsnId = useId();
   const remarksId = useId();
+  const reasonId = useId();
   const dateRef = useRef<HTMLInputElement>(null);
+
+  const defaultAddressForParty = useCallback(
+    (id: string | null) => {
+      if (!id) return "";
+      const record = (partyMastersQuery.data?.records ?? []).find(
+        (item) => item.kind === "party" && item.id === id,
+      );
+      if (record?.kind !== "party") return "";
+      const loc =
+        record.locations.find((row) => row.isDefault) ?? record.locations[0];
+      return loc?.address || record.address || "";
+    },
+    [partyMastersQuery.data],
+  );
+
+  const hasInitialTransportOrReferences = Boolean(
+    initialDraft &&
+    (initialDraft.consigneePartyId ||
+      initialDraft.consigneeName ||
+      initialDraft.consigneeAddress ||
+      initialDraft.throughPartyId ||
+      initialDraft.through ||
+      initialDraft.ppRrMrNo ||
+      initialDraft.lrNo ||
+      initialDraft.vehicleNo ||
+      initialDraft.driver ||
+      initialDraft.ewayBillNo ||
+      initialDraft.brokerId ||
+      initialDraft.broker ||
+      initialDraft.buyersOrderNo ||
+      initialDraft.invoiceNo ||
+      initialDraft.hsnCode),
+  );
+
+  const stockById = useMemo(
+    () => new Map((stock ?? []).map((item) => [item.id, item])),
+    [stock],
+  );
+  const usedBatchIdsForRow = useCallback(
+    (rowKey: string | null) => {
+      if (challanType !== "delivery") return undefined;
+      const used = new Set<string>();
+      for (const item of rows) {
+        if (item.key === rowKey || !item.sourceBatchId) continue;
+        const match = stockById.get(item.sourceBatchId);
+        if (match?.box || item.boxNo.trim()) used.add(item.sourceBatchId);
+      }
+      return used;
+    },
+    [challanType, rows, stockById],
+  );
 
   const selectedPartyRecord = useMemo(
     () =>
@@ -557,19 +815,25 @@ export function ChallanForm({
       ? customSeries.trim().toUpperCase() || "CH1"
       : (CHALLAN_TYPE_ITEMS.find((item) => item.value === challanType)
           ?.series ?? "DC1");
-  const challanNoPreview = useMemo(() => {
-    if (
-      initialDraft &&
-      initialDraft.seriesCode.toUpperCase() === seriesCode.toUpperCase()
-    ) {
-      return initialDraft.challanNo;
-    }
-    return nextChallanNumberPreview(
-      challanDrafts,
+  const numberQuery = useQuery({
+    queryKey: [
+      "operations",
+      account,
+      companyId,
+      "challan",
+      "next-number",
       seriesCode,
-      initialDraft?.id,
-    );
-  }, [challanDrafts, initialDraft, seriesCode]);
+      date,
+    ],
+    enabled: !initialDraft && SERIES_PATTERN.test(seriesCode),
+    queryFn: ({ signal }) =>
+      readNextChallanNumber(companyId, seriesCode, date, signal),
+  });
+  const challanNoPreview =
+    initialDraft?.challanNo ??
+    numberQuery.data?.number ??
+    "Assigned when saved";
+  const financialYear = initialDraft?.financialYear || financialYearLabel(date);
 
   const totals = useMemo(() => {
     let totalBags = 0;
@@ -649,7 +913,10 @@ export function ChallanForm({
 
   const commitRowSheet = () => {
     if (!rowSheet) return false;
-    const issues = validateChallanRow(rowSheet.draft);
+    const issues = validateChallanRow(
+      rowSheet.draft,
+      challanType === "delivery",
+    );
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
       return false;
@@ -672,12 +939,17 @@ export function ChallanForm({
   };
 
   const handleSubmit = () => {
+    if (!canSave || locked) return;
     const nextHeader: {
       date?: string;
       partyId?: string;
       customHeading?: string;
       customSeries?: string;
+      reason?: string;
     } = {};
+    if (initialDraft && !reason.trim()) {
+      nextHeader.reason = "Enter a reason for these changes.";
+    }
     if (invalidDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       nextHeader.date = "Choose a valid challan date.";
     }
@@ -688,14 +960,18 @@ export function ChallanForm({
       if (!customHeading.trim()) {
         nextHeader.customHeading = "Enter a custom challan heading.";
       }
-      if (!SERIES_PATTERN.test(customSeries.trim())) {
+      const normalizedSeries = customSeries.trim().toUpperCase();
+      if (!SERIES_PATTERN.test(normalizedSeries)) {
         nextHeader.customSeries =
           "Use 1 to 16 letters, digits, slash or hyphen.";
+      } else if (RESERVED_SERIES_CODES.has(normalizedSeries)) {
+        nextHeader.customSeries =
+          "This series code is reserved. Choose a custom code.";
       }
     }
     const nextRows: Record<string, RowErrors> = {};
     for (const row of rows) {
-      const issues = validateChallanRow(row);
+      const issues = validateChallanRow(row, challanType === "delivery");
       if (Object.values(issues).some(Boolean)) nextRows[row.key] = issues;
     }
     setHeaderErrors(nextHeader);
@@ -704,13 +980,21 @@ export function ChallanForm({
 
     const partyName =
       parties.find((item) => item.id === partyId)?.name ?? "Party";
-    saveChallanDraft({
-      id: initialDraft?.id ?? crypto.randomUUID(),
+    const resolvedThrough = throughPartyId
+      ? (parties.find((item) => item.id === throughPartyId)?.name ?? through)
+      : through.trim();
+    const resolvedBroker = brokerId
+      ? (parties.find((item) => item.id === brokerId)?.name ?? broker)
+      : broker.trim();
+    const resolvedConsignee = consigneePartyId
+      ? (parties.find((item) => item.id === consigneePartyId)?.name ??
+        consigneeName)
+      : consigneeName.trim();
+    const parsed = challanFieldsSchema.safeParse({
       companyId,
       challanType,
       customHeading: challanType === "custom" ? customHeading.trim() : "",
       seriesCode,
-      challanNo: challanNoPreview,
       date,
       partyId,
       partyName,
@@ -718,32 +1002,51 @@ export function ChallanForm({
         activeLocationId === NONE_LOCATION ? null : activeLocationId,
       deliveryLocationLabel:
         activeLocationId === NONE_LOCATION ? "" : locationLabel,
+      consigneePartyId,
+      consigneeName: resolvedConsignee,
+      consigneeAddress: consigneeAddress.trim(),
+      throughPartyId,
+      through: resolvedThrough,
+      ppRrMrNo: ppRrMrNo.trim(),
+      lrNo: lrNo.trim(),
       vehicleNo: vehicleNo.trim().toUpperCase(),
       driver: driver.trim(),
       ewayBillNo: ewayBillNo.trim(),
+      brokerId,
+      broker: resolvedBroker,
+      buyersOrderNo: buyersOrderNo.trim(),
+      invoiceNo: invoiceNo.trim(),
       hsnCode: hsnCode.trim(),
       remarks: remarks.trim(),
       rows: rows.map((row) => ({
         ...row,
+        sourceBatchId: challanType === "delivery" ? row.sourceBatchId : null,
         colorLabel: row.colorId
           ? (colorNameById.get(row.colorId) ?? row.colorLabel)
           : "",
       })),
-      totalRows: totals.totalRows,
-      totalBags: totals.totalBags,
-      totalCones: totals.totalCones,
-      totalGrossKg: totals.totalGrossKg,
-      totalLessKg: totals.totalLessKg,
-      totalNetKg: totals.totalNetKg,
-      updatedAt: new Date().toISOString(),
     });
-    toast.success(
-      initialDraft ? "Challan draft updated" : "Challan draft saved",
-      {
-        description: `${challanNoPreview} · ${partyName} · ${fmtKg(totals.totalNetKg)} kg net`,
+    if (!parsed.success) {
+      toast.error("Check the challan series, stock and row weights");
+      return;
+    }
+    save(
+      { fields: parsed.data, revision: initialDraft?.revision ?? null, reason },
+      (body, reference) =>
+        saveOperationEntry(
+          "challan",
+          body,
+          initialDraft?.id ?? null,
+          reference,
+        ),
+      () => {
+        onSaved();
+        void invalidateOperations(companyId).catch(() => undefined);
+        toast.success(initialDraft ? "Challan updated" : "Challan saved", {
+          description: `${partyName} · ${fmtKg(totals.totalNetKg)} kg net`,
+        });
       },
     );
-    onSaved();
   };
 
   return (
@@ -755,12 +1058,14 @@ export function ChallanForm({
       }
       description="Fill in the challan details and item rows. Totals add up as you type."
       onBack={requestBack}
+      backDisabled={locked}
     >
       {dialog}
       <form
         id="challan-form-fields"
         className="work-page-form"
         noValidate
+        inert={!canSave || locked}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
@@ -773,6 +1078,7 @@ export function ChallanForm({
             <Select
               items={CHALLAN_TYPE_ITEMS}
               value={challanType}
+              disabled={Boolean(initialDraft)}
               onValueChange={(value) => {
                 if (
                   value === "delivery" ||
@@ -811,7 +1117,11 @@ export function ChallanForm({
               aria-live="polite"
             >
               <span>{challanNoPreview}</span>
-              <span className="draft-derived-unit">Next number</span>
+              <span className="draft-derived-unit">
+                {[financialYear, !initialDraft ? "Next number" : ""]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
             </div>
           </Field>
 
@@ -855,6 +1165,7 @@ export function ChallanForm({
                 <Input
                   id={seriesId}
                   value={customSeries}
+                  readOnly={Boolean(initialDraft)}
                   maxLength={16}
                   placeholder="SMP/26"
                   className="font-mono tracking-(--tracking-code)"
@@ -908,6 +1219,24 @@ export function ChallanForm({
                 partyId: undefined,
               }));
               if (id !== partyId) setDeliveryLocationId(DEFAULT_LOCATION);
+              if (id && !brokerId && !broker) {
+                const picked = (partyMastersQuery.data?.records ?? []).find(
+                  (record) => record.kind === "party" && record.id === id,
+                );
+                if (
+                  picked?.kind === "party" &&
+                  "defaultBrokerId" in picked &&
+                  picked.defaultBrokerId
+                ) {
+                  const defaultBroker = parties.find(
+                    (item) => item.id === picked.defaultBrokerId,
+                  );
+                  if (defaultBroker) {
+                    setBrokerId(defaultBroker.id);
+                    setBroker(defaultBroker.name);
+                  }
+                }
+              }
             }}
           />
         </div>
@@ -1055,6 +1384,8 @@ export function ChallanForm({
                 <ChallanRowCard
                   key={row.key}
                   row={row}
+                  stock={stock}
+                  usedBatchIds={usedBatchIdsForRow(row.key)}
                   index={index}
                   canRemove={rows.length > 1}
                   qualityOptions={qualityOptions}
@@ -1079,61 +1410,216 @@ export function ChallanForm({
               }
             }}
           >
-            <Plus className="size-4" aria-hidden />
+            <Plus aria-hidden />
             Add row
           </Button>
         </div>
 
         <div className="job-section">
-          <h2 className="job-detail-title">Transport and tax details</h2>
-          <div className="job-field-grid">
-            <Field>
-              <FieldLabel htmlFor={vehicleId}>Vehicle no</FieldLabel>
-              <Input
-                id={vehicleId}
-                value={vehicleNo}
-                maxLength={24}
-                placeholder="GJ-05-AB-1234"
-                className="font-mono tracking-(--tracking-code)"
-                onChange={(event) =>
-                  setVehicleNo(event.target.value.toUpperCase())
+          <DisclosureRow
+            summary="Transport and references"
+            defaultOpen={hasInitialTransportOrReferences}
+          >
+            <div className="job-field-grid">
+              <PickerField
+                label="Through"
+                value={throughPartyId}
+                options={transporterOptions}
+                placeholder="Choose transporter"
+                description={
+                  !throughPartyId && through
+                    ? `Saved transporter: ${through}`
+                    : undefined
                 }
+                optional
+                clearLabel="None"
+                addLabel={canCreateParty ? "Add transporter" : undefined}
+                onAdd={
+                  canCreateParty
+                    ? (name) =>
+                        addParty(name, "transporter").then((party) => party.id)
+                    : undefined
+                }
+                onChange={(id) => {
+                  setThroughPartyId(id);
+                  setThrough(
+                    id
+                      ? (parties.find((item) => item.id === id)?.name ?? "")
+                      : "",
+                  );
+                }}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={driverId}>Driver</FieldLabel>
-              <Input
-                id={driverId}
-                value={driver}
-                maxLength={80}
-                placeholder="Driver name or contact"
-                onChange={(event) => setDriver(event.target.value)}
+              <Field>
+                <FieldLabel htmlFor={ppRrMrId}>P/P / R.R / M.R. No.</FieldLabel>
+                <Input
+                  id={ppRrMrId}
+                  value={ppRrMrNo}
+                  maxLength={60}
+                  placeholder="Receipt or parcel no"
+                  onChange={(event) => setPpRrMrNo(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={lrId}>L.R. No.</FieldLabel>
+                <Input
+                  id={lrId}
+                  value={lrNo}
+                  maxLength={60}
+                  placeholder="Lorry receipt no"
+                  onChange={(event) => setLrNo(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={vehicleId}>Vehicle no</FieldLabel>
+                <Input
+                  id={vehicleId}
+                  value={vehicleNo}
+                  maxLength={24}
+                  placeholder="GJ-05-AB-1234"
+                  className="font-mono tracking-(--tracking-code)"
+                  onChange={(event) =>
+                    setVehicleNo(event.target.value.toUpperCase())
+                  }
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={driverId}>Driver</FieldLabel>
+                <Input
+                  id={driverId}
+                  value={driver}
+                  maxLength={80}
+                  placeholder="Driver name or contact"
+                  onChange={(event) => setDriver(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={ewayId}>E-way bill no</FieldLabel>
+                <Input
+                  id={ewayId}
+                  value={ewayBillNo}
+                  maxLength={32}
+                  className="font-mono tracking-(--tracking-code)"
+                  inputMode="numeric"
+                  onChange={(event) => setEwayBillNo(event.target.value)}
+                />
+              </Field>
+              <PickerField
+                label="Broker"
+                value={brokerId}
+                options={brokerOptions}
+                placeholder="Choose broker"
+                description={
+                  !brokerId && broker ? `Saved broker: ${broker}` : undefined
+                }
+                optional
+                clearLabel="None"
+                addLabel={canCreateParty ? "Add broker" : undefined}
+                onAdd={
+                  canCreateParty
+                    ? (name) =>
+                        addParty(name, "broker").then((party) => party.id)
+                    : undefined
+                }
+                onChange={(id) => {
+                  setBrokerId(id);
+                  setBroker(
+                    id
+                      ? (parties.find((item) => item.id === id)?.name ?? "")
+                      : "",
+                  );
+                }}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={ewayId}>E-way bill no</FieldLabel>
-              <Input
-                id={ewayId}
-                value={ewayBillNo}
-                maxLength={32}
-                placeholder="Optional"
-                className="font-mono tracking-(--tracking-code)"
-                inputMode="numeric"
-                onChange={(event) => setEwayBillNo(event.target.value)}
+              <PickerField
+                label="Consignee / Delivery At"
+                value={consigneePartyId}
+                options={consigneeOptions}
+                placeholder="Same as party"
+                description={
+                  !consigneePartyId && consigneeName
+                    ? `Saved consignee: ${consigneeName}`
+                    : "Choose a second consignee when goods deliver elsewhere."
+                }
+                optional
+                clearLabel="Same as bill-to"
+                addLabel={canCreateParty ? "Add consignee" : undefined}
+                onAdd={
+                  canCreateParty
+                    ? (name) =>
+                        addParty(name, "customer").then((party) => party.id)
+                    : undefined
+                }
+                onChange={(id) => {
+                  const prevDefault = defaultAddressForParty(consigneePartyId);
+                  setConsigneePartyId(id);
+                  if (!id) {
+                    setConsigneeName("");
+                    if (
+                      !consigneeAddress.trim() ||
+                      consigneeAddress === prevDefault
+                    ) {
+                      setConsigneeAddress("");
+                    }
+                    return;
+                  }
+                  setConsigneeName(
+                    parties.find((item) => item.id === id)?.name ?? "",
+                  );
+                  if (
+                    !consigneeAddress.trim() ||
+                    consigneeAddress === prevDefault
+                  ) {
+                    setConsigneeAddress(defaultAddressForParty(id));
+                  }
+                }}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor={hsnId}>HSN code</FieldLabel>
-              <Input
-                id={hsnId}
-                value={hsnCode}
-                maxLength={16}
-                placeholder="5402"
-                className="font-mono tracking-(--tracking-code)"
-                onChange={(event) => setHsnCode(event.target.value)}
-              />
-            </Field>
-          </div>
+              <Field className="md:col-span-2">
+                <FieldLabel htmlFor={consigneeAddressId}>
+                  Consignee / delivery address
+                </FieldLabel>
+                <Textarea
+                  id={consigneeAddressId}
+                  rows={2}
+                  maxLength={1000}
+                  value={consigneeAddress}
+                  placeholder="Second consignee delivery address"
+                  onChange={(event) => setConsigneeAddress(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={buyersOrderId}>
+                  Buyer&apos;s Order No.
+                </FieldLabel>
+                <Input
+                  id={buyersOrderId}
+                  value={buyersOrderNo}
+                  maxLength={60}
+                  placeholder="Purchase or order ref"
+                  onChange={(event) => setBuyersOrderNo(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={invoiceId}>Invoice No.</FieldLabel>
+                <Input
+                  id={invoiceId}
+                  value={invoiceNo}
+                  maxLength={60}
+                  placeholder="Linked invoice no"
+                  onChange={(event) => setInvoiceNo(event.target.value)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={hsnId}>HSN code</FieldLabel>
+                <Input
+                  id={hsnId}
+                  value={hsnCode}
+                  maxLength={16}
+                  placeholder="5402"
+                  className="font-mono tracking-(--tracking-code)"
+                  onChange={(event) => setHsnCode(event.target.value)}
+                />
+              </Field>
+            </div>
+          </DisclosureRow>
           <Field>
             <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
             <Textarea
@@ -1141,10 +1627,37 @@ export function ChallanForm({
               rows={2}
               maxLength={500}
               value={remarks}
-              placeholder="Optional delivery instructions or notes"
+              placeholder="Delivery instructions or notes"
               onChange={(event) => setRemarks(event.target.value)}
             />
           </Field>
+          {initialDraft && (
+            <Field data-invalid={Boolean(headerErrors.reason) || undefined}>
+              <FieldLabel htmlFor={reasonId}>Reason for changes</FieldLabel>
+              <Input
+                id={reasonId}
+                value={reason}
+                maxLength={1000}
+                placeholder="Explain what changed on this challan"
+                aria-invalid={Boolean(headerErrors.reason) || undefined}
+                aria-describedby={
+                  headerErrors.reason ? `${reasonId}-error` : undefined
+                }
+                onChange={(event) => {
+                  setReason(event.target.value);
+                  setHeaderErrors((current) => ({
+                    ...current,
+                    reason: undefined,
+                  }));
+                }}
+              />
+              {headerErrors.reason && (
+                <FieldError id={`${reasonId}-error`}>
+                  {headerErrors.reason}
+                </FieldError>
+              )}
+            </Field>
+          )}
         </div>
 
         {phone && (
@@ -1164,6 +1677,8 @@ export function ChallanForm({
             {rowSheet && (
               <ChallanRowInputs
                 row={rowSheet.draft}
+                stock={stock}
+                usedBatchIds={usedBatchIdsForRow(rowSheet.key)}
                 qualityOptions={qualityOptions}
                 colorOptions={colorOptions}
                 errors={rowSheet.errors}
@@ -1174,10 +1689,14 @@ export function ChallanForm({
         )}
       </form>
 
+      {recovery && <ScreenNotice tone="error">{recovery.message}</ScreenNotice>}
       <div className="work-page-actions">
-        <Button type="submit" form="challan-form-fields">
-          Save challan draft
-        </Button>
+        {canSave && <OperationSaveRecovery {...operationSave} />}
+        {canSave && !recovery && (
+          <Button type="submit" form="challan-form-fields" disabled={locked}>
+            {operationSave.busy === "write" ? "Saving…" : "Save challan"}
+          </Button>
+        )}
       </div>
     </WorkPage>
   );

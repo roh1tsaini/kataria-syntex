@@ -72,6 +72,9 @@ export type WhatsAppState = {
   waiting: { accountId: string; count: number } | null;
   /** The floating attach card is on screen. */
   attachCard: boolean;
+  /** WhatsApp's own logo as an image data URL (logo.ts), shown only as an
+   *  image source; null until one has been fetched or read from the cache. */
+  logo: string | null;
 };
 
 /** Where focus goes when it leaves WhatsApp's own views. */

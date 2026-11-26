@@ -168,22 +168,26 @@ async function fetchRelease(): Promise<ReleaseFetchResult> {
   }
 }
 
+/** One published build; a null href is the row still waiting for the release. */
+type PlatformRow = {
+  key: DownloadTargetKey;
+  href: string | null;
+};
+
 function DownloadAction({
   href,
   label,
   ariaLabel,
-  loading,
   recommended = false,
   className,
 }: {
   href: string | null;
   label: string;
   ariaLabel: string;
-  loading: boolean;
   recommended?: boolean;
   className?: string;
 }) {
-  if (loading) {
+  if (href === null) {
     return (
       <Skeleton
         className={cn(
@@ -191,22 +195,6 @@ function DownloadAction({
           className,
         )}
       />
-    );
-  }
-
-  // The loading branch above owns the pre-fetch state, so a disabled action
-  // here always means the release (or this target's build) is absent.
-  if (!href) {
-    return (
-      <Button
-        variant="outline"
-        size="sm"
-        disabled
-        aria-label={`Unavailable: ${ariaLabel}`}
-        className={className}
-      >
-        Unavailable
-      </Button>
     );
   }
 
@@ -227,19 +215,13 @@ function DownloadAction({
 
 /** One installer row; platform sections own the only surrounding surface. */
 function TargetRow({
-  target,
-  href,
-  loading,
+  row,
   recommended,
-  hideAction,
 }: {
-  target: DownloadTargetKey;
-  href: string | null;
-  loading: boolean;
+  row: PlatformRow;
   recommended: boolean;
-  hideAction: boolean;
 }) {
-  const meta = TARGET_META[target];
+  const meta = TARGET_META[row.key];
 
   return (
     <>
@@ -258,31 +240,25 @@ function TargetRow({
           </p>
         )}
       </div>
-      {!hideAction && (
-        <DownloadAction
-          href={href}
-          label="Download"
-          ariaLabel={`Download ${meta.name} (${meta.ext})`}
-          loading={loading}
-          recommended={recommended}
-        />
-      )}
+      <DownloadAction
+        href={row.href}
+        label="Download"
+        ariaLabel={`Download ${meta.name} (${meta.ext})`}
+        recommended={recommended}
+      />
     </>
   );
 }
 
 function PlatformSection({
   group,
-  loading,
+  rows,
   target,
-  hrefFor,
-  hideActions,
 }: {
   group: PlatformGroup;
-  loading: boolean;
+  /** Only the builds this release published, in declared order. */
+  rows: readonly PlatformRow[];
   target: DownloadTargetKey | null;
-  hrefFor: (key: DownloadTargetKey) => string | null;
-  hideActions: boolean;
 }) {
   const Icon = group.icon;
   const titleId = `download-${group.key}-title`;
@@ -290,7 +266,7 @@ function PlatformSection({
   return (
     <section
       className="download-platform"
-      data-recommended={target !== null && group.targets.includes(target)}
+      data-recommended={rows.some((row) => row.key === target)}
       aria-labelledby={titleId}
     >
       <div className="flex items-center gap-3 min-w-0">
@@ -303,19 +279,11 @@ function PlatformSection({
         </h2>
       </div>
       <ul>
-        {group.targets.map((key) => {
-          const common = {
-            href: hrefFor(key),
-            loading,
-            recommended: key === target,
-            hideAction: hideActions,
-          };
-          return (
-            <li key={key} className="download-target">
-              <TargetRow target={key} {...common} />
-            </li>
-          );
-        })}
+        {rows.map((row) => (
+          <li key={row.key} className="download-target">
+            <TargetRow row={row} recommended={row.key === target} />
+          </li>
+        ))}
       </ul>
     </section>
   );
@@ -382,6 +350,19 @@ export function DownloadPage() {
 
   const releaseMissing = !loading && !release;
 
+  // An unpublished platform is left out rather than shown as an empty card, so
+  // every row on screen is one the visitor can really download. While the
+  // manifest loads, each declared row keeps its skeleton.
+  const groups = releaseMissing
+    ? []
+    : orderedGroups.flatMap((group) => {
+        const rows = group.targets.flatMap<PlatformRow>((key) => {
+          const href = hrefFor(key);
+          return loading || href ? [{ key, href }] : [];
+        });
+        return rows.length > 0 ? [{ group, rows }] : [];
+      });
+
   return (
     <main className="download-page">
       <header className="public-page-header">
@@ -393,7 +374,7 @@ export function DownloadPage() {
         <div className="download-heading">
           <div className="min-w-0">
             <h1 className="download-title">Get the app</h1>
-            {(loading || release) && (
+            {!releaseMissing && (
               <div
                 className="mt-2 flex min-h-5 flex-wrap items-center gap-2 text-(length:--text-body) tabular-nums text-muted-foreground"
                 role="status"
@@ -439,18 +420,18 @@ export function DownloadPage() {
           </div>
         )}
 
-        <div className="download-grid" aria-busy={loading}>
-          {orderedGroups.map((group) => (
-            <PlatformSection
-              key={group.key}
-              group={group}
-              loading={loading}
-              target={target}
-              hrefFor={hrefFor}
-              hideActions={releaseMissing}
-            />
-          ))}
-        </div>
+        {groups.length > 0 && (
+          <div className="download-grid" aria-busy={loading}>
+            {groups.map(({ group, rows }) => (
+              <PlatformSection
+                key={group.key}
+                group={group}
+                rows={rows}
+                target={target}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </main>
   );

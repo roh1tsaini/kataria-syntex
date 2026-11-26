@@ -7,7 +7,7 @@
 export type ScannedReading = { text: string; kg: number };
 
 /** The same reading must repeat in this many reads in a row... */
-export const LOCK_MATCHING_READS = 3;
+const LOCK_MATCHING_READS = 3;
 /** ...spread over at least this long, so a settling scale is not locked early. */
 export const LOCK_MIN_SPAN_MS = 500;
 /** A gap longer than this between matching reads starts the count again. */
@@ -20,13 +20,13 @@ export const SCAN_INTERVAL_MS = 150;
 /** Largest weight any stock form accepts, from spec.md receipt bounds. */
 const MAX_KG = 100_000_000;
 
-export type ReadingLock = {
+type ReadingLock = {
   /** Feed one reader result. `reading` is null for an unreadable frame. */
   push(reading: ScannedReading | null, time: number): ReadingLockState;
   reset(): void;
 };
 
-export type ReadingLockState = {
+type ReadingLockState = {
   live: ScannedReading | null;
   locked: ScannedReading | null;
 };

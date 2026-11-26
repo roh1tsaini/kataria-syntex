@@ -23,6 +23,7 @@ export const workerArrivals = mysqlTable(
     // YYYY-MM-DD, as entered; never a timestamp.
     date: varchar("date", { length: 10 }).notNull(),
     challanNo: varchar("challan_no", { length: 60 }),
+    workerInvoiceNo: varchar("worker_invoice_no", { length: 60 }),
     notes: varchar("notes", { length: 1000 }),
     grossKg: double("gross_kg"),
     tareKg: double("tare_kg"),
@@ -68,6 +69,7 @@ export const workerReturnOutputs = mysqlTable(
     grossKg: double("gross_kg"),
     tareKg: double("tare_kg"),
     netKg: double("net_kg"),
+    gainKg: double("gain_kg"),
   },
   (table) => [
     uniqueIndex("uq_worker_return_outputs_batch").on(table.batchId),

@@ -166,36 +166,9 @@
   padding-bottom: var(--overlay-padding);
 }
 
-.device-popup-footer > * {
-  min-width: 0;
-}
-
-@media (width < 768px) {
-  .device-popup-footer {
-    display: grid;
-    grid-auto-columns: minmax(0, 1fr);
-    grid-auto-flow: column;
-  }
-
-  .device-popup-footer > * {
-    width: 100%;
-  }
-}
-
-/* Narrow phones and enlarged text: stack the actions instead of squeezing two
-   columns, and drop the decorative tile so the heading keeps its room. */
-@media (width <= 360px) {
-  .device-popup-footer {
-    grid-auto-flow: row;
-  }
-}
-
-@media (width < 768px) {
-  :root[data-text-large] .device-popup-footer {
-    grid-auto-flow: row;
-  }
-}
-
+/* Phone stacking follows the shared .ui-responsive-footer (primitives.css):
+   Done is last, so it sits right and stacks above Revoke. Narrow enlarged
+   text drops the decorative tile so the heading keeps its room. */
 @media (width <= 360px) {
   :root[data-text-large] .device-popup-tile {
     display: none;

@@ -1,9 +1,12 @@
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, type SQLWrapper } from "drizzle-orm";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
   IN_HOUSE_PARTY_ID,
+  colorMasterInputSchema,
+  IN_HOUSE_PARTY_NAME,
   masterInputSchema,
+  qualityNameKey,
   type MasterInput,
   type MasterKind,
   type MasterRecord,
@@ -21,7 +24,7 @@ import {
 import { type Database, type Db, type Transaction } from "../lib/db";
 import { appendVersion, listVersions, retainedVersion } from "../lib/history";
 import { versionColorRecipes } from "../lib/history-counters";
-import { masterInputsEqual } from "./master-equality";
+import { masterInputsEqual, normalizedMasterInput } from "./master-equality";
 import { parseTags } from "../lib/tags";
 import { generateId } from "../lib/token";
 import { toIso } from "../lib/datetime";
@@ -29,7 +32,9 @@ import { toIso } from "../lib/datetime";
 export { masterInputsEqual };
 
 export class MasterError extends Error {
-  constructor(public code: "not_found" | "invalid_request") {
+  constructor(
+    public code: "not_found" | "invalid_request" | "master_name_taken",
+  ) {
     super(code);
   }
 }
@@ -51,6 +56,22 @@ type PartyRow = typeof parties.$inferSelect;
 type LocationRow = typeof locations.$inferSelect;
 type JobWorkerRow = typeof jobWorkers.$inferSelect;
 
+export function colorMasterRecord(row: typeof colors.$inferSelect) {
+  return {
+    id: row.id,
+    ...colorMasterInputSchema.parse({
+      ...row,
+      kind: "color",
+      code: row.code ?? "",
+      notes: row.notes ?? "",
+      isDark: Boolean(row.isDark),
+      shadeSystem: row.shadeSystem ?? undefined,
+      aliases: parseTags(row.aliases ?? "[]"),
+      recipes: JSON.parse(row.recipes) as unknown,
+    }),
+  };
+}
+
 function partyRecords(
   rows: PartyRow[],
   delivery: LocationRow[],
@@ -64,6 +85,12 @@ function partyRecords(
       address: row.address ?? "",
       gstin: row.gstin ?? "",
       mobile: row.mobile ?? "",
+      shortCode: row.shortCode ?? "",
+      city: row.city ?? "",
+      state: row.state ?? "",
+      printNameOnDocument: row.printNameOnDocument !== 0,
+      bookingStation: row.bookingStation ?? "",
+      godownAddress: row.godownAddress ?? "",
       locations: delivery
         .filter((location) => location.partyId === row.id)
         .map((location) => ({
@@ -75,30 +102,36 @@ function partyRecords(
   );
 }
 
-function partyQueries(db: Db, id?: string) {
+function idsFilter(column: SQLWrapper, ids?: string | readonly string[]) {
+  return typeof ids === "string"
+    ? eq(column, ids)
+    : ids
+      ? inArray(column, ids)
+      : undefined;
+}
+
+function partyQueries(db: Db, id?: string | readonly string[]) {
   return {
     rows: db
       .select()
       .from(parties)
-      .where(
-        and(isNull(parties.deletedAt), id ? eq(parties.id, id) : undefined),
-      )
+      .where(and(isNull(parties.deletedAt), idsFilter(parties.id, id)))
       .orderBy(asc(parties.name)),
     delivery: db
       .select()
       .from(locations)
-      .where(id ? eq(locations.partyId, id) : undefined),
+      .where(idsFilter(locations.partyId, id)),
     workers: db
       .select()
       .from(jobWorkers)
-      .where(id ? eq(jobWorkers.partyId, id) : undefined),
+      .where(idsFilter(jobWorkers.partyId, id)),
   };
 }
 
 /** Party masters on a top-level request: the three reads are independent. */
 export async function listPartyMasters(
   db: Database,
-  id?: string,
+  id?: string | readonly string[],
 ): Promise<MasterRecord[]> {
   const queries = partyQueries(db, id);
   const [rows, delivery, workers] = await Promise.all([
@@ -113,19 +146,14 @@ export async function listPartyMasters(
 export async function listMasters(
   db: Db,
   kind: MasterKind,
-  id?: string,
+  id?: string | readonly string[],
 ): Promise<MasterRecord[]> {
   switch (kind) {
     case "company": {
       const rows = await db
         .select()
         .from(companies)
-        .where(
-          and(
-            isNull(companies.deletedAt),
-            id ? eq(companies.id, id) : undefined,
-          ),
-        )
+        .where(and(isNull(companies.deletedAt), idsFilter(companies.id, id)))
         .orderBy(asc(companies.name));
       return rows.map((row) =>
         parsedRecord(row.id, {
@@ -150,44 +178,32 @@ export async function listMasters(
       const rows = await db
         .select()
         .from(qualities)
-        .where(
-          and(
-            isNull(qualities.deletedAt),
-            id ? eq(qualities.id, id) : undefined,
-          ),
-        )
+        .where(and(isNull(qualities.deletedAt), idsFilter(qualities.id, id)))
         .orderBy(asc(qualities.name));
-      return rows.map((row) => parsedRecord(row.id, { ...row, kind }));
+      return rows.map((row) =>
+        parsedRecord(row.id, {
+          ...row,
+          kind,
+          qualityName: row.qualityName ?? "",
+          hsnCode: row.hsnCode ?? "",
+          tubeColor: row.tubeColor ?? "",
+          aliases: parseTags(row.aliases ?? "[]"),
+        }),
+      );
     }
     case "color": {
       const rows = await db
         .select()
         .from(colors)
-        .where(
-          and(isNull(colors.deletedAt), id ? eq(colors.id, id) : undefined),
-        )
+        .where(and(isNull(colors.deletedAt), idsFilter(colors.id, id)))
         .orderBy(asc(colors.name));
-      return rows.map((row) =>
-        parsedRecord(row.id, {
-          ...row,
-          kind,
-          code: row.code ?? "",
-          notes: row.notes ?? "",
-          isDark: Boolean(row.isDark),
-          recipes: JSON.parse(row.recipes) as unknown,
-        }),
-      );
+      return rows.map(colorMasterRecord);
     }
     case "tare_item": {
       const rows = await db
         .select()
         .from(tareItems)
-        .where(
-          and(
-            isNull(tareItems.deletedAt),
-            id ? eq(tareItems.id, id) : undefined,
-          ),
-        )
+        .where(and(isNull(tareItems.deletedAt), idsFilter(tareItems.id, id)))
         .orderBy(asc(tareItems.name));
       return rows.map((row) =>
         parsedRecord(row.id, { ...row, kind, active: Boolean(row.active) }),
@@ -265,6 +281,56 @@ export async function tagPartyByUse(
   });
 }
 
+/**
+ * Links a master points at must be live records: a color's default quality,
+ * a party's default broker (never itself). Quality names are unique once
+ * trimmed, case-folded and spelled the trade's way ("2-40" is "2/40").
+ */
+async function checkMasterLinks(
+  tx: Transaction,
+  input: MasterInput,
+  recordId: string,
+): Promise<void> {
+  if (input.kind === "color" && input.defaultQualityId) {
+    const quality = await tx
+      .select({ id: qualities.id })
+      .from(qualities)
+      .where(
+        and(
+          eq(qualities.id, input.defaultQualityId),
+          isNull(qualities.deletedAt),
+        ),
+      );
+    if (!quality[0]) throw new MasterError("invalid_request");
+  }
+  if (input.kind === "party" && input.defaultBrokerId) {
+    if (input.defaultBrokerId === recordId)
+      throw new MasterError("invalid_request");
+    const broker = await tx
+      .select({ id: parties.id })
+      .from(parties)
+      .where(
+        and(eq(parties.id, input.defaultBrokerId), isNull(parties.deletedAt)),
+      );
+    if (!broker[0]) throw new MasterError("invalid_request");
+  }
+  if (input.kind === "quality") {
+    const key = qualityNameKey(input.name);
+    // The list is a few dozen names; compare in code so the trade's
+    // spellings count as the same name.
+    const rows = await tx
+      .select({ id: qualities.id, name: qualities.name })
+      .from(qualities)
+      .where(isNull(qualities.deletedAt));
+    if (
+      rows.some(
+        (row) => row.id !== recordId && qualityNameKey(row.name) === key,
+      )
+    )
+      throw new MasterError("master_name_taken");
+  }
+}
+
 export async function saveMaster(
   db: Database,
   input: MasterInput,
@@ -304,13 +370,7 @@ export async function saveMaster(
         if (!version) throw new MasterError("not_found");
         input = historyMasterInput(input.kind, version.data);
       } else {
-        input = masterInputSchema.parse(input);
-        if (input.kind === "party" && input.jobWorker) {
-          input = {
-            ...input,
-            tags: [...new Set([...input.tags, "job worker"])],
-          };
-        }
+        input = normalizedMasterInput(input);
         if (current && masterInputsEqual(input, current)) {
           return current;
         }
@@ -323,10 +383,11 @@ export async function saveMaster(
           .where(and(eq(parties.id, input.partyId), isNull(parties.deletedAt)));
         if (!party[0]) throw new MasterError("invalid_request");
       }
+      await checkMasterLinks(tx, input, recordId);
       if (
         input.kind === "party" &&
         recordId === IN_HOUSE_PARTY_ID &&
-        (input.name !== "in-house" ||
+        (input.name !== IN_HOUSE_PARTY_NAME ||
           !input.tags.includes("job worker") ||
           !input.jobWorker)
       )
@@ -357,6 +418,14 @@ export async function saveMaster(
             address: input.address,
             gstin: input.gstin,
             mobile: input.mobile,
+            shortCode: input.shortCode,
+            city: input.city,
+            state: input.state,
+            printNameOnDocument: Number(input.printNameOnDocument),
+            defaultBrokerId: input.defaultBrokerId,
+            bookingStation: input.bookingStation,
+            godownAddress: input.godownAddress,
+            distanceKm: input.distanceKm,
             tags: JSON.stringify(
               input.jobWorker
                 ? [...new Set([...input.tags, "job worker"])]
@@ -389,15 +458,25 @@ export async function saveMaster(
           break;
         }
         case "quality": {
+          const values = {
+            ...common,
+            family: input.family,
+            denierOrCount: input.denierOrCount,
+            ply: input.ply,
+            qualityName: input.qualityName,
+            hsnCode: input.hsnCode,
+            tubeColor: input.tubeColor,
+            aliases: JSON.stringify(input.aliases),
+          };
           if (id)
             await tx
               .update(qualities)
-              .set(common)
+              .set(values)
               .where(eq(qualities.id, recordId));
           else
             await tx
               .insert(qualities)
-              .values({ ...common, id: recordId, createdAt: now });
+              .values({ ...values, id: recordId, createdAt: now });
           break;
         }
         case "color": {
@@ -407,6 +486,10 @@ export async function saveMaster(
             partyId: input.partyId,
             notes: input.notes,
             isDark: Number(input.isDark),
+            shadeSystem: input.shadeSystem,
+            depth: input.depth,
+            defaultQualityId: input.defaultQualityId,
+            aliases: JSON.stringify(input.aliases),
             recipes: JSON.stringify(input.recipes),
           };
           if (id)
@@ -421,6 +504,7 @@ export async function saveMaster(
           const values = {
             ...common,
             type: input.type,
+            material: input.material,
             grams: input.grams,
             active: Number(input.active),
           };

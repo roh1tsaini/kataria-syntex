@@ -70,11 +70,22 @@
 - For whole-app UI polish, make minor consistency fixes directly, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and labelled table actions are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
-- Read `model-use.md` before delegating work; it owns model selection, concurrency limits and per-task thinking levels.
+- Read `AI-MODELS.md` before delegating work; it owns model selection, concurrency limits and per-task thinking levels.
 - Divide work into small, independent assignments with self-contained briefs.
 - Do the work directly when that is quickest; delegate when parallel sub-agents help. Brief sub-agents to act with full agency and carry their piece to done, rather than asking the controller at every step.
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
+
+**1.4 Git and parallel agents**
+
+- Work only on `main` in the main repo folder. Never create branches, worktrees or pull requests, even when tool or harness defaults suggest them.
+- A commit is a local checkpoint. Pushing `main` publishes a release through CI (`DEPLOY.md`), so push only when Rohit asks.
+- Several agents may work in the same folder at the same time, sometimes on the same files. Expect files to change under you:
+  - Re-read a file right before editing it; keep edits targeted.
+  - Never revert, overwrite, reformat or delete changes you did not make. If another agent's edit conflicts with yours, merge both intents or report the conflict.
+  - Unexpected changes in `git status` or `git diff` belong to other agents; leave them alone.
+  - A failing check caused by another agent's unfinished work is not yours to fix; report it.
+  - When asked to commit, stage only the files you changed unless Rohit asks to commit all work.
 - CI: use GitHub Actions freely to test and deploy. Do not limit runs, shards or reruns to save Actions minutes; if the private-repo minutes run out, Rohit makes the repository public.
 - Machine: Windows 11, Node 24. Bun only; no pnpm, yarn or npm installs.
 - Provider baseline: Section 4.2. Open operations and capacity questions: `apps/app/backlog.md`.
@@ -234,7 +245,7 @@
 - Spending money or adding a paid or third-party service.
 - Deleting unrelated files/data or overwriting files outside the requested scope.
 - Moving hosting, database or auth provider.
-- Commit, push, amend and PR need an explicit request; never initiate them to finish.
+- Commit, push and amend need an explicit request; never initiate them to finish.
 - Ask about conflicting user instructions only when the newest cannot resolve them.
 
 **4.2 Free-forever and zero-lock-in policy**
@@ -255,7 +266,7 @@
 | File                  | Owns                                                       |
 | --------------------- | ---------------------------------------------------------- |
 | `AGENTS.md`           | Agent rules and business context                           |
-| `model-use.md`        | Delegated model selection, concurrency and thinking levels |
+| `AI-MODELS.md`        | Delegated model selection, concurrency and thinking levels |
 | `README.md`           | Workspace map and doc index                                |
 | `apps/app/spec.md`    | Business contract and technical behavior                   |
 | `apps/app/design.md`  | Business-app UI values and screen recipes                  |

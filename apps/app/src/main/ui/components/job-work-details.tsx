@@ -1,10 +1,15 @@
 import { useCallback, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import {
   canWork,
   fmtDay,
   fmtKg,
+  jobSendAllowanceDifferenceKg,
+  jobSendExpectedReturnKg,
+  normalizeQualityKey,
+  roundJobKg,
   type JobSend,
   type JobVersion,
   type WorkerSendBalanceRecord,
@@ -14,7 +19,12 @@ import {
   createJobChallanLink,
   fetchJobHistory,
   revokeJobChallanLink,
+  upsertWorkerQualityOpening,
 } from "@/lib/business-api";
+import { workerQualityLedgerQuery } from "@/lib/job-sends-queries";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { Input } from "./ui/input";
+import { Field, FieldError, FieldLabel } from "./ui/field";
 import { printJobChallan, shareJobChallan } from "@/lib/job-challan";
 import { copyText } from "@/lib/platform";
 import { toast } from "@/ui/components/toast";
@@ -37,6 +47,35 @@ import "@/ui/styles/job-work.css";
 
 const kgOrUnknown = (kg: number | null) =>
   kg === null ? "Unknown" : `${fmtKg(kg)} kg`;
+
+/** Shared Opening / Out / Returned / Closing breakdown for mobile ledger cards. */
+function renderLedgerFacts(row: {
+  openingKg: number;
+  outKg: number;
+  returnedKg: number;
+  closingKg: number;
+}) {
+  return (
+    <dl className="job-facts">
+      <div>
+        <dt>Opening</dt>
+        <dd>{fmtKg(row.openingKg)} kg</dd>
+      </div>
+      <div>
+        <dt>Out</dt>
+        <dd>{fmtKg(row.outKg)} kg</dd>
+      </div>
+      <div>
+        <dt>Returned</dt>
+        <dd>{fmtKg(row.returnedKg)} kg</dd>
+      </div>
+      <div>
+        <dt>Closing</dt>
+        <dd className="font-semibold">{fmtKg(row.closingKg)} kg</dd>
+      </div>
+    </dl>
+  );
+}
 
 export function JobWorkDetails({
   send,
@@ -71,12 +110,60 @@ export function JobWorkDetails({
   // The link and its printed QR are the job-work manager's to hand out and to
   // withdraw; everyone who may open this page sees the challan and prints it.
   const user = useAuth((state) => state.user);
+  const accountKey = registerAccountKey(user);
   const canManage = canWork(user, "job_work.manage");
   const { confirm, dialog } = useConfirm();
+  const [openingEditQuality, setOpeningEditQuality] = useState<string | null>(
+    null,
+  );
+  const [openingInput, setOpeningInput] = useState("");
+  const [savingOpening, setSavingOpening] = useState(false);
+  const [openingError, setOpeningError] = useState<string | null>(null);
+  const ledgerQuery = useQuery({
+    ...workerQualityLedgerQuery(accountKey, send.companyId, send.workerId),
+    enabled: Boolean(accountKey),
+  });
+  const saveOpeningBalance = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!openingEditQuality || savingOpening) return;
+    const numeric = Number(openingInput);
+    if (!openingInput.trim() || !Number.isFinite(numeric)) {
+      setOpeningError("Enter a valid opening weight in kg (may be negative).");
+      return;
+    }
+    setSavingOpening(true);
+    setOpeningError(null);
+    try {
+      await upsertWorkerQualityOpening({
+        companyId: send.companyId,
+        workerId: send.workerId,
+        quality: openingEditQuality,
+        openingKg: roundJobKg(numeric),
+      });
+      await appQueryClient.invalidateQueries({
+        queryKey: [
+          "job-work",
+          accountKey,
+          send.companyId,
+          "worker-ledger",
+          send.workerId,
+        ],
+      });
+      toast.success("Opening balance updated");
+      setOpeningEditQuality(null);
+      setOpeningInput("");
+    } catch (error) {
+      setOpeningError(friendlyError(error));
+    } finally {
+      setSavingOpening(false);
+    }
+  };
   const [responsibilityPending, setResponsibilityPending] = useState(false);
   const [completionPending, setCompletionPending] = useState(false);
+  const [completionReview, setCompletionReview] = useState(
+    initialCompletionReview,
+  );
   const [hasOpenCases, setHasOpenCases] = useState<boolean | null>(null);
-  const [panelItems, setPanelItems] = useState<MoreMenuItem[]>([]);
   const [printError, setPrintError] = useState<string | null>(null);
   const [printRows, setPrintRows] = useState("summary");
   const quantities = balance.quantities;
@@ -197,7 +284,6 @@ export function JobWorkDetails({
   }, [send.companyId, send.id]);
 
   const moreItems: MoreMenuItem[] = [
-    ...panelItems,
     {
       id: "entry-history",
       label: "Entry history",
@@ -211,11 +297,11 @@ export function JobWorkDetails({
         nativeButton={false}
         render={
           <Link
-            to={`/receive-from-job-worker?send=${encodeURIComponent(send.id)}&recovered=1`}
+            to={`/job-work/receives?send=${encodeURIComponent(send.id)}&recovered=1`}
           />
         }
       >
-        Record recovered yarn
+        Receive yarn
       </Button>
     ) : (
       <Button disabled={locked} onClick={onReceive}>
@@ -230,7 +316,10 @@ export function JobWorkDetails({
     </>
   );
   const showCompletion =
-    canManage && hasOpenCases === false && !quantities.closed;
+    canManage &&
+    hasOpenCases === false &&
+    !quantities.closed &&
+    balance.revision >= 1;
 
   return (
     <WorkPage
@@ -244,23 +333,27 @@ export function JobWorkDetails({
       <section className="ui-surface job-summary" aria-label="Send summary">
         <div className="job-summary-head">
           <div className="job-summary-lead">
-            <span className="job-summary-label">Pending at worker</span>
-            <span className="job-summary-value">
-              {kgOrUnknown(quantities.pendingKg)}
-            </span>
+            <span className="job-summary-label">Weight sent</span>
+            <span className="job-summary-value">{fmtKg(send.netKg)} kg</span>
           </div>
-          <Badge variant={quantities.closed ? "success" : "secondary"}>
+          <Badge
+            variant={quantities.closed ? "success" : "default"}
+            className="status-badge"
+          >
             {quantities.closed ? "Closed" : "Open"}
           </Badge>
           {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
         <dl className="job-facts">
           <div>
-            <dt>Sent net</dt>
-            <dd>{fmtKg(send.netKg)} kg</dd>
-            <p className="job-fact-note">
-              {fmtKg(send.grossKg)} gross · {fmtKg(send.lessKg)} tare
-            </p>
+            <dt>Yarn source</dt>
+            <dd>
+              {send.lotNo ?? "No lot"} · {send.denier ?? "No denier"}
+            </dd>
+          </div>
+          <div>
+            <dt>Pending at worker</dt>
+            <dd>{kgOrUnknown(quantities.pendingKg)}</dd>
           </div>
           <div>
             <dt>Received net</dt>
@@ -272,23 +365,15 @@ export function JobWorkDetails({
               </p>
             )}
           </div>
-          <div>
-            <dt>Cones and bags sent</dt>
-            <dd>
-              {send.cones === null ? "Unknown cones" : `${send.cones} cones`} ·{" "}
-              {send.bags} bags
-            </dd>
-          </div>
-          <div>
-            <dt>Pending cones</dt>
-            <dd>{balance.coneBalance.pendingCones ?? "Not comparable"}</dd>
-          </div>
-          <div>
-            <dt>Lot and denier</dt>
-            <dd>
-              {send.lotNo ?? "No lot"} · {send.denier ?? "No denier"}
-            </dd>
-          </div>
+          {send.allowanceKg != null && send.allowanceKg > 0 && (
+            <div>
+              <dt>Expected return (+{fmtKg(send.allowanceKg)} kg allowance)</dt>
+              <dd>
+                {fmtKg(jobSendExpectedReturnKg(send.netKg, send.allowanceKg))}{" "}
+                kg
+              </dd>
+            </div>
+          )}
           {quantities.closed && (
             <div>
               <dt>Return difference</dt>
@@ -298,10 +383,36 @@ export function JobWorkDetails({
                   : (quantities.varianceKg > 0 ? "+" : "") +
                     fmtKg(quantities.varianceKg) +
                     " kg"}
+                {quantities.varianceKg !== null &&
+                  send.allowanceKg != null &&
+                  send.allowanceKg > 0 && (
+                    <span className="job-fact-note block">
+                      {jobSendAllowanceDifferenceKg(
+                        quantities.receivedKnownNetKg,
+                        send.netKg,
+                        send.allowanceKg,
+                      ) === 0
+                        ? "Matches expected allowance target"
+                        : `Target difference: ${jobSendAllowanceDifferenceKg(quantities.receivedKnownNetKg, send.netKg, send.allowanceKg) > 0 ? "+" : ""}${fmtKg(jobSendAllowanceDifferenceKg(quantities.receivedKnownNetKg, send.netKg, send.allowanceKg))} kg`}
+                    </span>
+                  )}
               </dd>
             </div>
           )}
         </dl>
+        {!quantities.closed &&
+          send.allowanceKg != null &&
+          send.allowanceKg > 0 &&
+          quantities.receivedKg !== null &&
+          quantities.receivedKg > send.netKg &&
+          quantities.receivedKg <=
+            jobSendExpectedReturnKg(send.netKg, send.allowanceKg) && (
+            <p className="text-(length:--text-meta) text-muted-foreground">
+              Extra {fmtKg(roundJobKg(quantities.receivedKg - send.netKg))} kg
+              returned is within the +{fmtKg(send.allowanceKg)} kg send
+              allowance.
+            </p>
+          )}
         {send.remarks && (
           <div className="job-remarks">
             <h3 className="job-fact-label">Remarks</h3>
@@ -310,30 +421,268 @@ export function JobWorkDetails({
         )}
       </section>
 
-      <section className="ui-surface job-detail-section">
-        <h2 className="job-detail-title">Cone groups</h2>
-        <ul className="job-list">
-          {send.rows.map((row, index) => (
-            <li key={row.id}>
-              <span className="job-list-name">
-                Group {index + 1} · {row.colorName ?? "Color not planned"}
-              </span>
-              <span className="job-list-value">
-                {row.cones === null ? "Unknown cones" : `${row.cones} cones`}
-              </span>
-            </li>
-          ))}
-        </ul>
+      {/* Collapsed groups sit on one card like every other section. */}
+      <section
+        className="ui-surface job-detail-disclosures"
+        aria-label="More send details"
+      >
+        <DisclosureRow summary="Packaging tare and cone counts">
+          <dl className="job-facts">
+            <div>
+              <dt>Gross and tare</dt>
+              <dd>
+                {fmtKg(send.grossKg)} kg gross · {fmtKg(send.lessKg)} kg tare
+              </dd>
+            </div>
+            <div>
+              <dt>Cones and bags sent</dt>
+              <dd>
+                {send.cones === null ? "Unknown cones" : `${send.cones} cones`}{" "}
+                · {send.bags} bags
+              </dd>
+            </div>
+            <div>
+              <dt>Pending cones</dt>
+              <dd>{balance.coneBalance.pendingCones ?? "Not comparable"}</dd>
+            </div>
+          </dl>
+        </DisclosureRow>
+        <DisclosureRow summary="Planned color groups">
+          <ul className="job-list">
+            {send.rows.map((row, index) => (
+              <li key={row.id}>
+                <span className="job-list-name">
+                  Group {index + 1} · {row.colorName ?? "Color not planned"}
+                  {row.deliveryPartyName ? ` · ${row.deliveryPartyName}` : ""}
+                  {row.brokerName ? ` (Broker: ${row.brokerName})` : ""}
+                </span>
+                <span className="job-list-value">
+                  {row.cones === null ? "Unknown cones" : `${row.cones} cones`}
+                  {row.plannedKg != null
+                    ? ` · ${fmtKg(row.plannedKg)} kg plan`
+                    : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </DisclosureRow>
+      </section>
+
+      <section
+        className="ui-surface job-detail-section"
+        aria-label="Worker quality balance"
+      >
+        <div className="job-detail-head">
+          <h2 className="job-detail-title">
+            Quality balance · {send.workerName}
+          </h2>
+          {canManage && !openingEditQuality && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                const defaultQuality = normalizeQualityKey(send.denier);
+                const existing = ledgerQuery.data?.rows.find(
+                  (row) => row.quality === defaultQuality,
+                );
+                setOpeningEditQuality(defaultQuality);
+                setOpeningInput(existing ? String(existing.openingKg) : "0");
+                setOpeningError(null);
+              }}
+            >
+              Set opening weight
+            </Button>
+          )}
+        </div>
+        <p className="text-(length:--text-meta) text-muted-foreground">
+          Opening + Out − Returned = Closing (negative closing indicates
+          over-returned yarn).
+        </p>
+        {openingEditQuality && (
+          <form
+            className="job-ledger-opening"
+            onSubmit={(event) => void saveOpeningBalance(event)}
+          >
+            <div className="job-field-grid">
+              <Field>
+                <FieldLabel htmlFor="ledger-opening-quality">
+                  Quality
+                </FieldLabel>
+                <Input
+                  id="ledger-opening-quality"
+                  value={openingEditQuality}
+                  onChange={(event) =>
+                    setOpeningEditQuality(event.target.value)
+                  }
+                  maxLength={60}
+                />
+              </Field>
+              <Field data-invalid={Boolean(openingError)}>
+                <FieldLabel htmlFor="ledger-opening-kg">Opening kg</FieldLabel>
+                <Input
+                  id="ledger-opening-kg"
+                  inputMode="decimal"
+                  className="tabular-nums"
+                  value={openingInput}
+                  onChange={(event) => setOpeningInput(event.target.value)}
+                  placeholder="0"
+                />
+                {openingError && <FieldError>{openingError}</FieldError>}
+              </Field>
+            </div>
+            <div className="job-challan-actions">
+              <LoadingButton type="submit" size="sm" loading={savingOpening}>
+                Save opening
+              </LoadingButton>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={savingOpening}
+                onClick={() => {
+                  setOpeningEditQuality(null);
+                  setOpeningError(null);
+                }}
+              >
+                Cancel
+              </Button>
+            </div>
+          </form>
+        )}
+        {ledgerQuery.isLoading ? (
+          <div role="status" className="job-list-skeleton">
+            <Skeleton className="h-5 w-48 max-w-full" />
+            <Skeleton className="h-5 w-60 max-w-full" />
+          </div>
+        ) : ledgerQuery.error ? (
+          <ScreenNotice
+            tone="error"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void ledgerQuery.refetch()}
+              >
+                Retry
+              </Button>
+            }
+          >
+            {friendlyError(ledgerQuery.error)}
+          </ScreenNotice>
+        ) : !ledgerQuery.data || ledgerQuery.data.rows.length === 0 ? (
+          <p className="job-detail-empty">
+            No quality ledger activity recorded for this worker yet.
+          </p>
+        ) : phone ? (
+          <ul className="job-rows">
+            {ledgerQuery.data.rows.map((row) => (
+              <li key={row.quality} className="job-case-item">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-medium text-foreground">
+                    {row.quality}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {row.quality === normalizeQualityKey(send.denier) && (
+                      <Badge variant="outline">This send</Badge>
+                    )}
+                    {row.overReturned && (
+                      <Badge variant="secondary">Over-returned</Badge>
+                    )}
+                  </div>
+                </div>
+                {renderLedgerFacts(row)}
+              </li>
+            ))}
+            {ledgerQuery.data.rows.length > 1 && (
+              <li className="job-case-item">
+                <span className="font-semibold text-foreground">Total</span>
+                {renderLedgerFacts(ledgerQuery.data.totals)}
+              </li>
+            )}
+          </ul>
+        ) : (
+          <div className="table-wrap">
+            <table className="data-table job-ledger-table">
+              <thead>
+                <tr>
+                  <th scope="col">Quality</th>
+                  <th scope="col" className="text-right">
+                    Opening
+                  </th>
+                  <th scope="col" className="text-right">
+                    Out
+                  </th>
+                  <th scope="col" className="text-right">
+                    Returned
+                  </th>
+                  <th scope="col" className="text-right">
+                    Closing
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {ledgerQuery.data.rows.map((row) => (
+                  <tr key={row.quality}>
+                    <td>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-foreground">
+                          {row.quality}
+                        </span>
+                        {row.quality === normalizeQualityKey(send.denier) && (
+                          <Badge variant="outline">This send</Badge>
+                        )}
+                        {row.overReturned && (
+                          <Badge variant="secondary">Over-returned</Badge>
+                        )}
+                      </div>
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {fmtKg(row.openingKg)} kg
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {fmtKg(row.outKg)} kg
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {fmtKg(row.returnedKg)} kg
+                    </td>
+                    <td className="text-right font-semibold tabular-nums">
+                      {fmtKg(row.closingKg)} kg
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row">Total</th>
+                  <td className="text-right font-medium tabular-nums">
+                    {fmtKg(ledgerQuery.data.totals.openingKg)} kg
+                  </td>
+                  <td className="text-right font-medium tabular-nums">
+                    {fmtKg(ledgerQuery.data.totals.outKg)} kg
+                  </td>
+                  <td className="text-right font-medium tabular-nums">
+                    {fmtKg(ledgerQuery.data.totals.returnedKg)} kg
+                  </td>
+                  <td className="text-right font-semibold tabular-nums">
+                    {fmtKg(ledgerQuery.data.totals.closingKg)} kg
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
       </section>
 
       <section className="ui-surface job-detail-section">
         <div className="job-detail-head">
           <h2 className="job-detail-title">Arrivals</h2>
           <Button
-            variant="outline"
+            variant="secondary"
             size="sm"
+            disabled={locked}
             nativeButton={false}
-            render={<Link to="/receive-from-job-worker" />}
+            render={<Link to="/job-work/receives" />}
           >
             View arrivals
           </Button>
@@ -343,16 +692,6 @@ export function JobWorkDetails({
             ? "Received weight unknown"
             : `${fmtKg(quantities.receivedKg)} kg received`}
         </p>
-        {showCompletion && (
-          <WorkerSendCompletePanel
-            companyId={send.companyId}
-            sendId={send.id}
-            balance={balance}
-            onComplete={onRefresh}
-            onPendingChange={setCompletionPending}
-            initialReview={initialCompletionReview}
-          />
-        )}
       </section>
 
       <WorkerResponsibilityPanel
@@ -361,7 +700,20 @@ export function JobWorkDetails({
         onChanged={onRefresh}
         onPendingChange={setResponsibilityPending}
         onOpenCasesChange={setHasOpenCases}
-        onMenuItemsChange={setPanelItems}
+        completionReview={showCompletion && completionReview}
+        completion={
+          showCompletion ? (
+            <WorkerSendCompletePanel
+              companyId={send.companyId}
+              sendId={send.id}
+              balance={balance}
+              onComplete={onRefresh}
+              onPendingChange={setCompletionPending}
+              review={completionReview}
+              onReviewChange={setCompletionReview}
+            />
+          ) : null
+        }
         initialCompletionReview={initialCompletionReview}
       />
 
@@ -411,8 +763,7 @@ export function JobWorkDetails({
           )}
           {canManage && (
             <Button
-              variant="outline"
-              className="text-destructive"
+              variant="destructive-outline"
               disabled={confirmingLink}
               onClick={() => {
                 void turnOffLink();

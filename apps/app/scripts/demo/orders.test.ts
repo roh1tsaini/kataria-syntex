@@ -440,4 +440,115 @@ describe("demo orders", () => {
       ).matches,
     ).toHaveLength(0);
   });
+
+  test("sorts across all records, pages forward and backward without overlap, and rejects bad cursors", async () => {
+    const api = createDemoApi();
+    const secondParty = "demo-party-z";
+    await api.request("/api/parties", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        companyId: "demo-company",
+        name: "Zeta Buyers",
+        tags: ["customer"],
+      }),
+    });
+    for (let index = 0; index < 58; index++) {
+      const response = await api.request("/api/orders", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({
+          ...input,
+          partyId: index % 2 === 0 ? input.partyId : "demo-owner",
+          date: `2026-09-${String((index % 28) + 1).padStart(2, "0")}`,
+          dueDate:
+            index % 5 === 0
+              ? null
+              : `2026-12-${String((index % 20) + 1).padStart(2, "0")}`,
+          notes: `Bulk-${index} ${secondParty}`,
+        }),
+      });
+      expect(response.status).toBe(201);
+    }
+
+    // Walk full sorted sequence across multiple batches for due date (nulls last) and number.
+    for (const query of [
+      "sort=due&direction=asc",
+      "sort=number&direction=asc",
+      "sort=party&direction=asc",
+    ]) {
+      const seen: Array<{
+        id: string;
+        dueDate: string | null;
+        number: number;
+        partyName: string;
+      }> = [];
+      let cursor: {
+        date: string;
+        id: string;
+        value?: string | number | null;
+      } | null = null;
+      let secondPageFirstCursor: {
+        date: string;
+        id: string;
+        value?: string | number | null;
+        edge?: "next" | "prev";
+      } | null = null;
+      let pages = 0;
+      do {
+        const params = new URLSearchParams(`company=demo-company&${query}`);
+        if (cursor) {
+          params.set("beforeDate", cursor.date);
+          params.set("beforeId", cursor.id);
+          if (cursor.value !== undefined)
+            params.set("beforeValue", String(cursor.value ?? ""));
+        }
+        const page = orderPageSchema.parse(
+          await (await api.request(`/api/orders?${params}`)).json(),
+        );
+        pages++;
+        if (pages === 2) secondPageFirstCursor = page.prevCursor ?? null;
+        seen.push(...page.orders);
+        cursor = page.nextCursor;
+      } while (cursor);
+      expect(seen.length).toBe(62);
+      expect(new Set(seen.map((o) => o.id)).size).toBe(62);
+      if (query.startsWith("sort=due")) {
+        const firstNull = seen.findIndex((o) => o.dueDate === null);
+        expect(firstNull).toBeGreaterThan(0);
+        expect(seen.slice(firstNull).every((o) => o.dueDate === null)).toBe(
+          true,
+        );
+      }
+      if (query.startsWith("sort=number")) {
+        for (let i = 1; i < seen.length; i++)
+          expect(seen[i].number).toBeGreaterThan(seen[i - 1].number);
+      }
+      if (secondPageFirstCursor) {
+        const params = new URLSearchParams(
+          `company=demo-company&${query}&edge=prev`,
+        );
+        params.set("beforeDate", secondPageFirstCursor.date);
+        params.set("beforeId", secondPageFirstCursor.id);
+        if (secondPageFirstCursor.value !== undefined)
+          params.set("beforeValue", String(secondPageFirstCursor.value ?? ""));
+        const prevPage = orderPageSchema.parse(
+          await (await api.request(`/api/orders?${params}`)).json(),
+        );
+        expect(prevPage.orders.map((o) => o.id)).toEqual(
+          seen.slice(0, 50).map((o) => o.id),
+        );
+        expect(prevPage.prevCursor).toBeNull();
+      }
+    }
+
+    for (const bad of [
+      "/api/orders?company=demo-company&edge=prev",
+      "/api/orders?company=demo-company&sort=date&beforeValue=2026-10-20",
+      "/api/orders?company=demo-company&sort=number&beforeDate=2026-10-20&beforeId=x&beforeValue=abc",
+      "/api/orders?company=demo-company&sort=due&beforeDate=2026-10-20&beforeId=x&beforeValue=bad",
+    ]) {
+      expect((await api.request(bad)).status).toBe(400);
+    }
+  });
 });

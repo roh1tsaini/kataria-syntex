@@ -1,8 +1,11 @@
 export const SEARCH_CATEGORIES = [
   "orders",
   "receipts",
-  "challans",
+  "sends",
   "arrivals",
+  "packing",
+  "challans",
+  "color_recipes",
   "masters",
   "settings",
   "actions",
@@ -10,8 +13,11 @@ export const SEARCH_CATEGORIES = [
 export const SERVER_SEARCH_CATEGORIES = [
   "orders",
   "receipts",
-  "challans",
+  "sends",
   "arrivals",
+  "packing",
+  "challans",
+  "color_recipes",
   "masters",
 ] as const;
 export type SearchCategory = (typeof SEARCH_CATEGORIES)[number];
@@ -27,7 +33,10 @@ export type SearchHit = {
 export type SearchResponse = {
   orders: SearchHit[];
   receipts: SearchHit[];
-  challans: SearchHit[];
+  sends: SearchHit[];
   arrivals: SearchHit[];
+  packing: SearchHit[];
+  challans: SearchHit[];
+  color_recipes: SearchHit[];
   masters: SearchHit[];
 };

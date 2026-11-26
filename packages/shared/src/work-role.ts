@@ -3,13 +3,15 @@ import { z } from "zod";
 import {
   WORK_ROLE_PERMISSION_CATALOG,
   normalizeWorkRoleName,
+  type WorkRoleAccess,
 } from "./work-role-core";
 export {
   WORK_ROLE_PERMISSION_CATALOG,
+  parseWorkRoleAccess,
   workRoleNameKey,
   canWork,
 } from "./work-role-core";
-export type { WorkPermission } from "./work-role-core";
+export type { WorkPermission, WorkRoleAccess } from "./work-role-core";
 
 const workPermissionSchema = z.enum(WORK_ROLE_PERMISSION_CATALOG);
 
@@ -121,7 +123,7 @@ export const workRoleSchema = z
 export type WorkRole = z.infer<typeof workRoleSchema>;
 
 /** The work access returned to a signed-in person; owner administration is separate. */
-export const workRoleAccessSchema = z
+export const workRoleAccessSchema: z.ZodType<WorkRoleAccess> = z
   .object({
     id: workRoleSchema.shape.id,
     name: workRoleSchema.shape.name,
@@ -141,4 +143,3 @@ export const workRoleAccessSchema = z
         message: "All work permissions must be explicit.",
       });
   });
-export type WorkRoleAccess = z.infer<typeof workRoleAccessSchema>;

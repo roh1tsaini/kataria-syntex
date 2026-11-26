@@ -71,7 +71,7 @@ test("minus, plus and the range adjust text live and persist the chosen size", a
     await expect(
       page
         .locator(".shell-nav-link")
-        .filter({ hasText: "Receive from job worker" })
+        .filter({ hasText: "Job work" })
         .locator("span")
         .first(),
     ).toHaveCSS("white-space", "normal");
@@ -200,7 +200,8 @@ test("the slider remains usable without horizontal overflow at 150%", async ({
   const width = page.viewportSize()?.width ?? 1280;
   for (const name of ["Decrease text size", "Increase text size"]) {
     const bounds = await page.getByRole("button", { name }).boundingBox();
-    expect(bounds?.width).toBeGreaterThanOrEqual(width < 768 ? 44 : 40);
-    expect(bounds?.height).toBeGreaterThanOrEqual(width < 768 ? 44 : 40);
+    // Page circles: --control-h (36px wide, 44px phone), still round.
+    expect(bounds?.width).toBeGreaterThanOrEqual(width < 768 ? 44 : 36);
+    expect(bounds?.height).toBe(bounds?.width);
   }
 });

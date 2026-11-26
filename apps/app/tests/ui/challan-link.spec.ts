@@ -7,6 +7,18 @@ const SEND_NUMBER = "JW1-1";
 
 async function openDetails(page: Page) {
   await page.goto("/send-to-job-worker");
+  const more = page
+    .getByRole("button", {
+      name: new RegExp(`^More actions for ${SEND_NUMBER}\\b`),
+    })
+    .filter({ visible: true });
+  const inlineDetails = page
+    .getByRole("button", { name: `Details ${SEND_NUMBER}`, exact: true })
+    .filter({ visible: true });
+  await expect(more.or(inlineDetails).first()).toBeVisible();
+  if ((await inlineDetails.count()) === 0) {
+    await more.first().click();
+  }
   await page
     .getByRole("button", { name: `Details ${SEND_NUMBER}`, exact: true })
     .filter({ visible: true })
@@ -124,10 +136,7 @@ test("the challan QR draws the challan's link as a printable SVG", async ({
 }) => {
   await page.goto("/send-to-job-worker");
   await expect(
-    page
-      .getByRole("button", { name: `Details ${SEND_NUMBER}`, exact: true })
-      .filter({ visible: true })
-      .first(),
+    page.getByText(SEND_NUMBER).filter({ visible: true }).first(),
   ).toBeVisible();
   const svg = await page.evaluate(async (number) => {
     // The dev server serves the module, so this is the printer's own path.

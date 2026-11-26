@@ -1,3 +1,4 @@
+import { workTabPath } from "@/lib/work-route";
 import {
   lazy,
   memo,
@@ -8,15 +9,12 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Routes, Route, useLocation, Navigate, Link } from "react-router-dom";
-import { friendlyError, toastError, useAuth } from "@kataria-syntex/app-core";
-import { Button } from "@/ui/components/ui/button";
-import { LoadingButton } from "@/ui/components/loading-button";
-import { PageHeader } from "@/ui/components/page-header";
-import { PageLayout } from "@/ui/components/page-layout";
+import { Routes, Route, useLocation, Navigate } from "react-router-dom";
+import { useAuth } from "@kataria-syntex/app-core";
 import { WORK_ROLE_PERMISSION_CATALOG, canWork } from "@kataria-syntex/shared";
 import {
   SECTIONS,
+  SETTINGS_LINKS,
   canOpenNavItem,
   firstWorkPath,
 } from "@/ui/components/nav-config";
@@ -24,7 +22,8 @@ import { initUpdateChecks, useUpdates } from "@/store/updates";
 import { useMasters } from "@/store/masters";
 import { lazyRoute } from "@/lib/lazy-route";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterListQuery, rawRegisterQuery } from "@/lib/register-queries";
+import { masterRegisterPageQuery } from "@/lib/master-register-queries";
+import { rawRegisterPageQuery } from "@/lib/raw-register-queries";
 import { isNative, supportsWhatsAppTab } from "@/lib/platform";
 import {
   PERMISSIONS_SETUP_PATH,
@@ -36,8 +35,18 @@ import {
   useWorkTabs,
 } from "@/store/work-tabs";
 import { GuestRoute, ProtectedRoute } from "@/ui/components/protected-route";
-import { AppShell } from "@/ui/components/app-shell";
 import { Toaster } from "@/ui/components/toast";
+const AppShell = lazyRoute(() =>
+  import("@/ui/components/app-shell").then((m) => ({ default: m.AppShell })),
+);
+const AccountAccess = lazy(() =>
+  import("@/ui/components/account-access").then((m) => ({
+    default: m.AccountAccess,
+  })),
+);
+const NotFoundPage = lazyRoute(() =>
+  import("@/ui/pages/not-found").then((m) => ({ default: m.NotFoundPage })),
+);
 const PermissionsSetupPage = lazy(() =>
   import("@/ui/components/android-permissions").then((m) => ({
     default: m.PermissionsSetupPage,
@@ -55,11 +64,12 @@ import {
   AuthSkeleton,
   DownloadSkeleton,
   ScanApproveSkeleton,
+} from "@/ui/components/public-skeletons";
+import {
   ShellBootSkeleton,
   routeSkeleton,
   type ShellRoute,
 } from "@/ui/components/page-skeletons";
-import { NotFoundPage } from "@/ui/pages/not-found";
 import "@/ui/styles/screens.css";
 
 const HomePage = lazyRoute(() =>
@@ -102,6 +112,14 @@ const WorkerArrivalsPage = lazyRoute(() =>
     default: m.WorkerArrivalsPage,
   })),
 );
+const ColourProgramPage = lazyRoute(() =>
+  import("@/ui/pages/colour-program").then((m) => ({
+    default: m.ColourProgramPage,
+  })),
+);
+const JobHisabPage = lazyRoute(() =>
+  import("@/ui/pages/job-hisab").then((m) => ({ default: m.default })),
+);
 const PackingPage = lazyRoute(() =>
   import("@/ui/pages/packing").then((m) => ({ default: m.PackingPage })),
 );
@@ -112,6 +130,9 @@ const ColorRecipesPage = lazyRoute(() =>
   import("@/ui/pages/color-recipes").then((m) => ({
     default: m.ColorRecipesPage,
   })),
+);
+const PvcTubesPage = lazyRoute(() =>
+  import("@/ui/pages/pvc-tubes").then((m) => ({ default: m.PvcTubesPage })),
 );
 const MastersPage = lazyRoute(() =>
   import("@/ui/pages/masters").then((m) => ({ default: m.MastersPage })),
@@ -129,11 +150,14 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/downloads": DownloadPage.preload,
   "/devices": DevicesPage.preload,
   "/raw-material": RawMaterialPage.preload,
-  "/send-to-job-worker": JobWorkPage.preload,
-  "/receive-from-job-worker": WorkerArrivalsPage.preload,
+  "/job-work": JobWorkPage.preload,
+  "/job-work/receives": WorkerArrivalsPage.preload,
+  "/job-work/colour-program": ColourProgramPage.preload,
+  "/job-work/hisab": JobHisabPage.preload,
   "/packing": PackingPage.preload,
   "/challans": ChallansPage.preload,
   "/color-recipes": ColorRecipesPage.preload,
+  "/pvc-tubes": PvcTubesPage.preload,
   "/masters": MastersPage.preload,
   "/recycle-bin": RecycleBinPage.preload,
   "/settings": SettingsRoute.preload,
@@ -141,7 +165,12 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
 };
 
 export function prefetchRoute(pathname: string) {
-  const key = pathname.startsWith("/login/scan/") ? "/login/scan/" : pathname;
+  const key = pathname.startsWith("/login/scan/")
+    ? "/login/scan/"
+    : (legacyJobPath(pathname) ?? pathname);
+  if (key !== "/auth" && key !== "/downloads" && key !== "/login/scan/") {
+    void AppShell.preload().catch(() => {});
+  }
   void routePreloaders[key]?.().catch(() => {});
   const user = useAuth.getState().user;
   const account = registerAccountKey(user);
@@ -152,11 +181,15 @@ export function prefetchRoute(pathname: string) {
   );
   if (!item || !canOpenNavItem(user, item)) return;
   if (key === "/masters") {
-    void appQueryClient.prefetchQuery(masterListQuery(account, "company"));
+    void appQueryClient.prefetchInfiniteQuery(
+      masterRegisterPageQuery(account, "company"),
+    );
   } else {
     const company = useMasters.getState().activeCompanyId;
     if (company)
-      void appQueryClient.prefetchQuery(rawRegisterQuery(account, company));
+      void appQueryClient.prefetchInfiniteQuery(
+        rawRegisterPageQuery(account, company),
+      );
   }
 }
 
@@ -168,11 +201,14 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/devices": <DevicesPage />,
   "/orders": <OrdersPage />,
   "/raw-material": <RawMaterialPage />,
-  "/send-to-job-worker": <JobWorkPage />,
-  "/receive-from-job-worker": <WorkerArrivalsPage />,
+  "/job-work": <JobWorkPage />,
+  "/job-work/receives": <WorkerArrivalsPage />,
+  "/job-work/colour-program": <ColourProgramPage />,
+  "/job-work/hisab": <JobHisabPage />,
   "/packing": <PackingPage />,
   "/challans": <ChallansPage />,
   "/color-recipes": <ColorRecipesPage />,
+  "/pvc-tubes": <PvcTubesPage />,
   "/recycle-bin": <RecycleBinPage />,
   "/settings": <SettingsRoute />,
   "/masters": <MastersPage />,
@@ -180,9 +216,10 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
 
 function WorkScreen({ path, children }: { path: string; children: ReactNode }) {
   const user = useAuth((state) => state.user);
-  const item = SECTIONS.flatMap((section) => section.items).find(
-    (entry) => entry.to === path,
-  );
+  const item = [
+    ...SECTIONS.flatMap((section) => section.items),
+    ...SETTINGS_LINKS,
+  ].find((entry) => entry.to === workTabPath(path));
   if (item && !canOpenNavItem(user, item))
     return <Navigate to={firstWorkPath(user)} replace />;
   return children;
@@ -219,56 +256,6 @@ const WorkRoutes = memo(function WorkRoutes({ href }: { href: string }) {
   );
 });
 
-/** Keep account actions usable while the owner has not assigned work access. */
-function AccountAccess() {
-  const logout = useAuth((state) => state.logout);
-  const [leaving, setLeaving] = useState(false);
-  async function signOut() {
-    if (leaving) return;
-    setLeaving(true);
-    try {
-      await logout();
-    } catch (error) {
-      toastError("Could not sign out", friendlyError(error));
-    } finally {
-      setLeaving(false);
-    }
-  }
-  return (
-    <main className="min-h-dvh px-(--gutter) pt-[calc(var(--space-section)+max(var(--safe-area-inset-top),var(--chrome-top-inset)))] pb-(--space-section)">
-      <PageLayout width="compact">
-        <PageHeader
-          title="Account access"
-          description="No work access is assigned. Ask the owner to choose a work role for your account."
-        />
-        <div className="flex flex-wrap gap-3">
-          <Button
-            variant="outline"
-            render={<Link to="/devices" />}
-            nativeButton={false}
-          >
-            Devices
-          </Button>
-          <Button
-            variant="outline"
-            render={<Link to="/settings" />}
-            nativeButton={false}
-          >
-            Settings
-          </Button>
-          <LoadingButton
-            variant="outline"
-            loading={leaving}
-            onClick={() => void signOut()}
-          >
-            Sign out
-          </LoadingButton>
-        </div>
-      </PageLayout>
-    </main>
-  );
-}
-
 /**
  * Android: the guided permission setup runs once after sign-in while required
  * access is missing, and again whenever Settings opens it. It stays open
@@ -287,6 +274,22 @@ function usePermissionsSetup(authed: boolean, pathname: string) {
   return isLoading ? "checking" : null;
 }
 
+function legacyJobPath(pathname: string) {
+  switch (pathname.replace(/\/+$/, "")) {
+    case "/send-to-job-worker":
+      return "/job-work";
+    case "/receive-from-job-worker":
+      return "/job-work/receives";
+    case "/colour-program":
+      return "/job-work/colour-program";
+    case "/job-hisab":
+    case "/hisab":
+      return "/job-work/hisab";
+    default:
+      return null;
+  }
+}
+
 function ShellAccess() {
   const renderPage = useCallback(
     (href: string) => <WorkRoutes href={href} />,
@@ -300,6 +303,16 @@ function ShellAccess() {
     status === "authed",
     location.pathname,
   );
+  const jobPath = legacyJobPath(location.pathname);
+  if (jobPath) {
+    return (
+      <Navigate
+        to={{ pathname: jobPath, search: location.search, hash: location.hash }}
+        state={location.state}
+        replace
+      />
+    );
+  }
   if (status === "guest" && location.pathname === "/") {
     return <Navigate to={isNative() ? "/auth" : "/downloads"} replace />;
   }
@@ -320,7 +333,9 @@ function ShellAccess() {
     if (!phone && location.pathname !== "/devices") {
       return (
         <>
-          <AccountAccess />
+          <Suspense fallback={<ShellBootSkeleton />}>
+            <AccountAccess />
+          </Suspense>
           {location.pathname === "/settings" && (
             <Suspense fallback={routeSkeleton("/settings")}>
               <SettingsRoute />
@@ -339,16 +354,20 @@ function ShellAccess() {
         {location.pathname === "/devices" ? <DevicesPage /> : <SettingsRoute />}
       </Suspense>
     ) : (
-      <AccountAccess />
+      <Suspense fallback={<ShellBootSkeleton />}>
+        <AccountAccess />
+      </Suspense>
     );
   }
   return (
     <ProtectedRoute>
-      <AppShell renderPage={renderPage}>
-        <WorkRoutes
-          href={`${location.pathname}${location.search}${location.hash}`}
-        />
-      </AppShell>
+      <Suspense fallback={<ShellBootSkeleton />}>
+        <AppShell renderPage={renderPage}>
+          <WorkRoutes
+            href={`${location.pathname}${location.search}${location.hash}`}
+          />
+        </AppShell>
+      </Suspense>
     </ProtectedRoute>
   );
 }

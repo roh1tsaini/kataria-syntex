@@ -2,10 +2,10 @@
 
 ## Scope
 
-- Visual identity for `apps/web` ("Thread story"): one yarn thread runs down story pages and ties sections together, with large display type, wound-yarn swatches as the primary artwork and the shade card as a centrepiece. This identity also guides the planned public status page (Section 8), full-name/KS logos and visiting cards. `apps/app` keeps its own identity.
+- Visual identity for `apps/web` ("Thread story"): one yarn thread runs down story pages and ties sections together, with large display type, wound-yarn swatches as the primary artwork and the shade card as a centrepiece. This identity also guides the public status page (Section 8), the wordmark and visiting cards. `apps/app` keeps its own identity.
 - Semantic tokens live in [globals.css](src/app/globals.css) and map to raw brand presets in [brand.css](src/app/brand.css) (selected via `ACTIVE_BRAND` in [brand.ts](src/content/brand.ts)). Components use only semantic tokens and never hardcode raw brand values.
-- **Pending brand choice:** Brand colours and fonts remain undecided. Values in the `baseline` preset document the current implementation, not a final selection. Pending brand and logo decisions live in [backlog.md](../app/backlog.md#open-decisions).
-- **Logo direction:** Text-only: the full **Kataria Syntex** wordmark or short **KS**, with no pictorial symbol. Prefer the full name on the website and visiting card; use KS for tight spaces. Derive KS from the wordmark's actual K and S (preserving weight, angles, terminals and deliberate spacing, with no forced join, no unrelated monogram and no traced reference letterforms).
+- **Brand:** the `ink-blue` preset (Section 2.1) in Manrope, with the Open K wordmark. The preset is the one place brand colours, fonts and display tuning live.
+- **Logo:** the **Kataria Syntex** wordmark set in Manrope outlines with the **Open K**, where a narrow opening separates the K's stem from its diagonals. One ink colour, legible from the `15px` header mark to a printed card and usable reversed on ink. A lone K carries the favicon. Outlines live in [wordmark.tsx](src/components/ui/wordmark.tsx), so an SVG or icon change starts there.
 - **Real yarn shades:** Dyed yarn colours come from [shades.ts](../../packages/shared/src/shades.ts) (picked in [home-shades.ts](src/content/home-shades.ts) and [story-shades.ts](src/content/story-shades.ts)). They are product content, not brand chrome, and stay true across brand presets.
 - File map: [APP.md](APP.md) Section 3. Startup, comparison-file and authority rules: [AGENTS.md](../../AGENTS.md) Sections 0, 2.2 and 4.1.
 
@@ -23,25 +23,25 @@
 
 ### 2.1 Semantic colour tokens and active preset
 
-Components consume only semantic `@theme inline static` tokens from [globals.css](src/app/globals.css) (emitted on `:root` so plain CSS and inline SVG can read them with `var()`). Raw brand values live in `:root[data-brand="..."]` blocks in [brand.css](src/app/brand.css); only `baseline` ships.
+Components consume only semantic `@theme inline static` tokens from [globals.css](src/app/globals.css) (emitted on `:root` so plain CSS and inline SVG can read them with `var()`). Raw brand values live in `:root[data-brand="..."]` blocks in [brand.css](src/app/brand.css); only `ink-blue` ships.
 
-| Semantic token           | Preset variable          | `baseline` value          | Role                                                               |
+| Semantic token           | Preset variable          | `ink-blue` value          | Role                                                               |
 | ------------------------ | ------------------------ | ------------------------- | ------------------------------------------------------------------ |
-| `--color-bg`             | `--brand-bg`             | `#f3efe6`                 | Unbleached-cotton paper page ground and sticky header              |
-| `--color-surface`        | `--brand-surface`        | `#fbf9f4`                 | Label stock: cards, panels, requirement slip, swing tag, footer    |
-| `--color-surface-sunken` | `--brand-surface-sunken` | `#e7e1d3`                 | Deeper fold: recessed bands, slip legends, paper cone tube         |
-| `--color-ink`            | `--brand-ink`            | `#0a2540`                 | Primary text, headings, heavy `2px` borders and hank rails         |
-| `--color-ink-soft`       | `--brand-ink-soft`       | `#4a5566`                 | Secondary and body copy on light surfaces                          |
-| `--color-line`           | `--brand-line`           | `rgb(10 37 64 / 0.14)`    | Hairline borders and ruled lines on light surfaces                 |
-| `--color-accent`         | `--brand-accent`         | `#1e3a8a`                 | Primary actions, links and focus rings on light surfaces           |
-| `--color-accent-hover`   | `--brand-accent-hover`   | `#0a2540`                 | Primary action and link hover state on light surfaces              |
+| `--color-bg`             | `--brand-bg`             | `#f4f6fa`                 | Pale blue paper page ground and sticky header                      |
+| `--color-surface`        | `--brand-surface`        | `#ffffff`                 | Cards, panels, requirement slip, swing tag, footer                 |
+| `--color-surface-sunken` | `--brand-surface-sunken` | `#e6ecf7`                 | Recessed bands, slip legends, paper cone tube                      |
+| `--color-ink`            | `--brand-ink`            | `#101d35`                 | Primary text, headings, heavy `2px` borders and hank rails         |
+| `--color-ink-soft`       | `--brand-ink-soft`       | `#4b5a72`                 | Secondary and body copy on light surfaces                          |
+| `--color-line`           | `--brand-line`           | `rgb(16 29 53 / 0.14)`    | Hairline borders and ruled lines on light surfaces                 |
+| `--color-accent`         | `--brand-accent`         | `#1746d1`                 | Primary actions, links and focus rings on light surfaces           |
+| `--color-accent-hover`   | `--brand-accent-hover`   | `#101d35`                 | Primary action and link hover state on light surfaces              |
 | `--color-on-accent`      | `--brand-on-accent`      | `#ffffff`                 | Text and icons on `--color-accent` fills                           |
-| `--color-accent-soft`    | `--brand-accent-soft`    | `#c9d6ee`                 | Soft accent surfaces (text selection highlight)                    |
-| `--color-dark`           | `--brand-dark`           | `#0a2540`                 | Dark ink fields (shade card, shade centrepiece, dyeing, dark CTAs) |
+| `--color-accent-soft`    | `--brand-accent-soft`    | `#d8e5ff`                 | Soft accent surfaces (text selection highlight)                    |
+| `--color-dark`           | `--brand-dark`           | `#101d35`                 | Dark ink fields (shade card, shade centrepiece, dyeing, dark CTAs) |
 | `--color-on-dark`        | `--brand-on-dark`        | `#ffffff`                 | Primary text and headings on dark surfaces                         |
-| `--color-on-dark-soft`   | `--brand-on-dark-soft`   | `rgb(214 225 240 / 0.76)` | Secondary copy on dark surfaces                                    |
-| `--color-dark-line`      | `--brand-dark-line`      | `rgb(214 225 240 / 0.16)` | Hairline borders on dark surfaces                                  |
-| `--color-dark-accent`    | `--brand-dark-accent`    | `#9ec5f5`                 | Primary action fill, links and focus rings on dark surfaces        |
+| `--color-on-dark-soft`   | `--brand-on-dark-soft`   | `rgb(216 229 255 / 0.78)` | Secondary copy on dark surfaces                                    |
+| `--color-dark-line`      | `--brand-dark-line`      | `rgb(216 229 255 / 0.18)` | Hairline borders on dark surfaces                                  |
+| `--color-dark-accent`    | `--brand-dark-accent`    | `#d8e5ff`                 | Primary action fill, links and focus rings on dark surfaces        |
 | `--color-danger`         | `--brand-danger`         | `#c10328`                 | Error and closed semantic status                                   |
 | `--color-success`        | `--brand-success`        | `#286e44`                 | Success and open semantic status                                   |
 
@@ -87,26 +87,27 @@ Values come from `--brand-radius-*` in [brand.css](src/app/brand.css) and map to
 
 ### 2.5 Type scale
 
-Eight self-hosted WOFF2 font files live in `src/app/fonts/` (`latin` and `latin-ext` subsets, zero CDN requests) and are declared with `@font-face` in [brand.css](src/app/brand.css). Display weight (`700`), tracking (`-0.045em`) and line height (`0.92`) come from the active brand preset (`--display-weight`, `--tracking-display`, `--leading-display`); sizes live in [globals.css](src/app/globals.css).
+Six self-hosted WOFF2 font files live in `src/app/fonts/` (`latin` and `latin-ext` subsets, zero CDN requests, Manrope licence beside them) and are declared with `@font-face` in [brand.css](src/app/brand.css). Display weight (`750`), tracking (`-0.035em`) and line height (`0.98`) come from the active brand preset (`--display-weight`, `--tracking-display`, `--leading-display`); sizes live in [globals.css](src/app/globals.css).
 
-- **Display (`--font-display`):** Space Grotesk Variable for display headings, wordmark and large values.
-- **Body (`--font-body`):** Inter Variable for body copy, UI controls and short functional labels.
+- **Display (`--font-display`):** Manrope Variable for display headings and large values.
+- **Body (`--font-body`):** Manrope Variable for body copy, UI controls and short functional labels.
+- **Wordmark:** Manrope outlines in [wordmark.tsx](src/components/ui/wordmark.tsx), not a font request, so the Open K stays exact.
 - **Mono (`--font-mono`):** IBM Plex Mono (400 and 500) for shade codes, product and catalogue codes, years and map coordinates; never prose.
 
-| Utility           | Size                                            | Family and weight      | Tracking                         | Line height                      | Use                                                                                                                |
-| ----------------- | ----------------------------------------------- | ---------------------- | -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `type-display-1`  | `clamp(3.25rem, 1.6rem + 7vw, 8rem)`            | Display preset (`700`) | `--tracking-display`             | `--leading-display`              | Primary hero `h1` (`/`, `/about`, `/products`, `[slug]`, `/shade-card`, `/404`)                                    |
-| `type-display-2`  | `clamp(2.375rem, 1.35rem + 4.4vw, 5.75rem)`     | Display preset (`700`) | `--tracking-display`             | `calc(--leading-display + 0.04)` | Editorial section heads (`SectionHeading size="display"`), `/contact` and error `h1`, footer and `/links` wordmark |
-| `type-display-3`  | `clamp(1.625rem, 1.15rem + 1.6vw, 2.5rem)`      | Display preset (`700`) | `calc(--tracking-display * 0.6)` | `calc(--leading-display + 0.12)` | Section sub-heads (yarn groups, steps, slip title, index rows, 404 links)                                          |
-| `heading-section` | `clamp(2rem, 1.45rem + 2.2vw, 3.25rem)`         | Display preset (`700`) | `calc(--tracking-display * 0.8)` | `calc(--leading-display + 0.08)` | Default `SectionHeading`                                                                                           |
-| `heading-card`    | `1.25rem` (`20px`)                              | Display `700`          | `-0.015em`                       | `1.25`                           | Cards, desk panel and compact list titles                                                                          |
-| `type-lede`       | `clamp(1.0625rem, 0.95rem + 0.5vw, 1.375rem)`   | Body `400`             | `-0.015em`                       | `1.45`                           | Supporting sentence under a display heading                                                                        |
-| Body (`body`)     | `clamp(0.9375rem, 0.89rem + 0.22vw, 1.0625rem)` | Body `400`             | `-0.011em`                       | `1.6`                            | Default body copy (`15px` to `17px`)                                                                               |
-| `type-label`      | `0.75rem` (`12px`)                              | Body `600`             | `0.08em`                         | `1.3`                            | Short uppercase functional field labels only                                                                       |
+| Utility           | Size                                            | Family and weight      | Tracking                         | Line height                      | Use                                                                                  |
+| ----------------- | ----------------------------------------------- | ---------------------- | -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------ |
+| `type-display-1`  | `clamp(3.25rem, 1.6rem + 7vw, 8rem)`            | Display preset (`750`) | `--tracking-display`             | `--leading-display`              | Primary hero `h1` (`/`, `/about`, `/products`, `[slug]`, `/shade-card`, `/404`)      |
+| `type-display-2`  | `clamp(2.375rem, 1.35rem + 4.4vw, 5.75rem)`     | Display preset (`750`) | `--tracking-display`             | `calc(--leading-display + 0.04)` | Editorial section heads (`SectionHeading size="display"`), `/contact` and error `h1` |
+| `type-display-3`  | `clamp(1.625rem, 1.15rem + 1.6vw, 2.5rem)`      | Display preset (`750`) | `calc(--tracking-display * 0.6)` | `calc(--leading-display + 0.12)` | Section sub-heads (yarn groups, steps, slip title, index rows, 404 links)            |
+| `heading-section` | `clamp(2rem, 1.45rem + 2.2vw, 3.25rem)`         | Display preset (`750`) | `calc(--tracking-display * 0.8)` | `calc(--leading-display + 0.08)` | Default `SectionHeading`                                                             |
+| `heading-card`    | `1.25rem` (`20px`)                              | Display `700`          | `-0.015em`                       | `1.25`                           | Cards, desk panel and compact list titles                                            |
+| `type-lede`       | `clamp(1.0625rem, 0.95rem + 0.5vw, 1.375rem)`   | Body `400`             | `-0.015em`                       | `1.45`                           | Supporting sentence under a display heading                                          |
+| Body (`body`)     | `clamp(0.9375rem, 0.89rem + 0.22vw, 1.0625rem)` | Body `400`             | `-0.011em`                       | `1.6`                            | Default body copy (`15px` to `17px`)                                                 |
+| `type-label`      | `0.75rem` (`12px`)                              | Body `600`             | `0.08em`                         | `1.3`                            | Short uppercase functional field labels only                                         |
 
 - Display headings use `text-wrap: balance`; ledes use `text-wrap: pretty`. Use `tnum` (`tabular-nums lining-nums`) for phone numbers, years, counts and hours.
 - **Uppercase short-label rule:** `type-label` (`text-transform: uppercase`) is reserved for short functional field labels (footer cells, spec-tag labels, slip legends, shade readouts, desk labels). Never use uppercase transforms on body copy or add decorative marketing kickers.
-- Keep at most two font families (plus mono for codes if needed) in any chosen future brand identity, retain licences and self-host production files.
+- The identity uses two families: Manrope for display and body, IBM Plex Mono for codes. Retain the licences and self-host the production files.
 
 ### 2.6 Shadows, materials, header and forms
 
@@ -137,7 +138,7 @@ Implemented by [woven.ts](src/components/shade/woven.ts), [thread.ts](src/compon
 
 - Keep yarn photos in their original colour; brand colour belongs around the product, never over it.
 - Never place text overlays on product photos, and never present illustrative photos as colour-accurate samples or evidence of in-house facilities.
-- [product-image.tsx](src/components/products/product-image.tsx) renders plain `<img>` elements with intrinsic dimensions and `srcSet` from [product-images.ts](src/content/product-images.ts) (`contain` for white-backdrop photos like `dyed-yarn.webp`; `anchorBottom` where wide crops should favour the yarn).
+- [product-image.tsx](src/components/products/product-image.tsx) renders plain `<img>` elements with intrinsic dimensions and `srcSet` from [product-images.ts](src/content/product-images.ts) (`contain` for white-backdrop photos like `yarn-cone.webp`; `anchorBottom` where wide crops should favour the yarn).
 - Pass `priority` only on the leading above-the-fold photo of a page; all other photos lazy-load. Photos sit cleanly inside `rounded-card` frames with no card-image hover zoom.
 
 ### 2.9 Buttons and links
@@ -162,25 +163,25 @@ Implemented in `src/components/thread/*` and [globals.css](src/app/globals.css).
 - **Thread pieces:**
   - **Bead (`ThreadBead`):** Circular numbered marker (`size-8` phone, `lg:size-12` wide, `border-2 border-ink bg-bg`, `z-20`) that is itself a `data-thread-anchor`, marking ordered steps on `/` and chapters on `/about`.
   - **Cone (`YarnCone`):** Precision-wound SVG yarn cone holding the thread's final anchor at the bottom of `/` and `/about`; its body (`.ks-cone-body`) fills from `scale(1, 0.9)` to `scale(1, 1)` once `data-thread-done` becomes `true`.
-  - **Rule (`ThreadRule`):** Static full-width wavy strand (`h-6`) under interior page heads (`/products`, `/products/[slug]`, `/contact`), between fibre groups in `ProductIndex` and across `ShadeWarp`.
+  - **Rule (`ThreadRule`):** Static full-width wavy strand (`h-6`) under interior page heads (`/products`, `/products/[slug]`, `/contact`), between yarn family groups in `ProductIndex` and across `ShadeWarp`.
   - **Snap (`ThreadSnap`):** Two sagging lengths ending in frayed fibres, used on `/404`.
   - **Knot (`ThreadKnot`):** Looped tangle across the width, used on route error screens (`RouteError`).
   - **Static strand (`StrandPaths`):** Shared three-ply path helper used by `ThreadRule`, `ThreadSnap`, `ThreadKnot`, the `YarnLabel` swing-tag string, the `ShadeSample` tie, the `VisitingCard` hanging loop and the struck-out words on `/about`.
 
 ## 3. Page anatomy
 
-- **Shell (`SiteHeader`, `SiteFooter`):** Sticky `64px` paper header (`wide` container) with wordmark, desktop nav links with an animated `2px` ink underline on hover and current page, one primary inquiry button and `PhoneMenu` on mobile. Footer is a cone-end label card (`rounded-card border-2 border-ink bg-surface`) carrying the display wordmark, trade summary, ruled fields for trade, base, contact, desk hours, page links (including `/links`) and established year.
+- **Shell (`SiteHeader`, `SiteFooter`):** Sticky `64px` paper header (`wide` container) with the Open K wordmark (Section 2.1), desktop nav links with an animated `2px` ink underline on hover and current page, one primary inquiry button and `PhoneMenu` on mobile. Footer is a cone-end label card (`rounded-card border-2 border-ink bg-surface`) carrying the same wordmark set large, trade summary, ruled fields for trade, base, contact, desk hours, page links (including `/links`) and established year.
 - **Home (`/`):** Wrapped in `ThreadStory` (`wide`, `lane`):
   1. `Hero`: Surat location and years-in-trade line, `type-display-1` heading, lede, primary and ghost CTAs, and `HankRail` (8 wound-yarn hanks hanging from an ink rail; the thread starts at `102DL`).
-  2. `Services`: two staggered columns separated by the wide thread lane, pairing trading fibre links with a 3-swatch dyeing lab-dip trio.
-  3. `RangePreview`: alternating photo and yarn-link index rows by fibre group (Cotton, Polyester, Dyed).
+  2. `Services`: two staggered columns separated by the wide thread lane, pairing yarn family links with a 3-swatch dyeing lab-dip trio.
+  3. `RangePreview`: alternating photo and yarn-link index rows by yarn family (DTY, Spun polyester, Jari).
   4. `HowItWorks`: three steps strung on `ThreadBead`s on `tone="surface"`, stepping down across wide screens.
   5. `ShadeTeaser` and `ShadeCentrepiece`: dark ink band pairing an interactive 78-shade `SwatchWall` with a live preview/selection readout (`YarnSwatch`, large mono code, page number) and inquiry/shade-card links.
   6. `ClosingCta`: inquiry CTA, large phone and WhatsApp links, and the closing `YarnCone`.
 - **About (`/about`):** Wrapped in `ThreadStory`: hero with `YearRail` (one hank per year in trade, ending on `102DL`), three `ThreadBead` chapters (trade range, dark dyeing band with `DyeSteps` showing code, lab dip and bulk hank, and direct-quoting chapter with thread-struck-out words), an ink-ruled company facts card, and a closing CTA with `YarnCone`.
 - **Yarn range (`/products`) and product sheet (`/products/[slug]`):**
-  - `/products` opens with a `wide` display head and `ProductFilter` (contents-style filter table synced to `?type=`) above a `ThreadRule`, followed by `ProductIndex` fibre-group blocks separated by `ThreadRule`s (with `HankStrip` under Dyed) and a dark closing CTA.
-  - `/products/[slug]` opens with a back link, code/category line, `type-display-1` title, CTAs, `ProductImage` and `ThreadRule`. Below sit `YarnLabel` (a swing-tag spec card with `border-2 border-ink`, large mono code, ruled spec cells, punched hole and a `StrandPaths` string rising to the `ThreadRule`), numbered applications, a dark `HankStrip` band for dyed yarns, other-yarns grid and a closing CTA.
+  - `/products` opens with a `wide` display head and `ProductFilter` (contents-style filter table synced to `?type=`) above a `ThreadRule`, followed by `ProductIndex` yarn family blocks (DTY, Spun polyester, Jari) separated by `ThreadRule`s, a `HankStrip` shade strip under the index and a dark closing CTA.
+  - `/products/[slug]` opens with a back link, reference and yarn family line, `type-display-1` title, CTAs, `ProductImage` and `ThreadRule`. Below sit `YarnLabel` (a swing-tag spec card with `border-2 border-ink`, large mono reference, ruled spec cells, punched hole and a `StrandPaths` string rising to the `ThreadRule`), the yarn family and its link into the filtered index, a dark `HankStrip` band on every yarn the shop dyes (all but jari), a six-across other-yarns grid and a closing CTA.
 - **Shade card (`/shade-card`):** Full-page dark ink field (`data-surface="dark"`) with a display head, `ShadeWarp` (every shade as a vertical strand crossed by `ThreadRule`), and `ShadeExplorer`: a sticky wide `Readout` (hanging hank, mono code, facts, inquiry button), search field and dark `FilterChip` page filters, `SwatchWall` (`codes="always"`, roving tabindex with arrow/Home/End navigation) and a fixed bottom phone selection bar (`shadow-float`).
 - **Contact (`/contact`):** `wide` display head with `ThreadRule`, followed by `InquiryForm` as an ink-bordered requirement slip (`rounded-card border-2 border-ink bg-surface`) with a live `ShadeSample` tied by a short `StrandPaths` string in the header, two-column ruled `Field` cells, ruled-line message textarea, Turnstile check (`compact` size when its slot is narrower than 300 pixels, with a retry when the script fails) and submit bar, beside a sticky ink-bordered desk card with `OpenStatusBadge`, direct contact links, hours and embedded map.
 - **Visiting card (`/links`):** Standalone route without site header or footer. `VisitingCard` renders as a corner-cut shipping swing tag (`.ks-tag`) hung from a two-strand thread loop at the top edge, settling once on load. Stacks front over back on phones and opens side by side on wide screens, with live `OpenStatusBadge`, direct actions, desk hours, vCard download (`kataria-syntex.vcf`) and a 16-shade band along the foot.
@@ -202,13 +203,13 @@ Import `Reveal` from [reveal.tsx](src/components/ui/reveal.tsx) and tokens from 
 ### 4.1 Scrolling rules
 
 - Use native scrolling only (`scroll-behavior: smooth` for anchor jumps, `auto` under reduced motion).
-- Never add a rAF smooth-scroll library (such as Lenis): fractional pixel offsets resample text and images every frame and cause tearing on `dpr-1` screens.
+- Never add an animation-frame smooth-scroll library (such as Lenis): fractional pixel offsets resample text and images every frame and cause tearing on `dpr-1` screens.
 - Keep scrolling content free of CSS filters/blur (Section 2.6) and unverified `content-visibility` size estimates.
 - Verify scroll performance in the browser; never claim a frame budget without measurement.
 
 ### 4.2 Layout and overlay motion
 
-- **Filterable grids (`ProductIndex`, `ShadeExplorer` `SwatchWall`):** Glide via [use-flip.ts](src/lib/use-flip.ts): surviving items translate from old slots, entering items fade + rise `14px`, no exit ghosts, `transform`/`opacity` only; skipped without JS or under reduced motion.
+- **Filterable grids (`ProductIndex`, `ShadeExplorer` `SwatchWall`):** Glide via [use-flip.ts](src/lib/use-flip.ts): surviving items translate from old slots, entering items fade + rise `14px`, no exit ghosts, `transform`/`opacity` only; skipped without JavaScript or under reduced motion.
 - **Mobile navigation modal:** Native `<dialog>` (`.ks-menu`) slides in from the right and fades on `--ease-cinema` / `--dur-cinema`.
 - **Micro-feedback:** Form states, link underlines, hovers and arrows stay on `--ease-out`.
 
@@ -221,17 +222,17 @@ Import `Reveal` from [reveal.tsx](src/components/ui/reveal.tsx) and tokens from 
 
 ## 6. Print (visiting card and shade card)
 
-- **Visiting card:** Full-name wordmark on front, readable contact details on back, with KS available for compact use. Dimensions, stock, final copy and print layout remain open in [backlog.md](../app/backlog.md).
+- **Visiting card:** the Open K wordmark on the front, readable contact details on the back. Dimensions, stock, final copy and print layout remain open in [backlog.md](../app/backlog.md).
 - Avoid foil-dependent effects, gradient inks, decorative logo dots and tiny tracked text. Keep a one-colour version usable on plain documents and labels.
 - Screen hex values are not print specs; validate CMYK on a physical proof before printing.
 - The online shade card shows real dyed shades from [shades.ts](../../packages/shared/src/shades.ts); brand colours are chrome only and never replace product shades.
 
-## 7. Agent checklist (before any UI change ships)
+## 7. Review checklist (before any UI change ships)
 
 - [ ] All brand colours use semantic tokens from Section 2.1, with no raw brand hex in components.
 - [ ] Hierarchy, single primary action per section and page anatomy match Section 3.
 - [ ] Spacing, containers, radii and control heights match Sections 2.2 to 2.4.
-- [ ] Typography uses Section 2.5 roles and the active preset until a new identity is chosen.
+- [ ] Typography uses Section 2.5 roles with the `ink-blue` preset, and the wordmark is the Open K outline rather than typed text.
 - [ ] Thread routing, lanes and static thread pieces follow Section 2.10, never block clicks and degrade cleanly under reduced motion and without JavaScript.
 - [ ] Motion follows Section 4, honours `prefers-reduced-motion` and uses no spinners or loops.
 - [ ] No decorative washes, grids, glass headers, glow shadows or gradient text.

@@ -394,6 +394,42 @@ describe("Telegram webhook administration", () => {
     expect(fixture.calls.at(-1)?.body.text).toContain("orders.view");
     fixture.done();
   });
+  test.each([
+    ["/add_role Dispatch team | packing,challans,pvc", false],
+    ["/edit_role Stock viewer | permissions=packing,challans,pvc", true],
+  ])(
+    "role command %s resolves packing, challan and PVC aliases",
+    async (command, editing) => {
+      const fixture = providerAndDatabase([
+        ...(editing
+          ? [
+              begin,
+              setting,
+              lockedOwner,
+              { query: /from `work_roles`/, row: role },
+              commit,
+            ]
+          : []),
+        begin,
+        {
+          query: /^insert into `telegram_pending_actions`/,
+          changed: 1,
+          inspect: (sql) => {
+            expect(sql).toContain("packing.manage");
+            expect(sql).toContain("challans.manage");
+            expect(sql).toContain("pvc.manage");
+          },
+        },
+        commit,
+      ]);
+      expect((await post(message(command))).status).toBe(200);
+      const text = String(fixture.calls.at(-1)?.body.text ?? "");
+      expect(text).toContain("packing.manage");
+      expect(text).toContain("challans.manage");
+      expect(text).toContain("pvc.manage");
+      fixture.done();
+    },
+  );
   test("a different allowed administrator cannot consume someone else's confirmation", async () => {
     const fixture = providerAndDatabase([
       {

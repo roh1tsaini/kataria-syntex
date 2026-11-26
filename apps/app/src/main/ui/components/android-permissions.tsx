@@ -9,7 +9,6 @@ import { useLocation, useNavigate } from "react-router-dom";
 import {
   Camera,
   CameraOff,
-  ChevronLeft,
   CircleCheck,
   Info,
   ListChecks,
@@ -38,7 +37,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
-import { DialogIconButton } from "@/ui/components/icon-button";
+import { BackButton, DialogIconButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Skeleton } from "@/ui/components/motion";
@@ -326,18 +325,7 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
       <div className="perm-setup-column">
         <header className="perm-setup-top">
           <div className="perm-setup-top-start">
-            {back && (
-              <Button
-                variant="outline"
-                size="icon"
-                shape="circle"
-                aria-label={backLabel}
-                title={backLabel}
-                onClick={back}
-              >
-                <ChevronLeft className="size-6 -translate-x-px" aria-hidden />
-              </Button>
-            )}
+            {back && <BackButton label={backLabel} onClick={back} />}
           </div>
           <div
             className="perm-progress"
@@ -796,9 +784,9 @@ export function PermissionPromptSheet({
                 error={permissions.errors[entry.key]}
               />
             </div>
-            <DialogFooter className="perm-sheet-footer">
+            <DialogFooter className="ui-responsive-footer perm-sheet-footer">
               <Button
-                variant="secondary"
+                variant="outline"
                 disabled={busy}
                 onClick={() => {
                   choseFallback.current = hasFallback;
@@ -823,7 +811,7 @@ export function PermissionPromptSheet({
 
 // ── Camera scanners ─────────────────────────────────────────────────────────
 
-export type CameraAccess = {
+type CameraAccess = {
   /** False on web and desktop, where the browser asks for the camera. */
   supported: boolean;
   status: DevicePermissionStatus | null;

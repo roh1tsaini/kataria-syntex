@@ -1,8 +1,11 @@
 /**
- * The QR code printed on a job-work challan. It carries this send's one active
+ * The QR code printed on a challan. It carries the document's one active
  * share link, so the paper copy and the copied link open the same live page.
  */
-import { createJobChallanLink } from "@/lib/business-api";
+import {
+  createJobChallanLink,
+  createOperationChallanLink,
+} from "@/lib/business-api";
 
 /** Drawing resolution. Large, so the renderer's whole-pixel module grid stays
  *  even inside the printed code; the challan layout owns the paper size. */
@@ -26,13 +29,9 @@ export function inlineQrSvg(raw: string): string | null {
   );
 }
 
-/**
- * The QR for this challan, or null when the link or the drawing fails: the
- * challan still prints, and the screen says the code is missing.
- */
-export async function jobChallanQrSvg(sendId: string): Promise<string | null> {
+/** Draws an inline SVG QR code for a verified share URL, or null on failure. */
+export async function qrSvgForUrl(url: string): Promise<string | null> {
   try {
-    const url = await createJobChallanLink(sendId);
     // Lazy: only the challan printer draws a QR code.
     const { default: QRCodeStyling } = await import("qr-code-styling");
     const qr = new QRCodeStyling({
@@ -56,4 +55,32 @@ export async function jobChallanQrSvg(sendId: string): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+async function qrSvgForLink(
+  createLink: () => Promise<string>,
+): Promise<string | null> {
+  try {
+    return await qrSvgForUrl(await createLink());
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The QR for a job-work send challan, or null when the link or drawing fails:
+ * the challan still prints, and the screen says the code is missing.
+ */
+export function jobChallanQrSvg(sendId: string): Promise<string | null> {
+  return qrSvgForLink(() => createJobChallanLink(sendId));
+}
+
+/**
+ * The QR for a saved operation challan, or null when the link or drawing fails:
+ * the challan still prints, and the screen says the code is missing.
+ */
+export function operationChallanQrSvg(
+  challanId: string,
+): Promise<string | null> {
+  return qrSvgForLink(() => createOperationChallanLink(challanId));
 }

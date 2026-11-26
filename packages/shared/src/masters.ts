@@ -1,5 +1,18 @@
 import { z } from "zod";
 import type { HistoryKind } from "./business";
+import {
+  colorSpellings,
+  QUALITY_FAMILIES,
+  QUALITY_FAMILY_LABELS,
+  qualitySpellings,
+  SHADE_DEPTHS,
+  SHADE_SYSTEM_LABELS,
+  SHADE_SYSTEMS,
+  TARE_TYPE_LABELS,
+  TARE_TYPES,
+  TUBE_MATERIAL_LABELS,
+  TUBE_MATERIALS,
+} from "./master-normalize";
 
 export const MASTER_LISTS = [
   {
@@ -49,6 +62,8 @@ export const masterKindSchema = z.enum([
   "tare_item",
 ]);
 export const IN_HOUSE_PARTY_ID = "00000000-0000-4000-8000-000000000001";
+/** Fixed name of the built-in in-house job worker. */
+export const IN_HOUSE_PARTY_NAME = "In-house";
 export type MasterKind = z.infer<typeof masterKindSchema>;
 const name = z.string().trim().min(1, "Enter a name.").max(120);
 const optionalText = (max: number) => z.string().trim().max(max).default("");
@@ -69,14 +84,35 @@ const positiveCount = z
   .max(1_000_000)
   .nullable()
   .default(null);
+const optionalId = z.string().trim().min(1).max(36).nullable().default(null);
+/** Other spellings staff search by: Hindi names, misspellings, old codes. */
+const aliases = z
+  .array(z.string().trim().min(1).max(60))
+  .max(20, "Keep at most 20 other names.")
+  .default([])
+  .transform((rows) => {
+    const seen = new Set<string>();
+    return rows.filter((row) => {
+      const key = row.toLowerCase();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  });
 
-const recipeSchema = z.object({
+export const masterRecipeSchema = z.object({
   id: z.string().trim().min(1).max(36),
   version: z.number().int().positive().default(1),
-  yarnName: z.string().trim().min(1, "Enter the recipe's yarn name.").max(120),
+  /** The quality name from the Denier / quality list; older recipes may hold free text. */
+  yarnName: z.string().trim().min(1, "Choose the recipe's quality.").max(120),
   yarnType: optionalText(60),
+  /** Lab-dip or card reference written on the dye-house card, such as 115/10. */
+  labDipRef: optionalText(40),
   timeMinutes: z.number().nonnegative().max(100_000).nullable().default(null),
   temperatureC: z.number().min(0).max(300).nullable().default(null),
+  liquorRatio: z.string().trim().max(40).optional(),
+  bathPh: z.string().trim().max(24).optional(),
+  targetBatchKg: z.number().positive().max(100_000_000).nullable().optional(),
   steps: optionalText(4000),
   items: z
     .array(
@@ -86,6 +122,7 @@ const recipeSchema = z.object({
           .trim()
           .min(1, "Enter a dye or chemical name.")
           .max(120),
+        role: z.enum(["dye", "auxiliary", "salt_alkali", "other"]).optional(),
         gramsPerKg: z
           .number()
           .positive("Enter a quantity above zero.")
@@ -95,7 +132,7 @@ const recipeSchema = z.object({
     .min(1, "Add at least one dye or chemical.")
     .max(100),
 });
-export type MasterRecipe = z.infer<typeof recipeSchema>;
+export type MasterRecipe = z.infer<typeof masterRecipeSchema>;
 
 const companySchema = z.object({
   kind: z.literal("company"),
@@ -160,16 +197,38 @@ const partySchema = z.object({
     })
     .nullable()
     .default(null),
+  /** Short name printed on reports and job-work papers. */
+  shortCode: optionalText(12).transform((s) => s.toUpperCase()),
+  city: optionalText(60),
+  state: optionalText(60),
+  /** "NAME JAYGA / NAME NAHI JAYGA": print this party's name on challans and stickers. */
+  printNameOnDocument: z.boolean().default(true),
+  defaultBrokerId: optionalId,
+  /** Transporter details; kept only while the party has the transporter tag. */
+  bookingStation: optionalText(120),
+  godownAddress: optionalText(1000),
+  distanceKm: z
+    .number()
+    .int("Enter whole kilometres.")
+    .positive("Enter a distance above zero.")
+    .max(10_000)
+    .nullable()
+    .default(null),
 });
-const colorSchema = z.object({
+export const colorMasterInputSchema = z.object({
   kind: z.literal("color"),
   name,
   code: optionalText(40),
   partyId: z.string().trim().min(1).max(36).nullable().default(null),
   notes: optionalText(4000),
   isDark: z.boolean().default(false),
+  shadeSystem: z.enum(SHADE_SYSTEMS).default("customer_name"),
+  /** RAJ card depth; blank for shades outside a depth ladder. */
+  depth: z.enum(SHADE_DEPTHS).nullable().default(null),
+  defaultQualityId: optionalId,
+  aliases,
   recipes: z
-    .array(recipeSchema)
+    .array(masterRecipeSchema)
     .max(50)
     .default([])
     .refine(
@@ -179,12 +238,37 @@ const colorSchema = z.object({
 });
 const qualitySchema = z.object({
   kind: z.literal("quality"),
+  /** The fused name staff write and pick ("300 LICHI", "2/40 SPUN"). */
   name: name.max(60),
+  family: z.enum(QUALITY_FAMILIES).nullable().default(null),
+  denierOrCount: z
+    .number()
+    .positive("Enter a denier or count above zero.")
+    .max(100_000)
+    .nullable()
+    .default(null),
+  ply: z
+    .number()
+    .int("Enter a whole number of plies.")
+    .positive()
+    .max(12)
+    .nullable()
+    .default(null),
+  qualityName: optionalText(40).transform((s) => s.toUpperCase()),
+  hsnCode: optionalText(8).refine(
+    (s) => !s || /^\d{4}(\d{2})?(\d{2})?$/.test(s),
+    "Enter a 4, 6 or 8-digit HSN code.",
+  ),
+  /** Colour of the tube nose ring or dot that marks this quality in the shed. */
+  tubeColor: optionalText(30),
+  aliases,
 });
 const tareSchema = z.object({
   kind: z.literal("tare_item"),
   name,
-  type: z.enum(["tube", "box", "bag"]).default("tube"),
+  type: z.enum(TARE_TYPES).default("tube"),
+  /** Tubes only: paper tubes fail in the dye bath, PVC ones survive it. */
+  material: z.enum(TUBE_MATERIALS).nullable().default(null),
   grams: z
     .number()
     .positive("Enter a weight above zero.")
@@ -197,7 +281,7 @@ const tareSchema = z.object({
 export const masterInputSchema = z.discriminatedUnion("kind", [
   companySchema,
   partySchema,
-  colorSchema,
+  colorMasterInputSchema,
   qualitySchema,
   tareSchema,
 ]);
@@ -233,6 +317,12 @@ export function masterSearchText(record: MasterRecord): string[] {
         record.address,
         record.gstin,
         record.mobile,
+        record.shortCode,
+        record.city,
+        record.state,
+        record.bookingStation,
+        record.godownAddress,
+        record.printNameOnDocument ? "" : "name not printed",
         ...record.tags,
         ...record.locations.flatMap((row) => [row.name, row.address]),
       ];
@@ -241,14 +331,32 @@ export function masterSearchText(record: MasterRecord): string[] {
         record.name,
         record.code,
         record.notes,
+        SHADE_SYSTEM_LABELS[record.shadeSystem],
+        ...colorSpellings(record),
         ...record.recipes.flatMap((recipe) => [
           recipe.yarnName,
           recipe.yarnType,
+          recipe.labDipRef,
         ]),
       ];
     case "tare_item":
-      return [record.name, record.type, record.active ? "active" : "inactive"];
+      return [
+        record.name,
+        record.type,
+        TARE_TYPE_LABELS[record.type],
+        record.material ? TUBE_MATERIAL_LABELS[record.material] : "",
+        record.active ? "active" : "inactive",
+      ];
     case "quality":
-      return [record.name];
+      return [
+        record.name,
+        record.qualityName,
+        record.hsnCode,
+        record.tubeColor,
+        record.family ? QUALITY_FAMILY_LABELS[record.family] : "",
+        ...record.aliases,
+        ...qualitySpellings(record.name),
+        ...record.aliases.flatMap(qualitySpellings),
+      ];
   }
 }

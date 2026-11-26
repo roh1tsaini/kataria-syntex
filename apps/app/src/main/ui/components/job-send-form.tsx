@@ -12,10 +12,12 @@ import {
   fmtDay,
   fmtKg,
   IN_HOUSE_PARTY_ID,
+  jobSendExpectedReturnKg,
   jobSendSchema,
   newMaster,
   roundJobKg,
   type JobSend,
+  type JobSendColorPlanInput,
   type JobSendInput,
   type JobStock,
   type MasterRecord,
@@ -26,10 +28,13 @@ import {
   useJobWorkPicks,
   useAuth,
   type JobSendCreateSaveState,
+  randomId,
 } from "@kataria-syntex/app-core";
 import { saveMasterRecord } from "@/lib/business-api";
+import { colorPickerOption } from "@/lib/master-options";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { useMasters } from "@/store/masters";
+import { DisclosureRow } from "./disclosure-row";
 import { JobField, jobNumber } from "./job-work-fields";
 import { PickerField, type PickerOption } from "./ui/picker";
 import { DateField, todayIso } from "./ui/date-field";
@@ -46,28 +51,87 @@ import "@/ui/styles/job-work.css";
 
 const SendPicker = memo(PickerField);
 
+type BatchPlanDraft = {
+  plannedKg: string;
+  deliveryPartyId: string | null;
+  brokerId: string | null;
+};
+
+const emptyBatchPlan = (): BatchPlanDraft => ({
+  plannedKg: "",
+  deliveryPartyId: null,
+  brokerId: null,
+});
+
 const BatchColorPicker = memo(function BatchColorPicker({
   index,
   value,
+  plan,
   options,
+  deliveryPartyOptions,
+  brokerOptions,
   onChange,
+  onPlanChange,
   onAdd,
+  onAddDeliveryParty,
+  onAddBroker,
+  planError,
 }: {
   index: number;
   value: string | null;
+  plan: BatchPlanDraft;
   options: PickerOption[];
+  deliveryPartyOptions: PickerOption[];
+  brokerOptions: PickerOption[];
   onChange: (index: number, id: string | null) => void;
+  onPlanChange: (index: number, change: Partial<BatchPlanDraft>) => void;
   onAdd?: (name: string) => Promise<string>;
+  onAddDeliveryParty?: (name: string) => Promise<string>;
+  onAddBroker?: (name: string) => Promise<string>;
+  planError?: string;
 }) {
   return (
-    <PickerField
-      label={`Batch ${index + 1} color`}
-      value={value}
-      onChange={(id) => onChange(index, id)}
-      options={options}
-      onAdd={onAdd}
-      addLabel="Add color"
-    />
+    <div className="grid gap-3 border-t border-border pt-3">
+      <PickerField
+        label={`Batch ${index + 1} color`}
+        value={value}
+        onChange={(id) => onChange(index, id)}
+        options={options}
+        onAdd={onAdd}
+        addLabel="Add color"
+      />
+      <div className="job-field-grid">
+        <JobField
+          label={`Batch ${index + 1} planned kg`}
+          weight="kg"
+          value={plan.plannedKg}
+          onChange={(plannedKg) => onPlanChange(index, { plannedKg })}
+          error={planError}
+        />
+        <SendPicker
+          label={`Batch ${index + 1} delivery party`}
+          value={plan.deliveryPartyId}
+          onChange={(deliveryPartyId) =>
+            onPlanChange(index, { deliveryPartyId })
+          }
+          options={deliveryPartyOptions}
+          optional
+          placeholder="Choose delivery party"
+          onAdd={onAddDeliveryParty}
+          addLabel="Add party"
+        />
+      </div>
+      <SendPicker
+        label={`Batch ${index + 1} broker`}
+        value={plan.brokerId}
+        onChange={(brokerId) => onPlanChange(index, { brokerId })}
+        options={brokerOptions}
+        optional
+        placeholder="Choose broker"
+        onAdd={onAddBroker}
+        addLabel="Add broker"
+      />
+    </div>
   );
 });
 
@@ -91,7 +155,7 @@ export function JobSendForm({
   const user = useAuth((state) => state.user);
   const canManageMasters = canWork(user, "masters.manage");
   const bagsId = useId();
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [requestId, setRequestId] = useState(() => randomId());
   const [sourceId, setSourceId] = useState<string | null>(
     initialSourceId ?? null,
   );
@@ -109,9 +173,14 @@ export function JobSendForm({
   const [less, setLess] = useState("");
   const [tubeId, setTubeId] = useState<string | null>(null);
   const [bagId, setBagId] = useState<string | null>(null);
+  const [allowance, setAllowance] = useState("");
   const [colorId, setColorId] = useState<string | null>(null);
+  const [plannedKg, setPlannedKg] = useState("");
+  const [deliveryPartyId, setDeliveryPartyId] = useState<string | null>(null);
+  const [brokerId, setBrokerId] = useState<string | null>(null);
   const [individual, setIndividual] = useState(false);
   const [colors, setColors] = useState<(string | null)[]>([]);
+  const [batchPlans, setBatchPlans] = useState<BatchPlanDraft[]>([]);
   const [remarks, setRemarks] = useState("");
   const [reviewing, setReviewing] = useState(false);
   const [reviewInput, setReviewInput] = useState<JobSendInput | null>(null);
@@ -173,35 +242,58 @@ export function JobSendForm({
     1000;
   const lessKg = manualLess ? (jobNumber(less) ?? 0) / factor : autoLess;
   const netKg = roundJobKg(grossKg - lessKg);
-  const { colorOptions, workerOptions, tubeOptions, bagOptions } =
-    useMemo(() => {
-      const colorOptions: PickerOption[] = [];
-      const workerOptions: PickerOption[] = [];
-      const tubeOptions: PickerOption[] = [];
-      const bagOptions: PickerOption[] = [];
-      for (const row of masters) {
-        if (row.kind === "color") {
-          colorOptions.push({
-            id: row.id,
-            name: row.code ? `${row.name}-${row.code}` : row.name,
-          });
-        } else if (row.kind === "party" && row.id !== IN_HOUSE_PARTY_ID) {
-          workerOptions.push({ id: row.id, name: row.name });
-        } else if (
-          row.kind === "tare_item" &&
-          row.active &&
-          row.type !== "box"
-        ) {
-          (row.type === "tube" ? tubeOptions : bagOptions).push({
-            id: row.id,
-            name: row.grams
-              ? `${row.name} · ${row.grams} g`
-              : `${row.name} · weight needed`,
-          });
-        }
+  const allowanceKg = allowance.trim() ? jobNumber(allowance) : null;
+  const {
+    colorOptions,
+    workerOptions,
+    deliveryPartyOptions,
+    brokerOptions,
+    tubeOptions,
+    bagOptions,
+  } = useMemo(() => {
+    const colorOptions: PickerOption[] = [];
+    const workerOptions: PickerOption[] = [];
+    const deliveryPartyOptions: PickerOption[] = [];
+    const brokerOptions: PickerOption[] = [];
+    const tubeOptions: PickerOption[] = [];
+    const bagOptions: PickerOption[] = [];
+    const parties: { id: string; name: string; tags: string[] }[] = [];
+    for (const row of masters) {
+      if (row.kind === "color") {
+        colorOptions.push(colorPickerOption(row));
+      } else if (row.kind === "party" && row.id !== IN_HOUSE_PARTY_ID) {
+        workerOptions.push({ id: row.id, name: row.name });
+        parties.push({ id: row.id, name: row.name, tags: row.tags });
+      } else if (row.kind === "tare_item" && row.active && row.type !== "box") {
+        (row.type === "tube" ? tubeOptions : bagOptions).push({
+          id: row.id,
+          name: row.grams
+            ? `${row.name} · ${row.grams} g`
+            : `${row.name} · weight needed`,
+        });
       }
-      return { colorOptions, workerOptions, tubeOptions, bagOptions };
-    }, [masters]);
+    }
+    for (const party of [
+      ...parties.filter((item) => item.tags.includes("customer")),
+      ...parties.filter((item) => !item.tags.includes("customer")),
+    ]) {
+      deliveryPartyOptions.push({ id: party.id, name: party.name });
+    }
+    for (const party of [
+      ...parties.filter((item) => item.tags.includes("broker")),
+      ...parties.filter((item) => !item.tags.includes("broker")),
+    ]) {
+      brokerOptions.push({ id: party.id, name: party.name });
+    }
+    return {
+      colorOptions,
+      workerOptions,
+      deliveryPartyOptions,
+      brokerOptions,
+      tubeOptions,
+      bagOptions,
+    };
+  }, [masters]);
   const stockOptions = useMemo(
     () =>
       stock.map((row) => ({
@@ -214,12 +306,16 @@ export function JobSendForm({
     async (
       kind: "party" | "color" | "tare_item",
       name: string,
-      type?: "tube" | "bag",
+      option?: "tube" | "bag" | "job worker" | "customer" | "broker",
     ) => {
       const input = newMaster(kind);
       input.name = name;
-      if (input.kind === "party") input.tags = ["job worker"];
-      if (input.kind === "tare_item" && type) input.type = type;
+      if (input.kind === "party")
+        input.tags = [
+          option === "customer" || option === "broker" ? option : "job worker",
+        ];
+      if (input.kind === "tare_item" && (option === "tube" || option === "bag"))
+        input.type = option;
       const { record } = await saveMasterRecord(input);
       onMaster(record);
       useMasters.getState().acceptRecord(record);
@@ -228,7 +324,15 @@ export function JobSendForm({
     [onMaster],
   );
   const addWorker = useCallback(
-    (name: string) => addMaster("party", name),
+    (name: string) => addMaster("party", name, "job worker"),
+    [addMaster],
+  );
+  const addDeliveryParty = useCallback(
+    (name: string) => addMaster("party", name, "customer"),
+    [addMaster],
+  );
+  const addBroker = useCallback(
+    (name: string) => addMaster("party", name, "broker"),
     [addMaster],
   );
   const addColor = useCallback(
@@ -246,6 +350,7 @@ export function JobSendForm({
   const changeWorker = useCallback((id: string | null) => {
     setWorkerId(id);
     setColors([]);
+    setBatchPlans([]);
   }, []);
   const changeSource = useCallback(
     (id: string | null) => {
@@ -264,6 +369,16 @@ export function JobSendForm({
       setColors((current) => {
         const next = [...current];
         next[index] = id;
+        return next;
+      }),
+    [],
+  );
+  const changeBatchPlan = useCallback(
+    (index: number, change: Partial<BatchPlanDraft>) =>
+      setBatchPlans((current) => {
+        const next = [...current];
+        const prev = next[index] ?? emptyBatchPlan();
+        next[index] = { ...prev, ...change };
         return next;
       }),
     [],
@@ -311,7 +426,7 @@ export function JobSendForm({
       } else if (result.status === "rejected") {
         current.dispose();
         controller.current = null;
-        setRequestId(crypto.randomUUID());
+        setRequestId(randomId());
         setReviewing(false);
         setReviewInput(null);
       }
@@ -326,6 +441,42 @@ export function JobSendForm({
       await runSave((controller) => controller.submit(reviewInput));
       return;
     }
+    const resolvedColorIds = individual
+      ? Array.from(
+          { length: safeBatchCount },
+          (_, index) => colors[index] ?? colorId,
+        )
+      : [colorId];
+    const resolvedPlans: JobSendColorPlanInput[] = individual
+      ? Array.from({ length: safeBatchCount }, (_, index) => {
+          const draft = batchPlans[index] ?? emptyBatchPlan();
+          const pkg = draft.plannedKg.trim()
+            ? jobNumber(draft.plannedKg)
+            : null;
+          return {
+            colorId: resolvedColorIds[index] ?? null,
+            plannedKg: pkg !== null && pkg > 0 ? roundJobKg(pkg) : null,
+            deliveryPartyId: draft.deliveryPartyId,
+            brokerId: draft.brokerId,
+          };
+        })
+      : [
+          {
+            colorId,
+            plannedKg:
+              plannedKg.trim() && (jobNumber(plannedKg) ?? 0) > 0
+                ? roundJobKg(jobNumber(plannedKg) ?? 0)
+                : null,
+            deliveryPartyId,
+            brokerId,
+          },
+        ];
+    const hasColorPlanMeta = resolvedPlans.some(
+      (plan) =>
+        plan.plannedKg !== null ||
+        plan.deliveryPartyId !== null ||
+        plan.brokerId !== null,
+    );
     const input = jobSendSchema.safeParse({
       id: requestId,
       companyId,
@@ -335,17 +486,21 @@ export function JobSendForm({
       material,
       grossKg,
       manualLessKg: manualLess ? (jobNumber(less) ?? 0) / factor : null,
+      ...(allowance.trim()
+        ? {
+            allowanceKg:
+              allowanceKg !== null && allowanceKg >= 0
+                ? roundJobKg(allowanceKg)
+                : -1,
+          }
+        : {}),
       cones: coneCount,
       bags: bagCount,
       allMaterialMoved: source?.availableKg === null && allMaterialMoved,
       tubeTareId: material === "soft" ? tubeId : null,
       bagTareId: bagId,
-      colorIds: individual
-        ? Array.from(
-            { length: safeBatchCount },
-            (_, index) => colors[index] ?? colorId,
-          )
-        : [colorId],
+      colorIds: resolvedColorIds,
+      ...(hasColorPlanMeta ? { colorPlans: resolvedPlans } : {}),
       remarks: remarks.trim() || null,
     });
     const fieldErrors: Record<string, string> = {};
@@ -360,6 +515,24 @@ export function JobSendForm({
       fieldErrors.grossKg = "Gross must be more than bag weight.";
     if (source && source.availableKg !== null && netKg > source.availableKg)
       fieldErrors.grossKg = `Only ${fmtKg(source.availableKg)} kg is available.`;
+    if (
+      allowance.trim() &&
+      (allowanceKg === null || !Number.isFinite(allowanceKg) || allowanceKg < 0)
+    )
+      fieldErrors.allowanceKg = "Enter a valid allowance kg, zero or more.";
+    if (individual) {
+      for (let i = 0; i < safeBatchCount; i++) {
+        const raw = batchPlans[i]?.plannedKg.trim() ?? "";
+        const val = raw ? jobNumber(raw) : null;
+        if (raw && (val === null || !Number.isFinite(val) || val < 0.001))
+          fieldErrors[`plan.${i}.plannedKg`] =
+            "Enter a planned weight above zero.";
+      }
+    } else if (plannedKg.trim()) {
+      const val = jobNumber(plannedKg);
+      if (val === null || !Number.isFinite(val) || val < 0.001)
+        fieldErrors.plannedKg = "Enter a planned weight above zero.";
+    }
     if (
       !manualLess &&
       material === "soft" &&
@@ -478,6 +651,16 @@ export function JobSendForm({
                     {fmtKg(netKg)} kg
                   </dd>
                 </div>
+                {allowanceKg !== null && allowanceKg > 0 && (
+                  <div>
+                    <dt>
+                      Expected return (with +{fmtKg(allowanceKg)} kg allowance)
+                    </dt>
+                    <dd className="tabular-nums">
+                      {fmtKg(jobSendExpectedReturnKg(netKg, allowanceKg))} kg
+                    </dd>
+                  </div>
+                )}
                 <div>
                   <dt>Cones / bags</dt>
                   <dd className="tabular-nums">
@@ -514,31 +697,22 @@ export function JobSendForm({
             </div>
           ) : (
             <>
-              <div className="job-field-grid">
-                <DateField
-                  label="Send date"
-                  value={date}
-                  onChange={setDate}
-                  error={errors.date}
-                  onInvalidChange={setInvalidDate}
-                />
-                <SendPicker
-                  label="Job worker"
-                  value={workerId}
-                  onChange={changeWorker}
-                  options={workerOptions}
-                  placeholder={
-                    canManageMasters
-                      ? "Choose or add a worker"
-                      : "Choose a worker"
-                  }
-                  onAdd={canManageMasters ? addWorker : undefined}
-                  addLabel="Add job worker"
-                  error={errors.workerId}
-                />
-              </div>
               <SendPicker
-                label="Source yarn"
+                label="Worker"
+                value={workerId}
+                onChange={changeWorker}
+                options={workerOptions}
+                placeholder={
+                  canManageMasters
+                    ? "Choose or add a worker"
+                    : "Choose a worker"
+                }
+                onAdd={canManageMasters ? addWorker : undefined}
+                addLabel="Add job worker"
+                error={errors.workerId}
+              />
+              <SendPicker
+                label="Yarn source"
                 value={sourceId}
                 onChange={changeSource}
                 options={stockOptions}
@@ -550,6 +724,46 @@ export function JobSendForm({
                     : undefined
                 }
               />
+              <section className="job-batch" aria-label="Weight sent">
+                <h2 className="form-section-title">Weight sent</h2>
+                {material === "soft" && (
+                  <RegisterFilterField
+                    label="Weight unit"
+                    value={unit}
+                    onChange={(next) => {
+                      const scale = next === "g" ? 1000 : 0.001;
+                      if (gross.trim()) setGross(String(Number(gross) * scale));
+                      if (less.trim()) setLess(String(Number(less) * scale));
+                      setUnit(next);
+                    }}
+                    options={[
+                      { value: "kg", label: "Kilograms (kg)" },
+                      { value: "g", label: "Grams (g)" },
+                    ]}
+                  />
+                )}
+                <JobField
+                  label="Gross weight"
+                  weight={activeUnit === "g" ? "g" : "kg"}
+                  value={gross}
+                  onChange={setGross}
+                  error={errors.grossKg}
+                />
+                <div className="job-weight-summary" aria-live="polite">
+                  <span>
+                    Less{" "}
+                    <strong>
+                      {Number.isFinite(lessKg) ? fmtKg(lessKg) : "—"} kg
+                    </strong>
+                  </span>
+                  <span>
+                    Net sent{" "}
+                    <strong>
+                      {Number.isFinite(netKg) ? fmtKg(netKg) : "—"} kg
+                    </strong>
+                  </span>
+                </div>
+              </section>
               {source?.availableKg === null && (
                 <div>
                   <label className="job-check">
@@ -572,6 +786,13 @@ export function JobSendForm({
                 </div>
               )}
               <div className="job-field-grid">
+                <DateField
+                  label="Send date"
+                  value={date}
+                  onChange={setDate}
+                  error={errors.date}
+                  onInvalidChange={setInvalidDate}
+                />
                 <RegisterFilterField
                   label="Yarn being sent"
                   value={material}
@@ -581,23 +802,12 @@ export function JobSendForm({
                     { value: "soft", label: "Soft yarn · known cones" },
                   ]}
                 />
-                {material === "soft" && (
-                  <RegisterFilterField
-                    label="Weight unit"
-                    value={unit}
-                    onChange={(next) => {
-                      const scale = next === "g" ? 1000 : 0.001;
-                      if (gross.trim()) setGross(String(Number(gross) * scale));
-                      if (less.trim()) setLess(String(Number(less) * scale));
-                      setUnit(next);
-                    }}
-                    options={[
-                      { value: "kg", label: "Kilograms (kg)" },
-                      { value: "g", label: "Grams (g)" },
-                    ]}
-                  />
-                )}
-                {material === "soft" && (
+              </div>
+              {material === "soft" && (
+                <DisclosureRow
+                  summary="Soft-cone count"
+                  openWhen={Boolean(cones || errors.cones)}
+                >
                   <JobField
                     label="Soft cones"
                     numeric
@@ -605,150 +815,220 @@ export function JobSendForm({
                     onChange={setCones}
                     error={errors.cones}
                   />
+                </DisclosureRow>
+              )}
+              <DisclosureRow
+                summary="Packaging tare and bags"
+                openWhen={Boolean(
+                  bags ||
+                  tubeId ||
+                  bagId ||
+                  manualLess ||
+                  allowance.trim() ||
+                  errors.bags ||
+                  errors.tubeTareId ||
+                  errors.bagTareId ||
+                  errors.manualLessKg ||
+                  errors.allowanceKg,
                 )}
-                <Field data-invalid={Boolean(errors.bags)}>
-                  <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
-                  <Input
-                    id={bagsId}
-                    value={bags}
-                    onChange={(event) => setBags(event.target.value)}
-                    inputMode="numeric"
-                    placeholder="0"
-                    className="tabular-nums"
-                    aria-invalid={Boolean(errors.bags)}
-                    aria-describedby={
-                      errors.bags ? `${bagsId}-error` : undefined
-                    }
-                  />
-                  {errors.bags && (
-                    <FieldError id={`${bagsId}-error`}>
-                      {errors.bags}
-                    </FieldError>
+              >
+                <div className="job-field-grid">
+                  <Field data-invalid={Boolean(errors.bags)}>
+                    <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
+                    <Input
+                      id={bagsId}
+                      value={bags}
+                      onChange={(event) => setBags(event.target.value)}
+                      inputMode="numeric"
+                      placeholder="0"
+                      className="tabular-nums"
+                      aria-invalid={Boolean(errors.bags)}
+                      aria-describedby={
+                        errors.bags ? `${bagsId}-error` : undefined
+                      }
+                    />
+                    {errors.bags && (
+                      <FieldError id={`${bagsId}-error`}>
+                        {errors.bags}
+                      </FieldError>
+                    )}
+                  </Field>
+                  {material === "soft" && (
+                    <SendPicker
+                      label="Tube tare"
+                      value={tubeId}
+                      onChange={setTubeId}
+                      options={tubeOptions}
+                      optional
+                      placeholder="Choose tube weight"
+                      error={errors.tubeTareId}
+                      onAdd={canManageMasters ? addTube : undefined}
+                      addLabel="Add tube"
+                    />
                   )}
-                </Field>
-                <JobField
-                  label={`Gross (${activeUnit})`}
-                  weight={activeUnit === "g" ? "g" : "kg"}
-                  value={gross}
-                  onChange={setGross}
-                  error={errors.grossKg}
-                />
-                {material === "soft" && (
+                </div>
+                <div className="job-tare-pair">
                   <SendPicker
-                    label="Tube tare"
-                    value={tubeId}
-                    onChange={setTubeId}
-                    options={tubeOptions}
+                    label="Bag tare"
+                    value={bagId}
+                    onChange={setBagId}
+                    options={bagOptions}
                     optional
-                    placeholder="Choose tube weight"
-                    error={errors.tubeTareId}
-                    onAdd={canManageMasters ? addTube : undefined}
-                    addLabel="Add tube"
+                    placeholder="Choose bag weight"
+                    error={errors.bagTareId}
+                    onAdd={canManageMasters ? addBag : undefined}
+                    addLabel="Add bag"
                   />
-                )}
-              </div>
-              <div className="job-tare-pair">
-                <SendPicker
-                  label="Bag tare"
-                  value={bagId}
-                  onChange={setBagId}
-                  options={bagOptions}
-                  optional
-                  placeholder="Choose bag weight"
-                  error={errors.bagTareId}
-                  onAdd={canManageMasters ? addBag : undefined}
-                  addLabel="Add bag"
-                />
-                <label className="job-check">
-                  <Checkbox
-                    checked={manualLess}
-                    onChange={(event) => setManualLess(event.target.checked)}
-                  />
-                  Enter less manually
-                </label>
-              </div>
-              {manualLess && (
-                <JobField
-                  label={`Less (${activeUnit})`}
-                  weight={activeUnit === "g" ? "g" : "kg"}
-                  value={less}
-                  onChange={setLess}
-                  error={errors.manualLessKg}
-                  description={
-                    errors.manualLessKg
-                      ? undefined
-                      : "Use zero when the entered gross is already net."
-                  }
-                />
-              )}
-              <div className="job-weight-summary" aria-live="polite">
-                <span>
-                  Less{" "}
-                  <strong>
-                    {Number.isFinite(lessKg) ? fmtKg(lessKg) : "—"} kg
-                  </strong>
-                </span>
-                <span>
-                  Net sent{" "}
-                  <strong>
-                    {Number.isFinite(netKg) ? fmtKg(netKg) : "—"} kg
-                  </strong>
-                </span>
-              </div>
-              <SendPicker
-                label="Planned color"
-                value={colorId}
-                onChange={setColorId}
-                options={colorOptions}
-                optional={material === "raw"}
-                placeholder="Choose or add a color"
-                onAdd={canManageMasters ? addColor : undefined}
-                addLabel="Add color"
-                error={errors.colorIds}
-                description={
-                  !errors.colorIds && safeBatchCount > 1
-                    ? "One color applies to every dye batch unless you choose individual colors."
-                    : undefined
-                }
-              />
-              {material === "soft" && (
-                <p className="text-(length:--text-meta) text-muted-foreground">
-                  {capacity
-                    ? `${capacity} cones per dye batch · ${batchCount} batches`
-                    : "Set the worker's capacity in Masters to split dye batches automatically."}
-                </p>
-              )}
-              {material === "soft" &&
-              capacity &&
-              coneCount &&
-              coneCount % capacity !== 0 ? (
-                <ScreenNotice tone="info">
-                  The last dye batch is partial. You can send it as entered, or
-                  top up before sending.
-                </ScreenNotice>
-              ) : null}
-              {safeBatchCount > 1 && (
-                <>
                   <label className="job-check">
                     <Checkbox
-                      checked={individual}
-                      onChange={(event) => setIndividual(event.target.checked)}
+                      checked={manualLess}
+                      onChange={(event) => setManualLess(event.target.checked)}
                     />
-                    Choose a color per dye batch
+                    Enter less manually
                   </label>
-                  {individual &&
-                    Array.from({ length: safeBatchCount }, (_, index) => (
-                      <BatchColorPicker
-                        key={index}
-                        index={index}
-                        value={colors[index] ?? colorId}
-                        onChange={changeBatchColor}
-                        options={colorOptions}
-                        onAdd={canManageMasters ? addColor : undefined}
+                </div>
+                {manualLess && (
+                  <JobField
+                    label="Less weight"
+                    weight={activeUnit === "g" ? "g" : "kg"}
+                    value={less}
+                    onChange={setLess}
+                    error={errors.manualLessKg}
+                    description={
+                      errors.manualLessKg
+                        ? undefined
+                        : "Use zero when the entered gross is already net."
+                    }
+                  />
+                )}
+                <JobField
+                  label="Send allowance (expected excess)"
+                  weight="kg"
+                  value={allowance}
+                  onChange={setAllowance}
+                  error={errors.allowanceKg}
+                  description="Optional expected excess (such as 20 kg) so return differences within allowance are not flagged as errors."
+                />
+              </DisclosureRow>
+              <DisclosureRow
+                summary="Planned color groups"
+                openWhen={Boolean(
+                  colorId ||
+                  plannedKg.trim() ||
+                  deliveryPartyId ||
+                  brokerId ||
+                  individual ||
+                  batchPlans.some(
+                    (plan) =>
+                      plan.plannedKg.trim() ||
+                      plan.deliveryPartyId ||
+                      plan.brokerId,
+                  ) ||
+                  errors.colorIds ||
+                  errors.plannedKg ||
+                  errors.colorPlans ||
+                  Object.keys(errors).some((k) => k.startsWith("plan.")),
+                )}
+              >
+                <SendPicker
+                  label="Planned color"
+                  value={colorId}
+                  onChange={setColorId}
+                  options={colorOptions}
+                  optional={material === "raw"}
+                  placeholder="Choose or add a color"
+                  onAdd={canManageMasters ? addColor : undefined}
+                  addLabel="Add color"
+                  error={errors.colorIds}
+                  description={
+                    !errors.colorIds && safeBatchCount > 1
+                      ? "One color applies to every dye batch unless you choose individual colors."
+                      : undefined
+                  }
+                />
+                {!individual && (
+                  <>
+                    <div className="job-field-grid">
+                      <JobField
+                        label="Planned kg (colour program)"
+                        weight="kg"
+                        value={plannedKg}
+                        onChange={setPlannedKg}
+                        error={errors.plannedKg}
                       />
-                    ))}
-                </>
-              )}
+                      <SendPicker
+                        label="Delivery party"
+                        value={deliveryPartyId}
+                        onChange={setDeliveryPartyId}
+                        options={deliveryPartyOptions}
+                        optional
+                        placeholder="Choose delivery party"
+                        onAdd={canManageMasters ? addDeliveryParty : undefined}
+                        addLabel="Add party"
+                      />
+                    </div>
+                    <SendPicker
+                      label="Broker"
+                      value={brokerId}
+                      onChange={setBrokerId}
+                      options={brokerOptions}
+                      optional
+                      placeholder="Choose broker"
+                      onAdd={canManageMasters ? addBroker : undefined}
+                      addLabel="Add broker"
+                    />
+                  </>
+                )}
+                {material === "soft" && (
+                  <p className="text-(length:--text-meta) text-muted-foreground">
+                    {capacity
+                      ? `${capacity} cones per dye batch · ${batchCount} batches`
+                      : "Set the worker's capacity in Masters to split dye batches automatically."}
+                  </p>
+                )}
+                {material === "soft" &&
+                capacity &&
+                coneCount &&
+                coneCount % capacity !== 0 ? (
+                  <ScreenNotice tone="info">
+                    The last dye batch is partial. You can send it as entered,
+                    or top up before sending.
+                  </ScreenNotice>
+                ) : null}
+                {safeBatchCount > 1 && (
+                  <>
+                    <label className="job-check">
+                      <Checkbox
+                        checked={individual}
+                        onChange={(event) =>
+                          setIndividual(event.target.checked)
+                        }
+                      />
+                      Choose a color per dye batch
+                    </label>
+                    {individual &&
+                      Array.from({ length: safeBatchCount }, (_, index) => (
+                        <BatchColorPicker
+                          key={index}
+                          index={index}
+                          value={colors[index] ?? colorId}
+                          plan={batchPlans[index] ?? emptyBatchPlan()}
+                          options={colorOptions}
+                          deliveryPartyOptions={deliveryPartyOptions}
+                          brokerOptions={brokerOptions}
+                          onChange={changeBatchColor}
+                          onPlanChange={changeBatchPlan}
+                          onAdd={canManageMasters ? addColor : undefined}
+                          onAddDeliveryParty={
+                            canManageMasters ? addDeliveryParty : undefined
+                          }
+                          onAddBroker={canManageMasters ? addBroker : undefined}
+                          planError={errors[`plan.${index}.plannedKg`]}
+                        />
+                      ))}
+                  </>
+                )}
+              </DisclosureRow>
               <JobField
                 label="Remarks"
                 value={remarks}

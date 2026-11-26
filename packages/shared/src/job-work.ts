@@ -8,6 +8,22 @@ const text = (max: number) => z.string().trim().max(max).nullable();
 const kg = z.number().finite().min(0.001).max(100_000_000);
 const count = z.number().int().positive().max(10_000_000);
 
+export const jobSendColorPlanInputSchema = z.object({
+  colorId: id.nullable(),
+  plannedKg: z
+    .number()
+    .finite()
+    .min(0.001)
+    .max(100_000_000)
+    .nullable()
+    .default(null),
+  deliveryPartyId: id.nullable().default(null),
+  brokerId: id.nullable().default(null),
+});
+export type JobSendColorPlanInput = z.output<
+  typeof jobSendColorPlanInputSchema
+>;
+
 export const jobSendSchema = z
   .object({
     id: z.uuid().toLowerCase(),
@@ -18,12 +34,20 @@ export const jobSendSchema = z
     material: z.enum(["raw", "soft"]),
     grossKg: kg,
     manualLessKg: z.number().finite().min(0).max(100_000_000).nullable(),
+    allowanceKg: z
+      .number()
+      .finite()
+      .min(0)
+      .max(100_000_000)
+      .nullable()
+      .optional(),
     cones: count.nullable(),
     bags: z.number().int().min(0).max(1_000_000),
     allMaterialMoved: z.boolean().default(false),
     tubeTareId: id.nullable(),
     bagTareId: id.nullable(),
     colorIds: z.array(id.nullable()).min(1).max(200),
+    colorPlans: z.array(jobSendColorPlanInputSchema).min(1).max(200).optional(),
     remarks: text(1000),
   })
   .superRefine((value, ctx) => {
@@ -38,6 +62,23 @@ export const jobSendSchema = z
         code: "custom",
         path: ["cones"],
         message: "Raw yarn uses kg until soft cones are known.",
+      });
+    if (value.colorPlans && value.colorPlans.length !== value.colorIds.length)
+      ctx.addIssue({
+        code: "custom",
+        path: ["colorPlans"],
+        message: "Planned color entries must match planned color groups.",
+      });
+    if (
+      value.colorPlans &&
+      value.colorPlans.some(
+        (plan, index) => plan.colorId !== value.colorIds[index],
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["colorPlans"],
+        message: "Planned color entries must match the chosen colors.",
       });
   });
 
@@ -60,7 +101,7 @@ export type JobSource = {
   date: string;
 };
 export type JobStock = JobSource;
-const jobSourceSchema = z.object({
+export const jobSourceSchema = z.object({
   id,
   receiptId: id,
   lotNo: z.string().nullable(),
@@ -79,6 +120,11 @@ type JobSendRow = {
   colorId: string | null;
   colorName: string | null;
   cones: number | null;
+  plannedKg?: number | null;
+  deliveryPartyId?: string | null;
+  deliveryPartyName?: string | null;
+  brokerId?: string | null;
+  brokerName?: string | null;
 };
 
 export type JobSend = {
@@ -106,6 +152,7 @@ export type JobSend = {
   grossKg: number;
   lessKg: number;
   netKg: number;
+  allowanceKg?: number | null;
   allMaterialMoved: boolean;
   bags: number;
   cones: number | null;
@@ -169,6 +216,7 @@ export const jobSendRecordSchema = z.object({
   grossKg: kg,
   lessKg: z.number().nonnegative(),
   netKg: kg,
+  allowanceKg: z.number().nonnegative().nullable().optional(),
   allMaterialMoved: z.boolean(),
   bags: z.number().int().nonnegative(),
   cones: count.nullable(),
@@ -190,6 +238,11 @@ export const jobSendRecordSchema = z.object({
       colorId: id.nullable(),
       colorName: z.string().nullable(),
       cones: count.nullable(),
+      plannedKg: kg.nullable().optional(),
+      deliveryPartyId: id.nullable().optional(),
+      deliveryPartyName: z.string().nullable().optional(),
+      brokerId: id.nullable().optional(),
+      brokerName: z.string().nullable().optional(),
     }),
   ),
 }) satisfies z.ZodType<JobSend>;
@@ -197,6 +250,56 @@ export const jobWorkDataSchema = z.object({
   stock: z.array(jobSourceSchema),
   sends: z.array(jobSendRecordSchema),
 }) satisfies z.ZodType<JobWorkData>;
+
+export const jobSendSortKeySchema = z.enum(["date", "workerName", "pendingKg"]);
+export type JobSendSortKey = z.output<typeof jobSendSortKeySchema>;
+
+export const jobSendStatusFilterSchema = z.enum([
+  "all",
+  "pending",
+  "completed",
+]);
+export type JobSendStatusFilter = z.output<typeof jobSendStatusFilterSchema>;
+
+export const jobSendCursorSchema = z.object({
+  scope: z.string().length(43),
+  id,
+  date: z.iso.date(),
+  createdAt: z.string().min(1).max(30),
+  value: z.union([z.string().max(200), z.number(), z.null()]).optional(),
+  edge: z.enum(["next", "prev"]).optional(),
+});
+export type JobSendCursor = z.output<typeof jobSendCursorSchema>;
+
+export const jobSendListCriteriaSchema = z.object({
+  company: id,
+  q: z.string().trim().max(1000).optional(),
+  workerId: id.optional(),
+  status: jobSendStatusFilterSchema.default("all"),
+  sort: jobSendSortKeySchema.default("date"),
+  direction: z.enum(["asc", "desc"]).default("desc"),
+});
+export type JobSendListCriteria = z.output<typeof jobSendListCriteriaSchema>;
+
+export const jobSendsSummarySchema = z.object({
+  count: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  openCount: z.number().int().nonnegative(),
+  closedCount: z.number().int().nonnegative(),
+  knownPendingKg: z.number().nonnegative(),
+  unweighedPending: z.number().int().nonnegative(),
+  openWorkers: z.number().int().nonnegative(),
+  hasAvailableStock: z.boolean(),
+});
+
+export const jobSendsPageSchema = z.object({
+  sends: z.array(jobSendRecordSchema),
+  summary: jobSendsSummarySchema,
+  workers: z.array(z.object({ id, name: z.string() })).optional(),
+  nextCursor: jobSendCursorSchema.nullable(),
+  prevCursor: jobSendCursorSchema.nullable(),
+});
+export type JobSendsPage = z.output<typeof jobSendsPageSchema>;
 
 const jobSendRequestHashSchema = z.string().regex(/^[a-f0-9]{64}$/);
 export const jobSendCreateQuerySchema = z.strictObject({

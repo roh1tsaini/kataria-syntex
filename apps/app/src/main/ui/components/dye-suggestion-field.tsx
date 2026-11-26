@@ -1,6 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@kataria-syntex/app-core";
+import type { DyeSuggestion } from "@kataria-syntex/shared";
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { fetchDyeSuggestions } from "@/lib/business-api";
@@ -15,6 +16,20 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
 const SHADE_CODE = /^#[\da-f]{6}$/i;
+
+/** Supplier code, strength and any non-powder form, else the shade text. */
+function suggestionFacts(item: DyeSuggestion): string {
+  const form =
+    item.form === "liquid"
+      ? "Liquid"
+      : item.form === "grains"
+        ? "Grains"
+        : null;
+  return (
+    [item.code, item.strength, form].filter(Boolean).join(" · ") ||
+    (SHADE_CODE.test(item.shade) ? item.shade : "")
+  );
+}
 const OPTION_CLASS =
   "ui-menu-item flex min-h-(--row-h-menu) items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground";
 
@@ -85,7 +100,7 @@ export function DyeSuggestionField({
     <ComboboxList className={sheet ? "picker-sheet-list" : undefined}>
       {(item: (typeof items)[number]) => (
         <Autocomplete.Item
-          key={JSON.stringify([item.name, item.shade])}
+          key={JSON.stringify([item.name, item.shade, item.code])}
           value={item}
           className={OPTION_CLASS}
           onClick={sheet ? () => pick(item.name) : undefined}
@@ -99,7 +114,7 @@ export function DyeSuggestionField({
           )}
           <span className="min-w-0 flex-1 wrap-break-word">{item.name}</span>
           <span className="font-mono text-(length:--text-meta) tracking-(--tracking-code) text-muted-foreground">
-            {item.shade}
+            {suggestionFacts(item)}
           </span>
         </Autocomplete.Item>
       )}
@@ -160,7 +175,7 @@ export function DyeSuggestionField({
                   ref={searchRef}
                   render={<Input type="search" />}
                   aria-label={`Search ${label.toLowerCase()}`}
-                  placeholder="Search or type a dye name"
+                  placeholder="Name, short name or code"
                   maxLength={120}
                   autoComplete="off"
                   enterKeyHint="done"

@@ -1,8 +1,25 @@
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Plus, Trash2, TriangleAlert } from "lucide-react";
-import { fmtKg } from "@kataria-syntex/shared";
-import { useAuth } from "@kataria-syntex/app-core";
+import {
+  canWork,
+  financialYearLabel,
+  fmtKg,
+  packingFieldsSchema,
+} from "@kataria-syntex/shared";
+import {
+  useAuth,
+  randomId,
+  saveOperationEntry,
+} from "@kataria-syntex/app-core";
+import {
+  invalidateOperations,
+  useOperationStock,
+} from "@/lib/operation-queries";
+import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
+import { partyOptionsForRole } from "@/lib/party-options";
+import { useOperationSave } from "@/ui/hooks/use-operation-save";
+import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
@@ -14,6 +31,7 @@ import {
   type PackingDraft,
 } from "@/store/draft-workspaces";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
@@ -52,7 +70,6 @@ const NONE_TARE = "__none__";
 const NONE_TARE_LABEL = "None (0 g)";
 
 type BoxErrors = {
-  boxNo?: string;
   gross?: string;
   cones?: string;
   less?: string;
@@ -70,10 +87,10 @@ type BoxMetrics = {
 
 type TareChoice = { id: string; label: string; grams: number };
 
-function createBox(nextIndex: number): PackingBoxDraft {
+function createBox(): PackingBoxDraft {
   return {
-    key: crypto.randomUUID(),
-    boxNo: `BOX-${nextIndex}`,
+    key: randomId(),
+    boxNo: "",
     unit: "kg",
     gross: "",
     cones: "",
@@ -82,18 +99,6 @@ function createBox(nextIndex: number): PackingBoxDraft {
     isReject: false,
     rejectNote: "",
   };
-}
-
-function nextBoxSequence(boxes: readonly PackingBoxDraft[]): number {
-  let highest = boxes.length;
-  for (const box of boxes) {
-    const match = /^BOX-(\d+)$/i.exec(box.boxNo.trim());
-    if (match) {
-      const value = Number(match[1]);
-      if (Number.isInteger(value) && value > highest) highest = value;
-    }
-  }
-  return highest + 1;
 }
 
 /** A typed weight in kg, rounded to whole grams; null when blank or invalid. */
@@ -141,7 +146,6 @@ function validateBox(
 ): BoxErrors {
   const issues: BoxErrors = {};
   const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
-  if (!box.boxNo.trim()) issues.boxNo = "Enter a box number.";
   if (metrics.grossKg === null || metrics.grossKg <= 0) {
     issues.gross = "Enter a gross weight of at least 1 g.";
   }
@@ -152,8 +156,8 @@ function validateBox(
   if (box.manualLess && (metrics.lessKg === null || metrics.lessKg < 0)) {
     issues.less = "Enter the less weight, or stop entering it by hand.";
   }
-  if (metrics.negativeNet) {
-    issues.net = "Net weight is below zero. Check the gross and less weight.";
+  if (metrics.netKg !== null && metrics.netKg <= 0) {
+    issues.net = "Net weight must be above zero. Check the gross and tare.";
   }
   return issues;
 }
@@ -182,6 +186,7 @@ function PackingBoxInputs({
   errors,
   onChange,
   compact = false,
+  locked = false,
 }: {
   box: PackingBoxDraft;
   tubeGrams: number;
@@ -190,8 +195,9 @@ function PackingBoxInputs({
   onChange: (change: Partial<PackingBoxDraft>) => void;
   /** The phone island tucks the optional reject details away. */
   compact?: boolean;
+  /** True when the packed box is already used in a challan or job send. */
+  locked?: boolean;
 }) {
-  const boxNoId = useId();
   const unitLabelId = useId();
   const grossId = useId();
   const conesId = useId();
@@ -211,6 +217,7 @@ function PackingBoxInputs({
       <label className="job-check">
         <Checkbox
           checked={box.isReject}
+          disabled={locked}
           onChange={(event) => onChange({ isReject: event.target.checked })}
         />
         Mark as packing reject
@@ -221,8 +228,9 @@ function PackingBoxInputs({
           <Input
             id={rejectNoteId}
             value={box.rejectNote}
+            readOnly={locked}
             maxLength={160}
-            placeholder="Optional reason, such as an oil stain"
+            placeholder="Reason, such as an oil stain"
             onChange={(event) => onChange({ rejectNote: event.target.value })}
           />
         </Field>
@@ -233,21 +241,11 @@ function PackingBoxInputs({
   return (
     <div className="grid gap-(--space-grid)">
       <div className="draft-pair-grid">
-        <Field data-invalid={Boolean(errors.boxNo) || undefined}>
-          <FieldLabel htmlFor={boxNoId}>Box no</FieldLabel>
-          <Input
-            id={boxNoId}
-            value={box.boxNo}
-            maxLength={32}
-            placeholder="BOX-1"
-            className="font-mono tracking-(--tracking-code)"
-            aria-invalid={Boolean(errors.boxNo) || undefined}
-            aria-describedby={errors.boxNo ? `${boxNoId}-error` : undefined}
-            onChange={(event) => onChange({ boxNo: event.target.value })}
-          />
-          {errors.boxNo && (
-            <FieldError id={`${boxNoId}-error`}>{errors.boxNo}</FieldError>
-          )}
+        <Field>
+          <FieldLabel>Box number</FieldLabel>
+          <div className="draft-derived-value">
+            {box.boxNo || "Assigned when saved"}
+          </div>
         </Field>
         <Field>
           <FieldLabel id={unitLabelId}>Unit</FieldLabel>
@@ -257,17 +255,19 @@ function PackingBoxInputs({
             className="receipt-unit-switch draft-unit-switch"
           >
             {(["kg", "g"] as const).map((unit) => (
-              <button
+              <Button
                 key={unit}
                 type="button"
-                data-choice-item=""
+                variant="ghost"
+                size="sm"
+                disabled={locked}
                 aria-pressed={box.unit === unit}
-                className="relative z-10 cursor-pointer"
+                data-choice-item=""
                 onClick={() => onChange(convertBoxUnit(box, unit))}
               >
                 <SlidingChoiceIndicator active={box.unit === unit} />
                 {unit}
-              </button>
+              </Button>
             ))}
           </SlidingChoiceGroup>
         </Field>
@@ -281,6 +281,7 @@ function PackingBoxInputs({
             label="Gross weight"
             unit={box.unit}
             showUnit
+            readOnly={locked}
             value={box.gross}
             placeholder={box.unit === "kg" ? "0.000" : "0"}
             aria-invalid={grossInvalid || undefined}
@@ -300,6 +301,7 @@ function PackingBoxInputs({
             id={conesId}
             suffix="cones"
             inputMode="numeric"
+            readOnly={locked}
             value={box.cones}
             placeholder="0"
             aria-invalid={Boolean(errors.cones) || undefined}
@@ -323,6 +325,7 @@ function PackingBoxInputs({
                 id={lessId}
                 suffix={box.unit}
                 inputMode="decimal"
+                readOnly={locked}
                 value={box.less}
                 placeholder="0"
                 aria-invalid={lessInvalid || undefined}
@@ -351,6 +354,7 @@ function PackingBoxInputs({
           <label className="job-check">
             <Checkbox
               checked={box.manualLess}
+              disabled={locked}
               onChange={(event) =>
                 onChange({
                   manualLess: event.target.checked,
@@ -401,6 +405,7 @@ const PackingBoxCard = memo(function PackingBoxCard({
   box,
   index,
   canRemove,
+  locked = false,
   tubeGrams,
   boxGrams,
   errors,
@@ -410,32 +415,40 @@ const PackingBoxCard = memo(function PackingBoxCard({
   box: PackingBoxDraft;
   index: number;
   canRemove: boolean;
+  locked?: boolean;
   tubeGrams: number;
   boxGrams: number;
   errors: BoxErrors;
   onPatch: (key: string, change: Partial<PackingBoxDraft>) => void;
   onRemove: (key: string) => void;
 }) {
+  const title = box.boxNo.trim() || `Box ${index + 1}`;
+
   return (
-    <section className="job-batch" aria-label={`Box ${index + 1}`}>
+    <section className="job-batch" aria-label={title}>
       <div className="draft-row-head">
         <div className="draft-row-title">
-          <h3 className="form-section-title">Box {index + 1}</h3>
+          <h3 className="form-section-title">{title}</h3>
+          {locked && (
+            <Badge variant="secondary" className="status-badge">
+              Used in challan
+            </Badge>
+          )}
           {box.isReject && (
             <Badge variant="warning" className="status-badge">
               Reject
             </Badge>
           )}
         </div>
-        {canRemove && (
+        {canRemove && !locked && (
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
-            aria-label={`Remove box ${index + 1}`}
+            aria-label={`Remove ${title}`}
             onClick={() => onRemove(box.key)}
           >
-            <Trash2 className="size-4" aria-hidden />
+            <Trash2 aria-hidden />
             Remove
           </Button>
         )}
@@ -445,6 +458,7 @@ const PackingBoxCard = memo(function PackingBoxCard({
         tubeGrams={tubeGrams}
         boxGrams={boxGrams}
         errors={errors}
+        locked={locked}
         onChange={(change) => onPatch(box.key, change)}
       />
     </section>
@@ -501,21 +515,42 @@ function useTareChoice(
 export function PackingForm({
   companyId,
   initialDraft,
+  lockedBoxIds = [],
   onBack,
   onSaved,
 }: {
   companyId: string;
   initialDraft: PackingDraft | null;
+  lockedBoxIds?: readonly string[];
   onBack: () => void;
   onSaved: () => void;
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
+  const canSave = canWork(user, "packing.manage");
+  const operationSave = useOperationSave("packing");
+  const { save, locked, recovery } = operationSave;
+  const stockQuery = useOperationStock("packing", companyId, canSave);
+  const [sourceBatchId, setSourceBatchId] = useState<string | null>(
+    initialDraft?.sourceBatchId ?? null,
+  );
+  const stockOptions = (stockQuery.data?.stock ?? []).map((row) => ({
+    id: row.id,
+    name: [row.lotNo || "No lot", row.denier, fmtKg(row.availableKg) + " kg"]
+      .filter(Boolean)
+      .join(" · "),
+  }));
+  if (
+    initialDraft &&
+    !stockOptions.some((item) => item.id === initialDraft.sourceBatchId)
+  ) {
+    stockOptions.push({
+      id: initialDraft.sourceBatchId,
+      name: initialDraft.lotNo || "Saved stock source",
+    });
+  }
   const qualities = useMasters((state) => state.qualities);
   const lastBoxTareId = useDraftWorkspaces((state) => state.lastBoxTareId);
-  const savePackingDraft = useDraftWorkspaces(
-    (state) => state.savePackingDraft,
-  );
   const rememberBoxTare = useDraftWorkspaces((state) => state.rememberBoxTare);
 
   const colorsQuery = useQuery({
@@ -528,19 +563,12 @@ export function PackingForm({
   });
 
   const colorOptions = useMemo<PickerOption[]>(
-    () =>
-      (colorsQuery.data?.records ?? [])
-        .filter((record) => record.kind === "color")
-        .sort((a, b) => a.name.localeCompare(b.name))
-        .map((color) => ({
-          id: color.id,
-          name: color.code ? `${color.name} · ${color.code}` : color.name,
-        })),
+    () => colorPickerOptions(colorsQuery.data?.records),
     [colorsQuery.data],
   );
 
   const qualityOptions = useMemo<PickerOption[]>(
-    () => qualities.map(({ name }) => ({ id: name, name })),
+    () => qualityPickerOptions(qualities),
     [qualities],
   );
 
@@ -590,6 +618,9 @@ export function PackingForm({
   const [date, setDate] = useState(initialDraft?.date ?? todayIso());
   const [invalidDate, setInvalidDate] = useState(false);
   const [lotNo, setLotNo] = useState(initialDraft?.lotNo ?? "");
+  const [customerId, setCustomerId] = useState<string | null>(
+    initialDraft?.customerId ?? null,
+  );
   const [colorId, setColorId] = useState<string | null>(
     initialDraft?.colorId ?? null,
   );
@@ -598,18 +629,45 @@ export function PackingForm({
   );
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
   const [boxes, setBoxes] = useState<PackingBoxDraft[]>(() =>
-    initialDraft?.boxes.length ? initialDraft.boxes : [createBox(1)],
+    initialDraft?.boxes.length ? initialDraft.boxes : [createBox()],
   );
   const [headerErrors, setHeaderErrors] = useState<{
+    sourceBatchId?: string;
     date?: string;
     lotNo?: string;
   }>({});
   const [boxErrors, setBoxErrors] = useState<Record<string, BoxErrors>>({});
   const [boxSheet, setBoxSheet] = useState<BoxSheetState | null>(null);
 
+  const lockedSet = useMemo(() => new Set(lockedBoxIds), [lockedBoxIds]);
+  const isBoxLocked = useCallback(
+    (box: PackingBoxDraft) => {
+      const batchId =
+        "batchId" in box && typeof box.batchId === "string"
+          ? box.batchId
+          : null;
+      return batchId !== null && lockedSet.has(batchId);
+    },
+    [lockedSet],
+  );
+  const hasLockedBoxes = useMemo(
+    () => boxes.some(isBoxLocked),
+    [boxes, isBoxLocked],
+  );
+  const hasLockedAutoTare = useMemo(
+    () => boxes.some((box) => isBoxLocked(box) && !box.manualLess),
+    [boxes, isBoxLocked],
+  );
+  const selectedStock = useMemo(
+    () => stockQuery.data?.stock.find((item) => item.id === sourceBatchId),
+    [stockQuery.data, sourceBatchId],
+  );
+
   const snapshot = JSON.stringify([
+    sourceBatchId,
     date,
     lotNo,
+    customerId,
     colorId,
     denier,
     tube.id,
@@ -663,7 +721,9 @@ export function PackingForm({
   const patchBox = useCallback(
     (key: string, change: Partial<PackingBoxDraft>) => {
       setBoxes((current) =>
-        current.map((row) => (row.key === key ? { ...row, ...change } : row)),
+        current.map((row) =>
+          row.key === key && !isBoxLocked(row) ? { ...row, ...change } : row,
+        ),
       );
       setBoxErrors((current) => {
         if (!current[key]) return current;
@@ -672,24 +732,28 @@ export function PackingForm({
         return next;
       });
     },
-    [],
+    [isBoxLocked],
   );
 
-  const removeBox = useCallback((key: string) => {
-    setBoxes((current) => current.filter((row) => row.key !== key));
-    setBoxErrors((current) => {
-      if (!current[key]) return current;
-      const next = { ...current };
-      delete next[key];
-      return next;
-    });
-  }, []);
+  const removeBox = useCallback(
+    (key: string) => {
+      setBoxes((current) =>
+        current.filter((row) => row.key !== key || isBoxLocked(row)),
+      );
+      setBoxErrors((current) => {
+        if (!current[key]) return current;
+        const next = { ...current };
+        delete next[key];
+        return next;
+      });
+    },
+    [isBoxLocked],
+  );
 
   const patchSheetDraft = useCallback((change: Partial<PackingBoxDraft>) => {
     setBoxSheet((current) => {
       if (!current) return current;
       const cleared = { ...current.errors };
-      if ("boxNo" in change) cleared.boxNo = undefined;
       if ("gross" in change || "unit" in change) {
         cleared.gross = undefined;
         cleared.net = undefined;
@@ -712,6 +776,7 @@ export function PackingForm({
 
   const commitBoxSheet = () => {
     if (!boxSheet) return false;
+    if (isBoxLocked(boxSheet.draft)) return true;
     const issues = validateBox(boxSheet.draft, tubeGrams, boxGrams);
     if (Object.values(issues).some(Boolean)) {
       setBoxSheet({ ...boxSheet, errors: issues });
@@ -735,21 +800,46 @@ export function PackingForm({
   };
 
   const handleSubmit = () => {
-    const nextHeader: { date?: string; lotNo?: string } = {};
+    if (!canSave || locked) return;
+    const nextHeader: {
+      sourceBatchId?: string;
+      date?: string;
+      lotNo?: string;
+    } = {};
+    if (!sourceBatchId) {
+      nextHeader.sourceBatchId = "Choose measured factory stock to pack.";
+    }
     if (invalidDate || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       nextHeader.date = "Choose a valid packing date.";
-    }
-    if (!lotNo.trim()) {
-      nextHeader.lotNo = "Enter a lot number.";
     }
     const nextBoxes: Record<string, BoxErrors> = {};
     for (const box of boxes) {
       const issues = validateBox(box, tubeGrams, boxGrams);
       if (Object.values(issues).some(Boolean)) nextBoxes[box.key] = issues;
     }
+    if (
+      sourceBatchId &&
+      stockQuery.isSuccess &&
+      !Object.keys(nextBoxes).length
+    ) {
+      const previousKg =
+        initialDraft?.sourceBatchId === sourceBatchId
+          ? initialDraft.totalNetKg
+          : 0;
+      const additionalKg = roundKg3(totals.totalNetKg - previousKg);
+      if (additionalKg > 0) {
+        if (!selectedStock) {
+          nextHeader.sourceBatchId = "This stock source no longer has free kg.";
+        } else if (additionalKg > selectedStock.availableKg) {
+          const allowed = roundKg3(selectedStock.availableKg + previousKg);
+          nextHeader.sourceBatchId = `Total packed net (${fmtKg(totals.totalNetKg)} kg) exceeds available stock (${fmtKg(allowed)} kg).`;
+        }
+      }
+    }
     setHeaderErrors(nextHeader);
     setBoxErrors(nextBoxes);
     if (Object.keys(nextHeader).length || Object.keys(nextBoxes).length) return;
+    if (!sourceBatchId) return;
 
     const chosenBoxId = boxTare.id === NONE_TARE ? null : boxTare.id;
     if (!initialDraft) rememberBoxTare(chosenBoxId);
@@ -759,11 +849,19 @@ export function PackingForm({
         initialDraft?.colorLabel ??
         "")
       : "";
-    savePackingDraft({
-      id: initialDraft?.id ?? crypto.randomUUID(),
+    const parties = useMasters.getState().parties;
+    const customerName = customerId
+      ? (parties.find((party) => party.id === customerId)?.name ??
+        initialDraft?.customerName ??
+        "")
+      : "";
+    const parsed = packingFieldsSchema.safeParse({
+      sourceBatchId,
       companyId,
       date,
       lotNo: lotNo.trim(),
+      customerId,
+      customerName,
       colorId,
       colorLabel,
       denier: denier ?? "",
@@ -775,21 +873,32 @@ export function PackingForm({
       boxGrams,
       remarks: remarks.trim(),
       boxes,
-      totalBoxes: totals.totalBoxes,
-      totalCones: totals.totalCones,
-      totalGrossKg: totals.totalGrossKg,
-      totalLessKg: totals.totalLessKg,
-      totalNetKg: totals.totalNetKg,
-      rejectBoxes: totals.rejectBoxes,
-      updatedAt: new Date().toISOString(),
     });
-    toast.success(
-      initialDraft ? "Packing draft updated" : "Packing draft saved",
+    if (!parsed.success) {
+      toast.error("Check the packing fields and box weights");
+      return;
+    }
+    save(
       {
-        description: `${lotNo.trim()} · ${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"} · ${fmtKg(totals.totalNetKg)} kg net`,
+        fields: parsed.data,
+        revision: initialDraft?.revision ?? null,
+        reason: "",
+      },
+      (body, reference) =>
+        saveOperationEntry(
+          "packing",
+          body,
+          initialDraft?.id ?? null,
+          reference,
+        ),
+      () => {
+        onSaved();
+        void invalidateOperations(companyId).catch(() => undefined);
+        toast.success(initialDraft ? "Packing updated" : "Packing saved", {
+          description: `${lotNo.trim() || "Packing entry"} · ${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"} · ${fmtKg(totals.totalNetKg)} kg net`,
+        });
       },
     );
-    onSaved();
   };
 
   const sheetIndex = boxSheet
@@ -797,29 +906,95 @@ export function PackingForm({
       ? boxes.length
       : boxes.findIndex((row) => row.key === boxSheet.key)
     : -1;
+  const boxSheetLocked = Boolean(boxSheet && isBoxLocked(boxSheet.draft));
+  const selectedSourceName =
+    stockOptions.find((item) => item.id === sourceBatchId)?.name ??
+    (lotNo.trim() || "Saved stock source");
+  const selectedColorName = colorId
+    ? (colorOptions.find((option) => option.id === colorId)?.name ??
+      (initialDraft?.colorLabel || "Selected shade"))
+    : "Undyed / Raw";
+
+  const parties = useMasters((state) => state.parties);
+  const addParty = useMasters((state) => state.addParty);
+  const canCreateParty = canWork(user, "masters.manage");
+  const customerOptions = useMemo<PickerOption[]>(
+    () => partyOptionsForRole(parties, "customer"),
+    [parties],
+  );
+  const packingFy = initialDraft?.financialYear || financialYearLabel(date);
 
   return (
     <WorkPage
       id="packing-form"
       width="form"
       title={
-        initialDraft ? `Edit packing ${initialDraft.lotNo}` : "New packing"
+        initialDraft
+          ? initialDraft.lotNo
+            ? `Edit packing ${initialDraft.lotNo}`
+            : "Edit packing"
+          : "New packing"
       }
       description="Enter the lot, tare weights and each packed box. Totals update as you type."
       onBack={requestBack}
+      backDisabled={locked}
     >
       {dialog}
       <form
         id="packing-form-fields"
         className="work-page-form"
         noValidate
+        inert={!canSave || locked}
         onSubmit={(event) => {
           if (event.target !== event.currentTarget) return;
           event.preventDefault();
           handleSubmit();
         }}
       >
+        {hasLockedBoxes && (
+          <ScreenNotice tone="info">
+            One or more boxes from this packing entry are already used in a
+            delivery challan or movement. Header details and used boxes stay
+            locked; unused boxes can still be edited or added.
+          </ScreenNotice>
+        )}
         <div className="job-field-grid">
+          {hasLockedBoxes ? (
+            <Field>
+              <FieldLabel>Stock source</FieldLabel>
+              <div className="draft-derived-value">
+                <span>{selectedSourceName}</span>
+              </div>
+            </Field>
+          ) : (
+            <PickerField
+              label="Stock source"
+              options={stockOptions}
+              value={sourceBatchId}
+              placeholder="Choose measured factory stock"
+              description={
+                selectedStock
+                  ? `${fmtKg(selectedStock.availableKg)} kg available`
+                  : undefined
+              }
+              error={headerErrors.sourceBatchId}
+              onChange={(id) => {
+                const row = stockQuery.data?.stock.find(
+                  (item) => item.id === id,
+                );
+                setSourceBatchId(id);
+                setHeaderErrors((current) => ({
+                  ...current,
+                  sourceBatchId: undefined,
+                  ...(row?.lotNo ? { lotNo: undefined } : {}),
+                }));
+                if (!row) return;
+                setLotNo(row.lotNo ?? "");
+                setDenier(row.denier);
+                setColorId(row.colorId);
+              }}
+            />
+          )}
           <DateField
             inputRef={dateRef}
             label="Packing date"
@@ -831,12 +1006,35 @@ export function PackingForm({
               setHeaderErrors((current) => ({ ...current, date: undefined }));
             }}
           />
+          <Field>
+            <FieldLabel>Financial year</FieldLabel>
+            <div className="draft-derived-value" data-code="">
+              <span>{packingFy || "—"}</span>
+            </div>
+          </Field>
+          <PickerField
+            label="Customer"
+            value={customerId}
+            options={customerOptions}
+            placeholder="Choose customer"
+            description="Sticker printing defaults to this customer."
+            optional
+            clearLabel="None"
+            addLabel={canCreateParty ? "Add customer" : undefined}
+            onAdd={
+              canCreateParty
+                ? (name) => addParty(name, "customer").then((party) => party.id)
+                : undefined
+            }
+            onChange={setCustomerId}
+          />
           <Field data-invalid={Boolean(headerErrors.lotNo) || undefined}>
             <FieldLabel htmlFor={lotId}>Lot number</FieldLabel>
             <Input
               id={lotId}
               value={lotNo}
-              maxLength={60}
+              readOnly={hasLockedBoxes}
+              maxLength={40}
               placeholder="KS-1048"
               className="font-mono tracking-(--tracking-code)"
               aria-invalid={Boolean(headerErrors.lotNo) || undefined}
@@ -857,29 +1055,48 @@ export function PackingForm({
               </FieldError>
             )}
           </Field>
-          <PickerField
-            label="Color"
-            value={colorId}
-            options={colorOptions}
-            placeholder="Undyed / Raw"
-            optional
-            clearLabel="Undyed / Raw"
-            onChange={setColorId}
-          />
-          <PickerField
-            label="Denier / quality"
-            value={denier}
-            options={qualityOptions}
-            placeholder="Choose denier"
-            optional
-            clearLabel="Not specified"
-            onChange={setDenier}
-          />
+          {hasLockedBoxes ? (
+            <Field>
+              <FieldLabel>Color</FieldLabel>
+              <div className="draft-derived-value">
+                <span>{selectedColorName}</span>
+              </div>
+            </Field>
+          ) : (
+            <PickerField
+              label="Color"
+              value={colorId}
+              options={colorOptions}
+              placeholder="Undyed / Raw"
+              optional
+              clearLabel="Undyed / Raw"
+              onChange={setColorId}
+            />
+          )}
+          {hasLockedBoxes ? (
+            <Field>
+              <FieldLabel>Denier / quality</FieldLabel>
+              <div className="draft-derived-value">
+                <span>{denier || "Not specified"}</span>
+              </div>
+            </Field>
+          ) : (
+            <PickerField
+              label="Denier / quality"
+              value={denier}
+              options={qualityOptions}
+              placeholder="Choose denier"
+              optional
+              clearLabel="Not specified"
+              onChange={setDenier}
+            />
+          )}
           <Field>
             <FieldLabel id={tubeLabelId}>Tube tare</FieldLabel>
             <Select
               items={tube.items}
               value={tube.id}
+              disabled={hasLockedAutoTare}
               onValueChange={(value) => tube.pick(value ?? NONE_TARE)}
               sheetTitle="Tube tare"
             >
@@ -900,6 +1117,7 @@ export function PackingForm({
             <Select
               items={boxTare.items}
               value={boxTare.id}
+              disabled={hasLockedAutoTare}
               onValueChange={(value) => {
                 const next = value ?? NONE_TARE;
                 boxTare.pick(next);
@@ -928,7 +1146,7 @@ export function PackingForm({
             rows={2}
             maxLength={500}
             value={remarks}
-            placeholder="Optional packing notes or dispatch markings"
+            placeholder="Packing notes or dispatch markings"
             onChange={(event) => setRemarks(event.target.value)}
           />
         </Field>
@@ -987,23 +1205,34 @@ export function PackingForm({
 
           {phone
             ? boxes.map((box, index) => {
+                const locked = isBoxLocked(box);
+                const boxTitle = box.boxNo.trim() || `Box ${index + 1}`;
                 const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
                 const firstError = Object.values(boxErrors[box.key] ?? {}).find(
                   Boolean,
                 );
                 const blank = !box.gross.trim() && !box.cones.trim();
-                return (
-                  <RowSummaryCard
-                    key={box.key}
-                    title={box.boxNo.trim() || `Box ${index + 1}`}
-                    label={`Box ${index + 1}`}
-                    status={
-                      box.isReject ? (
+                const statusBadges =
+                  locked || box.isReject ? (
+                    <span className="register-badges">
+                      {locked && (
+                        <Badge variant="secondary" className="status-badge">
+                          Used in challan
+                        </Badge>
+                      )}
+                      {box.isReject && (
                         <Badge variant="warning" className="status-badge">
                           Reject
                         </Badge>
-                      ) : undefined
-                    }
+                      )}
+                    </span>
+                  ) : undefined;
+                return (
+                  <RowSummaryCard
+                    key={box.key}
+                    title={boxTitle}
+                    label={`Box ${index + 1}`}
+                    status={statusBadges}
                     quantity={
                       metrics.netKg !== null
                         ? { value: fmtKg(metrics.netKg), unit: "kg net" }
@@ -1023,7 +1252,9 @@ export function PackingForm({
                     }
                     emptyText="Weight and cones not entered yet"
                     error={firstError}
-                    editLabel={`Edit box ${index + 1}`}
+                    editLabel={
+                      locked ? `View ${boxTitle}` : `Edit box ${index + 1}`
+                    }
                     onEdit={() =>
                       setBoxSheet({
                         key: box.key,
@@ -1033,7 +1264,9 @@ export function PackingForm({
                     }
                     removeLabel={`Remove box ${index + 1}`}
                     onRemove={
-                      boxes.length > 1 ? () => removeBox(box.key) : undefined
+                      boxes.length > 1 && !locked
+                        ? () => removeBox(box.key)
+                        : undefined
                     }
                   />
                 );
@@ -1044,6 +1277,7 @@ export function PackingForm({
                   box={box}
                   index={index}
                   canRemove={boxes.length > 1}
+                  locked={isBoxLocked(box)}
                   tubeGrams={tubeGrams}
                   boxGrams={boxGrams}
                   errors={boxErrors[box.key] ?? {}}
@@ -1058,7 +1292,7 @@ export function PackingForm({
             size="sm"
             className="self-start"
             onClick={() => {
-              const next = createBox(nextBoxSequence(boxes));
+              const next = createBox();
               if (phone) {
                 setBoxSheet({ key: null, draft: next, errors: {} });
               } else {
@@ -1066,7 +1300,7 @@ export function PackingForm({
               }
             }}
           >
-            <Plus className="size-4" aria-hidden />
+            <Plus aria-hidden />
             Add box
           </Button>
         </div>
@@ -1078,9 +1312,19 @@ export function PackingForm({
               if (!open) setBoxSheet(null);
             }}
             title={
-              boxSheet?.key == null ? "Add box" : `Edit box ${sheetIndex + 1}`
+              boxSheet?.key == null
+                ? "Add box"
+                : boxSheetLocked
+                  ? boxSheet.draft.boxNo.trim() || `Box ${sheetIndex + 1}`
+                  : `Edit box ${sheetIndex + 1}`
             }
-            submitLabel={boxSheet?.key == null ? "Add box" : "Save changes"}
+            submitLabel={
+              boxSheetLocked
+                ? "Done"
+                : boxSheet?.key == null
+                  ? "Add box"
+                  : "Save changes"
+            }
             onSubmit={commitBoxSheet}
           >
             {boxSheet && (
@@ -1089,6 +1333,7 @@ export function PackingForm({
                 tubeGrams={tubeGrams}
                 boxGrams={boxGrams}
                 errors={boxSheet.errors}
+                locked={boxSheetLocked}
                 onChange={patchSheetDraft}
                 compact
               />
@@ -1097,10 +1342,14 @@ export function PackingForm({
         )}
       </form>
 
+      {recovery && <ScreenNotice tone="error">{recovery.message}</ScreenNotice>}
       <div className="work-page-actions">
-        <Button type="submit" form="packing-form-fields">
-          Save packing draft
-        </Button>
+        {canSave && <OperationSaveRecovery {...operationSave} />}
+        {canSave && !recovery && (
+          <Button type="submit" form="packing-form-fields" disabled={locked}>
+            {operationSave.busy === "write" ? "Saving…" : "Save packing"}
+          </Button>
+        )}
       </div>
     </WorkPage>
   );

@@ -15,9 +15,13 @@ import {
   isAndroid,
 } from "@/lib/platform";
 import { reloadOnStaleChunk } from "@/lib/lazy-route";
+import { installWorkShortcuts } from "@/ui/lib/work-shortcuts";
 import "@/ui/globals.css";
 
 initTheme();
+// Shell shortcuts answer from the first paint: the shell mounts only after
+// sign-in resolves, so a key pressed before that is queued, not dropped.
+installWorkShortcuts();
 
 // Shell boot: adapter (host/token/storage/network seam) + toast sink before
 // the first render, so no store or API call can run unconfigured.

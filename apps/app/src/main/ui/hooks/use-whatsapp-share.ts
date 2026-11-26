@@ -20,12 +20,12 @@ import { useFormFactor } from "./use-form-factor";
  * - `cancelled`: a newer share replaced it, or its workspace ended (sign-out,
  *   account, firm, permission or form-factor change). Nothing to report.
  */
-export type WhatsAppShareOutcome<T extends WhatsAppShareResult> =
+type WhatsAppShareOutcome<T extends WhatsAppShareResult> =
   { outcome: "shown" | "waiting"; result: T } | { outcome: "cancelled" };
 
 /** Runs `prepare` (which makes the documents and hands them to `share`) for
  *  the workspace open when it is called, then brings the WhatsApp tab in. */
-export type WhatsAppShareRun = <T extends WhatsAppShareResult>(
+type WhatsAppShareRun = <T extends WhatsAppShareResult>(
   prepare: (share: WhatsAppShare) => Promise<T>,
 ) => Promise<WhatsAppShareOutcome<T>>;
 

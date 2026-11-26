@@ -122,7 +122,7 @@ describe("automatic staff sign-in challenges", () => {
       begin,
       { query: /from `users`.*for update/, row: user },
       { query: /from `staff_logins`.*for update/ },
-      { query: /from `staff_logins`.*limit/ },
+      { query: /from `staff_logins`.*budget_key.*limit.*for update/ },
       { query: /^insert into `staff_logins`/, changed: 1 },
       commit,
     ]);
@@ -154,6 +154,54 @@ describe("automatic staff sign-in challenges", () => {
     );
     expect(result.expiresAt).toBe(String(row.expires_at));
     expect(result.notification).toBeNull();
+    fixture.done();
+  });
+  test("does not issue a usable code if the identifier changed before the lock", async () => {
+    const fixture = database([
+      { query: /from `users`/, row: { id: "staff" } },
+      { query: /from `app_settings`/, row: { value: "owner" } },
+      begin,
+      {
+        query: /from `users`.*for update/,
+        inspect: (sql) => expect(sql).toContain("`phone` = '+919876543210'"),
+      },
+      { query: /from `staff_logins`.*for update/ },
+      { query: /from `staff_logins`.*budget_key.*limit.*for update/ },
+      { query: /^insert into `staff_logins`/, changed: 1 },
+      commit,
+    ]);
+    const result = await startStaffLogin(
+      fixture.db,
+      { ...proof, identifier: "9876543210" },
+      meta,
+      key,
+    );
+    expect(result.notification).toBeNull();
+    fixture.done();
+  });
+  test("the current per-account budget blocks a sixth request", async () => {
+    const fixture = database([
+      { query: /from `users`/, row: { id: "staff" } },
+      { query: /from `app_settings`/, row: { value: "owner" } },
+      begin,
+      { query: /from `users`.*for update/, row: user },
+      { query: /from `staff_logins`.*for update/ },
+      {
+        query: /from `staff_logins`.*budget_key.*limit.*for update/,
+        rows: Array.from({ length: 5 }, (_, index) => ({
+          id: `prior-${index}`,
+        })),
+      },
+      { query: /^ROLLBACK$/i },
+    ]);
+    await expect(
+      startStaffLogin(
+        fixture.db,
+        { ...proof, identifier: "9876543210" },
+        meta,
+        key,
+      ),
+    ).rejects.toMatchObject({ code: "rate_limited", status: 429 });
     fixture.done();
   });
   test("unknown identifier gets the same response shape without usable code", async () => {
@@ -199,14 +247,21 @@ describe("automatic staff sign-in challenges", () => {
     ).toBeNull();
     fixture.done();
   });
-  test("wrong code spends one attempt without creating a session", async () => {
+  test("wrong code spends one attempt under compare-and-set without creating a session", async () => {
     const row = await requestRow();
     const fixture = database([
       { query: /from `staff_logins`/, row },
       begin,
       { query: /from `users`.*for update/, row: user },
       { query: /from `staff_logins`.*for update/, row },
-      { query: /^update `staff_logins`/, changed: 1 },
+      {
+        query: /^update `staff_logins`/,
+        changed: 1,
+        inspect: (sql) => {
+          expect(sql).toContain("`attempts` = 0");
+          expect(sql).toContain("`consumed_at` is null");
+        },
+      },
       commit,
     ]);
     expect(
@@ -353,6 +408,17 @@ describe("protected active code view", () => {
           expect(sql).toContain("`users`.`status` = 'active'");
         },
       },
+      {
+        query: /^insert into `management_events`/,
+        changed: 1,
+        inspect: (sql) => {
+          expect(sql).toContain("'staff.codes.reveal'");
+          expect(sql).toContain("'session'");
+          expect(sql).toContain("'owner'");
+          expect(sql).toContain("'staff'");
+          expect(sql).not.toContain("12345678");
+        },
+      },
       commit,
     ]);
     const page = await activeStaffCodes(first.db, auth, key);
@@ -369,6 +435,14 @@ describe("protected active code view", () => {
             `\`staff_logins\`.\`id\` > '${page.nextCursor}'`,
           ),
       },
+      {
+        query: /^insert into `management_events`/,
+        changed: 1,
+        inspect: (sql) => {
+          expect(sql).toContain("'staff.codes.reveal'");
+          expect(sql).not.toContain("12345678");
+        },
+      },
       commit,
     ]);
     const lastPage = await activeStaffCodes(
@@ -381,6 +455,18 @@ describe("protected active code view", () => {
     expect(lastPage.codes[0]?.code).toBe("12345678");
     expect(lastPage.nextCursor).toBeNull();
     final.done();
+  });
+  test("empty active code polls do not flood management events", async () => {
+    const empty = database([
+      ...authority(),
+      { query: /from `staff_logins`/ },
+      commit,
+    ]);
+    expect(await activeStaffCodes(empty.db, auth, key)).toEqual({
+      codes: [],
+      nextCursor: null,
+    });
+    empty.done();
   });
   test("staff cannot read codes even if an old context claims owner authority", async () => {
     const fixture = database([...authority("staff"), { query: /^ROLLBACK$/i }]);

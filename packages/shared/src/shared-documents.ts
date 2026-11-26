@@ -1,10 +1,11 @@
+import type { DeliveryChallanView } from "./delivery-challan-html";
 import type { JobSend } from "./job-work";
 
 /** Public origin of the document-sharing site (apps/docs). */
 export const SHARED_DOCS_ORIGIN = "https://docs.katariasyntex.workers.dev";
 
 /** Exactly the job-send fields the printed challan shows; nothing else leaves the app Worker. */
-export type SharedChallan = Pick<
+export type SharedJobChallan = Pick<
   JobSend,
   | "number"
   | "date"
@@ -23,6 +24,7 @@ export type SharedChallan = Pick<
   | "grossKg"
   | "lessKg"
   | "netKg"
+  | "allowanceKg"
   | "denier"
   | "lotNo"
   | "tubeTare"
@@ -30,7 +32,29 @@ export type SharedChallan = Pick<
   | "manualLess"
   | "remarks"
   | "byName"
-> & { rows: Pick<JobSend["rows"][number], "cones" | "colorName">[] };
+> & {
+  kind?: "job_send";
+  rows: Pick<
+    JobSend["rows"][number],
+    "cones" | "colorName" | "plannedKg" | "deliveryPartyName"
+  >[];
+};
+
+/** Exactly the operation challan fields the printed challan shows; nothing else leaves the app Worker. */
+export type SharedDeliveryChallan = Omit<
+  DeliveryChallanView,
+  "copies" | "qrSvg"
+> & {
+  kind: "challan";
+};
+
+export type SharedChallan = SharedJobChallan | SharedDeliveryChallan;
+
+export function isSharedDeliveryChallan(
+  challan: SharedChallan,
+): challan is SharedDeliveryChallan {
+  return "kind" in challan && challan.kind === "challan";
+}
 
 /** Link code sits after `#` so it never reaches server logs or referrers. */
 export function sharedChallanUrl(code: string): string {

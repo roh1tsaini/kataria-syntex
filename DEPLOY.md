@@ -88,7 +88,7 @@
 | `cleanup-artifacts` | All artifact consumers                                 | Delete temporary artifacts and retain the latest 5 Pipeline runs, including the current run |
 
 - `checks`, `tests`, all `browser` shards and `build` run concurrently after `prepare`. Any failed, cancelled or unexpectedly skipped lane fails `gate`. Keep `gate`'s check name unchanged for branch protection.
-- Each browser shard uses two workers and the local demo server. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Section 14 lists the test scope and local commands. [Business app specification](apps/app/spec.md)
+- Each browser shard uses two workers and the local demo server. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and local commands: [spec.md](apps/app/spec.md#14-dev--test).
 - Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup.
 - `.github/actions/setup-workspace/action.yml` centralizes pinned Bun setup, frozen installs (`HUSKY=0`) and package download caching by OS, architecture, lockfile and workspace. `node_modules` is never cached.
 - Validation and build lanes restore separate Turbo caches. Desktop toolchain and Gradle caches remain enabled.
@@ -150,10 +150,11 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 
 ## Database changes
 
-1. Edit `apps/app/src/server/db/schema.ts` within an authorized code task.
+1. Edit `apps/app/src/server/db/schema.ts` (and its re-exported domain modules) within an authorized code task.
 2. In `apps/app`, run `bun run db:generate` and review the generated SQL.
 3. Apply to the database in private `DATABASE_URL` with `bun run db:migrate` (runs on the owner's machine or CI, never in a browser or native shell).
 
+- Keep `--> statement-breakpoint` between SQL statements in every migration (`migrate-db.ts` disables multi-statements), avoid `DROP PRIMARY KEY` or unguarded `MODIFY COLUMN` on foreign-key columns for TiDB Serverless compatibility, and keep `bunx drizzle-kit check` and `bun run db:generate` clean.
 - MySQL DDL commits statement by statement. After a failed migration, inspect and repair the partial schema before retrying; the script never resets or drops the database.
 - App deployments apply TiDB migrations before publishing the Worker.
 - Website deployments apply D1 migrations before deploying the Worker so `wrangler.jsonc` carries the real DB ID.
@@ -180,7 +181,7 @@ keytool -genkeypair -v -keystore kataria-release.p12 -storetype PKCS12 -keyalg R
 ## Monitoring and upgrades
 
 - Worker observability: Cloudflare dashboard > **Workers & Pages** > **app** > **Observability**. Console logs are enabled; invocation logs are disabled in `apps/app/wrangler.jsonc`.
-- Docs Worker observability: Cloudflare dashboard > **Workers & Pages** > **docs** > **Observability** (`observability.enabled` in `apps/docs/wrangler.jsonc`). Shared-link behaviour: [spec.md](apps/app/spec.md#shared-documents).
-- Emergency turn-off for shared links: disable the `docs` Worker's `workers.dev` route in Cloudflare (**Workers & Pages** > **docs** > **Settings** > **Domains & Routes**). Every shared link then stops opening for every holder, while the app, its challans and its link records stay unchanged. Because `apps/docs/wrangler.jsonc` does not set `workers_dev`, the next `docs` deploy enables that route again; setting `workers_dev` to `false` there makes the stop survive deploys, and removing the setting restores the links.
+- Docs Worker observability: Cloudflare dashboard > **Workers & Pages** > **docs** > **Observability** (console logs enabled, invocation logs disabled in `apps/docs/wrangler.jsonc`). Shared-link behaviour: [spec.md](apps/app/spec.md#shared-documents).
+- Emergency turn-off for shared links: disable the `docs` Worker's `workers.dev` route in Cloudflare (**Workers & Pages** > **docs** > **Settings** > **Domains & Routes**). Every shared link then stops opening for every holder, while the app, its challans and its link records stay unchanged. Because `apps/docs/wrangler.jsonc` sets `workers_dev` to `true`, the next `docs` deploy enables that route again; setting `workers_dev` to `false` there makes the stop survive deploys, and setting it back to `true` restores the links.
 - Liveness: `GET /api/health`. Readiness (authenticated with `STATUS_PROBE_TOKEN`): `GET /api/health/ready`. Pipeline failures: GitHub Actions.
 - Dependency policy and update checks: [AGENTS.md](AGENTS.md) Section 4. Use Bun and required verification gates for authorized dependency changes, and check official release notes before claiming a version is current.

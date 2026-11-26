@@ -147,7 +147,7 @@ describe("business role enforcement through actual Hono routes", () => {
         databaseReply({ name: "Coralite Blue R-HL", shade: "#658eb4" }),
       );
     const response = await app.request(
-      "/api/masters/dye-suggestions?q=blue",
+      "/api/masters/dye-suggestions?q=coralite%20blue",
       { headers },
       databaseEnv,
     );
@@ -159,7 +159,7 @@ describe("business role enforcement through actual Hono routes", () => {
     expect(transport).toHaveBeenCalledTimes(2);
     const query = transport.mock.calls[1]?.[1]?.body?.toString() ?? "";
     expect(query).toMatch(
-      /select .*name.*shade.*from .*dye_catalog.*blue.*limit 40/i,
+      /select .*name.*shade.*from .*dye_catalog.*CORALITEBLUE.*coralite blue.*limit 40/i,
     );
   });
 

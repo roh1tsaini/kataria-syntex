@@ -31,7 +31,7 @@ const pages = [
   "",
   "about",
   "products",
-  "products/combed-cotton-yarn",
+  "products/300-lichi",
   "shade-card",
   "contact",
   "links",
@@ -405,16 +405,14 @@ test("contact form: a linked shade prefills the code and shows its sample", asyn
   await page.route(/^https?:\/\/(?!127\.0\.0\.1|localhost)/, (route) =>
     route.abort(),
   );
-  await page.goto(`${server.url}contact?shade=64R&product=dyed-cotton-yarn`);
+  await page.goto(`${server.url}contact?shade=64R&product=300-lichi`);
   const form = page.locator("form");
   await page.waitForFunction(
     () =>
       (document.getElementById("inquiry-shade") as HTMLInputElement | null)
         ?.value === "64R",
   );
-  expect(await form.getByLabel("Yarn type").inputValue()).toBe(
-    "Dyed Cotton Yarn",
-  );
+  expect(await form.getByLabel("Yarn type").inputValue()).toBe("300 LICHI");
   const change = form.getByRole("link", { name: "Change shade" });
   await change.waitFor();
   expect(await change.getAttribute("href")).toBe("/shade-card?shade=64R");

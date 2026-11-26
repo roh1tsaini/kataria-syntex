@@ -1,193 +1,154 @@
 /**
- * Yarn catalog.
- * NOTE FOR THE OWNER: counts, denier ranges, packing and MOQ fields are
- * sensible defaults for a Surat yarn desk — edit them to match your actual
- * supply terms. Every spec row renders verbatim on the site.
+ * Yarn catalog: the qualities Kataria Syntex actually trades, as the shop
+ * writes them. Filament deniers carry no ply and no "D"; spun counts use
+ * slash ply/count. Specs list only what the shop's own records show, so
+ * unconfirmed supply terms stay off the site.
  */
+export const YARN_FAMILIES = ["dty", "spun", "jari"] as const;
+
+export type YarnFamily = (typeof YARN_FAMILIES)[number];
+
+/** The shop's word for each yarn family, used as a heading. */
+export const yarnFamilyLabels: Record<YarnFamily, string> = {
+  dty: "DTY",
+  spun: "Spun polyester",
+  jari: "Jari",
+};
+
 export interface YarnProduct {
   slug: string;
-  code: string;
+  /** Denier or count as the shop writes it; shown in mono. */
+  reference: string;
+  /** The quality, spelled the way staff spell it. */
   name: string;
-  category: "Cotton" | "Polyester" | "Dyed";
+  family: YarnFamily;
   headline: string;
   description: string;
   image: string;
   imageAlt: string;
   specs: { label: string; value: string }[];
-  features: string[];
-  applications: string[];
-  featured: boolean;
 }
 
 export const products: YarnProduct[] = [
   {
-    slug: "combed-cotton-yarn",
-    code: "KS-CT-01",
-    name: "Combed Cotton Yarn",
-    category: "Cotton",
-    headline: "Clean, even yarn for fine shirting and knit programs.",
+    slug: "300-lichi",
+    reference: "300",
+    name: "300 LICHI",
+    family: "dty",
+    headline:
+      "300 denier draw-textured polyester filament, dyed to a shade card code.",
     description:
-      "Combed cotton yarn with low imperfection levels for buyers who need a smooth, uniform base for weaving and knitting. Suited to fine fabric construction where hand feel and appearance carry the product.",
-    image: "/images/cotton-yarn.webp",
-    imageAlt: "Cones of natural combed cotton yarn",
+      "A 300 denier draw-textured polyester filament yarn, one of the two 300 denier qualities we trade. It comes on cones and is dyed through job work to a code from our shade card.",
+    image: "/images/dyed-cones.webp",
+    imageAlt: "Yarn cones in dyed colours standing on a creel rack",
     specs: [
-      { label: "Composition", value: "100% combed cotton" },
-      { label: "Count range", value: "Ne 20 to Ne 40" },
-      { label: "Spinning", value: "Ring spun" },
-      { label: "Form", value: "Cone, waxed / unwaxed" },
-      { label: "Packing", value: "Carton / pp bag, export-grade" },
-      { label: "MOQ", value: "On inquiry" },
+      { label: "Denier", value: "300" },
+      { label: "Yarn", value: "Draw-textured polyester filament" },
+      { label: "Form", value: "Cone" },
     ],
-    features: [
-      "Low hairiness, even surface",
-      "Suitable for high-speed looms",
-      "Raw white and ready-for-dyeing supply",
-      "Consistent lot quality across repeats",
-    ],
-    applications: ["Shirting", "Fine knits", "Home textiles", "Hosiery"],
-    featured: true,
   },
   {
-    slug: "carded-cotton-yarn",
-    code: "KS-CT-02",
-    name: "Carded Cotton Yarn",
-    category: "Cotton",
-    headline: "Workhorse cotton for denim, drills, and daily production.",
+    slug: "300-catonic",
+    reference: "300",
+    name: "300 CATONIC",
+    family: "dty",
+    headline: "The cationic-dyeable 300 denier quality.",
     description:
-      "Carded cotton yarn for volume programs where strength, absorbency, and price discipline matter. A dependable base for heavy and medium constructions running on repeat orders.",
-    image: "/images/cotton-yarn.webp",
-    imageAlt: "Carded cotton yarn cones on wooden shelves",
+      "The cationic-dyeable side of our 300 denier draw-textured polyester filament. It takes a different dye class from 300 LICHI and comes on cones.",
+    image: "/images/yarn-cone.webp",
+    imageAlt: "A single cone of bright green yarn",
     specs: [
-      { label: "Composition", value: "100% carded cotton" },
-      { label: "Count range", value: "Ne 6 to Ne 30" },
-      { label: "Spinning", value: "Ring / open end" },
-      { label: "Form", value: "Cone / cheese" },
-      { label: "Packing", value: "Carton / pp bag, export-grade" },
-      { label: "MOQ", value: "On inquiry" },
+      { label: "Denier", value: "300" },
+      { label: "Yarn", value: "Draw-textured polyester filament" },
+      { label: "Form", value: "Cone" },
+      { label: "Dye class", value: "Cationic" },
     ],
-    features: [
-      "High absorbency for dyeing and finishing",
-      "Strong base for coarse constructions",
-      "Volume-friendly commercials",
-      "Steady replenishment for running programs",
-    ],
-    applications: ["Denim", "Drills & twills", "Terry", "Canvas"],
-    featured: false,
   },
   {
-    slug: "polyester-spun-yarn",
-    code: "KS-PL-01",
-    name: "Polyester Spun Yarn",
-    category: "Polyester",
-    headline: "High-tenacity spun yarn built for hard-wearing fabric.",
+    slug: "255-neps",
+    reference: "255",
+    name: "255 NEPS",
+    family: "dty",
+    headline: "A 255 denier filament with a neps character in the yarn.",
     description:
-      "100% polyester spun yarn with the tensile strength and abrasion resistance production units expect for uniforms, workwear, and blended-fabric programs. Quick-drying and dimensionally stable in finishing.",
-    image: "/images/polyester-yarn.webp",
-    imageAlt: "Polyester spun yarn cones in several dyed colors on a rack",
+      "A 255 denier draw-textured polyester filament with a neps character in the yarn. It comes on cones and is dyed through job work to a code from our shade card.",
+    image: "/images/yarn-cones.webp",
+    imageAlt: "Cream coloured yarn wound on cones, stacked on shelves",
     specs: [
-      { label: "Composition", value: "100% polyester" },
-      { label: "Count range", value: "Ne 20 to Ne 60" },
-      { label: "Spinning", value: "Ring spun" },
-      { label: "Form", value: "Cone, TFO available" },
-      { label: "Packing", value: "Carton / pp bag, export-grade" },
-      { label: "MOQ", value: "On inquiry" },
+      { label: "Denier", value: "255" },
+      { label: "Yarn", value: "Draw-textured polyester filament" },
+      { label: "Form", value: "Cone" },
     ],
-    features: [
-      "High tensile and abrasion strength",
-      "Wrinkle and shrink resistant",
-      "Uniform for weaving and knitting",
-      "Sewing-thread grades on request",
-    ],
-    applications: ["Workwear", "Uniforms", "Blends", "Sewing thread"],
-    featured: true,
   },
   {
-    slug: "polyester-dty-yarn",
-    code: "KS-PL-02",
-    name: "Polyester DTY Yarn",
-    category: "Polyester",
-    headline: "Textured yarn with the bulk and stretch knits demand.",
+    slug: "2-40-spun",
+    reference: "2/40",
+    name: "2/40 SPUN",
+    family: "spun",
+    headline: "Two ply of 40s spun polyester, the workhorse count.",
     description:
-      "Draw-textured polyester yarn for circular knits, warp knits, and activewear programs. Surat's core strength, with steady availability across deniers with consistent crimp and dye uptake.",
-    image: "/images/polyester-yarn.webp",
-    imageAlt: "Draw-textured polyester yarn cones on a rack",
+      "Two ply of 40s spun polyester, written the way our weighment sheets write it. It comes on cones and cheeses and is dyed through job work to a code from our shade card.",
+    image: "/images/yarn-cones.webp",
+    imageAlt: "Cream coloured yarn wound on cones, stacked on shelves",
     specs: [
-      { label: "Composition", value: "100% polyester, textured" },
-      { label: "Denier range", value: "75D to 300D" },
-      { label: "Intermingle", value: "NIM / SIM / HIM" },
-      { label: "Form", value: "Cone, dyed or raw white" },
-      { label: "Packing", value: "Carton / palletized export" },
-      { label: "MOQ", value: "On inquiry" },
+      { label: "Count", value: "2/40" },
+      { label: "Yarn", value: "Spun polyester" },
+      { label: "Ply", value: "Two ply of 40s" },
+      { label: "Form", value: "Cone or cheese" },
     ],
-    features: [
-      "Soft bulk with elastic recovery",
-      "Even dye uptake, low barré risk",
-      "Wide denier availability ex-Surat",
-      "Dope-dyed blacks on request",
-    ],
-    applications: ["Circular knits", "Activewear", "Warp knits", "Furnishing"],
-    featured: false,
   },
   {
-    slug: "dyed-cotton-yarn",
-    code: "KS-DY-01",
-    name: "Dyed Cotton Yarn",
-    category: "Dyed",
-    headline: "Shade-true cotton, matched lot to lot for color-critical runs.",
+    slug: "40-1-spun",
+    reference: "40/1",
+    name: "40/1 SPUN",
+    family: "spun",
+    headline: "Single 40s spun polyester, the one-fold form of the 2/40 base.",
     description:
-      "Package-dyed cotton yarn matched to your lab dips and shade-card references. Color-critical programs get controlled dye lots with clear continuity records for reordering.",
-    image: "/images/dyed-yarn.webp",
-    imageAlt: "A cone of dyed yarn in a bright green shade",
+      "Single 40s spun polyester, the one-fold form of the 40s base we also run two-ply as 2/40. It comes on cones and cheeses and is dyed through job work to a code from our shade card.",
+    image: "/images/yarn-cone.webp",
+    imageAlt: "A single cone of bright green yarn",
     specs: [
-      { label: "Composition", value: "100% cotton, package dyed" },
-      { label: "Count range", value: "Ne 10 to Ne 40" },
-      { label: "Dye class", value: "Reactive" },
-      { label: "Shades", value: "Shade card + custom lab dips" },
-      { label: "Packing", value: "Carton / pp bag, export-grade" },
-      { label: "MOQ", value: "On inquiry" },
+      { label: "Count", value: "40/1" },
+      { label: "Yarn", value: "Spun polyester" },
+      { label: "Ply", value: "Single 40s" },
+      { label: "Form", value: "Cone or cheese" },
     ],
-    features: [
-      "Lab-dip matching before bulk",
-      "Lot-continuity records for repeats",
-      "Good wash and rub fastness",
-      "Small lots and bulk both supported",
-    ],
-    applications: ["Stripes & checks", "Knits", "Socks", "Made-ups"],
-    featured: true,
   },
   {
-    slug: "dyed-polyester-yarn",
-    code: "KS-DY-02",
-    name: "Dyed Polyester Yarn",
-    category: "Dyed",
-    headline: "Deep, fast shades for polyester programs that can't fade.",
+    slug: "3-20-spun",
+    reference: "3/20",
+    name: "3/20 SPUN",
+    family: "spun",
+    headline:
+      "Three ply of 20s spun polyester, the heaviest spun count we trade.",
     description:
-      "Disperse-dyed polyester yarn with strong light and wash fastness for outdoor, suiting, and furnishing programs. Shade-card colors and custom matches available across spun and DTY bases.",
-    image: "/images/dyed-yarn.webp",
-    imageAlt: "A cone of dyed yarn in a bright green shade",
+      "Three ply of 20s spun polyester, the heaviest of the spun counts we trade. It comes on cones and cheeses and is dyed through job work to a code from our shade card.",
+    image: "/images/yarn-cones.webp",
+    imageAlt: "Cream coloured yarn wound on cones, stacked on shelves",
     specs: [
-      { label: "Composition", value: "100% polyester, package dyed" },
-      { label: "Base", value: "Spun Ne 20 to 60 / DTY 75D to 300D" },
-      { label: "Dye class", value: "Disperse" },
-      { label: "Shades", value: "Shade card + custom lab dips" },
-      { label: "Packing", value: "Carton / palletized export" },
-      { label: "MOQ", value: "On inquiry" },
+      { label: "Count", value: "3/20" },
+      { label: "Yarn", value: "Spun polyester" },
+      { label: "Ply", value: "Three ply of 20s" },
+      { label: "Form", value: "Cone or cheese" },
     ],
-    features: [
-      "High light and wash fastness",
-      "Deep blacks and brights available",
-      "Consistent across spun and DTY bases",
-      "Suitable for outdoor and furnishing use",
+  },
+  {
+    slug: "jari",
+    reference: "75/100/150",
+    name: "JARI",
+    family: "jari",
+    headline: "Metallic jari in 75, 100 and 150 denier, gold and silver.",
+    description:
+      "Jari in 75, 100 and 150 denier, in gold and silver. It is the metallic line we trade beside the polyester yarn.",
+    image: "/images/yarn-cone.webp",
+    imageAlt: "A single cone of bright green yarn",
+    specs: [
+      { label: "Denier", value: "75, 100 and 150" },
+      { label: "Yarn", value: "Metallic jari" },
+      { label: "Finish", value: "Gold and silver" },
     ],
-    applications: ["Suiting", "Furnishing", "Automotive fabric", "Outdoor"],
-    featured: false,
   },
 ];
-
-export const productCategories = [
-  "All",
-  ...new Set(products.map((product) => product.category)),
-] as const;
 
 export function getProduct(slug: string) {
   return products.find((product) => product.slug === slug);

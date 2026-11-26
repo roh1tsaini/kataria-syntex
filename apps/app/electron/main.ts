@@ -38,12 +38,15 @@ import {
   visibleBounds,
   type DesktopState,
 } from "./state";
+import { isPrintPaper } from "@kataria-syntex/shared/print-paper";
 import { releaseVersion } from "@kataria-syntex/shared/semver";
 import { APP_PERMISSIONS_POLICY } from "../src/permissions-policy";
 import { initUpdater } from "./updater";
 import {
   closeWhatsApp,
+  closeWhatsAppTab,
   initWhatsApp,
+  preloadWhatsApp,
   setWhatsAppBackgroundColor,
 } from "./whatsapp/window";
 
@@ -369,9 +372,12 @@ function registerIpc(): void {
       raw.html.length > 2_000_000 ||
       !("title" in raw) ||
       typeof raw.title !== "string" ||
-      raw.title.length > 100
+      raw.title.length > 100 ||
+      ("paper" in raw && raw.paper !== undefined && !isPrintPaper(raw.paper))
     )
       throw new Error("invalid_print_request");
+    const paper =
+      "paper" in raw && isPrintPaper(raw.paper) ? raw.paper : "a5-portrait";
     const printWindow = new BrowserWindow({
       show: false,
       title: raw.title,
@@ -392,16 +398,20 @@ function registerIpc(): void {
           {
             silent: false,
             printBackground: false,
-            pageSize: "A5",
-            margins: { marginType: "printableArea" },
+            pageSize: paper.startsWith("a4") ? "A4" : "A5",
+            landscape: paper.endsWith("landscape"),
+            margins: {
+              marginType:
+                paper === "a5-landscape" || paper === "a4-portrait"
+                  ? "none"
+                  : "printableArea",
+            },
           },
           (success, reason) => {
             if (success || reason.toLowerCase().includes("cancel")) resolve();
             else
               reject(
-                new Error(
-                  "Could not print the challan. Check the printer and try again.",
-                ),
+                new Error("Could not print. Check the printer and try again."),
               );
           },
         ),
@@ -508,10 +518,13 @@ function createWindow(): void {
     if (mainWindow === win) mainWindow = null;
     closeWhatsApp();
   });
+  // A reload or renderer crash closes the WhatsApp tab; the preloaded page
+  // stays for the next share.
   win.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) closeWhatsApp();
+    if (details.isMainFrame && !details.isSameDocument) closeWhatsAppTab();
   });
-  win.webContents.on("render-process-gone", closeWhatsApp);
+  win.webContents.on("render-process-gone", closeWhatsAppTab);
+  win.webContents.on("did-finish-load", preloadWhatsApp);
   trackWindow(win);
   if (initialState.maximized) win.maximize();
 

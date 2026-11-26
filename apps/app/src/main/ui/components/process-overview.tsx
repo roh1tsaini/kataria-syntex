@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowDownToLine,
@@ -24,7 +24,6 @@ import {
   type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { QueryMore } from "./query-more";
 import {
   RegisterBoard,
   RegisterViewControl,
@@ -34,6 +33,7 @@ import {
   type RegisterMove,
 } from "./register-board";
 import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
 import { todayIso } from "./ui/date-field";
 import {
   RegisterActions,
@@ -99,13 +99,13 @@ const COLUMNS = [
   {
     id: "job",
     label: "Job work",
-    seeAllTo: "/send-to-job-worker",
+    seeAllTo: "/job-work",
     seeAllLabel: "See all job work",
   },
   {
     id: "returns",
     label: "Returns",
-    seeAllTo: "/receive-from-job-worker",
+    seeAllTo: "/job-work/receives",
     seeAllLabel: "See all returns",
   },
 ] as const;
@@ -217,11 +217,17 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     const { entry, stock } = row;
     const hasKg =
       stock !== undefined && !stock.requiresCheck && stock.availableKg !== null;
+    const titleFallback =
+      entry.entryKind === "opening_stock"
+        ? "Opening stock"
+        : (entry.supplierName ?? "Receipt");
+    const sourceLabel =
+      entry.entryKind === "opening_stock"
+        ? `Opening stock · ${fmtDay(entry.date)}`
+        : `Receipt · ${entry.supplierName ?? "No sender recorded"} · ${fmtDay(entry.date)}`;
     return {
-      name: entry.lotNo
-        ? `Lot ${entry.lotNo}`
-        : (entry.supplierName ?? "Receipt"),
-      source: `Receipt · ${entry.supplierName ?? "No sender recorded"} · ${fmtDay(entry.date)}`,
+      name: entry.lotNo ? `Lot ${entry.lotNo}` : titleFallback,
+      source: sourceLabel,
       quantity: !stock
         ? "Stock unavailable"
         : stock.requiresCheck
@@ -233,6 +239,12 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       quantitySub: hasKg ? "Available" : undefined,
       detail: `${entry.ownerName}${entry.denier ? ` · ${entry.denier}` : ""}`,
       chips: [
+        ...(entry.entryKind === "opening_stock"
+          ? [{ label: "Opening stock", tone: "secondary" as const }]
+          : []),
+        ...(entry.creditNoteWithStock
+          ? [{ label: "Credit note", tone: "secondary" as const }]
+          : []),
         !stock
           ? { label: "Stock summary unavailable", tone: "secondary" }
           : stock.requiresCheck
@@ -248,7 +260,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
               : { label: "At factory", tone: "default" },
       ],
       link: `/raw-material?entry=${encodeURIComponent(entry.id)}`,
-      extra: [entry.challanNo, entry.notes],
+      extra: [entry.doNo, entry.challanNo, entry.invoiceNo, entry.notes],
     };
   }
   if (row.kind === "send") {
@@ -277,7 +289,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
           tone: !balance ? "secondary" : "default",
         },
       ],
-      link: `/send-to-job-worker?task=detail:${encodeURIComponent(send.id)}`,
+      link: `/job-work?task=detail:${encodeURIComponent(send.id)}`,
       extra: [send.denier, send.remarks],
     };
   }
@@ -303,14 +315,6 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
           },
         ]
       : []),
-    ...(arrival.pendingRecoveryPortionCount
-      ? [
-          {
-            label: `${arrival.pendingRecoveryPortionCount} recovered ${arrival.pendingRecoveryPortionCount === 1 ? "portion" : "portions"} awaiting allocation`,
-            tone: "default" as const,
-          },
-        ]
-      : []),
   ];
   return {
     name: worker,
@@ -324,7 +328,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     quantitySub: arrival.netKg !== null ? "Arrived" : undefined,
     detail: `${arrival.portionCount} ${arrival.portionCount === 1 ? "portion" : "portions"} recorded`,
     chips,
-    link: `/receive-from-job-worker?task=detail:${encodeURIComponent(arrival.id)}`,
+    link: `/job-work/receives?task=detail:${encodeURIComponent(arrival.id)}`,
     extra: [arrival.notes],
   };
 }
@@ -358,9 +362,13 @@ export function ProcessOverview({
   balances,
   arrivals,
   masters,
+  workerNames: providedWorkerNames,
   rawAllowed,
   jobAllowed,
   rawReady,
+  rawHasReceipts,
+  counts,
+  totalCount,
   rawLoading = false,
   jobLoading = false,
   arrivalLoading = false,
@@ -368,13 +376,16 @@ export function ProcessOverview({
   canSend,
   canReceive,
   search,
+  criteriaKey = search,
   onSearch,
   view,
   onView,
   onTask,
+  onOrderStatus,
   moreActive,
-  moreLoading,
-  loadMore,
+  sentinelRef,
+  revealStart,
+  revealEnd,
   loading = false,
 }: {
   orders: OrderRecord[];
@@ -387,9 +398,13 @@ export function ProcessOverview({
   balances: Record<string, WorkerSendBalanceRecord>;
   arrivals: Arrival[];
   masters: MasterRecord[];
+  workerNames?: Record<string, string>;
   rawAllowed: boolean;
   jobAllowed: boolean;
   rawReady: boolean;
+  rawHasReceipts?: boolean;
+  counts?: Partial<Record<"orders" | "stock" | "job" | "returns", number>>;
+  totalCount?: number;
   rawLoading?: boolean;
   jobLoading?: boolean;
   arrivalLoading?: boolean;
@@ -397,18 +412,24 @@ export function ProcessOverview({
   canSend: boolean;
   canReceive: boolean;
   search: string;
+  criteriaKey?: string;
   onSearch: (value: string) => void;
   view: "list" | "board";
   onView: (value: "list" | "board") => void;
   onTask: (task: OverviewTask) => void;
+  /** Order status changes stay in a floating sheet over the board or list. */
+  onOrderStatus: (order: OrderRecord) => void;
   moreActive: boolean;
-  moreLoading: boolean;
-  loadMore: () => Promise<void>;
+  sentinelRef: RefObject<HTMLDivElement | null>;
+  revealStart?: ReactNode;
+  revealEnd?: ReactNode;
   loading?: boolean;
 }) {
   const phone = useFormFactor();
   const workerNames = useMemo(() => {
-    const names = new Map<string, string>();
+    const names = new Map<string, string>(
+      Object.entries(providedWorkerNames ?? {}),
+    );
     for (const master of masters) {
       if (!names.has(master.id)) names.set(master.id, master.name);
     }
@@ -416,7 +437,7 @@ export function ProcessOverview({
       if (!names.has(send.workerId)) names.set(send.workerId, send.workerName);
     }
     return names;
-  }, [masters, sends]);
+  }, [providedWorkerNames, masters, sends]);
 
   // Decision 9 (spec.md Kanban, lists and orders): include only items needing
   // action; exclude finished records in both Board and List views.
@@ -464,7 +485,10 @@ export function ProcessOverview({
           id: `arrival:${arrival.id}`,
           kind: "arrival" as const,
           arrival,
-          worker: workerNames.get(arrival.workerId) ?? "Worker unavailable",
+          worker:
+            arrival.workerName ??
+            workerNames.get(arrival.workerId) ??
+            "Worker unavailable",
         })),
     ],
     [orders, raw, sends, balances, arrivals, workerNames],
@@ -484,31 +508,7 @@ export function ProcessOverview({
 
   const term = search.trim().toLocaleLowerCase();
   const searching = term.length > 0;
-  const searchKeys = useMemo(() => {
-    if (!searching) return null;
-    return rows.map((row) => {
-      const item = facts(row, today);
-      const columnId = column(row);
-      return [
-        columnId,
-        COLUMN_LABELS.get(columnId),
-        row.id,
-        item.name,
-        item.source,
-        item.quantity,
-        item.detail,
-        item.status,
-        ...item.extra,
-      ]
-        .join(" ")
-        .toLocaleLowerCase();
-    });
-  }, [rows, searching, today]);
-
-  const filtered = useMemo(() => {
-    if (!searchKeys) return rows;
-    return rows.filter((_, index) => searchKeys[index].includes(term));
-  }, [rows, term, searchKeys]);
+  const filtered = rows;
 
   // Draw every permitted column from the first frame while loading or ready,
   // hiding a source whose load errored so it never displays a false zero.
@@ -544,12 +544,13 @@ export function ProcessOverview({
     ],
   );
 
-  const sentinel = useRef<HTMLDivElement>(null);
-  const table = useRegisterWindow(filtered, sentinel, 110, {
+  const table = useRegisterWindow(filtered, sentinelRef, 110, {
     enabled: view === "list" && !phone,
+    windowKey: criteriaKey,
   });
-  const cards = useRegisterWindow(filtered, sentinel, 190, {
+  const cards = useRegisterWindow(filtered, sentinelRef, 190, {
     enabled: view === "list" && phone,
+    windowKey: criteriaKey,
   });
   const tableItems = table.getVirtualItems();
   const tableBottom = table.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
@@ -571,7 +572,7 @@ export function ProcessOverview({
             label: "Change status",
             name: `Change status for ${name}`,
             icon: ArrowRightLeft,
-            onSelect: () => onTask({ kind: "order_status", id: row.order.id }),
+            onSelect: () => onOrderStatus(row.order),
           },
         ];
       if (row.kind === "raw" && row.stock?.requiresCheck && canCheck)
@@ -636,7 +637,15 @@ export function ProcessOverview({
         ];
       return [];
     },
-    [recordName, canManageOrders, canCheck, canSend, canReceive, onTask],
+    [
+      recordName,
+      canManageOrders,
+      canCheck,
+      canSend,
+      canReceive,
+      onTask,
+      onOrderStatus,
+    ],
   );
 
   const dragMoves = useCallback(
@@ -692,20 +701,12 @@ export function ProcessOverview({
     [factsFor],
   );
 
-  const scrollFooter = (
-    <>
-      <div ref={sentinel} aria-hidden />
-      <QueryMore
-        active={moreActive}
-        loading={moreLoading}
-        load={loadMore}
-        loadingLabel="orders and arrivals"
-      />
-    </>
-  );
+  const scrollFooter = revealEnd ?? <div ref={sentinelRef} aria-hidden />;
 
   const listLoading = loading && rows.length === 0;
   const anyReady = ordersReady || rawReady || !loading;
+  const emptyTotal =
+    totalCount === undefined ? rows.length === 0 : totalCount === 0;
 
   return (
     <section className="register-section process-overview">
@@ -730,7 +731,7 @@ export function ProcessOverview({
               aria-label="Clear search"
               onClick={() => onSearch("")}
             >
-              <X className="size-4" aria-hidden />
+              <X aria-hidden />
             </InputGroupButton>
           )}
         </InputGroup>
@@ -741,12 +742,21 @@ export function ProcessOverview({
         <div className="process-note-line">
           <span>
             Showing items needing action
-            {rawReady && raw?.entries.length === 0 ? " · No receipts yet" : ""}.
+            {rawReady && !(rawHasReceipts ?? (raw?.entries.length ?? 0) > 0)
+              ? " · No receipts yet"
+              : ""}
+            .
           </span>
           <Popover>
             <PopoverTrigger
               render={
-                <button type="button" className="process-why-trigger">
+                // An inline link: its ::after keeps the touch target, so the
+                // global coarse-pointer height must not push the line down.
+                <button
+                  type="button"
+                  className="process-why-trigger"
+                  data-variant="link"
+                >
                   Why?
                 </button>
               }
@@ -763,11 +773,9 @@ export function ProcessOverview({
                 deduct stock yet.
               </p>
               <p className="mt-2" role="status">
-                Counts show loaded records
-                {moreActive
-                  ? "; more orders or arrivals load as you scroll"
-                  : ""}
-                . Quantities refer to each source, not a combined stock total.
+                Counts include all matching active records
+                {moreActive ? "; more items load as you scroll" : ""}.
+                Quantities refer to each source, not a combined stock total.
               </p>
             </PopoverContent>
           </Popover>
@@ -781,6 +789,7 @@ export function ProcessOverview({
                 label="Company process board"
                 columns={columns}
                 records={filtered}
+                counts={counts}
                 columnFor={column}
                 recordName={recordName}
                 actionsFor={actionsFor}
@@ -795,7 +804,7 @@ export function ProcessOverview({
                   label="Loading process records"
                 />
               </DelayedSkeleton>
-            ) : filtered.length === 0 && !searching && anyReady ? (
+            ) : emptyTotal && !searching && anyReady ? (
               <Empty className="m-3 border-0 md:m-4">
                 <EmptyHeader>
                   <EmptyTitle>All caught up</EmptyTitle>
@@ -806,154 +815,166 @@ export function ProcessOverview({
                 </EmptyHeader>
               </Empty>
             ) : phone ? (
-              <div
-                className="process-list register-virtual-list"
-                style={{ height: cards.getTotalSize() }}
-                role="region"
-                aria-label="Company process list"
-              >
-                {cards.getVirtualItems().map((item) => {
-                  const row = filtered[item.index];
-                  const itemFacts = factsFor(row);
-                  const rowActions = actionsFor(row);
-                  return (
-                    <article
-                      className="receipt-card"
-                      key={row.id}
-                      data-index={item.index}
-                      data-last={
-                        item.index === filtered.length - 1 ? "" : undefined
-                      }
-                      ref={cards.measureElement}
-                      style={{ transform: `translateY(${item.start}px)` }}
-                    >
-                      <div className="register-record">
-                        <div className="register-record-identity">
-                          <Link className="record-link" to={itemFacts.link}>
-                            {itemFacts.name}
-                          </Link>
-                          <p className="register-record-secondary">
-                            {itemFacts.source}
-                          </p>
-                        </div>
-                        <div className="register-record-identity">
-                          <p className="register-record-quantity">
-                            {itemFacts.quantity}
-                          </p>
-                          {itemFacts.detail && <p>{itemFacts.detail}</p>}
-                        </div>
-                      </div>
-                      <RegisterCardActions
-                        status={<StatusBadges chips={itemFacts.chips} />}
+              <>
+                {revealStart}
+                <div
+                  className="process-list register-virtual-list"
+                  style={{ height: cards.getTotalSize() }}
+                  role="region"
+                  aria-label="Company process list"
+                >
+                  {cards.getVirtualItems().map((item) => {
+                    const row = filtered[item.index];
+                    const itemFacts = factsFor(row);
+                    const rowActions = actionsFor(row);
+                    return (
+                      <article
+                        className="receipt-card"
+                        key={row.id}
+                        data-index={item.index}
+                        data-last={
+                          item.index === filtered.length - 1 ? "" : undefined
+                        }
+                        ref={cards.measureElement}
+                        style={{ transform: `translateY(${item.start}px)` }}
                       >
-                        <RegisterActions
-                          record={recordName(row)}
-                          actions={rowActions}
-                          layout="card"
-                        />
-                      </RegisterCardActions>
-                    </article>
-                  );
-                })}
-              </div>
+                        <div className="register-record">
+                          <div className="register-record-identity">
+                            <Link className="record-link" to={itemFacts.link}>
+                              {itemFacts.name}
+                            </Link>
+                            <p className="register-record-secondary">
+                              {itemFacts.source}
+                            </p>
+                          </div>
+                          <div className="register-record-identity">
+                            <p className="register-record-quantity">
+                              {itemFacts.quantity}
+                            </p>
+                            {itemFacts.detail && <p>{itemFacts.detail}</p>}
+                          </div>
+                        </div>
+                        <RegisterCardActions
+                          status={<StatusBadges chips={itemFacts.chips} />}
+                        >
+                          <RegisterActions
+                            record={recordName(row)}
+                            actions={rowActions}
+                            layout="card"
+                          />
+                        </RegisterCardActions>
+                      </article>
+                    );
+                  })}
+                </div>
+              </>
             ) : (
-              <RegisterTable
-                label="Company process list"
-                criteriaKey={search}
-                footer={scrollFooter}
-              >
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">Source / record</th>
-                      <th scope="col">Quantity</th>
-                      <th scope="col">Stage / status</th>
-                      <th
-                        scope="col"
-                        className="register-col-actions text-right"
-                      >
-                        Actions
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <RegisterWindowRows
-                      items={tableItems}
-                      colSpan={4}
-                      renderRow={(item) => {
-                        const row = filtered[item.index];
-                        const itemFacts = factsFor(row);
-                        const isKg = itemFacts.quantityKg !== undefined;
-                        return (
-                          <tr
-                            key={row.id}
-                            data-index={item.index}
-                            ref={table.measureElement}
-                          >
-                            <td>
-                              <Link className="record-link" to={itemFacts.link}>
-                                {itemFacts.name}
-                              </Link>
-                              <p className="table-secondary">
-                                {itemFacts.source}
-                              </p>
-                              {itemFacts.detail && (
-                                <p className="table-secondary">
-                                  {itemFacts.detail}
-                                </p>
-                              )}
-                            </td>
-                            <td
-                              className={
-                                isKg
-                                  ? "numeric process-quantity"
-                                  : "process-quantity process-quantity-text"
-                              }
+              <>
+                {revealStart}
+                <RegisterTable
+                  label="Company process list"
+                  criteriaKey={criteriaKey}
+                  footer={scrollFooter}
+                >
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Source / record</th>
+                        <th scope="col">Quantity</th>
+                        <th scope="col">Stage / status</th>
+                        <th
+                          scope="col"
+                          className="register-col-actions text-right"
+                        >
+                          Actions
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <RegisterWindowRows
+                        items={tableItems}
+                        colSpan={4}
+                        renderRow={(item) => {
+                          const row = filtered[item.index];
+                          const itemFacts = factsFor(row);
+                          const isKg = itemFacts.quantityKg !== undefined;
+                          return (
+                            <tr
+                              key={row.id}
+                              data-index={item.index}
+                              ref={table.measureElement}
                             >
-                              {isKg ? (
-                                <>
-                                  <p>{itemFacts.quantityKg}</p>
-                                  {itemFacts.quantitySub && (
-                                    <p className="table-secondary">
-                                      {itemFacts.quantitySub}
-                                    </p>
-                                  )}
-                                </>
-                              ) : (
-                                itemFacts.quantity
-                              )}
-                            </td>
-                            <td>
-                              <p className="mb-1 text-foreground">
-                                {COLUMN_LABELS.get(column(row))}
-                              </p>
-                              <StatusBadges chips={itemFacts.chips} />
-                            </td>
-                            <td className="register-col-actions">
-                              <div className="register-row-actions">
-                                <RegisterActions
-                                  record={recordName(row)}
-                                  actions={actionsFor(row)}
-                                  layout="row"
-                                />
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      }}
-                    />
-                    <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
-                  </tbody>
-                </table>
-              </RegisterTable>
+                              <td>
+                                <Link
+                                  className="record-link"
+                                  to={itemFacts.link}
+                                >
+                                  {itemFacts.name}
+                                </Link>
+                                <p className="table-secondary">
+                                  {itemFacts.source}
+                                </p>
+                                {itemFacts.detail && (
+                                  <p className="table-secondary">
+                                    {itemFacts.detail}
+                                  </p>
+                                )}
+                              </td>
+                              <td
+                                className={
+                                  isKg
+                                    ? "numeric process-quantity"
+                                    : "process-quantity process-quantity-text"
+                                }
+                              >
+                                {isKg ? (
+                                  <>
+                                    <p>{itemFacts.quantityKg}</p>
+                                    {itemFacts.quantitySub && (
+                                      <p className="table-secondary">
+                                        {itemFacts.quantitySub}
+                                      </p>
+                                    )}
+                                  </>
+                                ) : (
+                                  itemFacts.quantity
+                                )}
+                              </td>
+                              <td>
+                                <p className="mb-1 text-foreground">
+                                  {COLUMN_LABELS.get(column(row))}
+                                </p>
+                                <StatusBadges chips={itemFacts.chips} />
+                              </td>
+                              <td className="register-col-actions">
+                                <div className="register-row-actions">
+                                  <RegisterActions
+                                    record={recordName(row)}
+                                    actions={actionsFor(row)}
+                                    layout="row"
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        }}
+                      />
+                      <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
+                    </tbody>
+                  </table>
+                </RegisterTable>
+              </>
             )}
           </RegisterViewPanel>
         )}
-        {search && filtered.length === 0 && rows.length > 0 && (
+        {searching && filtered.length === 0 && (
           <Empty className="m-3 border-0 md:m-4">
             <EmptyHeader>
-              <EmptyTitle>No matching loaded records</EmptyTitle>
+              <EmptyTitle>No matching records</EmptyTitle>
             </EmptyHeader>
+            <Button variant="outline" size="sm" onClick={() => onSearch("")}>
+              Clear search
+            </Button>
           </Empty>
         )}
         {(view !== "list" || phone || columns.length === 0) && scrollFooter}

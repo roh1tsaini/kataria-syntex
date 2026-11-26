@@ -133,7 +133,7 @@ test("Masters swaps lists without replacing the header, toolbar or register", as
   page,
 }) => {
   const parties = hold();
-  await page.route("**/api/masters/party", async (route) => {
+  await page.route("**/api/masters/party/register?*", async (route) => {
     await parties.promise;
     await route.fallback();
   });
@@ -179,14 +179,16 @@ test("a saved receipt reveals the retained rows during a background refresh", as
 }) => {
   const form = await newReceipt(page, "NO-FLICKER");
   const refresh = hold();
-  await page.route("**/api/raw-material?**", async (route) => {
+  await page.route("**/api/raw-material/register?**", async (route) => {
     await refresh.promise;
     await route.fallback();
   });
-  const requested = page.waitForRequest("**/api/raw-material?**");
+  const requested = page.waitForRequest("**/api/raw-material/register?**");
   const monitor = await observeContent(page);
   try {
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     await requested;
     await expect(form).toBeHidden();
     await expect(receiptRows(page)).toHaveCount(8);

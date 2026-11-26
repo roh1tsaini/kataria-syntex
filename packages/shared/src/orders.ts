@@ -151,11 +151,75 @@ export const orderSummarySchema = z.strictObject({
   cancelledCount: z.number().int().nonnegative(),
 });
 export type OrderSummary = z.output<typeof orderSummarySchema>;
-export const orderCursorSchema = z.strictObject({ date: z.iso.date(), id });
+export const orderSortKeySchema = z.enum(["date", "due", "party", "number"]);
+export type OrderSortKey = z.output<typeof orderSortKeySchema>;
+
+/**
+ * The cursor value follows the sort key, so one rule reads it for the API and
+ * the demo. `null` means the value cannot carry this cursor; `{ value: null }`
+ * means the row sorts after every real value.
+ */
+export function orderRegisterCursorValue(
+  sort: OrderSortKey,
+  beforeValue: string | undefined,
+): { value: string | number | null } | null | undefined {
+  if (beforeValue === undefined) return undefined;
+  if (sort === "date") return null;
+  if (sort === "number") {
+    const value = z.coerce
+      .number()
+      .int()
+      .positive()
+      .safe()
+      .safeParse(beforeValue);
+    return value.success ? { value: value.data } : null;
+  }
+  if (sort === "due") {
+    if (beforeValue === "") return { value: null };
+    const value = z.iso.date().safeParse(beforeValue);
+    return value.success ? { value: value.data } : null;
+  }
+  const value = z.string().min(1).max(250).safeParse(beforeValue);
+  return value.success ? { value: value.data } : null;
+}
+
+export const orderRegisterQuerySchema = z
+  .object({
+    company: id,
+    status: orderStatusSchema.optional(),
+    party: id.optional(),
+    denier: z.string().max(60).optional(),
+    q: z.string().trim().max(1000).optional(),
+    beforeDate: z.iso.date().optional(),
+    beforeId: id.optional(),
+    beforeValue: z.string().max(250).optional(),
+    edge: z.enum(["next", "prev"]).optional(),
+    sort: orderSortKeySchema.default("date"),
+    direction: z.enum(["asc", "desc"]).default("desc"),
+  })
+  .refine((query) => {
+    if ((query.beforeDate === undefined) !== (query.beforeId === undefined))
+      return false;
+    if (query.edge !== undefined && query.beforeId === undefined) return false;
+    if (query.sort === "date") return query.beforeValue === undefined;
+    if (query.beforeId === undefined) return query.beforeValue === undefined;
+    return (
+      query.beforeValue !== undefined &&
+      orderRegisterCursorValue(query.sort, query.beforeValue) !== null
+    );
+  });
+export type OrderRegisterQuery = z.output<typeof orderRegisterQuerySchema>;
+export const orderCursorSchema = z.strictObject({
+  date: z.iso.date(),
+  id,
+  value: z.union([z.string().max(250), z.number(), z.null()]).optional(),
+  edge: z.enum(["next", "prev"]).optional(),
+});
 export type OrderCursor = z.output<typeof orderCursorSchema>;
 export const orderPageSchema = z.strictObject({
   orders: z.array(orderRecordSchema),
   nextCursor: orderCursorSchema.nullable(),
+  prevCursor: orderCursorSchema.nullable().optional(),
   summary: orderSummarySchema,
 });
 export type OrderPage = z.output<typeof orderPageSchema>;

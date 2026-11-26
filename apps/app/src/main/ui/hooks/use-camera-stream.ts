@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cameraScanRegion, type CameraRegion } from "@/ui/lib/camera-frame";
 
-export type CameraState =
+type CameraState =
   | { status: "starting" }
   | { status: "ready" }
   | {
@@ -17,7 +17,7 @@ type CameraError = Extract<CameraState, { status: "error" }>;
  * Plain-English camera failures. `alternative` names what staff can do without
  * the camera, for example "enter the login code" or "type the weight".
  */
-export function cameraError(error: unknown, alternative: string): CameraError {
+function cameraError(error: unknown, alternative: string): CameraError {
   const name = error instanceof DOMException ? error.name : "";
   if (name === "NotAllowedError" || name === "SecurityError") {
     return {
@@ -48,7 +48,7 @@ export function cameraError(error: unknown, alternative: string): CameraError {
  * Handles one sampled frame. Return "stop" to release the camera. A returned
  * promise holds further frames until it settles, so slow readers never pile up.
  */
-export type CameraFrameHandler = (
+type CameraFrameHandler = (
   video: HTMLVideoElement,
   region: CameraRegion,
   signal: AbortSignal,

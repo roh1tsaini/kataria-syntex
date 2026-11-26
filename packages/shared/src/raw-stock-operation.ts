@@ -4,7 +4,7 @@ import {
 } from "./raw-stock-operation-core";
 export * from "./raw-stock-operation-core";
 import { z } from "zod";
-import { rawEntrySchema } from "./raw-material";
+import { rawEntryKindSchema, rawEntrySchema } from "./raw-material";
 import {
   rawStockEvidenceRecordSchema,
   rawStockSummarySchema,
@@ -101,3 +101,37 @@ export const rawStockActionLookupSchema = z.discriminatedUnion("status", [
     result: rawStockActionResultSchema,
   }),
 ]);
+
+export const rawQualityStockSourceSchema = z.strictObject({
+  entryId: z.string().min(1).max(64),
+  entryKind: rawEntryKindSchema,
+  date: z.iso.date(),
+  lotNo: z.string().max(40).nullable(),
+  supplierName: z.string().max(200).nullable(),
+  challanNo: z.string().max(60).nullable(),
+  doNo: z.string().max(60).nullable(),
+  invoiceNo: z.string().max(60).nullable(),
+  stock: rawStockSummarySchema,
+});
+
+export const rawQualityStockGroupSchema = z.strictObject({
+  denier: z.string().max(60).nullable(),
+  ownerId: z.string().min(1).max(64),
+  ownerType: z.enum(["company", "party"]),
+  ownerName: z.string().min(1).max(200),
+  receiptCount: z.number().int().nonnegative(),
+  openingCount: z.number().int().nonnegative(),
+  knownReceiptKg: z.number().nonnegative(),
+  allocatedKg: z.number().nonnegative(),
+  availableKg: z.number().nonnegative(),
+  paperRemainingKg: z.number(),
+  differenceKg: z.number(),
+  unweighedCount: z.number().int().nonnegative(),
+  checkRequiredCount: z.number().int().nonnegative(),
+  sources: z.array(rawQualityStockSourceSchema),
+});
+
+export const rawQualityStockReportSchema = z.strictObject({
+  groups: z.array(rawQualityStockGroupSchema),
+});
+export type RawQualityStockReport = z.infer<typeof rawQualityStockReportSchema>;

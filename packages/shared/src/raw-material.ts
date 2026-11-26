@@ -1,7 +1,7 @@
 import { RAW_CREATE_OPERATION_SCOPE } from "./raw-material-core";
 export * from "./raw-material-core";
 import { z } from "zod";
-import type { RawEntry } from "./business";
+import type { RawEntry, RawEntryKind } from "./business";
 import {
   checkRawMeasurements,
   deriveRawNet,
@@ -27,6 +27,7 @@ const optionalTareWeight = tareWeight
   .transform((value) => value ?? null);
 const count = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const optionalCount = count.nullish().transform((value) => value ?? null);
+export const rawEntryKindSchema = z.enum(["receipt", "opening_stock"]);
 
 /** Filling missing evidence differs from replacing an already known measurement. */
 export function replacesKnownRawMeasurements(
@@ -39,6 +40,9 @@ export function replacesKnownRawMeasurements(
 }
 
 const rawEntryInputFields = {
+  entryKind: rawEntryKindSchema
+    .optional()
+    .transform((value): RawEntryKind => value ?? "receipt"),
   date: z.iso.date(),
   supplierId: optionalIdentifier,
   ownerId: identifier,
@@ -47,28 +51,108 @@ const rawEntryInputFields = {
   grossKg: optionalWeight,
   tareKg: optionalTareWeight,
   bags: optionalCount,
+  eachBagKg: optionalWeight,
   cones: optionalCount,
+  boxes: optionalCount,
   notes: text(1000),
   denier: text(60),
+  doNo: text(60),
   challanNo: text(60),
+  invoiceNo: text(60),
+  creditNoteWithStock: z
+    .boolean()
+    .nullish()
+    .transform((value) => Boolean(value)),
 };
+
+function refineRawEntryInput(
+  value: RawMeasurements & {
+    bags: number | null;
+    eachBagKg: number | null;
+  },
+  ctx: z.RefinementCtx,
+) {
+  checkRawMeasurements(value, ctx);
+  if (value.eachBagKg !== null && (value.bags === null || value.bags < 1)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["eachBagKg"],
+      message: "Enter at least 1 bag when setting each-bag weight.",
+    });
+  }
+  if (
+    value.netKg === null &&
+    (value.grossKg === null || value.tareKg === null) &&
+    value.bags !== null &&
+    value.bags > 0 &&
+    value.eachBagKg !== null
+  ) {
+    const derivedBagKg =
+      Math.round(value.bags * Math.round(value.eachBagKg * 1000)) / 1000;
+    if (derivedBagKg > 100_000_000) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["eachBagKg"],
+        message: "Total bag weight exceeds 100,000,000 kg.",
+      });
+    }
+  }
+}
+
+function normalizeRawEntryInput<
+  T extends RawMeasurements & {
+    entryKind: RawEntryKind;
+    supplierId: string | null;
+    bags: number | null;
+    eachBagKg: number | null;
+    doNo: string | null;
+    challanNo: string | null;
+    invoiceNo: string | null;
+    creditNoteWithStock: boolean;
+  },
+>(value: T): T {
+  const withGrossTare = deriveRawNet(value);
+  let netKg = withGrossTare.netKg;
+  if (
+    netKg === null &&
+    (value.grossKg === null || value.tareKg === null) &&
+    value.bags !== null &&
+    value.bags > 0 &&
+    value.eachBagKg !== null
+  ) {
+    netKg = Math.round(value.bags * Math.round(value.eachBagKg * 1000)) / 1000;
+  }
+  if (value.entryKind === "opening_stock") {
+    return {
+      ...withGrossTare,
+      netKg,
+      supplierId: null,
+      doNo: null,
+      challanNo: null,
+      invoiceNo: null,
+      creditNoteWithStock: false,
+    };
+  }
+  return { ...withGrossTare, netKg };
+}
 
 /** Receipt writes and local fixtures share the API's calendar and stock precision. */
 export const rawEntryInputSchema = z
   .object(rawEntryInputFields)
-  .superRefine(checkRawMeasurements)
-  .transform(deriveRawNet);
+  .superRefine(refineRawEntryInput)
+  .transform(normalizeRawEntryInput);
 
 export const rawEntryCreateSchema = z
   .object({ ...rawEntryInputFields, companyId: identifier })
-  .superRefine(checkRawMeasurements)
-  .transform(deriveRawNet);
+  .superRefine(refineRawEntryInput)
+  .transform(normalizeRawEntryInput);
 export type RawEntryInput = z.output<typeof rawEntryInputSchema>;
 
 /** One stored raw receipt, exactly as the create route and receipt lookup return it. */
 export const rawEntrySchema = z
   .object({
     id: z.string().min(1).max(64),
+    entryKind: rawEntryKindSchema,
     date: z.iso.date(),
     supplierId: z.string().min(1).max(64).nullable(),
     supplierName: z.string().min(1).max(200).nullable(),
@@ -80,10 +164,15 @@ export const rawEntrySchema = z
     grossKg: weight.nullable(),
     tareKg: tareWeight.nullable(),
     bags: count.nullable(),
+    eachBagKg: weight.nullable(),
     cones: count.nullable(),
+    boxes: count.nullable(),
     notes: z.string().max(1000).nullable(),
     denier: z.string().max(60).nullable(),
+    doNo: z.string().max(60).nullable(),
     challanNo: z.string().max(60).nullable(),
+    invoiceNo: z.string().max(60).nullable(),
+    creditNoteWithStock: z.boolean(),
     createdAt: z.string().max(24),
   })
   .superRefine((value, ctx) => {
@@ -114,5 +203,13 @@ export const rawCreateOperationLookupSchema = z.discriminatedUnion("status", [
     scope: z.literal(RAW_CREATE_OPERATION_SCOPE),
     createdAt: z.string().min(1).max(64),
     result: rawEntrySaveResultSchema,
+  }),
+  z.object({
+    status: z.literal("not_saved"),
+    scope: z.literal(RAW_CREATE_OPERATION_SCOPE),
+    id: z
+      .string()
+      .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/),
+    createdAt: z.string().min(1).max(64),
   }),
 ]);

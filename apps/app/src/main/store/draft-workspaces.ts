@@ -1,119 +1,56 @@
-/**
- * Session-only drafts for Packing, Challans and Color recipes while backend
- * endpoints and print rules remain unbuilt. Packing and challan drafts belong
- * to one company. Cleared on account reset.
- */
 import { create } from "zustand";
 import { registerDataCache } from "@kataria-syntex/app-core";
+import type {
+  DoseUnit,
+  ChallanFields,
+  ChallanRecord,
+  MasterRecipe,
+  PackingFields,
+  PackingRecord,
+} from "@kataria-syntex/shared";
 
-export type PackingBoxDraft = {
-  key: string;
-  boxNo: string;
-  unit: "kg" | "g";
-  gross: string;
-  cones: string;
-  manualLess: boolean;
-  less: string;
-  isReject: boolean;
-  rejectNote: string;
-};
-
-export type PackingDraft = {
-  id: string;
-  companyId: string;
-  date: string;
-  lotNo: string;
-  colorId: string | null;
-  colorLabel: string;
-  denier: string;
-  tubeTareId: string | null;
-  tubeTareLabel: string;
-  tubeGrams: number;
-  boxTareId: string | null;
-  boxTareLabel: string;
-  boxGrams: number;
-  remarks: string;
-  boxes: PackingBoxDraft[];
-  totalBoxes: number;
-  totalCones: number;
-  totalGrossKg: number;
-  totalLessKg: number;
-  totalNetKg: number;
-  rejectBoxes: number;
-  updatedAt: string;
-};
-
-export type ChallanType = "delivery" | "job_send" | "return" | "custom";
-
-export type ChallanItemDraft = {
-  key: string;
-  boxNo: string;
-  lotNo: string;
-  denier: string;
-  colorId: string | null;
-  colorLabel: string;
-  bags: string;
-  cones: string;
-  grossKg: string;
-  lessKg: string;
-};
-
-export type ChallanDraft = {
-  id: string;
-  companyId: string;
-  challanType: ChallanType;
-  customHeading: string;
-  seriesCode: string;
-  challanNo: string;
-  date: string;
-  partyId: string | null;
-  partyName: string;
-  deliveryLocationId: string | null;
-  deliveryLocationLabel: string;
-  vehicleNo: string;
-  driver: string;
-  ewayBillNo: string;
-  hsnCode: string;
-  remarks: string;
-  rows: ChallanItemDraft[];
-  totalRows: number;
-  totalBags: number;
-  totalCones: number;
-  totalGrossKg: number;
-  totalLessKg: number;
-  totalNetKg: number;
-  updatedAt: string;
-};
-
-export type IngredientRole = "dye" | "auxiliary" | "salt_alkali" | "other";
-
+export { roundKg3, type ChallanType } from "@kataria-syntex/shared";
+export type PackingBoxDraft = PackingFields["boxes"][number];
+export type PackingDraft = PackingRecord;
+export type ChallanItemDraft = ChallanFields["rows"][number];
+export type ChallanDraft = ChallanRecord;
+export type IngredientRole = NonNullable<MasterRecipe["items"][number]["role"]>;
 export type RecipeIngredientDraft = {
   key: string;
   name: string;
   role: IngredientRole;
-  gramsPerKg: string;
-};
-
-export type ColorRecipeDraft = {
-  id: string;
-  colorId: string | null;
-  shadeName: string;
-  shadeCode: string;
-  isDark: boolean;
-  yarnName: string;
-  yarnType: string;
-  timeMinutes: string;
-  temperatureC: string;
-  liquorRatio: string;
-  bathPh: string;
-  targetBatchKg: string;
-  steps: string;
-  items: RecipeIngredientDraft[];
-  totalGramsPerKg: number;
-  updatedAt: string;
+  /** Typed dose in the form's current unit (`DoseUnit`). */
+  dose: string;
 };
 
 const LAST_BOX_TARE_KEY = "ks-packing-box-tare.v1";
+const RECIPE_DOSE_UNIT_KEY = "ks-recipe-dose-unit.v1";
+
+function readRecipeDoseUnit(): DoseUnit {
+  try {
+    return localStorage.getItem(RECIPE_DOSE_UNIT_KEY) === "grams_per_kg"
+      ? "grams_per_kg"
+      : "percent";
+  } catch {
+    return "percent";
+  }
+}
+
+/** Percent on weight unless this device last chose grams per kg. */
+export const useRecipeDoseUnit = create<{
+  unit: DoseUnit;
+  setUnit: (unit: DoseUnit) => void;
+}>()((set) => ({
+  unit: readRecipeDoseUnit(),
+  setUnit: (unit) => {
+    try {
+      localStorage.setItem(RECIPE_DOSE_UNIT_KEY, unit);
+    } catch {
+      // Storage unavailable; the choice lasts for this session.
+    }
+    set({ unit });
+  },
+}));
 
 function readRememberedBoxTare(): string | null {
   try {
@@ -132,67 +69,20 @@ function writeRememberedBoxTare(id: string | null): void {
   }
 }
 
-type DraftWorkspacesState = {
-  packingDrafts: PackingDraft[];
+export const useDraftWorkspaces = create<{
   lastBoxTareId: string | null;
-  challanDrafts: ChallanDraft[];
-  recipeDrafts: ColorRecipeDraft[];
-  savePackingDraft: (draft: PackingDraft) => void;
-  removePackingDraft: (id: string) => void;
   rememberBoxTare: (id: string | null) => void;
-  saveChallanDraft: (draft: ChallanDraft) => void;
-  removeChallanDraft: (id: string) => void;
-  saveRecipeDraft: (draft: ColorRecipeDraft) => void;
-  removeRecipeDraft: (id: string) => void;
-};
-
-function upsert<T extends { id: string }>(list: readonly T[], item: T): T[] {
-  return [item, ...list.filter((entry) => entry.id !== item.id)];
-}
-
-export const useDraftWorkspaces = create<DraftWorkspacesState>()((set) => ({
-  packingDrafts: [],
+}>()((set) => ({
   lastBoxTareId: readRememberedBoxTare(),
-  challanDrafts: [],
-  recipeDrafts: [],
-  savePackingDraft: (draft) =>
-    set((state) => ({ packingDrafts: upsert(state.packingDrafts, draft) })),
-  removePackingDraft: (id) =>
-    set((state) => ({
-      packingDrafts: state.packingDrafts.filter((row) => row.id !== id),
-    })),
   rememberBoxTare: (id) => {
     writeRememberedBoxTare(id);
     set({ lastBoxTareId: id });
   },
-  saveChallanDraft: (draft) =>
-    set((state) => ({ challanDrafts: upsert(state.challanDrafts, draft) })),
-  removeChallanDraft: (id) =>
-    set((state) => ({
-      challanDrafts: state.challanDrafts.filter((row) => row.id !== id),
-    })),
-  saveRecipeDraft: (draft) =>
-    set((state) => ({ recipeDrafts: upsert(state.recipeDrafts, draft) })),
-  removeRecipeDraft: (id) =>
-    set((state) => ({
-      recipeDrafts: state.recipeDrafts.filter((row) => row.id !== id),
-    })),
 }));
-
 registerDataCache(() => {
   writeRememberedBoxTare(null);
-  useDraftWorkspaces.setState({
-    packingDrafts: [],
-    lastBoxTareId: null,
-    challanDrafts: [],
-    recipeDrafts: [],
-  });
+  useDraftWorkspaces.setState({ lastBoxTareId: null });
 });
-
-/** Round a kilogram value to whole grams (3 decimal places), never `-0`. */
-export function roundKg3(value: number): number {
-  return Math.round(value * 1000) / 1000 + 0;
-}
 
 /** Parse a finite number from a numeric text field, or null when blank. */
 export function parseNumberField(value: string): number | null {
@@ -200,24 +90,6 @@ export function parseNumberField(value: string): number | null {
   if (!trimmed) return null;
   const parsed = Number(trimmed);
   return Number.isFinite(parsed) ? parsed : Number.NaN;
-}
-
-/** Next sequential preview number for a challan series, e.g. DC1-1. */
-export function nextChallanNumberPreview(
-  drafts: readonly ChallanDraft[],
-  seriesCode: string,
-  excludeId?: string,
-): string {
-  const code = seriesCode.trim().toUpperCase() || "CH";
-  let highest = 0;
-  const prefix = `${code}-`;
-  for (const draft of drafts) {
-    if (draft.id === excludeId) continue;
-    if (!draft.challanNo.toUpperCase().startsWith(prefix)) continue;
-    const seq = Number(draft.challanNo.slice(prefix.length));
-    if (Number.isInteger(seq) && seq > highest) highest = seq;
-  }
-  return `${code}-${highest + 1}`;
 }
 
 /** Split a scaled batch dye or chemical weight into a value and its unit. */

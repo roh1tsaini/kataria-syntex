@@ -1,12 +1,19 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import {
+  colourProgramCreateSchema,
+  colourProgramDeliveryCreateSchema,
+  colourProgramQuerySchema,
   JOB_SEND_CREATE_SCOPE,
   jobSendCreateQuerySchema,
+  jobSendCursorSchema,
+  jobSendListCriteriaSchema,
   jobSendRequestHash,
   jobSendSchema,
   MissingCaseError,
   sharedChallanUrl,
+  workerQualityLedgerQuerySchema,
+  workerQualityOpeningUpsertSchema,
 } from "@kataria-syntex/shared";
 import { requireAuth } from "../auth/session";
 import { requireWorkPermission } from "../auth/permissions";
@@ -17,14 +24,18 @@ import {
   issueJobSend,
   findJobSendCreate,
   listJobSends,
+  listJobSendsRegister,
   listJobStock,
   jobHistory,
+  readJobSend,
   JobWorkError,
 } from "../modules/job-work";
+import { readScopedCursor, registerScope } from "../lib/register-read";
 import type { AuthEnv } from "./auth-shared";
 import { RawStockError } from "../modules/raw-stock-error";
 import { workerArrivalsRoute } from "./worker-arrivals";
 import { workerResponsibilityRoute } from "./worker-responsibility";
+import { workerReconciliationRoute } from "./worker-reconciliation";
 import {
   readWorkerSendBalances,
   completeWorkerSend,
@@ -40,11 +51,22 @@ import {
   getOrCreateChallanLink,
   revokeChallanLink,
 } from "../modules/shared-documents";
+import {
+  createColourProgramEntry,
+  deleteColourProgramEntry,
+  listColourProgram,
+  recordColourProgramDelivery,
+} from "../modules/colour-program";
+import {
+  readWorkerQualityLedger,
+  upsertWorkerQualityOpening,
+} from "../modules/worker-quality-ledger";
 
 const querySchema = z.object({ company: z.string().trim().min(1).max(36) });
 export const jobWorkRoute = new Hono<AuthEnv>();
 jobWorkRoute.use("*", requireAuth);
 jobWorkRoute.route("/responsibility", workerResponsibilityRoute);
+jobWorkRoute.route("/reconciliation", workerReconciliationRoute);
 jobWorkRoute.use(
   "*",
   requireWorkPermission("job_work.manage", {
@@ -93,6 +115,27 @@ jobWorkRoute.get("/", async (c) => {
     listJobSends(db, query.data.company),
   ]);
   return c.json({ stock, sends });
+});
+jobWorkRoute.get("/stock", async (c) => {
+  const query = querySchema.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request");
+  return c.json({
+    stock: await listJobStock(getDb(c.env), query.data.company),
+  });
+});
+jobWorkRoute.get("/sends", async (c) => {
+  const query = jobSendListCriteriaSchema.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request");
+  const scope = await registerScope(c.get("auth"), "job-sends", query.data);
+  const cursor = readScopedCursor(
+    c.req.query("cursor"),
+    scope,
+    jobSendCursorSchema,
+  );
+  if (cursor === null) return apiError(c, "invalid_request");
+  return c.json(
+    await listJobSendsRegister(getDb(c.env), query.data, scope, cursor),
+  );
 });
 jobWorkRoute.get("/balances", async (c) => {
   const parsed = z
@@ -202,6 +245,20 @@ jobWorkRoute.get("/:id/history", async (c) => {
 
 const sendIdSchema = z.uuid().toLowerCase();
 
+jobWorkRoute.get("/sends/:id", async (c) => {
+  const parsed = querySchema
+    .extend({ id: z.string().trim().min(1).max(36) })
+    .safeParse({ ...c.req.query(), id: c.req.param("id") });
+  if (!parsed.success) return apiError(c, "invalid_request");
+  const send = await readJobSend(
+    getDb(c.env),
+    parsed.data.company,
+    parsed.data.id,
+  );
+  if (!send) return apiError(c, "not_found", 404);
+  return c.json({ send });
+});
+
 jobWorkRoute.post("/sends/:id/share-link", async (c) => {
   const sendId = sendIdSchema.safeParse(c.req.param("id"));
   if (!sendId.success) return apiError(c, "invalid_request");
@@ -218,4 +275,75 @@ jobWorkRoute.delete("/sends/:id/share-link", async (c) => {
   if (!sendId.success) return apiError(c, "invalid_request");
   await revokeChallanLink(getDb(c.env), c.get("auth"), sendId.data);
   return c.json({ ok: true });
+});
+
+jobWorkRoute.get("/colour-program", async (c) => {
+  const parsed = colourProgramQuerySchema.safeParse(c.req.query());
+  if (!parsed.success) return apiError(c, "invalid_request");
+  return c.json(await listColourProgram(getDb(c.env), parsed.data));
+});
+
+jobWorkRoute.post("/colour-program", async (c) => {
+  const input = await readJson(c.req, colourProgramCreateSchema);
+  if (!input) return apiError(c, "invalid_job_work");
+  return c.json(
+    {
+      entry: await createColourProgramEntry(getDb(c.env), input, c.get("auth")),
+    },
+    201,
+  );
+});
+
+jobWorkRoute.post("/colour-program/:id/deliveries", async (c) => {
+  const raw = await c.req.json<unknown>().catch(() => null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return apiError(c, "invalid_job_work");
+  const parsed = colourProgramDeliveryCreateSchema.safeParse({
+    ...raw,
+    entryId: c.req.param("id"),
+  });
+  if (!parsed.success) return apiError(c, "invalid_job_work");
+  return c.json(
+    {
+      entry: await recordColourProgramDelivery(
+        getDb(c.env),
+        parsed.data,
+        c.get("auth"),
+      ),
+    },
+    201,
+  );
+});
+
+jobWorkRoute.delete("/colour-program/:id", async (c) => {
+  const entryId = sendIdSchema.safeParse(c.req.param("id"));
+  const query = querySchema.safeParse(c.req.query());
+  if (!entryId.success || !query.success) return apiError(c, "invalid_request");
+  await deleteColourProgramEntry(
+    getDb(c.env),
+    query.data.company,
+    entryId.data,
+    c.get("auth"),
+  );
+  return c.json({ ok: true });
+});
+
+jobWorkRoute.get("/worker-ledger", async (c) => {
+  const parsed = workerQualityLedgerQuerySchema.safeParse(c.req.query());
+  if (!parsed.success) return apiError(c, "invalid_request");
+  return c.json(
+    await readWorkerQualityLedger(
+      getDb(c.env),
+      parsed.data.company,
+      parsed.data.workerId,
+    ),
+  );
+});
+
+jobWorkRoute.put("/worker-ledger/opening", async (c) => {
+  const input = await readJson(c.req, workerQualityOpeningUpsertSchema);
+  if (!input) return apiError(c, "invalid_job_work");
+  return c.json(
+    await upsertWorkerQualityOpening(getDb(c.env), input, c.get("auth")),
+  );
 });

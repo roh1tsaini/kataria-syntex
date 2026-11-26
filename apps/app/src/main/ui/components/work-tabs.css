@@ -179,6 +179,7 @@
   white-space: nowrap;
 }
 .work-tab svg,
+.work-tab .whatsapp-logo,
 .work-tab-add svg {
   width: var(--icon-size);
   height: var(--icon-size);
@@ -192,11 +193,20 @@
   flex-shrink: 0;
   align-self: center;
   place-items: center;
+  /* A transparent edge that forced colors still draws. */
+  border: var(--border-w) solid transparent;
   border-radius: var(--radius-full);
   color: var(--muted-foreground);
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.work-tab-close, .work-tab-add):not(:disabled):active {
+    transform: scale(0.975);
+  }
 }
 .work-tab-close {
   width: var(--space-6);
@@ -208,7 +218,7 @@
   height: calc(var(--icon-size) * 0.875);
 }
 .work-tab-add {
-  border: var(--border-w) solid var(--border);
+  border-color: var(--border);
   background: var(--card);
   box-shadow: var(--shadow-control);
 }
@@ -338,26 +348,6 @@
    (no second bar colour, no repeated title), above a framed rounded canvas
    inset like a card. The host fills the canvas's inner box with WhatsApp
    Web and rounds its corners to match the frame. */
-:root {
-  /* Tallest notification lane above the canvas; taller stacks scroll inside
-     it so the canvas always keeps a usable height. */
-  --wa-toast-lane-max: 160px;
-}
-/* While the tab is on screen, notifications start below its toolbar and line
-   up with the canvas's right edge, so they never cover Reload or the waiting
-   note. The pane measures both values. */
-:root[data-whatsapp-active] .toast-region {
-  --toast-top: var(--wa-toast-top);
-  right: var(--wa-toast-right, var(--space-4));
-}
-:root[data-whatsapp-active] .toast-stack {
-  max-height: calc(
-    var(--wa-toast-lane-max) - var(--space-2) + 2 * var(--toast-bleed)
-  );
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-}
 .shell-tab-pane-whatsapp {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -366,11 +356,17 @@
 }
 /* Three columns keep the waiting note centred on the pane whatever the
    account name's width. The top padding leaves room for the outside focus
-   ring inside the clipped pane. */
+   ring inside the clipped pane. The row is always tall enough for a docked
+   notification (toast.css), so a notice never changes its height. */
 .whatsapp-toolbar {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  grid-template-rows: max(
+    var(--toast-dock-h),
+    var(--control-h),
+    var(--touch-min)
+  );
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2) var(--space-4) var(--space-3);
@@ -562,13 +558,14 @@
   width: calc(var(--icon-size) * 0.75);
   height: calc(var(--icon-size) * 0.75);
 }
-/* The canvas sits on even side and bottom margins. A notification lane
-   opens above it only while notices would otherwise sit behind WhatsApp. */
+/* The canvas sits on even side and bottom margins. Its size depends only on
+   the window, sidebar and tab layout; notifications dock in the toolbar row
+   instead of pushing it down. */
 .whatsapp-stage {
   display: grid;
   min-width: 0;
   min-height: 0;
-  padding: var(--wa-toast-lane, 0px) var(--space-4) var(--space-4);
+  padding: 0 var(--space-4) var(--space-4);
 }
 .whatsapp-canvas-frame {
   display: grid;
@@ -602,9 +599,16 @@
   background: var(--background);
   color: var(--muted-foreground);
 }
-.whatsapp-pane-covered svg {
+.whatsapp-pane-covered svg,
+.whatsapp-pane-covered .whatsapp-logo {
   width: calc(var(--icon-size) * 1.25);
   height: calc(var(--icon-size) * 1.25);
+}
+/* WhatsApp's own logo is an image, so it keeps its colours in both themes. */
+.whatsapp-logo {
+  display: block;
+  object-fit: contain;
+  pointer-events: none;
 }
 /* Fades in after the skeleton delay, so quick switches never flash it. */
 .whatsapp-pane-opening {

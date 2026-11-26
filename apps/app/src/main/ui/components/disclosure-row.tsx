@@ -13,15 +13,22 @@ export function DisclosureRow({
   summary,
   children,
   defaultOpen = false,
+  openWhen = false,
   className,
 }: {
   summary: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
+  openWhen?: boolean;
   className?: string;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(defaultOpen || openWhen);
+  const [wasOpenWhen, setWasOpenWhen] = useState(openWhen);
+  if (openWhen !== wasOpenWhen) {
+    setWasOpenWhen(openWhen);
+    if (openWhen) setOpen(true);
+  }
 
   return (
     <div className={cn("disclosure-row", className)}>

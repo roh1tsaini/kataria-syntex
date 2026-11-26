@@ -24,6 +24,7 @@ for (const mode of ["light", "dark"]) {
   for (const kind of [
     "dialog",
     "form",
+    "alert",
     "fullscreen",
     "sheet",
     "popover",
@@ -41,11 +42,13 @@ for (const mode of ["light", "dark"]) {
       const surface = page.locator(
         kind === "sheet"
           ? '[data-slot="field-action-sheet-content"]'
-          : kind === "popover"
-            ? '[data-slot="popover-content"]'
-            : kind === "select"
-              ? '[data-slot="select-content"]'
-              : '[data-slot="dialog-content"]',
+          : kind === "alert"
+            ? '[data-slot="alert-dialog-content"]'
+            : kind === "popover"
+              ? '[data-slot="popover-content"]'
+              : kind === "select"
+                ? '[data-slot="select-content"]'
+                : '[data-slot="dialog-content"]',
       );
       const toggle = page.getByTestId("toggle");
       await toggle.click();
@@ -144,3 +147,76 @@ for (const mode of ["light", "dark"]) {
     });
   }
 }
+
+test("discard confirmation opens as a bottom action sheet on phone and stays centered on wide", async ({
+  page,
+  isMobile,
+}) => {
+  await page.goto("/color-recipes");
+  await page.getByRole("button", { name: "New recipe" }).click();
+  await page.getByLabel("Shade name").fill("Navy 42");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+
+  const sheet = page.getByRole("alertdialog", {
+    name: "Discard unsaved changes?",
+  });
+  await expect(sheet).toBeVisible();
+  await expect
+    .poll(() => sheet.evaluate((element) => element.getAnimations().length))
+    .toBe(0);
+
+  const layout = await sheet.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const cancel = Array.from(element.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Cancel",
+    );
+    const discard = Array.from(element.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === "Discard",
+    );
+    return {
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      top: box.top,
+      bottom: box.bottom,
+      left: box.left,
+      right: box.right,
+      radius: parseFloat(getComputedStyle(element).borderBottomLeftRadius),
+      cancelRect: cancel?.getBoundingClientRect().toJSON() ?? null,
+      discardRect: discard?.getBoundingClientRect().toJSON() ?? null,
+    };
+  });
+
+  if (isMobile) {
+    // Bottom floating island: 12px margin from left, right and bottom edges.
+    expect(layout.left).toBeGreaterThanOrEqual(10);
+    expect(layout.left).toBeLessThanOrEqual(16);
+    expect(layout.viewportWidth - layout.right).toBeGreaterThanOrEqual(10);
+    expect(layout.viewportWidth - layout.right).toBeLessThanOrEqual(16);
+    expect(layout.viewportHeight - layout.bottom).toBeGreaterThanOrEqual(10);
+    expect(layout.viewportHeight - layout.bottom).toBeLessThanOrEqual(16);
+    expect(layout.radius).toBeGreaterThanOrEqual(24);
+    expect(layout.cancelRect).not.toBeNull();
+    expect(layout.discardRect).not.toBeNull();
+    if (layout.viewportWidth <= 360) {
+      // Narrow phone stacks confirming action above Cancel.
+      expect(layout.discardRect!.bottom).toBeLessThanOrEqual(
+        layout.cancelRect!.top + 1,
+      );
+    } else {
+      // Standard phone splits Cancel and Discard into one equal-width row.
+      expect(
+        Math.abs(layout.cancelRect!.top - layout.discardRect!.top),
+      ).toBeLessThanOrEqual(2);
+      expect(
+        Math.abs(layout.cancelRect!.width - layout.discardRect!.width),
+      ).toBeLessThanOrEqual(2);
+    }
+  } else {
+    // Wide layout keeps the confirmation centered vertically.
+    const center = (layout.top + layout.bottom) / 2;
+    expect(Math.abs(center - layout.viewportHeight / 2)).toBeLessThan(20);
+  }
+
+  await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(sheet).toHaveCount(0);
+});

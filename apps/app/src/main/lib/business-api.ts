@@ -14,20 +14,45 @@ import {
   orderDuplicateCheckResponseSchema,
   orderHistoryPayloadSchema,
   rawStockEvidencePageSchema,
-  rawStockRegisterSchema,
+  rawQualityStockReportSchema,
+  rawRegisterPageSchema,
+  rawReceiptDetailSchema,
   workerArrivalEnvelopeSchema,
   workerArrivalPageSchema,
   type WorkerArrivalPage,
+  type WorkerArrivalListCriteria,
   workerSendBalanceRecordSchema,
   workerResponsibilityPageSchema,
   workerResponsibilityHistorySchema,
-  jobWorkDataSchema,
+  jobSendRecordSchema,
+  jobSendsPageSchema,
+  jobSourceSchema,
+  colourProgramListResponseSchema,
+  colourProgramEntrySchema,
+  workerQualityLedgerResponseSchema,
+  workerReconciliationResponseSchema,
+  dyerComparisonSaveResultSchema,
+  type ColourProgramCreateInput,
+  type ColourProgramDeliveryCreateInput,
+  type ColourProgramQuery,
+  type DyerComparisonUpsertInput,
+  type WorkerQualityOpeningUpsertInput,
+  recycleBinPageSchema,
+  overviewResponseSchema,
+  overviewLanePageSchema,
+  type OverviewCursor,
+  type OverviewLane,
+  type OverviewLanePage,
+  type OverviewResponse,
   type WorkerResponsibilityEvent,
   type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
 import { z } from "zod";
 import type {
+  RawRegisterCriteria,
+  RegisterCursor,
   OrderStatus,
+  OrderSortKey,
   OrderCursor,
   OrderPage,
   OrderRecord,
@@ -35,19 +60,17 @@ import type {
   OrderUpdateInput,
   OrderStatusAction,
   OrderHistoryPayload,
-  Company,
   HistoryPayload,
-  MasterInput,
-  MasterKind,
-  MasterRecord,
-  MasterVersion,
   DyeSuggestion,
-  Party,
-  Quality,
   RawEntry,
   RecycleItem,
+  RecycleBinCriteria,
+  RecycleBinCursor,
+  RecycleBinPage,
   JobVersion,
   RawEntryInput,
+  JobSendCursor,
+  JobSendListCriteria,
 } from "@kataria-syntex/shared";
 
 export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
@@ -59,12 +82,45 @@ export async function fetchDyeSuggestions(query: string, signal: AbortSignal) {
   return suggestions;
 }
 
-export async function listJobWork(companyId: string, signal?: AbortSignal) {
-  return jobWorkDataSchema.parse(
-    await api<unknown>(`/job-work?company=${encodeURIComponent(companyId)}`, {
-      signal,
-    }),
+export async function fetchJobStock(companyId: string, signal?: AbortSignal) {
+  return z
+    .strictObject({ stock: z.array(jobSourceSchema) })
+    .parse(
+      await api<unknown>(
+        `/job-work/stock?company=${encodeURIComponent(companyId)}`,
+        { signal },
+      ),
+    ).stock;
+}
+export async function listJobSendsPage(
+  criteria: JobSendListCriteria,
+  cursor?: JobSendCursor,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ company: criteria.company });
+  if (criteria.q) query.set("q", criteria.q);
+  if (criteria.workerId) query.set("workerId", criteria.workerId);
+  if (criteria.status !== "all") query.set("status", criteria.status);
+  query.set("sort", criteria.sort);
+  query.set("direction", criteria.direction);
+  if (cursor) query.set("cursor", JSON.stringify(cursor));
+  return jobSendsPageSchema.parse(
+    await api<unknown>(`/job-work/sends?${query}`, { signal }),
   );
+}
+export async function fetchJobSend(
+  companyId: string,
+  id: string,
+  signal?: AbortSignal,
+) {
+  return z
+    .strictObject({ send: jobSendRecordSchema })
+    .parse(
+      await api<unknown>(
+        `/job-work/sends/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
+        { signal },
+      ),
+    ).send;
 }
 export async function listWorkerResponsibility(
   companyId: string,
@@ -122,14 +178,23 @@ export async function listWorkerSendBalances(
 export async function listWorkerArrivals(
   companyId: string,
   cursor?: NonNullable<WorkerArrivalPage["nextCursor"]>,
+  criteria?: WorkerArrivalListCriteria,
+  signal?: AbortSignal,
 ) {
   const query = new URLSearchParams({ company: companyId });
   if (cursor) {
     query.set("beforeDate", cursor.date);
     query.set("beforeId", cursor.id);
+    if (cursor.worker !== undefined) query.set("beforeWorker", cursor.worker);
+    if (cursor.edge) query.set("edge", cursor.edge);
+  }
+  if (criteria?.q) query.set("q", criteria.q);
+  if (criteria) {
+    query.set("sort", criteria.sort);
+    query.set("direction", criteria.direction);
   }
   return workerArrivalPageSchema.parse(
-    await api<unknown>(`/job-work/arrivals?${query}`),
+    await api<unknown>(`/job-work/arrivals?${query}`, { signal }),
   );
 }
 export async function fetchWorkerArrival(
@@ -147,6 +212,108 @@ export async function fetchWorkerArrival(
 export function fetchJobHistory(companyId: string, id: string) {
   return api<{ versions: JobVersion[] }>(
     `/job-work/${encodeURIComponent(id)}/history?company=${encodeURIComponent(companyId)}`,
+  );
+}
+
+export async function fetchColourProgram(
+  query: ColourProgramQuery,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ company: query.company });
+  if (query.q) params.set("q", query.q);
+  if (query.status && query.status !== "all")
+    params.set("status", query.status);
+  if (query.workerId) params.set("workerId", query.workerId);
+  if (query.deliveryPartyId)
+    params.set("deliveryPartyId", query.deliveryPartyId);
+  if (query.brokerId) params.set("brokerId", query.brokerId);
+  return colourProgramListResponseSchema.parse(
+    await api<unknown>(`/job-work/colour-program?${params}`, { signal }),
+  );
+}
+
+export async function createColourProgramEntry(
+  input: ColourProgramCreateInput,
+) {
+  return z.strictObject({ entry: colourProgramEntrySchema }).parse(
+    await api<unknown>("/job-work/colour-program", {
+      method: "POST",
+      body: input,
+    }),
+  ).entry;
+}
+
+export async function recordColourProgramDelivery(
+  input: ColourProgramDeliveryCreateInput,
+) {
+  return z.strictObject({ entry: colourProgramEntrySchema }).parse(
+    await api<unknown>(
+      `/job-work/colour-program/${encodeURIComponent(input.entryId)}/deliveries`,
+      {
+        method: "POST",
+        body: input,
+      },
+    ),
+  ).entry;
+}
+
+export async function deleteColourProgramEntry(
+  companyId: string,
+  entryId: string,
+) {
+  return z
+    .strictObject({ ok: z.literal(true) })
+    .parse(
+      await api<unknown>(
+        `/job-work/colour-program/${encodeURIComponent(entryId)}?company=${encodeURIComponent(companyId)}`,
+        { method: "DELETE" },
+      ),
+    );
+}
+
+export async function fetchWorkerQualityLedger(
+  companyId: string,
+  workerId: string,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ company: companyId, workerId });
+  return workerQualityLedgerResponseSchema.parse(
+    await api<unknown>(`/job-work/worker-ledger?${params}`, { signal }),
+  );
+}
+
+export async function upsertWorkerQualityOpening(
+  input: WorkerQualityOpeningUpsertInput,
+) {
+  return workerQualityLedgerResponseSchema.parse(
+    await api<unknown>("/job-work/worker-ledger/opening", {
+      method: "PUT",
+      body: input,
+    }),
+  );
+}
+
+export async function fetchWorkerReconciliation(
+  companyId: string,
+  month: string,
+  workerId?: string,
+  signal?: AbortSignal,
+) {
+  const params = new URLSearchParams({ company: companyId, month });
+  if (workerId) params.set("workerId", workerId);
+  return workerReconciliationResponseSchema.parse(
+    await api<unknown>(`/job-work/reconciliation?${params}`, { signal }),
+  );
+}
+
+export async function saveDyerHisabComparison(
+  input: DyerComparisonUpsertInput,
+) {
+  return dyerComparisonSaveResultSchema.parse(
+    await api<unknown>("/job-work/reconciliation/hisab", {
+      method: "PUT",
+      body: input,
+    }),
   );
 }
 
@@ -187,71 +354,71 @@ export async function revokeJobChallanLink(sendId: string): Promise<void> {
   );
 }
 
-export function listMasterRecords(kind: MasterKind, signal?: AbortSignal) {
-  return api<{ records: MasterRecord[] }>(`/masters/${kind}`, { signal });
+/** One active share link for a saved challan; reused until turned off. */
+export async function createOperationChallanLink(
+  challanId: string,
+): Promise<string> {
+  const { url } = z
+    .strictObject({ url: z.string() })
+    .parse(
+      await api<unknown>(
+        `/challans/${encodeURIComponent(challanId)}/share-link`,
+        { method: "POST" },
+      ),
+    );
+  return verifyChallanLink(url);
 }
 
-export function saveMasterRecord(input: MasterInput, id?: string) {
-  return api<{ record: MasterRecord }>(
-    `/masters/${input.kind}${id ? `/${encodeURIComponent(id)}` : ""}`,
-    { method: id ? "PUT" : "POST", body: input },
+/** Turns a challan's active share link off so previous links/QRs stop working. */
+export async function revokeOperationChallanLink(
+  challanId: string,
+): Promise<void> {
+  z.strictObject({ ok: z.literal(true) }).parse(
+    await api<unknown>(
+      `/challans/${encodeURIComponent(challanId)}/share-link`,
+      { method: "DELETE" },
+    ),
   );
 }
 
-export function fetchMasterHistory(record: MasterRecord) {
-  return api<{ versions: MasterVersion[] }>(
-    `/masters/${record.kind}/${encodeURIComponent(record.id)}/history`,
-  );
-}
-
-export function restoreMasterVersion(record: MasterRecord, version: number) {
-  return api<{ record: MasterRecord }>(
-    `/masters/${record.kind}/${encodeURIComponent(record.id)}/versions/${version}/restore`,
-    { method: "POST" },
-  );
-}
+export {
+  listMasterRecords,
+  saveMasterRecord,
+  fetchMasterHistory,
+  restoreMasterVersion,
+  listCompanies,
+  createCompany,
+  listParties,
+  createParty,
+  listQualities,
+  createQuality,
+} from "./masters-api";
 
 /** Everything a create or edit sends; the company rides on create only. */
 export type { RawEntryInput } from "@kataria-syntex/shared";
 
-export function listCompanies() {
-  return api<{ companies: Company[] }>("/companies");
+export async function listRawRegister(
+  criteria: RawRegisterCriteria,
+  cursor?: RegisterCursor,
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(criteria))
+    if (value) query.set(key, value);
+  if (cursor) query.set("cursor", JSON.stringify(cursor));
+  return rawRegisterPageSchema.parse(
+    await api<unknown>(`/raw-material/register?${query}`, { signal }),
+  );
 }
 
-export function createCompany(name: string) {
-  return api<{ company: Company }>("/companies", {
-    method: "POST",
-    body: { name },
-  });
-}
-
-export function listParties() {
-  return api<{ parties: Party[] }>("/parties");
-}
-
-/** `tag` rides along when the add comes from the supplier picker. */
-export function createParty(name: string, tag?: string) {
-  return api<{ party: Party }>("/parties", {
-    method: "POST",
-    body: tag ? { name, tag } : { name },
-  });
-}
-
-export function listQualities() {
-  return api<{ qualities: Quality[] }>("/qualities");
-}
-
-export function createQuality(name: string) {
-  return api<{ quality: Quality }>("/qualities", {
-    method: "POST",
-    body: { name },
-  });
-}
-
-export async function listRawEntries(companyId: string, signal?: AbortSignal) {
-  return rawStockRegisterSchema.parse(
+export async function fetchRawReceipt(
+  companyId: string,
+  id: string,
+  signal?: AbortSignal,
+) {
+  return rawReceiptDetailSchema.parse(
     await api<unknown>(
-      `/raw-material?company=${encodeURIComponent(companyId)}`,
+      `/raw-material/${encodeURIComponent(id)}?company=${encodeURIComponent(companyId)}`,
       { signal },
     ),
   );
@@ -265,6 +432,18 @@ export async function fetchRawStockEvidence(
     beforeRevision === undefined ? "" : `?beforeRevision=${beforeRevision}`;
   return rawStockEvidencePageSchema.parse(
     await api<unknown>(`/raw-material/${encodeURIComponent(id)}/stock${query}`),
+  );
+}
+
+export async function fetchQualityStock(
+  companyId: string,
+  signal?: AbortSignal,
+) {
+  return rawQualityStockReportSchema.parse(
+    await api<unknown>(
+      `/raw-material/quality-stock?company=${encodeURIComponent(companyId)}`,
+      { signal },
+    ),
   );
 }
 
@@ -310,8 +489,36 @@ export function restoreVersion(id: string, version: number) {
   );
 }
 
-export function listRecycleBin() {
-  return api<{ items: RecycleItem[] }>("/recycle-bin");
+/** Demo only: a revoked sample session is reopened from the sign-in screen. */
+export async function openDemoSession() {
+  await api<{ ok: boolean }>("/auth/demo/session", { method: "POST" });
+}
+
+export function listRecycleBin(
+  criteria: RecycleBinCriteria = {
+    sort: "deletedAt",
+    direction: "desc",
+    deadline: "all",
+  },
+  cursor?: RecycleBinCursor,
+  signal?: AbortSignal,
+): Promise<RecycleBinPage> {
+  const params = new URLSearchParams();
+  if (criteria.q) params.set("q", criteria.q);
+  if (criteria.deletedAfter) params.set("deletedAfter", criteria.deletedAfter);
+  if (criteria.deletedBefore)
+    params.set("deletedBefore", criteria.deletedBefore);
+  if (criteria.deadline && criteria.deadline !== "all")
+    params.set("deadline", criteria.deadline);
+  if (criteria.sort && criteria.sort !== "deletedAt")
+    params.set("sort", criteria.sort);
+  if (criteria.direction && criteria.direction !== "desc")
+    params.set("direction", criteria.direction);
+  if (cursor) params.set("cursor", JSON.stringify(cursor));
+  const query = params.toString();
+  return api<unknown>(query ? `/recycle-bin?${query}` : "/recycle-bin", {
+    signal,
+  }).then((data) => recycleBinPageSchema.parse(data));
 }
 
 export function restoreRecycleItem(
@@ -330,18 +537,28 @@ export async function listOrders(params: {
   partyId?: string;
   denier?: string;
   q?: string;
+  sort?: OrderSortKey;
+  direction?: "asc" | "desc";
   cursor?: OrderCursor;
+  signal?: AbortSignal;
 }): Promise<OrderPage> {
   const query = new URLSearchParams({ company: params.companyId });
   if (params.status) query.set("status", params.status);
   if (params.partyId) query.set("party", params.partyId);
   if (params.denier) query.set("denier", params.denier);
   if (params.q) query.set("q", params.q);
+  if (params.sort) query.set("sort", params.sort);
+  if (params.direction) query.set("direction", params.direction);
   if (params.cursor) {
     query.set("beforeDate", params.cursor.date);
     query.set("beforeId", params.cursor.id);
+    if (params.cursor.value !== undefined)
+      query.set("beforeValue", String(params.cursor.value ?? ""));
+    if (params.cursor.edge) query.set("edge", params.cursor.edge);
   }
-  return orderPageSchema.parse(await api<unknown>(`/orders?${query}`));
+  return orderPageSchema.parse(
+    await api<unknown>(`/orders?${query}`, { signal: params.signal }),
+  );
 }
 export async function fetchOrder(
   companyId: string,
@@ -436,5 +653,30 @@ export async function searchWorkspace({
   if (category) query.set("category", category);
   return searchResponseSchema.parse(
     await api<unknown>(`/search?${query}`, { signal }),
+  );
+}
+
+export async function fetchOverview(
+  companyId: string,
+  q?: string,
+  signal?: AbortSignal,
+): Promise<OverviewResponse> {
+  const params = new URLSearchParams({ company: companyId });
+  if (q) params.set("q", q);
+  return overviewResponseSchema.parse(
+    await api<unknown>(`/overview?${params}`, { signal }),
+  );
+}
+
+export async function fetchOverviewLane(
+  companyId: string,
+  lane: OverviewLane,
+  options?: { q?: string; cursor?: OverviewCursor; signal?: AbortSignal },
+): Promise<OverviewLanePage> {
+  const params = new URLSearchParams({ company: companyId, lane });
+  if (options?.q) params.set("q", options.q);
+  if (options?.cursor) params.set("cursor", JSON.stringify(options.cursor));
+  return overviewLanePageSchema.parse(
+    await api<unknown>(`/overview?${params}`, { signal: options?.signal }),
   );
 }

@@ -6,9 +6,9 @@ import { ArrowRight } from "lucide-react";
 import { products, shadeBand } from "@kataria-syntex/shared";
 import {
   activeGroup,
-  fibreGroups,
+  familyGroups,
   indexNumber,
-  type FibreGroup,
+  type FamilyGroup,
 } from "@/components/products/catalog";
 import { HankStrip } from "@/components/products/hank-strip";
 import { ProductImage } from "@/components/products/product-image";
@@ -20,18 +20,18 @@ import { useQueryParam } from "@/lib/use-query-param";
 
 const text = copy.products;
 
-/** Spec rows shown in the index: composition, count or denier, and process. */
+/** Spec rows shown in the index: denier or count, yarn and form. */
 const INDEX_SPEC_ROWS = 3;
 
 /** Only the leading above-the-fold photo loads with priority. */
-const leadingCategory = products[0]?.category;
+const leadingGroup = familyGroups[0]?.key;
 
-/** Real dyed shades hung under the dyed group, linked to the shade card. */
+/** Real dyed shades hung under the index, linked to the shade card. */
 const stripShades = shadeBand(9);
 
 function ShadeStrip() {
   return (
-    <figure className="mt-10">
+    <figure className="mt-14 border-t-2 border-ink pt-8">
       <HankStrip shades={stripShades} className="text-ink" />
       <figcaption className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className="text-ink-soft">{text.shadeStrip}</span>
@@ -45,13 +45,13 @@ function ShadeStrip() {
 const YarnRow = memo(function YarnRow({
   product,
 }: {
-  product: FibreGroup["items"][number];
+  product: FamilyGroup["items"][number];
 }) {
   return (
     <li>
       <article className="group relative grid gap-x-8 gap-y-4 border-b border-line py-7 transition-colors duration-200 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-accent md:grid-cols-12 md:py-9">
         <p className="font-mono text-[13px] text-ink-soft md:col-span-2 md:pt-2">
-          {product.code}
+          {product.reference}
         </p>
         <div className="md:col-span-10 lg:col-span-5">
           <h3 className="type-display-3 transition-colors duration-200 group-hover:text-accent">
@@ -86,22 +86,22 @@ const YarnRow = memo(function YarnRow({
 });
 
 /**
- * The yarn range as a printed index, one block per fibre group: number,
- * display heading, a large real photo and every yarn as a spec row. The
- * `type` query value (set by ProductFilter) narrows it to one group, and
- * the remaining group glides into place (useFlip). The exported HTML
- * lists every yarn.
+ * The yarn range as a printed index, one block per yarn family: number,
+ * display heading, a large real photo and every quality as a spec row. The
+ * `type` query value (set by ProductFilter) narrows it to one family, and
+ * the remaining family glides into place (useFlip). The exported HTML lists
+ * every yarn.
  */
 export function ProductIndex() {
   const [type] = useQueryParam("type");
   const active = activeGroup(type);
-  const visible = active ? [active] : fibreGroups;
+  const visible = active ? [active] : familyGroups;
   const list = useFlip<HTMLDivElement>([active?.key ?? null]);
 
   return (
     <div ref={list}>
       {visible.map((group, position) => {
-        const number = indexNumber(fibreGroups.indexOf(group));
+        const number = indexNumber(familyGroups.indexOf(group));
         const lead = group.items[0];
         return (
           <section
@@ -124,18 +124,17 @@ export function ProductIndex() {
                   </span>
                 </p>
                 <h2 id={`${group.key}-heading`} className="mt-5 type-display-2">
-                  {group.category} {text.groupSuffix}
+                  {group.label}
                 </h2>
                 <p className="mt-5 max-w-md type-lede text-ink-soft">
-                  {text.groups[group.category]}
+                  {text.groups[group.family]}
                 </p>
-                {group.category === "Dyed" ? <ShadeStrip /> : null}
               </div>
               <div className="relative aspect-[16/10] overflow-hidden rounded-card bg-surface lg:col-span-7">
                 {lead ? (
                   <ProductImage
                     product={lead}
-                    priority={group.category === leadingCategory}
+                    priority={group.key === leadingGroup}
                     sizes="(min-width: 1360px) 750px, (min-width: 1024px) 55vw, 100vw"
                     className="absolute inset-0 size-full object-cover"
                   />
@@ -150,6 +149,7 @@ export function ProductIndex() {
           </section>
         );
       })}
+      <ShadeStrip />
     </div>
   );
 }

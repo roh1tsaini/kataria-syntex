@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -11,7 +11,11 @@ import {
 } from "lucide-react";
 import { api, friendlyError, useAuth } from "@kataria-syntex/app-core";
 import type { QrLoginInfo } from "@kataria-syntex/shared";
-import { QrScannerDialog } from "@/ui/components/qr-scanner-dialog";
+const QrScannerDialog = lazy(() =>
+  import("@/ui/components/qr-scanner-dialog").then((m) => ({
+    default: m.QrScannerDialog,
+  })),
+);
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -41,10 +45,19 @@ function canonicalCode(value: string): string {
 }
 
 export function CodeEntryForm({
+  formId,
+  approveInBar = false,
+  onCanSubmitChange,
   onBusyChange,
   onSubStepChange,
   onDone,
 }: {
+  /** Lets the popup's top bar submit this form through `form=`. */
+  formId?: string;
+  /** The bar's Tick approves the device, so the body drops its own button. */
+  approveInBar?: boolean;
+  /** Reports whether the Tick can submit, so the bar can disable it. */
+  onCanSubmitChange?: (ready: boolean) => void;
   onBusyChange: (busy: boolean) => void;
   onSubStepChange: (subStep: boolean) => void;
   onDone: () => void;
@@ -141,7 +154,23 @@ export function CodeEntryForm({
     }
   }
 
-  if (!owner) return <p>Only the Super Admin can approve a login.</p>;
+  const scanned = method === "scanned";
+  const requestReady = info?.status === "pending";
+  const targetReady =
+    info?.purpose === "owner" && !!info.ownerProofReady && !!user?.id;
+  const canSubmit =
+    owner &&
+    requestReady &&
+    targetReady &&
+    (scanned
+      ? suffix.length === 4
+      : code.replace(/-/g, "").length === CODE_LENGTH);
+
+  useEffect(() => {
+    onCanSubmitChange?.(canSubmit);
+  }, [canSubmit, onCanSubmitChange]);
+
+  if (!owner) return <p>Only the owner can approve a sign-in.</p>;
 
   if (approved) {
     return (
@@ -172,17 +201,6 @@ export function CodeEntryForm({
     );
   }
 
-  const scanned = method === "scanned";
-  const requestReady = info?.status === "pending";
-  const targetReady =
-    info?.purpose === "owner" && !!info.ownerProofReady && !!user?.id;
-  const canSubmit =
-    owner &&
-    requestReady &&
-    targetReady &&
-    (scanned
-      ? suffix.length === 4
-      : code.replace(/-/g, "").length === CODE_LENGTH);
   return (
     <>
       {method === "choose" ? (
@@ -221,6 +239,7 @@ export function CodeEntryForm({
         </div>
       ) : (
         <form
+          id={formId ?? `${id}-approve`}
           className="device-approval-form"
           onSubmit={(event) => {
             event.preventDefault();
@@ -407,7 +426,7 @@ export function CodeEntryForm({
               </>
             ))}
           {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
-          {(!scanned || requestReady) && (
+          {!approveInBar && (!scanned || requestReady) && (
             <LoadingButton
               type="submit"
               size="lg"
@@ -419,41 +438,55 @@ export function CodeEntryForm({
             </LoadingButton>
           )}
           {!scanned ? (
-            <Button variant="ghost" disabled={busy} onClick={startScan}>
+            <Button
+              variant="ghost"
+              size="lg"
+              disabled={busy}
+              onClick={startScan}
+            >
               <ScanLine aria-hidden />
               Scan QR code instead
             </Button>
           ) : (
-            <Button variant="ghost" disabled={busy} onClick={chooseCode}>
+            <Button
+              variant="ghost"
+              size="lg"
+              disabled={busy}
+              onClick={chooseCode}
+            >
               <Keyboard aria-hidden />
               Enter full code instead
             </Button>
           )}
         </form>
       )}
-      <QrScannerDialog
-        open={scannerOpen}
-        finalFocus={() =>
-          method === "code"
-            ? codeRef.current
-            : method === "choose"
-              ? scanButtonRef.current
-              : (document.getElementById(`${id}-suffix`) ?? false)
-        }
-        onOpenChange={setScannerOpen}
-        onUseCode={chooseCode}
-        onScan={(requestId) => {
-          setScannedId(requestId);
-          setSuffix("");
-          setInfo(null);
-          setInfoError(null);
-          setInfoAttempt((value) => value + 1);
-          setError(null);
-          setMethod("scanned");
-          onSubStepChange(true);
-          setScannerOpen(false);
-        }}
-      />
+      {scannerOpen && (
+        <Suspense fallback={null}>
+          <QrScannerDialog
+            open={scannerOpen}
+            finalFocus={() =>
+              method === "code"
+                ? codeRef.current
+                : method === "choose"
+                  ? scanButtonRef.current
+                  : (document.getElementById(`${id}-suffix`) ?? false)
+            }
+            onOpenChange={setScannerOpen}
+            onUseCode={chooseCode}
+            onScan={(requestId) => {
+              setScannedId(requestId);
+              setSuffix("");
+              setInfo(null);
+              setInfoError(null);
+              setInfoAttempt((value) => value + 1);
+              setError(null);
+              setMethod("scanned");
+              onSubStepChange(true);
+              setScannerOpen(false);
+            }}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

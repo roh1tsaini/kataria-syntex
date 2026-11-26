@@ -1,5 +1,7 @@
 import {
+  lazy,
   memo,
+  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -10,12 +12,13 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 
 import {
   ArrowUpFromLine,
   Building2,
   History,
+  Layers,
   PackageOpen,
   Plus,
   Scale,
@@ -34,10 +37,10 @@ import {
   useAuth,
   toastError,
   toastSuccess,
-  selectRawEntries,
+  ApiError,
+  registerPeriodBounds,
   formatReceiptWeight,
   formatReceiptCounts,
-  summarizeReceiptWeights,
   type RawEntryFilters,
   type RawEntrySortKey,
   type RegisterSort,
@@ -45,15 +48,22 @@ import {
 
 import {
   deleteRawEntry,
-  listJobWork,
+  fetchJobStock,
+  fetchRawReceipt,
   listMasterRecords,
-  listRawEntries,
 } from "@/lib/business-api";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { rawRegisterQuery } from "@/lib/register-queries";
+import {
+  rawReceiptQuery,
+  rawRegisterPageQuery,
+} from "@/lib/raw-register-queries";
 import { useMasters } from "@/store/masters";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import { HistoryPage } from "@/ui/components/history-page";
+const HistoryPage = lazy(() =>
+  import("@/ui/components/history-page").then((module) => ({
+    default: module.HistoryPage,
+  })),
+);
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
@@ -79,6 +89,7 @@ import { useLayerScrollMemory } from "@/ui/lib/work-layers";
 import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
 import { RawStockStatus } from "@/ui/components/raw-stock-facts";
 import { RawStockPage } from "@/ui/components/raw-stock-page";
+import { RawQualityStockPage } from "@/ui/components/raw-quality-stock-page";
 import {
   RegisterActions,
   RegisterCard,
@@ -93,16 +104,18 @@ import {
   REGISTER_PERIOD_OPTIONS,
   RegisterFilterField,
   RegisterNoMatches,
-  RegisterRevealEnd,
   RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   SortableHeading,
-  useRegisterReveal,
   TABLE_ROW_ESTIMATE,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
+import {
+  RegisterServerEnd,
+  RegisterServerStart,
+} from "@/ui/components/register-server-end";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useLoadingDelay } from "@/ui/hooks/use-loading-delay";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
@@ -111,12 +124,11 @@ import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import {
   Empty,
-  EmptyContent,
-  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/ui/components/ui/empty";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 import { cn } from "@/ui/lib/cn";
 
@@ -177,13 +189,33 @@ function rawColumn(summary: RawStockSummary | undefined) {
 }
 
 function rawName(entry: RawEntry) {
+  if (entry.entryKind === "opening_stock") {
+    return entry.lotNo ? `Opening stock · Lot ${entry.lotNo}` : "Opening stock";
+  }
   return entry.lotNo ? `Lot ${entry.lotNo}` : (entry.supplierName ?? "receipt");
 }
 
-function rawAvailable(summary: RawStockSummary | undefined) {
-  if (!summary) return "Unavailable";
-  if (summary.requiresCheck) return "Check needed";
-  return summary.availableKg === null ? "Unknown" : fmtKg(summary.availableKg);
+function rawDisplayTitle(entry: RawEntry, canManage: boolean) {
+  if (entry.entryKind === "opening_stock") {
+    return {
+      text: "Opening stock",
+      muted: false,
+      ariaLabel: `${canManage ? "Edit" : "Details for"} opening stock`,
+    };
+  }
+  return {
+    text: entry.supplierName ?? "No sender recorded",
+    muted: !entry.supplierName,
+    ariaLabel: `${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`,
+  };
+}
+
+function rawReferenceFacts(entry: RawEntry) {
+  const refs: { prefix: string; value: string }[] = [];
+  if (entry.doNo) refs.push({ prefix: "DO", value: entry.doNo });
+  if (entry.challanNo) refs.push({ prefix: "Challan", value: entry.challanNo });
+  if (entry.invoiceNo) refs.push({ prefix: "Inv", value: entry.invoiceNo });
+  return refs;
 }
 
 function RawReceiptWeight({
@@ -196,15 +228,12 @@ function RawReceiptWeight({
   inTable?: boolean;
 }) {
   const showAvailable =
-    !stock ||
-    stock.requiresCheck ||
-    stock.allMaterialMoved ||
-    stock.availableKg !== entry.netKg;
+    !stock || (!stock.requiresCheck && stock.availableKg !== entry.netKg);
   return (
     <div className="receipt-weight">
       <p className="receipt-weight-value">
         {entry.netKg === null ? (
-          "Weight unknown"
+          "Unknown"
         ) : (
           <span className="receipt-weight-number">
             {fmtKg(entry.netKg)}
@@ -216,13 +245,11 @@ function RawReceiptWeight({
         <p className="receipt-weight-stock">
           Available:{" "}
           <span className="inline-block">
-            {rawAvailable(stock)}
-            {!inTable &&
-            stock &&
-            !stock.requiresCheck &&
-            stock.availableKg !== null
-              ? " kg"
-              : ""}
+            {stock
+              ? stock.availableKg === null
+                ? "Unknown"
+                : formatReceiptWeight(stock.availableKg)
+              : "Unavailable"}
           </span>
         </p>
       )}
@@ -230,9 +257,12 @@ function RawReceiptWeight({
   );
 }
 
-/** null for a new receipt; otherwise the record the layer needs. */
+/** null for a new receipt or aggregate view; otherwise the record the layer needs. */
 function layerEntryId(layer: WorkTaskLayer): string | null {
-  if (layer.kind === "receipt") return layer.mode === "new" ? null : layer.id;
+  if (layer.kind === "receipt") {
+    return layer.mode === "edit" ? layer.id : null;
+  }
+  if (layer.kind === "quality-stock") return null;
   return layer.id;
 }
 
@@ -259,6 +289,8 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
 }) {
   const counts = formatReceiptCounts(entry);
   const actions = rawActions(entry);
+  const title = rawDisplayTitle(entry, canManage);
+  const refs = rawReferenceFacts(entry);
   if (start !== undefined) {
     return (
       <li
@@ -275,22 +307,22 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
         >
           <button
             type="button"
-            aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
+            aria-label={title.ariaLabel}
             onClick={() => openEdit(entry)}
             className={cn(
               "receipt-title text-left",
-              !entry.supplierName && "record-link-muted",
+              title.muted && "record-link-muted",
             )}
           >
-            {entry.supplierName ?? "No sender recorded"}
+            {title.text}
           </button>
         </RegisterCardHeader>
         <RegisterCardFacts
           facts={[
-            entry.lotNo ? `Lot ${entry.lotNo}` : "No lot",
+            entry.lotNo && `Lot ${entry.lotNo}`,
             fmtDay(entry.date),
             entry.denier,
-            entry.challanNo && `Challan ${entry.challanNo}`,
+            ...refs.map((ref) => `${ref.prefix} ${ref.value}`),
             entry.ownerName,
           ]}
         />
@@ -303,6 +335,12 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
         <RegisterCardActions
           status={
             <>
+              {entry.entryKind === "opening_stock" && (
+                <Badge className="status-badge">Opening stock</Badge>
+              )}
+              {entry.creditNoteWithStock && (
+                <Badge className="status-badge">Credit note</Badge>
+              )}
               {entry.ownerType === "party" && (
                 <Badge className="status-badge">Party</Badge>
               )}
@@ -325,18 +363,27 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
         <div className="min-w-0">
           <button
             type="button"
-            aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
+            aria-label={title.ariaLabel}
             onClick={() => openEdit(entry)}
-            className={cn(
-              "record-link",
-              !entry.supplierName && "record-link-muted",
-            )}
+            className={cn("record-link", title.muted && "record-link-muted")}
           >
-            {entry.supplierName ?? "No sender recorded"}
+            {title.text}
           </button>
-          {entry.challanNo && (
-            <p className="table-secondary">
-              Challan <span className="record-id">{entry.challanNo}</span>
+          {(refs.length > 0 ||
+            entry.entryKind === "opening_stock" ||
+            entry.creditNoteWithStock) && (
+            <p className="table-secondary flex flex-wrap items-center gap-x-2 gap-y-1">
+              {entry.entryKind === "opening_stock" && (
+                <Badge className="status-badge">Opening stock</Badge>
+              )}
+              {entry.creditNoteWithStock && (
+                <Badge className="status-badge">Credit note</Badge>
+              )}
+              {refs.map((ref) => (
+                <span key={`${ref.prefix}:${ref.value}`}>
+                  {ref.prefix} <span className="record-id">{ref.value}</span>
+                </span>
+              ))}
             </p>
           )}
           {entry.notes && (
@@ -424,19 +471,70 @@ export function RawMaterialPage() {
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
   const { confirm, dialog } = useConfirm();
   const account = registerAccountKey(user);
-  const options = rawRegisterQuery(account, activeCompanyId);
-  const register = useQuery({
+  const searchQuery = useDeferredValue(search);
+  const period = registerPeriodBounds(filters.period);
+  const options = rawRegisterPageQuery(account, activeCompanyId, {
+    q: searchQuery.trim().slice(0, 1000) || undefined,
+    supplier: filters.supplierId || undefined,
+    owner: filters.ownerId || undefined,
+    denier: filters.denier || undefined,
+    first: period?.first,
+    last: period?.last,
+    sort: sort.key,
+    direction: sort.direction,
+  });
+  const register = useInfiniteQuery({
     ...options,
     enabled: account !== null && activeCompanyId !== null,
-    refetchOnMount: "always",
+    placeholderData: (previous, query) =>
+      query?.queryKey[1] === account && query.queryKey[2] === activeCompanyId
+        ? previous
+        : undefined,
   });
+  const pages = register.data?.pages;
+  const firstPage = pages?.[0];
+  const summary = firstPage?.summary;
+  const [cachedFacets, setCachedFacets] = useState<{
+    key: string;
+    facets: NonNullable<NonNullable<typeof firstPage>["facets"]>;
+  } | null>(null);
+  const facetCompanyKey = `${account ?? ""}:${activeCompanyId ?? ""}`;
+  const pageFacets = pages?.find((page) => page.facets)?.facets;
+  if (
+    pageFacets &&
+    (cachedFacets?.key !== facetCompanyKey ||
+      cachedFacets.facets !== pageFacets)
+  ) {
+    setCachedFacets({ key: facetCompanyKey, facets: pageFacets });
+  }
+  const activeFacets =
+    pageFacets ??
+    (cachedFacets?.key === facetCompanyKey ? cachedFacets.facets : undefined);
+  const registerRows = useMemo(() => {
+    if (!pages) return null;
+    return [
+      ...new Map(
+        pages.flatMap((page) => page.entries).map((entry) => [entry.id, entry]),
+      ).values(),
+    ];
+  }, [pages]);
   const entries =
-    register.data?.entries ??
+    registerRows ??
     (companiesLoaded && !activeCompanyId ? EMPTY_ENTRIES : null);
-  const stock = register.data?.stock ?? EMPTY_STOCK;
-  const loadError = register.error
-    ? friendlyError(register.error, "Could not load entries.")
-    : mastersError;
+  const stock = useMemo(
+    () =>
+      pages
+        ? (Object.assign(
+            {},
+            ...pages.map((page) => page.stock),
+          ) as typeof EMPTY_STOCK)
+        : EMPTY_STOCK,
+    [pages],
+  );
+  const loadError =
+    register.error && !register.isFetchNextPageError
+      ? friendlyError(register.error, "Could not load entries.")
+      : mastersError;
   const showLoading = useLoadingDelay(entries === null && !loadError);
 
   const loadMasters = useCallback(async () => {
@@ -450,7 +548,7 @@ export function RawMaterialPage() {
 
   const refreshEntries = async () => {
     if (registerAccountKey(useAuth.getState().user) !== account) return;
-    const filters = { queryKey: options.queryKey, exact: true };
+    const filters = { queryKey: ["raw-material", account, activeCompanyId] };
     await appQueryClient.cancelQueries(filters);
     await appQueryClient.invalidateQueries(filters);
   };
@@ -476,6 +574,34 @@ export function RawMaterialPage() {
     () => parseWorkTaskStack(params.get(WORK_TASK_PARAM)),
     [params],
   );
+  const entryById = useMemo(
+    () => new Map((entries ?? []).map((entry) => [entry.id, entry])),
+    [entries],
+  );
+  const detailIds = [
+    ...new Set([
+      requestedEntryId,
+      ...layers.map((layer) =>
+        layer.kind === "send" ? null : layerEntryId(layer),
+      ),
+    ]),
+  ].filter((id): id is string => Boolean(id) && !entryById.has(id ?? ""));
+  const details = useQueries({
+    queries: detailIds.map((id) => ({
+      ...rawReceiptQuery(account, activeCompanyId, id),
+      enabled: Boolean(account && activeCompanyId),
+    })),
+  });
+  const detailById = new Map(
+    detailIds.map((id, index) => [id, details[index]]),
+  );
+  const requested = requestedEntryId
+    ? (entryById.get(requestedEntryId) ??
+      detailById.get(requestedEntryId)?.data?.entry)
+    : undefined;
+  const requestedError = requestedEntryId
+    ? detailById.get(requestedEntryId)?.error
+    : null;
 
   useLayerScrollMemory(rootRef, layers.length);
 
@@ -529,14 +655,18 @@ export function RawMaterialPage() {
   );
 
   useEffect(() => {
-    if (!requestedEntryId || entries === null) return;
-    const entry = entries.find((item) => item.id === requestedEntryId);
+    if (!requestedEntryId || (!requested && !requestedError)) return;
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
         next.delete("entry");
-        if (!entry) {
-          toastError("That receipt isn't available anymore.");
+        if (!requested) {
+          toastError(
+            friendlyError(
+              requestedError,
+              "That receipt isn't available anymore.",
+            ),
+          );
           return next;
         }
         const stack = parseWorkTaskStack(next.get(WORK_TASK_PARAM));
@@ -545,13 +675,13 @@ export function RawMaterialPage() {
           ...stack,
           ...(hasReceipt
             ? []
-            : [{ kind: "receipt", mode: "edit", id: entry.id } as const]),
+            : [{ kind: "receipt", mode: "edit", id: requested.id } as const]),
         ]);
       },
       { replace: true },
     );
     reestablishSaveTrap();
-  }, [entries, requestedEntryId, setParams]);
+  }, [requested, requestedError, requestedEntryId, setParams]);
 
   const retry = () => {
     setMastersError(null);
@@ -561,6 +691,14 @@ export function RawMaterialPage() {
 
   const openCreate = () => {
     appendLayer({ kind: "receipt", mode: "new" });
+  };
+
+  const openOpening = () => {
+    appendLayer({ kind: "receipt", mode: "opening" });
+  };
+
+  const openQualityStock = () => {
+    appendLayer({ kind: "quality-stock" });
   };
 
   const openEdit = useCallback(
@@ -575,7 +713,7 @@ export function RawMaterialPage() {
     deletingRef.current = true;
     try {
       await confirm({
-        title: `Delete ${entry.supplierName ?? "receipt"}${entry.lotNo ? ` · Lot ${entry.lotNo}` : ""} · ${formatReceiptWeight(entry.netKg)}?`,
+        title: `Delete ${entry.entryKind === "opening_stock" ? "opening stock" : (entry.supplierName ?? "receipt")}${entry.lotNo ? ` · Lot ${entry.lotNo}` : ""} · ${formatReceiptWeight(entry.netKg)}?`,
         description:
           "It moves to the Recycle bin for 30 days, and its stock leaves with it.",
         confirmLabel: "Delete",
@@ -600,24 +738,48 @@ export function RawMaterialPage() {
     }
   };
 
-  const searchQuery = useDeferredValue(search);
-  const filteredEntries = useMemo(
-    () => selectRawEntries(entries ?? [], searchQuery, filters, sort),
-    [entries, searchQuery, filters, sort],
-  );
-  const viewKey = JSON.stringify([activeCompanyId, searchQuery, filters, sort]);
+  const filteredEntries = entries ?? EMPTY_ENTRIES;
+  const viewKey = JSON.stringify(options.queryKey);
   const phone = useFormFactor();
   const presentation = view === "board" ? "board" : phone ? "cards" : "table";
-  const reveal = useRegisterReveal(filteredEntries, viewKey, presentation);
-  const revealEnd = <RegisterRevealEnd {...reveal} />;
-  const tableWindow = useRegisterWindow(
-    reveal.rows,
-    reveal.sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: view === "list" && !phone },
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const revealStart = (
+    <RegisterServerStart
+      active={
+        register.hasPreviousPage &&
+        !register.isPlaceholderData &&
+        layers.length === 0
+      }
+      loading={register.isFetchingPreviousPage}
+      error={register.isFetchPreviousPageError ? register.error : null}
+      load={register.fetchPreviousPage}
+      version={filteredEntries.length}
+    />
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
+  const revealEnd = (
+    <RegisterServerEnd
+      sentinelRef={sentinelRef}
+      active={
+        register.hasNextPage &&
+        !register.isPlaceholderData &&
+        layers.length === 0
+      }
+      loading={register.isFetchingNextPage}
+      error={register.isFetchNextPageError ? register.error : null}
+      load={register.fetchNextPage}
+      shown={filteredEntries.length}
+      total={summary?.count ?? 0}
+    />
+  );
+  const tableWindow = useRegisterWindow(
+    filteredEntries,
+    sentinelRef,
+    TABLE_ROW_ESTIMATE,
+    { enabled: view === "list" && !phone, windowKey: viewKey },
+  );
+  const cardsWindow = useRegisterWindow(filteredEntries, sentinelRef, 132, {
     enabled: view === "list" && phone,
+    windowKey: viewKey,
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
@@ -627,12 +789,11 @@ export function RawMaterialPage() {
     const suppliers = new Map<string, string>();
     const owners = new Map<string, string>();
     const deniers = new Set<string>();
-    for (const entry of entries ?? []) {
-      if (entry.supplierId && entry.supplierName)
-        suppliers.set(entry.supplierId, entry.supplierName);
-      owners.set(entry.ownerId, entry.ownerName);
-      if (entry.denier) deniers.add(entry.denier);
-    }
+    for (const item of activeFacets?.suppliers ?? [])
+      suppliers.set(item.id, item.name);
+    for (const item of activeFacets?.owners ?? [])
+      owners.set(item.id, item.name);
+    for (const value of activeFacets?.deniers ?? []) deniers.add(value);
     const named = (values: Map<string, string>) =>
       [...values]
         .map(([value, label]) => ({ value, label }))
@@ -647,7 +808,7 @@ export function RawMaterialPage() {
           .map((value) => ({ value, label: value })),
       ],
     };
-  }, [entries]);
+  }, [activeFacets]);
   const activeFilters = [
     ...(filters.supplierId
       ? [
@@ -694,22 +855,14 @@ export function RawMaterialPage() {
     setSearch("");
     setFilters(EMPTY_FILTERS);
   };
-  const weights = useMemo(
-    () => summarizeReceiptWeights(filteredEntries),
-    [filteredEntries],
-  );
-  const supplierCount = useMemo(() => {
-    const suppliers = new Set<string>();
-    for (const entry of filteredEntries)
-      if (entry.supplierId !== null) suppliers.add(entry.supplierId);
-    return suppliers.size;
-  }, [filteredEntries]);
+  const weights = summary ?? { knownKg: 0, unweighedCount: 0 };
+  const supplierCount = summary?.supplierCount ?? 0;
   const activeCompanyName = useMemo(
     () => companies.find((company) => company.id === activeCompanyId)?.name,
     [companies, activeCompanyId],
   );
   const noCompany = companiesLoaded && companies.length === 0;
-  const hasEntries = entries !== null && entries.length > 0;
+  const hasEntries = Boolean(summary?.total);
   const rawMoves = useCallback(
     (entry: RawEntry): RegisterMove[] => {
       const group = rawColumn(stock[entry.id]);
@@ -758,14 +911,14 @@ export function RawMaterialPage() {
       list.push(
         {
           label: "Stock",
-          name: `Stock for ${entry.lotNo ?? entry.supplierName ?? "receipt"}`,
+          name: `Stock for ${entry.lotNo ?? (entry.entryKind === "opening_stock" ? "opening stock" : (entry.supplierName ?? "receipt"))}`,
           icon: Scale,
           title: "Stock checks and corrections",
           onSelect: () => appendLayer({ kind: "stock", id: entry.id }),
         },
         {
           label: "History",
-          name: `History for ${entry.supplierName ?? "receipt"}`,
+          name: `History for ${entry.entryKind === "opening_stock" ? "opening stock" : (entry.supplierName ?? "receipt")}`,
           icon: History,
           title: "Entry history",
           onSelect: () => appendLayer({ kind: "history", id: entry.id }),
@@ -800,23 +953,41 @@ export function RawMaterialPage() {
   const renderBoardCard = useCallback(
     (entry: RawEntry) => {
       const summary = stock[entry.id];
-      const sender = entry.supplierName ?? "No sender recorded";
+      const title = rawDisplayTitle(entry, canManage);
+      const refs = rawReferenceFacts(entry);
+      const statusBadges = (
+        <>
+          {entry.entryKind === "opening_stock" && (
+            <Badge className="status-badge">Opening stock</Badge>
+          )}
+          {entry.creditNoteWithStock && (
+            <Badge className="status-badge">Credit note</Badge>
+          )}
+          {summary &&
+            !summary.requiresCheck &&
+            summary.differenceKg !== null &&
+            summary.differenceKg !== 0 && <RawStockStatus stock={summary} />}
+        </>
+      );
       return {
         title: (
           <button
             type="button"
-            className={cn(
-              "record-link",
-              !entry.supplierName && "record-link-muted",
-            )}
-            aria-label={`${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`}
+            className={cn("record-link", title.muted && "record-link-muted")}
+            aria-label={title.ariaLabel}
             onClick={() => openEdit(entry)}
           >
-            {sender}
+            {title.text}
           </button>
         ),
-        titleText: sender,
-        meta: `${entry.lotNo ? `Lot ${entry.lotNo}` : "No lot"}${entry.denier ? ` · ${entry.denier}` : ""}`,
+        titleText: title.text,
+        meta: [
+          entry.lotNo && `Lot ${entry.lotNo}`,
+          entry.denier,
+          ...refs.map((ref) => `${ref.prefix} ${ref.value}`),
+        ]
+          .filter(Boolean)
+          .join(" · "),
         quantity: !summary
           ? "Stock unavailable"
           : summary.requiresCheck
@@ -826,30 +997,59 @@ export function RawMaterialPage() {
               : `Available: ${fmtKg(summary.availableKg)} kg`,
         detail: `${entry.ownerName} · ${fmtDay(entry.date)}`,
         status:
-          summary &&
-          !summary.requiresCheck &&
-          summary.differenceKg !== null &&
-          summary.differenceKg !== 0 ? (
-            <RawStockStatus stock={summary} />
-          ) : undefined,
+          entry.entryKind === "opening_stock" ||
+          entry.creditNoteWithStock ||
+          (summary &&
+            !summary.requiresCheck &&
+            summary.differenceKg !== null &&
+            summary.differenceKg !== 0)
+            ? statusBadges
+            : undefined,
       };
     },
     [stock, canManage, openEdit],
   );
-  const action =
-    !loaded ||
-    !(noCompany ? canWork(user, "masters.manage") : canManage) ? undefined : (
+  const canAddCompany = noCompany && canWork(user, "masters.manage");
+  const action = !loaded ? undefined : noCompany ? (
+    canAddCompany ? (
+      <PagePrimaryAction
+        onClick={() => setCompanyOpen(true)}
+        icon={<Plus aria-hidden />}
+        label="Add company"
+        title="Add company"
+      />
+    ) : undefined
+  ) : (
+    <div className="flex flex-wrap items-center justify-end gap-2">
       <Button
-        onClick={noCompany ? () => setCompanyOpen(true) : openCreate}
-        shape="capsule"
-        className="page-primary-action"
-        aria-label={noCompany ? "Add company" : "New entry"}
-        title={noCompany ? "Add company" : "New entry"}
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={openQualityStock}
       >
-        <Plus className="size-4" aria-hidden />
-        <span>{noCompany ? "Add company" : "New entry"}</span>
+        <Layers aria-hidden className="size-4" />
+        Stock by quality
       </Button>
-    );
+      {canManage && (
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={openOpening}
+          >
+            Opening stock
+          </Button>
+          <PagePrimaryAction
+            onClick={openCreate}
+            icon={<Plus aria-hidden />}
+            label="New receipt"
+            title="New receipt"
+          />
+        </>
+      )}
+    </div>
+  );
 
   const renderLayer = (layer: WorkTaskLayer, index: number) => {
     const top = index === layers.length - 1;
@@ -863,12 +1063,11 @@ export function RawMaterialPage() {
       className: "work-page-layer",
     };
     const targetId = layerEntryId(layer);
-    if (
-      layer.kind !== "send" &&
-      targetId &&
-      entries !== null &&
-      !entries.some((entry) => entry.id === targetId)
-    ) {
+    const detail = targetId ? detailById.get(targetId) : undefined;
+    const target = targetId
+      ? (entryById.get(targetId) ?? detail?.data?.entry)
+      : undefined;
+    if (detail?.error instanceof ApiError && detail.error.status === 404) {
       return (
         <div key={key} {...layerProps}>
           <WorkPage
@@ -884,7 +1083,11 @@ export function RawMaterialPage() {
         </div>
       );
     }
-    if (layer.kind !== "send" && targetId && entries === null && loadError) {
+    if (
+      targetId &&
+      !target &&
+      (detail?.error || (!activeCompanyId && loadError))
+    ) {
       return (
         <div key={key} {...layerProps}>
           <WorkPage
@@ -895,33 +1098,51 @@ export function RawMaterialPage() {
             <ScreenNotice
               tone="error"
               action={
-                <Button variant="outline" size="sm" onClick={retry}>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => (detail ? void detail.refetch() : retry())}
+                >
                   Try again
                 </Button>
               }
             >
-              {loadError}
+              {detail?.error
+                ? friendlyError(detail.error, "Could not load this receipt.")
+                : loadError}
             </ScreenNotice>
           </WorkPage>
         </div>
       );
     }
+    if (layer.kind === "quality-stock") {
+      return (
+        <div key={key} {...layerProps}>
+          <RawQualityStockPage
+            onBack={() => closeLayers(index)}
+            onOpenStock={(entryId) =>
+              appendLayer({ kind: "stock", id: entryId })
+            }
+          />
+        </div>
+      );
+    }
     if (layer.kind === "receipt") {
-      if (layer.mode === "edit" && entries === null)
+      if (layer.mode === "edit" && !target)
         return (
           <div key={key} {...layerProps}>
             <WorkLayerSkeleton width="form" />
           </div>
         );
       const editingEntry =
-        layer.mode === "new"
+        layer.mode === "new" || layer.mode === "opening"
           ? null
-          : (entries?.find((entry) => entry.id === layer.id) ?? null);
-      if (layer.mode === "edit" && !editingEntry) return null;
+          : (target ?? null);
       return (
         <div key={key} {...layerProps}>
           <RawMaterialFormPage
             editing={editingEntry}
+            initialKind={layer.mode === "opening" ? "opening_stock" : "receipt"}
             onBack={() => closeLayers(index)}
             onSaved={() => void refreshEntries()}
             onDelete={(entry) => void onDelete(entry)}
@@ -951,14 +1172,13 @@ export function RawMaterialPage() {
         </div>
       );
     }
-    const recordEntry = entries?.find((entry) => entry.id === layer.id) ?? null;
-    if (entries === null)
+    const recordEntry = target;
+    if (!recordEntry)
       return (
         <div key={key} {...layerProps}>
           <WorkLayerSkeleton />
         </div>
       );
-    if (!recordEntry) return null;
     if (layer.kind === "stock" || layer.kind === "check") {
       const stockKey = `${recordEntry.id}:${activeCompanyId}:${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}`;
       return (
@@ -975,11 +1195,13 @@ export function RawMaterialPage() {
     }
     return (
       <div key={key} {...layerProps}>
-        <HistoryPage
-          entry={recordEntry}
-          onBack={() => closeLayers(index)}
-          onRestored={() => void refreshEntries()}
-        />
+        <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+          <HistoryPage
+            entry={recordEntry}
+            onBack={() => closeLayers(index)}
+            onRestored={() => void refreshEntries()}
+          />
+        </Suspense>
       </div>
     );
   };
@@ -1025,10 +1247,6 @@ export function RawMaterialPage() {
                         : "Total received",
                       value:
                         entries === null ? undefined : fmtKg(weights.knownKg),
-                      phoneValue:
-                        entries === null
-                          ? undefined
-                          : Math.round(weights.knownKg).toLocaleString("en-IN"),
                       unit: "kg",
                       detail: weights.unweighedCount
                         ? `${weights.unweighedCount} ${weights.unweighedCount === 1 ? "receipt has" : "receipts have"} unknown weight.`
@@ -1039,7 +1257,7 @@ export function RawMaterialPage() {
                       value:
                         entries === null
                           ? undefined
-                          : filteredEntries.length.toLocaleString("en-IN"),
+                          : (summary?.count ?? 0).toLocaleString("en-IN"),
                     },
                     {
                       label: "Senders",
@@ -1058,10 +1276,8 @@ export function RawMaterialPage() {
                 ) : (
                   <RegisterToolbar
                     title="Received entries"
-                    count={
-                      entries === null ? undefined : filteredEntries.length
-                    }
-                    total={entries?.length}
+                    count={summary?.count ?? 0}
+                    total={summary?.total ?? 0}
                     search={search}
                     onSearchChange={setSearch}
                     searchLabel="Search raw material entries"
@@ -1125,48 +1341,27 @@ export function RawMaterialPage() {
                           <Building2 aria-hidden />
                         </EmptyMedia>
                         <EmptyTitle>Add a company first</EmptyTitle>
-                        <EmptyDescription>
-                          Raw material belongs to a company.
-                        </EmptyDescription>
                       </EmptyHeader>
-                      {canWork(user, "masters.manage") && (
-                        <EmptyContent>
-                          <Button onClick={() => setCompanyOpen(true)}>
-                            <Plus aria-hidden />
-                            Add company
-                          </Button>
-                        </EmptyContent>
-                      )}
                     </Empty>
-                  ) : entries.length === 0 ? (
+                  ) : !hasEntries ? (
                     <Empty className="m-3 border-0 md:m-4">
                       <EmptyHeader>
                         <EmptyMedia variant="icon">
                           <PackageOpen aria-hidden />
                         </EmptyMedia>
                         <EmptyTitle>No yarn received yet</EmptyTitle>
-                        <EmptyDescription>
-                          Record incoming yarn receipts to track factory stock.
-                        </EmptyDescription>
                       </EmptyHeader>
-                      {canManage && (
-                        <EmptyContent>
-                          <Button onClick={openCreate}>
-                            <Plus aria-hidden />
-                            Add the first receipt
-                          </Button>
-                        </EmptyContent>
-                      )}
                     </Empty>
                   ) : filteredEntries.length === 0 ? (
                     <RegisterNoMatches onClear={clearAll} />
                   ) : (
                     <RegisterViewPanel view={view}>
+                      {revealStart}
                       {view === "board" ? (
                         <RegisterBoard
                           label="Raw material board"
                           columns={boardColumns}
-                          records={reveal.rows}
+                          records={filteredEntries}
                           columnFor={columnFor}
                           recordName={rawName}
                           actionsFor={rawActions}
@@ -1180,14 +1375,15 @@ export function RawMaterialPage() {
                           style={{ height: cardsWindow.getTotalSize() }}
                         >
                           {cardsItems.map((virtualRow) => {
-                            const entry = reveal.rows[virtualRow.index];
+                            const entry = filteredEntries[virtualRow.index];
                             return (
                               <ReceiptRegisterRow
                                 key={entry.id}
                                 entry={entry}
                                 index={virtualRow.index}
                                 isLast={
-                                  virtualRow.index === reveal.rows.length - 1
+                                  virtualRow.index ===
+                                  filteredEntries.length - 1
                                 }
                                 start={virtualRow.start}
                                 measure={cardsWindow.measureElement}
@@ -1267,7 +1463,8 @@ export function RawMaterialPage() {
                                 items={tableItems}
                                 colSpan={6}
                                 renderRow={(virtualRow) => {
-                                  const entry = reveal.rows[virtualRow.index];
+                                  const entry =
+                                    filteredEntries[virtualRow.index];
                                   return (
                                     <ReceiptRegisterRow
                                       key={entry.id}
@@ -1275,7 +1472,7 @@ export function RawMaterialPage() {
                                       index={virtualRow.index}
                                       isLast={
                                         virtualRow.index ===
-                                        reveal.rows.length - 1
+                                        filteredEntries.length - 1
                                       }
                                       measure={tableWindow.measureElement}
                                       summary={stock[entry.id]}
@@ -1354,25 +1551,24 @@ function RawSendTask({
       };
     }
     Promise.all([
-      listRawEntries(companyId),
-      listJobWork(companyId),
+      fetchRawReceipt(companyId, receiptId),
+      fetchJobStock(companyId),
       listMasterRecords("party"),
       listMasterRecords("color"),
       listMasterRecords("tare_item"),
     ])
-      .then(([raw, job, parties, colors, tare]) => {
+      .then(([raw, jobStock, parties, colors, tare]) => {
         if (
           !live ||
           useMasters.getState().activeCompanyId !== companyId ||
           useAuth.getState().user?.id !== accountId
         )
           return;
-        const matches = job.stock.filter(
+        const matches = jobStock.filter(
           (source) => source.receiptId === receiptId,
         );
         if (
-          !raw.entries.some((entry) => entry.id === receiptId) ||
-          rawColumn(raw.stock[receiptId]) !== "available" ||
+          rawColumn(raw.stock) !== "available" ||
           matches.length !== 1 ||
           matches[0].availableKg === 0
         ) {
@@ -1383,7 +1579,7 @@ function RawSendTask({
         }
         setResult({
           source: matches[0],
-          stock: job.stock,
+          stock: jobStock,
           masters: [...parties.records, ...colors.records, ...tare.records],
         });
       })

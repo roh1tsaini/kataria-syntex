@@ -839,4 +839,91 @@ describe("local demo worker arrivals", () => {
     ).sends;
     expect(after).toEqual(before);
   });
+
+  test("searches across fields, sorts by worker A-Z, tracks total vs totalMatching, and pages backward", async () => {
+    const { api, data } = fixture([]);
+    const baseParty = data.masters.find((m) => m.kind === "party");
+    if (!baseParty || baseParty.kind !== "party")
+      throw new Error("Missing party fixture");
+    const secondWorker = {
+      ...baseParty,
+      id: "demo-worker-alpha",
+      name: "Alpha Dyeing",
+    };
+    data.masters.push(secondWorker);
+    data.parties.push(secondWorker);
+    const createdIds: string[] = [];
+    for (let i = 0; i < 55; i++) {
+      const id = crypto.randomUUID();
+      createdIds.push(id);
+      const res = await api.app.request("/", {
+        method: "POST",
+        headers: operationHeaders(operation()),
+        body: JSON.stringify({
+          id,
+          companyId: "demo-company",
+          workerId: i === 0 ? "demo-worker-alpha" : "demo-worker",
+          date: `2026-10-${String((i % 28) + 1).padStart(2, "0")}`,
+          challanNo: i === 0 ? "CH-ALPHA" : `CH-${String(i).padStart(2, "0")}`,
+          notes: i === 0 ? "Special batch" : null,
+          measurements: measurements(),
+          outputs: [
+            output({
+              matchingStatus: "needs_matching",
+              sourceLinks: [],
+            }),
+          ],
+        }),
+      });
+      expect(res.status).toBe(201);
+    }
+
+    const filtered = workerArrivalPageSchema.parse(
+      await (
+        await api.app.request(
+          "/?company=demo-company&sort=worker&direction=asc&q=alpha%20needs%20matching",
+        )
+      ).json(),
+    );
+    expect(filtered.total).toBe(55);
+    expect(filtered.totalMatching).toBe(1);
+    expect(filtered.arrivals[0]?.workerName).toBe("Alpha Dyeing");
+
+    const page1 = workerArrivalPageSchema.parse(
+      await (
+        await api.app.request(
+          "/?company=demo-company&sort=worker&direction=asc",
+        )
+      ).json(),
+    );
+    expect(page1.arrivals[0]?.workerId).toBe("demo-worker-alpha");
+    expect(page1.prevCursor).toBeNull();
+    expect(page1.nextCursor).not.toBeNull();
+    const cursor = page1.nextCursor;
+    if (!cursor) throw new Error("Missing worker cursor");
+
+    const page2 = workerArrivalPageSchema.parse(
+      await (
+        await api.app.request(
+          `/?company=demo-company&sort=worker&direction=asc&beforeDate=${cursor.date}&beforeId=${cursor.id}&beforeWorker=${encodeURIComponent(cursor.worker ?? "")}`,
+        )
+      ).json(),
+    );
+    expect(page2.arrivals).toHaveLength(5);
+    expect(page2.prevCursor).not.toBeNull();
+    const prev = page2.prevCursor;
+    if (!prev) throw new Error("Missing prevCursor");
+
+    const back = workerArrivalPageSchema.parse(
+      await (
+        await api.app.request(
+          `/?company=demo-company&sort=worker&direction=asc&beforeDate=${prev.date}&beforeId=${prev.id}&beforeWorker=${encodeURIComponent(prev.worker ?? "")}&edge=prev`,
+        )
+      ).json(),
+    );
+    expect(back.arrivals.map((a) => a.id)).toEqual(
+      page1.arrivals.map((a) => a.id),
+    );
+    expect(back.prevCursor).toBeNull();
+  });
 });

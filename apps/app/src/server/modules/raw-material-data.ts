@@ -1,9 +1,18 @@
 import { and, eq, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
-import type { OwnerType, RawEntry, RawSnapshot } from "@kataria-syntex/shared";
+import type {
+  OwnerType,
+  RawEntry,
+  RawEntryKind,
+  RawSnapshot,
+} from "@kataria-syntex/shared";
 import { batches, companies, parties, rawEntries } from "../db/schema";
 import type { Db, Transaction } from "../lib/db";
 import { HistoryError } from "../lib/history";
+
+function normalizeEntryKind(value: string | null | undefined): RawEntryKind {
+  return value === "opening_stock" ? "opening_stock" : "receipt";
+}
 
 export async function lockRawSnapshot(tx: Transaction, id: string) {
   const [row] = await tx
@@ -14,6 +23,7 @@ export async function lockRawSnapshot(tx: Transaction, id: string) {
       stockRevision: batches.stockRevision,
       quantityReviewRequired: batches.quantityReviewRequired,
       allMaterialMoved: batches.allMaterialMoved,
+      entryKind: rawEntries.entryKind,
       date: rawEntries.date,
       supplierId: rawEntries.supplierId,
       ownerId: batches.ownerId,
@@ -22,10 +32,15 @@ export async function lockRawSnapshot(tx: Transaction, id: string) {
       grossKg: rawEntries.grossKg,
       tareKg: rawEntries.tareKg,
       bags: rawEntries.bags,
+      eachBagKg: rawEntries.eachBagKg,
       cones: rawEntries.cones,
+      boxes: rawEntries.boxes,
       notes: rawEntries.notes,
       denier: batches.denier,
+      doNo: rawEntries.doNo,
       challanNo: rawEntries.supplierChallanNo,
+      invoiceNo: rawEntries.invoiceNo,
+      creditNoteWithStock: rawEntries.creditNoteWithStock,
     })
     .from(rawEntries)
     .innerJoin(batches, eq(batches.id, rawEntries.batchId))
@@ -34,6 +49,7 @@ export async function lockRawSnapshot(tx: Transaction, id: string) {
     .for("update");
   if (!row) throw new HistoryError("not_found", 404);
   const snapshot: RawSnapshot = {
+    entryKind: normalizeEntryKind(row.entryKind),
     date: row.date,
     supplierId: row.supplierId,
     ownerId: row.ownerId,
@@ -42,10 +58,15 @@ export async function lockRawSnapshot(tx: Transaction, id: string) {
     grossKg: row.grossKg,
     tareKg: row.tareKg,
     bags: row.bags,
+    eachBagKg: row.eachBagKg,
     cones: row.cones,
+    boxes: row.boxes,
     notes: row.notes,
     denier: row.denier,
+    doNo: row.doNo,
     challanNo: row.challanNo,
+    invoiceNo: row.invoiceNo,
+    creditNoteWithStock: Boolean(row.creditNoteWithStock),
   };
   return {
     batchId: row.batchId,
@@ -63,15 +84,21 @@ export async function lockRawSnapshot(tx: Transaction, id: string) {
 
 export const joined = {
   id: rawEntries.id,
+  entryKind: rawEntries.entryKind,
   date: rawEntries.date,
   supplierId: rawEntries.supplierId,
   supplierName: parties.name,
   grossKg: rawEntries.grossKg,
   tareKg: rawEntries.tareKg,
   bags: rawEntries.bags,
+  eachBagKg: rawEntries.eachBagKg,
   cones: rawEntries.cones,
+  boxes: rawEntries.boxes,
   notes: rawEntries.notes,
+  doNo: rawEntries.doNo,
   challanNo: rawEntries.supplierChallanNo,
+  invoiceNo: rawEntries.invoiceNo,
+  creditNoteWithStock: rawEntries.creditNoteWithStock,
   batchId: rawEntries.batchId,
   lotNo: batches.lotNo,
   netKg: batches.kg,
@@ -86,18 +113,24 @@ export const joined = {
 
 export type JoinedRawEntry = {
   id: string;
+  entryKind: string;
   date: string;
   supplierId: string | null;
   supplierName: string | null;
   grossKg: number | null;
   tareKg: number | null;
   notes: string | null;
+  doNo: string | null;
   challanNo: string | null;
+  invoiceNo: string | null;
+  creditNoteWithStock: number;
   batchId: string;
   lotNo: string | null;
   netKg: number | null;
   bags: number | null;
+  eachBagKg: number | null;
   cones: number | null;
+  boxes: number | null;
   denier: string | null;
   ownerId: string;
   createdAt: string;
@@ -107,8 +140,8 @@ export type JoinedRawEntry = {
   quantityReviewRequired: number;
 };
 
-const ownerCompany = alias(companies, "owner_company");
-const ownerParty = alias(parties, "owner_party");
+export const ownerCompany = alias(companies, "owner_company");
+export const ownerParty = alias(parties, "owner_party");
 
 /** Owner columns joined inline: the same register rows also carry their owner name. */
 export const joinedWithOwner = {
@@ -159,6 +192,7 @@ export function toEntry(
 ): RawEntry {
   return {
     id: row.id,
+    entryKind: normalizeEntryKind(row.entryKind),
     date: row.date,
     supplierId: row.supplierId,
     supplierName: row.supplierName,
@@ -170,10 +204,15 @@ export function toEntry(
     grossKg: row.grossKg,
     tareKg: row.tareKg,
     bags: row.bags,
+    eachBagKg: row.eachBagKg,
     cones: row.cones,
+    boxes: row.boxes,
     notes: row.notes,
     denier: row.denier,
+    doNo: row.doNo,
     challanNo: row.challanNo,
+    invoiceNo: row.invoiceNo,
+    creditNoteWithStock: Boolean(row.creditNoteWithStock),
     createdAt: row.createdAt,
   };
 }

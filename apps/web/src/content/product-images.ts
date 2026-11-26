@@ -2,7 +2,7 @@
  * Intrinsic sizes of the static product photos in public/images, with an
  * optional smaller copy for narrow layouts. Keys match `YarnProduct.image`.
  */
-export type ProductImageAsset = {
+type ProductImageAsset = {
   width: number;
   height: number;
   small?: { src: string; width: number };
@@ -13,20 +13,20 @@ export type ProductImageAsset = {
 };
 
 export const productImages: Record<string, ProductImageAsset> = {
-  "/images/cotton-yarn.webp": {
+  "/images/yarn-cones.webp": {
     width: 832,
     height: 624,
-    small: { src: "/images/cotton-yarn-640.webp", width: 640 },
+    small: { src: "/images/yarn-cones-640.webp", width: 640 },
   },
-  "/images/polyester-yarn.webp": {
+  "/images/dyed-cones.webp": {
     width: 597,
     height: 448,
     anchorBottom: true,
   },
-  "/images/dyed-yarn.webp": {
+  "/images/yarn-cone.webp": {
     width: 1024,
     height: 1024,
-    small: { src: "/images/dyed-yarn-640.webp", width: 640 },
+    small: { src: "/images/yarn-cone-640.webp", width: 640 },
     contain: true,
   },
 };

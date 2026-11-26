@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { cn, products } from "@kataria-syntex/shared";
+import { cn, products, yarnFamilyLabels } from "@kataria-syntex/shared";
 import { DyeSteps } from "@/components/about/dye-steps";
 import { YearRail } from "@/components/about/year-rail";
 import { ThreadAnchor } from "@/components/thread/thread-anchor";
@@ -140,7 +140,7 @@ export default function AboutPage() {
                       {product.name}
                     </span>
                     <span className="mt-0.5 block text-sm text-ink-soft">
-                      {product.category}
+                      {yarnFamilyLabels[product.family]}
                     </span>
                   </span>
                   <ArrowRight

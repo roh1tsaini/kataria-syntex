@@ -5,6 +5,7 @@ import {
   workerArrivalUpdateSchema,
   workerArrivalSaveResultSchema,
   workerArrivalCursorSchema,
+  workerArrivalRegisterQuerySchema,
   WORKER_ARRIVAL_CREATE_SCOPE,
   WORKER_ARRIVAL_UPDATE_SCOPE,
 } from "@kataria-syntex/shared";
@@ -58,21 +59,22 @@ workerArrivalsRoute.onError((error, c) => {
   throw error;
 });
 workerArrivalsRoute.get("/", async (c) => {
-  const query = querySchema
-    .extend({
-      beforeDate: z.iso.date().optional(),
-      beforeId: idSchema.optional(),
-    })
-    .safeParse(c.req.query());
+  const query = workerArrivalRegisterQuerySchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request");
-  const { company, beforeDate, beforeId } = query.data;
-  if ((beforeDate === undefined) !== (beforeId === undefined))
-    return apiError(c, "invalid_request");
+  const { company, beforeDate, beforeId, beforeWorker, edge, ...criteria } =
+    query.data;
   const before =
     beforeDate && beforeId
-      ? workerArrivalCursorSchema.parse({ date: beforeDate, id: beforeId })
+      ? workerArrivalCursorSchema.parse({
+          date: beforeDate,
+          id: beforeId,
+          worker: beforeWorker,
+          edge,
+        })
       : undefined;
-  return c.json(await listWorkerArrivals(getDb(c.env), company, before));
+  return c.json(
+    await listWorkerArrivals(getDb(c.env), company, before, criteria),
+  );
 });
 workerArrivalsRoute.post("/", async (c) => {
   const input = await readJson(c.req, workerArrivalCreateSchema);

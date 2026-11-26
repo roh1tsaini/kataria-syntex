@@ -55,7 +55,10 @@ const permissionAliases: Record<string, WorkPermission> = {
   jobwork: "job_work.manage",
   settle: "job_work.settle",
   masters: "masters.manage",
+  packing: "packing.manage",
+  challans: "challans.manage",
   restore: "history.restore",
+  pvc: "pvc.manage",
 };
 function permissions(value: string) {
   const lower = value.trim().toLowerCase();

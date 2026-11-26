@@ -14,7 +14,7 @@ import { randomBytes } from "node:crypto";
 
 /** Allowlisted file kinds. Adding a kind is one entry here plus a generator
  *  in window.ts (for example `xlsx` with its own extension and source). */
-export const SHARE_FILE_TYPES = {
+const SHARE_FILE_TYPES = {
   pdf: { extension: ".pdf", mimeType: "application/pdf", label: "PDF" },
 } as const;
 
@@ -37,7 +37,7 @@ export const SHARE_LIMITS = {
  *  read it while the upload runs after Send. */
 export const ATTACHED_FILE_TTL_MS = 10 * 60 * 1000;
 
-export const SHARE_ROOT_NAME = "kataria-syntex-share";
+const SHARE_ROOT_NAME = "kataria-syntex-share";
 
 export type ShareDocument = {
   kind: ShareFileKind;

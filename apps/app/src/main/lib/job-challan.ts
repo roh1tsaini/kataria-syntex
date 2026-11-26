@@ -5,8 +5,8 @@ import { jobChallanQrSvg } from "@/lib/challan-qr";
 
 /** Whether the challan carried its QR code; false means the link or the
  *  drawing failed and the screen explains why. */
-export type JobChallanResult = { withQr: boolean };
-export type JobChallanShareResult = JobChallanResult & WhatsAppShareResult;
+type JobChallanResult = { withQr: boolean };
+type JobChallanShareResult = JobChallanResult & WhatsAppShareResult;
 
 /** One challan document for paper and for the WhatsApp PDF: the same shared
  *  layout, carrying this send's one active share link as a QR code. */

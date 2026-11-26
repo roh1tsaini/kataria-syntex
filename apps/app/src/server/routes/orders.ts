@@ -5,9 +5,10 @@ import {
   ORDER_CREATE_OPERATION_SCOPE,
   orderCreateInputSchema,
   orderDeleteInputSchema,
+  orderRegisterCursorValue,
+  orderRegisterQuerySchema,
   orderSaveResultSchema,
   orderStatusActionSchema,
-  orderStatusSchema,
   orderUpdateInputSchema,
 } from "@kataria-syntex/shared";
 import { requireAuth } from "../auth/session";
@@ -35,20 +36,6 @@ import {
 import type { AuthEnv } from "./auth-shared";
 
 const idSchema = z.string().trim().min(1).max(36);
-const listQuerySchema = z
-  .object({
-    company: idSchema,
-    status: orderStatusSchema.optional(),
-    party: idSchema.optional(),
-    denier: z.string().max(60).optional(),
-    q: z.string().max(120).optional(),
-    beforeDate: z.iso.date().optional(),
-    beforeId: idSchema.optional(),
-  })
-  .refine(
-    (query) =>
-      (query.beforeDate === undefined) === (query.beforeId === undefined),
-  );
 const duplicateQuerySchema = z.object({
   company: idSchema,
   partyId: idSchema,
@@ -99,13 +86,15 @@ ordersRoute.onError((error, c) => {
   throw error;
 });
 ordersRoute.get("/", async (c) => {
-  const query = listQuerySchema.safeParse(c.req.query());
+  const query = orderRegisterQuerySchema.safeParse(c.req.query());
   if (!query.success) return apiError(c, "invalid_request", 400);
-  const { company, party, ...rest } = query.data;
+  const { company, party, beforeValue, ...rest } = query.data;
+  const cursorValue = orderRegisterCursorValue(rest.sort, beforeValue);
   return c.json(
     await listOrders(getDb(c.env), {
       companyId: company,
       partyId: party,
+      beforeValue: cursorValue?.value,
       ...rest,
     }),
   );

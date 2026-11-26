@@ -1,4 +1,17 @@
-import { jobChallanHtml, type SharedChallan } from "@kataria-syntex/shared";
+import {
+  deliveryChallanHtml,
+  isSharedDeliveryChallan,
+  jobChallanHtml,
+  type SharedChallan,
+  type SharedJobChallan,
+} from "@kataria-syntex/shared";
+
+export type SheetSpec = { widthMm: number; heightMm: number; marginMm: number };
+export const DELIVERY_SHEET: SheetSpec = {
+  widthMm: 210,
+  heightMm: 148,
+  marginMm: 0,
+};
 
 /** Paper the link holder prints on. A5 is the size staff print. */
 export type PaperSize = "a5" | "a4";
@@ -44,7 +57,7 @@ export function a4FitScale(naturalMm: number): number {
  * holder must never receive.
  */
 const render = jobChallanHtml as unknown as (
-  challan: SharedChallan,
+  challan: SharedJobChallan,
   perBatch: boolean,
 ) => string;
 
@@ -78,6 +91,13 @@ export function sharedChallanHtml(
   paper: PaperSize = "a5",
   a4Scale = 1,
 ): string {
+  if (isSharedDeliveryChallan(challan)) {
+    return deliveryChallanHtml({
+      ...challan,
+      copies: ["Original", "Duplicate"],
+      qrSvg: null,
+    });
+  }
   const fit =
     a4Scale < 1 ? `.copy>*{zoom:${Math.max(A4_MIN_SCALE, a4Scale)}}` : "";
   const viewer =

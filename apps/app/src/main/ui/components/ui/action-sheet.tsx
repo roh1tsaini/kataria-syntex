@@ -11,15 +11,9 @@ import {
 import { createPortal } from "react-dom";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { ChevronLeft } from "lucide-react";
 
-import {
-  Dialog,
-  DialogOverlay,
-  DialogPortal,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
-import { IconButton } from "@/ui/components/icon-button";
+import { Dialog, DialogOverlay, DialogPortal } from "@/ui/components/ui/dialog";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import {
   SheetHostContext,
   useSheetChoiceHost,
@@ -60,6 +54,7 @@ export function FieldActionSheet({
   // A nested choice hides the outer form, including the field that opened it.
   // Remember that field so going back lands where staff left off.
   const returnFocus = useRef<HTMLElement | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const [choiceRoot, setChoiceRoot] = useState<HTMLDivElement | null>(null);
   const nested = Boolean(parent && open && parent.open);
 
@@ -137,8 +132,15 @@ export function FieldActionSheet({
     return () => cancelAnimationFrame(frame);
   }, [nested]);
 
+  // Start on the first field, never on the bar's X, so Enter acts on the
+  // island instead of dismissing it. Choice lists pass their selected option.
+  const startAtFirstField = () =>
+    bodyRef.current?.querySelector<HTMLElement>(
+      'input:not([type="hidden"]):not(:disabled), select:not(:disabled), textarea:not(:disabled), [role="combobox"]:not(:disabled), [role="option"]:not([aria-disabled="true"]), button:not(:disabled)',
+    ) ?? true;
+
   const body = (
-    <div className="ui-field-sheet-body">
+    <div ref={bodyRef} className="ui-field-sheet-body">
       <div className="ring-room">{children}</div>
     </div>
   );
@@ -188,52 +190,30 @@ export function FieldActionSheet({
         />
         <DialogPrimitive.Popup
           ref={popup}
-          initialFocus={initialFocus}
+          initialFocus={initialFocus ?? startAtFirstField}
           finalFocus={returnFocusRef}
           data-slot="field-action-sheet-content"
           data-choosing={choice ? "true" : undefined}
           className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none"
         >
-          <div className="ui-field-sheet-header">
-            {choice ? (
-              <IconButton
-                type="button"
-                aria-label={`Back to ${title}`}
-                variant="secondary"
-                shape="circle"
-                onClick={choice.close}
-              >
-                <ChevronLeft
-                  className="size-5.5 -translate-x-px"
-                  aria-hidden="true"
-                />
-              </IconButton>
-            ) : (
-              <DialogPrimitive.Close
-                render={
-                  <IconButton
-                    type="button"
-                    aria-label="Back"
-                    variant="secondary"
-                    shape="circle"
-                  />
-                }
-              >
-                <ChevronLeft
-                  className="size-5.5 -translate-x-px"
-                  aria-hidden="true"
-                />
-              </DialogPrimitive.Close>
-            )}
-            <DialogTitle className="ui-field-sheet-title">
-              {choice?.title ?? title}
-            </DialogTitle>
-            {(choice?.selectedLabel ?? selectedLabel) !== undefined && (
-              <p className="ui-field-sheet-selection">
-                Current: {choice?.selectedLabel ?? selectedLabel}
-              </p>
-            )}
-          </div>
+          <SheetTopBar
+            className="field-sheet-top-bar"
+            title={choice?.title ?? title}
+            hint={
+              (choice?.selectedLabel ?? selectedLabel) !== undefined
+                ? `Current: ${choice?.selectedLabel ?? selectedLabel}`
+                : undefined
+            }
+            back={
+              choice
+                ? {
+                    label: `Back to ${title}`,
+                    onClick: choice.close,
+                    chevron: true,
+                  }
+                : { label: "Close", onClick: () => onOpenChange(false) }
+            }
+          />
           <SheetHostContext.Provider value={context}>
             <div className="ui-field-sheet-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain">
               <div className="ui-field-sheet-primary" hidden={Boolean(choice)}>

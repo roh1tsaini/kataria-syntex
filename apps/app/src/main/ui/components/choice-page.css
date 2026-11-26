@@ -76,16 +76,19 @@
   flex-direction: column;
   min-height: 0;
 }
+/* Chips wrap onto another row instead of scrolling, so no label is ever cut
+   off at the edge on a phone or with enlarged text. */
 .search-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-inline);
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
   padding: var(--space-unit);
   flex-shrink: 0;
 }
 .search-chips button {
   display: inline-flex;
+  min-width: var(--touch-min);
+  max-width: 100%;
   flex: none;
   align-items: center;
   justify-content: center;
@@ -96,10 +99,18 @@
   background: var(--card);
   color: var(--muted-foreground);
   font-size: var(--text-dense);
+  text-align: center;
+  text-wrap: balance;
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .search-chips button:not(:disabled):active {
+    transform: scale(0.975);
+  }
 }
 .search-chips button:hover {
   border-color: var(--input-hover);
@@ -111,13 +122,28 @@
   background: var(--surface-active);
   color: var(--foreground);
 }
-.search-chips button[aria-pressed="true"],
-.search-chips button[aria-pressed="true"]:hover,
-.search-chips button[aria-pressed="true"]:active {
+.search-chips button[aria-pressed="true"] {
   border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
   background: var(--accent);
   color: var(--accent-foreground);
   font-weight: 500;
+}
+@media (hover: hover) {
+  .search-chips button[aria-pressed="true"]:hover {
+    background: color-mix(in srgb, var(--accent), var(--foreground) 6%);
+  }
+}
+.search-chips button[aria-pressed="true"]:active {
+  background: color-mix(in srgb, var(--accent), var(--foreground) 12%);
+}
+@media (forced-colors: active) {
+  .search-chips button[aria-pressed="true"],
+  .search-chips button[aria-pressed="true"]:is(:hover, :active) {
+    border-color: Highlight;
+    background: Highlight;
+    color: HighlightText;
+    forced-color-adjust: none;
+  }
 }
 .search-group-heading {
   padding: var(--space-inline) var(--surface-padding);
@@ -131,7 +157,9 @@
   font-size: var(--text-meta);
 }
 .search-status button {
+  line-height: inherit;
   text-decoration: underline;
+  vertical-align: baseline;
 }
 .search-badge {
   flex-shrink: 0;
@@ -253,9 +281,7 @@
 }
 
 .page-launcher .search-chips {
-  flex-wrap: wrap;
   gap: var(--space-1-5);
-  overflow: visible;
   padding: var(--space-3) var(--palette-inline) var(--space-1);
 }
 
@@ -382,15 +408,24 @@
   margin-inline-start: calc(var(--space-1) * -0.5);
 }
 
+/* Esc Close is a keycap row, not a capsule, but it shares the Button press
+   feedback, focus outline and forced-colors edge. */
 .command-palette-close {
   min-height: var(--touch-min);
   margin-inline-end: calc(var(--space-1-5) * -1);
   padding: var(--space-1) var(--space-1-5);
+  border: var(--border-w) solid transparent;
   border-radius: var(--radius-full);
   color: var(--muted-foreground);
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .command-palette-close:not(:disabled):active {
+    transform: scale(0.975);
+  }
 }
 
 .command-palette-close:hover {
@@ -405,7 +440,7 @@
 
 .command-palette-close:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-outline-offset);
 }
 
 /* Touch screens have no arrow keys or Enter to hint at; keep only Close. */

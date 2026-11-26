@@ -14,6 +14,7 @@
  * Nothing else crosses the boundary.
  */
 import { contextBridge, ipcRenderer } from "electron";
+import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
 import type { UpdateRestartResult, UpdateStatus } from "./updater";
 import type {
   WhatsAppAccountResult,
@@ -39,8 +40,11 @@ type DesktopApiResponse = {
 };
 
 const desktop = {
-  printDocument: (html: string, title: string): Promise<void> =>
-    ipcRenderer.invoke("kc:print", { html, title }),
+  printDocument: (
+    html: string,
+    title: string,
+    paper?: PrintPaper,
+  ): Promise<void> => ipcRenderer.invoke("kc:print", { html, title, paper }),
   /** Generates and queues documents in main. The renderer never passes paths. */
   shareOnWhatsApp: (
     request: WhatsAppShareRequest,

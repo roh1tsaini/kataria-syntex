@@ -1,3 +1,4 @@
+import type { ManagementAction } from "@kataria-syntex/shared";
 import type { Database, Transaction } from "../lib/db";
 import { managementEvents } from "../db/management-events";
 import {
@@ -98,6 +99,46 @@ export async function managementRead<T>(
   );
 }
 
+export type ManagementEventEntry = Readonly<{
+  actorSource: "session" | "telegram";
+  actorId: string;
+  ownerUserId: string;
+  action: ManagementAction;
+  subjectId: string;
+  at?: string;
+}>;
+
+/** Writes non-secret management audit rows; never accepts or stores codes or credentials. */
+export async function recordManagementEvents(
+  tx: Transaction,
+  entries: readonly ManagementEventEntry[],
+): Promise<void> {
+  if (entries.length === 0) return;
+  const now = new Date().toISOString();
+  for (const entry of entries) {
+    if (!entry.subjectId || entry.subjectId.length > 36)
+      throw new AuthorizationError();
+  }
+  await tx.insert(managementEvents).values(
+    entries.map((entry) => ({
+      id: generateId(),
+      actorSource: entry.actorSource,
+      actorId: entry.actorId,
+      ownerUserId: entry.ownerUserId,
+      action: entry.action,
+      subjectId: entry.subjectId,
+      at: entry.at ?? now,
+    })),
+  );
+}
+
+export async function recordManagementEvent(
+  tx: Transaction,
+  entry: ManagementEventEntry,
+): Promise<void> {
+  await recordManagementEvents(tx, [entry]);
+}
+
 /** Confirmation consumption, domain changes and their real-actor audit commit or roll back together. */
 export async function managementMutation<T>(
   db: Database,
@@ -129,15 +170,12 @@ export async function managementMutation<T>(
       });
     }
     const { result, subjectId } = await write(tx, authority);
-    if (!subjectId || subjectId.length > 36) throw new AuthorizationError();
-    await tx.insert(managementEvents).values({
-      id: generateId(),
+    await recordManagementEvent(tx, {
       actorSource: authority.actorSource,
       actorId: authority.actorId,
       ownerUserId: authority.ownerUserId,
       action: action.kind,
       subjectId,
-      at: new Date().toISOString(),
     });
     return result;
   });

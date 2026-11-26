@@ -1,4 +1,17 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gt,
+  inArray,
+  isNotNull,
+  isNull,
+  lt,
+  or,
+  sql,
+} from "drizzle-orm";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
 import {
@@ -7,12 +20,16 @@ import {
   jobSendRequestHash,
   roundJobKg,
   type JobSend,
+  type JobSendCursor,
   type JobSendInput,
+  type JobSendListCriteria,
+  type JobSendsPage,
   type JobStock,
   type JobVersion,
 } from "@kataria-syntex/shared";
 import {
   batches,
+  colourProgramEntries,
   companies,
   parties,
   rawEntries,
@@ -23,6 +40,16 @@ import {
   colors,
   users,
 } from "../db/schema";
+import { workerSendBalances } from "../db/worker-returns";
+import {
+  containsWord,
+  oppositeDirection,
+  REGISTER_BATCH,
+  registerAfter,
+  registerBefore,
+  registerOrder,
+  registerWords,
+} from "../lib/register-read";
 import { type Database, type Db, type Transaction } from "../lib/db";
 import { appendVersion, listVersions } from "../lib/history";
 import { generateId } from "../lib/token";
@@ -37,11 +64,7 @@ import { JobWorkError, jobConeBatches } from "./job-work-calculations";
 
 export { JobWorkError } from "./job-work-calculations";
 
-/** Top-level register read: the two owner-name lookups run together. */
-export async function listJobStock(
-  db: Database,
-  companyId: string,
-): Promise<JobStock[]> {
+async function findAvailableJobBatches(db: Database, companyId: string) {
   const rows = await db
     .select({
       batch: batches,
@@ -68,7 +91,7 @@ export async function listJobStock(
     db,
     rows.map(({ batch }) => batch.id),
   );
-  const availableRows = rows.flatMap((row) => {
+  return rows.flatMap((row) => {
     const summary = resolveBatchRawStockSummary(
       row.batch,
       latestChecks.get(row.batch.id) ?? null,
@@ -81,6 +104,21 @@ export async function listJobStock(
       return [];
     return [{ ...row, availableKg: summary.availableKg }];
   });
+}
+
+export async function hasAvailableJobStock(
+  db: Database,
+  companyId: string,
+): Promise<boolean> {
+  return (await findAvailableJobBatches(db, companyId)).length > 0;
+}
+
+/** Top-level register read: the two owner-name lookups run together. */
+export async function listJobStock(
+  db: Database,
+  companyId: string,
+): Promise<JobStock[]> {
+  const availableRows = await findAvailableJobBatches(db, companyId);
   if (!availableRows.length) return [];
   const ownerIds = [
     ...new Set(availableRows.map(({ batch }) => batch.ownerId)),
@@ -170,6 +208,193 @@ export async function listJobSends(
     .where(eq(jobSends.companyId, companyId))
     .orderBy(desc(jobSends.date), desc(jobSends.createdAt));
   return rows.map((row) => jobSendRecordSchema.parse(JSON.parse(row.data)));
+}
+
+export async function listJobSendsRegister(
+  db: Database,
+  criteria: JobSendListCriteria,
+  scope: string,
+  cursor?: JobSendCursor,
+): Promise<JobSendsPage> {
+  const { company, q, workerId, status, sort, direction } = criteria;
+  const reverse = Boolean(cursor && cursor.edge === "prev");
+  const companyFilter = eq(jobSends.companyId, company);
+  const workerNameExpr = sql<string>`coalesce(nullif(json_unquote(json_extract(${jobSends.data}, '$.workerName')), ''), ${parties.name}, '')`;
+  const sentKgExpr = sql<number>`coalesce(${workerSendBalances.sentNetKg}, cast(json_extract(${jobSends.data}, '$.netKg') as double))`;
+  const pendingGramsExpr = sql<number | null>`case
+    when ${workerSendBalances.closedAt} is not null then 0
+    when coalesce(${workerSendBalances.unknownReturnCount}, 0) > 0
+      or coalesce(${workerSendBalances.unknownMissingSettlementCount}, 0) > 0 then null
+    else greatest(0, greatest(0, round(${sentKgExpr} * 1000) - round(coalesce(${workerSendBalances.receivedKnownNetKg}, 0) * 1000)) - round(coalesce(${workerSendBalances.settledMissingKnownNetKg}, 0) * 1000))
+  end`;
+  const criteriaFilter = and(
+    workerId ? eq(jobSends.workerId, workerId) : undefined,
+    status === "pending"
+      ? isNull(workerSendBalances.closedAt)
+      : status === "completed"
+        ? isNotNull(workerSendBalances.closedAt)
+        : undefined,
+    ...registerWords(q).map((word) =>
+      containsWord(
+        word,
+        workerNameExpr,
+        jobSends.number,
+        sql`json_unquote(json_extract(${jobSends.data}, '$.lotNo'))`,
+        sql`json_unquote(json_extract(${jobSends.data}, '$.ownerName'))`,
+        sql`json_unquote(json_extract(${jobSends.data}, '$.denier'))`,
+        sql`json_extract(${jobSends.data}, '$.rows[*].colorName')`,
+        sql`json_extract(${jobSends.data}, '$.rows[*].deliveryPartyName')`,
+        sql`json_extract(${jobSends.data}, '$.rows[*].brokerName')`,
+        sql`json_unquote(json_extract(${jobSends.data}, '$.remarks'))`,
+      ),
+    ),
+  );
+  const criteriaCondition = criteriaFilter ?? sql`true`;
+  const sortField = {
+    date: jobSends.date,
+    workerName: sql<string>`lower(${workerNameExpr})`,
+    pendingKg: pendingGramsExpr,
+  }[sort];
+  const cursorCondition = (() => {
+    if (!cursor) return undefined;
+    const value = sort === "date" ? cursor.date : (cursor.value ?? null);
+    const tie = reverse
+      ? or(
+          sql`${jobSends.createdAt} > ${cursor.createdAt}`,
+          and(
+            eq(jobSends.createdAt, cursor.createdAt),
+            lt(jobSends.id, cursor.id),
+          ),
+        )
+      : or(
+          sql`${jobSends.createdAt} < ${cursor.createdAt}`,
+          and(
+            eq(jobSends.createdAt, cursor.createdAt),
+            gt(jobSends.id, cursor.id),
+          ),
+        );
+    return reverse
+      ? registerBefore(sortField, direction, value, tie, sort === "pendingKg")
+      : registerAfter(sortField, direction, value, tie, sort === "pendingKg");
+  })();
+
+  const [found, counts, workers, stockAvailable] = await Promise.all([
+    db
+      .select({
+        data: jobSends.data,
+        cursorValue: sql<string | number | null>`${sortField}`,
+      })
+      .from(jobSends)
+      .leftJoin(parties, eq(parties.id, jobSends.workerId))
+      .leftJoin(workerSendBalances, eq(workerSendBalances.sendId, jobSends.id))
+      .where(and(companyFilter, criteriaFilter, cursorCondition))
+      .orderBy(
+        ...(reverse
+          ? [
+              ...(sort === "pendingKg" ? [desc(isNull(sortField))] : []),
+              ...registerOrder(sortField, oppositeDirection(direction)),
+              asc(jobSends.createdAt),
+              desc(jobSends.id),
+            ]
+          : [
+              ...registerOrder(sortField, direction, sort === "pendingKg"),
+              desc(jobSends.createdAt),
+              asc(jobSends.id),
+            ]),
+      )
+      .limit(REGISTER_BATCH + 1),
+    db
+      .select({
+        total: count(),
+        count: criteriaFilter
+          ? sql<number>`count(case when ${criteriaCondition} then 1 end)`.mapWith(
+              Number,
+            )
+          : count(),
+        openCount:
+          sql<number>`count(case when ${criteriaCondition} and ${workerSendBalances.closedAt} is null then 1 end)`.mapWith(
+            Number,
+          ),
+        closedCount:
+          sql<number>`count(case when ${criteriaCondition} and ${workerSendBalances.closedAt} is not null then 1 end)`.mapWith(
+            Number,
+          ),
+        knownPendingKg:
+          sql<number>`round(coalesce(sum(case when ${criteriaCondition} and ${workerSendBalances.closedAt} is null and ${pendingGramsExpr} is not null then ${pendingGramsExpr} end), 0) / 1000, 3)`.mapWith(
+            Number,
+          ),
+        unweighedPending:
+          sql<number>`count(case when ${criteriaCondition} and ${workerSendBalances.closedAt} is null and ${pendingGramsExpr} is null then 1 end)`.mapWith(
+            Number,
+          ),
+        openWorkers:
+          sql<number>`count(distinct case when ${criteriaCondition} and ${workerSendBalances.closedAt} is null then ${jobSends.workerId} end)`.mapWith(
+            Number,
+          ),
+      })
+      .from(jobSends)
+      .leftJoin(parties, eq(parties.id, jobSends.workerId))
+      .leftJoin(workerSendBalances, eq(workerSendBalances.sendId, jobSends.id))
+      .where(companyFilter),
+    cursor
+      ? []
+      : db
+          .selectDistinct({ id: jobSends.workerId, name: workerNameExpr })
+          .from(jobSends)
+          .leftJoin(parties, eq(parties.id, jobSends.workerId))
+          .where(companyFilter),
+    hasAvailableJobStock(db, company),
+  ]);
+
+  const hasMore = found.length > REGISTER_BATCH;
+  const pageRows = reverse
+    ? found.slice(0, REGISTER_BATCH).reverse()
+    : found.slice(0, REGISTER_BATCH);
+  const parsed = pageRows.map((row) => ({
+    send: jobSendRecordSchema.parse(JSON.parse(row.data)),
+    cursorValue: row.cursorValue,
+  }));
+  const firstRow = parsed[0];
+  const lastRow = parsed.at(-1);
+  const makeCursor = (
+    item: (typeof parsed)[number],
+    edge?: "prev",
+  ): JobSendCursor => ({
+    scope,
+    id: item.send.id,
+    date: item.send.date,
+    createdAt: item.send.createdAt,
+    ...(sort === "date" ? {} : { value: item.cursorValue }),
+    ...(edge ? { edge } : {}),
+  });
+  const stats = counts[0] ?? {
+    total: 0,
+    count: 0,
+    openCount: 0,
+    closedCount: 0,
+    knownPendingKg: 0,
+    unweighedPending: 0,
+    openWorkers: 0,
+  };
+  return {
+    sends: parsed.map((item) => item.send),
+    summary: { ...stats, hasAvailableStock: stockAvailable },
+    workers: cursor
+      ? undefined
+      : workers
+          .filter((worker) => worker.id && worker.name)
+          .sort((a, b) => a.name.localeCompare(b.name)),
+    nextCursor:
+      (reverse ? Boolean(lastRow) : hasMore && Boolean(lastRow)) && lastRow
+        ? makeCursor(lastRow)
+        : null,
+    prevCursor:
+      (reverse
+        ? hasMore && Boolean(firstRow)
+        : Boolean(cursor) && Boolean(firstRow)) && firstRow
+        ? makeCursor(firstRow, "prev")
+        : null,
+  };
 }
 
 export async function jobHistory(
@@ -319,6 +544,8 @@ export async function issueJobSend(
     );
     const grossKg = roundJobKg(input.grossKg);
     const netKg = roundJobKg(grossKg - lessKg);
+    const allowanceKg =
+      input.allowanceKg == null ? null : roundJobKg(input.allowanceKg);
     if (
       netKg < 0.001 ||
       (input.manualLessKg === null &&
@@ -405,6 +632,7 @@ export async function issueJobSend(
       grossKg,
       lessKg,
       netKg,
+      ...(allowanceKg !== null ? { allowanceKg } : {}),
       allMaterialMoved: input.allMaterialMoved,
       bags: input.bags,
       cones: input.cones,
@@ -419,6 +647,30 @@ export async function issueJobSend(
       rows: [],
     };
     const plannedColors = await colorNames(tx, input.colorIds);
+    const planPartyIds = [
+      ...new Set(
+        (input.colorPlans ?? []).flatMap((plan) =>
+          [plan.deliveryPartyId, plan.brokerId].filter(
+            (id): id is string => id !== null,
+          ),
+        ),
+      ),
+    ];
+    const planPartyNames = new Map<string, string>();
+    if (planPartyIds.length) {
+      const partyRows = await tx
+        .select({ id: parties.id, name: parties.name })
+        .from(parties)
+        .where(
+          and(inArray(parties.id, planPartyIds), isNull(parties.deletedAt)),
+        );
+      if (partyRows.length !== planPartyIds.length)
+        throw new JobWorkError("invalid_job_work");
+      for (const partyRow of partyRows) {
+        planPartyNames.set(partyRow.id, partyRow.name);
+      }
+    }
+    const programRows: (typeof colourProgramEntries.$inferInsert)[] = [];
     for (const [index, cones] of coneBatches.entries()) {
       const colorId =
         input.colorIds.length === 1
@@ -426,12 +678,53 @@ export async function issueJobSend(
           : (input.colorIds[index] ?? null);
       const color = colorId === null ? null : plannedColors.get(colorId);
       if (color === undefined) throw new JobWorkError("invalid_job_work");
+      const plan =
+        input.colorPlans &&
+        (input.colorPlans.length === 1
+          ? index === 0
+            ? input.colorPlans[0]
+            : undefined
+          : input.colorPlans[index]);
+      const plannedKg =
+        plan?.plannedKg != null ? roundJobKg(plan.plannedKg) : null;
+      const deliveryPartyId = plan?.deliveryPartyId ?? null;
+      const deliveryPartyName = deliveryPartyId
+        ? (planPartyNames.get(deliveryPartyId) ?? null)
+        : null;
+      const brokerId = plan?.brokerId ?? null;
+      const brokerName = brokerId
+        ? (planPartyNames.get(brokerId) ?? null)
+        : null;
+      const rowId = generateId();
       send.rows.push({
-        id: generateId(),
+        id: rowId,
         colorId,
         colorName: color,
         cones,
+        ...(plannedKg !== null ? { plannedKg } : {}),
+        ...(deliveryPartyId ? { deliveryPartyId, deliveryPartyName } : {}),
+        ...(brokerId ? { brokerId, brokerName } : {}),
       });
+      if (plannedKg !== null) {
+        programRows.push({
+          id: generateId(),
+          companyId: company.id,
+          date: send.date,
+          sendId: send.id,
+          sendRowId: rowId,
+          workerId: worker.id,
+          denier: source.denier,
+          colorId,
+          deliveryPartyId,
+          brokerId,
+          plannedKg,
+          notes: input.remarks,
+          createdBy: userId,
+          createdAt: now,
+          updatedAt: now,
+          deletedAt: null,
+        });
+      }
     }
     await tx
       .update(batches)
@@ -450,10 +743,13 @@ export async function issueJobSend(
       number,
       requestHash: hash,
       date: send.date,
+      allowanceKg,
       data: JSON.stringify(send),
       userId,
       createdAt: now,
     });
+    if (programRows.length)
+      await tx.insert(colourProgramEntries).values(programRows);
     await tagPartyByUse(tx, worker.id, "job worker", userId);
     await appendVersion(tx, {
       entity: "job_send",

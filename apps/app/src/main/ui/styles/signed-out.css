@@ -1,3 +1,130 @@
+.auth-page,
+.download-page,
+.approval-page {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  padding: calc(
+      var(--gutter) + max(var(--safe-area-inset-top), var(--chrome-top-inset))
+    )
+    max(var(--gutter), var(--safe-area-inset-right))
+    calc(var(--gutter) + var(--safe-area-inset-bottom))
+    max(var(--gutter), var(--safe-area-inset-left));
+  background: var(--background);
+}
+
+.public-page-header {
+  position: relative;
+  z-index: 21;
+  display: flex;
+  width: 100%;
+  max-width: var(--content-max);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-grid);
+  margin: 0 auto;
+}
+
+.auth-body {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 56px 0;
+}
+
+.auth-frame {
+  width: 100%;
+  max-width: 760px;
+}
+
+.auth-frame[data-step]:not([data-step="home"]) {
+  max-width: 448px;
+}
+
+.auth-card {
+  --card-spacing: 32px;
+  border-radius: var(--radius-overlay);
+}
+
+.auth-title {
+  font-family: var(--font-heading);
+  font-size: var(--text-page);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+}
+
+.public-page-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
+.download-content {
+  width: 100%;
+  max-width: 960px;
+  margin: 64px auto 32px;
+}
+
+.download-heading {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 36px;
+}
+
+.download-title {
+  font-family: var(--font-heading);
+  font-size: var(--text-page);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+}
+
+.download-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.download-platform {
+  --platform-padding: 20px;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+  padding: var(--platform-padding);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+}
+
+.download-platform[data-recommended="true"] {
+  border-color: var(--primary);
+}
+
+.download-platform ul {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.download-target {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.download-target + .download-target {
+  border-top: var(--border-w) solid var(--border);
+  padding-top: 16px;
+}
+
 .qr-code-frame {
   position: relative;
   display: flex;
@@ -65,6 +192,40 @@
 }
 
 @media (width < 768px) {
+  .auth-body {
+    align-items: flex-start;
+    padding: 48px 0 32px;
+  }
+
+  .auth-card {
+    --card-spacing: 24px;
+    border-radius: var(--radius-overlay);
+  }
+
+  .download-content {
+    margin-top: 44px;
+  }
+
+  .download-heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 20px;
+    margin-bottom: 28px;
+  }
+
+  .download-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .download-platform {
+    --platform-padding: 20px;
+  }
+
+  .download-target {
+    flex-wrap: wrap;
+  }
+
   .download-target > :first-child {
     min-width: min(164px, 100%);
   }
@@ -90,6 +251,10 @@
 }
 
 @media (width < 380px) {
+  .auth-card {
+    --card-spacing: 20px;
+  }
+
   .approval-page .public-page-header .brand-lockup-name {
     max-width: 132px;
     overflow: hidden;

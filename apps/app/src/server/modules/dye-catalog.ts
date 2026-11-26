@@ -1,7 +1,8 @@
-import { asc, or, sql } from "drizzle-orm";
+import { asc, desc, or, sql } from "drizzle-orm";
 import type { DyeSuggestion } from "@kataria-syntex/shared";
 import { dyeCatalog } from "../db/dye-catalog";
 import type { Database, Db } from "../lib/db";
+import { dyeMatchKey, mergeDyeSuggestions } from "./dye-names";
 
 export type DyeCatalogEntry = DyeSuggestion & {
   key: string;
@@ -28,6 +29,7 @@ export async function upsertDyeCatalog(
             key: sql.placeholder(`key${index}`),
             name: sql.placeholder(`name${index}`),
             shade: sql.placeholder(`shade${index}`),
+            matchKey: sql.placeholder(`matchKey${index}`),
             sourceUrl: sql.placeholder(`sourceUrl${index}`),
             firstSeenAt: seenAt,
             lastSeenAt: seenAt,
@@ -36,6 +38,7 @@ export async function upsertDyeCatalog(
         .onDuplicateKeyUpdate({
           set: {
             lastSeenAt: sql`GREATEST(${dyeCatalog.lastSeenAt}, VALUES(last_seen_at))`,
+            matchKey: sql`VALUES(match_key)`,
           },
         })
         .prepare();
@@ -51,6 +54,7 @@ export async function upsertDyeCatalog(
         values[`key${index}`] = entry.key;
         values[`name${index}`] = entry.name;
         values[`shade${index}`] = entry.shade;
+        values[`matchKey${index}`] = dyeMatchKey(entry.name);
         values[`sourceUrl${index}`] = entry.sourceUrl;
       });
       const statement =
@@ -62,18 +66,31 @@ export async function upsertDyeCatalog(
   });
 }
 
-export function listDyeSuggestions(db: Db, query: string) {
-  return db
+/**
+ * Saved catalog names and the supplier reference that match a typed name,
+ * code, shop short form or misspelling.
+ */
+export async function listDyeSuggestions(db: Db, query: string) {
+  const key = dyeMatchKey(query);
+  const rows = await db
     .select({ name: dyeCatalog.name, shade: dyeCatalog.shade })
     .from(dyeCatalog)
     .where(
       query
         ? or(
+            key ? sql`INSTR(${dyeCatalog.matchKey}, ${key}) > 0` : undefined,
             sql`INSTR(LOWER(${dyeCatalog.name}), LOWER(${query})) > 0`,
             sql`INSTR(LOWER(${dyeCatalog.shade}), LOWER(${query})) > 0`,
           )
         : undefined,
     )
-    .orderBy(asc(dyeCatalog.name), asc(dyeCatalog.shade), asc(dyeCatalog.id))
+    .orderBy(
+      // An exact shop-form match must survive the limit.
+      desc(sql`${dyeCatalog.matchKey} = ${key}`),
+      asc(dyeCatalog.name),
+      asc(dyeCatalog.shade),
+      asc(dyeCatalog.id),
+    )
     .limit(SUGGESTION_LIMIT);
+  return mergeDyeSuggestions(rows, query, SUGGESTION_LIMIT);
 }

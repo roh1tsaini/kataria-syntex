@@ -329,7 +329,11 @@ export function RegisterBoard<T extends { id: string }>({
   return (
     <>
       {phone && columns.length > 0 && (
-        <div className="register-board-tabs" role="tablist" aria-label={label}>
+        <div
+          className="section-chips register-board-tabs"
+          role="tablist"
+          aria-label={label}
+        >
           {columns.map((column, index) => {
             const selected = column.id === activeColumnId;
             const count = countFor(column.id);
@@ -345,14 +349,13 @@ export function RegisterBoard<T extends { id: string }>({
                 aria-selected={selected}
                 aria-controls={`${tabPrefix}-panel-${column.id}`}
                 tabIndex={selected ? 0 : -1}
-                className="register-board-tab"
-                data-selected={selected ? "" : undefined}
+                className="section-chip register-board-tab"
                 onClick={() => setPickedColumn(column.id)}
                 onKeyDown={(event) => onTabKeyDown(event, index)}
               >
                 <span>{column.label}</span>
                 {!column.loading && (
-                  <span className="register-board-tab-count">
+                  <span className="section-chip-count">
                     {count.toLocaleString("en-IN")}
                   </span>
                 )}
@@ -574,6 +577,9 @@ function BoardColumn<T extends { id: string }>({
     scrollMargin: geometry.margin,
     estimateSize: estimateBoardCardSize,
     overscan: 4,
+    // Columns share a scroller. Batch their React updates so one column
+    // doesn't change layout before the next reads the same scroll offset.
+    useFlushSync: false,
     useAnimationFrameWithResizeObserver: true,
     getItemKey,
     measureElement: (element, entry, instance) => {

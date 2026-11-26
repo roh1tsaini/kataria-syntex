@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { yarnFamilyLabels, YARN_FAMILIES } from "@kataria-syntex/shared";
 import { YarnSwatch } from "@/components/shade/YarnSwatch";
 import { ThreadAnchor } from "@/components/thread/thread-anchor";
 import { Reveal } from "@/components/ui/reveal";
@@ -9,15 +10,12 @@ import { TextLink } from "@/components/ui/text-link";
 import { copy } from "@/content/copy";
 import { labDipShades, shadeColors } from "@/content/home-shades";
 
-/** Fibre groups in the range, linked to the filtered yarn index. */
-const fibres = ["Cotton", "Polyester", "Dyed"] as const;
-
 /**
  * What the business does, trading first. Two staggered columns with the
  * thread running down the open lane between them on wide screens.
  */
 export function Services() {
-  const { services, range } = copy.home;
+  const { services } = copy.home;
   return (
     <Section
       wide
@@ -47,13 +45,13 @@ export function Services() {
           {services.trading.body}
         </p>
         <ul className="mt-8 max-w-md border-t border-line">
-          {fibres.map((fibre) => (
-            <li key={fibre}>
+          {YARN_FAMILIES.map((family) => (
+            <li key={family}>
               <Link
-                href={`/products?type=${fibre.toLowerCase()}`}
+                href={`/products?type=${family}`}
                 className="group flex min-h-14 items-center justify-between border-b border-line type-display-3 transition-colors duration-200 hover:text-accent"
               >
-                {fibre} {range.groupSuffix}
+                {yarnFamilyLabels[family]}
                 <ArrowRight
                   aria-hidden="true"
                   className="size-6 transition-transform duration-200 ease-out group-hover:translate-x-1"

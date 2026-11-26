@@ -1,6 +1,9 @@
+import { workTabPath } from "@/lib/work-route";
+import { BackButton, CloseButton } from "@/ui/components/icon-button";
 import { ShellBackProvider, useShellBack } from "@/ui/components/shell-back";
 import {
   createContext,
+  lazy,
   memo,
   Suspense,
   useCallback,
@@ -12,18 +15,20 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type RefObject,
   type ReactNode,
 } from "react";
 import { Drawer } from "@base-ui/react/drawer";
 import { prefetchRoute } from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
-import { ChevronLeft, Menu, PanelLeft, Search, X } from "lucide-react";
+import { Calculator, Menu, PanelLeft, Search } from "lucide-react";
 import { useAuth, useNetworkState, toastError } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
 import {
   desktopWindow,
   onWhatsAppCommand,
+  supportsFloatingCalculator,
   supportsWhatsAppTab,
   supportsWorkTabs,
   type WhatsAppCommand,
@@ -36,9 +41,11 @@ import {
   PageHeadingProvider,
   ScrolledPageTitle,
 } from "@/ui/components/page-heading";
+import { PhonePrimaryActionHostContext } from "@/ui/components/page-primary-action";
 import { routeSkeleton } from "@/ui/components/page-skeletons";
 import {
   SECTIONS,
+  SETTINGS_LINKS,
   canOpenNavItem,
   firstWorkPath,
   type NavItem,
@@ -55,8 +62,13 @@ import {
 } from "@/ui/hooks/use-settings-navigation";
 import { parseSecurityTasks, TASK_PARAM } from "@/ui/lib/task-stack";
 import {
+  subscribeWorkShortcuts,
+  type WorkShortcut,
+} from "@/ui/lib/work-shortcuts";
+import {
   blockWorkNavigation,
   hasPendingSave,
+  subscribePendingSave,
   PENDING_SAVE_BLOCK_COPY,
   OPEN_WORK_PAGE_BLOCK_COPY,
 } from "@/ui/lib/save-guard";
@@ -77,6 +89,20 @@ import "./shell.css";
 
 const items = SECTIONS.flatMap((section) => section.items);
 const settingsLinks = items.filter((item) => item.to === "/settings");
+const loadCalculatorDialog = () =>
+  import("@/ui/components/calculator-dialog").then((module) => ({
+    default: module.CalculatorDialog,
+  }));
+const CalculatorDialog = lazy(loadCalculatorDialog);
+const loadCalculatorPanel = () =>
+  import("@/ui/components/calculator-panel").then((module) => ({
+    default: module.CalculatorPanel,
+  }));
+const CalculatorPanel = lazy(loadCalculatorPanel);
+const prefetchCalculator = (floating: boolean) => {
+  const load = floating ? loadCalculatorPanel : loadCalculatorDialog;
+  void load().catch(() => {});
+};
 /** The key each forwarded WhatsApp shortcut stands for, with Ctrl held. */
 const WHATSAPP_COMMAND_KEYS: Record<WhatsAppCommand, string> = {
   search: "k",
@@ -88,6 +114,20 @@ const navigationSections = SECTIONS.map((section) => ({
   items: section.items.filter((item) => item.to !== "/settings"),
 }));
 const ShellContext = createContext(false);
+// The floating phone action folds into an icon circle only for a deliberate
+// downward scroll of a page that can really scroll. Any upward move, the top of
+// the page or a new page unfolds it again; a pause keeps the current shape, so
+// reading mid-page never makes the button bounce.
+/** Downward travel the page needs before the action folds. */
+const PRIMARY_ACTION_FOLD_TRAVEL = 24;
+/** Scroll offset the page needs before the action may fold. */
+const PRIMARY_ACTION_FOLD_TOP = 48;
+/** Upward travel that unfolds the action again. */
+const PRIMARY_ACTION_UNFOLD_TRAVEL = 16;
+/** Scroll offset treated as the top of the page. */
+const PRIMARY_ACTION_TOP = 24;
+/** Content overflow, in pixels, a page needs before the action may fold. */
+const PRIMARY_ACTION_MIN_OVERFLOW = 72;
 
 const RouteLinks = memo(function RouteLinks({
   routes,
@@ -128,6 +168,31 @@ const RouteLinks = memo(function RouteLinks({
     ));
 });
 
+function CalculatorSidebarButton({
+  open,
+  floating = false,
+  onOpen,
+}: {
+  open: boolean;
+  floating?: boolean;
+  onOpen: (trigger: HTMLButtonElement) => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="shell-nav-link"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onPointerEnter={() => prefetchCalculator(floating)}
+      onFocus={() => prefetchCalculator(floating)}
+      onClick={(event) => onOpen(event.currentTarget)}
+    >
+      <Calculator aria-hidden />
+      <span>Calculator</span>
+    </button>
+  );
+}
+
 const Navigation = memo(function Navigation({
   onNavigate,
   id,
@@ -162,6 +227,15 @@ export function AppShell({ children, renderPage }: AppShellProps) {
   const phone = useFormFactor();
   const location = useLocation();
   const navigate = useNavigate();
+  const pendingSave = useSyncExternalStore(
+    subscribePendingSave,
+    hasPendingSave,
+  );
+  const hasTask = new URLSearchParams(location.search).has(TASK_PARAM);
+  const [workspacePhone, setWorkspacePhone] = useState(phone);
+  // Keep the route mounted while its fields and controls reflow at the breakpoint.
+  if (workspacePhone !== phone && !pendingSave && !hasTask)
+    setWorkspacePhone(phone);
   // The first company arriving after start is not a company change: keep the
   // shell, its tabs and the open page instead of remounting them.
   const [company, setCompany] = useState({ id: companyId, switches: 0 });
@@ -171,7 +245,7 @@ export function AppShell({ children, renderPage }: AppShellProps) {
       switches: company.id === null ? company.switches : company.switches + 1,
     });
   const accessScope = `${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}:${company.switches}`;
-  const scope = `${accessScope}:${phone}`;
+  const scope = `${accessScope}:${workspacePhone}`;
   const settledScope = useRef<string | null>(null);
   // A new scope or leaving the shell (sign-out) ends the workspace. The first
   // mount and React's development remount keep the same scope, and a cleanup
@@ -209,6 +283,11 @@ export function AppShell({ children, renderPage }: AppShellProps) {
       replace: true,
     });
   }, [inside, loaded, accessScope, location, navigate]);
+  // The phone primary action portals into a slot inside the shell column so no
+  // page transition transform can re-anchor it. The state lives here, above the
+  // shell, so the slot can be replaced without re-rendering every page.
+  const [primaryActionHost, setPrimaryActionHost] =
+    useState<HTMLDivElement | null>(null);
   return inside ? (
     <>{children}</>
   ) : (
@@ -216,9 +295,18 @@ export function AppShell({ children, renderPage }: AppShellProps) {
       <ShellNetwork />
       <ShellBackProvider>
         <ChoiceScope key={accessScope}>
-          <Shell key={scope} renderPage={renderPage}>
-            {children}
-          </Shell>
+          <PhonePrimaryActionHostContext.Provider
+            value={phone ? primaryActionHost : null}
+          >
+            <Shell
+              key={scope}
+              workspacePhone={workspacePhone}
+              renderPage={renderPage}
+              primaryActionHostRef={setPrimaryActionHost}
+            >
+              {children}
+            </Shell>
+          </PhonePrimaryActionHostContext.Provider>
         </ChoiceScope>
       </ShellBackProvider>
     </PageHeadingProvider>
@@ -241,18 +329,12 @@ function PhoneNavigationControl({
 }) {
   const backAction = useShellBack();
   return phone && backAction ? (
-    <Button
-      variant="outline"
-      size="icon"
-      shape="circle"
+    <BackButton
+      label={backAction.label}
       className="mobile-shell-circle"
-      aria-label={backAction.label}
-      title={backAction.label}
       disabled={backAction.disabled}
       onClick={backAction.onBack}
-    >
-      <ChevronLeft className="size-6 -translate-x-px" aria-hidden />
-    </Button>
+    />
   ) : (
     <Drawer.Trigger
       handle={handle}
@@ -287,16 +369,35 @@ function NavigationSwipeArea({ modal }: { modal: boolean }) {
 function visibleExternalWorkPage(): boolean {
   return Array.from(
     document.querySelectorAll<HTMLElement>("[data-work-page]"),
-  ).some((element) => element.getClientRects().length > 0);
+  ).some(
+    (element) =>
+      element.getClientRects().length > 0 &&
+      !element.closest('[inert], [aria-hidden="true"]'),
+  );
 }
 
-function Shell({ children, renderPage }: AppShellProps) {
+function Shell({
+  children,
+  renderPage,
+  primaryActionHostRef,
+  workspacePhone,
+}: AppShellProps & {
+  /** Receives the slot that holds the floating phone primary action. */
+  primaryActionHostRef: (node: HTMLDivElement | null) => void;
+  workspacePhone: boolean;
+}) {
   const location = useLocation();
   const outlet = useOutlet();
   const user = useAuth((state) => state.user);
   const choice = useChoiceHost();
-  // The launcher takes focus before the closing drawer's motion finishes.
-  const drawerModal = choice.current === null;
+  const phone = useFormFactor();
+  const floatingCalculator = !phone && supportsFloatingCalculator();
+  const [calculatorOpen, setCalculatorOpen] = useState(false);
+  const [calculatorMounted, setCalculatorMounted] = useState(false);
+  const calculatorPanelRef = useRef<HTMLElement>(null);
+  const calculatorTriggerRef = useRef<HTMLButtonElement>(null);
+  // The launcher or calculator takes focus before the closing drawer finishes.
+  const drawerModal = choice.current === null && !calculatorOpen;
   function openSearch(trigger?: HTMLElement | null) {
     if (hasPendingSave()) {
       toastError(PENDING_SAVE_BLOCK_COPY);
@@ -333,9 +434,10 @@ function Shell({ children, renderPage }: AppShellProps) {
         }
         const parsedUrl = new URL(row.href, window.location.origin);
         if (workTabsAvailable && parsedUrl.pathname !== "/settings") {
-          useWorkTabs
-            .getState()
-            .navigate({ path: parsedUrl.pathname, href: row.href });
+          useWorkTabs.getState().navigate({
+            path: workTabPath(parsedUrl.pathname),
+            href: row.href,
+          });
         }
         close(row.href);
       },
@@ -349,6 +451,17 @@ function Shell({ children, renderPage }: AppShellProps) {
   );
   const drawerOpenRef = useRef(false);
   const choiceOpeningRef = useRef(false);
+  const calculatorOpeningRef = useRef(false);
+  const openCalculator = useCallback((trigger: HTMLButtonElement) => {
+    calculatorTriggerRef.current = trigger;
+    if (drawerOpenRef.current) {
+      calculatorOpeningRef.current = true;
+      navigationActionsRef.current?.close();
+    }
+    calculatorPanelRef.current?.focus({ preventScroll: true });
+    setCalculatorMounted(true);
+    setCalculatorOpen(true);
+  }, []);
   // Dismiss the navigation drawer before the launcher takes focus.
   useCloseOnChoiceOpen(() => {
     if (drawerOpenRef.current) {
@@ -356,7 +469,6 @@ function Shell({ children, renderPage }: AppShellProps) {
       navigationActionsRef.current?.close();
     }
   });
-  const phone = useFormFactor();
   const settingsWide = !phone && location.pathname === "/settings";
   const params = new URLSearchParams(location.search);
   const settingsTask =
@@ -371,10 +483,12 @@ function Shell({ children, renderPage }: AppShellProps) {
   useLayoutEffect(() => {
     if (location.pathname !== "/settings") lastWorkHref.current = currentHref;
   }, [currentHref, location.pathname]);
-  const tabRoute = items.find(
-    (item) => item.to === location.pathname && item.to !== "/settings",
+  const tabRoute = [...items, ...SETTINGS_LINKS].find(
+    (item) =>
+      item.to === workTabPath(location.pathname) && item.to !== "/settings",
   );
-  const workTabsAvailable = !phone && supportsWorkTabs() && Boolean(renderPage);
+  const workTabsAvailable =
+    !workspacePhone && supportsWorkTabs() && Boolean(renderPage);
   // Desktop: the WhatsApp tab's address keeps the strip while a workspace is
   // open. With the tab closed (Back or Forward), the workspace returns to the
   // current tab; after a reload the route opens the first work page instead.
@@ -405,11 +519,18 @@ function Shell({ children, renderPage }: AppShellProps) {
   const sidebarRef = useRef<HTMLElement>(null);
   const sidebarCloseRef = useRef<HTMLButtonElement>(null);
   const sidebarOpenRef = useRef<HTMLButtonElement>(null);
+  const closeCalculatorPanel = useCallback(() => {
+    setCalculatorOpen(false);
+    const trigger = sidebarOpenRef.current ?? calculatorTriggerRef.current;
+    trigger?.focus({ preventScroll: true });
+    if (document.activeElement !== trigger) menuRef.current?.focus();
+  }, []);
   // Set when the counterpart open/close control should take focus.
   const sidebarFocusRef = useRef(false);
 
-  // Track active downward phone scroll (FAB morph to round "+"), resetting
-  // when scroll stops, reverses, or changes route/layer.
+  // Fold the floating phone action into an icon circle on a deliberate downward
+  // scroll, and unfold it on any upward move, near the top, or on a new route or
+  // layer.
   useEffect(() => {
     const col = pageRef.current;
     const container = scrollRef.current;
@@ -417,19 +538,48 @@ function Shell({ children, renderPage }: AppShellProps) {
       delete col?.dataset.scrollDirection;
       return;
     }
+    const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let lastTop = container.scrollTop;
     // Same-direction travel since the last reversal, so slow drags that move
     // a pixel or two per event still cross the thresholds.
     let travel = 0;
-    let idleTimer: number | null = null;
-    const reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let folded = false;
+    let contentWatch: MutationObserver | null = null;
+    let checkFrame: number | null = null;
 
-    const clearDirection = () => {
-      delete col.dataset.scrollDirection;
-      if (idleTimer !== null) {
-        window.clearTimeout(idleTimer);
-        idleTimer = null;
+    const scrollable = () =>
+      container.scrollHeight >
+      container.clientHeight + PRIMARY_ACTION_MIN_OVERFLOW;
+
+    const expand = () => {
+      contentWatch?.disconnect();
+      contentWatch = null;
+      if (checkFrame !== null) {
+        cancelAnimationFrame(checkFrame);
+        checkFrame = null;
       }
+      travel = 0;
+      if (!folded) return;
+      folded = false;
+      delete col.dataset.scrollDirection;
+    };
+
+    const collapse = () => {
+      folded = true;
+      travel = 0;
+      col.dataset.scrollDirection = "down";
+      // A filter can empty the list beneath a folded action, leaving no
+      // downward scroll to come back from. Watch the content only while folded
+      // and settle the shape on the next frame.
+      contentWatch = new MutationObserver(() => {
+        if (checkFrame !== null) return;
+        checkFrame = requestAnimationFrame(() => {
+          checkFrame = null;
+          if (container.scrollTop <= PRIMARY_ACTION_TOP || !scrollable())
+            expand();
+        });
+      });
+      contentWatch.observe(container, { childList: true, subtree: true });
     };
 
     const onScroll = () => {
@@ -440,30 +590,35 @@ function Shell({ children, renderPage }: AppShellProps) {
         travel =
           Math.sign(delta) === Math.sign(travel) ? travel + delta : delta;
       }
-      if (reducedQuery.matches || top <= 8) {
-        travel = 0;
-        clearDirection();
+      if (reducedQuery.matches || top <= PRIMARY_ACTION_TOP || !scrollable()) {
+        expand();
         return;
       }
-      if (travel > 6 && top > 24) {
-        col.dataset.scrollDirection = "down";
-      } else if (travel < -4) {
-        clearDirection();
+      if (travel < -PRIMARY_ACTION_UNFOLD_TRAVEL) {
+        expand();
         return;
       }
-      if (col.dataset.scrollDirection === "down") {
-        if (idleTimer !== null) window.clearTimeout(idleTimer);
-        idleTimer = window.setTimeout(clearDirection, 280);
-      }
+      if (folded) return;
+      if (travel > PRIMARY_ACTION_FOLD_TRAVEL && top > PRIMARY_ACTION_FOLD_TOP)
+        collapse();
     };
 
-    clearDirection();
+    // Rotating the phone, opening the keyboard or resizing the window can
+    // remove the overflow that justified the folded shape.
+    const resize = new ResizeObserver(() => {
+      lastTop = container.scrollTop;
+      if (container.scrollTop <= PRIMARY_ACTION_TOP || !scrollable()) expand();
+    });
+
+    expand();
     container.addEventListener("scroll", onScroll, { passive: true });
-    reducedQuery.addEventListener("change", clearDirection);
+    reducedQuery.addEventListener("change", expand);
+    resize.observe(container);
     return () => {
       container.removeEventListener("scroll", onScroll);
-      reducedQuery.removeEventListener("change", clearDirection);
-      clearDirection();
+      reducedQuery.removeEventListener("change", expand);
+      resize.disconnect();
+      expand();
     };
   }, [phone, deferredHref]);
 
@@ -499,22 +654,14 @@ function Shell({ children, renderPage }: AppShellProps) {
   useEffect(() => {
     if (!phone) pageRef.current?.classList.remove("drawer-moving");
   }, [phone]);
-  const openSearchFromShortcut = useEffectEvent(() => openSearch());
-  const toggleSidebarFromShortcut = useEffectEvent(() =>
-    toggleWideSidebar(false),
-  );
-  useEffect(() => {
-    const listener = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        !(event.ctrlKey || event.metaKey) ||
-        event.altKey ||
-        event.shiftKey
-      )
-        return;
-      const key = event.key.toLowerCase();
-      const searchShortcut = key === "k";
-      if (!searchShortcut && key !== "," && (key !== "b" || phone)) return;
+  /**
+   * Runs one shell shortcut and reports whether it acted. Open dialogs, a
+   * pending save and editable controls still refuse it, so the shell never
+   * steals a key from a field or a confirmation. A shortcut queued during boot
+   * arrives here with no event, which skips the event-only checks.
+   */
+  const runWorkShortcut = useEffectEvent(
+    (shortcut: WorkShortcut, event: KeyboardEvent | null) => {
       const businessDialog = Array.from(
         document.querySelectorAll<HTMLElement>(
           '[role="dialog"], [role="alertdialog"]',
@@ -522,41 +669,39 @@ function Shell({ children, renderPage }: AppShellProps) {
       ).some(
         (dialog) =>
           dialog.getClientRects().length > 0 &&
-          !dialog.matches(".shell-nav-drawer") &&
+          !dialog.matches(".shell-nav-drawer, .calculator-panel") &&
           !(
-            searchShortcut &&
+            shortcut === "search" &&
             dialog.matches(".page-launcher, .phone-search-overlay")
           ),
       );
-      if (businessDialog) return;
-      if (searchShortcut) {
-        if (blockWorkNavigation()) return;
-        event.preventDefault();
+      if (businessDialog) return false;
+      if (shortcut === "sidebar") {
+        if (phone) return false;
+        const editable =
+          event?.target instanceof Element &&
+          event.target.closest(
+            "input, textarea, select, [contenteditable=true], [role=combobox]",
+          );
+        if (editable) return false;
+        toggleWideSidebar(false);
+        return true;
+      }
+      if (blockWorkNavigation()) return false;
+      if (shortcut === "search") {
         if (drawerOpenRef.current) {
           choiceOpeningRef.current = true;
           navigationActionsRef.current?.close();
         }
-        openSearchFromShortcut();
+        openSearch();
+        return true;
       }
-      if (event.key === ",") {
-        if (blockWorkNavigation()) return;
-        event.preventDefault();
-        navigationActionsRef.current?.close();
-        openSettings();
-      }
-      const editable =
-        event.target instanceof Element &&
-        event.target.closest(
-          "input, textarea, select, [contenteditable=true], [role=combobox]",
-        );
-      if (key === "b" && !editable) {
-        event.preventDefault();
-        toggleSidebarFromShortcut();
-      }
-    };
-    window.addEventListener("keydown", listener);
-    return () => window.removeEventListener("keydown", listener);
-  }, [openSettings, phone]);
+      navigationActionsRef.current?.close();
+      openSettings();
+      return true;
+    },
+  );
+  useLayoutEffect(() => subscribeWorkShortcuts(runWorkShortcut), []);
   // Desktop: the same shortcuts pressed while WhatsApp had keyboard focus
   // arrive from the host and run through the guarded handler above.
   useEffect(
@@ -628,6 +773,11 @@ function Shell({ children, renderPage }: AppShellProps) {
                   </div>
                   <Navigation id="desktop-navigation" />
                   <div className="shell-sidebar-footer">
+                    <CalculatorSidebarButton
+                      open={calculatorOpen}
+                      floating={floatingCalculator}
+                      onOpen={openCalculator}
+                    />
                     <RouteLinks routes={settingsLinks} />
                   </div>
                 </div>
@@ -739,6 +889,18 @@ function Shell({ children, renderPage }: AppShellProps) {
                     </Button>
                   </div>
                 </header>
+                {/* The floating phone action lives outside the scroll
+                    container and outside the page frame, so a page transition
+                    transform can never re-anchor it. */}
+                <div
+                  ref={primaryActionHostRef}
+                  className="mobile-primary-action-host"
+                  data-search-open={
+                    phone && choice.current ? "true" : undefined
+                  }
+                  inert={phone && Boolean(choice.current)}
+                  aria-hidden={phone && choice.current ? "true" : undefined}
+                />
                 <div
                   ref={scrollRef}
                   inert={phone && Boolean(choice.current)}
@@ -817,7 +979,10 @@ function Shell({ children, renderPage }: AppShellProps) {
                 }}
                 onOpenChange={(open) => {
                   drawerOpenRef.current = open;
-                  if (open) choiceOpeningRef.current = false;
+                  if (open) {
+                    choiceOpeningRef.current = false;
+                    calculatorOpeningRef.current = false;
+                  }
                   const page = pageRef.current;
                   if (open || !page) return;
                   // Closing can remove data-active before transform's transitionstart;
@@ -842,11 +1007,19 @@ function Shell({ children, renderPage }: AppShellProps) {
                       id="mobile-navigation"
                       className="shell-nav-drawer"
                       finalFocus={() => {
-                        if (choiceOpeningRef.current) {
+                        if (
+                          choiceOpeningRef.current ||
+                          calculatorOpeningRef.current
+                        ) {
                           choiceOpeningRef.current = false;
+                          calculatorOpeningRef.current = false;
                           return false;
                         }
-                        if (choice.current !== null || hasOpenWorkDialog()) {
+                        if (
+                          choice.current !== null ||
+                          calculatorOpen ||
+                          hasOpenWorkDialog()
+                        ) {
                           return false;
                         }
                         const active = document.activeElement;
@@ -870,17 +1043,8 @@ function Shell({ children, renderPage }: AppShellProps) {
                           <CompanySwitcher variant="drawer" />
                         </div>
                         <Drawer.Close
-                          render={
-                            <Button
-                              variant="secondary"
-                              size="icon"
-                              shape="circle"
-                              aria-label="Close navigation"
-                            />
-                          }
-                        >
-                          <X aria-hidden />
-                        </Drawer.Close>
+                          render={<CloseButton label="Close navigation" />}
+                        />
                       </div>
                       <Drawer.Title className="sr-only">
                         Main navigation
@@ -890,6 +1054,10 @@ function Shell({ children, renderPage }: AppShellProps) {
                         onNavigate={closeNavigation}
                       />
                       <div className="shell-sidebar-footer">
+                        <CalculatorSidebarButton
+                          open={calculatorOpen}
+                          onOpen={openCalculator}
+                        />
                         <RouteLinks
                           routes={settingsLinks}
                           onNavigate={closeNavigation}
@@ -899,6 +1067,23 @@ function Shell({ children, renderPage }: AppShellProps) {
                   </Drawer.Viewport>
                 </Drawer.Portal>
               </Drawer.Root>
+            )}
+            {calculatorMounted && (
+              <Suspense fallback={null}>
+                {floatingCalculator ? (
+                  <CalculatorPanel
+                    ref={calculatorPanelRef}
+                    open={calculatorOpen}
+                    onClose={closeCalculatorPanel}
+                  />
+                ) : (
+                  <CalculatorDialog
+                    open={calculatorOpen}
+                    onOpenChange={setCalculatorOpen}
+                    returnFocus={phone ? menuRef : undefined}
+                  />
+                )}
+              </Suspense>
             )}
           </div>
         </Drawer.Provider>

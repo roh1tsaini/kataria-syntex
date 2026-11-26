@@ -2,7 +2,24 @@ import { useId, useState, type ComponentProps, type ReactNode } from "react";
 import { Check, Plus, Trash2, X } from "lucide-react";
 import {
   IN_HOUSE_PARTY_ID,
+  doseTextFromGramsPerKg,
+  gramsPerKgFromDoseText,
   masterInputSchema,
+  colorDisplayName,
+  PARTY_ROLE_TAGS,
+  QUALITY_FAMILIES,
+  QUALITY_FAMILY_LABELS,
+  qualityFusedName,
+  rajShadeParts,
+  SHADE_DEPTH_LABELS,
+  SHADE_DEPTHS,
+  SHADE_SYSTEM_LABELS,
+  SHADE_SYSTEMS,
+  suggestShadeSystem,
+  TARE_TYPE_LABELS,
+  TARE_TYPES,
+  TUBE_MATERIAL_LABELS,
+  TUBE_MATERIALS,
   type MasterInput,
   type MasterRecipe,
 } from "@kataria-syntex/shared";
@@ -18,6 +35,7 @@ import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { PickerField } from "@/ui/components/ui/picker";
 import { RegisterFilterField } from "@/ui/components/register-controls";
+import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { DyeSuggestionField } from "@/ui/components/dye-suggestion-field";
 import { WeightInput } from "@/ui/components/weight-input";
 import { cn } from "@/ui/lib/cn";
@@ -26,6 +44,7 @@ import { Checkbox } from "@/ui/components/ui/checkbox";
 import { Badge } from "@/ui/components/ui/badge";
 import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { randomId } from "@kataria-syntex/app-core";
 
 type Errors = Record<string, string>;
 type Location = Extract<MasterInput, { kind: "party" }>["locations"][number];
@@ -44,7 +63,7 @@ export function masterIssueMessage(
   message: string,
 ): string {
   if (path.at(-1) === "gramsPerKg" && message.includes("expected number")) {
-    return "Enter a quantity above zero.";
+    return "Enter a dose above zero.";
   }
   return message;
 }
@@ -269,7 +288,7 @@ function RemovePartButton({
       aria-label={label}
       onClick={onClick}
     >
-      <X className="size-4" aria-hidden />
+      <X aria-hidden />
     </Button>
   );
 }
@@ -317,7 +336,7 @@ function TagsField({
         error={error}
       />
       <div className="flex flex-wrap gap-2">
-        {["supplier", "customer", "job worker"].map((tag) => {
+        {PARTY_ROLE_TAGS.map((tag) => {
           const selected = value.includes(tag);
           return (
             <Button
@@ -345,6 +364,146 @@ function TagsField({
         })}
       </div>
     </div>
+  );
+}
+
+/** Comma-separated words such as other names; keeps half-typed commas while typing. */
+function ListTextField({
+  label,
+  value,
+  onChange,
+  hint,
+  error,
+}: {
+  label: string;
+  value: readonly string[];
+  onChange: (value: string[]) => void;
+  hint: string;
+  error?: string;
+}) {
+  const signature = value.join(", ");
+  const [draft, setDraft] = useState({ signature, text: signature });
+  const text = draft.signature === signature ? draft.text : signature;
+  return (
+    <TextField
+      label={label}
+      value={text}
+      onChange={(next) => {
+        const items = [
+          ...new Set(
+            next
+              .split(",")
+              .map((item) => item.trim())
+              .filter(Boolean),
+          ),
+        ];
+        setDraft({ signature: items.join(", "), text: next });
+        onChange(items);
+      }}
+      hint={hint}
+      error={error}
+    />
+  );
+}
+
+type QualityValue = Extract<MasterInput, { kind: "quality" }>;
+const NO_CHOICE = "none";
+
+/** The parts behind a fused quality name; the name follows them until staff change it. */
+function QualityDetailFields({
+  value,
+  onChange,
+  errors,
+}: {
+  value: QualityValue;
+  onChange: (value: MasterInput) => void;
+  errors: Errors;
+}) {
+  const change = (patch: Partial<QualityValue>) => {
+    const next = { ...value, ...patch };
+    const name = value.name.trim();
+    onChange(
+      !name || name === "Untitled" || name === qualityFusedName(value)
+        ? { ...next, name: qualityFusedName(next) || value.name }
+        : next,
+    );
+  };
+  return (
+    <>
+      <div className="master-field-grid">
+        <RegisterFilterField
+          label="Family"
+          value={value.family ?? NO_CHOICE}
+          options={[
+            { value: NO_CHOICE, label: "Not set" },
+            ...QUALITY_FAMILIES.map((family) => ({
+              value: family,
+              label: QUALITY_FAMILY_LABELS[family],
+            })),
+          ]}
+          onChange={(family) =>
+            change({
+              family: family === NO_CHOICE ? null : family,
+              ply: family === "spun" ? value.ply : null,
+            })
+          }
+        />
+        <TextField
+          label="Quality word"
+          value={value.qualityName}
+          onChange={(qualityName) =>
+            change({ qualityName: qualityName.toUpperCase() })
+          }
+          maxLength={40}
+          hint="Such as LICHI, NEPS or SPUN"
+          error={errors.qualityName}
+        />
+      </div>
+      <div className="master-field-grid">
+        <NumberField
+          label={value.family === "spun" ? "Count" : "Denier"}
+          value={value.denierOrCount}
+          onChange={(denierOrCount) => change({ denierOrCount })}
+          error={errors.denierOrCount}
+        />
+        {value.family === "spun" && (
+          <NumberField
+            label="Ply"
+            value={value.ply}
+            onChange={(ply) => change({ ply })}
+            min={1}
+            max={12}
+            hint="2 for 2/40, 1 for 40/1"
+            error={errors.ply}
+          />
+        )}
+      </div>
+      <div className="master-field-grid">
+        <TextField
+          label="HSN code"
+          value={value.hsnCode}
+          onChange={(hsnCode) => onChange({ ...value, hsnCode })}
+          inputMode="numeric"
+          maxLength={8}
+          error={errors.hsnCode}
+        />
+        <TextField
+          label="Tube nose colour"
+          value={value.tubeColor}
+          onChange={(tubeColor) => onChange({ ...value, tubeColor })}
+          maxLength={30}
+          hint="The ring or dot that marks this quality in the shed"
+          error={errors.tubeColor}
+        />
+      </div>
+      <ListTextField
+        label="Other names"
+        value={value.aliases}
+        onChange={(aliases) => onChange({ ...value, aliases })}
+        hint="Separate with commas. 2-40, 40s and 300D already find 2/40, 40/1 and 300."
+        error={errors.aliases}
+      />
+    </>
   );
 }
 
@@ -411,11 +570,18 @@ function RecipeInputs({
     <>
       <div className="master-field-grid">
         <TextField
-          label="Yarn / raw material"
+          label="Denier / quality"
           value={recipe.yarnName}
           onChange={(yarnName) => onChange({ ...recipe, yarnName })}
           maxLength={120}
           error={error("yarnName")}
+        />
+        <TextField
+          label="Lab-dip reference"
+          value={recipe.labDipRef}
+          onChange={(labDipRef) => onChange({ ...recipe, labDipRef })}
+          maxLength={40}
+          error={error("labDipRef")}
         />
         <TextField
           label="Yarn type"
@@ -449,7 +615,7 @@ function RecipeInputs({
             <h4 className="form-section-title">Chemical {itemIndex + 1}</h4>
             <Button
               type="button"
-              variant="ghost"
+              variant="destructive"
               size="sm"
               aria-label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
               onClick={() => {
@@ -460,7 +626,7 @@ function RecipeInputs({
                 onRemoveItem?.(itemIndex);
               }}
             >
-              <Trash2 className="size-4" aria-hidden />
+              <Trash2 aria-hidden />
               Remove
             </Button>
           </div>
@@ -479,14 +645,28 @@ function RecipeInputs({
               error={error(`items.${itemIndex}.name`)}
             />
             <NumberField
-              label="Quantity (g per kg)"
-              value={item.gramsPerKg}
-              onChange={(grams) =>
+              label="Dose (% on weight)"
+              value={
+                Number.isFinite(item.gramsPerKg)
+                  ? Number(doseTextFromGramsPerKg(item.gramsPerKg, "percent"))
+                  : null
+              }
+              onChange={(percent) =>
                 onChange({
                   ...recipe,
                   items: recipe.items.map((row, i) =>
                     i === itemIndex
-                      ? { ...row, gramsPerKg: grams ?? Number.NaN }
+                      ? {
+                          ...row,
+                          // Shift the decimal point exactly; stored in g per kg.
+                          gramsPerKg:
+                            percent === null
+                              ? Number.NaN
+                              : (gramsPerKgFromDoseText(
+                                  String(percent),
+                                  "percent",
+                                ) ?? Number.NaN),
+                        }
                       : row,
                   ),
                 })
@@ -558,10 +738,12 @@ function LocationTextFields({
 function TareWeightFields({
   value,
   onChange,
+  hint,
   error,
 }: {
   value: number | null;
   onChange: (grams: number | null) => void;
+  hint: string;
   error?: string;
 }) {
   const [unit, setUnit] = useState<"kg" | "g">("kg");
@@ -578,7 +760,11 @@ function TareWeightFields({
           onChange={(weight) =>
             onChange(weight === null ? null : weight * factor)
           }
-          hint="Leave blank for a name-only item; fill it before using automatic tare."
+          hint={
+            value === null
+              ? "Leave blank for a name-only item; fill it before using automatic tare."
+              : hint
+          }
           error={error}
         />
         <RegisterFilterField
@@ -595,8 +781,7 @@ function TareWeightFields({
           }}
         />
       </div>
-      <details className="master-subsection">
-        <summary>Calculate from several pieces</summary>
+      <DisclosureRow summary="Calculate from several pieces">
         <div className="master-field-grid">
           <NumberField
             label="Number of pieces"
@@ -615,6 +800,7 @@ function TareWeightFields({
           type="button"
           variant="outline"
           size="sm"
+          className="justify-self-start"
           disabled={
             pieces === null ||
             !Number.isInteger(pieces) ||
@@ -629,7 +815,7 @@ function TareWeightFields({
         >
           Use average weight
         </Button>
-      </details>
+      </DisclosureRow>
     </>
   );
 }
@@ -646,6 +832,7 @@ export function MasterFields({
   recordId?: string;
 }) {
   const parties = useMasters((s) => s.parties);
+  const qualities = useMasters((s) => s.qualities);
   const inHouse = value.kind === "party" && recordId === IN_HOUSE_PARTY_ID;
   const phone = useFormFactor();
   const [locationSheet, setLocationSheet] = useState<RowSheet<Location> | null>(
@@ -748,8 +935,21 @@ export function MasterFields({
         readOnly={inHouse}
         maxLength={value.kind === "quality" ? 60 : 120}
         error={errors.name}
-        hint={inHouse ? "Built-in worker for your own dyeing." : undefined}
+        hint={
+          inHouse
+            ? "Built-in worker for your own dyeing."
+            : value.kind === "quality"
+              ? "The name staff pick, such as 300 LICHI or 2/40 SPUN."
+              : undefined
+        }
       />
+      {value.kind === "quality" && (
+        <QualityDetailFields
+          value={value}
+          onChange={onChange}
+          errors={errors}
+        />
+      )}
       {(value.kind === "company" || value.kind === "party") && (
         <>
           <TextField
@@ -811,6 +1011,31 @@ export function MasterFields({
       )}
       {value.kind === "party" && (
         <>
+          <div className="master-field-grid master-field-grid-3">
+            <TextField
+              label="Short code"
+              value={value.shortCode}
+              onChange={(shortCode) =>
+                onChange({ ...value, shortCode: shortCode.toUpperCase() })
+              }
+              maxLength={12}
+              error={errors.shortCode}
+            />
+            <TextField
+              label="City"
+              value={value.city}
+              onChange={(city) => onChange({ ...value, city })}
+              maxLength={60}
+              error={errors.city}
+            />
+            <TextField
+              label="State"
+              value={value.state}
+              onChange={(state) => onChange({ ...value, state })}
+              maxLength={60}
+              error={errors.state}
+            />
+          </div>
           <TagsField
             value={value.tags}
             onChange={(tags) =>
@@ -821,6 +1046,78 @@ export function MasterFields({
             }
             error={errors.tags}
           />
+          <Toggle
+            checked={value.printNameOnDocument}
+            onChange={(printNameOnDocument) =>
+              onChange({ ...value, printNameOnDocument })
+            }
+            hint={
+              value.printNameOnDocument
+                ? undefined
+                : "Challans and carton stickers leave the party name blank."
+            }
+          >
+            Print name on challans and stickers
+          </Toggle>
+          {(value.tags.includes("customer") || value.defaultBrokerId) && (
+            <PickerField
+              label="Default broker"
+              optional
+              clearLabel="No broker"
+              value={value.defaultBrokerId}
+              options={parties.filter(
+                (party) =>
+                  party.id !== recordId &&
+                  (party.tags.includes("broker") ||
+                    party.id === value.defaultBrokerId),
+              )}
+              onChange={(defaultBrokerId) =>
+                onChange({ ...value, defaultBrokerId })
+              }
+              addLabel="Add broker"
+              onAdd={async (name) =>
+                (await useMasters.getState().addParty(name, "broker")).id
+              }
+              placeholder="Choose or add a broker"
+              error={errors.defaultBrokerId}
+            />
+          )}
+          {value.tags.includes("transporter") && (
+            <section
+              className="master-subsection"
+              aria-label="Transporter details"
+            >
+              <h3 className="form-section-title">Transporter details</h3>
+              <div className="master-field-grid">
+                <TextField
+                  label="Booking station"
+                  value={value.bookingStation}
+                  onChange={(bookingStation) =>
+                    onChange({ ...value, bookingStation })
+                  }
+                  maxLength={120}
+                  error={errors.bookingStation}
+                />
+                <NumberField
+                  label="Distance (km)"
+                  value={value.distanceKm}
+                  onChange={(distanceKm) => onChange({ ...value, distanceKm })}
+                  min={1}
+                  error={errors.distanceKm}
+                />
+              </div>
+              <TextField
+                label="Godown address"
+                value={value.godownAddress}
+                onChange={(godownAddress) =>
+                  onChange({ ...value, godownAddress })
+                }
+                multiline
+                maxLength={1000}
+                error={errors.godownAddress}
+              />
+            </section>
+          )}
           <section
             className="master-subsection"
             aria-label="Job worker details"
@@ -897,7 +1194,7 @@ export function MasterFields({
                 variant="outline"
                 onClick={() => {
                   const location = {
-                    id: crypto.randomUUID(),
+                    id: randomId(),
                     name: "",
                     address: "",
                     isDefault: value.locations.length === 0,
@@ -1071,10 +1368,70 @@ export function MasterFields({
             <TextField
               label="Color code"
               value={value.code}
-              onChange={(code) => onChange({ ...value, code })}
+              onChange={(code) => {
+                // Follow the code's shape until staff choose a system or depth.
+                const shadeSystem =
+                  value.shadeSystem === suggestShadeSystem(value.code)
+                    ? suggestShadeSystem(code)
+                    : value.shadeSystem;
+                const oldDepth = rajShadeParts(value.code)?.depth ?? null;
+                const depth =
+                  value.depth === oldDepth
+                    ? shadeSystem === "raj_card"
+                      ? (rajShadeParts(code)?.depth ?? null)
+                      : null
+                    : value.depth;
+                onChange({ ...value, code, shadeSystem, depth });
+              }}
               maxLength={40}
+              hint={
+                value.name.trim() && value.code.trim()
+                  ? `Shows as ${colorDisplayName(value)}`
+                  : undefined
+              }
               error={errors.code}
             />
+            <RegisterFilterField
+              label="Shade system"
+              value={value.shadeSystem}
+              options={SHADE_SYSTEMS.map((system) => ({
+                value: system,
+                label: SHADE_SYSTEM_LABELS[system],
+              }))}
+              onChange={(shadeSystem) =>
+                onChange({
+                  ...value,
+                  shadeSystem,
+                  depth:
+                    shadeSystem === "raj_card"
+                      ? (value.depth ??
+                        rajShadeParts(value.code)?.depth ??
+                        null)
+                      : null,
+                })
+              }
+            />
+          </div>
+          {value.shadeSystem === "raj_card" && (
+            <RegisterFilterField
+              label="Depth"
+              value={value.depth ?? NO_CHOICE}
+              options={[
+                { value: NO_CHOICE, label: "Not set" },
+                ...SHADE_DEPTHS.map((depth) => ({
+                  value: depth,
+                  label: SHADE_DEPTH_LABELS[depth],
+                })),
+              ]}
+              onChange={(depth) =>
+                onChange({
+                  ...value,
+                  depth: depth === NO_CHOICE ? null : depth,
+                })
+              }
+            />
+          )}
+          <div className="master-field-grid">
             <PickerField
               label="Party"
               optional
@@ -1089,7 +1446,30 @@ export function MasterFields({
               placeholder="Choose or add a party"
               error={errors.partyId}
             />
+            <PickerField
+              label="Default quality"
+              optional
+              clearLabel="No default quality"
+              value={value.defaultQualityId}
+              options={qualities}
+              onChange={(defaultQualityId) =>
+                onChange({ ...value, defaultQualityId })
+              }
+              addLabel="Add quality"
+              onAdd={async (name) =>
+                (await useMasters.getState().addQuality(name)).id
+              }
+              placeholder="Choose or add a quality"
+              error={errors.defaultQualityId}
+            />
           </div>
+          <ListTextField
+            label="Other names"
+            value={value.aliases}
+            onChange={(aliases) => onChange({ ...value, aliases })}
+            hint="Hindi names and other spellings, separated by commas (लाल, MEHANDI)."
+            error={errors.aliases}
+          />
           <Toggle
             checked={value.isDark}
             onChange={(isDark) => onChange({ ...value, isDark })}
@@ -1109,8 +1489,8 @@ export function MasterFields({
               <div className="min-w-0 flex-1 space-y-1">
                 <h3 className="font-medium">Dye recipes</h3>
                 <p className="text-(length:--text-meta) text-muted-foreground">
-                  Quantities are grams per kg of yarn. Saved recipe versions
-                  stay readable in History.
+                  Doses are % on weight of yarn. Saved recipe versions stay
+                  readable in History.
                 </p>
               </div>
               <Button
@@ -1119,10 +1499,11 @@ export function MasterFields({
                 variant="outline"
                 onClick={() => {
                   const recipe = {
-                    id: crypto.randomUUID(),
+                    id: randomId(),
                     version: 1,
                     yarnName: "",
                     yarnType: "",
+                    labDipRef: "",
                     timeMinutes: null,
                     temperatureC: null,
                     steps: "",
@@ -1238,7 +1619,7 @@ export function MasterFields({
                     ? "Add recipe"
                     : `Edit recipe ${sheetIndex(value.recipes, recipeSheet) + 1}`
                 }
-                description="Quantities are grams per kg of yarn."
+                description="Doses are % on weight of yarn."
                 submitLabel={
                   recipeSheet?.id == null ? "Add recipe" : "Save changes"
                 }
@@ -1261,19 +1642,50 @@ export function MasterFields({
       )}
       {value.kind === "tare_item" && (
         <>
-          <RegisterFilterField
-            label="Item type"
-            value={value.type}
-            options={[
-              { value: "tube", label: "Tube" },
-              { value: "box", label: "Box" },
-              { value: "bag", label: "Bag" },
-            ]}
-            onChange={(type) => onChange({ ...value, type })}
-          />
+          <div className="master-field-grid">
+            <RegisterFilterField
+              label="Item type"
+              value={value.type}
+              options={TARE_TYPES.map((type) => ({
+                value: type,
+                label: TARE_TYPE_LABELS[type],
+              }))}
+              onChange={(type) =>
+                onChange({
+                  ...value,
+                  type,
+                  material: type === "tube" ? value.material : null,
+                })
+              }
+            />
+            {value.type === "tube" && (
+              <RegisterFilterField
+                label="Tube material"
+                value={value.material ?? NO_CHOICE}
+                options={[
+                  { value: NO_CHOICE, label: "Not set" },
+                  ...TUBE_MATERIALS.map((material) => ({
+                    value: material,
+                    label: TUBE_MATERIAL_LABELS[material],
+                  })),
+                ]}
+                onChange={(material) =>
+                  onChange({
+                    ...value,
+                    material: material === NO_CHOICE ? null : material,
+                  })
+                }
+              />
+            )}
+          </div>
           <TareWeightFields
             value={value.grams}
             onChange={(grams) => onChange({ ...value, grams })}
+            hint={
+              value.type === "tube"
+                ? "Packing works out Less = Cheese × this weight + the cover weight. Staff can still type Less by hand."
+                : "Packing adds this cover weight once per box."
+            }
             error={errors.grams}
           />
           <Toggle

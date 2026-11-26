@@ -3,19 +3,19 @@ import { test, expect, receiptPage, receiptRows } from "./fixtures/app";
 for (const { path, request, label, summary } of [
   {
     path: "/",
-    request: /\/api\/(orders\?|raw-material\?|job-work(?:\?|\/arrivals\?))/,
+    request: "**/api/overview?*",
     label: "Loading process records",
     summary: true,
   },
   {
     path: "/raw-material",
-    request: "**/api/raw-material?**",
+    request: "**/api/raw-material/register?**",
     label: "Loading entries",
     summary: true,
   },
   {
     path: "/send-to-job-worker",
-    request: "**/api/job-work?**",
+    request: "**/api/job-work/sends?**",
     label: "Loading send-outs",
     summary: true,
   },
@@ -23,7 +23,7 @@ for (const { path, request, label, summary } of [
     path: "/receive-from-job-worker",
     request: "**/api/job-work/arrivals?**",
     label: "Loading worker arrivals",
-    summary: false,
+    summary: true,
   },
 ]) {
   for (const view of ["list", "board"] as const) {
@@ -109,13 +109,15 @@ test("receipt validation returns to the first invalid field and keeps the draft"
 }) => {
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = receiptPage(page);
   await expect(form).toBeVisible();
   const net = form.getByLabel("Net weight", { exact: false });
   await net.fill("-1");
+  await net.blur();
+  await form.getByRole("button", { name: "More details", exact: true }).click();
   await form.getByLabel("Lot no", { exact: false }).fill("RETAIN-DRAFT");
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(net).toHaveAttribute("aria-invalid", "true");
   await expect(net).toBeFocused();
   await expect(net).toBeInViewport();
@@ -144,7 +146,7 @@ test("registers have no manual refresh buttons", async ({ page }) => {
 
 test("job-work load failure can be retried", async ({ page }) => {
   let fail = true;
-  await page.route("**/api/job-work?**", async (route) => {
+  await page.route("**/api/job-work/sends?**", async (route) => {
     if (fail) {
       await route.fulfill({
         status: 503,

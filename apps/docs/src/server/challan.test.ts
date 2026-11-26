@@ -322,4 +322,62 @@ describe("worker routing", () => {
     const response = await worker.fetch(new Request(`${ORIGIN}/`), env());
     expect(await response.text()).toBe("asset");
   });
+
+  test("returns delivery challan payloads over /api/challan", async () => {
+    const delivery: SharedChallan = {
+      kind: "challan",
+      title: "Delivery Challan",
+      number: "DC1-1",
+      date: "2026-11-26",
+      financialYear: "FY 2026-27",
+      firm: {
+        name: "Kataria Syntex",
+        address: "Ring Road, Surat",
+        mobile: "+91 93758 30760",
+        gstin: "24ABCDE1234F1Z5",
+        pan: "ABCDE1234F",
+        terms: "",
+      },
+      party: {
+        name: "Shree Textiles",
+        address: "Surat",
+        mobile: "",
+        gstin: "",
+        printName: true,
+      },
+      deliveryAt: null,
+      through: "Ratan Transport",
+      ppRrMrNo: "PP-1",
+      lrNo: "LR-2",
+      vehicleNo: "GJ-05-AB-1234",
+      driver: "",
+      ewayBillNo: "",
+      broker: "Mehta Agency",
+      buyersOrderNo: "PO-7",
+      invoiceNo: "G-12",
+      hsnCode: "5402",
+      remarks: "",
+      rows: [
+        {
+          boxNo: "1",
+          bags: null,
+          cheese: 10,
+          grossKg: 20,
+          lessKg: 1.5,
+          netKg: 18.5,
+          denier: "300 LICHI",
+          color: "COFFEE",
+          lotNo: "KS-1",
+        },
+      ],
+    };
+    const response = await worker.fetch(
+      apiRequest(validBody, { headers: BROWSER_HEADERS }),
+      env(async () => delivery),
+    );
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { challan: SharedChallan };
+    expect("kind" in body.challan && body.challan.kind).toBe("challan");
+    expect(body.challan.number).toBe("DC1-1");
+  });
 });

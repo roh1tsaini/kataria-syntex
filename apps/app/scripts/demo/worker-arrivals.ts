@@ -6,11 +6,13 @@ import {
   resolveWorkerConeBalance,
   resolveWorkerReturn,
   requiresWorkerArrivalCorrectionReason,
+  fmtDay,
   WORKER_ARRIVAL_CREATE_SCOPE,
   WORKER_ARRIVAL_UPDATE_SCOPE,
   workerArrivalCreateSchema,
   workerArrivalCursorSchema,
   workerArrivalPageSchema,
+  workerArrivalRegisterQuerySchema,
   workerArrivalRecordSchema,
   workerArrivalSaveResultSchema,
   workerArrivalUpdateSchema,
@@ -540,50 +542,121 @@ export function demoWorkerArrivalsApi(
   sendApp.onError(handleError);
 
   app.get("/", (c) => {
-    const query = z
-      .strictObject({
-        company: referenceSchema,
-        beforeDate: z.iso.date().optional(),
-        beforeId: idSchema.optional(),
-      })
-      .safeParse(c.req.query());
+    const query = workerArrivalRegisterQuerySchema.safeParse(c.req.query());
     if (!query.success) return c.json({ error: "invalid_request" }, 400);
-    const { company, beforeDate, beforeId } = query.data;
-    if ((beforeDate === undefined) !== (beforeId === undefined))
-      return c.json({ error: "invalid_request" }, 400);
+    const {
+      company,
+      beforeDate,
+      beforeId,
+      beforeWorker,
+      edge,
+      q,
+      sort,
+      direction,
+    } = query.data;
     const cursor =
       beforeDate && beforeId
-        ? workerArrivalCursorSchema.parse({ date: beforeDate, id: beforeId })
+        ? workerArrivalCursorSchema.parse({
+            date: beforeDate,
+            id: beforeId,
+            worker: beforeWorker,
+            edge,
+          })
         : null;
-    const rows = [...arrivals.values()]
-      .filter(
-        (record) =>
-          record.arrival.companyId === company &&
-          (!cursor ||
-            record.arrival.date < cursor.date ||
-            (record.arrival.date === cursor.date &&
-              record.arrival.id < cursor.id)),
-      )
-      .sort(
-        (left, right) =>
-          right.arrival.date.localeCompare(left.arrival.date) ||
-          right.arrival.id.localeCompare(left.arrival.id),
+    const words = (q ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const workerDisplay = (record: WorkerArrivalRecord) =>
+      data.parties.find((party) => party.id === record.arrival.workerId)
+        ?.name ?? "Worker unavailable";
+    const worker = (record: WorkerArrivalRecord) =>
+      workerDisplay(record).toLowerCase();
+    const displayKg = (record: WorkerArrivalRecord) =>
+      workerArrivalDisplayNetKg(
+        record.arrival.measurements.netKg,
+        record.arrival.outputs.map((output) => output.measurements.netKg),
       );
-    const page = rows.slice(0, 50);
+    const compare = (
+      record: WorkerArrivalRecord,
+      other: { date: string; id: string; worker?: string },
+    ) => {
+      const value =
+        sort === "worker"
+          ? worker(record).localeCompare(other.worker ?? "")
+          : record.arrival.date.localeCompare(other.date);
+      return (
+        (direction === "asc" ? value : -value) ||
+        other.date.localeCompare(record.arrival.date) ||
+        other.id.localeCompare(record.arrival.id)
+      );
+    };
+    const allInCompany = [...arrivals.values()].filter(
+      (record) => record.arrival.companyId === company,
+    );
+    const qcWord = (record: WorkerArrivalRecord, status: string) =>
+      record.arrival.outputs.some((output) => output.qcStatus === status)
+        ? status === "unchecked"
+          ? "awaiting qc"
+          : "failed portion"
+        : "";
+    const rows = allInCompany
+      .filter((record) =>
+        words.every((word) =>
+          [
+            worker(record),
+            record.arrival.challanNo,
+            record.arrival.workerInvoiceNo,
+            record.arrival.notes,
+            record.arrival.id,
+            {
+              matched: "matched",
+              partially_matched: "partly matched",
+              needs_matching: "needs matching",
+            }[record.matchingStatus],
+            qcWord(record, "unchecked"),
+            qcWord(record, "failed"),
+            `${record.arrival.date} ${fmtDay(record.arrival.date)}`,
+          ].some((field) => field?.toLowerCase().includes(word)),
+        ),
+      )
+      .sort((left, right) =>
+        compare(left, { ...right.arrival, worker: worker(right) }),
+      );
+    const reverse = Boolean(cursor && edge === "prev");
+    const remaining = cursor
+      ? rows.filter((row) => {
+          const diff = compare(row, cursor);
+          return reverse ? diff < 0 : diff > 0;
+        })
+      : rows;
+    if (reverse) remaining.reverse();
+    const page = reverse
+      ? remaining.slice(0, 50).reverse()
+      : remaining.slice(0, 50);
+    const makeCursor = (row: WorkerArrivalRecord, cursorEdge?: "prev") => ({
+      date: row.arrival.date,
+      id: row.arrival.id,
+      ...(sort === "worker" ? { worker: worker(row) } : {}),
+      ...(cursorEdge ? { edge: cursorEdge } : {}),
+    });
+    const first = page[0];
     const last = page.at(-1);
+    const matchingKg = rows.reduce(
+      (total, row) => total + (displayKg(row) ?? 0),
+      0,
+    );
     return c.json(
       workerArrivalPageSchema.parse({
         arrivals: page.map((record) => ({
           id: record.arrival.id,
           companyId: record.arrival.companyId,
           workerId: record.arrival.workerId,
+          workerName: workerDisplay(record),
           date: record.arrival.date,
           challanNo: record.arrival.challanNo,
+          ...(record.arrival.workerInvoiceNo
+            ? { workerInvoiceNo: record.arrival.workerInvoiceNo }
+            : {}),
           notes: record.arrival.notes,
-          netKg: workerArrivalDisplayNetKg(
-            record.arrival.measurements.netKg,
-            record.arrival.outputs.map((output) => output.measurements.netKg),
-          ),
+          netKg: displayKg(record),
           revision: record.revision,
           matchingStatus: record.matchingStatus,
           portionCount: record.arrival.outputs.length,
@@ -597,9 +670,29 @@ export function demoWorkerArrivalsApi(
             (output) => output.qcStatus === "failed",
           ).length,
         })),
+        total: allInCompany.length,
+        totalMatching: rows.length,
+        summary: {
+          totalMatching: rows.length,
+          netKg: Math.round(matchingKg * 1000) / 1000,
+          unweighedCount: rows.filter((row) => displayKg(row) === null).length,
+          partlyMatchedCount: rows.filter(
+            (row) => row.matchingStatus === "partially_matched",
+          ).length,
+          needsMatchingCount: rows.filter(
+            (row) => row.matchingStatus === "needs_matching",
+          ).length,
+        },
         nextCursor:
-          rows.length > 50 && last
-            ? { date: last.arrival.date, id: last.arrival.id }
+          (reverse ? Boolean(last) : remaining.length > 50 && Boolean(last)) &&
+          last
+            ? makeCursor(last)
+            : null,
+        prevCursor:
+          (reverse
+            ? remaining.length > 50 && Boolean(first)
+            : Boolean(cursor && first)) && first
+            ? makeCursor(first, "prev")
             : null,
       }),
     );

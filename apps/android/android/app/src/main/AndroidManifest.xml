@@ -15,7 +15,13 @@
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
+
+            <!-- The soft keyboard resizes the WebView instead of panning the
+                 window: Capacitor's SystemBars pads the window by the keyboard
+                 height, so the page's bottom edge always sits on top of it
+                 (apps/app/design.md "Soft keyboard"). -->
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

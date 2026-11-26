@@ -68,7 +68,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
     });
     for (const [name, path] of [
       ["Masters", "/masters"],
-      ["Connected devices", "/devices"],
+      ["Job work", "/job-work"],
       ["Home", "/"],
       ["Raw material", "/raw-material"],
     ]) {
@@ -296,7 +296,7 @@ for (const mode of ["light", "dark"] as const) {
       page.getByRole("heading", { name: "Raw material", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "New entry", exact: true }),
+      page.getByRole("button", { name: "New receipt", exact: true }),
     ).toBeVisible();
     const scroll = page.locator(".shell-scroll");
     expect(
@@ -653,7 +653,7 @@ test("phone navigation respects reduced motion, scrolls on short screens and res
       .locator(".app-shell-col")
       .evaluate((element) => element.getAnimations().length),
   ).toBe(0);
-  const lastLink = drawer.getByRole("link", { name: "Recycle bin" });
+  const lastLink = drawer.getByRole("link", { name: "Masters" });
   await lastLink.scrollIntoViewIfNeeded();
   await expect(lastLink).toBeInViewport();
   await expect(

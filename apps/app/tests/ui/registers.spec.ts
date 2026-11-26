@@ -1,6 +1,123 @@
-import { expect, test, type Page } from "@playwright/test";
-import { resolveRawStockSummary, type RawEntry } from "@kataria-syntex/shared";
+import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  selectRawEntries,
+  summarizeReceiptWeights,
+  type RawEntrySortKey,
+} from "@kataria-syntex/app-core";
+import {
+  resolveRawStockSummary,
+  type RawEntry,
+  type RawStockSummary,
+} from "@kataria-syntex/shared";
 import { createDemoApi } from "../../scripts/demo/api";
+
+async function fulfillRawRegisterPage(
+  route: Route,
+  entries: RawEntry[],
+  stock: Record<string, RawStockSummary>,
+) {
+  const url = new URL(route.request().url());
+  const q = url.searchParams.get("q") ?? "";
+  const supplierId = url.searchParams.get("supplier") ?? "";
+  const ownerId = url.searchParams.get("owner") ?? "";
+  const denier = url.searchParams.get("denier") ?? "";
+  const first = url.searchParams.get("first");
+  const last = url.searchParams.get("last");
+  const sortKey = (url.searchParams.get("sort") ?? "date") as RawEntrySortKey;
+  const direction =
+    url.searchParams.get("direction") === "asc" ? "asc" : "desc";
+  const cursorRaw = url.searchParams.get("cursor");
+  const cursor = cursorRaw
+    ? (JSON.parse(cursorRaw) as { id: string; edge?: "prev" })
+    : null;
+  const matching = selectRawEntries(
+    entries.filter(
+      (entry) =>
+        (!first || entry.date >= first) && (!last || entry.date <= last),
+    ),
+    q,
+    { supplierId, ownerId, denier, period: "all" },
+    { key: sortKey, direction },
+  );
+  const reverse = cursor?.edge === "prev";
+  const foundIndex = cursor
+    ? matching.findIndex((entry) => entry.id === cursor.id)
+    : -1;
+  const end = reverse
+    ? Math.max(0, foundIndex)
+    : Math.min(matching.length, (foundIndex === -1 ? 0 : foundIndex + 1) + 50);
+  const start = reverse
+    ? Math.max(0, end - 50)
+    : foundIndex === -1
+      ? 0
+      : foundIndex + 1;
+  const page = matching.slice(start, end);
+  const firstRow = page[0];
+  const lastRow = page.at(-1);
+  const names = (pairs: (readonly [string | null, string | null])[]) =>
+    [...new Map(pairs)].flatMap(([id, name]) =>
+      id && name ? [{ id, name }] : [],
+    );
+  const scope = "s".repeat(43);
+  const cursorValue = (row: RawEntry) =>
+    ({
+      date: row.date,
+      lotNo: row.lotNo,
+      netKg: row.netKg,
+      ownerName: row.ownerName,
+      supplierName: row.supplierName,
+    })[sortKey];
+  await route.fulfill({
+    json: {
+      entries: page,
+      stock: Object.fromEntries(
+        page.map((entry) => [entry.id, stock[entry.id]]),
+      ),
+      summary: {
+        ...summarizeReceiptWeights(matching),
+        count: matching.length,
+        total: entries.length,
+        supplierCount: new Set(
+          matching.flatMap((entry) =>
+            entry.supplierId ? [entry.supplierId] : [],
+          ),
+        ).size,
+      },
+      facets: cursor
+        ? undefined
+        : {
+            suppliers: names(
+              entries.map((e) => [e.supplierId, e.supplierName]),
+            ),
+            owners: names(entries.map((e) => [e.ownerId, e.ownerName])),
+            deniers: [
+              ...new Set(entries.flatMap((e) => (e.denier ? [e.denier] : []))),
+            ],
+          },
+      nextCursor:
+        lastRow && end < matching.length
+          ? {
+              scope,
+              id: lastRow.id,
+              date: lastRow.date,
+              createdAt: lastRow.createdAt,
+              value: cursorValue(lastRow),
+            }
+          : null,
+      prevCursor:
+        firstRow && start > 0
+          ? {
+              scope,
+              id: firstRow.id,
+              date: firstRow.date,
+              createdAt: firstRow.createdAt,
+              value: cursorValue(firstRow),
+              edge: "prev",
+            }
+          : null,
+    },
+  });
+}
 
 function visibleRows(page: Page) {
   return page.locator(
@@ -185,48 +302,54 @@ test("long filter choices stay in nested lists without leaving the register cont
 }) => {
   // Seed deterministic records with >4 senders so the Sender select exercises a
   // long option list inside the anchored filter popover (wide) or phone island.
-  await page.route("**/api/raw-material?**", async (route) => {
-    const supplierNames = [
-      "Long Supplier Alpha",
-      "Long Supplier Beta",
-      "Long Supplier Gamma",
-      "Long Supplier Delta",
-      "Long Supplier Epsilon",
-    ];
-    const entries: RawEntry[] = Array.from({ length: 10 }, (_, index) => ({
-      id: `long-entry-${index}`,
-      date: "2026-10-28",
-      supplierId: `long-supplier-${(index % supplierNames.length) + 1}`,
-      supplierName: supplierNames[index % supplierNames.length] ?? null,
-      ownerId: "demo-company",
-      ownerType: "company",
-      ownerName: "Kataria Syntex",
-      netKg: 1000 + index,
-      grossKg: null,
-      tareKg: null,
-      bags: null,
-      cones: null,
-      notes: null,
-      lotNo: `LONG-${index + 1}`,
-      denier: "150/48",
-      challanNo: `LS-${index + 1}`,
-      createdAt: new Date(2026, 9, 28, 12, index).toISOString(),
-    }));
-    const stock = Object.fromEntries(
-      entries.map((entry) => [
-        entry.id,
-        resolveRawStockSummary({
-          stockRevision: 1,
-          receiptKg: entry.netKg,
-          allocatedKg: 0,
-          allMaterialMoved: false,
-          quantityReviewRequired: false,
-          latestCheck: null,
-        }),
-      ]),
-    );
-    await route.fulfill({ json: { entries, stock } });
-  });
+  const supplierNames = [
+    "Long Supplier Alpha",
+    "Long Supplier Beta",
+    "Long Supplier Gamma",
+    "Long Supplier Delta",
+    "Long Supplier Epsilon",
+  ];
+  const entries: RawEntry[] = Array.from({ length: 10 }, (_, index) => ({
+    id: `long-entry-${index}`,
+    entryKind: "receipt",
+    date: "2026-10-28",
+    supplierId: `long-supplier-${(index % supplierNames.length) + 1}`,
+    supplierName: supplierNames[index % supplierNames.length] ?? null,
+    ownerId: "demo-company",
+    ownerType: "company",
+    ownerName: "Kataria Syntex",
+    netKg: 1000 + index,
+    grossKg: null,
+    tareKg: null,
+    bags: null,
+    eachBagKg: null,
+    cones: null,
+    boxes: null,
+    notes: null,
+    lotNo: `LONG-${index + 1}`,
+    denier: "150/48",
+    doNo: null,
+    challanNo: `LS-${index + 1}`,
+    invoiceNo: null,
+    creditNoteWithStock: false,
+    createdAt: new Date(2026, 9, 28, 12, index).toISOString(),
+  }));
+  const stock = Object.fromEntries(
+    entries.map((entry) => [
+      entry.id,
+      resolveRawStockSummary({
+        stockRevision: 1,
+        receiptKg: entry.netKg,
+        allocatedKg: 0,
+        allMaterialMoved: false,
+        quantityReviewRequired: false,
+        latestCheck: null,
+      }),
+    ]),
+  );
+  await page.route("**/api/raw-material/register?**", async (route) =>
+    fulfillRawRegisterPage(route, entries, stock),
+  );
   await page.goto("/raw-material");
   const phone = isPhoneViewport(page);
   const search = page.getByRole("searchbox", {
@@ -285,7 +408,7 @@ test("long filter choices stay in nested lists without leaving the register cont
   const activeTrigger = filterTrigger(page, 1);
   await expect(activeTrigger).toBeFocused();
   // Substantial entry forms remain accessible from the filtered register.
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const receiptForm = page.locator('[data-work-page="receipt"]');
   await expect(receiptForm).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -311,14 +434,14 @@ test("date presets open as nested lists inside the filter surface and keep the r
       field: "Deleted date",
       option: "Last 7 days",
       searchLabel: "Search deleted records",
-      compact: false,
+      compact: true,
     },
     {
       path: "/recycle-bin",
       field: "Restore deadline",
       option: "Within 7 days",
       searchLabel: "Search deleted records",
-      compact: false,
+      compact: true,
     },
   ]) {
     await page.goto(path);
@@ -404,47 +527,53 @@ test("heading sorting and the shared sort picker order weights and names", async
 test("automatic reveal loads near the scroll end, keeps totals and resets with criteria", async ({
   page,
 }) => {
-  await page.route("**/api/raw-material?**", async (route) => {
-    const entries: RawEntry[] = Array.from({ length: 65 }, (_, index) => ({
-      id: `paging-${index}`,
-      date: "2026-10-28",
-      supplierId: "paging-supplier",
-      supplierName: "Paging supplier",
-      ownerId: "demo-company",
-      ownerType: "company",
-      ownerName: "Kataria Syntex",
-      netKg: index + 1,
-      grossKg: null,
-      tareKg: null,
-      bags: null,
-      cones: null,
-      notes: null,
-      lotNo: `LOT-${index + 1}`,
-      denier: "150/48",
-      challanNo: `CH-${index + 1}`,
-      createdAt: new Date(2026, 9, 28, 12, index).toISOString(),
-    }));
-    const stock = Object.fromEntries(
-      entries.map((entry) => [
-        entry.id,
-        resolveRawStockSummary({
-          stockRevision: 1,
-          receiptKg: entry.netKg,
-          allocatedKg: 0,
-          allMaterialMoved: false,
-          quantityReviewRequired: false,
-          latestCheck: null,
-        }),
-      ]),
-    );
-    await route.fulfill({ json: { entries, stock } });
-  });
+  const entries: RawEntry[] = Array.from({ length: 115 }, (_, index) => ({
+    id: `paging-${index}`,
+    entryKind: "receipt",
+    date: "2026-10-28",
+    supplierId: "paging-supplier",
+    supplierName: "Paging supplier",
+    ownerId: "demo-company",
+    ownerType: "company",
+    ownerName: "Kataria Syntex",
+    netKg: index + 1,
+    grossKg: null,
+    tareKg: null,
+    bags: null,
+    eachBagKg: null,
+    cones: null,
+    boxes: null,
+    notes: null,
+    lotNo: `LOT-${index + 1}`,
+    denier: "150/48",
+    doNo: null,
+    challanNo: `CH-${index + 1}`,
+    invoiceNo: null,
+    creditNoteWithStock: false,
+    createdAt: new Date(2026, 9, 28, 12, index).toISOString(),
+  }));
+  const stock = Object.fromEntries(
+    entries.map((entry) => [
+      entry.id,
+      resolveRawStockSummary({
+        stockRevision: 1,
+        receiptKg: entry.netKg,
+        allocatedKg: 0,
+        allMaterialMoved: false,
+        quantityReviewRequired: false,
+        latestCheck: null,
+      }),
+    ]),
+  );
+  await page.route("**/api/raw-material/register?**", async (route) =>
+    fulfillRawRegisterPage(route, entries, stock),
+  );
   await page.goto("/raw-material");
   const end = page.locator(".register-reveal-end p");
   const wide = (page.viewportSize()?.width ?? 0) >= 768;
   // The page scrolls the register on every layout.
   const scrollRegion = page.locator(".shell-scroll:visible").first();
-  await expect(end).toHaveText("Showing 25 of 65 records");
+  await expect(end).toHaveText("Showing 50 of 115 records");
   await expect(
     page.locator(
       ".ui-register .register-summary, .ui-register .register-toolbar",
@@ -468,11 +597,13 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   await expect(page.getByRole("button", { name: /load more/i })).toHaveCount(0);
   const totals = await page.locator(".metric-strip").innerText();
 
-  // Scrolling near the end of the revealed slice reveals the next batch.
-  await scrollRegion.evaluate((element) => {
-    element.scrollTop = element.scrollHeight;
-  });
-  await expect(end).toHaveText("Showing 50 of 65 records");
+  // A fast wheel scroll still reaches the next batch through the row window.
+  await scrollRegion.hover();
+  await page.mouse.wheel(
+    0,
+    await scrollRegion.evaluate((element) => element.scrollHeight),
+  );
+  await expect(end).toHaveText("Showing 100 of 115 records");
   if (wide) {
     // The table header sticks to the top of the scrolling page.
     const heading = page
@@ -497,7 +628,7 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(end).toHaveText("Showing 50 of 65 records");
+  await expect(end).toHaveText("Showing 100 of 115 records");
   await page.evaluate(() => {
     Object.defineProperty(document, "visibilityState", {
       value: "visible",
@@ -508,7 +639,7 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(end).toHaveText("Showing all 65 records");
+  await expect(end).toHaveText("Showing all 115 records");
   await expect(page.locator(".metric-strip")).toHaveText(totals, {
     useInnerText: true,
   });
@@ -537,22 +668,95 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
     element.scrollTop = 0;
   });
   await chooseSort(page, "Received net kg: low to high");
-  await expect(end).toHaveText("Showing 25 of 65 records");
+  await expect(end).toHaveText("Showing 50 of 115 records");
   await expect(visibleRows(page).first()).toContainText("LOT-1");
 
-  await page.getByRole("searchbox").fill("LOT-65");
+  await page.getByRole("searchbox").fill("LOT-115");
   await expect(visibleRows(page)).toHaveCount(1);
   await expect(end).toHaveText("1 record");
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
-  await expect(end).toHaveText("Showing 25 of 65 records");
+  await expect(end).toHaveText("Showing 50 of 115 records");
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(end).toHaveText("Showing 50 of 65 records");
+  await expect(end).toHaveText("Showing 100 of 115 records");
   await scrollRegion.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
-  await expect(end).toHaveText("Showing all 65 records");
+  await expect(end).toHaveText("Showing all 115 records");
+});
+
+test("raw material bounds cache to five pages and restores evicted top batches on upward scroll", async ({
+  page,
+}) => {
+  const entries: RawEntry[] = Array.from({ length: 264 }, (_, index) => ({
+    id: `bound-${index}`,
+    entryKind: "receipt",
+    date: "2026-10-28",
+    supplierId: "bound-supplier",
+    supplierName: "Bound supplier",
+    ownerId: "demo-company",
+    ownerType: "company",
+    ownerName: "Kataria Syntex",
+    netKg: 264 - index,
+    grossKg: null,
+    tareKg: null,
+    bags: null,
+    eachBagKg: null,
+    cones: null,
+    boxes: null,
+    notes: null,
+    lotNo: `LOT-${index + 1}`,
+    denier: "150/48",
+    doNo: null,
+    challanNo: `BD-${index + 1}`,
+    invoiceNo: null,
+    creditNoteWithStock: false,
+    createdAt: new Date(2026, 9, 28, 12, 0, index).toISOString(),
+  }));
+  const stock = Object.fromEntries(
+    entries.map((entry) => [
+      entry.id,
+      resolveRawStockSummary({
+        stockRevision: 1,
+        receiptKg: entry.netKg,
+        allocatedKg: 0,
+        allMaterialMoved: false,
+        quantityReviewRequired: false,
+        latestCheck: null,
+      }),
+    ]),
+  );
+  await page.route("**/api/raw-material/register?**", async (route) =>
+    fulfillRawRegisterPage(route, entries, stock),
+  );
+  await page.goto("/raw-material");
+  const end = page.locator(".register-reveal-end p");
+  await expect(end).toHaveText("Showing 50 of 264 records");
+  const scrollRegion = page.locator(".shell-scroll:visible").first();
+  for (const text of [
+    "Showing 100 of 264 records",
+    "Showing 150 of 264 records",
+    "Showing 200 of 264 records",
+    "Showing 250 of 264 records",
+    "Showing 214 of 264 records",
+  ]) {
+    await scrollRegion.evaluate((element) => {
+      element.scrollTop = element.scrollHeight;
+    });
+    await expect(end).toHaveText(text);
+  }
+  const previousResponse = page.waitForResponse(
+    (response) =>
+      response.url().includes("/api/raw-material/register") &&
+      response.url().includes("edge") &&
+      response.status() === 200,
+  );
+  await scrollRegion.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  await previousResponse;
+  await expect(end).toHaveText("Showing 250 of 264 records");
 });
 
 test("company switching clears criteria and restores the default order", async ({
@@ -599,10 +803,10 @@ test("recycle bin combines date/deadline filters and retains a working restore a
     name: "Search deleted records",
     includeHidden: true,
   });
-  await search.fill("kataria  ks-");
+  await search.fill("shreeji  ks-");
   await expect(visibleRows(page)).toHaveCount(1);
-  await chooseSort(page, "Expiring soonest", false);
-  await filterTrigger(page, 0, false).click();
+  await chooseSort(page, "Expiring soonest");
+  await filterTrigger(page).click();
   await expect(filterSurface(page)).toBeVisible();
   await expect(page.locator('[data-work-page="register-filters"]')).toHaveCount(
     0,
@@ -683,4 +887,121 @@ test("registers and filter panels fit all skins, modes and enlarged text", async
   await expect(filterSurface(page)).toBeVisible();
   await expectNoOverflow(page);
   await closeFilters(page);
+});
+
+test("recycle bin bounds cache to five pages and restores earlier rows on upward scroll", async ({
+  page,
+}) => {
+  const nowMs = Date.now();
+  const allItems = Array.from({ length: 264 }, (_, index) => {
+    const deletedAt = new Date(nowMs - index * 60_000).toISOString();
+    return {
+      entity: "raw_entry" as const,
+      id: `bin-${String(index + 1).padStart(3, "0")}`,
+      title: `Shreeji Yarns · Lot RB-${1000 + index}`,
+      description: `100 kg · entered 26 Nov 2026`,
+      deletedAt,
+      purgeAt: new Date(Date.parse(deletedAt) + 30 * 86_400_000).toISOString(),
+    };
+  });
+
+  await page.route("**/api/recycle-bin?*", async (route) => {
+    const url = new URL(route.request().url());
+    const cursorRaw = url.searchParams.get("cursor");
+    const cursor = cursorRaw
+      ? (JSON.parse(cursorRaw) as { id: string; edge?: "prev" })
+      : null;
+    const reverse = cursor?.edge === "prev";
+    const foundIndex = cursor
+      ? allItems.findIndex((row) => row.id === cursor.id)
+      : -1;
+    const end = reverse
+      ? Math.max(0, foundIndex)
+      : Math.min(
+          allItems.length,
+          (foundIndex === -1 ? 0 : foundIndex + 1) + 50,
+        );
+    const start = reverse
+      ? Math.max(0, end - 50)
+      : foundIndex === -1
+        ? 0
+        : foundIndex + 1;
+    const items = allItems.slice(start, end);
+    const first = items[0];
+    const last = items.at(-1);
+    const scope = "s".repeat(43);
+    await route.fulfill({
+      json: {
+        items,
+        summary: { count: allItems.length, total: allItems.length },
+        nextCursor:
+          last && end < allItems.length
+            ? {
+                scope,
+                entity: last.entity,
+                id: last.id,
+                deletedAt: last.deletedAt,
+              }
+            : null,
+        prevCursor:
+          first && start > 0
+            ? {
+                scope,
+                entity: first.entity,
+                id: first.id,
+                deletedAt: first.deletedAt,
+                edge: "prev",
+              }
+            : null,
+      },
+    });
+  });
+
+  await page.route("**/api/recycle-bin", async (route) => {
+    if (route.request().url().includes("?")) return route.continue();
+    const items = allItems.slice(0, 50);
+    const last = items.at(-1)!;
+    const scope = "s".repeat(43);
+    await route.fulfill({
+      json: {
+        items,
+        summary: { count: allItems.length, total: allItems.length },
+        nextCursor: {
+          scope,
+          entity: last.entity,
+          id: last.id,
+          deletedAt: last.deletedAt,
+        },
+        prevCursor: null,
+      },
+    });
+  });
+
+  await page.goto("/recycle-bin");
+  const end = page.locator(".register-reveal-end p");
+  await expect(end).toHaveText("Showing 50 of 264 records");
+  const scrollRegion = page.locator(".shell-scroll:visible").first();
+  for (const text of [
+    "Showing 100 of 264 records",
+    "Showing 150 of 264 records",
+    "Showing 200 of 264 records",
+    "Showing 250 of 264 records",
+    "Showing 214 of 264 records",
+  ]) {
+    await scrollRegion.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(end).toHaveText(text);
+  }
+  const prevResponse = page.waitForResponse(
+    (res) =>
+      res.url().includes("/api/recycle-bin") &&
+      res.url().includes("edge") &&
+      res.status() === 200,
+  );
+  await scrollRegion.evaluate((node) => {
+    node.scrollTop = 0;
+  });
+  await prevResponse;
+  await expect(end).toHaveText("Showing 250 of 264 records");
 });

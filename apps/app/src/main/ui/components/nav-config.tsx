@@ -7,10 +7,10 @@ import {
   PackageCheck,
   FileSpreadsheet,
   FlaskConical,
+  Cylinder,
   Settings,
   Trash2,
   ArrowUpFromLine,
-  ArrowDownToLine,
   type LucideIcon,
 } from "lucide-react";
 import {
@@ -63,17 +63,10 @@ export const SECTIONS: NavSection[] = [
         permissions: ["stock.view", "receipts.manage"],
       },
       {
-        to: "/send-to-job-worker",
-        label: "Send to job worker",
+        to: "/job-work",
+        label: "Job work",
         icon: ArrowUpFromLine,
-        description: "Issue send-out challans and track yarn at workers",
-        permissions: ["stock.view", "job_work.manage", "job_work.settle"],
-      },
-      {
-        to: "/receive-from-job-worker",
-        label: "Receive from job worker",
-        icon: ArrowDownToLine,
-        description: "Full and partial returns, and pending yarn",
+        description: "Track yarn sent to and received from job workers",
         permissions: ["stock.view", "job_work.manage", "job_work.settle"],
       },
       {
@@ -81,14 +74,14 @@ export const SECTIONS: NavSection[] = [
         label: "Packing",
         icon: PackageCheck,
         description: "Pack cartons and boxes with gross, tare and net weights",
-        permissions: ["stock.view"],
+        permissions: ["stock.view", "packing.manage"],
       },
       {
         to: "/challans",
         label: "Challans",
         icon: FileSpreadsheet,
         description: "Prepare delivery, return and custom challans",
-        permissions: ["stock.view"],
+        permissions: ["stock.view", "challans.manage"],
       },
       {
         to: "/color-recipes",
@@ -96,6 +89,13 @@ export const SECTIONS: NavSection[] = [
         icon: FlaskConical,
         description: "Shade recipes, bath settings and batch scaling",
         permissions: ["stock.view", "masters.manage"],
+      },
+      {
+        to: "/pvc-tubes",
+        label: "PVC tubes",
+        icon: Cylinder,
+        description: "Tube supplier ledger with inward, outward and returns",
+        permissions: ["stock.view", "pvc.manage"],
       },
     ],
   },
@@ -110,25 +110,28 @@ export const SECTIONS: NavSection[] = [
         permissions: ["stock.view", "masters.manage"],
       },
       {
-        to: "/devices",
-        label: "Connected devices",
-        icon: MonitorSmartphone,
-        description: "Review your signed-in devices",
-      },
-      {
-        to: "/recycle-bin",
-        label: "Recycle bin",
-        icon: Trash2,
-        description: "Restore deleted records within 30 days",
-        permissions: ["history.restore"],
-      },
-      {
         to: "/settings",
         label: "Settings",
         icon: Settings,
         description: "Appearance, updates and account security",
       },
     ],
+  },
+];
+
+export const SETTINGS_LINKS: NavItem[] = [
+  {
+    to: "/devices",
+    label: "Connected devices",
+    icon: MonitorSmartphone,
+    description: "Review your signed-in devices",
+  },
+  {
+    to: "/recycle-bin",
+    label: "Recycle bin",
+    icon: Trash2,
+    description: "Find and restore deleted records",
+    permissions: ["history.restore"],
   },
 ];
 

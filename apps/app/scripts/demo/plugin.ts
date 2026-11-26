@@ -26,6 +26,7 @@ export function demoPlugin(): Plugin {
           };
           const operationId = request.headers["x-operation-id"];
           const operationCreatedAt = request.headers["x-operation-created-at"];
+          if (request.headers.cookie) headers.Cookie = request.headers.cookie;
           if (typeof operationId === "string")
             headers["X-Operation-Id"] = operationId;
           if (typeof operationCreatedAt === "string")
@@ -35,9 +36,11 @@ export function demoPlugin(): Plugin {
             headers,
             body: body || undefined,
           });
+          const cookies = result.headers.getSetCookie();
           response.writeHead(result.status, {
             "Content-Type": "application/json",
             "Cache-Control": "no-store",
+            ...(cookies.length ? { "Set-Cookie": cookies } : {}),
           });
           response.end(await result.text());
         };

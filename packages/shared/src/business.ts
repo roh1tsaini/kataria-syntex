@@ -6,6 +6,8 @@
 
 export type OwnerType = "company" | "party";
 
+export type RawEntryKind = "receipt" | "opening_stock";
+
 export type Company = {
   id: string;
   name: string;
@@ -20,11 +22,14 @@ export type Party = {
 export type Quality = {
   id: string;
   name: string;
+  /** Other spellings pickers also match ("2-40", Hindi names). */
+  aliases?: string[];
 };
 
 /** One raw material register row — the entry plus its stock batch mirrored. */
 export type RawEntry = {
   id: string;
+  entryKind: RawEntryKind;
   /** YYYY-MM-DD, as entered. */
   date: string;
   supplierId: string | null;
@@ -38,15 +43,21 @@ export type RawEntry = {
   grossKg: number | null;
   tareKg: number | null;
   bags: number | null;
+  eachBagKg: number | null;
   cones: number | null;
+  boxes: number | null;
   notes: string | null;
   denier: string | null;
+  doNo: string | null;
   challanNo: string | null;
+  invoiceNo: string | null;
+  creditNoteWithStock: boolean;
   createdAt: string;
 };
 
 /** The full snapshot every history version of a raw entry stores. */
 export type RawSnapshot = {
+  entryKind: RawEntryKind;
   date: string;
   supplierId: string | null;
   ownerId: string;
@@ -55,10 +66,15 @@ export type RawSnapshot = {
   grossKg: number | null;
   tareKg: number | null;
   bags: number | null;
+  eachBagKg: number | null;
   cones: number | null;
+  boxes: number | null;
   notes: string | null;
   denier: string | null;
+  doNo: string | null;
   challanNo: string | null;
+  invoiceNo: string | null;
+  creditNoteWithStock: boolean;
 };
 
 export type HistoryKind = "create" | "edit" | "delete" | "restore";
@@ -81,7 +97,7 @@ export type HistoryPayload = {
 };
 
 export type RecycleItem = {
-  entity: "raw_entry" | "order";
+  entity: "raw_entry" | "order" | "packing" | "challan" | "color_recipe";
   id: string;
   title: string;
   description: string;

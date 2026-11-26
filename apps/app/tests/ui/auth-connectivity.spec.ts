@@ -111,7 +111,7 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
     "E2E-LOT",
   );
   expect(writes).toBe(0);
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(form).toBeHidden();
   expect(writes).toBe(1);
 });
@@ -119,13 +119,13 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
 test("a register load failure offers recovery without inventing successful stock", async ({
   page,
 }) => {
-  await page.route("**/api/raw-material?**", (route) =>
+  await page.route("**/api/raw-material/register?**", (route) =>
     route.fulfill({ status: 500, json: { error: "internal_server_error" } }),
   );
   await page.goto("/raw-material");
   await expect(page.getByRole("alert")).toContainText("Something went wrong");
   await expect(receiptRows(page)).toHaveCount(0);
-  await page.unroute("**/api/raw-material?**");
+  await page.unroute("**/api/raw-material/register?**");
   await page.getByRole("button", { name: "Try again", exact: true }).click();
   await expect(receiptRows(page)).toHaveCount(8);
 });
@@ -144,7 +144,7 @@ test("a throttled stock save preserves the form and does not replay the write", 
     });
   });
   const form = await newReceipt(page, "THROTTLED-LOT");
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(
     page.getByText("Too many requests. Wait a moment and try again.", {
       exact: true,

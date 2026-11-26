@@ -1,11 +1,17 @@
+import { lazy, Suspense } from "react";
 import { Skeleton } from "@/ui/components/motion";
 import {
   RegisterCardActions,
   RegisterCardHeader,
-} from "@/ui/components/register-card";
+} from "@/ui/components/register-chrome";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
-import "./register-board.css";
+
+const RegisterBoardSkeleton = lazy(() =>
+  import("./register-board-skeleton").then((module) => ({
+    default: module.RegisterBoardSkeleton,
+  })),
+);
 
 type RegisterKind =
   "orders" | "overview" | "raw" | "sends" | "arrivals" | "masters" | "recycle";
@@ -47,96 +53,25 @@ export function RegisterRowsSkeleton({
   view = "list",
   rows = 4,
   label = "Loading records",
-  simpleMaster = false,
 }: {
   kind: RegisterKind;
   view?: "list" | "board";
   rows?: number;
   label?: string;
-  simpleMaster?: boolean;
 }) {
   const phone = useFormFactor();
-  const columns = simpleMaster ? ["Name", "Actions"] : COLUMNS[kind];
+  const columns = COLUMNS[kind];
   const actionCount = kind === "raw" ? 3 : kind === "sends" ? 2 : 1;
   const hasWeight = kind === "raw" || kind === "sends" || kind === "arrivals";
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>
       {view === "board" ? (
-        phone ? (
-          <div aria-hidden>
-            <div className="register-board-tabs">
-              {(kind === "orders" || kind === "overview"
-                ? [0, 1, 2, 3]
-                : [0, 1, 2]
-              ).map((tab) => (
-                <Skeleton
-                  key={tab}
-                  className="h-(--touch-min) w-24 shrink-0 rounded-full"
-                />
-              ))}
-            </div>
-            <div className="register-loading-board">
-              <div className="register-board-column register-loading-column">
-                <div className="register-board-heading">
-                  <div className="register-board-heading-main">
-                    <Skeleton className="h-[1lh] w-32 max-w-full" />
-                    <Skeleton className="h-4 w-6 shrink-0" />
-                  </div>
-                </div>
-                {[0, 1].map((row) => (
-                  <div key={row} className="register-board-item">
-                    <div className="register-board-card">
-                      <div className="register-board-record">
-                        <Skeleton className="h-[1lh] w-36 max-w-full" />
-                        <Skeleton className="h-3 w-24 max-w-full" />
-                        <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
-                        <div className="register-board-foot">
-                          <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
-                          <Skeleton className="ms-auto h-(--touch-min) w-20 rounded-full" />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="register-loading-board" aria-hidden>
-            {(kind === "orders" || kind === "overview"
-              ? [0, 1, 2, 3]
-              : [0, 1, 2]
-            ).map((column) => (
-              <div
-                key={column}
-                className="register-board-column register-loading-column"
-              >
-                <div className="register-board-heading">
-                  <div className="register-board-heading-main">
-                    <Skeleton className="h-[1lh] w-32 max-w-full" />
-                    <Skeleton className="h-4 w-6 shrink-0" />
-                  </div>
-                </div>
-                {[0, 1].map((row) => (
-                  <div key={row} className="register-board-item">
-                    <div className="register-board-card">
-                      <div className="register-board-record">
-                        <Skeleton className="h-[1lh] w-36 max-w-full" />
-                        <Skeleton className="h-3 w-24 max-w-full" />
-                        <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
-                        <div className="register-board-foot">
-                          <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
-                          <Skeleton className="ms-auto h-(--board-action-h) w-16 rounded-full" />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        )
+        <Suspense
+          fallback={<div className="register-loading-board" aria-hidden />}
+        >
+          <RegisterBoardSkeleton kind={kind} phone={phone} />
+        </Suspense>
       ) : phone ? (
         <div aria-hidden>
           {Array.from({ length: rows }, (_, row) => (

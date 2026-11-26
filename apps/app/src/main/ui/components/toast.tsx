@@ -25,6 +25,7 @@ import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
 import {
   dismissNewestToast,
   finishToastExit,
+  MAX_DOCKED_TOASTS,
   MAX_VISIBLE_TOASTS,
   setToastPaused,
   toast,
@@ -58,6 +59,9 @@ const KIND_LABELS: Record<ToastKind, string> = {
 
 /** Beyond the viewport edge: far enough that the whole card starts off screen. */
 const OFFSCREEN = "translateX(calc(100% + var(--gutter)))";
+/** Docked in a toolbar row, a notice only drifts in, so it never sweeps
+ *  across the toolbar's own buttons. */
+const DOCKED_OFFSET = "translateX(16px)";
 /** Moving this far, or flicking this fast, to the right dismisses a notice. */
 const SWIPE_DISTANCE = 72;
 const SWIPE_VELOCITY = 0.5;
@@ -72,15 +76,19 @@ type Tier = "front" | "deck" | "hidden";
 type Placed = { notice: ToastNotice; tier: Tier; level: number };
 
 /** Newest first. Leaving notices keep their place but stop counting. */
-function place(items: readonly ToastNotice[], expanded: boolean): Placed[] {
+function place(
+  items: readonly ToastNotice[],
+  expanded: boolean,
+  limit: number,
+): Placed[] {
   let rank = 0;
   return [...items].reverse().map((notice) => {
     if (notice.closing) return { notice, tier: "front", level: 0 };
     const current = rank++;
-    if (expanded || current < MAX_VISIBLE_TOASTS) {
+    if (expanded || current < limit) {
       return { notice, tier: "front", level: 0 };
     }
-    const level = current - MAX_VISIBLE_TOASTS + 1;
+    const level = current - limit + 1;
     return { notice, tier: level <= DECK_LAYERS ? "deck" : "hidden", level };
   });
 }
@@ -101,6 +109,7 @@ function runAction(notice: ToastNotice, action: ToastAction) {
 
 type CardProps = {
   notice: ToastNotice;
+  docked: boolean;
   tier: Tier;
   level: number;
   zIndex: number;
@@ -109,6 +118,7 @@ type CardProps = {
 
 const ToastCard = memo(function ToastCard({
   notice,
+  docked,
   tier,
   level,
   zIndex,
@@ -202,6 +212,12 @@ const ToastCard = memo(function ToastCard({
         aria-labelledby={titleId}
         className="toast-card"
         data-kind={notice.kind}
+        // Docked notices show one line each; the full words stay a hover away.
+        title={
+          docked
+            ? [notice.title, notice.description].filter(Boolean).join("\n")
+            : undefined
+        }
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={endSwipe}
@@ -258,7 +274,7 @@ const ToastCard = memo(function ToastCard({
           aria-label="Dismiss notification"
           onClick={() => toast.dismiss(notice.id)}
         >
-          <X className="size-3.5" aria-hidden="true" />
+          <X aria-hidden="true" />
         </Button>
       </div>
     </li>
@@ -266,7 +282,7 @@ const ToastCard = memo(function ToastCard({
 });
 
 export const Toaster = memo(function Toaster() {
-  const { items, paused, polite, assertive } = useToastState();
+  const { items, paused, polite, assertive, docked } = useToastState();
   const reduced = useLiveReducedMotion();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
@@ -285,14 +301,18 @@ export const Toaster = memo(function Toaster() {
     undefined,
   );
 
+  const limit = docked ? MAX_DOCKED_TOASTS : MAX_VISIBLE_TOASTS;
   const live = items.filter((notice) => !notice.closing);
-  const hasDeck = live.length > MAX_VISIBLE_TOASTS;
-  const expanded = hasDeck && !foldedByUser && (hover || focus || pinned);
-  const placed = place(items, expanded);
-  const hiddenCount = Math.max(live.length - MAX_VISIBLE_TOASTS, 0);
+  const hasDeck = live.length > limit;
+  // Docked, the open stack reaches past its row, so only a deliberate
+  // "+N more" opens it; hovering or tabbing through never does.
+  const expanded =
+    hasDeck && !foldedByUser && (docked ? pinned : hover || focus || pinned);
+  const placed = place(items, expanded, limit);
+  const hiddenCount = Math.max(live.length - limit, 0);
   const hiddenErrors = [...live]
     .reverse()
-    .slice(MAX_VISIBLE_TOASTS)
+    .slice(limit)
     .filter((notice) => notice.kind === "error").length;
 
   useEffect(() => setToastPaused("pointer", hover), [hover]);
@@ -356,6 +376,7 @@ export const Toaster = memo(function Toaster() {
     const enter = getMotionTiming("enter");
     const slide = getMotionTiming("navigation");
     const leave = getMotionTiming("exit");
+    const offscreen = docked ? DOCKED_OFFSET : OFFSCREEN;
     // Leaving notices first: they stop taking space before anything is measured.
     slots.current.forEach((element, id) => {
       if (element.dataset.closing !== "true" || exiting.current.has(id)) return;
@@ -368,7 +389,7 @@ export const Toaster = memo(function Toaster() {
           ? [{ opacity: 1 }, { opacity: 0 }]
           : [
               { opacity: 1, transform: "none" },
-              { opacity: 0, transform: OFFSCREEN },
+              { opacity: 0, transform: offscreen },
             ],
         { duration: leave.duration, easing: leave.easing, fill: "forwards" },
       );
@@ -401,7 +422,7 @@ export const Toaster = memo(function Toaster() {
           reduced
             ? [{ opacity: 0 }, { opacity: 1 }]
             : [
-                { opacity: 0, transform: `${OFFSCREEN} scale(0.96)` },
+                { opacity: 0, transform: `${offscreen} scale(0.96)` },
                 { opacity: 1, transform: "none" },
               ],
           { duration: slide.duration, easing: slide.easing },
@@ -520,6 +541,7 @@ export const Toaster = memo(function Toaster() {
           aria-label="Notifications"
           aria-keyshortcuts="F6"
           className="toast-region"
+          data-docked={docked || undefined}
           onKeyDown={onKeyDown}
           onPointerEnter={(event) => {
             if (event.pointerType !== "mouse") return;
@@ -561,6 +583,7 @@ export const Toaster = memo(function Toaster() {
                 <ToastCard
                   key={notice.id}
                   notice={notice}
+                  docked={docked}
                   tier={tier}
                   level={level}
                   zIndex={placed.length - index}

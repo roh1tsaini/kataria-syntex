@@ -9,12 +9,14 @@ import {
 } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
+import { colorPickerOption, qualityPickerOptions } from "@/lib/master-options";
 import {
   ApiError,
   friendlyError,
   OrderCreateSaveController,
   useAuth,
   type OrderCreateSaveState,
+  randomId,
 } from "@kataria-syntex/app-core";
 import {
   canWork,
@@ -63,7 +65,7 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
 
-export type OrderFormProps = {
+type OrderFormProps = {
   companyId: string;
   order: OrderRecord | null;
   onBack: () => void;
@@ -86,7 +88,7 @@ const ORDER_TYPE_ITEMS = [
   { value: "party_yarn", label: "Party's yarn" },
 ];
 const newLine = (): Line => ({
-  key: crypto.randomUUID(),
+  key: randomId(),
   denier: "",
   colorId: null,
   kg: "",
@@ -298,12 +300,12 @@ const OrderLineFields = memo(function OrderLineFields({
         {canRemove && (
           <Button
             type="button"
-            variant="ghost"
+            variant="destructive"
             size="sm"
             aria-label={`Remove item ${index + 1}`}
             onClick={() => remove(line.key)}
           >
-            <Trash2 className="size-4" aria-hidden />
+            <Trash2 aria-hidden />
             Remove
           </Button>
         )}
@@ -454,7 +456,7 @@ export function OrderForm({
     [parties],
   );
   const qualityOptions = useMemo(
-    () => qualities.map(({ name }) => ({ id: name, name })),
+    () => qualityPickerOptions(qualities),
     [qualities],
   );
   const partyNames = useMemo(
@@ -475,10 +477,7 @@ export function OrderForm({
           item.partyId && item.partyId !== party
             ? (partyNames.get(item.partyId) ?? "Other party")
             : null;
-        return {
-          id: item.id,
-          name: `${item.name}${item.code ? ` · ${item.code}` : ""}${owner ? ` (${owner})` : ""}`,
-        };
+        return colorPickerOption(item, owner ? ` (${owner})` : "");
       });
   }, [colors, party, partyNames]);
   const duplicates = useMemo(
@@ -573,6 +572,10 @@ export function OrderForm({
         partyId: party,
         notes: "",
         isDark: false,
+        shadeSystem: "customer_name",
+        depth: null,
+        defaultQualityId: null,
+        aliases: [],
         recipes: [],
       });
       acceptRecord(result.record);
@@ -900,7 +903,7 @@ export function OrderForm({
                   : setLines((current) => [...current, newLine()])
               }
             >
-              <Plus className="size-4" aria-hidden />
+              <Plus aria-hidden />
               Add item
             </Button>
             {phone && (

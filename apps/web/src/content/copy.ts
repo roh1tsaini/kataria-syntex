@@ -3,7 +3,7 @@
  * Single source for page headings, body text, form labels, errors and metadata.
  */
 
-import { COMPANY_DETAILS } from "@kataria-syntex/shared";
+import { COMPANY_DETAILS, type YarnFamily } from "@kataria-syntex/shared";
 
 /** The year the business started; every "since" line derives from it. */
 const established = COMPANY_DETAILS.established;
@@ -20,15 +20,15 @@ export function yearsInTrade(years: number): string {
 export const copy = {
   meta: {
     siteDescription:
-      "Kataria Syntex trades cotton, polyester and dyed yarn from Surat and arranges shade dyeing through job work. Send your requirement for a direct quote.",
+      "Kataria Syntex trades draw-textured and spun polyester yarn and jari from Surat, and arranges shade dyeing through job work. Send your requirement for a direct quote.",
     home: {
       title: "Kataria Syntex, Yarn Trading and Dyeing in Surat",
-      description: `Cotton, polyester and dyed yarn traded from Surat since ${established}, with shade dyeing through partner dye houses. Send your requirement for a direct quote.`,
+      description: `Polyester yarn and jari traded from Surat since ${established}, with shade dyeing through partner dye houses. Send your requirement for a direct quote.`,
     },
     products: {
       title: "Yarn Range",
       description:
-        "Combed and carded cotton, polyester spun, polyester DTY and dyed yarns from Kataria Syntex in Surat. Check specifications and send a requirement.",
+        "Polyester yarn qualities traded by Kataria Syntex in Surat: 300 LICHI, 300 CATONIC, 255 NEPS, 2/40, 40/1 and 3/20, plus jari. Check specifications and send a requirement.",
     },
     shadeCard: {
       title: "Shade Card",
@@ -37,7 +37,7 @@ export const copy = {
     },
     about: {
       title: "About",
-      description: `Kataria Syntex has traded yarn from Surat, Gujarat since ${established}, supplying cotton, polyester and job-work dyed yarn directly to textile buyers.`,
+      description: `Kataria Syntex has traded yarn from Surat, Gujarat since ${established}, supplying polyester yarn and jari directly to textile buyers.`,
     },
     contact: {
       title: "Contact",
@@ -70,14 +70,13 @@ export const copy = {
     visitingCard: "Visiting card",
   },
   footer: {
-    summary: `Yarn trading and job-work dyeing from Surat, Gujarat, since ${established}. Direct quotes for cotton, polyester and dyed yarn.`,
+    summary: `Yarn trading and job-work dyeing from Surat, Gujarat, since ${established}.`,
     pagesHeading: "Pages",
     contactHeading: "Contact",
     hoursHeading: "Desk hours",
     hoursNote: "India time (IST)",
     callLabel: "Call",
     whatsappLabel: "WhatsApp",
-    emailLabel: "Email",
     tradeLabel: "Trade",
     tradeValue: "Yarn trading and dyeing through job work",
     baseLabel: "Based in",
@@ -88,17 +87,16 @@ export const copy = {
     hero: {
       /** One h1, set on three lines. */
       headingLines: ["Yarn trading", "and dyeing", "from Surat"],
-      lede: "Cotton, polyester and dyed yarn traded from our Surat desk, with shade dyeing arranged through partner dye houses. Send your requirement for a direct quote.",
+      lede: "Polyester yarn and jari traded from our Surat desk, with shade dyeing arranged through partner dye houses.",
       primaryCta: "Send a requirement",
       secondaryCta: "See the yarn range",
     },
     services: {
       heading: "Ready yarn, or dyed to your shade",
-      intro:
-        "Supplied from our Surat desk for weavers, knitters, fabric makers and traders.",
+      intro: "Supplied to weavers, knitters, fabric makers and traders.",
       trading: {
         title: "Yarn trading",
-        body: "Raw white and dyed cotton and polyester yarns, quoted against your count, denier and lot size. Tell us what you need and our desk replies by phone, WhatsApp or email.",
+        body: "Raw white and dyed polyester yarn plus jari, quoted against your denier, count and lot size.",
         link: "See the yarn range",
       },
       dyeing: {
@@ -109,21 +107,18 @@ export const copy = {
       },
     },
     range: {
-      heading: "Cotton, polyester and dyed yarns",
+      heading: "Polyester yarn and jari",
       intro:
-        "Check counts, deniers, spinning types and packing across six yarn lines. Every order is quoted against your specification.",
+        "Draw-textured filament, spun polyester and jari, in the deniers and counts we trade.",
       cta: "See the yarn range",
       groups: {
-        Cotton: "Combed and carded cotton for weaving and knitting.",
-        Polyester:
-          "Spun and draw-textured polyester for woven and knit fabric.",
-        Dyed: "Cotton and polyester, package-dyed to your shade code.",
-      },
-      groupSuffix: "yarn",
+        dty: "Draw-textured filament polyester, package-dyed to your shade code.",
+        spun: "Spun polyester in ply and count form, package-dyed to your shade.",
+        jari: "Metallic jari in 75, 100 and 150 denier, in gold and silver.",
+      } satisfies Record<YarnFamily, string>,
     },
     howItWorks: {
       heading: "From requirement to dispatch",
-      intro: "Three steps, handled directly by our Surat desk.",
       steps: [
         {
           title: "Send your requirement",
@@ -152,7 +147,7 @@ export const copy = {
     },
     closing: {
       heading: "Tell us the yarn you need",
-      body: "No online cart or fixed rate list. Send the yarn, shade and quantity, and deal directly with our Surat desk.",
+      body: "Send the yarn, shade and quantity, and deal directly with our Surat desk.",
       cta: "Send a requirement",
       callLabel: "Call the desk",
       whatsappLabel: "Message on WhatsApp",
@@ -161,11 +156,11 @@ export const copy = {
   about: {
     /** One h1, set on two lines. */
     headingLines: ["Yarn from Surat", `since ${established}`],
-    lede: "Kataria Syntex trades cotton, polyester and dyed yarn for weavers, knitters, fabric makers and traders. Every order is quoted and coordinated from our Surat desk.",
+    lede: "Kataria Syntex trades polyester yarn and jari for weavers, knitters, fabric makers and traders.",
     railCaption: "One strand for each year in the trade.",
     trade: {
       heading: "What we trade",
-      body: "Six yarn lines across cotton and polyester, raw white or dyed. Share your count or denier, lot size and delivery city for a direct quote.",
+      body: "Seven qualities across draw-textured polyester, spun polyester and jari, raw white or dyed. Share your denier or count, lot size and delivery city for a direct quote.",
       link: "See the yarn range",
     },
     dyeing: {
@@ -198,20 +193,17 @@ export const copy = {
   },
   products: {
     heading: "Yarn range",
-    lede: "Cotton, polyester and dyed yarns traded from Surat. Each line lists its counts, deniers and packing, and is quoted against your requirement.",
+    lede: "Polyester yarn and jari traded from Surat. Each quality lists its denier or count and its yarn form.",
     filterLabel: "Filter by yarn type",
     allLabel: "All yarns",
     resultCount: (count: number) =>
       `${count} ${count === 1 ? "yarn" : "yarns"} shown`,
     yarnCount: (count: number) => `${count} ${count === 1 ? "yarn" : "yarns"}`,
-    groupSuffix: "yarn",
     groups: {
-      Cotton:
-        "Combed and carded cotton, raw white or ready for dyeing, for weaving and knitting.",
-      Polyester:
-        "Spun and draw-textured polyester for hard-wearing woven fabric and stretch knits.",
-      Dyed: "Cotton and polyester dyed through job work to a code from our shade card.",
-    },
+      dty: "Draw-textured filament polyester on cones, dyed through job work to a code from our shade card.",
+      spun: "Spun polyester in ply and count form, dyed through job work to your shade.",
+      jari: "Metallic jari in 75, 100 and 150 denier, in gold and silver.",
+    } satisfies Record<YarnFamily, string>,
     shadeStrip: "Dyed to a code from our shade card",
     shadeStripLink: "Browse the shade card",
     inquireCta: "Send a requirement",
@@ -219,14 +211,14 @@ export const copy = {
       "Photos show general yarn form only and are not color-accurate shade samples.",
     closing: {
       heading: "Ask about another yarn",
-      body: "Send the fiber, count or denier, shade and quantity. Our desk checks supply and replies with a direct quote.",
+      body: "Send the yarn, denier or count, shade and quantity. Our desk checks supply and replies with a direct quote.",
       cta: "Send a requirement",
     },
     detail: {
       backLink: "Back to yarn range",
       specsHeading: "Specifications",
       labelMaker: "Traded by",
-      applicationsHeading: "Common uses",
+      familyLink: "See this yarn family",
       inquireHeading: "Request a quote for this yarn",
       inquireBody:
         "Share your count or denier, shade code, quantity and delivery city. Our desk replies with rates and dispatch timing.",
@@ -239,7 +231,7 @@ export const copy = {
   },
   shadeCard: {
     heading: "Dyed yarn shade card",
-    lede: "Every shade from our printed RAJ shade card, indexed by code. Select a shade to carry its code into your requirement.",
+    lede: "Every shade from our printed RAJ shade card, indexed by code.",
     cardName: "RAJ shade card",
     cardSummary: (shadeCount: number, pageCount: number) =>
       `${shadeCount} shades across ${pageCount} card pages`,

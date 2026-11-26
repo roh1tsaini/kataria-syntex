@@ -14,8 +14,10 @@ import {
 } from "../db/auth-fixture";
 import {
   getOrCreateChallanLink,
+  getOrCreateOperationChallanLink,
   readSharedChallan,
   revokeChallanLink,
+  revokeOperationChallanLink,
   SharedDocumentReadError,
 } from "./shared-documents";
 
@@ -357,6 +359,10 @@ describe("challan share links", () => {
         getOrCreateChallanLink(db, fixtureAuth("user"), send.id),
       (db: ReturnType<typeof database>["db"]) =>
         revokeChallanLink(db, fixtureAuth("user"), send.id),
+      (db: ReturnType<typeof database>["db"]) =>
+        getOrCreateOperationChallanLink(db, fixtureAuth("user"), "challan-1"),
+      (db: ReturnType<typeof database>["db"]) =>
+        revokeOperationChallanLink(db, fixtureAuth("user"), "challan-1"),
     ]) {
       const denied = database([
         begin,
@@ -376,6 +382,170 @@ describe("challan share links", () => {
       ]);
       await expect(run(denied.db)).rejects.toBeInstanceOf(AuthorizationError);
       denied.done();
+    }
+  });
+
+  test("operation challans issue links, expose only printed fields, and scrub hidden party names", async () => {
+    const code = "F".repeat(43);
+    const createdDb = database([
+      begin,
+      ...authority(),
+      {
+        query: /^select .* from `operation_records`.*for update$/,
+        row: { id: "challan-1", company_id: "company" },
+      },
+      activeLink(),
+      { query: /^insert into `shared_document_links`/ },
+      commit,
+    ]);
+    const issuedCode = await getOrCreateOperationChallanLink(
+      createdDb.db,
+      fixtureAuth("user"),
+      "challan-1",
+    );
+    createdDb.done();
+    expect(SHARED_LINK_CODE_PATTERN.test(issuedCode)).toBe(true);
+
+    const recordData = {
+      id: "challan-1",
+      companyId: "company",
+      challanType: "delivery",
+      seriesCode: "DC1",
+      customHeading: "",
+      date: "2026-11-26",
+      financialYear: "FY 2026-27",
+      partyId: "party-1",
+      partyName: "Hidden Buyer",
+      deliveryLocationId: null,
+      deliveryLocationLabel: "",
+      consigneePartyId: "party-2",
+      consigneeName: "Surat Weaver",
+      consigneeAddress: "Pandesara GIDC",
+      throughPartyId: null,
+      through: "Ratan Transport",
+      ppRrMrNo: "PP-12",
+      lrNo: "LR-34",
+      vehicleNo: "GJ-05-AB-1234",
+      driver: "Ramesh",
+      ewayBillNo: "987654321000",
+      brokerId: null,
+      broker: "Mehta Agency",
+      buyersOrderNo: "PO-88",
+      invoiceNo: "G-105",
+      hsnCode: "5402",
+      remarks: "Gate 2",
+      reason: "Internal edit note",
+      challanNo: "DC1-9",
+      totalRows: 1,
+      totalBags: 0,
+      totalCones: 24,
+      totalGrossKg: 40,
+      totalLessKg: 3.2,
+      totalNetKg: 36.8,
+      revision: 2,
+      updatedAt: "2026-11-26T10:00:00.000Z",
+      rows: [
+        {
+          key: "r-1",
+          sourceBatchId: "b-1",
+          boxNo: "BOX-5",
+          lotNo: "KS-10",
+          denier: "300 LICHI",
+          colorId: null,
+          colorLabel: "COFFEE",
+          bags: "",
+          cones: "24",
+          grossKg: "40",
+          lessKg: "3.2",
+        },
+      ],
+    };
+
+    const readDb = database([
+      {
+        query: /^select .* from `shared_document_links`/,
+        row: {
+          job_send_id: null,
+          challan_id: "challan-1",
+          company_id: "company",
+        },
+      },
+      {
+        query: /^select .* from `operation_records`/,
+        row: { data: JSON.stringify(recordData) },
+      },
+      {
+        query: /^select .* from `companies`/,
+        row: {
+          id: "company",
+          name: "Kataria Syntex",
+          address: "Ring Road, Surat",
+          gstin: "24BBBBB0000B1Z6",
+          pan: "BBBBB0000B",
+          mobile: "+91 93758 30760",
+          terms: "",
+        },
+      },
+      {
+        query: /^select .* from `parties`/,
+        rows: [
+          {
+            id: "party-1",
+            name: "Hidden Buyer",
+            address: "Secret Road",
+            gstin: "24AAAAA0000A1Z5",
+            mobile: "+91 99999 00000",
+            tags: '["customer"]',
+            short_code: "",
+            city: "",
+            state: "",
+            print_name_on_document: 0,
+            default_broker_id: null,
+            booking_station: "",
+            godown_address: "",
+            distance_km: null,
+          },
+          {
+            id: "party-2",
+            name: "Surat Weaver",
+            address: "Pandesara GIDC",
+            gstin: "",
+            mobile: "",
+            tags: '["customer"]',
+            short_code: "",
+            city: "",
+            state: "",
+            print_name_on_document: 1,
+            default_broker_id: null,
+            booking_station: "",
+            godown_address: "",
+            distance_km: null,
+          },
+        ],
+      },
+      { query: /^select .* from `locations`/ },
+      { query: /^select .* from `job_workers`/ },
+    ]);
+    const shared = await readSharedChallan(readDb.db, code);
+    readDb.done();
+    expect(shared).not.toBeNull();
+    expect(shared && "kind" in shared && shared.kind).toBe("challan");
+    if (shared && "kind" in shared && shared.kind === "challan") {
+      expect(shared.party).toEqual({
+        name: "",
+        address: "",
+        mobile: "",
+        gstin: "",
+        printName: false,
+      });
+      expect(shared.deliveryAt).toEqual({
+        name: "Surat Weaver",
+        address: "Pandesara GIDC",
+      });
+      expect(shared.through).toBe("Ratan Transport");
+      expect(shared.lrNo).toBe("LR-34");
+      expect(shared.invoiceNo).toBe("G-105");
+      expect("reason" in shared).toBe(false);
     }
   });
 });

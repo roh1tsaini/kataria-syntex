@@ -50,7 +50,9 @@ export function useConfirm() {
       options={current.options}
       onResolve={(v) => {
         current.resolve(v);
-        setQueue((prev) => prev.slice(1));
+      }}
+      onExited={() => {
+        setQueue((prev) => prev.filter((item) => item.id !== current.id));
       }}
     />
   ) : null;
@@ -61,10 +63,13 @@ export function useConfirm() {
 function ConfirmDialog({
   options,
   onResolve,
+  onExited,
 }: {
   options: ConfirmOptions;
   onResolve: (value: boolean) => void;
+  onExited: () => void;
 }) {
+  const [open, setOpen] = useState(true);
   const [pending, setPending] = useState(false);
   const pendingRef = useRef(false);
   // One settle per dialog: Cancel fires both its click and the close event,
@@ -74,6 +79,7 @@ function ConfirmDialog({
   const settle = (value: boolean) => {
     if (settledRef.current) return;
     settledRef.current = true;
+    setOpen(false);
     onResolve(value);
   };
 
@@ -101,10 +107,17 @@ function ConfirmDialog({
 
   return (
     <AlertDialog
-      open
-      onOpenChange={(open) => {
+      open={open}
+      onOpenChange={(next, details) => {
         // A pending action owns the dialog: dismissal waits for it to land.
-        if (!open && !pendingRef.current) settle(false);
+        if (!next && pendingRef.current) {
+          details.cancel();
+          return;
+        }
+        if (!next) settle(false);
+      }}
+      onOpenChangeComplete={(next) => {
+        if (!next) onExited();
       }}
     >
       <AlertDialogContent>
@@ -126,18 +139,13 @@ function ConfirmDialog({
           )}
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel
-            disabled={pending}
-            onClick={() => settle(false)}
-            className="touch-44"
-          >
+          <AlertDialogCancel disabled={pending} onClick={() => settle(false)}>
             Cancel
           </AlertDialogCancel>
           <LoadingButton
             variant={options.destructive ? "destructive-solid" : "default"}
             onClick={() => void handleConfirm()}
             loading={pending}
-            className="touch-44"
           >
             {options.confirmLabel ?? "Confirm"}
           </LoadingButton>

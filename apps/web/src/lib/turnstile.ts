@@ -6,7 +6,7 @@
  * already failed; successful loads are remembered.
  */
 
-export type TurnstileWidgetOptions = {
+type TurnstileWidgetOptions = {
   sitekey: string;
   action: string;
   size?: "normal" | "compact";
@@ -15,7 +15,7 @@ export type TurnstileWidgetOptions = {
   "error-callback": () => void;
 };
 
-export type TurnstileApi = {
+type TurnstileApi = {
   render: (target: HTMLElement, options: TurnstileWidgetOptions) => string;
   remove: (id: string) => void;
   reset: (id: string) => void;
@@ -27,7 +27,7 @@ declare global {
   }
 }
 
-export const TURNSTILE_SRC =
+const TURNSTILE_SRC =
   "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
 /** Where the script comes from; a test supplies a stand-in. */
@@ -40,7 +40,7 @@ export type TurnstileScriptSource = {
   discard: () => void;
 };
 
-export type TurnstileLoader = {
+type TurnstileLoader = {
   /** Loads the API once; a failure clears the result so the next call retries. */
   load: () => Promise<boolean>;
 };

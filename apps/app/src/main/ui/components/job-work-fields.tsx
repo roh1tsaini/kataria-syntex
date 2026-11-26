@@ -45,6 +45,7 @@ export function JobField({
           id={id}
           label={label}
           unit={weight}
+          showUnit
           value={value}
           onChange={onChange}
           maxLength={maxLength}

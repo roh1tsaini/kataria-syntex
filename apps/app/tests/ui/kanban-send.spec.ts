@@ -2,6 +2,7 @@ import { expect, test } from "./fixtures/app";
 import { jobSendRecordSchema } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
 import type { Page } from "@playwright/test";
+import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 
 async function seed(api: ReturnType<typeof createDemoApi>) {
@@ -87,7 +88,7 @@ async function switchView(
   if (isMobile) {
     await page.getByRole("button", { name: /^Filter and sort/ }).click();
     await page.getByRole("button", { name: view, exact: true }).click();
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await closeFilterSheet(page);
   } else {
     await page.getByRole("button", { name: view, exact: true }).click();
   }
@@ -224,6 +225,7 @@ test("a missing balance stays unknown in both views and offers no move", async (
   await page
     .getByRole("searchbox", { name: "Search job work" })
     .fill(send.number);
+  await expect(page.locator(".register-result-count")).toContainText("1");
   await expect(
     page.getByText("Balance unknown", { exact: true }),
   ).toBeVisible();
@@ -249,11 +251,12 @@ test("an uncertain send stays guarded through resize and retries the exact origi
   await page.goto("/send-to-job-worker");
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
   const form = page.locator('[data-work-page="job-send"]');
-  await choose(page, "Job worker", "Surat Dye Works");
-  await choose(page, "Source yarn", /KS-1048/);
-  await form.getByLabel("Gross (kg)", { exact: true }).fill("40");
+  await choose(page, "Worker", "Surat Dye Works");
+  await choose(page, "Yarn source", /KS-1048/);
+  await form.getByLabel("Gross weight", { exact: true }).fill("40");
+  await form.getByRole("button", { name: "Packaging tare and bags" }).click();
   await form.getByLabel("Enter less manually").check();
-  await form.getByLabel("Less (kg)", { exact: true }).fill("0");
+  await form.getByLabel("Less weight", { exact: true }).fill("0");
   await form.getByRole("button", { name: "Review send-out" }).click();
   let body: string | null = null;
   let posts = 0;
@@ -298,11 +301,12 @@ test("a committed send keeps Back and Retry available when its details cannot lo
   await page.goto("/send-to-job-worker");
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
   const form = page.locator('[data-work-page="job-send"]');
-  await choose(page, "Job worker", "Surat Dye Works");
-  await choose(page, "Source yarn", /KS-1048/);
-  await form.getByLabel("Gross (kg)", { exact: true }).fill("40");
+  await choose(page, "Worker", "Surat Dye Works");
+  await choose(page, "Yarn source", /KS-1048/);
+  await form.getByLabel("Gross weight", { exact: true }).fill("40");
+  await form.getByRole("button", { name: "Packaging tare and bags" }).click();
   await form.getByLabel("Enter less manually").check();
-  await form.getByLabel("Less (kg)", { exact: true }).fill("0");
+  await form.getByLabel("Less weight", { exact: true }).fill("0");
   await form.getByRole("button", { name: "Review send-out" }).click();
   let posts = 0;
   page.on("request", (request) => {
@@ -313,7 +317,7 @@ test("a committed send keeps Back and Retry available when its details cannot lo
       posts += 1;
   });
   await page.route(
-    "**/api/job-work?**",
+    "**/api/job-work/sends/*?**",
     (route) =>
       route.fulfill({ status: 503, json: { error: "internal_server_error" } }),
     { times: 1 },
@@ -330,7 +334,7 @@ test("a committed send keeps Back and Retry available when its details cannot lo
   ).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
-    page.getByRole("heading", { name: "Send to job worker", exact: true }),
+    page.getByRole("heading", { name: "Job work", exact: true }),
   ).toBeVisible();
   expect(posts).toBe(1);
 });
@@ -367,7 +371,128 @@ test("a viewer cannot open a send form through a direct task URL", async ({
   await expect(
     page.getByRole("button", { name: "Back", exact: true }),
   ).toBeEnabled();
-  await expect(task.getByRole("combobox", { name: "Source yarn" })).toHaveCount(
+  await expect(task.getByRole("combobox", { name: "Yarn source" })).toHaveCount(
     0,
   );
+});
+
+test("job sends bounds cache to five pages, skips send-form dependencies on initial load, and restores earlier rows on upward scroll", async ({
+  page,
+  demoApi,
+}) => {
+  const baseline = (await (
+    await demoApi.request("/api/job-work/sends?company=demo-company")
+  ).json()) as { sends: import("@kataria-syntex/shared").JobSend[] };
+  const template = baseline.sends[0];
+  expect(template).toBeDefined();
+  const allSends = Array.from({ length: 264 }, (_, index) => ({
+    ...template!,
+    id: `send-virtual-${String(index + 1).padStart(3, "0")}`,
+    number: `JW1-${9000 - index}`,
+    date: `2026-10-${String((index % 28) + 1).padStart(2, "0")}`,
+    createdAt: `2026-10-28T10:00:${String(index % 60).padStart(2, "0")}.000Z`,
+    lotNo: `KS-${2000 + index}`,
+  }));
+
+  let stockFetches = 0;
+  let masterFetches = 0;
+  page.on("request", (req) => {
+    if (req.url().includes("/api/job-work/stock")) stockFetches += 1;
+    if (req.url().includes("/api/masters")) masterFetches += 1;
+  });
+
+  await page.route("**/api/job-work/sends?*", async (route) => {
+    const url = new URL(route.request().url());
+    const cursorRaw = url.searchParams.get("cursor");
+    const cursor = cursorRaw
+      ? (JSON.parse(cursorRaw) as { id: string; edge?: "prev" })
+      : null;
+    const reverse = cursor?.edge === "prev";
+    const foundIndex = cursor
+      ? allSends.findIndex((row) => row.id === cursor.id)
+      : -1;
+    const end = reverse
+      ? Math.max(0, foundIndex)
+      : Math.min(
+          allSends.length,
+          (foundIndex === -1 ? 0 : foundIndex + 1) + 50,
+        );
+    const start = reverse
+      ? Math.max(0, end - 50)
+      : foundIndex === -1
+        ? 0
+        : foundIndex + 1;
+    const sends = allSends.slice(start, end);
+    const first = sends[0];
+    const last = sends.at(-1);
+    const scope = "s".repeat(43);
+    await route.fulfill({
+      json: {
+        sends,
+        summary: {
+          total: allSends.length,
+          count: allSends.length,
+          openCount: allSends.length,
+          closedCount: 0,
+          knownPendingKg: allSends.length * 10,
+          unweighedPending: 0,
+          openWorkers: 1,
+          hasAvailableStock: true,
+        },
+        workers: cursor
+          ? undefined
+          : [{ id: template!.workerId, name: template!.workerName }],
+        nextCursor:
+          last && end < allSends.length
+            ? { scope, id: last.id, date: last.date, createdAt: last.createdAt }
+            : null,
+        prevCursor:
+          first && start > 0
+            ? {
+                scope,
+                id: first.id,
+                date: first.date,
+                createdAt: first.createdAt,
+                edge: "prev",
+              }
+            : null,
+      },
+    });
+  });
+
+  await page.route("**/api/job-work/balances?*", (route) =>
+    route.fulfill({ json: { balances: {} } }),
+  );
+
+  await page.goto("/send-to-job-worker");
+  const end = page.locator(".register-reveal-end p");
+  await expect(end).toHaveText("Showing 50 of 264 records");
+  expect(stockFetches).toBe(0);
+  expect(masterFetches).toBe(0);
+
+  const scrollRegion = page.locator(".shell-scroll:visible").first();
+  for (const text of [
+    "Showing 100 of 264 records",
+    "Showing 150 of 264 records",
+    "Showing 200 of 264 records",
+    "Showing 250 of 264 records",
+    "Showing 214 of 264 records",
+  ]) {
+    await scrollRegion.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(end).toHaveText(text);
+  }
+
+  const prevResponse = page.waitForResponse(
+    (res) =>
+      res.url().includes("/api/job-work/sends") &&
+      res.url().includes("edge") &&
+      res.status() === 200,
+  );
+  await scrollRegion.evaluate((node) => {
+    node.scrollTop = 0;
+  });
+  await prevResponse;
+  await expect(end).toHaveText("Showing 250 of 264 records");
 });

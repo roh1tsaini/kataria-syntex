@@ -242,6 +242,85 @@
   background: var(--destructive);
 }
 
+/* Desktop WhatsApp tab: the stack docks into the toolbar row, in the free
+   slot the pane measures beside Reload. WhatsApp draws above the app, so a
+   docked notice stays inside that row: one notice at a time at the row's
+   fixed height, a title line and a description line, each cut short with an
+   ellipsis. The folded deck peeks into the gap under the row. Nothing about
+   the notices ever changes the row's height or WhatsApp's size. */
+.toast-region[data-docked] {
+  --toast-top: var(--toast-dock-top);
+  --toast-peek: 4px;
+  right: var(--toast-dock-right);
+  left: auto;
+  width: var(--toast-dock-width, var(--toast-dock-max-w));
+}
+.toast-region[data-docked] .toast-stack:not([data-expanded="true"]) {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.toast-region[data-docked] .toast-list {
+  flex: 1;
+  min-width: 0;
+}
+.toast-region[data-docked]
+  .toast-stack:not([data-expanded="true"])
+  .toast-footer {
+  height: var(--toast-dock-h);
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  margin-top: 0;
+}
+.toast-region[data-docked] .toast-slot:not([data-tier="deck"]) .toast-card {
+  height: var(--toast-dock-h);
+  grid-template-columns: var(--toast-tile) minmax(0, 1fr) auto auto;
+  grid-template-rows: 1fr 1fr;
+  align-items: center;
+  column-gap: var(--space-2-5);
+  padding: var(--space-1-5) var(--space-1-5) var(--space-1-5) var(--space-2);
+  overflow-wrap: normal;
+}
+.toast-region[data-docked] .toast-badge {
+  grid-column: 1;
+  grid-row: 1 / -1;
+}
+.toast-region[data-docked] .toast-body {
+  display: contents;
+}
+.toast-region[data-docked] :is(.toast-title, .toast-description) {
+  display: block;
+  grid-column: 2;
+  overflow: hidden;
+  margin-top: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.toast-region[data-docked] .toast-title {
+  grid-row: 1;
+  align-self: end;
+}
+.toast-region[data-docked] .toast-title:not(:has(+ .toast-description)) {
+  grid-row: 1 / -1;
+  align-self: center;
+}
+.toast-region[data-docked] .toast-description {
+  grid-row: 2;
+  align-self: start;
+}
+.toast-region[data-docked] .toast-actions {
+  grid-column: 3;
+  grid-row: 1 / -1;
+  flex-wrap: nowrap;
+  margin-top: 0;
+}
+.toast-region[data-docked] .toast-close[data-slot="button"] {
+  grid-column: 4;
+  grid-row: 1 / -1;
+  align-self: center;
+}
+
 @media (prefers-contrast: more) {
   .toast-card {
     border-color: var(--toast-accent);

@@ -31,6 +31,7 @@ import {
   consumeOwnerTotp,
 } from "./owner-totp";
 import { AuthFlowError, AuthorizationError } from "./errors";
+import { recordManagementEvent } from "./management";
 import { loginOtpHash, normalizeQrCode } from "./qr-login";
 
 const ENROLLMENT_SETTING_KEY = "owner_enrollment_request";
@@ -65,7 +66,7 @@ async function bumpAttempt(tx: Transaction, row: LoginRow) {
     );
 }
 
-type TelegramCommand = { updateId: number; sentAt: number };
+type TelegramCommand = { updateId: number; sentAt: number; actorId?: string };
 type EnrollmentGrant = { code: string; expiresAt: string; recovery: boolean };
 export function issueOwnerEnrollment(
   db: Database,
@@ -222,6 +223,20 @@ export async function issueOwnerEnrollment(
         })
         .onDuplicateKeyUpdate({ set: { value, updatedAt: at } });
     }
+    const telegramActorId =
+      telegramCommand?.actorId &&
+      /^[1-9]\d{0,15}$/.test(telegramCommand.actorId) &&
+      Number.isSafeInteger(Number(telegramCommand.actorId))
+        ? telegramCommand.actorId
+        : undefined;
+    await recordManagementEvent(tx, {
+      actorSource: telegramActorId ? "telegram" : "session",
+      actorId: telegramActorId ?? userId,
+      ownerUserId: userId,
+      action: "owner.enrollment.issue",
+      subjectId: id,
+      at,
+    });
     return { code, expiresAt, recovery };
   });
 }
@@ -514,6 +529,16 @@ export async function proveOwnerLogin(
         ),
       );
     if (changedRows(updated) !== 1) throw new AuthorizationError();
+    if (otp) {
+      await recordManagementEvent(tx, {
+        actorSource: "session",
+        actorId: ownerId,
+        ownerUserId: ownerId,
+        action: "owner.otp.issue",
+        subjectId: row.id,
+        at,
+      });
+    }
     return { otp, expiresAt: row.expiresAt };
   });
 }

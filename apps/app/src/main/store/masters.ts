@@ -22,7 +22,7 @@ import {
   listCompanies,
   listParties,
   listQualities,
-} from "@/lib/business-api";
+} from "@/lib/masters-api";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 
@@ -106,6 +106,13 @@ let generation = 0;
 function refreshMasterList(kind: MasterKind, record?: MasterRecord) {
   const account = registerAccountKey(useAuth.getState().user);
   if (!account) return;
+  void appQueryClient.invalidateQueries({
+    queryKey: ["master-register", account, kind],
+  });
+  if (record)
+    appQueryClient.setQueryData(["master-detail", account, kind, record.id], {
+      record,
+    });
   const { queryKey } = masterListQuery(account, kind);
   const filters = { queryKey, exact: true };
   void appQueryClient.cancelQueries(filters);

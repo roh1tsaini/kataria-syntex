@@ -96,13 +96,16 @@ function settle(page: Page) {
 }
 
 async function openNewReceipt(page: Page, lot: string) {
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
   await form
     .getByRole("combobox", { name: "Sender", exact: true })
     .fill("Shreeji");
   await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
-  await form.getByLabel("Net weight", { exact: false }).fill("12.345");
+  const net = form.getByLabel("Net weight", { exact: false });
+  await net.fill("12.345");
+  await net.blur();
+  await form.getByRole("button", { name: "More details", exact: true }).click();
   await form.getByLabel("Lot no", { exact: false }).fill(lot);
   return form;
 }
@@ -175,7 +178,7 @@ test("an in-flight create is discarded when the permission version changes befor
   const form = await newReceipt(page, lot);
   const held = await holdCreatePost(page, demoApi);
 
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(
     form.getByText("Saving receipt. Keep this open until it finishes.", {
       exact: true,
@@ -209,10 +212,13 @@ test("an in-flight create is discarded when the permission version changes befor
   // from the old intent leak into it.
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(9);
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const reopened = page.locator('[data-work-page="receipt"]');
   await expect(reopened).toBeVisible();
-  await expect(reopened.getByLabel("Lot no", { exact: false })).toHaveValue("");
+  await expect(
+    reopened.getByRole("button", { name: "More details", exact: true }),
+  ).toHaveAttribute("aria-expanded", "false");
+  await expect(reopened.getByLabel("Lot no", { exact: false })).toBeHidden();
   await expect(reopened.getByLabel("Net weight", { exact: false })).toHaveValue(
     "",
   );
@@ -261,7 +267,7 @@ test("a held receipt lookup is discarded when the permission version changes bef
   });
 
   // Wait until the route has actually held the GET before changing permissions.
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   const heldRequest = await lookup.promise;
   expect(heldRequest.method()).toBe("GET");
   expect(heldRequest.url()).toContain(
@@ -318,7 +324,7 @@ test("SPA navigation mid-save unmounts the form without touching the new screen"
   const form = await openNewReceipt(page, lot);
   const held = await holdCreatePost(page, demoApi);
 
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(
     form.getByText("Saving receipt. Keep this open until it finishes.", {
       exact: true,
@@ -405,7 +411,7 @@ test("switching company through the header retargets the next create to the new 
       request.method() === "POST" &&
       request.url().endsWith("/api/raw-material"),
   );
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   const request = await save;
   expect(request.postDataJSON()).toMatchObject({ companyId: "demo-company-2" });
   await expect(form).toBeHidden();
@@ -512,7 +518,7 @@ test("dark: the unknown save state is readable, focused, locked and operable", a
     await route.abort("failed");
   });
 
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   const status = form.locator(".receipt-recovery-status");
   await expect(status).toHaveText(
     "Save not confirmed. Check its status before trying again.",
@@ -609,7 +615,9 @@ test("dark: the pending save state locks the form and offers no retry", async ({
   });
 
   try {
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     const status = form.locator(".receipt-recovery-status");
     await expect(status).toHaveText(
       "Saving receipt. Keep this open until it finishes.",

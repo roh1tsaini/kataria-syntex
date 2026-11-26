@@ -85,7 +85,9 @@ test("a new role can be created from staff selection without losing the staff dr
     .getByLabel("Mobile number", { exact: true })
     .fill("+919111222334");
   await page.getByRole("combobox", { name: "Role", exact: true }).click();
-  await page.getByRole("option", { name: "Add role…", exact: true }).click();
+  await page
+    .getByRole("option", { name: "Add work role…", exact: true })
+    .click();
   // The staff form stays mounted beneath the role page with its draft.
   await expect(workForm).toBeHidden();
   await expect(page).toHaveURL(
@@ -95,7 +97,9 @@ test("a new role can be created from staff selection without losing the staff dr
   await expect(rolePage).toBeVisible();
   await rolePage.getByLabel("Role name").fill("Receipt team");
   await rolePage.getByLabel("Add and edit receipts", { exact: true }).check();
-  await rolePage.getByRole("button", { name: "Add role", exact: true }).click();
+  await rolePage
+    .getByRole("button", { name: "Add work role", exact: true })
+    .click();
   const proof = page.getByRole("dialog", {
     name: "Confirm with authenticator",
   });
@@ -163,12 +167,12 @@ test("stock viewers can inspect receipts, masters and worker stock without write
     page.getByRole("heading", { name: "Overview", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Receive raw yarn", exact: true }),
+    page.getByRole("button", { name: "New receipt", exact: true }),
   ).toHaveCount(0);
   await expect(page.locator('a[href="/recycle-bin"]')).toHaveCount(0);
   await page.goto("/raw-material");
   await expect(
-    page.getByRole("button", { name: "New entry", exact: true }),
+    page.getByRole("button", { name: "New receipt", exact: true }),
   ).toHaveCount(0);
   await page
     .getByRole("button", { name: /^Details for / })
@@ -182,11 +186,23 @@ test("stock viewers can inspect receipts, masters and worker stock without write
   await expect(
     receipt.getByRole("button", { name: /Save|Delete/ }),
   ).toHaveCount(0);
+  const moreDetails = receipt.getByRole("button", {
+    name: "More details",
+    exact: true,
+  });
+  const initialExpanded = await moreDetails.getAttribute("aria-expanded");
+  await moreDetails.click();
+  await expect(moreDetails).toHaveAttribute(
+    "aria-expanded",
+    initialExpanded === "true" ? "false" : "true",
+  );
+  if (initialExpanded === "true") await moreDetails.click();
+  await expect(receipt.getByLabel("Notes", { exact: true })).toBeDisabled();
   await receipt.getByRole("button", { name: "Stock", exact: true }).click();
   const stock = page.locator('[data-work-page="receipt-stock"]');
-  await expect(stock.getByText("Available now", { exact: true })).toBeVisible();
+  await expect(stock.getByText("Left here", { exact: true })).toBeVisible();
   await expect(
-    stock.getByRole("button", { name: /Correct weight|Check remaining stock/ }),
+    stock.getByRole("button", { name: /Fix receipt weight|Count what's left/ }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Back", exact: true }).click();
   // Back returns to the receipt draft; it is still mounted underneath.
@@ -209,7 +225,7 @@ test("stock viewers can inspect receipts, masters and worker stock without write
   ).toHaveCount(0);
   await page.goto("/receive-from-job-worker");
   await expect(
-    page.getByRole("heading", { name: "Receive from job worker", exact: true }),
+    page.getByRole("heading", { name: "Job work", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: /Receive yarn|^Receive / }),
@@ -242,7 +258,7 @@ test("workflow managers can choose existing references without permission to cre
     }),
   );
   await page.goto("/raw-material");
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const receipt = page.locator('[data-work-page="receipt"]');
   await receipt
     .getByRole("combobox", { name: "Sender", exact: true })
@@ -260,7 +276,7 @@ test("workflow managers can choose existing references without permission to cre
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
   const send = page.locator('[data-work-page="job-send"]');
   await send
-    .getByRole("combobox", { name: "Job worker", exact: true })
+    .getByRole("combobox", { name: "Worker", exact: true })
     .fill("New worker");
   await expect(
     page.getByRole("option", { name: /Add job worker/ }),
@@ -554,7 +570,9 @@ test("the staff editor is a dedicated page; browser Back traverses the task firs
     .locator('[data-work-page="staff-form"]')
     .getByRole("combobox", { name: "Role", exact: true })
     .click();
-  await page.getByRole("option", { name: "Add role…", exact: true }).click();
+  await page
+    .getByRole("option", { name: "Add work role…", exact: true })
+    .click();
   const rolePage = page.locator('[data-work-page="work-role"]');
   await expect(rolePage).toBeVisible();
   await page.goBack();

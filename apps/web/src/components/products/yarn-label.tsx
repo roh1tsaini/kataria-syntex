@@ -47,7 +47,7 @@ export function YarnLabel({
         </div>
         <div className="px-5 pt-4 pb-6 sm:px-8 sm:pb-8">
           <p className="font-mono text-4xl leading-none tracking-tight sm:text-6xl">
-            {product.code}
+            {product.reference}
           </p>
           <p className="mt-3 font-display text-xl font-bold tracking-tight sm:text-2xl">
             {product.name}

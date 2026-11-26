@@ -10,6 +10,14 @@ import {
   uniqueIndex,
 } from "drizzle-orm/mysql-core";
 import { workRoles } from "./work-roles";
+import { operationRecords } from "./operation-registers";
+export {
+  operationBatchAllocations,
+  operationRecords,
+  operationSequences,
+  operationSeriesSettings,
+  packingBoxLinks,
+} from "./operation-registers";
 export { dyeCatalog } from "./dye-catalog";
 export { orderSequences, orders, orderLines } from "./orders";
 export { stockOperations } from "./stock-operations";
@@ -18,8 +26,12 @@ export { workRoles } from "./work-roles";
 export { telegramAdmins, telegramPendingActions } from "./telegram-admin";
 export { managementEvents } from "./management-events";
 export { rawStockEvidence } from "./raw-stock-evidence";
+export { pvcTubeItems, pvcTubeLedger } from "./pvc-tubes";
 export {
   workerMissingCases,
+  workerMonthlyHisab,
+  workerMonthlySettlementEvents,
+  workerMonthlySettlements,
   workerResponsibilityEvents,
 } from "./worker-missing";
 export {
@@ -29,6 +41,11 @@ export {
   workerSendBalances,
   workerReturnEvidence,
 } from "./worker-returns";
+export {
+  colourProgramEntries,
+  colourProgramDeliveries,
+  workerQualityOpenings,
+} from "./job-work-ledgers";
 
 // ── Users ──────────────────────────────────────────────────────────────────
 
@@ -210,6 +227,17 @@ export const parties = mysqlTable(
     tags: text("tags")
       .notNull()
       .$defaultFn(() => "[]"),
+    shortCode: varchar("short_code", { length: 12 }),
+    city: varchar("city", { length: 60 }),
+    state: varchar("state", { length: 60 }),
+    // NAME JAYGA / NAME NAHI JAYGA: whether challans and stickers print the name.
+    printNameOnDocument: int("print_name_on_document").notNull().default(1),
+    // Another party tagged broker; checked on save, not a foreign key, so
+    // binning a broker never blocks its customers.
+    defaultBrokerId: varchar("default_broker_id", { length: 36 }),
+    bookingStation: varchar("booking_station", { length: 120 }),
+    godownAddress: text("godown_address"),
+    distanceKm: int("distance_km"),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),
@@ -220,7 +248,16 @@ export const parties = mysqlTable(
 /** The denier/quality list raw material picks from. */
 export const qualities = mysqlTable("qualities", {
   id: varchar("id", { length: 36 }).primaryKey(),
+  // The fused name staff pick ("300 LICHI"); the parts below are optional.
   name: varchar("name", { length: 60 }).notNull(),
+  family: varchar("family", { length: 16 }),
+  denierOrCount: double("denier_or_count"),
+  ply: int("ply"),
+  qualityName: varchar("quality_name", { length: 40 }),
+  hsnCode: varchar("hsn_code", { length: 8 }),
+  tubeColor: varchar("tube_color", { length: 30 }),
+  // JSON array of other spellings ("2-40", Hindi names); null reads as none.
+  aliases: text("aliases"),
   createdAt: varchar("created_at", { length: 24 }).notNull(),
   updatedAt: varchar("updated_at", { length: 24 }).notNull(),
   deletedAt: varchar("deleted_at", { length: 24 }),
@@ -257,6 +294,13 @@ export const colors = mysqlTable(
     partyId: varchar("party_id", { length: 36 }).references(() => parties.id),
     notes: text("notes"),
     isDark: int("is_dark").notNull().default(0),
+    shadeSystem: varchar("shade_system", { length: 16 })
+      .notNull()
+      .default("customer_name"),
+    depth: varchar("depth", { length: 8 }),
+    defaultQualityId: varchar("default_quality_id", { length: 36 }),
+    // JSON array of other spellings (Hindi names, misspellings); null reads as none.
+    aliases: text("aliases"),
     // Current recipes; immutable revisions are retained in the color's history.
     recipes: longtext("recipes")
       .notNull()
@@ -275,6 +319,8 @@ export const tareItems = mysqlTable("tare_items", {
   id: varchar("id", { length: 36 }).primaryKey(),
   name: varchar("name", { length: 120 }).notNull(),
   type: varchar("type", { length: 8 }).notNull(),
+  // Tubes only: paper or pvc.
+  material: varchar("material", { length: 8 }),
   grams: double("grams"),
   active: int("active").notNull().default(1),
   createdAt: varchar("created_at", { length: 24 }).notNull(),
@@ -344,6 +390,7 @@ export const jobSends = mysqlTable(
     number: varchar("number", { length: 16 }).notNull(),
     requestHash: varchar("request_hash", { length: 64 }).notNull(),
     date: varchar("date", { length: 10 }).notNull(),
+    allowanceKg: double("allowance_kg"),
     data: longtext("data").notNull(),
     userId: varchar("user_id", { length: 36 }).notNull(),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
@@ -359,9 +406,9 @@ export const jobSends = mysqlTable(
 // ── Business: shared document links ────────────────────────────────────────
 
 /**
- * One row per link ever made for a send. The link code travels in the document
- * URL fragment, so it stays out of server logs; a row is dead once revoked.
- * At most one active (not revoked) link per send is enforced by the module.
+ * One row per link ever made for a job send or challan. The link code travels in the
+ * document URL fragment, so it stays out of server logs; a row is dead once revoked.
+ * At most one active (not revoked) link per document is enforced by the module.
  */
 export const sharedDocumentLinks = mysqlTable(
   "shared_document_links",
@@ -370,9 +417,12 @@ export const sharedDocumentLinks = mysqlTable(
     companyId: varchar("company_id", { length: 36 })
       .notNull()
       .references(() => companies.id),
-    jobSendId: varchar("job_send_id", { length: 36 })
-      .notNull()
-      .references(() => jobSends.id),
+    jobSendId: varchar("job_send_id", { length: 36 }).references(
+      () => jobSends.id,
+    ),
+    challanId: varchar("challan_id", { length: 36 }).references(
+      () => operationRecords.id,
+    ),
     // 32 random bytes as base64url: 43 characters.
     code: varchar("code", { length: 43 }).notNull(),
     createdBy: varchar("created_by", { length: 36 }).notNull(),
@@ -383,6 +433,7 @@ export const sharedDocumentLinks = mysqlTable(
   (t) => [
     uniqueIndex("uq_shared_document_links_code").on(t.code),
     index("idx_shared_document_links_send").on(t.jobSendId),
+    index("idx_shared_document_links_challan").on(t.challanId),
   ],
 );
 
@@ -400,6 +451,9 @@ export const rawEntries = mysqlTable(
     batchId: varchar("batch_id", { length: 36 })
       .notNull()
       .references(() => batches.id),
+    entryKind: varchar("entry_kind", { length: 20 })
+      .notNull()
+      .default("receipt"),
     // YYYY-MM-DD, as entered; never a timestamp.
     date: varchar("date", { length: 10 }).notNull(),
     supplierId: varchar("supplier_id", { length: 36 }).references(
@@ -408,9 +462,14 @@ export const rawEntries = mysqlTable(
     grossKg: double("gross_kg"),
     tareKg: double("tare_kg"),
     bags: bigint("bags", { mode: "number" }),
+    eachBagKg: double("each_bag_kg"),
     cones: bigint("cones", { mode: "number" }),
+    boxes: bigint("boxes", { mode: "number" }),
     notes: varchar("notes", { length: 1000 }),
+    doNo: varchar("do_no", { length: 60 }),
     supplierChallanNo: varchar("supplier_challan_no", { length: 60 }),
+    invoiceNo: varchar("invoice_no", { length: 60 }),
+    creditNoteWithStock: int("credit_note_with_stock").notNull().default(0),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),
     deletedAt: varchar("deleted_at", { length: 24 }),

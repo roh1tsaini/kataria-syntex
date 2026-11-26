@@ -16,16 +16,17 @@ export function WorkerSendCompletePanel({
   balance,
   onComplete,
   onPendingChange,
-  initialReview = false,
+  review,
+  onReviewChange,
 }: {
   companyId: string;
   sendId: string;
   balance: WorkerSendBalanceRecord;
   onComplete: () => void;
   onPendingChange: (pending: boolean) => void;
-  initialReview?: boolean;
+  review: boolean;
+  onReviewChange: (review: boolean) => void;
 }) {
-  const [review, setReview] = useState(initialReview);
   const controllerRef = useRef<WorkerSendCompleteSaveController | null>(null);
   const getController = () => {
     if (!controllerRef.current)
@@ -85,7 +86,7 @@ export function WorkerSendCompletePanel({
     <div className="job-case-item" aria-label="Complete worker return">
       {!review ? (
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" onClick={() => setReview(true)}>
+          <Button variant="outline" onClick={() => onReviewChange(true)}>
             Mark fully returned
           </Button>
         </div>
@@ -129,7 +130,7 @@ export function WorkerSendCompletePanel({
                 <Button
                   variant="outline"
                   disabled={busy}
-                  onClick={() => setReview(false)}
+                  onClick={() => onReviewChange(false)}
                 >
                   Cancel
                 </Button>

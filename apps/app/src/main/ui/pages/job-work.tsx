@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowDownToLine,
@@ -13,25 +21,31 @@ import {
   fmtDay,
   fmtKg,
   jobPendingDays,
+  roundJobKg,
   type WorkerSendBalanceRecord,
   type JobSend,
-  type JobWorkData,
+  type JobSendSortKey,
+  type JobSendStatusFilter,
   type MasterRecord,
 } from "@kataria-syntex/shared";
 import {
+  ApiError,
   friendlyError,
   toastError,
   useAuth,
-  selectJobSends,
   type JobWorkFilters,
-  type JobWorkSortKey,
   type RegisterSort,
 } from "@kataria-syntex/app-core";
-import { listJobWork, listWorkerSendBalances } from "@/lib/business-api";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
-import { masterListQuery } from "@/lib/register-queries";
+import {
+  jobSendDetailQuery,
+  jobSendFormDependenciesQuery,
+  jobSendsPageQuery,
+} from "@/lib/job-sends-queries";
 import { useMasters } from "@/store/masters";
+import { JobWorkTabs } from "@/ui/components/job-work-tabs";
 import { PageHeader } from "@/ui/components/page-header";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import {
@@ -47,16 +61,18 @@ import {
 import {
   RegisterFilterField,
   RegisterNoMatches,
-  RegisterRevealEnd,
   RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   SortableHeading,
-  useRegisterReveal,
   TABLE_ROW_ESTIMATE,
   useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
+import {
+  RegisterServerEnd,
+  RegisterServerStart,
+} from "@/ui/components/register-server-end";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -92,7 +108,7 @@ import {
 } from "@/ui/lib/work-layers";
 import "@/ui/styles/job-work.css";
 
-const SORT_OPTIONS: RegisterSortOption<JobWorkSortKey>[] = [
+const SORT_OPTIONS: RegisterSortOption<JobSendSortKey>[] = [
   { label: "Newest first", sort: { key: "date", direction: "desc" } },
   { label: "Oldest first", sort: { key: "date", direction: "asc" } },
   { label: "Worker: A to Z", sort: { key: "workerName", direction: "asc" } },
@@ -132,25 +148,18 @@ export function JobWorkPage() {
   const canManage = canWork(user, "job_work.manage");
   const activeCompanyId = useMasters((state) => state.activeCompanyId);
   const mastersLoaded = useMasters((state) => state.loaded);
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const accountId = user?.id;
   const accountKey = registerAccountKey(user);
-  const [loadedData, setData] = useState<JobWorkData | null>(null);
-  const [balances, setBalances] = useState<
-    Record<string, WorkerSendBalanceRecord>
-  >({});
-  const [dataScope, setDataScope] = useState<string | null>(null);
-  const scope = `${accountId ?? ""}:${activeCompanyId ?? ""}`;
-  const data = dataScope === scope ? loadedData : null;
-  const [masterRecords, setMasterRecords] = useState<MasterRecord[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [tick, setTick] = useState(0);
+  const [mastersError, setMastersError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const searchQuery = useDeferredValue(search);
   const initialFilters: JobWorkFilters = {
     workerId: "",
     status: "all",
   };
   const [filters, setFilters] = useState(initialFilters);
-  const [sort, setSort] = useState<RegisterSort<JobWorkSortKey>>({
+  const [sort, setSort] = useState<RegisterSort<JobSendSortKey>>({
     key: "date",
     direction: "desc",
   });
@@ -170,18 +179,20 @@ export function JobWorkPage() {
   );
   useWorkLayerMemory(rootRef, layers.length);
 
+  const loadMasters = useCallback(async () => {
+    try {
+      await useMasters.getState().load();
+      setMastersError(null);
+    } catch (err: unknown) {
+      setMastersError(friendlyError(err));
+    }
+  }, []);
+
   useEffect(() => {
-    let live = true;
-    useMasters
-      .getState()
-      .load()
-      .catch((err: unknown) => {
-        if (live) setError(friendlyError(err));
-      });
-    return () => {
-      live = false;
-    };
-  }, [tick, accountId]);
+    void loadMasters();
+  }, [accountId, loadMasters]);
+
+  const scope = `${accountId ?? ""}:${activeCompanyId ?? ""}`;
   const resetScope = useRef(activeCompanyId ? scope : null);
   useEffect(() => {
     const nextScope = activeCompanyId ? scope : null;
@@ -190,108 +201,164 @@ export function JobWorkPage() {
     resetScope.current = nextScope;
     // The first company load belongs to the current page and its deep link.
     if (previous === null) return;
-    setData(null);
-    setBalances({});
     setSearch("");
     setFilters({
       workerId: "",
       status: "all",
     });
+    setSort({ key: "date", direction: "desc" });
     // Switching company or account discards any open task pages.
     closeLayers(0);
   }, [activeCompanyId, scope, closeLayers]);
-  // A layer whose send vanished from the refreshed list is dropped with a toast.
-  useEffect(() => {
-    if (data === null) return;
-    const missing = layers.findIndex(
-      (layer) =>
-        layer.kind === "detail" &&
-        !data.sends.some((send) => send.id === layer.id),
-    );
-    if (missing === -1) return;
-    toastError("That send isn't available anymore.");
-    closeLayers(missing);
-  }, [data, layers, closeLayers]);
-  useEffect(() => {
-    if (!activeCompanyId || !accountKey) return;
-    let live = true;
-    const companyId = activeCompanyId;
-    Promise.all([
-      listJobWork(companyId).then(async (result) => ({
-        result,
-        latestBalances: await listWorkerSendBalances(
-          companyId,
-          result.sends.map((send) => send.id),
-        ),
-      })),
-      appQueryClient.fetchQuery({
-        ...masterListQuery(accountKey, "party"),
-        staleTime: 0,
-      }),
-      appQueryClient.fetchQuery({
-        ...masterListQuery(accountKey, "color"),
-        staleTime: 0,
-      }),
-      appQueryClient.fetchQuery({
-        ...masterListQuery(accountKey, "tare_item"),
-        staleTime: 0,
-      }),
-    ])
-      .then(([{ result, latestBalances }, parties, colors, tare]) => {
-        if (
-          !live ||
-          useMasters.getState().activeCompanyId !== companyId ||
-          useAuth.getState().user?.id !== accountId
-        )
-          return;
-        setData(result);
-        setBalances(latestBalances);
-        setDataScope(`${accountId ?? ""}:${companyId}`);
-        setMasterRecords([
-          ...parties.records,
-          ...colors.records,
-          ...tare.records,
-        ]);
-        setError(null);
-      })
-      .catch((err: unknown) => {
-        if (live) setError(friendlyError(err));
-      });
-    return () => {
-      live = false;
-    };
-  }, [activeCompanyId, accountId, accountKey, tick]);
-  const filtered = useMemo(
-    () =>
-      selectJobSends(
-        filters.status === "all"
-          ? (data?.sends ?? [])
-          : (data?.sends ?? []).filter((send) => balances[send.id]),
-        search,
-        filters,
-        sort,
-        balances,
-      ),
-    [data, search, filters, sort, balances],
+
+  const criteria = useMemo(
+    () => ({
+      company: activeCompanyId ?? "",
+      q: searchQuery.trim().slice(0, 1000) || undefined,
+      workerId: filters.workerId || undefined,
+      status: filters.status as JobSendStatusFilter,
+      sort: sort.key,
+      direction: sort.direction,
+    }),
+    [
+      activeCompanyId,
+      searchQuery,
+      filters.workerId,
+      filters.status,
+      sort.key,
+      sort.direction,
+    ],
   );
-  const viewKey = JSON.stringify({
-    company: activeCompanyId,
-    search,
-    filters,
-    sort,
+  const register = useInfiniteQuery({
+    ...jobSendsPageQuery(accountKey, criteria),
+    enabled: accountKey !== null && activeCompanyId !== null,
+    placeholderData: (previous, q) =>
+      q?.queryKey[1] === accountKey && q.queryKey[2] === activeCompanyId
+        ? previous
+        : undefined,
   });
+  const pages = register.data?.pages;
+  const firstPage = pages?.[0]?.page;
+  const summary = firstPage?.summary;
+  const sends = useMemo(
+    () =>
+      pages
+        ? [
+            ...new Map(
+              pages.flatMap((entry) => entry.page.sends).map((s) => [s.id, s]),
+            ).values(),
+          ]
+        : null,
+    [pages],
+  );
+  const balances = useMemo<Record<string, WorkerSendBalanceRecord>>(() => {
+    if (!pages) return {};
+    return Object.assign({}, ...pages.map((entry) => entry.balances));
+  }, [pages]);
+  const [cachedWorkers, setCachedWorkers] = useState<{
+    key: string;
+    workers: { id: string; name: string }[];
+  } | null>(null);
+  const workerFacetKey = `${accountKey ?? ""}:${activeCompanyId ?? ""}`;
+  const pageWorkers = pages?.find((entry) => entry.page.workers)?.page.workers;
+  if (
+    pageWorkers &&
+    (cachedWorkers?.key !== workerFacetKey ||
+      cachedWorkers.workers !== pageWorkers)
+  ) {
+    setCachedWorkers({ key: workerFacetKey, workers: pageWorkers });
+  }
+  const activeWorkers =
+    pageWorkers ??
+    (cachedWorkers?.key === workerFacetKey ? cachedWorkers.workers : undefined);
+
+  const hasSendLayer = layers.some((layer) => layer.kind === "send");
+  const formDeps = useQuery({
+    ...jobSendFormDependenciesQuery(accountKey, activeCompanyId),
+    enabled: accountKey !== null && activeCompanyId !== null && hasSendLayer,
+  });
+  const detailIds = [
+    ...new Set(
+      layers.flatMap((layer) => (layer.kind === "detail" ? [layer.id] : [])),
+    ),
+  ];
+  const detailQueries = useQueries({
+    queries: detailIds.map((id) => ({
+      ...jobSendDetailQuery(accountKey, activeCompanyId, id),
+      enabled: accountKey !== null && activeCompanyId !== null,
+    })),
+  });
+  const detailById = new Map(
+    detailIds.map((id, index) => [id, detailQueries[index]]),
+  );
+  const missingDetailIndex = layers.findIndex((layer) => {
+    if (layer.kind !== "detail") return false;
+    const error = detailById.get(layer.id)?.error;
+    return error instanceof ApiError && error.status === 404;
+  });
+  useEffect(() => {
+    if (missingDetailIndex === -1) return;
+    toastError("That send isn't available anymore.");
+    closeLayers(missingDetailIndex);
+  }, [missingDetailIndex, closeLayers]);
+
+  const error =
+    register.error && !register.isFetchNextPageError
+      ? friendlyError(register.error)
+      : mastersError;
+
+  const refresh = useCallback(() => {
+    setMastersError(null);
+    void loadMasters();
+    if (accountKey && activeCompanyId) {
+      void appQueryClient.invalidateQueries({
+        queryKey: ["job-sends", accountKey, activeCompanyId],
+      });
+    }
+  }, [accountKey, activeCompanyId, loadMasters]);
+
+  const rows = sends ?? [];
+  const viewKey = JSON.stringify(
+    jobSendsPageQuery(accountKey, criteria).queryKey,
+  );
   const phone = useFormFactor();
   const presentation = view === "board" ? "board" : phone ? "cards" : "table";
-  const reveal = useRegisterReveal(filtered, viewKey, presentation);
-  const revealEnd = <RegisterRevealEnd {...reveal} />;
-  const tableWindow = useRegisterWindow(
-    reveal.rows,
-    reveal.sentinelRef,
-    TABLE_ROW_ESTIMATE,
-    { enabled: presentation === "table" },
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const revealStart = (
+    <RegisterServerStart
+      active={
+        register.hasPreviousPage &&
+        !register.isPlaceholderData &&
+        layers.length === 0
+      }
+      loading={register.isFetchingPreviousPage}
+      error={register.isFetchPreviousPageError ? register.error : null}
+      load={register.fetchPreviousPage}
+      version={rows.length}
+    />
   );
-  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 140, {
+  const revealEnd = (
+    <RegisterServerEnd
+      sentinelRef={sentinelRef}
+      active={
+        register.hasNextPage &&
+        !register.isPlaceholderData &&
+        layers.length === 0
+      }
+      loading={register.isFetchingNextPage}
+      error={register.isFetchNextPageError ? register.error : null}
+      load={register.fetchNextPage}
+      shown={rows.length}
+      total={summary?.count ?? 0}
+    />
+  );
+  const tableWindow = useRegisterWindow(rows, sentinelRef, TABLE_ROW_ESTIMATE, {
+    enabled: presentation === "table",
+    windowKey: viewKey,
+  });
+  const cardsWindow = useRegisterWindow(rows, sentinelRef, 140, {
     enabled: presentation === "cards",
+    windowKey: viewKey,
   });
   const tableItems = tableWindow.getVirtualItems();
   const tableBottom =
@@ -312,29 +379,25 @@ export function JobWorkPage() {
     },
     [balances],
   );
-  const { counts, knownPendingKg, unweighedPending, openWorkers } =
-    useMemo(() => {
-      const counts = { open: 0, closed: 0, unknown: 0 };
-      const workers = new Set<string>();
-      let knownPendingKg = 0;
-      let unweighedPending = 0;
-      for (const send of filtered) {
-        const column = columnFor(send);
-        counts[column]++;
-        if (column !== "open") continue;
-        workers.add(send.workerId);
-        const kg = pendingKg(send);
-        if (kg === null) unweighedPending++;
-        else knownPendingKg += kg;
-      }
-      return {
-        counts,
-        knownPendingKg,
-        unweighedPending,
-        openWorkers: workers.size,
-      };
-    }, [filtered, columnFor, pendingKg]);
-  const unknownBalanceCount = counts.unknown;
+  const missingBalanceCount = useMemo(() => {
+    if (!sends) return 0;
+    return sends.reduce(
+      (total, send) => total + (balances[send.id] ? 0 : 1),
+      0,
+    );
+  }, [sends, balances]);
+  const counts = useMemo(
+    () => ({
+      open: Math.max(0, (summary?.openCount ?? 0) - missingBalanceCount),
+      closed: summary?.closedCount ?? 0,
+      unknown: missingBalanceCount,
+    }),
+    [summary, missingBalanceCount],
+  );
+  const knownPendingKg = roundJobKg(summary?.knownPendingKg ?? 0);
+  const unweighedPending = summary?.unweighedPending ?? 0;
+  const openWorkers = summary?.openWorkers ?? 0;
+  const unknownBalanceCount = unweighedPending + missingBalanceCount;
   const clear = () => {
     setSearch("");
     setFilters({ workerId: "", status: "all" });
@@ -343,18 +406,32 @@ export function JobWorkPage() {
     (send: JobSend | null) => {
       if (!canWork(useAuth.getState().user, "job_work.manage")) return;
       navigate(
-        `/receive-from-job-worker${send ? `?send=${encodeURIComponent(send.id)}` : ""}`,
+        `/job-work/receives${send ? `?send=${encodeURIComponent(send.id)}` : ""}`,
       );
     },
     [navigate],
   );
   const acceptMaster = useCallback(
-    (record: MasterRecord) =>
-      setMasterRecords((current) => [
-        ...current.filter((item) => item.id !== record.id),
-        record,
-      ]),
-    [],
+    (record: MasterRecord) => {
+      if (!accountKey || !activeCompanyId) return;
+      appQueryClient.setQueryData<{
+        stock: Awaited<
+          ReturnType<typeof import("@/lib/business-api").fetchJobStock>
+        >;
+        masters: MasterRecord[];
+      }>(["job-sends", accountKey, activeCompanyId, "form-deps"], (current) =>
+        current
+          ? {
+              ...current,
+              masters: [
+                ...current.masters.filter((item) => item.id !== record.id),
+                record,
+              ],
+            }
+          : current,
+      );
+    },
+    [accountKey, activeCompanyId],
   );
   const saved = (send: JobSend) => {
     if (
@@ -362,8 +439,11 @@ export function JobWorkPage() {
       useMasters.getState().activeCompanyId !== send.companyId
     )
       return;
-    setData(null);
-    setTick((value) => value + 1);
+    if (accountKey) {
+      void appQueryClient.invalidateQueries({
+        queryKey: ["job-sends", accountKey, send.companyId],
+      });
+    }
     // The send page submitted; land on the fresh details page for the send.
     replaceLayers([{ kind: "detail", id: send.id }]);
   };
@@ -371,21 +451,17 @@ export function JobWorkPage() {
     if (!canWork(useAuth.getState().user, "job_work.manage")) return;
     appendLayer({ kind: "send" });
   };
-  const available = Boolean(data?.stock.length);
+  const available = Boolean(summary?.hasAvailableStock);
   const title = "Send to job worker";
   const label = "Send yarn";
   const ActionIcon = ArrowUpFromLine;
   const workerOptions = useMemo(
     () =>
-      [
-        ...new Map(
-          (data?.sends ?? []).map((send) => [
-            send.workerId,
-            { value: send.workerId, label: send.workerName },
-          ]),
-        ).values(),
-      ].sort((a, b) => a.label.localeCompare(b.label)),
-    [data?.sends],
+      (activeWorkers ?? []).map((worker) => ({
+        value: worker.id,
+        label: worker.name,
+      })),
+    [activeWorkers],
   );
   const chips = [
     ...(filters.workerId
@@ -526,8 +602,11 @@ export function JobWorkPage() {
     title: string,
     index: number,
     width: "form" | "standard",
+    layerError?: unknown,
+    retry?: () => void,
   ) => {
-    if (!error && (!mastersLoaded || activeCompanyId))
+    const message = layerError ? friendlyError(layerError) : error;
+    if (!message && (!mastersLoaded || activeCompanyId))
       return <WorkLayerSkeleton width={width} />;
 
     return (
@@ -537,19 +616,16 @@ export function JobWorkPage() {
         width={width}
         onBack={() => closeLayers(index)}
       >
-        {error ? (
+        {message ? (
           <ScreenNotice
             tone="error"
             action={
-              <Button
-                variant="outline"
-                onClick={() => setTick((value) => value + 1)}
-              >
+              <Button variant="outline" size="sm" onClick={retry ?? refresh}>
                 Try again
               </Button>
             }
           >
-            {error}
+            {message}
           </ScreenNotice>
         ) : (
           <ScreenNotice tone="info">
@@ -585,10 +661,17 @@ export function JobWorkPage() {
             </WorkPage>
           </div>
         );
-      if (!activeCompanyId || !data)
+      if (!activeCompanyId || !formDeps.data)
         return (
           <div key={key} {...layerProps}>
-            {loadingLayer("job-send", "Send to job worker", index, "form")}
+            {loadingLayer(
+              "job-send",
+              "Send to job worker",
+              index,
+              "form",
+              formDeps.error,
+              () => void formDeps.refetch(),
+            )}
           </div>
         );
       return (
@@ -596,8 +679,8 @@ export function JobWorkPage() {
           <JobSendForm
             key={`send-${activeCompanyId}`}
             companyId={activeCompanyId}
-            stock={data.stock}
-            masters={masterRecords}
+            stock={formDeps.data.stock}
+            masters={formDeps.data.masters}
             onBack={() => closeLayers(index)}
             onSaved={saved}
             onMaster={acceptMaster}
@@ -605,15 +688,20 @@ export function JobWorkPage() {
         </div>
       );
     }
-    const send =
-      dataScope === scope
-        ? (data?.sends.find((item) => item.id === layer.id) ?? null)
-        : null;
-    const balance = balances[layer.id];
+    const detailQuery = detailById.get(layer.id);
+    const send = detailQuery?.data?.send;
+    const balance = detailQuery?.data?.balance;
     if (!send)
       return (
         <div key={key} {...layerProps}>
-          {loadingLayer("job-send-details", "Send details", index, "standard")}
+          {loadingLayer(
+            "job-send-details",
+            "Send details",
+            index,
+            "standard",
+            detailQuery?.error,
+            () => void detailQuery?.refetch(),
+          )}
         </div>
       );
     if (!balance)
@@ -629,9 +717,8 @@ export function JobWorkPage() {
               action={
                 <Button
                   variant="outline"
-                  onClick={() => {
-                    setTick((value) => value + 1);
-                  }}
+                  size="sm"
+                  onClick={() => void detailQuery?.refetch()}
                 >
                   Try again
                 </Button>
@@ -650,17 +737,18 @@ export function JobWorkPage() {
           send={send}
           balance={balance}
           onRefresh={() => {
-            setTick((value) => value + 1);
+            void detailQuery?.refetch();
+            refresh();
           }}
           onBack={() => closeLayers(index)}
           onReceive={() => receive(send)}
-          canReceive={canManage && data !== null}
+          canReceive={canManage}
           initialCompletionReview={Boolean(layer.review)}
         />
       </div>
     );
   };
-  const showLoading = useLoadingDelay(data === null && !error);
+  const showLoading = useLoadingDelay(sends === null && !error);
   return (
     <>
       <div
@@ -671,34 +759,27 @@ export function JobWorkPage() {
       >
         <PageLayout>
           <PageHeader
-            title={title}
+            title="Job work"
             titleRef={registerTitleRef}
             action={
               <>
                 {canManage && (
-                  <Button
-                    shape="capsule"
-                    className="page-primary-action"
+                  <PagePrimaryAction
                     disabled={!available}
                     onClick={action}
-                    aria-label={label}
-                  >
-                    <ActionIcon aria-hidden />
-                    <span>{label}</span>
-                  </Button>
+                    icon={<ActionIcon aria-hidden />}
+                    label={label}
+                  />
                 )}
               </>
             }
           />
+          <JobWorkTabs active="Sends" />
           {error && (
             <ScreenNotice
               tone="error"
               action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setTick((value) => value + 1)}
-                >
+                <Button variant="outline" size="sm" onClick={refresh}>
                   Try again
                 </Button>
               }
@@ -706,7 +787,7 @@ export function JobWorkPage() {
               {error}
             </ScreenNotice>
           )}
-          {mastersLoaded && !activeCompanyId ? (
+          {companiesLoaded && !activeCompanyId ? (
             <RegisterCard>
               <Empty className="m-3 border-0 md:m-4">
                 <EmptyHeader>
@@ -731,9 +812,9 @@ export function JobWorkPage() {
               </Empty>
             </RegisterCard>
           ) : (
-            (data !== null || showLoading) && (
+            (sends !== null || showLoading) && (
               <>
-                {(!data || data.sends.length > 0) && (
+                {(!summary || summary.total > 0) && (
                   <MetricStrip
                     className="register-summary"
                     label="Job-work summary"
@@ -744,36 +825,30 @@ export function JobWorkPage() {
                           unweighedPending || unknownBalanceCount
                             ? "Known pending"
                             : "Recorded pending",
-                        value: data ? fmtKg(knownPendingKg) : undefined,
-                        phoneValue: data
-                          ? Math.round(knownPendingKg).toLocaleString("en-IN")
-                          : undefined,
+                        value: summary ? fmtKg(knownPendingKg) : undefined,
                         unit: "kg",
                         detail:
                           unweighedPending || unknownBalanceCount
                             ? `${unweighedPending + unknownBalanceCount} sends have unknown pending kg or balance`
                             : "From actual returns and explicit settlements",
-                        hideDetailOnPhone: !(
-                          unweighedPending || unknownBalanceCount
-                        ),
                       },
                       {
                         label: unknownBalanceCount
                           ? "Known open send-outs"
                           : "Open send-outs",
-                        value: data ? String(counts.open) : undefined,
+                        value: summary ? String(counts.open) : undefined,
                       },
                       {
                         label: unknownBalanceCount
                           ? "Workers with known open sends"
                           : "Workers with yarn",
-                        value: data ? String(openWorkers) : undefined,
+                        value: summary ? String(openWorkers) : undefined,
                       },
                     ]}
                   />
                 )}
                 <section className="register-section">
-                  {!data ? (
+                  {!sends ? (
                     <>
                       <RegisterToolbarSkeleton showViewControl />
                       <RegisterCard>
@@ -789,8 +864,8 @@ export function JobWorkPage() {
                     <>
                       <RegisterToolbar
                         title="Send-outs"
-                        count={filtered.length}
-                        total={data.sends.length}
+                        count={summary?.count}
+                        total={summary?.total}
                         search={search}
                         onSearchChange={setSearch}
                         searchLabel="Search job work"
@@ -835,7 +910,7 @@ export function JobWorkPage() {
                         />
                       </RegisterToolbar>
                       <RegisterCard>
-                        {!data.sends.length ? (
+                        {!summary?.total ? (
                           <Empty className="m-3 border-0 md:m-4">
                             <EmptyHeader>
                               <EmptyMedia variant="icon">
@@ -846,8 +921,8 @@ export function JobWorkPage() {
                                 Send yarn from a raw receipt.
                               </EmptyDescription>
                             </EmptyHeader>
-                            <EmptyContent>
-                              {!data.stock.length ? (
+                            {!summary?.hasAvailableStock && (
+                              <EmptyContent>
                                 <Button
                                   variant="outline"
                                   nativeButton={false}
@@ -855,27 +930,23 @@ export function JobWorkPage() {
                                 >
                                   Record raw material
                                 </Button>
-                              ) : canManage ? (
-                                <Button onClick={action}>
-                                  <ActionIcon aria-hidden />
-                                  {label}
-                                </Button>
-                              ) : null}
-                            </EmptyContent>
+                              </EmptyContent>
+                            )}
                           </Empty>
-                        ) : !filtered.length ? (
+                        ) : !rows.length ? (
                           <RegisterNoMatches onClear={clear} />
                         ) : (
                           <RegisterViewPanel view={view}>
+                            {revealStart}
                             {view === "board" ? (
                               <RegisterBoard
                                 label="Job-work send-outs"
                                 columns={
-                                  unknownBalanceCount
+                                  missingBalanceCount > 0
                                     ? SEND_COLUMNS_WITH_UNKNOWN
                                     : SEND_COLUMNS
                                 }
-                                records={reveal.rows}
+                                records={rows}
                                 counts={counts}
                                 columnFor={columnFor}
                                 recordName={sendName}
@@ -889,15 +960,14 @@ export function JobWorkPage() {
                                 style={{ height: cardsWindow.getTotalSize() }}
                               >
                                 {cardsItems.map((virtualRow) => {
-                                  const send = reveal.rows[virtualRow.index];
+                                  const send = rows[virtualRow.index];
                                   return (
                                     <li
                                       className="receipt-card"
                                       key={send.id}
                                       data-index={virtualRow.index}
                                       data-last={
-                                        virtualRow.index ===
-                                        reveal.rows.length - 1
+                                        virtualRow.index === rows.length - 1
                                           ? ""
                                           : undefined
                                       }
@@ -1011,8 +1081,7 @@ export function JobWorkPage() {
                                       items={tableItems}
                                       colSpan={6}
                                       renderRow={(virtualRow) => {
-                                        const send =
-                                          reveal.rows[virtualRow.index];
+                                        const send = rows[virtualRow.index];
                                         return (
                                           <tr
                                             key={send.id}
@@ -1091,7 +1160,7 @@ export function JobWorkPage() {
                             )}
                           </RegisterViewPanel>
                         )}
-                        {filtered.length > 0 &&
+                        {rows.length > 0 &&
                           presentation !== "table" &&
                           revealEnd}
                       </RegisterCard>

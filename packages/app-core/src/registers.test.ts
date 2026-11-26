@@ -22,6 +22,7 @@ const newest: RegisterSort<RawEntrySortKey> = {
 function receipt(id: string, changes: Partial<RawEntry> = {}): RawEntry {
   return {
     id,
+    entryKind: "receipt",
     date: "2026-10-28",
     supplierId: "supplier-1",
     supplierName: "Shreeji Yarns",
@@ -33,10 +34,15 @@ function receipt(id: string, changes: Partial<RawEntry> = {}): RawEntry {
     grossKg: null,
     tareKg: null,
     bags: null,
+    eachBagKg: null,
     cones: null,
+    boxes: null,
     notes: null,
     denier: null,
+    doNo: null,
     challanNo: null,
+    invoiceNo: null,
+    creditNoteWithStock: false,
     createdAt: "2026-10-28T06:30:00.000Z",
     ...changes,
   };
@@ -310,6 +316,33 @@ test("bin deletion periods use local calendar days rather than UTC date slices",
       ),
     ),
   ).toEqual(["midnight"]);
+});
+
+test("raw entry search matches DO no, invoice no, opening stock and credit note labels", () => {
+  const entries = [
+    receipt("regular", {
+      doNo: "DO-412",
+      invoiceNo: "INV-99",
+      creditNoteWithStock: true,
+    }),
+    receipt("opening", {
+      entryKind: "opening_stock",
+      supplierId: null,
+      supplierName: null,
+    }),
+  ];
+  expect(ids(selectRawEntries(entries, "do-412", filters, newest))).toEqual([
+    "regular",
+  ]);
+  expect(ids(selectRawEntries(entries, "inv-99", filters, newest))).toEqual([
+    "regular",
+  ]);
+  expect(
+    ids(selectRawEntries(entries, "credit note", filters, newest)),
+  ).toEqual(["regular"]);
+  expect(
+    ids(selectRawEntries(entries, "opening stock", filters, newest)),
+  ).toEqual(["opening"]);
 });
 
 test("retained stock evidence has no deadline and sorts after dated records", () => {

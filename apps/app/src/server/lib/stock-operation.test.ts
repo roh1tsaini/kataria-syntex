@@ -6,7 +6,9 @@ import {
   cleanupStockOperations,
   executeStockOperation,
   getStockOperation,
+  isExpiredIntentResolutionWindow,
   OperationError,
+  resolveRawStockOperationLookup,
 } from "./stock-operation";
 
 type Row = Record<string, string | number | null>;
@@ -234,5 +236,72 @@ describe("stock operation TiDB transaction", () => {
     ]);
     expect(await cleanupStockOperations(f.db, 500)).toBe(1);
     f.done();
+  });
+  test("expired-intent window strictly requires 24h+1m < age < 29d and resolves read-only under tx", async () => {
+    const now = Date.parse("2026-11-26T12:00:00.000Z");
+    const minAge = 86_400_000 + 60_000;
+    const maxAge = 29 * 86_400_000;
+    expect(
+      isExpiredIntentResolutionWindow(
+        new Date(now - minAge).toISOString(),
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isExpiredIntentResolutionWindow(
+        new Date(now - minAge - 1).toISOString(),
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isExpiredIntentResolutionWindow(
+        new Date(now - maxAge + 1).toISOString(),
+        now,
+      ),
+    ).toBe(true);
+    expect(
+      isExpiredIntentResolutionWindow(
+        new Date(now - maxAge).toISOString(),
+        now,
+      ),
+    ).toBe(false);
+
+    const expiredAt = new Date(Date.now() - minAge - 60_000).toISOString();
+    const id = intent().id;
+    const currentRead = {
+      query: /^select .* from `stock_operations`.*for update$/,
+    };
+    const fMissing = fixture([begin, currentRead, commit]);
+    expect(
+      await fMissing.db.transaction((tx) =>
+        resolveRawStockOperationLookup(tx, "owner", id, expiredAt),
+      ),
+    ).toEqual({ status: "not_saved", createdAt: expiredAt });
+    fMissing.done();
+
+    const committed = await receipt({ ...intent(), createdAt: expiredAt });
+    const fPending = fixture([
+      begin,
+      { ...currentRead, row: { ...committed, state: "pending", result: null } },
+      commit,
+    ]);
+    expect(
+      await fPending.db.transaction((tx) =>
+        resolveRawStockOperationLookup(tx, "owner", id, expiredAt),
+      ),
+    ).toEqual({ status: "unknown" });
+    fPending.done();
+
+    const fCommitted = fixture([
+      begin,
+      { ...currentRead, row: committed },
+      commit,
+    ]);
+    expect(
+      await fCommitted.db.transaction((tx) =>
+        resolveRawStockOperationLookup(tx, "owner", id, expiredAt),
+      ),
+    ).toMatchObject({ status: "committed", result: { id: "saved" } });
+    fCommitted.done();
   });
 });

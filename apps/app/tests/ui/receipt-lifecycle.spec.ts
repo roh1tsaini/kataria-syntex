@@ -12,7 +12,9 @@ for (const theme of ["light", "dark"] as const) {
   }) => {
     await page.emulateMedia({ colorScheme: theme });
     const form = await newReceipt(page);
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     await expect(form).toBeHidden();
     const search = page.getByRole("searchbox", {
       name: "Search raw material entries",
@@ -106,7 +108,7 @@ test("validation blocks invalid entered weights and gross-below-net submissions;
     )
       writes++;
   });
-  const save = form.getByRole("button", { name: "Add entry", exact: true });
+  const save = form.getByRole("button", { name: "Save receipt", exact: true });
   for (const weight of ["0", "-1", "0.0009", "not a number"]) {
     await form.getByLabel("Net weight", { exact: false }).fill(weight);
     await save.click();
@@ -142,6 +144,20 @@ test("validation blocks invalid entered weights and gross-below-net submissions;
   });
   await expect(form).toBeHidden();
   expect(writes).toBe(1);
+
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  const unit = form.getByRole("group", { name: "Weight unit", exact: true });
+  await expect(
+    unit.getByRole("button", { name: "g", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  const sender = form.getByRole("combobox", { name: "Sender", exact: true });
+  await expect(sender).toHaveValue("");
+  await form
+    .getByRole("button", { name: "Show sender options", exact: true })
+    .click();
+  await expect(
+    page.getByRole("option").filter({ hasNotText: "No sender" }).first(),
+  ).toContainText("Shreeji Yarns");
 });
 
 for (const theme of ["light", "dark"] as const) {
@@ -164,7 +180,9 @@ for (const theme of ["light", "dark"] as const) {
         request.method() === "POST" &&
         request.url().endsWith("/api/raw-material"),
     );
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     expect((await saved).postDataJSON()).toMatchObject({
       netKg: 13,
       grossKg: 13,
@@ -179,22 +197,23 @@ test("senderless receipts keep notes through create, reload, edit and history re
 }) => {
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
   await expect(
     form.getByRole("combobox", { name: "Sender", exact: true }),
   ).toBeVisible();
-  await form.getByLabel("Net weight", { exact: false }).fill("8.5");
-  await form
-    .getByLabel("Notes / other references", { exact: true })
-    .fill("SENDERLESS-REF-7Q9");
+  const net = form.getByLabel("Net weight", { exact: false });
+  await net.fill("8.5");
+  await net.blur();
+  await form.getByRole("button", { name: "More details", exact: true }).click();
+  await form.getByLabel("Notes", { exact: true }).fill("SENDERLESS-REF-7Q9");
 
   const savedRequest = page.waitForRequest(
     (request) =>
       request.method() === "POST" &&
       request.url().endsWith("/api/raw-material"),
   );
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   expect((await savedRequest).postDataJSON()).toMatchObject({
     supplierId: null,
     netKg: 8.5,
@@ -213,11 +232,11 @@ test("senderless receipts keep notes through create, reload, edit and history re
   await row.getByRole("button", { name: "Edit receipt", exact: true }).click();
 
   const edit = page.locator(`[data-work-page="receipt"]`);
-  await expect(
-    edit.getByLabel("Notes / other references", { exact: true }),
-  ).toHaveValue("SENDERLESS-REF-7Q9");
+  await expect(edit.getByLabel("Notes", { exact: true })).toHaveValue(
+    "SENDERLESS-REF-7Q9",
+  );
   await edit
-    .getByLabel("Notes / other references", { exact: true })
+    .getByLabel("Notes", { exact: true })
     .fill("Manual reference SENDERLESS-REF-7Q9");
   await edit.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(edit).toBeHidden();
@@ -279,7 +298,7 @@ test("an uncertain save preserves the draft and explicitly retries the original 
       route.fulfill({ status: 500, json: { error: "internal_server_error" } }),
     { times: 1 },
   );
-  const save = form.getByRole("button", { name: "Add entry", exact: true });
+  const save = form.getByRole("button", { name: "Save receipt", exact: true });
   await save.click();
   await expect(
     form.getByText(
@@ -323,7 +342,9 @@ test("a pending save disables repeat submission and dismissal", async ({
     await route.fallback();
   });
   try {
-    await form.getByRole("button", { name: "Add entry", exact: true }).click();
+    await form
+      .getByRole("button", { name: "Save receipt", exact: true })
+      .click();
     await expect(
       page.getByRole("button", { name: "Back", exact: true }),
     ).toBeDisabled();
@@ -339,4 +360,227 @@ test("a pending save disables repeat submission and dismissal", async ({
   await expect(form).toBeHidden();
   await page.getByRole("searchbox").fill("E2E-LOT");
   await expect(receiptRows(page)).toHaveCount(1);
+});
+
+test("more details starts collapsed, opens for count errors or saved zero counts, and stays collapsed when empty", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  await expect(receiptRows(page).first()).toBeVisible();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+
+  const form = page.locator('[data-work-page="receipt"]');
+  const more = form.getByRole("button", {
+    name: "More details",
+    exact: true,
+  });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await form.getByLabel("Bags", { exact: true }).fill("1.5");
+  await more.click();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+
+  let writes = 0;
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      request.url().endsWith("/api/raw-material")
+    )
+      writes++;
+  });
+  await form.getByLabel("Net weight", { exact: false }).fill("12");
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await expect(more).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    form.getByText("Enter a valid non-negative whole number.", { exact: true }),
+  ).toBeVisible();
+  expect(writes).toBe(0);
+
+  await form.getByLabel("Lot no", { exact: false }).fill("ZERO-COUNT-LOT");
+  await form.getByLabel("Bags", { exact: true }).fill("0");
+  await form.getByLabel("Cheese (cones)", { exact: true }).fill("0");
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+  });
+  await search.fill("ZERO-COUNT-LOT");
+  await expect(receiptRows(page)).toHaveCount(1);
+  await receiptRows(page)
+    .getByRole("button", { name: /^Edit / })
+    .click();
+  await expect(
+    form.getByRole("button", { name: "More details", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(form.getByLabel("Bags", { exact: true })).toHaveValue("0");
+  await expect(form.getByLabel("Cheese (cones)", { exact: true })).toHaveValue(
+    "0",
+  );
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  await search.fill("");
+  await expect(receiptRows(page).first()).toBeVisible();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await form
+    .getByRole("combobox", { name: "Sender", exact: true })
+    .fill("Arihant");
+  await page.getByRole("option", { name: /Arihant Textiles/ }).click();
+  await form.getByLabel("Net weight", { exact: false }).fill("14.25");
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  await search.fill("Arihant");
+  const essentialRow = receiptRows(page).filter({ hasText: "14.25" });
+  await expect(essentialRow).toHaveCount(1);
+  await essentialRow.getByRole("button", { name: /^Edit / }).click();
+  await expect(
+    form.getByRole("button", { name: "More details", exact: true }),
+  ).toHaveAttribute("aria-expanded", "false");
+});
+
+test("remembered unit and sender picks are isolated per company", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  await expect(receiptRows(page).first()).toBeVisible();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+
+  const form = page.locator('[data-work-page="receipt"]');
+  await form
+    .getByRole("group", { name: "Weight unit", exact: true })
+    .getByRole("button", { name: "g", exact: true })
+    .click();
+  await form
+    .getByRole("combobox", { name: "Sender", exact: true })
+    .fill("Shreeji");
+  await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
+  await form.getByLabel("Net weight", { exact: false }).fill("9500");
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  if (
+    (page.viewportSize()?.width ?? 0) < 768 &&
+    !(await page.locator(".shell-nav-drawer").isVisible())
+  ) {
+    await page
+      .getByRole("button", { name: "Open navigation", exact: true })
+      .click();
+  }
+  const trigger = page.locator(
+    ".shell-nav-drawer .company-switcher:visible, .shell-sidebar .company-switcher:visible",
+  );
+  await trigger.click();
+  await page
+    .getByRole("option", { name: "Second demo company", exact: true })
+    .click();
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    if (await page.locator(".shell-nav-drawer").isVisible())
+      await page
+        .getByRole("button", { name: "Close navigation", exact: true })
+        .click();
+  }
+  await expect(receiptRows(page)).toHaveCount(1);
+
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  await expect(
+    form
+      .getByRole("group", { name: "Weight unit", exact: true })
+      .getByRole("button", { name: "kg", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    form.getByRole("combobox", { name: "Owner", exact: true }),
+  ).toHaveValue("Second demo company");
+  await expect(
+    form.getByRole("combobox", { name: "Sender", exact: true }),
+  ).toHaveValue("");
+});
+
+test("purchase references, bags x each weight, opening stock and quality stock flow", async ({
+  page,
+}) => {
+  await page.goto("/raw-material");
+  await expect(receiptRows(page).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
+  const form = page.locator('[data-work-page="receipt"]');
+  await form
+    .getByRole("combobox", { name: "Sender", exact: true })
+    .fill("Shreeji");
+  await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
+  await form.getByRole("button", { name: "More details", exact: true }).click();
+  await form.getByLabel("Lot no", { exact: false }).fill("WP8-MERCHANT");
+  await form.getByLabel("DO no", { exact: false }).fill("DO-909");
+  await form.getByLabel("Godown challan no", { exact: false }).fill("GC-77");
+  await form
+    .getByLabel("Supplier invoice no", { exact: false })
+    .fill("INV-909");
+  await form.getByLabel("Bags", { exact: true }).fill("10");
+  await form.getByLabel("Each bag weight", { exact: false }).fill("42.85");
+  await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
+    "428.5",
+  );
+  await form.getByLabel("Cheese (cones)", { exact: true }).fill("120");
+  await form.getByLabel("Boxes", { exact: true }).fill("6");
+  await form.getByLabel("Credit note with stock (sales return)").check();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+  });
+  await search.fill("DO-909");
+  const row = receiptRows(page).filter({ hasText: "WP8-MERCHANT" });
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("DO DO-909");
+  await expect(row).toContainText("Inv INV-909");
+  await expect(row).toContainText("Credit note");
+  await expect(row).toContainText("10 bags × 42.85 kg · 120 cones · 6 boxes");
+
+  await row.getByRole("button", { name: /^Edit / }).click();
+  await expect(
+    form.getByRole("button", { name: "More details", exact: true }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(form.getByLabel("DO no", { exact: false })).toHaveValue(
+    "DO-909",
+  );
+  await expect(form.getByLabel("Boxes", { exact: true })).toHaveValue("6");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  await search.fill("");
+  await page
+    .getByRole("button", { name: "Opening stock", exact: true })
+    .click();
+  await expect(
+    form.getByRole("heading", { name: "Opening stock", exact: true }),
+  ).toBeVisible();
+  await expect(
+    form.getByRole("combobox", { name: "Sender", exact: true }),
+  ).toHaveCount(0);
+  await form.getByRole("button", { name: "More details", exact: true }).click();
+  await form.getByLabel("Lot no", { exact: false }).fill("OPEN-001");
+  await form.getByLabel("Net weight", { exact: false }).fill("650");
+  await form
+    .getByRole("button", { name: "Save opening stock", exact: true })
+    .click();
+  await expect(form).toBeHidden();
+
+  await search.fill("OPEN-001");
+  const openRow = receiptRows(page).filter({ hasText: "OPEN-001" });
+  await expect(openRow).toHaveCount(1);
+  await expect(openRow).toContainText("Opening stock");
+
+  await page
+    .getByRole("button", { name: "Stock by quality", exact: true })
+    .click();
+  const qualityPage = page.locator('[data-work-page="quality-stock"]');
+  await expect(qualityPage).toBeVisible();
+  await expect(qualityPage).toContainText("Stock by quality");
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(qualityPage).toBeHidden();
 });

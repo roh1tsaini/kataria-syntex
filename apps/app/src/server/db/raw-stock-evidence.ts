@@ -148,6 +148,35 @@ export async function loadLockedRawStockCheck(
   );
 }
 
+/** Called after locking the batches. A snapshot could miss a newly committed check. */
+export async function loadLockedRawStockChecks(
+  tx: Transaction,
+  batchIds: readonly string[],
+): Promise<Map<string, RawStockCheckSnapshot>> {
+  const latest = new Map<string, RawStockCheckSnapshot>();
+  if (!batchIds.length) return latest;
+  const rows = await tx
+    .select()
+    .from(rawStockEvidence)
+    .where(
+      and(
+        inArray(rawStockEvidence.batchId, batchIds),
+        eq(rawStockEvidence.kind, "physical_check"),
+      ),
+    )
+    .orderBy(desc(rawStockEvidence.stockRevision))
+    .for("update");
+  for (const row of rows) {
+    if (latest.has(row.batchId)) continue;
+    const evidence: unknown = JSON.parse(row.evidence);
+    latest.set(
+      row.batchId,
+      checkSnapshot(rawStockEvidenceRecordSchema.parse({ ...row, evidence })),
+    );
+  }
+  return latest;
+}
+
 function checkSnapshot(record: RawStockEvidenceRecord): RawStockCheckSnapshot {
   if (record.evidence.kind !== "physical_check")
     throw new Error("invalid_raw_stock_evidence");

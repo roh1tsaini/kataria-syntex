@@ -1,0 +1,335 @@
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  gte,
+  isNotNull,
+  isNull,
+  lte,
+  or,
+  sql,
+} from "drizzle-orm";
+import {
+  buildRawQualityStockGroups,
+  type RawQualityStockSourceInput,
+  type RawRegisterCriteria,
+  type RegisterCursor,
+} from "@kataria-syntex/shared";
+import { batches, parties, rawEntries } from "../db/schema";
+import type { Database } from "../lib/db";
+import {
+  containsWord,
+  oppositeDirection,
+  REGISTER_BATCH,
+  registerAfter,
+  registerBefore,
+  registerOrder,
+  registerWords,
+} from "../lib/register-read";
+import {
+  entryOwner,
+  joinedWithOwner,
+  ownerCompany,
+  ownerParty,
+  toEntry,
+} from "./raw-material-data";
+import { summarizeRawEntries } from "./raw-stock-actions";
+
+function receiptRows(
+  db: Database,
+  sortField = sql<string | number | null>`${rawEntries.date}`,
+) {
+  return db
+    .select({ ...joinedWithOwner, cursorValue: sortField })
+    .from(rawEntries)
+    .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+    .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+    .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+    .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId));
+}
+
+function companyReceipts(companyId: string) {
+  return and(
+    eq(batches.companyId, companyId),
+    isNull(rawEntries.deletedAt),
+    or(isNotNull(ownerCompany.id), isNotNull(ownerParty.id)),
+  );
+}
+
+export async function receiptById(db: Database, companyId: string, id: string) {
+  const [row] = await receiptRows(db)
+    .where(and(companyReceipts(companyId), eq(rawEntries.id, id)))
+    .limit(1);
+  if (!row) return null;
+  const owner = entryOwner(row);
+  if (!owner) return null;
+  return {
+    entry: toEntry(row, owner),
+    stock: (await summarizeRawEntries(db, [row]))[id],
+  };
+}
+
+export async function listQualityStock(db: Database, companyId: string) {
+  const rows = await receiptRows(db)
+    .where(companyReceipts(companyId))
+    .orderBy(desc(rawEntries.date), desc(rawEntries.createdAt));
+  const summaries = await summarizeRawEntries(db, rows);
+  const sources: RawQualityStockSourceInput[] = [];
+  for (const row of rows) {
+    const owner = entryOwner(row);
+    const stock = summaries[row.id];
+    if (!owner || !stock) continue;
+    const entry = toEntry(row, owner);
+    sources.push({
+      entryId: entry.id,
+      entryKind: entry.entryKind,
+      date: entry.date,
+      lotNo: entry.lotNo,
+      supplierName: entry.supplierName,
+      challanNo: entry.challanNo,
+      doNo: entry.doNo,
+      invoiceNo: entry.invoiceNo,
+      denier: entry.denier,
+      ownerId: entry.ownerId,
+      ownerType: entry.ownerType,
+      ownerName: entry.ownerName,
+      stock,
+    });
+  }
+  return { groups: buildRawQualityStockGroups(sources) };
+}
+
+export async function listReceiptRegister(
+  db: Database,
+  criteria: RawRegisterCriteria,
+  scope: string,
+  cursor?: RegisterCursor,
+) {
+  const { company, q, supplier, owner, denier, first, last, sort, direction } =
+    criteria;
+  const companyFilter = companyReceipts(company);
+  const ownerName = sql<string>`coalesce(${ownerCompany.name}, ${ownerParty.name})`;
+  const kindLabel = sql<string>`concat(case when ${rawEntries.entryKind} = 'opening_stock' then 'opening stock ' else '' end, case when ${rawEntries.creditNoteWithStock} = 1 then 'credit note' else '' end)`;
+  const matching = and(
+    companyFilter,
+    supplier ? eq(rawEntries.supplierId, supplier) : undefined,
+    owner ? eq(batches.ownerId, owner) : undefined,
+    denier ? eq(batches.denier, denier) : undefined,
+    first ? gte(rawEntries.date, first) : undefined,
+    last ? lte(rawEntries.date, last) : undefined,
+    ...registerWords(q).map((word) =>
+      containsWord(
+        word,
+        parties.name,
+        ownerName,
+        batches.lotNo,
+        batches.denier,
+        rawEntries.doNo,
+        rawEntries.supplierChallanNo,
+        rawEntries.invoiceNo,
+        rawEntries.notes,
+        kindLabel,
+      ),
+    ),
+  );
+  const reverse = Boolean(cursor && cursor.edge === "prev");
+  const sortField = {
+    date: rawEntries.date,
+    lotNo: sql<string | null>`nullif(lower(${batches.lotNo}), '')`,
+    netKg: batches.kg,
+    ownerName: sql<string | null>`nullif(lower(${ownerName}), '')`,
+    supplierName: sql<string | null>`nullif(lower(${parties.name}), '')`,
+  }[sort];
+  const [found, counts, suppliers, owners, deniers] = await Promise.all([
+    receiptRows(db, sql<string | number | null>`${sortField}`)
+      .where(
+        and(
+          matching,
+          cursor
+            ? (reverse ? receiptBefore : receiptAfter)(
+                sortField,
+                direction,
+                sort,
+                cursor,
+              )
+            : undefined,
+        ),
+      )
+      .orderBy(
+        ...(reverse
+          ? [
+              ...(sort !== "date" ? [desc(isNull(sortField))] : []),
+              ...registerOrder(sortField, oppositeDirection(direction)),
+              ...(sort === "date" ? [] : [asc(rawEntries.date)]),
+              asc(rawEntries.createdAt),
+              desc(rawEntries.id),
+            ]
+          : [
+              ...registerOrder(sortField, direction, sort !== "date"),
+              ...(sort === "date" ? [] : [desc(rawEntries.date)]),
+              desc(rawEntries.createdAt),
+              asc(rawEntries.id),
+            ]),
+      )
+      .limit(REGISTER_BATCH + 1),
+    db
+      .select({
+        total: count(),
+        count: sql<number>`count(case when ${matching} then 1 end)`.mapWith(
+          Number,
+        ),
+        knownKg:
+          sql<number>`round(coalesce(sum(case when ${matching} then ${batches.kg} end), 0), 3)`.mapWith(
+            Number,
+          ),
+        unweighedCount:
+          sql<number>`count(case when ${matching} and ${batches.kg} is null then 1 end)`.mapWith(
+            Number,
+          ),
+        supplierCount:
+          sql<number>`count(distinct case when ${matching} then ${rawEntries.supplierId} end)`.mapWith(
+            Number,
+          ),
+      })
+      .from(rawEntries)
+      .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+      .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+      .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+      .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
+      .where(companyFilter),
+    cursor
+      ? []
+      : db
+          .selectDistinct({ id: parties.id, name: parties.name })
+          .from(rawEntries)
+          .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+          .innerJoin(parties, eq(parties.id, rawEntries.supplierId))
+          .where(
+            and(eq(batches.companyId, company), isNull(rawEntries.deletedAt)),
+          ),
+    cursor
+      ? []
+      : db
+          .selectDistinct({ id: batches.ownerId, name: ownerName })
+          .from(rawEntries)
+          .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+          .leftJoin(ownerCompany, eq(ownerCompany.id, batches.ownerId))
+          .leftJoin(ownerParty, eq(ownerParty.id, batches.ownerId))
+          .where(companyFilter),
+    cursor
+      ? []
+      : db
+          .selectDistinct({ value: batches.denier })
+          .from(rawEntries)
+          .innerJoin(batches, eq(batches.id, rawEntries.batchId))
+          .where(
+            and(
+              eq(batches.companyId, company),
+              isNull(rawEntries.deletedAt),
+              isNotNull(batches.denier),
+            ),
+          ),
+  ]);
+  const hasMore = found.length > REGISTER_BATCH;
+  const rows = reverse
+    ? found.slice(0, REGISTER_BATCH).reverse()
+    : found.slice(0, REGISTER_BATCH);
+  const entries = rows.flatMap((row) => {
+    const owner = entryOwner(row);
+    return owner ? [toEntry(row, owner)] : [];
+  });
+  const summary = counts[0] ?? {
+    total: 0,
+    count: 0,
+    knownKg: 0,
+    unweighedCount: 0,
+    supplierCount: 0,
+  };
+  const firstRow = rows[0];
+  const lastRow = rows.at(-1);
+  return {
+    entries,
+    stock: await summarizeRawEntries(db, rows),
+    summary,
+    facets: cursor
+      ? undefined
+      : {
+          suppliers: suppliers.flatMap(({ id, name }) =>
+            id && name ? [{ id, name }] : [],
+          ),
+          owners,
+          deniers: deniers.flatMap(({ value }) => (value ? [value] : [])),
+        },
+    nextCursor:
+      (reverse ? Boolean(lastRow) : hasMore && Boolean(lastRow)) && lastRow
+        ? {
+            scope,
+            id: lastRow.id,
+            date: lastRow.date,
+            createdAt: lastRow.createdAt,
+            value: lastRow.cursorValue,
+          }
+        : null,
+    prevCursor:
+      (reverse
+        ? hasMore && Boolean(firstRow)
+        : Boolean(cursor) && Boolean(firstRow)) && firstRow
+        ? {
+            scope,
+            id: firstRow.id,
+            date: firstRow.date,
+            createdAt: firstRow.createdAt,
+            value: firstRow.cursorValue,
+            edge: "prev" as const,
+          }
+        : null,
+  };
+}
+
+function receiptAfter(
+  field: Parameters<typeof registerOrder>[0],
+  direction: RawRegisterCriteria["direction"],
+  sort: RawRegisterCriteria["sort"],
+  cursor: RegisterCursor,
+) {
+  const sameDate = or(
+    sql`${rawEntries.createdAt} < ${cursor.createdAt}`,
+    and(
+      eq(rawEntries.createdAt, cursor.createdAt),
+      sql`${rawEntries.id} > ${cursor.id}`,
+    ),
+  );
+  const tie =
+    sort === "date"
+      ? sameDate
+      : or(
+          sql`${rawEntries.date} < ${cursor.date}`,
+          and(eq(rawEntries.date, cursor.date), sameDate),
+        );
+  return registerAfter(field, direction, cursor.value, tie, sort !== "date");
+}
+
+function receiptBefore(
+  field: Parameters<typeof registerOrder>[0],
+  direction: RawRegisterCriteria["direction"],
+  sort: RawRegisterCriteria["sort"],
+  cursor: RegisterCursor,
+) {
+  const sameDate = or(
+    sql`${rawEntries.createdAt} > ${cursor.createdAt}`,
+    and(
+      eq(rawEntries.createdAt, cursor.createdAt),
+      sql`${rawEntries.id} < ${cursor.id}`,
+    ),
+  );
+  const tie =
+    sort === "date"
+      ? sameDate
+      : or(
+          sql`${rawEntries.date} > ${cursor.date}`,
+          and(eq(rawEntries.date, cursor.date), sameDate),
+        );
+  return registerBefore(field, direction, cursor.value, tie, sort !== "date");
+}

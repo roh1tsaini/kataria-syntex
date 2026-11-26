@@ -19,7 +19,10 @@ export const searchHitSchema = z.object({
 export const searchResponseSchema = z.object({
   orders: z.array(searchHitSchema),
   receipts: z.array(searchHitSchema),
-  challans: z.array(searchHitSchema),
+  sends: z.array(searchHitSchema),
   arrivals: z.array(searchHitSchema),
+  packing: z.array(searchHitSchema),
+  challans: z.array(searchHitSchema),
+  color_recipes: z.array(searchHitSchema),
   masters: z.array(searchHitSchema),
 });

@@ -225,7 +225,7 @@ test("wide company and page controls remain visible while scrolling", async ({
   const launcher = page.getByRole("menu", { name: "New work tab pages" });
   await expect(launcher).toBeVisible();
   await launcher
-    .getByRole("menuitem", { name: "Connected devices", exact: true })
+    .getByRole("menuitem", { name: "Job work", exact: true })
     .click();
   await expect(launcher).toBeHidden();
   await expect(pagePicker).toBeVisible();
@@ -335,7 +335,7 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
 }) => {
   test.skip(!isMobile, "Phone scrolling title");
   await page.setViewportSize({ width: 320, height: 600 });
-  await page.goto("/receive-from-job-worker");
+  await page.goto("/job-work/receives?task=new");
   await expect(
     page.getByRole("heading", {
       level: 1,
@@ -399,6 +399,15 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
     delete document.documentElement.dataset.borderContrast;
   });
 
+  // Open work pages intentionally block Search; return to the register first.
+  await bar.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Job work", exact: true }),
+  ).toBeInViewport();
+  await page.locator(".shell-scroll").evaluate((element) => {
+    element.scrollTop = 450;
+  });
+  await expect(topic).toHaveAttribute("data-visible", "true");
   // Hidden header chrome leaves no blurred layer behind open Search.
   await expect(topic).toHaveCSS("backdrop-filter", /^blur\(10px\)/);
   await circle.click();

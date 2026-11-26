@@ -4,6 +4,7 @@ import {
   jobSendSchema,
   jobSendRecordSchema,
   jobSendRequestHash,
+  jobSendsPageSchema,
   workerArrivalCreateSchema,
   workerSendBalanceRecordSchema,
   workerSendCompleteResultSchema,
@@ -255,4 +256,83 @@ test("a receipt referenced by an issued send is retained and restore does not re
   expect(
     (await stock(api)).find((row) => row.id === "demo-entry-1")?.availableKg,
   ).toBe(available);
+});
+
+test("job sends register paginates forward and backward with server search, filter, sort and aggregates", async () => {
+  const api = createDemoApi();
+  const baseDate = new Date().toISOString().slice(0, 10);
+  for (let index = 0; index < 55; index += 1) {
+    const response = await api.request("/api/job-work/send", {
+      method: "POST",
+      headers: jsonHeaders,
+      body: JSON.stringify(
+        jobSendSchema.parse({
+          id: crypto.randomUUID(),
+          companyId: "demo-company",
+          workerId: "demo-worker",
+          sourceBatchId: "demo-entry-1",
+          date: baseDate,
+          material: "raw",
+          grossKg: 5 + index * 0.1,
+          manualLessKg: 0,
+          cones: null,
+          bags: 1,
+          allMaterialMoved: false,
+          tubeTareId: null,
+          bagTareId: null,
+          colorIds: [null],
+          remarks: `BATCH-KEY-${index + 1}`,
+        }),
+      ),
+    });
+    expect(response.status).toBe(201);
+  }
+
+  const page1 = jobSendsPageSchema.parse(
+    await (
+      await api.request(
+        "/api/job-work/sends?company=demo-company&sort=pendingKg&direction=desc",
+      )
+    ).json(),
+  );
+  expect(page1.sends).toHaveLength(50);
+  expect(page1.prevCursor).toBeNull();
+  expect(page1.nextCursor).not.toBeNull();
+  expect(page1.summary.total).toBeGreaterThanOrEqual(56);
+  expect(page1.summary.openCount).toBe(page1.summary.total);
+  expect(page1.summary.knownPendingKg).toBeGreaterThan(0);
+
+  const page2 = jobSendsPageSchema.parse(
+    await (
+      await api.request(
+        `/api/job-work/sends?company=demo-company&sort=pendingKg&direction=desc&cursor=${encodeURIComponent(JSON.stringify(page1.nextCursor))}`,
+      )
+    ).json(),
+  );
+  expect(page2.sends.length).toBeGreaterThan(0);
+  expect(page2.prevCursor?.edge).toBe("prev");
+
+  const back = jobSendsPageSchema.parse(
+    await (
+      await api.request(
+        `/api/job-work/sends?company=demo-company&sort=pendingKg&direction=desc&cursor=${encodeURIComponent(JSON.stringify(page2.prevCursor))}`,
+      )
+    ).json(),
+  );
+  expect(back.sends.map((s) => s.id)).toEqual(page1.sends.map((s) => s.id));
+  expect(back.prevCursor).toBeNull();
+
+  const filtered = jobSendsPageSchema.parse(
+    await (
+      await api.request(
+        "/api/job-work/sends?company=demo-company&q=JW1-1%20demo&status=pending",
+      )
+    ).json(),
+  );
+  expect(filtered.summary.count).toBe(filtered.sends.length);
+
+  const byId = await api.request(
+    `/api/job-work/sends/${encodeURIComponent(page1.sends[0].id)}?company=demo-company`,
+  );
+  expect(byId.status).toBe(200);
 });

@@ -20,6 +20,7 @@ import { openStaffCode, sealStaffCode } from "./staff-login-crypto";
 import {
   managementMutation,
   managementRead,
+  recordManagementEvents,
   type ManagementActor,
 } from "./management";
 import { staffResetAction } from "./staff";
@@ -76,7 +77,24 @@ export async function startStaffLogin(
   return db.transaction(async (tx) => {
     // Keep a matching lookup for unknown identities without locking the owner's account.
     const lockedId = candidate?.id ?? `missing:${identifierHash.slice(0, 28)}`;
-    const target = (await lockUsers(tx, [lockedId])).get(lockedId);
+    const [target] = await tx
+      .select({
+        id: users.id,
+        name: users.name,
+        permissionVersion: users.permissionVersion,
+      })
+      .from(users)
+      .where(
+        and(
+          eq(users.id, lockedId),
+          eq(column, identifier.value),
+          eq(users.status, "active"),
+          isNotNull(users.approvedBy),
+          ne(users.role, "super_admin"),
+        ),
+      )
+      .limit(1)
+      .for("update");
     const row = (
       await tx
         .select()
@@ -89,7 +107,7 @@ export async function startStaffLogin(
     if (row) {
       if (
         !timingSafeEqual(row.claimSecretHash, claimSecretHash) ||
-        row.identifierHash !== identifierHash ||
+        !timingSafeEqual(row.identifierHash, identifierHash) ||
         row.installationId !== meta.installationId
       )
         throw new AuthFlowError("invalid_code");
@@ -100,13 +118,9 @@ export async function startStaffLogin(
         notification: null,
       };
     }
-    const eligible =
-      !!candidate &&
-      target?.status === "active" &&
-      target.role !== "super_admin" &&
-      target.approvedBy !== null;
+    const eligible = !!candidate && !!target;
     const budgetKey = await sha256Hex(
-      candidate ? `staff:${candidate.id}` : `unknown:${identifierHash}`,
+      eligible ? `staff:${target.id}` : `unknown:${identifierHash}`,
     );
     const recent = await tx
       .select({ id: staffLogins.id })
@@ -117,7 +131,8 @@ export async function startStaffLogin(
           gt(staffLogins.createdAt, new Date(now - 15 * 60_000).toISOString()),
         ),
       )
-      .limit(5);
+      .limit(5)
+      .for("update");
     if (recent.length >= 5) throw new AuthFlowError("rate_limited", 429);
     const otp = generateStaffOtpCode();
     const encrypted = await sealStaffCode(otp, input.requestId, key);
@@ -198,7 +213,13 @@ export async function claimStaffLogin(
             ? { encryptedOtp: null }
             : {}),
         })
-        .where(eq(staffLogins.id, row.id));
+        .where(
+          and(
+            eq(staffLogins.id, row.id),
+            eq(staffLogins.attempts, row.attempts),
+            isNull(staffLogins.consumedAt),
+          ),
+        );
       return null;
     }
     const consumed = await tx
@@ -259,7 +280,7 @@ export async function activeStaffCodes(
     throw new AuthFlowError("invalid_request");
   const userId =
     options.userId === undefined ? undefined : requireStaffId(options.userId);
-  return managementRead(db, actor, async (tx) => {
+  return managementRead(db, actor, async (tx, authority) => {
     const rows = await tx
       .select({
         login: staffLogins,
@@ -298,6 +319,23 @@ export async function activeStaffCodes(
         expiresAt: row.login.expiresAt,
         code: await openStaffCode(row.login.encryptedOtp, row.login.id, key),
       });
+    }
+    if (codes.length > 0) {
+      const revealedUsers = [
+        ...new Set(
+          codes.flatMap((entry) => (entry.userId ? [entry.userId] : [])),
+        ),
+      ];
+      await recordManagementEvents(
+        tx,
+        revealedUsers.map((subjectId) => ({
+          actorSource: authority.actorSource,
+          actorId: authority.actorId,
+          ownerUserId: authority.ownerUserId,
+          action: "staff.codes.reveal",
+          subjectId,
+        })),
+      );
     }
     return {
       codes,

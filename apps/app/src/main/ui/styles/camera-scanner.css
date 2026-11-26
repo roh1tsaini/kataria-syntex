@@ -64,13 +64,6 @@
   text-align: center;
 }
 
-.weight-scan[data-presentation="fullscreen"]
-  .camera-scanner-back[data-slot="button"] {
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-}
-
 .camera-scanner-stage {
   position: relative;
   min-height: 0;
@@ -238,6 +231,39 @@
   position: absolute;
   top: var(--space-grid);
   right: max(var(--space-grid), var(--safe-area-inset-right));
+  /* Above the reading tips, so Torch always takes the tap. */
+  z-index: 3;
+}
+
+/* The stage is always dark camera ink in every skin and mode, so Torch uses
+   a light edge, a solid primary fill when on and a light focus ring with a
+   dark halo that stays visible over bright video too. Forced colors keep the
+   shared system highlight (primitives.css). */
+@media (forced-colors: none) {
+  .camera-scanner-torch.ui-button {
+    border-color: color-mix(in srgb, var(--qr-canvas) 60%, transparent);
+  }
+
+  .camera-scanner-torch.ui-button[data-shape="circle"][aria-pressed="true"] {
+    border-color: var(--qr-canvas);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .camera-scanner-torch.ui-button[data-shape="circle"][aria-pressed="true"]:active {
+    background: var(--primary-active);
+  }
+
+  .camera-scanner-torch.ui-button:focus-visible {
+    outline-color: var(--qr-canvas);
+    box-shadow: 0 0 0 var(--focus-outline-offset) var(--qr-ink);
+  }
+}
+
+@media (forced-colors: none) and (hover: hover) {
+  .camera-scanner-torch.ui-button[data-shape="circle"][aria-pressed="true"]:hover {
+    background: var(--primary-hover);
+  }
 }
 
 .weight-scan-heading {
@@ -318,6 +344,11 @@
   transform: translateX(-50%);
 }
 
+/* Never cover Torch, which sits in the top-right corner of the stage. */
+.camera-scanner-torch ~ .weight-scan-help {
+  top: calc(var(--space-grid) * 2 + max(var(--control-h), var(--touch-min)));
+}
+
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
   .weight-scan-help {
     -webkit-backdrop-filter: var(--popover-backdrop-filter);
@@ -378,7 +409,8 @@
 .weight-scan[data-presentation="dialog"] .camera-scanner-header {
   padding: var(--overlay-padding);
   padding-inline-end: calc(
-    var(--overlay-padding) + var(--control-h-sm) + var(--space-inline)
+    var(--overlay-padding) + max(var(--control-h-sm), var(--touch-min)) +
+      var(--space-inline)
   );
   background: transparent;
 }

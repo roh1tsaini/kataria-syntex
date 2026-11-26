@@ -26,6 +26,7 @@ import {
 } from "./authority";
 import { AuthorizationError } from "./permissions";
 import { AuthFlowError } from "./errors";
+import { recordManagementEvent } from "./management";
 import { detectIdentifier } from "../lib/identifier";
 
 const QR_TTL_SECONDS = 10 * 60;
@@ -262,6 +263,16 @@ export async function approveQrLogin(
           ),
         );
       if (changedRows(updated) !== 1) return { kind: "already_approved" };
+      if (otp) {
+        await recordManagementEvent(tx, {
+          actorSource: "session",
+          actorId: auth.userId,
+          ownerUserId: auth.userId,
+          action: "owner.otp.issue",
+          subjectId: row.id,
+          at: toIso(now),
+        });
+      }
       return {
         kind: "ok",
         grantedTo: target.id,

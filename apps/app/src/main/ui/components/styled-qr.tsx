@@ -1,5 +1,4 @@
 import { useEffect, useRef } from "react";
-import QRCodeStyling from "qr-code-styling";
 import { useTheme } from "@/ui/hooks/use-theme";
 
 /** Canvas resolution of the QR drawing — deliberately large. The library floors
@@ -43,27 +42,33 @@ export function StyledQrCode({ data }: { data: string }) {
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
-    const ink = resolveInk();
-    const canvas = resolveCanvas();
-    const qr = new QRCodeStyling({
-      type: "svg",
-      shape: "square",
-      width: QR_CANVAS,
-      height: QR_CANVAS,
-      margin: 0,
-      data,
-      qrOptions: { errorCorrectionLevel: "M" },
-      dotsOptions: { type: "square", color: ink },
-      cornersSquareOptions: { type: "square", color: ink },
-      cornersDotOptions: { type: "square", color: ink },
-      // Token-driven white canvas (--qr-canvas): the quiet zone must survive
-      // dark mode, and scanners need dark-on-light contrast whatever the
-      // theme. Omitted when the token is absent, so the renderer's own
-      // default stands in.
-      ...(canvas ? { backgroundOptions: { color: canvas } } : {}),
+    let cancelled = false;
+    void import("qr-code-styling").then(({ default: QRCodeStyling }) => {
+      if (cancelled) return;
+      const ink = resolveInk();
+      const canvas = resolveCanvas();
+      const qr = new QRCodeStyling({
+        type: "svg",
+        shape: "square",
+        width: QR_CANVAS,
+        height: QR_CANVAS,
+        margin: 0,
+        data,
+        qrOptions: { errorCorrectionLevel: "M" },
+        dotsOptions: { type: "square", color: ink },
+        cornersSquareOptions: { type: "square", color: ink },
+        cornersDotOptions: { type: "square", color: ink },
+        // Token-driven white canvas (--qr-canvas): the quiet zone must survive
+        // dark mode, and scanners need dark-on-light contrast whatever the
+        // theme. Omitted when the token is absent, so the renderer's own
+        // default stands in.
+        ...(canvas ? { backgroundOptions: { color: canvas } } : {}),
+      });
+      host.replaceChildren();
+      qr.append(host);
     });
-    qr.append(host);
     return () => {
+      cancelled = true;
       host.replaceChildren();
     };
   }, [data, theme, skin]);

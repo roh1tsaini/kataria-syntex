@@ -22,13 +22,14 @@
 | File                                                         | Read for                                                             |
 | ------------------------------------------------------------ | -------------------------------------------------------------------- |
 | [AGENTS.md](AGENTS.md)                                       | Agent rules, business context, decisions and verification            |
-| [Model use](model-use.md)                                    | Delegated model choices and per-task thinking levels                 |
+| [AI models](AI-MODELS.md)                                    | Delegated model choices and per-task thinking levels                 |
 | [DEPLOY.md](DEPLOY.md)                                       | Setup, CI, releases, signing and backups                             |
 | [Security review](SECURITY-REVIEW.md)                        | Security findings, free-tier limits and implementation coverage      |
 | [Dependency findings](SECURITY-DEPENDENCIES.md)              | Lockfile advisory inventory and runtime applicability                |
 | [Business spec and Mermaid maps](apps/app/spec.md)           | Topic-by-topic rebuild decisions, limits and separate code inventory |
 | [App design](apps/app/design.md)                             | Exact UI tokens, layouts, screen recipes and verification            |
 | [Backlog](apps/app/backlog.md)                               | Planned work, implementation gaps and open decisions                 |
+| [Assumptions](ASSUMPTIONS.md)                                | Decisions taken without the owner, for later review                  |
 | [Website reference](apps/web/APP.md)                         | Pages, inquiries, content and SEO                                    |
 | [Document viewer reference](apps/docs/APP.md)                | Shared challan links, headers and the app Worker binding             |
 | [Website design](apps/web/design.md)                         | Public-site identity and responsive rules                            |

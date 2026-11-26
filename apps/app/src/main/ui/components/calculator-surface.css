@@ -1,0 +1,371 @@
+/* A flexible history tape, a recessed readout and capsule keys shared by
+   the calculator dialog and the floating panel. */
+
+.calculator-surface {
+  --calc-key-h: calc(var(--control-h-lg) + var(--space-1));
+  --calc-key-gap: var(--space-2);
+  --calc-readout-max: min(2.75rem, calc(var(--text-title) * 2));
+  --calc-tape-row: max(
+    var(--control-h-sm),
+    var(--touch-min),
+    calc(var(--text-control-sm) * 1.375 + var(--space-2))
+  );
+  /* History keeps a heading and one entry, and takes every spare pixel. */
+  --calc-history-min: calc(var(--calc-tape-row) * 2 + var(--space-1));
+  --calc-history-max: 1fr;
+  /* Digits use `--sliding-thumb` so they read cleanly elevated above both the
+     light and dark `--popover` surfaces. */
+  --calc-digit-surface: var(--sliding-thumb);
+  --calc-digit-surface-hover: color-mix(
+    in srgb,
+    var(--sliding-thumb),
+    var(--foreground) 5%
+  );
+  --calc-digit-surface-active: color-mix(
+    in srgb,
+    var(--sliding-thumb),
+    var(--foreground) 10%
+  );
+  --calc-accent-surface-hover: color-mix(
+    in srgb,
+    var(--accent),
+    var(--foreground) 7%
+  );
+  --calc-accent-surface-active: color-mix(
+    in srgb,
+    var(--accent),
+    var(--foreground) 13%
+  );
+  --calc-accent-pressed: color-mix(in srgb, var(--accent), var(--primary) 16%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows:
+    minmax(var(--calc-history-min), var(--calc-history-max))
+    auto auto;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-size: var(--text-body);
+}
+
+/* Short windows trade key height and history space to keep the keys in reach. */
+@media (height < 680px) {
+  .calculator-surface {
+    --calc-key-h: max(var(--touch-min), var(--control-h-lg));
+    --calc-key-gap: var(--space-1-5);
+    --calc-history-min: calc(var(--calc-tape-row) * 1.5 + var(--space-1));
+  }
+}
+
+/* History tape */
+.calculator-history {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--space-1);
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.calculator-history-heading,
+.calculator-display-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1-5) var(--space-2);
+  min-inline-size: 0;
+}
+
+.calculator-history-heading > h2 {
+  min-inline-size: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  font-weight: 550;
+}
+
+.calculator-history-heading > .ui-button,
+.calculator-display-top > .ui-button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* The shared flat surface recipe: `--card` fill and a hairline edge, matching
+   the in-page empty states instead of a dashed placeholder. */
+.calculator-history-empty {
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  padding: var(--space-2) var(--space-4);
+  overflow: hidden;
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.calculator-tape {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0-5);
+  min-block-size: 0;
+  margin: calc(-1 * var(--focus-room));
+  padding: var(--focus-room);
+  overflow: auto;
+  scroll-padding-block: var(--focus-room);
+}
+
+/* Short history sits at the bottom, next to the display it feeds. */
+.calculator-tape > li:first-child {
+  margin-block-start: auto;
+}
+
+.calculator-tape > li {
+  flex: none;
+  min-inline-size: 0;
+}
+
+.calculator-tape > li[data-new] {
+  animation: calculator-tape-enter var(--duration-morph-open) var(--ease-morph);
+}
+
+@keyframes calculator-tape-enter {
+  from {
+    opacity: 0;
+    translate: 0 var(--space-2);
+  }
+}
+
+.calculator-tape > li > .calculator-tape-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, max-content);
+  inline-size: 100%;
+  min-block-size: var(--calc-tape-row);
+  gap: var(--space-3);
+  padding-inline: var(--space-3);
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-expression {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.calculator-tape-result {
+  max-inline-size: 100%;
+  overflow: hidden;
+  color: var(--foreground);
+  font-weight: 600;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Display */
+.calculator-display {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1-5);
+  min-inline-size: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-surface);
+  background: var(--background);
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-display-top > .ui-button:not(:hover, :active) {
+  border-color: var(--border);
+}
+
+.calculator-display-top .calculator-expression {
+  flex: 1 1 6rem;
+  font-size: var(--text-body);
+  text-align: end;
+}
+
+.calculator-readout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  /* Reserve the largest line so shrinking long values never shifts the keys. */
+  min-block-size: calc(var(--calc-readout-max) * 1.15);
+  min-inline-size: 0;
+  color: var(--foreground);
+  font-family: var(--font-heading);
+  font-size: var(--calc-readout-max);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: var(--tracking-heading);
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+.calculator-readout[data-error] {
+  color: var(--destructive);
+  font-size: var(--text-section);
+  font-weight: 600;
+}
+
+.calculator-copy-status {
+  color: var(--destructive);
+  font-size: var(--text-dense);
+  text-align: end;
+}
+
+.calculator-copy-status:empty {
+  position: absolute;
+}
+
+/* Keypad: four equal columns aligned edge to edge with the display card. */
+.calculator-keypad {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--calc-key-gap);
+  inline-size: 100%;
+}
+
+.calculator-keypad > .calculator-key {
+  --icon-size: calc(var(--text-section) * 1.15);
+  --calc-key-pressed: var(--calc-digit-surface-active);
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--calc-key-h);
+  padding: 0 var(--space-1);
+  border-width: var(--border-w);
+  border-radius: var(--radius-full);
+  font-size: calc(var(--text-section) * 1.125);
+  font-weight: 500;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.calculator-keypad > .ui-button[data-key-role="digit"] {
+  border-color: var(--border);
+  background-color: var(--calc-digit-surface);
+  color: var(--foreground);
+  box-shadow: var(--shadow-control);
+}
+
+.calculator-keypad > .ui-button[data-key-role="digit"]:hover {
+  border-color: var(--input);
+  background-color: var(--calc-digit-surface-hover);
+}
+
+.calculator-keypad > .ui-button[data-key-role="digit"]:active {
+  border-color: var(--input-hover);
+  background-color: var(--calc-digit-surface-active);
+  box-shadow: none;
+}
+
+.calculator-keypad > .ui-button[data-key-role="utility"] {
+  --calc-key-pressed: var(--secondary-active);
+  border-color: transparent;
+  background-color: var(--muted);
+  color: var(--secondary-foreground);
+  box-shadow: inset 0 0 0 var(--resting-outline-w) var(--border);
+}
+
+.calculator-keypad > .ui-button[data-key-role="utility"]:hover {
+  background-color: var(--secondary-hover);
+  color: var(--foreground);
+}
+
+.calculator-keypad > .ui-button[data-key-role="utility"]:active {
+  background-color: var(--secondary-active);
+  color: var(--foreground);
+}
+
+.calculator-keypad > .ui-button[data-key-role="operator"] {
+  --calc-key-pressed: var(--calc-accent-surface-active);
+  border-color: transparent;
+  background-color: var(--accent);
+  color: var(--accent-foreground);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 var(--resting-outline-w) var(--border);
+}
+
+.calculator-keypad > .ui-button[data-key-role="operator"]:hover {
+  background-color: var(--calc-accent-surface-hover);
+}
+
+.calculator-keypad > .ui-button[data-key-role="operator"]:active {
+  background-color: var(--calc-accent-surface-active);
+}
+
+/* Pending operator matches the app's pressed-toggle recipe (`--ring` edge +
+   strengthened accent) so `=` stays the sole solid primary action. */
+.calculator-keypad > .ui-button[data-key-role="operator"][aria-pressed="true"] {
+  border-color: var(--ring);
+  background-color: var(--calc-accent-pressed);
+  color: var(--accent-foreground);
+  box-shadow: inset 0 0 0 var(--border-w) var(--ring);
+}
+
+.calculator-keypad
+  > .ui-button[data-key-role="operator"][aria-pressed="true"]:hover {
+  background-color: var(--calc-accent-surface-hover);
+}
+
+.calculator-keypad
+  > .ui-button[data-key-role="operator"][aria-pressed="true"]:active {
+  background-color: var(--calc-accent-surface-active);
+}
+
+.calculator-keypad > .ui-button[data-key-role="equals"] {
+  --calc-key-pressed: var(--primary-active);
+  font-weight: 600;
+}
+
+/* A typed key echoes the press on its button. Two names restart the
+   animation when the same key is typed again. */
+.calculator-keypad > .calculator-key[data-flash="odd"] {
+  animation: calculator-key-flash-odd var(--duration-morph-open) var(--ease-out);
+}
+
+.calculator-keypad > .calculator-key[data-flash="even"] {
+  animation: calculator-key-flash-even var(--duration-morph-open)
+    var(--ease-out);
+}
+
+@keyframes calculator-key-flash-odd {
+  from {
+    background-color: var(--calc-key-pressed);
+    scale: 0.975;
+  }
+}
+
+@keyframes calculator-key-flash-even {
+  from {
+    background-color: var(--calc-key-pressed);
+    scale: 0.975;
+  }
+}
+
+@media (forced-colors: active) {
+  .calculator-keypad > [data-calculator-key] {
+    border-color: ButtonText;
+  }
+
+  .calculator-keypad > [data-key-role="equals"],
+  .calculator-keypad > [data-key-role="operator"][aria-pressed="true"] {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+    outline-color: Highlight;
+  }
+
+  .calculator-history-empty {
+    border-color: CanvasText;
+  }
+}

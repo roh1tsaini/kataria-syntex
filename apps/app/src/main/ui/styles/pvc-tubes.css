@@ -1,0 +1,129 @@
+/* PVC-tube register and supplier ledger (spec.md "Raw yarn, PVC cones and
+ * dyeing"). Values come from tokens only; layouts follow the shared
+ * phone-below-768px and wide split. */
+
+.pvc-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-grid) var(--space-group);
+}
+
+.pvc-facts > div {
+  min-width: 0;
+}
+
+.pvc-facts dt {
+  margin-bottom: var(--space-unit);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: 1.4;
+}
+
+.pvc-facts dd {
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.pvc-movements {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pvc-movement {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-inline);
+  align-items: start;
+  padding: var(--space-3) var(--space-grid);
+  border-top: var(--border-w) solid var(--border);
+}
+
+.pvc-movement:first-child {
+  border-top: 0;
+}
+
+.pvc-movement-identity {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-0-5);
+}
+
+.pvc-movement-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: baseline;
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+
+.pvc-movement-meta {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  overflow-wrap: anywhere;
+}
+
+.pvc-movement-figures {
+  text-align: right;
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.pvc-movement-note {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+
+.pvc-movement-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (min-width: 768px) {
+  .pvc-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pvc-movement {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, auto) auto;
+  }
+
+  .pvc-movement-actions {
+    grid-column: auto;
+    align-self: center;
+  }
+}
+
+/* Two-column field pairs on wide entry forms; one column on phone. */
+.pvc-field-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-grid);
+}
+
+.pvc-form-heading {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-inline);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pvc-form-title {
+  font-size: var(--text-section);
+  font-weight: 600;
+  letter-spacing: var(--tracking-heading);
+}
+
+@media (min-width: 768px) {
+  .pvc-field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

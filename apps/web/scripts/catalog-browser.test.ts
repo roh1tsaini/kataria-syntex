@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { chromium, type Browser } from "@playwright/test";
 import { resolve, extname } from "node:path";
-import { products } from "@kataria-syntex/shared";
+import { products, yarnFamilyLabels } from "@kataria-syntex/shared";
 
 const root = resolve(import.meta.dir, "../out");
 const server = Bun.serve({
@@ -39,24 +39,24 @@ test("product filter changes the visible cards and the URL", async () => {
   expect(await cards.count()).toBe(products.length);
 
   const filters = page.getByRole("group", { name: "Filter by yarn type" });
-  await filters.getByRole("button", { name: /^Polyester/ }).click();
-  await page.waitForURL(/\?type=polyester$/);
-  const polyester = products.filter((item) => item.category === "Polyester");
-  expect(await cards.count()).toBe(polyester.length);
-  for (const item of polyester)
+  await filters.getByRole("button", { name: /^Spun polyester/ }).click();
+  await page.waitForURL(/\?type=spun$/);
+  const spun = products.filter((item) => item.family === "spun");
+  expect(await cards.count()).toBe(spun.length);
+  for (const item of spun)
     expect(
       await page.getByRole("link", { name: item.name, exact: true }).count(),
     ).toBe(1);
   expect(
     await filters
-      .getByRole("button", { name: /^Polyester/ })
+      .getByRole("button", { name: /^Spun polyester/ })
       .getAttribute("aria-pressed"),
   ).toBe("true");
 
-  await page.goto(`${server.url}products?type=dyed`);
+  await page.goto(`${server.url}products?type=dty`);
   await page.waitForFunction(
     (count) => document.querySelectorAll("main article").length === count,
-    products.filter((item) => item.category === "Dyed").length,
+    products.filter((item) => item.family === "dty").length,
   );
   await page.close();
 });
@@ -82,7 +82,7 @@ test("a product page has one h1, its specifications and an inquiry link", async 
   expect(jsonLd).toMatchObject({
     "@type": "Product",
     name: product.name,
-    category: product.category,
+    category: yarnFamilyLabels[product.family],
   });
   // Inquiry-only: no price and no stock availability claims.
   const claims = JSON.stringify(jsonLd);
@@ -128,12 +128,12 @@ test("header navigation keeps the catalog and the URL in step", async () => {
     viewport: { width: 1440, height: 900 },
   });
   const nav = page.getByRole("navigation", { name: "Main" });
-  const dyed = products.filter((item) => item.category === "Dyed").length;
+  const dty = products.filter((item) => item.family === "dty").length;
 
-  await page.goto(`${server.url}products?type=dyed`);
+  await page.goto(`${server.url}products?type=dty`);
   await page.waitForFunction(
     (count) => document.querySelectorAll("main article").length === count,
-    dyed,
+    dty,
   );
   await nav.getByRole("link", { name: "Yarns" }).click();
   await page.waitForURL(/\/products$/);

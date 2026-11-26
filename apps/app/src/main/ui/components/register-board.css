@@ -10,7 +10,7 @@
 
 /* Boards sit directly on the page background so columns avoid card-in-card chrome. */
 .ui-register:has(.register-board, .register-loading-board) {
-  overflow: clip;
+  overflow: visible;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -39,71 +39,10 @@
   --board-drop-tint-strong: color-mix(in srgb, var(--primary) 13%, transparent);
 }
 
-/* Phone column tabs: one shared chip style (outlined at rest, accent fill
- * with primary border and text when selected), 44px touch target. */
+/* Phone column tabs use the shared section chips (screens.css); the board
+ * container leaves overflow visible so outside focus rings are not clipped. */
 .register-board-tabs {
-  display: flex;
-  gap: var(--space-inline);
-  overflow-x: auto;
-  overscroll-behavior-inline: contain;
   margin-bottom: var(--surface-padding);
-  padding: 2px;
-  scrollbar-width: none;
-}
-
-.register-board-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.register-board-tab {
-  display: inline-flex;
-  min-height: var(--touch-min);
-  flex: 0 0 auto;
-  align-items: center;
-  gap: var(--space-1-5);
-  padding: var(--space-1-5) var(--space-3);
-  border: var(--border-w) solid var(--border);
-  border-radius: var(--radius-full);
-  background: var(--card);
-  color: var(--foreground);
-  font-size: var(--text-dense);
-  font-weight: 500;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
-}
-
-.register-board-tab[data-selected] {
-  border-color: var(--primary);
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-
-.register-board-tab:focus-visible {
-  outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 2px;
-}
-
-.register-board-tab-count {
-  display: inline-flex;
-  min-width: calc(1.25rem * var(--text-scale));
-  align-items: center;
-  justify-content: center;
-  padding: 1px var(--space-1-5);
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--foreground) 7%, transparent);
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.register-board-tab[data-selected] .register-board-tab-count {
-  background: color-mix(in srgb, var(--primary) 14%, transparent);
-  color: var(--accent-foreground);
 }
 
 .register-board-scroll {
@@ -477,9 +416,13 @@
   white-space: nowrap;
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 
+/* The visible pill stays compact; on coarse pointers it keeps its own height
+   (this rule outranks the global touch minimum) and the hit area below grows
+   to the touch minimum instead. */
 .register-board-card .register-board-actions > .ui-button::after {
   position: absolute;
   inset-block: calc((var(--board-action-h) - var(--touch-min)) / 2);
@@ -487,17 +430,26 @@
   content: "";
 }
 
-.register-board-card:is(:hover, :focus-within)
-  .register-board-actions
-  > .ui-button {
-  color: var(--foreground);
-}
+/* Wide only: quiet actions light up on the accent. Phone pills keep the
+   secondary steps below, so a tap or keyboard focus never flashes accent. */
+@media (width >= 768px) {
+  .register-board-card:is(:hover, :focus-within)
+    .register-board-actions
+    > .ui-button {
+    color: var(--foreground);
+  }
 
-.register-board-card
-  .register-board-actions
-  > .ui-button:is(:hover, :focus-visible) {
-  background: var(--accent);
-  color: var(--accent-foreground);
+  .register-board-card
+    .register-board-actions
+    > .ui-button:is(:hover, :focus-visible) {
+    background: var(--accent);
+    color: var(--accent-foreground);
+  }
+
+  .register-board-card .register-board-actions > .ui-button:active {
+    background: color-mix(in srgb, var(--accent), var(--foreground) 8%);
+    color: var(--accent-foreground);
+  }
 }
 
 @media (width < 768px) {
@@ -529,14 +481,31 @@
     min-height: var(--touch-min);
     height: auto;
     padding: var(--space-1-5) var(--space-2-5);
-    background: var(--muted);
+    background: var(--secondary);
     color: var(--foreground);
     font-size: var(--text-meta);
+  }
+
+  /* Same soft capsule feedback as REGISTER_ACTION (Button secondary). */
+  @media (hover: hover) {
+    .register-board-card .register-board-actions > .ui-button:hover {
+      background: var(--secondary-hover);
+      color: var(--foreground);
+    }
+  }
+
+  .register-board-card .register-board-actions > .ui-button:focus-visible {
+    background: var(--secondary-hover);
+    color: var(--foreground);
+  }
+
+  .register-board-card .register-board-actions > .ui-button:active {
+    background: var(--secondary-active);
+    color: var(--foreground);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .register-board-tab,
   .register-board-column,
   .register-board-card,
   .register-board-grip,

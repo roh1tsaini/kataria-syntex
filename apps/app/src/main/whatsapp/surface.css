@@ -185,7 +185,12 @@ html[data-surface="overlay"] #surface {
   font: inherit;
   font-size: var(--text-body);
   font-weight: 500;
-  white-space: nowrap;
+  /* Short labels stay on one line; enlarged text wraps inside the button
+     instead of overflowing the narrow card. */
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
   cursor: pointer;
 }
 .wa-card-attach {

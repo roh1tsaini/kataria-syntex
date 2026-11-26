@@ -1,4 +1,9 @@
-import { PAPER, PAPER_MARGIN_MM, type PaperSize } from "@/lib/challan-html";
+import {
+  PAPER,
+  PAPER_MARGIN_MM,
+  type PaperSize,
+  type SheetSpec,
+} from "@/lib/challan-html";
 
 /** CSS pixels per millimetre at the 96 dpi the browser lays the frame out at. */
 export const MM = 96 / 25.4;
@@ -7,7 +12,7 @@ export const MM = 96 / 25.4;
 export type Zoom = "fit" | number;
 
 /** On-screen zoom steps, 50% to 200%. Pinch zoom on touch screens still works on top. */
-export const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 export const ZOOM_MIN = ZOOM_STEPS[0];
 export const ZOOM_MAX = ZOOM_STEPS[ZOOM_STEPS.length - 1];
 
@@ -15,9 +20,11 @@ export const ZOOM_MAX = ZOOM_STEPS[ZOOM_STEPS.length - 1];
 export const FIT_MAX = 1.2;
 
 /** The sheet in CSS pixels: page size, print margin and one page of content height. */
-export function sheetPixels(paper: PaperSize) {
-  const size = PAPER[paper];
-  const padding = PAPER_MARGIN_MM * MM;
+export function sheetPixels(paper: PaperSize, spec?: SheetSpec) {
+  const size = spec
+    ? { width: spec.widthMm, height: spec.heightMm }
+    : PAPER[paper];
+  const padding = (spec?.marginMm ?? PAPER_MARGIN_MM) * MM;
   return {
     width: size.width * MM,
     height: size.height * MM,
@@ -27,9 +34,13 @@ export function sheetPixels(paper: PaperSize) {
 }
 
 /** Fit width for a scroll area of `available` CSS pixels. */
-export function fitScale(paper: PaperSize, available: number): number {
+export function fitScale(
+  paper: PaperSize,
+  available: number,
+  spec?: SheetSpec,
+): number {
   if (available <= 0) return 0;
-  return Math.min(FIT_MAX, available / sheetPixels(paper).width);
+  return Math.min(FIT_MAX, available / sheetPixels(paper, spec).width);
 }
 
 /** The next larger step, from whatever scale is showing now (including fit). */

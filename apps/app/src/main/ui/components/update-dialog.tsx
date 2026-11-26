@@ -16,8 +16,12 @@
  * that failed, so a release that is not published yet never reads as "no
  * network".
  */
-import { UPDATE_FAILURE_COPY, useUpdates } from "@/store/updates";
-import { updateAction, type UpdateAction } from "@/lib/platform";
+import {
+  UPDATE_ACTION_COPY,
+  UPDATE_FAILURE_COPY,
+  useUpdates,
+} from "@/store/updates";
+import { updateAction } from "@/lib/platform";
 import {
   DEVICE_PERMISSIONS,
   useDevicePermissions,
@@ -29,37 +33,13 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
 import { RefreshCw } from "lucide-react";
 
-/** One line per host: what the tap does, and therefore what it must say. */
-export const UPDATE_ACTION_COPY: Record<
-  UpdateAction,
-  { description: string; cta: string }
-> = {
-  reload: {
-    description:
-      "A required update is ready to install. Reload the page to continue.",
-    cta: "Reload now",
-  },
-  restart: {
-    description:
-      "This version can no longer reach the server. The new version installs when the app restarts.",
-    cta: "Restart and update",
-  },
-  download: {
-    description:
-      "This version can no longer reach the server. Download the new version to continue.",
-    cta: "Download update",
-  },
-  install: {
-    description:
-      "This version can no longer reach the server. Install the latest version to continue.",
-    cta: "Update app",
-  },
-};
+export { UPDATE_ACTION_COPY };
 
 export function UpdateDialog() {
   const requiredMinVersion = useUpdates((s) => s.requiredMinVersion);
@@ -96,7 +76,11 @@ export function UpdateDialog() {
         if (!next && details.reason === "escape-key") details.cancel();
       }}
     >
-      <DialogContent className="max-w-sm" showCloseButton={false}>
+      <DialogContent
+        presentation="form"
+        className="ui-compact-dialog ui-compact-dialog-sm"
+        showCloseButton={false}
+      >
         <div className="flex items-start gap-3">
           <LeadTile>
             <RefreshCw aria-hidden />
@@ -134,27 +118,24 @@ export function UpdateDialog() {
             {installAccessError}
           </p>
         )}
-        {needsInstallAccess ? (
-          <LoadingButton
-            className="w-full"
-            loading={permissions.busy.install_packages === true}
-            onClick={() =>
-              void permissions.openPermissionSettings("install_packages")
-            }
-          >
-            {installAccess === "denied"
-              ? "Open Android settings"
-              : installEntry.allowLabel}
-          </LoadingButton>
-        ) : (
-          <LoadingButton
-            className="w-full"
-            onClick={() => void installUpdate()}
-            loading={busy}
-          >
-            {copy.cta}
-          </LoadingButton>
-        )}
+        <DialogFooter>
+          {needsInstallAccess ? (
+            <LoadingButton
+              loading={permissions.busy.install_packages === true}
+              onClick={() =>
+                void permissions.openPermissionSettings("install_packages")
+              }
+            >
+              {installAccess === "denied"
+                ? "Open Android settings"
+                : installEntry.allowLabel}
+            </LoadingButton>
+          ) : (
+            <LoadingButton onClick={() => void installUpdate()} loading={busy}>
+              {copy.cta}
+            </LoadingButton>
+          )}
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   );

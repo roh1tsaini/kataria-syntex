@@ -209,7 +209,7 @@ describe("order transactions", () => {
       inProgressCount: 0,
       completedCount: 1,
       cancelledCount: 0,
-      totalMatching: 3,
+      totalMatching: 2,
     });
     expect(result.orders).toEqual([]);
     fixture.done();
@@ -419,6 +419,88 @@ describe("order reads and transitions", () => {
       }),
     ).rejects.toMatchObject({ code: "invalid_order_transition", status: 409 });
     fixture.done();
+  });
+
+  test("sorts by due date with nulls last and paginates forward and backward cursors", async () => {
+    const dueFixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [{ status: "open", "count(*)": 2 }],
+      },
+      {
+        query: /^select .* from `orders`/,
+        rows: Array.from({ length: 51 }, (_, index) => ({
+          ...orderRow(`due-${index}`, index + 1),
+          due_date: index === 50 ? null : "2026-11-30",
+        })),
+        inspect: (query) => {
+          expect(query).toContain("(`orders`.`due_date` is null) asc");
+          expect(query).toContain("`orders`.`due_date` asc");
+          expect(query).toContain("`orders`.`due_date` > '2026-11-10'");
+        },
+      },
+      { query: /^select .* from `order_lines`/ },
+    ]);
+    const duePage = await listOrders(dueFixture.db, {
+      companyId: "company",
+      sort: "due",
+      direction: "asc",
+      beforeDate: "2026-11-01",
+      beforeId: "order-0",
+      beforeValue: "2026-11-10",
+    });
+    expect(duePage.nextCursor).toEqual({
+      date: "2026-11-01",
+      id: "due-49",
+      value: "2026-11-30",
+    });
+    expect(duePage.prevCursor).toEqual({
+      date: "2026-11-01",
+      id: "due-0",
+      value: "2026-11-30",
+      edge: "prev",
+    });
+    dueFixture.done();
+
+    const prevFixture = database([
+      {
+        query: /^select .* from `orders`/,
+        rows: [{ status: "open", "count(*)": 3 }],
+      },
+      {
+        query: /^select .* from `orders`/,
+        rows: [
+          { ...orderRow("ord-b", 2), name: "Beta" },
+          { ...orderRow("ord-a", 1), name: "Alpha" },
+        ],
+        inspect: (query) => {
+          expect(query).toContain(
+            "lower(coalesce(`parties`.`name`, 'Unknown party')) < 'gamma'",
+          );
+          expect(query).toContain(
+            "order by lower(coalesce(`parties`.`name`, 'Unknown party')) desc",
+          );
+        },
+      },
+      { query: /^select .* from `order_lines`/ },
+    ]);
+    const prevPage = await listOrders(prevFixture.db, {
+      companyId: "company",
+      sort: "party",
+      direction: "asc",
+      beforeDate: "2026-11-01",
+      beforeId: "ord-c",
+      beforeValue: "gamma",
+      edge: "prev",
+    });
+    expect(prevPage.orders.map((item) => item.id)).toEqual(["ord-a", "ord-b"]);
+    expect(prevPage.prevCursor).toBeNull();
+    expect(prevPage.nextCursor).toEqual({
+      date: "2026-11-01",
+      id: "ord-b",
+      value: "beta",
+    });
+    prevFixture.done();
   });
 });
 

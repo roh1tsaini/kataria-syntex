@@ -49,6 +49,12 @@ export function isWhatsAppFrameUrl(raw: string): boolean {
   );
 }
 
+/** WhatsApp's own icon (logo.ts) is fetched only over https from WhatsApp
+ *  and Meta static hosts, never from a page-chosen address elsewhere. */
+export function isWhatsAppIconUrl(raw: string): boolean {
+  return raw.startsWith("https:") && isWhatsAppFrameUrl(raw);
+}
+
 /** Links leaving WhatsApp open in the default browser only over https. */
 export function isSafeExternalHttps(raw: string): boolean {
   return parseHttps(raw) !== null;
@@ -116,9 +122,9 @@ const OVERLAY_SURFACE_PADDING = 12;
 const OVERLAY_RIGHT_GAP = 16 - OVERLAY_SURFACE_PADDING;
 /** The visible card sits 96 pixels above the canvas bottom so WhatsApp's
  *  composer and preview Send button stay clear. */
-export const OVERLAY_BOTTOM_CLEARANCE = 96 - OVERLAY_SURFACE_PADDING;
+const OVERLAY_BOTTOM_CLEARANCE = 96 - OVERLAY_SURFACE_PADDING;
 
-export const OVERLAY_SIZE = {
+const OVERLAY_SIZE = {
   width: 360 + 2 * OVERLAY_SURFACE_PADDING,
   minHeight: 96,
 } as const;
@@ -165,7 +171,7 @@ export function fitOverlayBounds(
 }
 
 /** The canvas corner radius in whole Electron DIPs. */
-export const MAX_CANVAS_RADIUS = 64;
+const MAX_CANVAS_RADIUS = 64;
 export function fitTabRadius(radius: number, zoom: number): number {
   if (!Number.isFinite(radius) || !Number.isFinite(zoom) || zoom <= 0) return 0;
   return Math.max(0, Math.min(MAX_CANVAS_RADIUS, Math.round(radius * zoom)));

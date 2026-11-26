@@ -1,5 +1,5 @@
 import { newMaster } from "@kataria-syntex/shared";
-import { saveMaster } from "../modules/masters";
+import { MasterError, saveMaster } from "../modules/masters";
 import { Hono } from "hono";
 import { asc, isNull } from "drizzle-orm";
 import { z } from "zod";
@@ -22,6 +22,11 @@ const createSchema = z.object({
 
 export const partiesRoute = new Hono<AuthEnv>();
 partiesRoute.use("*", requireAuth);
+partiesRoute.onError((error, c) => {
+  if (error instanceof MasterError)
+    return apiError(c, error.code, error.code === "not_found" ? 404 : 400);
+  throw error;
+});
 partiesRoute.use(
   "*",
   requireWorkPermission("masters.manage", { referenceRead: true }),

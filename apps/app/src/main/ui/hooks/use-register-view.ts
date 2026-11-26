@@ -6,13 +6,34 @@ export function useRegisterView(defaultView: RegisterView = "list") {
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const requested = params.get("view");
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  const key = path === "/" ? null : `register-view:${path}`;
+  let saved: string | null = null;
+  if (key) {
+    try {
+      saved = localStorage.getItem(key);
+    } catch {
+      // The current URL still carries the choice when storage is unavailable.
+    }
+  }
   const view: RegisterView =
-    requested === "board" || requested === "list" ? requested : defaultView;
+    requested === "board" || requested === "list"
+      ? requested
+      : saved === "board" || saved === "list"
+        ? saved
+        : defaultView;
   const setView = (nextView: RegisterView) => {
+    if (key) {
+      try {
+        localStorage.setItem(key, nextView);
+      } catch {
+        // Keep the choice in the URL for the current visit.
+      }
+    }
     setParams(
       (current) => {
         const next = new URLSearchParams(current);
-        if (nextView === defaultView) next.delete("view");
+        if (!key && nextView === defaultView) next.delete("view");
         else next.set("view", nextView);
         return next;
       },

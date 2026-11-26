@@ -1,15 +1,10 @@
 import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
-import {
-  ChevronLeft,
-  CheckCircle2,
-  RefreshCw,
-  ShieldCheck,
-} from "lucide-react";
+import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
 import type { QrLoginInfo } from "@kataria-syntex/shared";
 import { BrandLockup } from "@/ui/components/brand";
-import { IconButton } from "@/ui/components/icon-button";
+import { BackButton } from "@/ui/components/icon-button";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
@@ -122,13 +117,11 @@ export function ScanApprovePage() {
     <main className="approval-page">
       <header className="public-page-header">
         <div className="flex min-w-0 items-center gap-2">
-          <IconButton
-            render={<Link to="/" aria-label="Go home" title="Go home" />}
+          <BackButton
+            label="Go home"
+            render={<Link to="/" />}
             nativeButton={false}
-            shape="circle"
-          >
-            <ChevronLeft className="size-5.5 -translate-x-px" aria-hidden />
-          </IconButton>
+          />
           <BrandLockup />
         </div>
         <ThemeSelect variant="icon" />
@@ -155,7 +148,7 @@ export function ScanApprovePage() {
                     ? "Code no longer valid"
                     : alreadyApproved
                       ? "Already approved"
-                      : "Sign in another owner device?"}
+                      : "Sign in another device?"}
               </CardTitle>
               <CardDescription>
                 {approvedAs ? (

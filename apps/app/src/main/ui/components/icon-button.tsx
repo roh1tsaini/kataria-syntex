@@ -1,68 +1,109 @@
-import type { VariantProps } from "class-variance-authority";
 import type { Button as ButtonPrimitive } from "@base-ui/react/button";
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 
-import { Button, buttonVariants } from "@/ui/components/ui/button";
-import { DialogClose } from "@/ui/components/ui/dialog";
-import { Spinner } from "@/ui/components/ui/spinner";
-import { X } from "lucide-react";
+import { Button } from "@/ui/components/ui/button";
+import { ChevronLeft, X } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
 
-type IconButtonProps = ButtonPrimitive.Props &
-  VariantProps<typeof buttonVariants> & {
-    loading?: boolean;
-  };
+/**
+ * Circular button families (design.md "Circular buttons"):
+ * - `page`: flat outline circle on the page background (work pages, Settings,
+ *   guided setup, scanners). 24px chevron.
+ * - `overlay`: soft muted circle on sheets, dialogs and windows. 22px chevron.
+ * Phone header circles reuse `page` with the frosted `.mobile-shell-circle`.
+ */
+export type CircleSurface = "page" | "overlay";
 
-export function IconButton({
-  loading = false,
-  disabled,
-  variant = "outline",
-  size = "icon",
-  shape = "circle",
-  className,
-  children,
+const CIRCLE_SURFACE = {
+  page: { variant: "outline", size: "icon", glyph: "size-6" },
+  overlay: { variant: "secondary", size: "icon-sm", glyph: "size-5.5" },
+} as const;
+
+type CircleButtonProps = Omit<
+  ButtonPrimitive.Props,
+  "children" | "aria-label"
+> & {
+  /** Accessible name; also the tooltip unless `title` is given. */
+  label: string;
+  surface?: CircleSurface;
+};
+
+/** One Back control for every circular chevron in the app. */
+export function BackButton({
+  label,
+  surface = "page",
+  title,
   ...props
-}: IconButtonProps) {
+}: CircleButtonProps) {
+  const family = CIRCLE_SURFACE[surface];
   return (
     <Button
-      aria-busy={loading}
-      disabled={disabled || loading}
-      variant={variant}
-      size={size}
-      shape={shape}
-      className={cn("p-0", className)}
+      variant={family.variant}
+      size={family.size}
+      shape="circle"
+      aria-label={label}
+      title={title ?? label}
+      data-circle-surface={surface}
       {...props}
     >
-      {loading ? (
-        <>
-          <Spinner />
-          <span className="sr-only">{children}</span>
-        </>
-      ) : (
-        children
-      )}
+      {/* The chevron's visual weight sits right of its box; shift it back. */}
+      <ChevronLeft
+        className={cn(family.glyph, "-translate-x-px")}
+        aria-hidden
+      />
+    </Button>
+  );
+}
+
+/** Close control for sheets, dialogs and windows: the overlay circle. */
+export function CloseButton({
+  label = "Close",
+  surface = "overlay",
+  title,
+  ...props
+}: Omit<CircleButtonProps, "label"> & { label?: string }) {
+  const family = CIRCLE_SURFACE[surface];
+  return (
+    <Button
+      variant={family.variant}
+      size={family.size}
+      shape="circle"
+      aria-label={label}
+      title={title ?? label}
+      data-circle-surface={surface}
+      {...props}
+    >
+      {/* The cross keeps the default glyph size (capped in small circles by
+          primitives.css), not the chevron's larger glyph: its strokes reach
+          the corners of the box, so a matching size would look heavier. */}
+      <X aria-hidden />
     </Button>
   );
 }
 
 /** Dialog corner close: standardized close button wired to dismiss. */
-export function DialogIconButton({ className, ...props }: IconButtonProps) {
+export function DialogIconButton({
+  className,
+  label = "Close",
+  disabled,
+}: {
+  className?: string;
+  label?: string;
+  disabled?: boolean;
+}) {
   return (
-    <DialogClose
+    <DialogPrimitive.Close
+      data-slot="dialog-close"
+      disabled={disabled}
       render={
-        <IconButton
-          variant="secondary"
-          size="icon-sm"
-          shape="circle"
+        <CloseButton
+          label={label}
           className={cn(
             "absolute top-(--overlay-padding) right-(--overlay-padding)",
             className,
           )}
-          {...props}
         />
       }
-    >
-      <X aria-hidden="true" />
-      <span className="sr-only">Close</span>
-    </DialogClose>
+    />
   );
 }

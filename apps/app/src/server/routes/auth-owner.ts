@@ -45,7 +45,7 @@ const enrollmentStart = enrollmentProof
   .strict();
 const enrollmentFinish = enrollmentProof
   .extend({
-    requestId: z.string().uuid(),
+    requestId: z.uuid().toLowerCase(),
     totp: sixDigits,
     ticket: z.string().max(1400),
   })

@@ -57,7 +57,11 @@ export async function handleTelegramPrivateUpdate(
       getDb(env),
       phone ?? undefined,
       command.name === "recover",
-      { updateId: update.update_id, sentAt: message.date },
+      {
+        updateId: update.update_id,
+        sentAt: message.date,
+        actorId: String(sender.id),
+      },
     );
     if (!grant) return;
     await reply(

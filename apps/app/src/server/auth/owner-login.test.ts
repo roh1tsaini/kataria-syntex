@@ -216,6 +216,7 @@ function context(row: Row): Step[] {
 }
 describe("owner login transaction integration", () => {
   test("an empty database creates a pending original account without granting Super Admin access", async () => {
+    let auditSql = "";
     const f = database([
       begin,
       { query: /^insert into `app_settings`/ },
@@ -234,14 +235,24 @@ describe("owner login transaction integration", () => {
       { query: /^update `app_settings`/, changed: 1 },
       { query: /^insert into `qr_logins`/, changed: 1 },
       { query: /^insert into `app_settings`/, changed: 1 },
+      {
+        query: /^insert into `management_events`/,
+        changed: 1,
+        inspect: (q) => {
+          auditSql = q;
+          expect(q).toContain("'owner.enrollment.issue'");
+          expect(q).toContain("'session'");
+        },
+      },
       commit,
     ]);
-    expect(
-      (await issueOwnerEnrollment(f.db, String(owner.phone), false)).code,
-    ).toMatch(/^\d{6}$/);
+    const issued = await issueOwnerEnrollment(f.db, String(owner.phone), false);
+    expect(issued.code).toMatch(/^\d{6}$/);
+    expect(auditSql).not.toContain(issued.code);
     f.done();
   });
   test("recovery preserves the active authenticator and requires no old TOTP", async () => {
+    let auditSql = "";
     const f = database([
       begin,
       { query: /^insert into `app_settings`/ },
@@ -260,14 +271,60 @@ describe("owner login transaction integration", () => {
         },
       },
       { query: /^insert into `app_settings`/, changed: 1 },
+      {
+        query: /^insert into `management_events`/,
+        changed: 1,
+        inspect: (q) => {
+          auditSql = q;
+          expect(q).toContain("'owner.enrollment.issue'");
+          expect(q).toContain("'session'");
+        },
+      },
       commit,
     ]);
-    expect((await issueOwnerEnrollment(f.db, undefined, true)).recovery).toBe(
-      true,
-    );
+    const issued = await issueOwnerEnrollment(f.db, undefined, true);
+    expect(issued.recovery).toBe(true);
+    expect(auditSql).not.toContain(issued.code);
     expect(
       f.queries.some((q) => q.startsWith("update `owner_authenticators`")),
     ).toBe(false);
+    f.done();
+  });
+  test("private Telegram recovery records telegram actor audit without recording the code", async () => {
+    const sentAt = Math.floor(Date.now() / 1000);
+    let auditSql = "";
+    const f = database([
+      begin,
+      { query: /^insert into `app_settings`/ },
+      setting(),
+      setting(`${sentAt}:20`),
+      { query: /^select .* from `users`.*for update$/, row: owner },
+      {
+        query: /^select .* from `owner_authenticators`/,
+        row: { encrypted_secret: "active-ciphertext" },
+      },
+      { query: /^insert into `qr_logins`/, changed: 1 },
+      { query: /^insert into `app_settings`/, changed: 1 },
+      { query: /^insert into `app_settings`/, changed: 1 },
+      {
+        query: /^insert into `management_events`/,
+        changed: 1,
+        inspect: (q) => {
+          auditSql = q;
+          expect(q).toContain("'owner.enrollment.issue'");
+          expect(q).toContain("'telegram'");
+          expect(q).toContain("'12345'");
+        },
+      },
+      commit,
+    ]);
+    const issued = await issueOwnerEnrollment(f.db, undefined, true, {
+      updateId: 21,
+      sentAt,
+      actorId: "12345",
+    });
+    expect(issued?.code).toMatch(/^\d{6}$/);
+    expect(auditSql).not.toContain(issued?.code ?? "");
     f.done();
   });
   test("a repeated Telegram command cannot replace a grant or issue another code", async () => {
@@ -325,6 +382,19 @@ describe("owner login transaction integration", () => {
             }
           },
         },
+        ...(method === "telegram"
+          ? [
+              {
+                query: /^insert into `management_events`/,
+                changed: 1,
+                inspect: (q: string) => {
+                  expect(q).toContain("'owner.otp.issue'");
+                  expect(q).toContain("'session'");
+                  expect(q).toContain(`'${String(grant.id)}'`);
+                },
+              },
+            ]
+          : []),
         method === "lost grant" ? rollback : commit,
       ]);
       const call = proveOwnerLogin(
@@ -342,8 +412,14 @@ describe("owner login transaction integration", () => {
       else {
         const result = await call;
         expect(result).not.toBeNull();
-        if (method === "telegram") expect(result?.otp).toMatch(/^\d{6}$/);
-        else expect(result?.otp).toBeUndefined();
+        if (method === "telegram") {
+          expect(result?.otp).toMatch(/^\d{6}$/);
+          const auditInsert = f.queries.find((q) =>
+            /^insert into `management_events`/.test(q),
+          );
+          expect(auditInsert).toBeDefined();
+          expect(auditInsert).not.toContain(result?.otp ?? "");
+        } else expect(result?.otp).toBeUndefined();
       }
       f.done();
     },
@@ -385,6 +461,7 @@ describe("owner login transaction integration", () => {
     },
   );
   test("explicit phone selects existing original account, not earliest account", async () => {
+    let auditSql = "";
     const f = database([
       begin,
       { query: /^insert into `app_settings`/ },
@@ -397,11 +474,19 @@ describe("owner login transaction integration", () => {
       { query: /^update `app_settings`/, changed: 1 },
       { query: /^insert into `qr_logins`/, changed: 1 },
       { query: /^insert into `app_settings`/, changed: 1 },
+      {
+        query: /^insert into `management_events`/,
+        changed: 1,
+        inspect: (q) => {
+          auditSql = q;
+          expect(q).toContain("'owner.enrollment.issue'");
+        },
+      },
       commit,
     ]);
-    expect(
-      (await issueOwnerEnrollment(f.db, String(owner.phone), false)).code,
-    ).toMatch(/^\d{6}$/);
+    const issued = await issueOwnerEnrollment(f.db, String(owner.phone), false);
+    expect(issued.code).toMatch(/^\d{6}$/);
+    expect(auditSql).not.toContain(issued.code);
     f.done();
   });
   test("cannot create a new owner when any account exists", async () => {

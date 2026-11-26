@@ -7,6 +7,7 @@ import {
   type AuthConfig,
   type SignInRequest,
 } from "@kataria-syntex/shared";
+import { openDemoSession } from "@/lib/business-api";
 import { isPlainBrowser } from "@/lib/platform";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { OwnerEnrollmentForm } from "@/ui/components/owner-enrollment-form";
@@ -70,6 +71,23 @@ export function AuthPage() {
     setError(null);
     setToken(null);
     setReset((value) => value + 1);
+  }
+  // The sample-data demo has no accounts to sign in with: a revoked sample
+  // session is reopened with one button instead of an impossible OTP.
+  const demo = import.meta.env.MODE === "demo";
+  async function openSample() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await openDemoSession();
+      await useAuth.getState().bootstrap();
+      navigate(safeNextPath(params.get("next")), { replace: true });
+    } catch (err) {
+      setError(friendlyError(err, "Could not open the sample workspace."));
+    } finally {
+      setBusy(false);
+    }
   }
   async function beginOwner() {
     if (inFlight.current || !config) return;
@@ -167,6 +185,15 @@ export function AuthPage() {
                 )}
                 {config && <FieldError>{error}</FieldError>}
                 <div className="flex flex-col gap-2 border-t border-border pt-4">
+                  {demo && (
+                    <Button
+                      variant="outline"
+                      disabled={busy}
+                      onClick={() => void openSample()}
+                    >
+                      Open the sample workspace
+                    </Button>
+                  )}
                   {page === "staff" ? (
                     <Button
                       variant="ghost"

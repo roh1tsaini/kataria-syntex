@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from "react";
-import { friendlyError, useAuth } from "@kataria-syntex/app-core";
+import { friendlyError, useAuth, randomId } from "@kataria-syntex/app-core";
 import type { StaffLoginRequest } from "@kataria-syntex/shared";
 import { Input } from "./ui/input";
 import { Button } from "./ui/button";
@@ -11,7 +11,7 @@ import { isPlainBrowser } from "@/lib/platform";
 function newProof() {
   const bytes = crypto.getRandomValues(new Uint8Array(32));
   return {
-    requestId: crypto.randomUUID(),
+    requestId: randomId(),
     claimSecret: btoa(String.fromCharCode(...bytes))
       .replace(/\+/g, "-")
       .replace(/\//g, "_")
@@ -114,6 +114,7 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
           <Button
             type="button"
             variant="outline"
+            size="lg"
             disabled={busy}
             onClick={() => {
               setRequest(null);

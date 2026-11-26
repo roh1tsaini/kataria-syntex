@@ -42,6 +42,7 @@ describe("worker-return DB schema", () => {
       "worker_id",
       "date",
       "challan_no",
+      "worker_invoice_no",
       "notes",
       "gross_kg",
       "tare_kg",
@@ -68,6 +69,7 @@ describe("worker-return DB schema", () => {
       "gross_kg",
       "tare_kg",
       "net_kg",
+      "gain_kg",
     ]);
     expect(columnNames(workerReturnSources)).toEqual([
       "output_id",
@@ -124,6 +126,7 @@ describe("worker-return DB schema", () => {
       "gross_kg",
       "tare_kg",
       "net_kg",
+      "gain_kg",
     ])
       expect(column(workerReturnOutputs, name).notNull).toBe(false);
 

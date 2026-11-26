@@ -229,16 +229,17 @@ test("a partial send uses the receipt's actual batch, survives reload and return
       response.request().method() === "POST" &&
       response.url().endsWith("/api/raw-material"),
   );
-  await receipt.getByRole("button", { name: "Add entry", exact: true }).click();
+  await receipt
+    .getByRole("button", { name: "Save receipt", exact: true })
+    .click();
   const { entry } = (await (await created).json()) as { entry: RawEntry };
   const batchId = "distinct-overview-batch";
-  await page.route("**/api/job-work?**", async (route) => {
+  await page.route("**/api/job-work/stock?**", async (route) => {
     const result = (await (
       await demoApi.request(route.request().url())
-    ).json()) as JobWorkData;
+    ).json()) as { stock: JobWorkData["stock"] };
     await route.fulfill({
       json: {
-        ...result,
         stock: result.stock.map((source) =>
           source.receiptId === entry.id ? { ...source, id: batchId } : source,
         ),
@@ -279,7 +280,7 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   await expect(card).toContainText("Available: 100 kg");
   await card.getByRole("button", { name: /^Send / }).click();
   let form = page.locator('[data-work-page="job-send"]');
-  await expect(form.getByRole("combobox", { name: "Source yarn" })).toHaveValue(
+  await expect(form.getByRole("combobox", { name: "Yarn source" })).toHaveValue(
     /OVERVIEW-SEND/,
   );
   await expect(page).toHaveURL(
@@ -292,7 +293,7 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   await card.getByRole("button", { name: /^Send / }).click();
   await page.reload();
   form = page.locator('[data-work-page="job-send"]');
-  await expect(form.getByRole("combobox", { name: "Source yarn" })).toHaveValue(
+  await expect(form.getByRole("combobox", { name: "Yarn source" })).toHaveValue(
     /OVERVIEW-SEND/,
   );
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -300,13 +301,14 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   await search.fill("OVERVIEW-SEND");
   await openColumn(page, isMobile, "Factory stock");
   await card.getByRole("button", { name: /^Send / }).click();
-  await form.getByRole("combobox", { name: "Job worker" }).click();
+  await form.getByRole("combobox", { name: "Worker" }).click();
   await page
     .getByRole("option", { name: "Surat Dye Works", exact: true })
     .click();
-  await form.getByLabel("Gross (kg)", { exact: true }).fill("40");
+  await form.getByLabel("Gross weight", { exact: true }).fill("40");
+  await form.getByRole("button", { name: "Packaging tare and bags" }).click();
   await form.getByLabel("Enter less manually").check();
-  await form.getByLabel("Less (kg)", { exact: true }).fill("0");
+  await form.getByLabel("Less weight", { exact: true }).fill("0");
   await form
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();
@@ -436,14 +438,9 @@ test("receiving from an open send opens the ordinary seeded form without a write
   );
   await page.reload();
   await expect(form).toBeVisible();
-  if (isMobile)
-    await expect(
-      form.getByRole("region", { name: "Arrival portion 1" }),
-    ).toContainText(`From ${send.number}`);
-  else
-    await expect(
-      form.getByRole("combobox", { name: "Original send" }),
-    ).toHaveValue(new RegExp(send.number));
+  await expect(
+    form.getByRole("combobox", { name: "Original send" }),
+  ).toHaveValue(new RegExp(send.number));
   await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(writes).toBe(0);
   await openColumn(page, isMobile, "Job work");
@@ -490,11 +487,12 @@ test("held and unknown stock remain distinct from empty stock", async ({
   demoApi,
   isMobile,
 }) => {
-  const raw = (await (
-    await demoApi.request("/api/raw-material?company=demo-company")
-  ).json()) as RawStockRegister;
+  const overview = (await (
+    await demoApi.request("/api/overview?company=demo-company")
+  ).json()) as import("@kataria-syntex/shared").OverviewResponse;
+  const baseEntries = overview.raw!.entries;
   const entries = ["HELD", "UNKNOWN"].map((name, index) => ({
-    ...raw.entries[index],
+    ...baseEntries[index],
     id: `overview-${name}`,
     lotNo: `OVERVIEW-${name}`,
     netKg: index === 1 ? null : 100,
@@ -510,13 +508,28 @@ test("held and unknown stock remain distinct from empty stock", async ({
       quantityReviewRequired: held,
       latestCheck: null,
     });
-  await page.route("**/api/raw-material?**", (route) =>
+  await page.route("**/api/overview?**", (route) =>
     route.fulfill({
       json: {
-        entries,
-        stock: {
-          [entries[0].id]: summary(0, true),
-          [entries[1].id]: summary(1, false),
+        ...overview,
+        summary: {
+          ...overview.summary,
+          raw: {
+            total: 2,
+            actionable: 2,
+            knownKg: 100,
+            unweighedCount: 1,
+            supplierCount: 1,
+          },
+        },
+        raw: {
+          entries,
+          stock: {
+            [entries[0].id]: summary(0, true),
+            [entries[1].id]: summary(1, false),
+          },
+          nextCursor: null,
+          prevCursor: null,
         },
       },
     }),
@@ -535,15 +548,18 @@ test("an invalid stock response reports failure and retries without displaying z
   demoApi,
   isMobile,
 }) => {
-  const raw = (await (
-    await demoApi.request("/api/raw-material?company=demo-company")
-  ).json()) as RawStockRegister;
+  const overview = (await (
+    await demoApi.request("/api/overview?company=demo-company")
+  ).json()) as import("@kataria-syntex/shared").OverviewResponse;
   let fail = true;
-  await page.route("**/api/raw-material?**", (route) => {
-    return route.fulfill({
-      json: fail ? { entries: raw.entries, stock: {} } : raw,
-    });
-  });
+  await page.route("**/api/overview?**", (route) =>
+    route.fulfill({
+      json:
+        fail && overview.raw
+          ? { ...overview, raw: { ...overview.raw, stock: {} } }
+          : overview,
+    }),
+  );
   await page.goto("/");
   await expect(
     page.getByText(/Receipts and stock: Could not load/),
@@ -567,13 +583,12 @@ test("a stale or held receipt never falls back to a blank send", async ({
   demoApi,
 }) => {
   const job = (await (
-    await demoApi.request("/api/job-work?company=demo-company")
-  ).json()) as JobWorkData;
+    await demoApi.request("/api/job-work/stock?company=demo-company")
+  ).json()) as { stock: JobWorkData["stock"] };
   const source = job.stock[0];
-  await page.route("**/api/job-work?**", (route) =>
+  await page.route("**/api/job-work/stock?**", (route) =>
     route.fulfill({
       json: {
-        ...job,
         stock: job.stock.filter((item) => item.receiptId !== source.receiptId),
       },
     }),
@@ -595,10 +610,10 @@ test("arrival batches retain loaded rows on failure and retry without a false to
   isMobile,
 }) => {
   await seedProcess(demoApi, "failed", "needs_matching");
-  const first = (await (
-    await demoApi.request("/api/job-work/arrivals?company=demo-company")
-  ).json()) as WorkerArrivalPage;
-  const source = first.arrivals[0];
+  const baseOverview = (await (
+    await demoApi.request("/api/overview?company=demo-company")
+  ).json()) as import("@kataria-syntex/shared").OverviewResponse;
+  const source = baseOverview.returns!.arrivals[0];
   const rows = Array.from({ length: 50 }, (_, index) => ({
     ...source,
     id: crypto.randomUUID(),
@@ -611,27 +626,59 @@ test("arrival batches retain loaded rows on failure and retry without a false to
     challanNo: "RETRY-ARRIVAL",
     matchingStatus: "needs_matching" as const,
   };
+  const scope = "s".repeat(43);
   let nextRequests = 0;
-  await page.route("**/api/job-work/arrivals?**", async (route) => {
-    if (!new URL(route.request().url()).searchParams.has("beforeId"))
+  await page.route("**/api/overview?**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.get("lane") !== "returns") {
       return route.fulfill({
         json: {
-          arrivals: rows,
-          nextCursor: { date: source.date, id: rows[49].id },
+          ...baseOverview,
+          summary: {
+            ...baseOverview.summary,
+            returnsCount: 51,
+          },
+          returns: {
+            arrivals: rows,
+            workerNames: baseOverview.returns?.workerNames ?? {},
+            nextCursor: {
+              scope,
+              lane: "returns",
+              date: source.date,
+              id: rows[49].id,
+            },
+            prevCursor: null,
+          },
         },
       });
+    }
     nextRequests += 1;
     if (nextRequests === 1)
       return route.fulfill({ status: 503, json: { error: "unavailable" } });
-    return route.fulfill({ json: { arrivals: [later], nextCursor: null } });
+    return route.fulfill({
+      json: {
+        lane: "returns",
+        count: 51,
+        returns: {
+          arrivals: [later],
+          workerNames: baseOverview.returns?.workerNames ?? {},
+          nextCursor: null,
+          prevCursor: {
+            scope,
+            lane: "returns",
+            date: later.date,
+            id: later.id,
+            edge: "prev",
+          },
+        },
+      },
+    });
   });
   await page.goto("/");
   const lane = await openColumn(page, isMobile, "Returns");
-  await expect(lane.getByLabel("50 records")).toBeVisible();
+  await expect(lane.getByLabel("51 records")).toBeVisible();
   await page.getByRole("button", { name: "Why?", exact: true }).click();
-  await expect(
-    page.getByText(/more orders or arrivals load as you scroll/),
-  ).toBeVisible();
+  await expect(page.getByText(/more items load as you scroll/)).toBeVisible();
   await page.keyboard.press("Escape");
   expect(await lane.locator("[data-record-id]").count()).toBeLessThan(50);
   await page
@@ -640,11 +687,156 @@ test("arrival batches retain loaded rows on failure and retry without a false to
     .evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });
-  await expect(
-    page.getByRole("button", { name: "Retry loading arrivals" }),
-  ).toBeVisible();
-  await expect(lane.getByLabel("50 records")).toBeVisible();
-  await page.getByRole("button", { name: "Retry loading arrivals" }).click();
-  await expect(lane.getByLabel("51 records")).toBeVisible();
+  const end = page.locator(".register-reveal-end");
+  await expect(end.getByRole("button", { name: "Try again" })).toBeVisible();
+  await end.getByRole("button", { name: "Try again" }).click();
+  await expect(end).toContainText("Showing all");
   expect(nextRequests).toBe(2);
+});
+
+test("overview search runs server-side across all company items and List view bounds cache to five pages", async ({
+  page,
+  demoApi,
+}) => {
+  const baseOverview = (await (
+    await demoApi.request("/api/overview?company=demo-company")
+  ).json()) as import("@kataria-syntex/shared").OverviewResponse;
+  const templateOrder = (
+    await (await demoApi.request("/api/orders?company=demo-company")).json()
+  ).orders[0] as import("@kataria-syntex/shared").OrderRecord;
+  const manyOrders = Array.from({ length: 264 }, (_, index) => ({
+    ...templateOrder,
+    id: `ord-virt-${String(index + 1).padStart(3, "0")}`,
+    number: 900 - index,
+    date: `2026-10-${String((index % 28) + 1).padStart(2, "0")}`,
+    status: "open" as const,
+    partyReference: `OV-REF-${index + 1}`,
+  }));
+  const scope = "s".repeat(43);
+  await page.route("**/api/overview?**", async (route) => {
+    const url = new URL(route.request().url());
+    const q = (url.searchParams.get("q") ?? "").trim().toLowerCase();
+    const lane = url.searchParams.get("lane");
+    const cursorRaw = url.searchParams.get("cursor");
+    const cursor = cursorRaw
+      ? (JSON.parse(cursorRaw) as { id: string; edge?: "prev" })
+      : null;
+    const matching = q
+      ? manyOrders.filter((o) =>
+          `${o.partyName} ${o.partyReference ?? ""}`.toLowerCase().includes(q),
+        )
+      : manyOrders;
+    const limit = lane ? 50 : 20;
+    const reverse = cursor?.edge === "prev";
+    const foundIndex = cursor
+      ? matching.findIndex((o) => o.id === cursor.id)
+      : -1;
+    const end = reverse
+      ? Math.max(0, foundIndex)
+      : Math.min(
+          matching.length,
+          (foundIndex === -1 ? 0 : foundIndex + 1) + limit,
+        );
+    const start = reverse
+      ? Math.max(0, end - limit)
+      : foundIndex === -1
+        ? 0
+        : foundIndex + 1;
+    const slice = matching.slice(start, end);
+    const first = slice[0];
+    const last = slice.at(-1);
+    const ordersPayload = {
+      items: slice,
+      nextCursor:
+        (reverse
+          ? end < matching.length && Boolean(last)
+          : end < matching.length && Boolean(last)) && last
+          ? { scope, lane: "orders" as const, date: last.date, id: last.id }
+          : null,
+      prevCursor:
+        (reverse
+          ? start > 0 && Boolean(first)
+          : Boolean(cursor) && Boolean(first)) && first
+          ? {
+              scope,
+              lane: "orders" as const,
+              date: first.date,
+              id: first.id,
+              edge: "prev" as const,
+            }
+          : null,
+    };
+    if (lane === "orders") {
+      return route.fulfill({
+        json: { lane: "orders", count: matching.length, orders: ordersPayload },
+      });
+    }
+    return route.fulfill({
+      json: {
+        ...baseOverview,
+        summary: {
+          raw: {
+            total: 0,
+            actionable: 0,
+            knownKg: 0,
+            unweighedCount: 0,
+            supplierCount: 0,
+          },
+          ordersCount: matching.length,
+          jobCount: 0,
+          returnsCount: 0,
+          missingBalances: 0,
+        },
+        orders: ordersPayload,
+        raw: { entries: [], stock: {}, nextCursor: null, prevCursor: null },
+        job: { sends: [], balances: {}, nextCursor: null, prevCursor: null },
+        returns: {
+          arrivals: [],
+          workerNames: {},
+          nextCursor: null,
+          prevCursor: null,
+        },
+      },
+    });
+  });
+
+  await page.goto("/?view=list");
+  const end = page.locator(".register-reveal-end p");
+  await expect(end).toHaveText("Showing 20 of 264 records");
+
+  const search = page.getByRole("searchbox", {
+    name: "Search process overview",
+  });
+  await search.fill("OV-REF-260");
+  await expect(end).toContainText("1 record");
+  await expect(
+    page.getByRole("region", { name: "Company process list" }),
+  ).toContainText("OV-REF-260");
+  await search.fill("");
+  await expect(end).toHaveText("Showing 20 of 264 records");
+
+  const scrollRegion = page.locator(".shell-scroll:visible").first();
+  for (const text of [
+    "Showing 70 of 264 records",
+    "Showing 120 of 264 records",
+    "Showing 170 of 264 records",
+    "Showing 220 of 264 records",
+    "Showing 244 of 264 records",
+  ]) {
+    await scrollRegion.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(end).toHaveText(text);
+  }
+  const prevResponse = page.waitForResponse(
+    (res) =>
+      res.url().includes("/api/overview") &&
+      res.url().includes("edge") &&
+      res.status() === 200,
+  );
+  await scrollRegion.evaluate((node) => {
+    node.scrollTop = 0;
+  });
+  await prevResponse;
+  await expect(end).toHaveText("Showing 220 of 264 records");
 });

@@ -3,7 +3,7 @@
 import { cn, products } from "@kataria-syntex/shared";
 import {
   activeGroup,
-  fibreGroups,
+  familyGroups,
   indexNumber,
 } from "@/components/products/catalog";
 import { copy } from "@/content/copy";
@@ -15,8 +15,8 @@ const row =
   "group/row flex min-h-14 w-full items-center gap-3 border-b border-line px-3 text-left transition-colors duration-200 select-none lg:min-h-16 lg:px-4";
 
 /**
- * The yarn range's contents, which is also its filter: one row per fibre
- * group plus the whole range. The pressed row fills with ink. The choice
+ * The yarn range's contents, which is also its filter: one row per yarn
+ * family plus the whole range. The pressed row fills with ink. The choice
  * lives in the `type` query value, shared with ProductIndex.
  */
 export function ProductFilter({ className }: { className?: string }) {
@@ -25,9 +25,9 @@ export function ProductFilter({ className }: { className?: string }) {
 
   const options = [
     { key: null, label: text.allLabel, number: "00", count: products.length },
-    ...fibreGroups.map((group, index) => ({
+    ...familyGroups.map((group, index) => ({
       key: group.key,
-      label: `${group.category} ${text.groupSuffix}`,
+      label: group.label,
       number: indexNumber(index),
       count: group.items.length,
     })),

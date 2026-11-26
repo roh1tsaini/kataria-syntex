@@ -177,8 +177,7 @@ export function TelegramAdminsPanel({
               </div>
               <Button
                 size="sm"
-                variant="outline"
-                className="border-destructive/40 text-destructive hover:border-destructive/60 hover:bg-(--destructive-soft) hover:text-destructive active:bg-(--destructive-active)"
+                variant="destructive-outline"
                 disabled={busy}
                 aria-label={`Remove Telegram administrator ${row.telegramId}`}
                 onClick={() => void remove(row.telegramId)}

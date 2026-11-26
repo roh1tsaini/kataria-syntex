@@ -20,7 +20,10 @@ const labels: Record<WorkPermission, string> = {
   "job_work.manage": "Send and receive job work",
   "job_work.settle": "Settle or reopen worker responsibility",
   "masters.manage": "Manage reference lists",
+  "packing.manage": "Manage packing",
+  "challans.manage": "Manage challans",
   "history.restore": "Restore history and deleted records",
+  "pvc.manage": "Manage PVC tubes",
 };
 
 /**
@@ -102,8 +105,8 @@ function RoleForm({
       </fieldset>
       {error && <FieldError>{error}</FieldError>}
       <div className="work-page-actions">
-        <LoadingButton type="submit" loading={busy} className="max-md:w-full">
-          {role ? "Save role" : "Add role"}
+        <LoadingButton type="submit" loading={busy}>
+          {role ? "Save work role" : "Add work role"}
         </LoadingButton>
       </div>
     </form>

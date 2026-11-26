@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import type { MasterKind } from "@kataria-syntex/shared";
-import { listMasterRecords, listRawEntries } from "@/lib/business-api";
+import { listMasterRecords } from "@/lib/masters-api";
 
 export function masterListQuery(account: string | null, kind: MasterKind) {
   return queryOptions({
@@ -9,15 +9,5 @@ export function masterListQuery(account: string | null, kind: MasterKind) {
       kind,
       ...(await listMasterRecords(kind, signal)),
     }),
-  });
-}
-
-export function rawRegisterQuery(
-  account: string | null,
-  companyId: string | null,
-) {
-  return queryOptions({
-    queryKey: ["raw-material", account, companyId],
-    queryFn: ({ signal }) => listRawEntries(companyId ?? "", signal),
   });
 }

@@ -17,7 +17,7 @@ export type ToastAction = {
   keepOpen?: boolean;
 };
 
-export type ToastOptions = {
+type ToastOptions = {
   /** Reusing an id updates that notice in place instead of adding another. */
   id?: ToastId;
   description?: string;
@@ -42,7 +42,7 @@ export type ToastNotice = {
   closing: boolean;
 };
 
-export type ToastPauseReason = "pointer" | "focus" | "pinned" | "drag";
+type ToastPauseReason = "pointer" | "focus" | "pinned" | "drag";
 type PauseReason = ToastPauseReason | "hidden";
 
 type Announcement = { seq: number; text: string };
@@ -51,10 +51,15 @@ type ToastState = {
   paused: boolean;
   polite: Announcement;
   assertive: Announcement;
+  /** Desktop WhatsApp tab: the stack sits in its toolbar row, one notice at a
+   *  time, so it never changes WhatsApp's size. */
+  docked: boolean;
 };
 
 /** Notices fully shown at once; older ones collapse into the deck. */
 export const MAX_VISIBLE_TOASTS = 3;
+/** Notices fully shown while the stack is docked in a toolbar row. */
+export const MAX_DOCKED_TOASTS = 1;
 /** Notices kept at all; the least important oldest one leaves first. */
 const MAX_STORED = 8;
 /** Safety net: a closing notice is removed even if no exit animation reports in. */
@@ -83,6 +88,7 @@ let state: ToastState = {
   paused: false,
   polite: { seq: 0, text: "" },
   assertive: { seq: 0, text: "" },
+  docked: false,
 };
 let nextId = 0;
 let accountGeneration = 0;
@@ -106,11 +112,15 @@ function isLive(notice: ToastNotice) {
   return !notice.closing;
 }
 
-/** Only the newest few notices count down, so none expires before it is seen. */
+function visibleLimit() {
+  return state.docked ? MAX_DOCKED_TOASTS : MAX_VISIBLE_TOASTS;
+}
+
+/** Only the notices fully on screen count down, so none expires unseen. */
 function shouldRun(notice: ToastNotice, rank: number) {
   return (
     isLive(notice) &&
-    rank < MAX_VISIBLE_TOASTS &&
+    rank < visibleLimit() &&
     Number.isFinite(notice.duration) &&
     pauseReasons.size === 0
   );
@@ -165,6 +175,14 @@ function setPaused(reason: PauseReason, on: boolean) {
   if (paused === had) return;
   syncTimers();
   commit({ paused });
+}
+
+/** Docks the stack into the Desktop WhatsApp toolbar row, or returns it to
+ *  its usual place. Folded notices hold their countdowns while docked. */
+export function setToastsDocked(docked: boolean) {
+  if (state.docked === docked) return;
+  commit({ docked });
+  syncTimers();
 }
 
 /** Hovering, focusing or touching the stack holds every countdown. */
@@ -336,7 +354,7 @@ function add(kind: ToastKind, title: string, options: ToastOptions = {}) {
     const rank = state.items.filter(isLive).reverse().indexOf(twin);
     commit({
       items:
-        rank < MAX_VISIBLE_TOASTS
+        rank < visibleLimit()
           ? state.items.map((notice) => (notice === twin ? next : notice))
           : [...state.items.filter((notice) => notice !== twin), next],
     });

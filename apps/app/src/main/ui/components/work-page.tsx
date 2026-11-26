@@ -1,3 +1,4 @@
+import { BackButton } from "@/ui/components/icon-button";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
@@ -7,8 +8,7 @@ import {
   type ReactNode,
   type Ref,
 } from "react";
-import { ChevronLeft } from "lucide-react";
-import { Button } from "@/ui/components/ui/button";
+
 import { INVALID_CONTROL } from "@/ui/components/ui/row-sheet";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -135,18 +135,12 @@ export function WorkPage({
       <div className="work-page-heading">
         {!phone && (
           <div className="work-page-topline">
-            <Button
-              variant="outline"
-              size="icon"
-              shape="circle"
-              aria-label="Back"
-              title="Back"
+            <BackButton
+              label="Back"
               className="work-page-back"
               onClick={onBack}
               disabled={backDisabled}
-            >
-              <ChevronLeft className="size-6 -translate-x-px" aria-hidden />
-            </Button>
+            />
           </div>
         )}
         <PageHeader

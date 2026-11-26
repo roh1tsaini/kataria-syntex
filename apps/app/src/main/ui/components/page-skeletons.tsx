@@ -1,4 +1,4 @@
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 
 import { supportsWorkTabs } from "@/lib/platform";
 import { dragStyle } from "@/ui/components/title-bar";
@@ -9,12 +9,16 @@ import {
   RegisterBar,
   RegisterCard,
   RegisterToolbarSkeleton,
-} from "@/ui/components/register-card";
+} from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
 import { useSkeletonPresence } from "@/ui/hooks/use-loading-delay";
-import { Card, CardHeader, CardContent } from "@/ui/components/ui/card";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
+export {
+  AuthSkeleton,
+  DownloadSkeleton,
+  ScanApproveSkeleton,
+} from "@/ui/components/public-skeletons";
 
 /**
  * Route-level loading skeletons. One skeleton per screen, mirroring that
@@ -76,6 +80,7 @@ function CompanySummarySkeleton() {
     <MetricStrip
       className="register-summary"
       label="Company raw material summary"
+      caption="Raw material receipts"
       metrics={[
         { label: "Total received", value: undefined },
         { label: "Receipts", value: undefined },
@@ -184,119 +189,6 @@ function RecycleBinSkeleton() {
   );
 }
 
-/* Standalone routes (outside the shell) ------------------------------------ */
-
-export function AuthSkeleton() {
-  return (
-    <main className="auth-page" role="status" aria-label="Loading sign-in">
-      <header className="public-page-header" aria-hidden>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Skeleton className="size-11 rounded-(--radius-control)" />
-          <Skeleton className="h-5 w-40 max-w-full" />
-        </div>
-        <Skeleton className="size-11 rounded-full" />
-      </header>
-      <div className="auth-body" aria-hidden>
-        <div className="auth-frame" data-step="signin">
-          <Card className="auth-card">
-            <CardHeader>
-              <Skeleton className="h-9 w-36 max-w-full" />
-              <Skeleton className="h-4 w-full" />
-              <Skeleton className="h-4 w-40 max-w-full" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Skeleton className="h-4 w-40 max-w-full" />
-              <Skeleton className="h-(--control-h) w-full rounded-(--radius-control)" />
-              <Skeleton className="h-(--control-h-lg) w-full rounded-full" />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-export function ScanApproveSkeleton() {
-  return (
-    <main role="status" aria-label="Loading approval" className="approval-page">
-      <header className="public-page-header" aria-hidden>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Skeleton className="size-11 rounded-(--radius-control)" />
-          <Skeleton className="h-5 w-40 max-w-full" />
-        </div>
-        <div className="flex items-center gap-2">
-          <Skeleton className="size-(--control-h) rounded-full" />
-          <Skeleton className="size-(--control-h) rounded-full" />
-        </div>
-      </header>
-      <div className="auth-body" aria-hidden>
-        <div className="approval-frame">
-          <Card className="auth-card">
-            <CardHeader>
-              <Skeleton className="size-10 rounded-full" />
-              <Skeleton className="mt-4 h-8 w-44 max-w-full" />
-              <Skeleton className="h-4 w-full" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Skeleton className="h-16 w-full rounded-(--radius-surface)" />
-              <Skeleton className="h-(--control-h-lg) w-full rounded-full" />
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </main>
-  );
-}
-
-/** Uses the download page's own header, width and platform grid. */
-export function DownloadSkeleton() {
-  return (
-    <main
-      className="download-page"
-      role="status"
-      aria-label="Loading downloads"
-    >
-      <header className="public-page-header" aria-hidden>
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Skeleton className="size-11 rounded-(--radius-control)" />
-          <Skeleton className="h-5 w-40 max-w-full" />
-        </div>
-        <Skeleton className="size-11 rounded-full" />
-      </header>
-      <div className="download-content" aria-hidden>
-        <div className="download-heading">
-          <div className="min-w-0 space-y-3">
-            <Skeleton className="h-10 w-56 max-w-full" />
-            <Skeleton className="h-4 w-80 max-w-full" />
-            <Skeleton className="h-4 w-28 max-w-full" />
-          </div>
-          <Skeleton className="h-(--control-h-lg) w-40 max-md:w-full rounded-full" />
-        </div>
-        <div className="download-grid">
-          {[2, 2, 1].map((targets, platform) => (
-            <div key={platform} className="download-platform">
-              <div className="flex items-center gap-3">
-                <Skeleton className="size-6" />
-                <Skeleton className="h-5 w-28 max-w-full" />
-              </div>
-              <ul>
-                {Array.from({ length: targets }, (_, target) => (
-                  <li key={target} className="download-target">
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <Skeleton className="h-4 w-32 max-w-full" />
-                    </div>
-                    <Skeleton className="h-(--control-h) w-28 max-w-full rounded-full" />
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      </div>
-    </main>
-  );
-}
-
 /* Route mapping ------------------------------------------------------------ */
 
 /**
@@ -397,11 +289,14 @@ const SHELL_ROUTES = [
   "/devices",
   "/orders",
   "/raw-material",
-  "/send-to-job-worker",
-  "/receive-from-job-worker",
+  "/job-work",
+  "/job-work/receives",
+  "/job-work/colour-program",
+  "/job-work/hisab",
   "/packing",
   "/challans",
   "/color-recipes",
+  "/pvc-tubes",
   "/recycle-bin",
   "/settings",
   "/masters",
@@ -414,11 +309,14 @@ const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/devices": <DevicesSkeleton />,
   "/orders": <OrdersSkeleton />,
   "/raw-material": <RawMaterialSkeleton />,
-  "/send-to-job-worker": <JobWorkSkeleton />,
-  "/receive-from-job-worker": <WorkerArrivalsSkeleton />,
+  "/job-work": <JobWorkSkeleton />,
+  "/job-work/receives": <WorkerArrivalsSkeleton />,
+  "/job-work/colour-program": <ColourProgramSkeleton />,
+  "/job-work/hisab": <ColourProgramSkeleton />,
   "/packing": <PackingSkeleton />,
   "/challans": <ChallansSkeleton />,
   "/color-recipes": <ColorRecipesSkeleton />,
+  "/pvc-tubes": <PvcTubesSkeleton />,
   "/recycle-bin": <RecycleBinSkeleton />,
   "/settings": <SettingsSkeleton />,
   "/masters": <MastersSkeleton />,
@@ -457,6 +355,7 @@ function JobWorkSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading job work">
       <PageHeaderSkeleton actions={1} />
+      <Skeleton className="h-(--control-h) w-40 rounded-full" />
       <MetricStrip
         className="register-summary"
         label="Job-work summary"
@@ -492,6 +391,7 @@ function WorkerArrivalsSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading worker arrivals">
       <PageHeaderSkeleton actions={1} />
+      <Skeleton className="h-(--control-h) w-40 rounded-full" />
       <section className="register-section">
         <RegisterToolbarSkeleton showFilters={false} showViewControl />
         <RegisterCard>
@@ -591,8 +491,62 @@ function ColorRecipesSkeleton() {
   );
 }
 
+function PvcTubesSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading PVC tubes">
+      <PageHeaderSkeleton actions={1} />
+      <MetricStrip
+        className="register-summary"
+        label="PVC tube summary"
+        metrics={[
+          { label: "Inward", value: undefined, unit: "kg" },
+          { label: "Outward", value: undefined, unit: "kg" },
+          { label: "Balance", value: undefined, unit: "kg" },
+        ]}
+      />
+      <section className="register-section">
+        <RegisterToolbarSkeleton showFilters={false} />
+        <RegisterCard>
+          <RegisterRowsSkeleton
+            kind="masters"
+            rows={3}
+            label="Loading PVC tube items"
+          />
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
+function ColourProgramSkeleton() {
+  return (
+    <PageLayout role="status" aria-label="Loading colour program">
+      <PageHeaderSkeleton actions={1} />
+      <Skeleton className="h-(--control-h) w-64 rounded-full" />
+      <MetricStrip
+        className="register-summary"
+        label="Colour program summary"
+        metrics={[
+          { label: "Planned", value: undefined, unit: "kg" },
+          { label: "Delivered", value: undefined, unit: "kg" },
+          { label: "Pending", value: undefined, unit: "kg" },
+        ]}
+      />
+      <section className="register-section">
+        <RegisterToolbarSkeleton showFilters />
+        <RegisterCard>
+          <RegisterRowsSkeleton
+            kind="masters"
+            rows={3}
+            label="Loading colour program"
+          />
+        </RegisterCard>
+      </section>
+    </PageLayout>
+  );
+}
+
 function MastersSkeleton() {
-  const [params] = useSearchParams();
   return (
     <PageLayout role="status" aria-label="Loading Masters">
       <PageHeaderSkeleton actions={1} />
@@ -609,11 +563,7 @@ function MastersSkeleton() {
       <section className="register-section">
         <RegisterToolbarSkeleton showFilters={false} />
         <RegisterCard className="master-register">
-          <RegisterRowsSkeleton
-            kind="masters"
-            label="Loading Masters"
-            simpleMaster={params.get("list") === "quality"}
-          />
+          <RegisterRowsSkeleton kind="masters" label="Loading Masters" />
         </RegisterCard>
       </section>
     </PageLayout>

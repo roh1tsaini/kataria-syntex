@@ -232,6 +232,7 @@ export function updateWorkerArrival(
             bags: output.bags,
             cones: output.cones,
             ...output.measurements,
+            gainKg: output.gainKg ?? null,
           });
           for (const link of output.sourceLinks) {
             const send = sends.find((item) => item.id === link.sendId);
@@ -297,6 +298,7 @@ export function updateWorkerArrival(
             grossKg: outputField("grossKg"),
             tareKg: outputField("tareKg"),
             netKg: outputField("netKg"),
+            gainKg: outputField("gainKg"),
           })
           .where(
             and(
@@ -333,6 +335,7 @@ export function updateWorkerArrival(
           .set({
             date: next.date,
             challanNo: next.challanNo,
+            workerInvoiceNo: next.workerInvoiceNo ?? null,
             notes: next.notes,
             ...next.measurements,
             revision,

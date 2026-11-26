@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { rawCreateOperationLookupSchema } from "@kataria-syntex/shared";
 import { app } from "../../src/server/index";
 import type { Env } from "../../src/server/env";
 import { APP_VERSION } from "../../src/server/lib/app-version";
@@ -36,7 +37,16 @@ const body = {
   challanNo: " C-1 ",
 };
 // Expected normalized receipt and stock evidence.
+const defaultReceiptFields = {
+  entryKind: "receipt",
+  eachBagKg: null,
+  boxes: null,
+  doNo: null,
+  invoiceNo: null,
+  creditNoteWithStock: false,
+} as const;
 const normalized = {
+  ...defaultReceiptFields,
   companyId: "company-id",
   supplierId: "supplier-id",
   ownerId: "company-id",
@@ -52,6 +62,7 @@ const normalized = {
   challanNo: "C-1",
 };
 const committedEntry = {
+  ...defaultReceiptFields,
   id: "11111111-1111-4111-8111-111111111111",
   date: "2026-10-31",
   supplierId: "supplier-id",
@@ -93,6 +104,7 @@ type TransportOptions = {
   user?: string;
   role?: string;
   noWorkAccess?: boolean;
+  permissions?: string[];
   receipt?: Row | null;
   /** Simulates another account's row: only returned when the query filters by it. */
   receiptForUser?: string;
@@ -120,7 +132,13 @@ function transport(options: TransportOptions = {}) {
       permission_version: 1,
       work_role_id: options.noWorkAccess ? null : fixtureWorkRoleId,
     },
-    work_roles: fixtureWorkRoleRow,
+    work_roles: options.permissions
+      ? {
+          ...fixtureWorkRoleRow,
+          permissions: JSON.stringify(options.permissions),
+          all_work_permissions: 0,
+        }
+      : fixtureWorkRoleRow,
     devices: {
       id: "device",
       label: "Browser",
@@ -722,5 +740,141 @@ describe("raw-material safe-save receipts", () => {
     expect(queries.some((query) => /from `stock_operations`/.test(query))).toBe(
       false,
     );
+  });
+
+  test("expired-intent lookup acquires write authority locks and returns not_saved only when no receipt exists in window", async () => {
+    const expiredAt = new Date(
+      Date.now() - (86_400_000 + 120_000),
+    ).toISOString();
+    const queries = transport({ receipt: null });
+    const response = await app.request(
+      `/api/raw-material/operations/${operationId}?createdAt=${encodeURIComponent(expiredAt)}`,
+      { headers: baseHeaders },
+      databaseEnv,
+    );
+    expect(response.status).toBe(200);
+    const body = rawCreateOperationLookupSchema.parse(await response.json());
+    expect(body).toEqual({
+      status: "not_saved",
+      scope: OPERATION_SCOPE,
+      id: operationId,
+      createdAt: expiredAt,
+    });
+    expect(queries).toContain("BEGIN");
+    expect(queries).toContain("COMMIT");
+    expect(
+      queries.some((query) => /from `users`.*for update/i.test(query)),
+    ).toBe(true);
+    expect(
+      queries.some((query) =>
+        /from `stock_operations`.*for update/i.test(query),
+      ),
+    ).toBe(true);
+    expect(
+      queries.some((query) => /^(?:insert|update|delete) /i.test(query)),
+    ).toBe(false);
+  });
+
+  test("expired-intent lookup keeps outside-window, pending and other-scope receipts unknown, while committed evidence still resolves", async () => {
+    const hash = await operationHash(normalized);
+    const expiredAt = new Date(
+      Date.now() - (86_400_000 + 120_000),
+    ).toISOString();
+    for (const row of [
+      { ...committedReceipt(hash), state: "pending", result: null },
+      committedReceipt(hash, committedEntry, "raw-material.update"),
+    ]) {
+      transport({ receipt: row });
+      const res = await app.request(
+        `/api/raw-material/operations/${operationId}?createdAt=${encodeURIComponent(expiredAt)}`,
+        { headers: baseHeaders },
+        databaseEnv,
+      );
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ status: "unknown" });
+    }
+
+    const tooFresh = new Date(Date.now() - 86_400_000).toISOString();
+    const tooOld = new Date(Date.now() - 29 * 86_400_000 - 1000).toISOString();
+    for (const outside of [tooFresh, tooOld]) {
+      const noReceiptQueries = transport({ receipt: null });
+      const unknownRes = await app.request(
+        `/api/raw-material/operations/${operationId}?createdAt=${encodeURIComponent(outside)}`,
+        { headers: baseHeaders },
+        databaseEnv,
+      );
+      expect(unknownRes.status).toBe(200);
+      expect(await unknownRes.json()).toEqual({ status: "unknown" });
+      expect(noReceiptQueries).not.toContain("BEGIN");
+
+      transport({ receipt: committedReceipt(hash) });
+      const committedRes = await app.request(
+        `/api/raw-material/operations/${operationId}?createdAt=${encodeURIComponent(outside)}`,
+        { headers: baseHeaders },
+        databaseEnv,
+      );
+      expect(committedRes.status).toBe(200);
+      expect(await committedRes.json()).toMatchObject({ status: "committed" });
+    }
+  });
+
+  test("expired-intent lookup enforces canonical query validation and receipts.manage write authority", async () => {
+    const expiredAt = new Date(
+      Date.now() - (86_400_000 + 120_000),
+    ).toISOString();
+    for (const badQuery of [
+      `createdAt=not-a-date`,
+      `createdAt=${encodeURIComponent("2026-10-31T10:00:00Z")}`,
+      `createdAt=${encodeURIComponent(expiredAt)}&extra=1`,
+    ]) {
+      const queries = transport();
+      const bad = await app.request(
+        `/api/raw-material/operations/${operationId}?${badQuery}`,
+        { headers: baseHeaders },
+        databaseEnv,
+      );
+      expect(bad.status).toBe(400);
+      expect(await bad.json()).toEqual({ error: "invalid_request" });
+      expect(
+        queries.some((query) => /from `stock_operations`/.test(query)),
+      ).toBe(false);
+    }
+
+    const queries = transport({ permissions: ["stock.view"], receipt: null });
+    const denied = await app.request(
+      `/api/raw-material/operations/${operationId}?createdAt=${encodeURIComponent(expiredAt)}`,
+      { headers: baseHeaders },
+      databaseEnv,
+    );
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: "forbidden" });
+    expect(queries.at(-1)).toBe("ROLLBACK");
+  });
+
+  test("raw-material routes validate id parameters before hitting SQL", async () => {
+    const overlong = "a".repeat(65);
+    for (const [method, path, payload] of [
+      ["PUT", `/api/raw-material/${overlong}`, body],
+      ["DELETE", `/api/raw-material/${overlong}`, undefined],
+      ["GET", `/api/raw-material/${overlong}/history`, undefined],
+      ["POST", `/api/raw-material/${overlong}/versions/1/restore`, undefined],
+      ["PUT", "/api/raw-material/%20%20", body],
+    ] as const) {
+      const queries = transport();
+      const res = await app.request(
+        path,
+        {
+          method,
+          headers: baseHeaders,
+          ...(payload ? { body: JSON.stringify(payload) } : {}),
+        },
+        databaseEnv,
+      );
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: "invalid_request" });
+      expect(
+        queries.filter((query) => /from `raw_entries`/.test(query)),
+      ).toHaveLength(0);
+    }
   });
 });

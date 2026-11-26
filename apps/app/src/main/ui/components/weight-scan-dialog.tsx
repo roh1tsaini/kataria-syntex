@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   CameraOff,
-  ChevronLeft,
   CircleCheck,
   Flashlight,
   FlashlightOff,
@@ -19,6 +18,7 @@ import {
   useRetryWhenCameraAllowed,
 } from "@/ui/components/android-permissions";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { BackButton } from "@/ui/components/icon-button";
 import { Button } from "@/ui/components/ui/button";
 import { Spinner } from "@/ui/components/ui/spinner";
 import {
@@ -226,16 +226,10 @@ export function WeightScanDialog({
       >
         <header className="camera-scanner-header">
           {phone && (
-            <Button
-              variant="outline"
-              size="icon"
-              shape="circle"
-              className="camera-scanner-back"
-              aria-label="Back from scanner"
+            <BackButton
+              label="Back from scanner"
               onClick={() => close(false)}
-            >
-              <ChevronLeft className="size-5.5 -translate-x-px" aria-hidden />
-            </Button>
+            />
           )}
           <div className="weight-scan-heading">
             <DialogTitle>Scan weight</DialogTitle>

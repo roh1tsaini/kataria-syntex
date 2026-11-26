@@ -1,4 +1,4 @@
-# Delegated model use
+# AI models for agents
 
 The main conversation agent talks with Rohit, does work directly when that is quickest, and delegates small self-contained assignments when parallel work helps.
 

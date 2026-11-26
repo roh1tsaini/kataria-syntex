@@ -45,15 +45,29 @@ const SERVER_MESSAGES = {
   stock_check_required:
     "Check this source's remaining stock before moving more.",
   weight_correction_required:
-    "Use Correct weight and give a reason to change measurements already in use.",
+    "Use Fix receipt weight and give a reason to change measurements already in use.",
   history_preparing:
     "Change history is being prepared. Your form is kept; try again shortly.",
   history_version_exhausted:
     "This record needs attention before another change can be saved.",
+  operation_stock_unavailable:
+    "The stock is no longer available in that quantity.",
+  operation_stock_changed:
+    "The stock details changed. Choose the source again.",
+  operation_stock_in_use:
+    "A saved movement already uses one or more of these boxes.",
+  operation_number_unavailable: "This numbering series has reached its limit.",
+  operation_revision_changed:
+    "Someone changed this entry. Reopen it and try again.",
+  operation_challan_reason_required:
+    "Enter a reason for the amendment. The challan type and number stay the same.",
+  operation_recipe_limit: "This shade has reached its recipe limit.",
   operation_conflict:
     "This save reference belongs to different details. Confirm the original result before saving new details.",
   operation_expired:
     "This save reference has expired. The original save must be checked before another save.",
+  master_name_taken:
+    "This name is already in the list. Open that record or use another name.",
   invalid_request: "Check the form fields and try again.",
   invalid_identifier: "Enter a valid username, mobile number or email address.",
   not_found: "This record was deleted already.",
@@ -63,7 +77,7 @@ const SERVER_MESSAGES = {
   invalid_code: "Wrong code. Try again.",
   otp_expired: "Code expired. Request a new one.",
   rate_limited: "Too many requests. Wait a moment and try again.",
-  auth_not_ready: "Sign-in is not ready. Ask Super Admin to check setup.",
+  auth_not_ready: "Sign-in is not ready. Ask the owner to check setup.",
   recent_totp_required: "Confirm with your authenticator code to continue.",
   turnstile_required: "Complete the browser security check.",
   turnstile_failed: "The browser security check expired. Please try again.",

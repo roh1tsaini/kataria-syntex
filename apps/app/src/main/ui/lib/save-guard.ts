@@ -89,11 +89,15 @@ export function hasPendingSave() {
   return depth > 0;
 }
 
-/** Dedicated work pages on screen; pages in hidden tabs do not count. */
+/** Dedicated work pages on screen; pages in hidden tabs or transition clones do not count. */
 function visibleWorkPages() {
   return Array.from(
     document.querySelectorAll<HTMLElement>("[data-work-page]"),
-  ).filter((element) => element.getClientRects().length > 0);
+  ).filter(
+    (element) =>
+      element.getClientRects().length > 0 &&
+      !element.closest('[inert], [aria-hidden="true"]'),
+  );
 }
 
 /** True while a work page is visible anywhere (it must not be swapped away). */

@@ -551,6 +551,45 @@ describe("owner-only QR approval and transactional device claims", () => {
     ).toMatchObject({ kind: "ok", grantedTo: auth.userId });
     f.done();
   });
+  test("owner session OTP approval records an audit event without recording the code", async () => {
+    let auditSql = "";
+    const f = database([
+      ...approveReads(),
+      {
+        query: /^update `qr_logins`/,
+        changed: 1,
+        inspect: (query) => {
+          expect(query).toContain("`claim_method` = 'otp'");
+          expect(query).toContain("`otp_hash`");
+        },
+      },
+      {
+        query: /^insert into `management_events`/,
+        changed: 1,
+        inspect: (query) => {
+          auditSql = query;
+          expect(query).toContain("'owner.otp.issue'");
+          expect(query).toContain("'session'");
+          expect(query).toContain(`'${auth.userId}'`);
+          expect(query).toContain("'qr-request'");
+        },
+      },
+      commit,
+    ]);
+    const approved = await approveQrLogin(
+      f.db,
+      { id: "qr-request", suffix: "pqrs" },
+      auth,
+      auth.userId,
+      { claimMethod: "otp" },
+    );
+    expect(approved).toMatchObject({ kind: "ok", grantedTo: auth.userId });
+    if (approved.kind !== "ok" || !approved.otp)
+      throw new Error("expected otp");
+    expect(approved.otp).toMatch(/^\d{6}$/);
+    expect(auditSql).not.toContain(approved.otp);
+    f.done();
+  });
   test.each(["staff", "owner_setup", "owner_recovery"])(
     "owner approval denies a %s row",
     async (purpose) => {

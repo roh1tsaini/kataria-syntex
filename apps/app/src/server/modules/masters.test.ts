@@ -5,6 +5,7 @@ import { masterInputSchema } from "@kataria-syntex/shared";
 import { type Database } from "../lib/db";
 import { fixtureAuth, writeAuthority } from "../db/auth-fixture";
 import { masterInputsEqual, saveMaster } from "./masters";
+import { masterRegister } from "./master-register";
 
 type Step = {
   query: RegExp;
@@ -257,10 +258,14 @@ describe("saveMaster no-change guard", () => {
       party_id: null,
       notes: "",
       is_dark: 1,
+      shade_system: "customer_name",
+      depth: null,
+      default_quality_id: null,
+      aliases: "[]",
       recipes: JSON.stringify(storedRecipes),
-      deleted_at: null,
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
+      deleted_at: null,
     };
     const { db, done } = scriptedDatabase([
       begin,
@@ -339,5 +344,427 @@ describe("saveMaster no-change guard", () => {
     const result = await saveMaster(db, submitted, businessAuth, "comp-1");
     expect(result).toMatchObject({ id: "comp-1", address: "Ring road, Surat" });
     done();
+  });
+
+  test("masterRegister queries forward and backward cursors across keyset pages", async () => {
+    const scope = "s".repeat(43);
+    const forwardRows = Array.from({ length: 51 }, (_, index) => [
+      `qual-${String(index).padStart(3, "0")}`,
+      `150/${String(index).padStart(3, "0")}`,
+    ]);
+    const forwardIds = forwardRows.slice(0, 50).map(([id, name]) => [id, name]);
+    const { db, done } = scriptedDatabase([
+      {
+        query:
+          /^select .*from `qualities` where .*order by lower\(`qualities`\.`name`\) asc, `qualities`\.`id` asc limit/is,
+        rows: forwardRows,
+        types: [
+          { name: "id", type: "VARCHAR" },
+          { name: "register_name", type: "VARCHAR" },
+        ],
+      },
+      {
+        query: /^select count\(\*\), count\(\*\) from `qualities`/is,
+        rows: [["60", "60"]],
+        types: [
+          { name: "total", type: "INT" },
+          { name: "count", type: "INT" },
+        ],
+      },
+      {
+        query: /^select .*from `qualities` where .*in \(/is,
+        rows: forwardIds,
+        types: [
+          { name: "id", type: "VARCHAR" },
+          { name: "name", type: "VARCHAR" },
+        ],
+      },
+      {
+        query:
+          /^select .*from `qualities` where .*order by lower\(`qualities`\.`name`\) desc, `qualities`\.`id` desc limit/is,
+        rows: [
+          ["qual-049", "150/049"],
+          ["qual-048", "150/048"],
+        ],
+        types: [
+          { name: "id", type: "VARCHAR" },
+          { name: "register_name", type: "VARCHAR" },
+        ],
+      },
+      {
+        query: /^select count\(\*\), count\(\*\) from `qualities`/is,
+        rows: [["60", "60"]],
+        types: [
+          { name: "total", type: "INT" },
+          { name: "count", type: "INT" },
+        ],
+      },
+      {
+        query: /^select .*from `qualities` where .*in \(/is,
+        rows: [
+          ["qual-049", "150/049"],
+          ["qual-048", "150/048"],
+        ],
+        types: [
+          { name: "id", type: "VARCHAR" },
+          { name: "name", type: "VARCHAR" },
+        ],
+      },
+    ]);
+
+    const first = await masterRegister(
+      db,
+      "quality",
+      { direction: "asc" },
+      scope,
+    );
+    expect(first.records).toHaveLength(50);
+    expect(first.prevCursor).toBeNull();
+    expect(first.nextCursor).toEqual({
+      scope,
+      id: "qual-049",
+      name: "150/049",
+    });
+
+    const back = await masterRegister(
+      db,
+      "quality",
+      { direction: "asc" },
+      scope,
+      {
+        scope,
+        id: "qual-050",
+        name: "150/050",
+        edge: "prev",
+      },
+    );
+    expect(back.records.map((record) => record.id)).toEqual([
+      "qual-048",
+      "qual-049",
+    ]);
+    expect(back.prevCursor).toBeNull();
+    expect(back.nextCursor).toEqual({ scope, id: "qual-049", name: "150/049" });
+    done();
+  });
+});
+
+describe("saveMaster quality names and links", () => {
+  test("rejects a quality whose name differs only by spelling", async () => {
+    const { db, done } = scriptedDatabase([
+      begin,
+      ...writeSteps(),
+      {
+        query: /^select `id`, `name` from `qualities`/,
+        rows: [["q-1", "2/40 SPUN"]],
+        types: [
+          { name: "id", type: "VARCHAR" },
+          { name: "name", type: "VARCHAR" },
+        ],
+      },
+      { query: /^ROLLBACK$/ },
+    ]);
+    const submitted = masterInputSchema.parse({
+      kind: "quality",
+      name: " 2-40  spun ",
+    });
+    await expect(saveMaster(db, submitted, businessAuth)).rejects.toMatchObject(
+      { code: "master_name_taken" },
+    );
+    done();
+  });
+
+  test("rejects a party chosen as its own default broker", async () => {
+    const partyRow = {
+      id: "party-1",
+      name: "Navkar Agency",
+      address: null,
+      gstin: null,
+      mobile: null,
+      tags: '["broker"]',
+      short_code: null,
+      city: null,
+      state: null,
+      print_name_on_document: 1,
+      default_broker_id: null,
+      booking_station: null,
+      godown_address: null,
+      distance_km: null,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+      deleted_at: null,
+    };
+    const { db, done } = scriptedDatabase([
+      begin,
+      ...writeSteps(),
+      rowStep(/^select .*`parties`.*for update$/, { id: "party-1" }),
+      rowStep(/^select .*`parties`/, partyRow),
+      { query: /^select .*`locations`/ },
+      { query: /^select .*`job_workers`/ },
+      { query: /^ROLLBACK$/ },
+    ]);
+    const submitted = masterInputSchema.parse({
+      kind: "party",
+      name: "Navkar Agency",
+      tags: ["broker"],
+      defaultBrokerId: "party-1",
+    });
+    await expect(
+      saveMaster(db, submitted, businessAuth, "party-1"),
+    ).rejects.toMatchObject({ code: "invalid_request" });
+    done();
+  });
+
+  test("rejects unknown defaultQualityId on color save", async () => {
+    const { db, done } = scriptedDatabase([
+      begin,
+      ...writeSteps(),
+      { query: /^select `id` from `qualities`/ },
+      { query: /^ROLLBACK$/ },
+    ]);
+    const submitted = masterInputSchema.parse({
+      kind: "color",
+      name: "SKY",
+      code: "60L",
+      shadeSystem: "raj_card",
+      depth: "L",
+      defaultQualityId: "missing-quality",
+      aliases: ["आसमानी"],
+    });
+    await expect(saveMaster(db, submitted, businessAuth)).rejects.toMatchObject(
+      { code: "invalid_request" },
+    );
+    done();
+  });
+});
+
+describe("WP-2 structured master equality, normalization and search", () => {
+  test("compares quality, color, party and tare WP-2 fields accurately", () => {
+    const qualityA = masterInputSchema.parse({
+      kind: "quality",
+      name: "300 LICHI",
+      family: "filament_dty",
+      denierOrCount: 300,
+      ply: null,
+      qualityName: "LICHI",
+      hsnCode: "5402",
+      tubeColor: "Red",
+      aliases: ["LITCHI 300"],
+    });
+    const qualityB = masterInputSchema.parse({
+      kind: "quality",
+      name: "  300 LICHI ",
+      family: "filament_dty",
+      denierOrCount: 300,
+      ply: null,
+      qualityName: " LICHI ",
+      hsnCode: " 5402 ",
+      tubeColor: " Red ",
+      aliases: [" LITCHI 300 "],
+    });
+    expect(masterInputsEqual(qualityA, qualityB)).toBe(true);
+    expect(
+      masterInputsEqual(
+        qualityA,
+        masterInputSchema.parse({ ...qualityA, tubeColor: "Green" }),
+      ),
+    ).toBe(false);
+
+    const partyA = masterInputSchema.parse({
+      kind: "party",
+      name: "Surat Express",
+      tags: ["transporter"],
+      shortCode: "SXP",
+      city: "Surat",
+      state: "Gujarat",
+      printNameOnDocument: false,
+      bookingStation: "Udhna",
+      godownAddress: "Ring Road",
+      distanceKm: 310,
+    });
+    expect(
+      masterInputsEqual(
+        partyA,
+        masterInputSchema.parse({ ...partyA, printNameOnDocument: true }),
+      ),
+    ).toBe(false);
+
+    const tubeA = masterInputSchema.parse({
+      kind: "tare_item",
+      name: "42g PVC tube",
+      type: "tube",
+      material: "pvc",
+      grams: 42,
+    });
+    expect(
+      masterInputsEqual(
+        tubeA,
+        masterInputSchema.parse({ ...tubeA, material: "paper" }),
+      ),
+    ).toBe(false);
+  });
+
+  test("strips transporter-only and tube-only fields before persisting", async () => {
+    const partyCalls: string[] = [];
+    const client = connect({
+      host: "database.example.invalid",
+      username: "test",
+      password: "test",
+      database: "test",
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          query?: string;
+        };
+        const q = body.query ?? "";
+        partyCalls.push(q);
+        if (/history_version_counters.*for update/i.test(q)) {
+          return Response.json(
+            {
+              rows: [["0"]],
+              types: [{ name: "last_version", type: "INT" }],
+              rowsAffected: 0,
+            },
+            { status: 200, headers: { "TiDB-Session": "test-session" } },
+          );
+        }
+        if (/^select .*history.*order by/i.test(q)) {
+          return Response.json(
+            {
+              rows: [],
+              types: [{ name: "version", type: "INT" }],
+              rowsAffected: 0,
+            },
+            { status: 200, headers: { "TiDB-Session": "test-session" } },
+          );
+        }
+        if (/^select .*`parties`/.test(q)) {
+          return Response.json(
+            { rows: [], types: [], rowsAffected: 0 },
+            { status: 200, headers: { "TiDB-Session": "test-session" } },
+          );
+        }
+        if (/^BEGIN$|^COMMIT$|^insert into|^update /i.test(q)) {
+          return Response.json(
+            { rows: [], types: [], rowsAffected: 1 },
+            { status: 200, headers: { "TiDB-Session": "test-session" } },
+          );
+        }
+        const write = writeSteps().find((s) => s.query.test(q));
+        return Response.json(
+          {
+            rows: write?.rows ?? [],
+            types: write?.types ?? [],
+            rowsAffected: 0,
+          },
+          { status: 200, headers: { "TiDB-Session": "test-session" } },
+        );
+      },
+    });
+    const db = drizzle({ client });
+    const party = await saveMaster(
+      db,
+      masterInputSchema.parse({
+        kind: "party",
+        name: "Plain Customer",
+        tags: ["customer"],
+        shortCode: "plc",
+        city: "Surat",
+        state: "Gujarat",
+        printNameOnDocument: false,
+        bookingStation: "Should Clear",
+        godownAddress: "Should Clear",
+        distanceKm: 120,
+      }),
+      businessAuth,
+    );
+    expect(party.kind).toBe("party");
+    if (party.kind === "party") {
+      expect(party.printNameOnDocument).toBe(false);
+      expect(party.bookingStation).toBe("");
+      expect(party.godownAddress).toBe("");
+      expect(party.distanceKm).toBeNull();
+    }
+
+    const box = await saveMaster(
+      db,
+      masterInputSchema.parse({
+        kind: "tare_item",
+        name: "Standard Carton",
+        type: "box",
+        material: "pvc",
+        grams: 900,
+      }),
+      businessAuth,
+    );
+    expect(box.kind).toBe("tare_item");
+    if (box.kind === "tare_item") {
+      expect(box.material).toBeNull();
+    }
+    expect(partyCalls.some((q) => q.startsWith("insert into `parties`"))).toBe(
+      true,
+    );
+  });
+
+  test("masterRegister expands quality spellings and searches color aliases and tare material", async () => {
+    const scope = "s".repeat(43);
+    const seen: string[] = [];
+    const client = connect({
+      host: "database.example.invalid",
+      username: "test",
+      password: "test",
+      database: "test",
+      fetch: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          query?: string;
+        };
+        const q = body.query ?? "";
+        seen.push(q);
+        if (/count\(\*\)/.test(q)) {
+          return Response.json(
+            {
+              rows: [["0", "0"]],
+              types: [
+                { name: "total", type: "INT" },
+                { name: "count", type: "INT" },
+              ],
+              rowsAffected: 0,
+            },
+            { status: 200, headers: { "TiDB-Session": "test-session" } },
+          );
+        }
+        return Response.json(
+          { rows: [], types: [], rowsAffected: 0 },
+          { status: 200, headers: { "TiDB-Session": "test-session" } },
+        );
+      },
+    });
+    const db = drizzle({ client });
+
+    await masterRegister(
+      db,
+      "quality",
+      { direction: "asc", q: "40s 2-40 300D" },
+      scope,
+    );
+    const qualitySql = seen.join("\n").toLowerCase();
+    expect(qualitySql).toContain("'40/1'");
+    expect(qualitySql).toContain("'2/40'");
+    expect(qualitySql).toContain("'300'");
+
+    seen.length = 0;
+    await masterRegister(db, "color", { direction: "asc", q: "लाल" }, scope);
+    const colorSql = seen.join("\n");
+    expect(colorSql).toContain("'लाल'");
+    expect(colorSql).toContain("`colors`.`aliases`");
+
+    seen.length = 0;
+    await masterRegister(
+      db,
+      "tare_item",
+      { direction: "asc", q: "pvc" },
+      scope,
+    );
+    const tareSql = seen.join("\n");
+    expect(tareSql).toContain("'pvc'");
+    expect(tareSql).toContain("`tare_items`.`material`");
   });
 });

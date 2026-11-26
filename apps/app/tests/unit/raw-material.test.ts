@@ -55,16 +55,22 @@ describe("receipt input contract", () => {
       }),
     ).toEqual({
       ...receipt,
+      entryKind: "receipt",
       companyId: "company",
       netKg: 12.346,
       lotNo: null,
       grossKg: null,
       tareKg: null,
       bags: null,
+      eachBagKg: null,
       cones: null,
+      boxes: null,
       notes: null,
       denier: null,
+      doNo: null,
       challanNo: null,
+      invoiceNo: null,
+      creditNoteWithStock: false,
     });
     expect(
       rawEntryInputSchema.parse({
@@ -209,6 +215,81 @@ describe("receipt input contract", () => {
       ).toBeNull();
     },
   );
+  test("calculates netKg from bags × eachBagKg unless gross and tare set net, and trims purchase refs", () => {
+    const merchant = rawEntryInputSchema.parse({
+      date: "2026-10-28",
+      supplierId: "supplier",
+      ownerId: "owner",
+      bags: 20,
+      eachBagKg: 42.8,
+      cones: 240,
+      boxes: 12,
+      doNo: "  DO-412  ",
+      challanNo: "  GC-88  ",
+      invoiceNo: "  INV-2026-118  ",
+      creditNoteWithStock: true,
+    });
+    expect(merchant).toMatchObject({
+      entryKind: "receipt",
+      bags: 20,
+      eachBagKg: 42.8,
+      netKg: 856,
+      cones: 240,
+      boxes: 12,
+      doNo: "DO-412",
+      challanNo: "GC-88",
+      invoiceNo: "INV-2026-118",
+      creditNoteWithStock: true,
+    });
+    expect(
+      rawEntryInputSchema.safeParse({
+        ...receipt,
+        eachBagKg: 40,
+        bags: null,
+      }).success,
+    ).toBe(false);
+    expect(
+      rawEntryInputSchema.safeParse({
+        ...receipt,
+        eachBagKg: 40,
+        bags: 0,
+      }).success,
+    ).toBe(false);
+    const weighed = rawEntryInputSchema.parse({
+      ...receipt,
+      grossKg: 100,
+      tareKg: 10,
+      netKg: 90,
+      bags: 2,
+      eachBagKg: 40,
+    });
+    expect(weighed.netKg).toBe(90);
+  });
+  test("opening_stock clears supplier, purchase refs and credit note flag", () => {
+    const opening = rawEntryCreateSchema.parse({
+      companyId: "company",
+      entryKind: "opening_stock",
+      date: "2026-04-01",
+      supplierId: "supplier",
+      ownerId: "owner",
+      netKg: 500,
+      doNo: "DO-1",
+      challanNo: "CH-1",
+      invoiceNo: "INV-1",
+      creditNoteWithStock: true,
+      boxes: 10,
+    });
+    expect(opening).toMatchObject({
+      entryKind: "opening_stock",
+      supplierId: null,
+      doNo: null,
+      challanNo: null,
+      invoiceNo: null,
+      creditNoteWithStock: false,
+      boxes: 10,
+      netKg: 500,
+    });
+  });
   test("malformed JSON is a client error rather than an unhandled exception", async () => {
     expect(
       await readJson(

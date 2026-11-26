@@ -14,7 +14,7 @@ import {
 import { getDb } from "../lib/db";
 import { badRequest, type AuthEnv } from "./auth-shared";
 
-const id = z.string().uuid();
+const id = z.uuid().toLowerCase();
 
 export const authWorkRolesRoute = new Hono<AuthEnv>();
 

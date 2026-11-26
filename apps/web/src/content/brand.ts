@@ -4,12 +4,12 @@
  * re-skins the whole site.
  */
 export const brands = {
-  baseline: {
+  "ink-blue": {
     /** Browser UI colour (`<meta name="theme-color">`); match `--brand-bg`, the header. */
-    themeColor: "#f3efe6",
+    themeColor: "#f4f6fa",
   },
 } as const;
 
-export type BrandName = keyof typeof brands;
+type BrandName = keyof typeof brands;
 
-export const ACTIVE_BRAND: BrandName = "baseline";
+export const ACTIVE_BRAND: BrandName = "ink-blue";

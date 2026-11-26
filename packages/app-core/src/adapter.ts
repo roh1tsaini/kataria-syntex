@@ -8,6 +8,8 @@
  * localStorage or navigator — DOM differences are the adapter's problem.
  */
 
+import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
+
 export type Host = "web" | "electron" | "android";
 
 /** The adapter makes cache reads synchronous. Android hydrates its in-memory
@@ -54,8 +56,11 @@ export interface PlatformAdapter {
   fetchCredentials?: RequestCredentials;
   /** Platform identification and any credentials needed by this transport. */
   requestHeaders?(): Promise<Record<string, string>>;
-  /** Opens the host print dialog for an app-generated, self-contained HTML document. */
-  printDocument(html: string, title: string): Promise<void>;
+  /**
+   * Opens the host print dialog for an app-generated, self-contained HTML
+   * document laid out for `paper` (A5 portrait when omitted).
+   */
+  printDocument(html: string, title: string, paper?: PrintPaper): Promise<void>;
 }
 
 let adapter: PlatformAdapter | null = null;
@@ -71,6 +76,10 @@ export function core(): PlatformAdapter {
   return adapter;
 }
 
-export function printDocument(html: string, title: string): Promise<void> {
-  return core().printDocument(html, title);
+export function printDocument(
+  html: string,
+  title: string,
+  paper?: PrintPaper,
+): Promise<void> {
+  return core().printDocument(html, title, paper);
 }

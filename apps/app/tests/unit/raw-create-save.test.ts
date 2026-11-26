@@ -16,6 +16,7 @@ import { deferred, testAdapter } from "./adapter";
 
 const entry: RawEntry = {
   id: "11111111-1111-4111-8111-111111111111",
+  entryKind: "receipt",
   date: "2026-10-31",
   supplierId: "supplier-id",
   supplierName: "Supplier",
@@ -27,14 +28,20 @@ const entry: RawEntry = {
   grossKg: 11,
   tareKg: null,
   bags: null,
+  eachBagKg: null,
   cones: null,
+  boxes: null,
   notes: "Box reference",
   denier: "120D",
+  doNo: null,
   challanNo: "C-1",
+  invoiceNo: null,
+  creditNoteWithStock: false,
   createdAt: "2026-10-31T10:00:00.000Z",
 };
 
 const input: RawEntryInput = {
+  entryKind: "receipt",
   date: "2026-10-31",
   supplierId: " supplier-id ",
   ownerId: " owner-id ",
@@ -43,14 +50,20 @@ const input: RawEntryInput = {
   grossKg: 11,
   tareKg: null,
   bags: null,
+  eachBagKg: null,
   cones: null,
+  boxes: null,
   notes: " Box reference ",
   denier: " 120D ",
+  doNo: null,
   challanNo: " C-1 ",
+  invoiceNo: null,
+  creditNoteWithStock: false,
 };
 
 const normalized = {
   companyId: "company-id",
+  entryKind: "receipt" as const,
   date: "2026-10-31",
   supplierId: "supplier-id",
   ownerId: "owner-id",
@@ -59,10 +72,15 @@ const normalized = {
   grossKg: 11,
   tareKg: null,
   bags: null,
+  eachBagKg: null,
   cones: null,
+  boxes: null,
   notes: "Box reference",
   denier: "120D",
+  doNo: null,
   challanNo: "C-1",
+  invoiceNo: null,
+  creditNoteWithStock: false,
 };
 
 const context: RawCreateSaveContext = {

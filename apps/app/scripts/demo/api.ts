@@ -1,8 +1,23 @@
 import { demoSearchApi } from "./search.ts";
+import { demoOverviewApi } from "./overview.ts";
+import { demoOperationRegisters } from "./operation-registers.ts";
 import { demoMastersApi } from "./masters.ts";
+import { demoPvcTubesApi } from "./pvc-tubes.ts";
 import { demoJobWorkApi } from "./job-work.ts";
 import { demoOrdersApi } from "./orders.ts";
 import { Hono } from "hono";
+import { deleteCookie, getCookie, setCookie } from "hono/cookie";
+import {
+  selectRawEntries,
+  summarizeReceiptWeights,
+} from "@kataria-syntex/app-core";
+import {
+  readRegisterCursor,
+  readScopedCursor,
+  registerScope,
+  registerWords,
+  REGISTER_BATCH,
+} from "../../src/server/lib/register-read";
 import { z } from "zod";
 import {
   RAW_CREATE_OPERATION_SCOPE,
@@ -13,11 +28,20 @@ import {
 import {
   RAW_STOCK_CHECK_OPERATION_SCOPE,
   RAW_WEIGHT_CORRECTION_OPERATION_SCOPE,
+  buildRawQualityStockGroups,
+  fmtDay,
+  fmtKg,
+  rawQualityStockReportSchema,
+  rawRegisterCriteriaSchema,
   rawStockActionResultSchema,
   rawStockEvidencePageSchema,
   rawStockPhysicalCheckInputSchema,
   rawStockWeightCorrectionInputSchema,
+  recycleBinCriteriaSchema,
+  recycleBinCursorSchema,
   telegramAdministratorSchema,
+  type RecycleBinCriteria,
+  type RecycleBinCursor,
   type ManagementEvent,
   type TelegramAdministrator,
 } from "@kataria-syntex/shared";
@@ -145,9 +169,33 @@ function addVersion(
 export function createDemoApi() {
   const data = createDemoRecords();
   const app = new Hono();
+  app.use("/api/*", async (c, next) => {
+    if (
+      c.req.path !== "/api/health" &&
+      c.req.path !== "/api/auth/config" &&
+      c.req.path !== "/api/auth/demo/session" &&
+      getCookie(c, "demo-signed-out") === "1"
+    )
+      return c.json({ error: "unauthorized" }, 401);
+    await next();
+  });
+  // Signing out ends the sample session in this browser, the same as a real
+  // revoked session. Reopening the sample workspace starts a fresh one.
+  app.post("/api/auth/logout", (c) => {
+    setCookie(c, "demo-signed-out", "1", {
+      httpOnly: true,
+      sameSite: "Lax",
+      path: "/api",
+    });
+    return c.json({ ok: true });
+  });
+  app.post("/api/auth/demo/session", (c) => {
+    deleteCookie(c, "demo-signed-out", { path: "/api" });
+    return c.json({ ok: true });
+  });
   const jobWork = demoJobWorkApi(data);
   const orders = demoOrdersApi(data);
-  app.route("/api/search", demoSearchApi({ data, orders, jobWork }));
+  app.route("/api/overview", demoOverviewApi({ data, orders, jobWork }));
   app.route("/api/job-work", jobWork.app);
   app.route("/api/orders", orders.app);
   const receipts = new Map<string, DemoReceipt>();
@@ -555,7 +603,15 @@ export function createDemoApi() {
     return c.json({ ok: true, revokedCurrent: false });
   });
 
-  app.route("/api", demoMastersApi(data));
+  const masters = demoMastersApi(data);
+  const operations = demoOperationRegisters(data, jobWork, masters.save);
+  app.route(
+    "/api/search",
+    demoSearchApi({ data, orders, jobWork, operations }),
+  );
+  app.route("/api", masters.app);
+  app.route("/api", operations.app);
+  app.route("/api/pvc-tubes", demoPvcTubesApi(data));
 
   app.get("/api/raw-material/challan-check", (c) => {
     const parsed = challanQuery.safeParse(c.req.query());
@@ -587,6 +643,158 @@ export function createDemoApi() {
     return c.json({
       entries,
       stock: jobWork.stockForCompany(parsed.data.company),
+    });
+  });
+  app.get("/api/raw-material/register", async (c) => {
+    const parsed = rawRegisterCriteriaSchema.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const criteria = parsed.data;
+    const scope = await registerScope(
+      { userId: data.user.id, permissionVersion: data.user.permissionVersion },
+      "raw-material",
+      criteria,
+    );
+    const cursor = readRegisterCursor(c.req.query("cursor"), scope);
+    if (cursor === null) return c.json({ error: "invalid_request" }, 400);
+    const all = data.entries
+      .filter(
+        (entry) => !entry.deletedAt && entry.companyId === criteria.company,
+      )
+      .map(publicEntry);
+    const matching = selectRawEntries(
+      all.filter(
+        (entry) =>
+          (!criteria.first || entry.date >= criteria.first) &&
+          (!criteria.last || entry.date <= criteria.last),
+      ),
+      criteria.q ?? "",
+      {
+        supplierId: criteria.supplier ?? "",
+        ownerId: criteria.owner ?? "",
+        denier: criteria.denier ?? "",
+        period: "all",
+      },
+      { key: criteria.sort, direction: criteria.direction },
+    );
+    const reverse = cursor?.edge === "prev";
+    const foundIndex = cursor
+      ? matching.findIndex((entry) => entry.id === cursor.id)
+      : -1;
+    const end = reverse
+      ? Math.max(0, foundIndex)
+      : Math.min(
+          matching.length,
+          (foundIndex === -1 ? 0 : foundIndex + 1) + REGISTER_BATCH,
+        );
+    const start = reverse
+      ? Math.max(0, end - REGISTER_BATCH)
+      : foundIndex === -1
+        ? 0
+        : foundIndex + 1;
+    const entries = matching.slice(start, end);
+    const stock = jobWork.stockForCompany(criteria.company);
+    const first = entries[0];
+    const last = entries.at(-1);
+    const names = (pairs: (readonly [string | null, string | null])[]) =>
+      [...new Map(pairs)].flatMap(([id, name]) =>
+        id && name ? [{ id, name }] : [],
+      );
+    return c.json({
+      entries,
+      stock: Object.fromEntries(
+        entries.map((entry) => [entry.id, stock[entry.id]]),
+      ),
+      summary: {
+        ...summarizeReceiptWeights(matching),
+        count: matching.length,
+        total: all.length,
+        supplierCount: new Set(
+          matching.flatMap((entry) =>
+            entry.supplierId ? [entry.supplierId] : [],
+          ),
+        ).size,
+      },
+      facets: cursor
+        ? undefined
+        : {
+            suppliers: names(
+              all.map((entry) => [entry.supplierId, entry.supplierName]),
+            ),
+            owners: names(all.map((entry) => [entry.ownerId, entry.ownerName])),
+            deniers: [
+              ...new Set(
+                all.flatMap((entry) => (entry.denier ? [entry.denier] : [])),
+              ),
+            ],
+          },
+      nextCursor:
+        last && end < matching.length
+          ? {
+              scope,
+              id: last.id,
+              date: last.date,
+              createdAt: last.createdAt,
+              value: last[criteria.sort],
+            }
+          : null,
+      prevCursor:
+        first && start > 0
+          ? {
+              scope,
+              id: first.id,
+              date: first.date,
+              createdAt: first.createdAt,
+              value: first[criteria.sort],
+              edge: "prev" as const,
+            }
+          : null,
+    });
+  });
+  app.get("/api/raw-material/quality-stock", (c) => {
+    const parsed = companyQuery.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const stock = jobWork.stockForCompany(parsed.data.company);
+    const groups = buildRawQualityStockGroups(
+      data.entries.flatMap((entry) => {
+        if (entry.deletedAt || entry.companyId !== parsed.data.company)
+          return [];
+        const summary = stock[entry.id];
+        if (!summary) return [];
+        const row = publicEntry(entry);
+        return [
+          {
+            entryId: row.id,
+            entryKind: row.entryKind,
+            date: row.date,
+            lotNo: row.lotNo,
+            supplierName: row.supplierName,
+            challanNo: row.challanNo,
+            doNo: row.doNo,
+            invoiceNo: row.invoiceNo,
+            denier: row.denier,
+            ownerId: row.ownerId,
+            ownerType: row.ownerType,
+            ownerName: row.ownerName,
+            stock: summary,
+          },
+        ];
+      }),
+    );
+    return c.json(rawQualityStockReportSchema.parse({ groups }));
+  });
+  app.get("/api/raw-material/:id", (c) => {
+    const companyId = c.req.query("company");
+    if (!companyId) return c.json({ error: "invalid_request" }, 400);
+    const row = data.entries.find(
+      (entry) =>
+        entry.id === c.req.param("id") &&
+        entry.companyId === companyId &&
+        !entry.deletedAt,
+    );
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json({
+      entry: publicEntry(row),
+      stock: jobWork.stockForCompany(companyId)[row.id],
     });
   });
   app.post("/api/raw-material", async (c) => {
@@ -844,6 +1052,9 @@ export function createDemoApi() {
       (row) => row.id === c.req.param("id") && !row.deletedAt,
     );
     if (!entry) return c.json({ error: "not_found" }, 404);
+    if (operations.hasRawBatchAllocation(entry.id)) {
+      return c.json({ error: "stock_already_moved" }, 409);
+    }
     const before = snapshotSchema.parse(entry);
     entry.deletedAt = new Date().toISOString();
     jobWork.advanceStockRevision(entry.id);
@@ -881,44 +1092,192 @@ export function createDemoApi() {
     addVersion(entry, "restore", data.user.name, before);
     return c.json({ entry: publicEntry(entry) });
   });
-  app.get("/api/recycle-bin", (c) => {
-    const items: RecycleItem[] = data.entries.flatMap((entry) =>
-      entry.deletedAt
+  app.get("/api/recycle-bin", async (c) => {
+    const parsed = recycleBinCriteriaSchema.safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: "invalid_request" }, 400);
+    const criteria = parsed.data;
+    const scope = await registerScope(
+      { userId: data.user.id, permissionVersion: data.user.permissionVersion },
+      "recycle-bin",
+      criteria,
+    );
+    const cursor = readScopedCursor(
+      c.req.query("cursor"),
+      scope,
+      recycleBinCursorSchema,
+    );
+    if (cursor === null) return c.json({ error: "invalid_request" }, 400);
+
+    const nowMs = Date.now();
+    const cutoff = nowMs - 30 * DAY;
+    const weekUpper = nowMs - (30 - 7) * DAY;
+    const retained = (id: string) =>
+      jobWork.hasEvidence(id) || jobWork.hasIssuedSend(id);
+    const allItems: RecycleItem[] = data.entries.flatMap((entry) =>
+      entry.deletedAt &&
+      (Date.parse(entry.deletedAt) > cutoff || retained(entry.id))
         ? [
             {
               entity: "raw_entry" as const,
               id: entry.id,
-              title: `${entry.supplierName ?? "No sender recorded"} · ${entry.netKg === null ? "Unweighed" : `${entry.netKg} kg`}`,
-              description: `${data.companies.find((company) => company.id === entry.companyId)?.name ?? ""} · Lot ${entry.lotNo ?? "—"}`,
+              title:
+                entry.entryKind === "opening_stock"
+                  ? entry.lotNo
+                    ? `Opening stock · Lot ${entry.lotNo}`
+                    : "Opening stock"
+                  : entry.lotNo
+                    ? `${entry.supplierName ?? "No sender recorded"} · Lot ${entry.lotNo}`
+                    : (entry.supplierName ?? "Raw material receipt"),
+              description: `${entry.netKg === null ? "kg unknown" : `${fmtKg(entry.netKg)} kg`} · entered ${fmtDay(entry.date)}`,
               deletedAt: entry.deletedAt,
-              purgeAt:
-                jobWork.hasEvidence(entry.id) || jobWork.hasIssuedSend(entry.id)
-                  ? null
-                  : new Date(
-                      Date.parse(entry.deletedAt) + 30 * DAY,
-                    ).toISOString(),
+              purgeAt: retained(entry.id)
+                ? null
+                : new Date(
+                    Date.parse(entry.deletedAt) + 30 * DAY,
+                  ).toISOString(),
             },
           ]
         : [],
     );
-    items.push(...orders.recycleItems());
-    items.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
-    return c.json({ items });
+    allItems.push(...orders.recycleItems(), ...operations.recycleItems());
+
+    const words = registerWords(criteria.q);
+    const compare = (
+      a: RecycleItem,
+      b: RecycleItem,
+      sort: RecycleBinCriteria["sort"],
+      direction: RecycleBinCriteria["direction"],
+    ) => {
+      const dir = direction === "asc" ? 1 : -1;
+      let cmp = 0;
+      if (sort === "purgeAt") {
+        if (
+          a.purgeAt !== b.purgeAt &&
+          (a.purgeAt === null || b.purgeAt === null)
+        )
+          return a.purgeAt === null ? 1 : -1;
+        cmp = (a.purgeAt ?? "").localeCompare(b.purgeAt ?? "");
+      } else if (sort === "title") {
+        cmp = a.title.toLowerCase().localeCompare(b.title.toLowerCase());
+      } else {
+        cmp = a.deletedAt.localeCompare(b.deletedAt);
+      }
+      return (
+        dir * cmp ||
+        b.deletedAt.localeCompare(a.deletedAt) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+      );
+    };
+
+    const matching = allItems
+      .filter((item) => {
+        if (criteria.deletedAfter && item.deletedAt < criteria.deletedAfter)
+          return false;
+        if (criteria.deletedBefore && item.deletedAt > criteria.deletedBefore)
+          return false;
+        if (
+          criteria.deadline === "week" &&
+          (item.purgeAt === null ||
+            Date.parse(item.deletedAt) <= cutoff ||
+            Date.parse(item.deletedAt) > weekUpper)
+        ) {
+          return false;
+        }
+        if (words.length) {
+          const text = `${item.title} ${item.description}`.toLowerCase();
+          if (!words.every((word) => text.includes(word))) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => compare(a, b, criteria.sort, criteria.direction));
+
+    const reverse = Boolean(cursor && cursor.edge === "prev");
+    const cursorRef: RecycleItem | null = cursor
+      ? {
+          entity: cursor.entity,
+          id: cursor.id,
+          title: typeof cursor.value === "string" ? cursor.value : "",
+          description: "",
+          deletedAt: cursor.deletedAt,
+          purgeAt: criteria.sort === "purgeAt" ? (cursor.value ?? null) : null,
+        }
+      : null;
+    const windowItems = cursorRef
+      ? matching.filter((item) => {
+          const ord = compare(
+            item,
+            cursorRef,
+            criteria.sort,
+            criteria.direction,
+          );
+          return reverse ? ord < 0 : ord > 0;
+        })
+      : matching;
+    const sliced = reverse
+      ? windowItems.slice(-(REGISTER_BATCH + 1))
+      : windowItems.slice(0, REGISTER_BATCH + 1);
+    const hasMore = sliced.length > REGISTER_BATCH;
+    const items = reverse
+      ? sliced.slice(-REGISTER_BATCH)
+      : sliced.slice(0, REGISTER_BATCH);
+    const first = items[0];
+    const last = items.at(-1);
+    const makeCursor = (
+      item: RecycleItem,
+      edge?: "prev",
+    ): RecycleBinCursor => ({
+      scope,
+      entity: item.entity,
+      id: item.id,
+      deletedAt: item.deletedAt,
+      ...(criteria.sort === "deletedAt"
+        ? {}
+        : {
+            value:
+              criteria.sort === "title"
+                ? item.title.toLowerCase()
+                : item.purgeAt,
+          }),
+      ...(edge ? { edge } : {}),
+    });
+
+    return c.json({
+      items,
+      summary: {
+        count: matching.length,
+        total: allItems.length,
+      },
+      nextCursor:
+        (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
+          ? makeCursor(last)
+          : null,
+      prevCursor:
+        (reverse
+          ? hasMore && Boolean(first)
+          : Boolean(cursor) && Boolean(first)) && first
+          ? makeCursor(first, "prev")
+          : null,
+    });
   });
   app.post("/api/recycle-bin/raw_entry/:id/restore", (c) => {
     const entry = data.entries.find(
-      (row) => row.id === c.req.param("id") && row.deletedAt,
+      (row) =>
+        row.id === c.req.param("id") &&
+        row.deletedAt &&
+        (Date.parse(row.deletedAt) > Date.now() - 30 * DAY ||
+          jobWork.hasEvidence(row.id) ||
+          jobWork.hasIssuedSend(row.id)),
     );
     if (!entry) return c.json({ error: "not_found" }, 404);
     entry.deletedAt = null;
     jobWork.advanceStockRevision(entry.id);
     addVersion(entry, "restore", data.user.name, null);
-    return c.json({ status: "ok" });
+    return c.json({ status: "restored" });
   });
   app.post("/api/recycle-bin/order/:id/restore", (c) => {
     if (!orders.restore(c.req.param("id")))
       return c.json({ error: "not_found" }, 404);
-    return c.json({ status: "ok" });
+    return c.json({ status: "restored" });
   });
 
   app.all("/api/auth/*", (c) => c.json({ error: "forbidden" }, 403));

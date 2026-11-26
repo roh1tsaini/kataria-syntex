@@ -66,6 +66,15 @@ const eslintConfig = [
     rules: {
       "react-hooks/rules-of-hooks": "error",
       "react-hooks/exhaustive-deps": "error",
+      // Plain-http LAN pages are not secure contexts, so randomUUID is missing.
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "crypto",
+          property: "randomUUID",
+          message: "Use randomId() from @kataria-syntex/app-core.",
+        },
+      ],
     },
   },
 ];

@@ -2,11 +2,88 @@ import {
   jobSendRequestHash,
   jobSendSchema,
   resolveRawStockSummary,
-  type JobWorkData,
+  type JobSource,
   type RawEntry,
   type RawStockRegister,
+  type RawStockSummary,
 } from "@kataria-syntex/shared";
+import {
+  selectRawEntries,
+  summarizeReceiptWeights,
+} from "@kataria-syntex/app-core";
+
+function fulfillRawRegister(
+  route: import("@playwright/test").Route,
+  entries: RawEntry[],
+  stock: Record<string, RawStockSummary>,
+) {
+  const url = new URL(route.request().url());
+  const q = url.searchParams.get("q") ?? "";
+  const cursorRaw = url.searchParams.get("cursor");
+  const cursor = cursorRaw
+    ? (JSON.parse(cursorRaw) as { id: string; edge?: "prev" })
+    : null;
+  const matching = selectRawEntries(
+    entries,
+    q,
+    { supplierId: "", ownerId: "", denier: "", period: "all" },
+    { key: "date", direction: "desc" },
+  );
+  const reverse = cursor?.edge === "prev";
+  const foundIndex = cursor
+    ? matching.findIndex((e) => e.id === cursor.id)
+    : -1;
+  const end = reverse
+    ? Math.max(0, foundIndex)
+    : Math.min(matching.length, (foundIndex === -1 ? 0 : foundIndex + 1) + 50);
+  const start = reverse
+    ? Math.max(0, end - 50)
+    : foundIndex === -1
+      ? 0
+      : foundIndex + 1;
+  const page = matching.slice(start, end);
+  const firstRow = page[0];
+  const lastRow = page.at(-1);
+  const scope = "s".repeat(43);
+  return route.fulfill({
+    json: {
+      entries: page,
+      stock: Object.fromEntries(page.map((e) => [e.id, stock[e.id]])),
+      summary: {
+        ...summarizeReceiptWeights(matching),
+        count: matching.length,
+        total: entries.length,
+        supplierCount: new Set(
+          matching.flatMap((e) => (e.supplierId ? [e.supplierId] : [])),
+        ).size,
+      },
+      facets: cursor ? undefined : { suppliers: [], owners: [], deniers: [] },
+      nextCursor:
+        lastRow && end < matching.length
+          ? {
+              scope,
+              id: lastRow.id,
+              date: lastRow.date,
+              createdAt: lastRow.createdAt,
+              value: lastRow.date,
+            }
+          : null,
+      prevCursor:
+        firstRow && start > 0
+          ? {
+              scope,
+              id: firstRow.id,
+              date: firstRow.date,
+              createdAt: firstRow.createdAt,
+              value: firstRow.date,
+              edge: "prev",
+            }
+          : null,
+    },
+  });
+}
 import { test, expect, newReceipt } from "./fixtures/app";
+import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { cardDragOrigin, dragCard } from "./fixtures/pointer-drag";
 import type { Page } from "@playwright/test";
 
@@ -18,7 +95,7 @@ async function switchView(
   if (isMobile) {
     await page.getByRole("button", { name: /^Filter and sort/ }).click();
     await page.getByRole("button", { name: view, exact: true }).click();
-    await page.getByRole("button", { name: "Done", exact: true }).click();
+    await closeFilterSheet(page);
   } else {
     await page.getByRole("button", { name: view, exact: true }).click();
   }
@@ -63,8 +140,8 @@ test("board and list keep criteria and show recorded stock states", async ({
       }),
     ]),
   );
-  await page.route("**/api/raw-material?**", (route) =>
-    route.fulfill({ json: { entries, stock } }),
+  await page.route("**/api/raw-material/register?**", (route) =>
+    fulfillRawRegister(route, entries, stock),
   );
   await page.goto("/raw-material?extra=retained");
   await switchView(page, isMobile, "Board");
@@ -112,8 +189,8 @@ test("a missing stock summary reports an error instead of inventing availability
     "/api/raw-material?company=demo-company",
   );
   const original = (await response.json()) as RawStockRegister;
-  await page.route("**/api/raw-material?**", (route) =>
-    route.fulfill({ json: { entries: original.entries, stock: {} } }),
+  await page.route("**/api/raw-material/register?**", (route) =>
+    fulfillRawRegister(route, original.entries, {}),
   );
   await page.goto("/raw-material?view=board");
   await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
@@ -139,10 +216,8 @@ test("a held receipt opens the physical check without writing", async ({
     quantityReviewRequired: true,
     latestCheck: null,
   });
-  await page.route("**/api/raw-material?**", (route) =>
-    route.fulfill({
-      json: { entries: raw.entries, stock: { ...raw.stock, [entry.id]: held } },
-    }),
+  await page.route("**/api/raw-material/register?**", (route) =>
+    fulfillRawRegister(route, raw.entries, { ...raw.stock, [entry.id]: held }),
   );
   let writes = 0;
   page.on("request", (request) => {
@@ -157,7 +232,7 @@ test("a held receipt opens the physical check without writing", async ({
   await lane.getByRole("button", { name: /^Check stock for / }).click();
   const check = page.locator('[data-work-page="receipt-stock"]');
   await expect(
-    check.getByRole("heading", { name: "Check remaining stock" }),
+    check.getByRole("heading", { name: "Count what's left" }),
   ).toBeVisible();
   await expect(check.getByLabel("Remaining net weight (kg)")).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -172,14 +247,13 @@ test("a stale source stays unavailable through task reload and Back", async ({
     await demoApi.request("/api/raw-material?company=demo-company")
   ).json()) as RawStockRegister;
   const job = (await (
-    await demoApi.request("/api/job-work?company=demo-company")
-  ).json()) as JobWorkData;
+    await demoApi.request("/api/job-work/stock?company=demo-company")
+  ).json()) as { stock: JobSource[] };
   const source = job.stock[0];
   expect(source).toBeDefined();
-  await page.route("**/api/job-work?**", (route) =>
+  await page.route("**/api/job-work/stock?**", (route) =>
     route.fulfill({
       json: {
-        ...job,
         stock: job.stock.filter((item) => item.receiptId !== source.receiptId),
       },
     }),
@@ -212,18 +286,17 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
       response.request().method() === "POST" &&
       response.url().endsWith("/api/raw-material"),
   );
-  await form.getByRole("button", { name: "Add entry", exact: true }).click();
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   const { entry } = (await (await created).json()) as { entry: RawEntry };
   const batchId = "distinct-batch-for-board";
   let sends = 0;
   let submittedSource = "";
-  await page.route("**/api/job-work?**", async (route) => {
+  await page.route("**/api/job-work/stock?**", async (route) => {
     const result = (await (
       await demoApi.request(route.request().url())
-    ).json()) as JobWorkData;
+    ).json()) as { stock: JobSource[] };
     await route.fulfill({
       json: {
-        ...result,
         stock: result.stock.map((source) =>
           source.receiptId === entry.id ? { ...source, id: batchId } : source,
         ),
@@ -265,7 +338,7 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
   await page.keyboard.press("Enter");
   let send = page.locator('[data-work-page="job-send"]');
   await expect(send).toBeVisible();
-  await expect(send.getByRole("combobox", { name: "Source yarn" })).toHaveValue(
+  await expect(send.getByRole("combobox", { name: "Yarn source" })).toHaveValue(
     /BOARD-SEND/,
   );
   await expect(page).toHaveURL(new RegExp(`task=send\\.${entry.id}`));
@@ -280,13 +353,14 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
   ).toHaveValue("BOARD-SEND");
   await sendAction.click();
   send = page.locator('[data-work-page="job-send"]');
-  await send.getByRole("combobox", { name: "Job worker" }).click();
+  await send.getByRole("combobox", { name: "Worker" }).click();
   await page
     .getByRole("option", { name: "Surat Dye Works", exact: true })
     .click();
-  await send.getByLabel("Gross (kg)", { exact: true }).fill("40");
+  await send.getByLabel("Gross weight", { exact: true }).fill("40");
+  await send.getByRole("button", { name: "Packaging tare and bags" }).click();
   await send.getByLabel("Enter less manually").check();
-  await send.getByLabel("Less (kg)", { exact: true }).fill("0");
+  await send.getByLabel("Less weight", { exact: true }).fill("0");
   await send
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();
@@ -436,13 +510,14 @@ test("an uncertain send stays on the guarded form without a second write", async
     .click();
   const send = page.locator('[data-work-page="job-send"]');
   await expect(send).toBeVisible();
-  await send.getByRole("combobox", { name: "Job worker" }).click();
+  await send.getByRole("combobox", { name: "Worker" }).click();
   await page
     .getByRole("option", { name: "Surat Dye Works", exact: true })
     .click();
-  await send.getByLabel("Gross (kg)", { exact: true }).fill("1");
+  await send.getByLabel("Gross weight", { exact: true }).fill("1");
+  await send.getByRole("button", { name: "Packaging tare and bags" }).click();
   await send.getByLabel("Enter less manually").check();
-  await send.getByLabel("Less (kg)", { exact: true }).fill("0");
+  await send.getByLabel("Less weight", { exact: true }).fill("0");
   await send
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();
@@ -527,24 +602,24 @@ test("large boards keep mounted cards bounded and retain a focused card", async 
     quantityReviewRequired: false,
     latestCheck: null,
   });
-  await page.route("**/api/raw-material?**", (route) =>
-    route.fulfill({
-      json: {
-        entries,
-        stock: Object.fromEntries(entries.map((entry) => [entry.id, summary])),
-      },
-    }),
+  await page.route("**/api/raw-material/register?**", (route) =>
+    fulfillRawRegister(
+      route,
+      entries,
+      Object.fromEntries(entries.map((entry) => [entry.id, summary])),
+    ),
   );
   await page.goto("/raw-material?view=board");
   const available = await openColumn(page, isMobile, "Available");
-  await expect(available).toContainText("600");
+  await expect(available).toContainText("50");
   const focused = available.getByRole("button", { name: /^Send / }).first();
   await focused.focus();
   const scroll = page
     .locator(".shell-tab-pane.shell-scroll:visible, .shell-scroll:visible")
     .first();
   const reveal = page.locator(".register-reveal-end");
-  for (const target of [50, 75, 100]) {
+  await expect(reveal).toContainText("Showing 50 of 600 records");
+  for (const target of [100, 150]) {
     await scroll.evaluate((node) => {
       node.scrollTop = node.scrollHeight;
     });

@@ -6,7 +6,7 @@ CREATE TABLE `telegram_admins` (
   PRIMARY KEY (`telegram_id`),
   KEY `idx_telegram_admins_enabled` (`enabled`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
+--> statement-breakpoint
 CREATE TABLE `telegram_pending_actions` (
   `nonce` varchar(36) NOT NULL,
   `source_update_id` varchar(20) NOT NULL,

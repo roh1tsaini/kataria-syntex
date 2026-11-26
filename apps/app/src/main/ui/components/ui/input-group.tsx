@@ -63,14 +63,14 @@ function InputGroupAddon({
 }
 
 const inputGroupButtonVariants = cva(
-  "ui-input-group-button flex self-center items-center gap-1.5 rounded-(--radius-group-button) py-0.5 text-(length:--text-control-sm) shadow-none",
+  "ui-input-group-button flex self-center items-center gap-1.5 rounded-(--radius-group-button) py-0 text-(length:--text-control-sm) shadow-none",
   {
     variants: {
       size: {
-        xs: "min-h-6 gap-1 px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
-        sm: "min-h-7 gap-1.5 px-2 [&>svg:not([class*='size-'])]:size-3.5",
-        "icon-xs": "size-6 min-h-0 p-0 has-[>svg]:p-0",
-        "icon-sm": "size-7 min-h-0 p-0 has-[>svg]:p-0",
+        xs: "min-h-(--touch-min) gap-1 px-1.5 [&>svg:not([class*='size-'])]:size-3.5",
+        sm: "min-h-(--touch-min) gap-1.5 px-2 [&>svg:not([class*='size-'])]:size-3.5",
+        "icon-xs": "size-(--touch-min) min-h-0 p-0 has-[>svg]:p-0",
+        "icon-sm": "size-(--touch-min) min-h-0 p-0 has-[>svg]:p-0",
       },
     },
     defaultVariants: {

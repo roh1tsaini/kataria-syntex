@@ -33,7 +33,7 @@ class MainActivity : BridgeActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // Capacitor's legacy StatusBar plugin reapplies the device preference.
+        // Capacitor's SystemBars resets the bar icons to the device theme here.
         applyAppearance()
     }
 

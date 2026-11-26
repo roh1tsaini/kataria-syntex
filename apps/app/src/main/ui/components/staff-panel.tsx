@@ -28,9 +28,6 @@ import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
 import { RegisterCard } from "./register-card";
 
-const DESTRUCTIVE_OUTLINE =
-  "border-destructive/40 text-destructive hover:border-destructive/60 hover:bg-(--destructive-soft) hover:text-destructive active:bg-(--destructive-active)";
-
 export type StaffDraft = {
   name: string;
   username: string;
@@ -336,9 +333,8 @@ export function StaffDetailPage({
             </Button>
             <Button
               size="sm"
-              variant="outline"
-              className={
-                person.status === "active" ? DESTRUCTIVE_OUTLINE : undefined
+              variant={
+                person.status === "active" ? "destructive-outline" : "outline"
               }
               disabled={busy}
               onClick={() => onToggleStatus(person)}
@@ -347,8 +343,7 @@ export function StaffDetailPage({
             </Button>
             <Button
               size="sm"
-              variant="outline"
-              className={DESTRUCTIVE_OUTLINE}
+              variant="destructive-outline"
               disabled={busy}
               onClick={() => onReset(person)}
             >
@@ -445,7 +440,7 @@ export function StaffFormPage({
           </div>
           <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
             <Field>
-              <FieldLabel htmlFor="staff-email">Email (optional)</FieldLabel>
+              <FieldLabel htmlFor="staff-email">Email</FieldLabel>
               <Input
                 id="staff-email"
                 type="email"
@@ -506,7 +501,7 @@ export function StaffFormPage({
                     All work permissions
                   </SelectItem>
                 )}
-                <SelectItem value="__add_role">Add role…</SelectItem>
+                <SelectItem value="__add_role">Add work role…</SelectItem>
               </SelectContent>
             </Select>
           </Field>
@@ -515,11 +510,7 @@ export function StaffFormPage({
           )}
           {error && <FieldError>{error}</FieldError>}
           <div className="work-page-actions">
-            <LoadingButton
-              type="submit"
-              loading={busy}
-              className="max-md:w-full"
-            >
+            <LoadingButton type="submit" loading={busy}>
               {editing ? "Save changes" : "Add staff"}
             </LoadingButton>
           </div>
@@ -587,8 +578,7 @@ export function StaffDevicesPage({
                 {!device.revokedAt && person && (
                   <Button
                     size="sm"
-                    variant="outline"
-                    className={DESTRUCTIVE_OUTLINE}
+                    variant="destructive-outline"
                     disabled={busy}
                     onClick={() => onRevoke(person, device)}
                   >

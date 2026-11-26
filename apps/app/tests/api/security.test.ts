@@ -1,6 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { app } from "../../src/server/index";
+import type { Env } from "../../src/server/env";
 import { APP_VERSION, MIN_APP_VERSION } from "../../src/server/lib/app-version";
+import {
+  fixtureWorkRoleId,
+  fixtureWorkRoleRow,
+} from "../../src/server/db/auth-fixture";
+
+afterEach(() => mock.restore());
 
 const headers = { "X-App-Version": APP_VERSION };
 const permissionsPolicy =
@@ -155,4 +162,132 @@ describe("real Hono API boundary without database credentials", () => {
       });
     },
   );
+});
+
+describe("auth session revocation and UUID parameter normalization", () => {
+  const databaseEnv = {
+    DATABASE_URL: "mysql://test:test@database.example.invalid/test",
+  } as Env;
+  const authHeaders = {
+    Authorization: `Bearer ${"A".repeat(43)}`,
+    "X-App-Version": APP_VERSION,
+  };
+
+  function ownerSessionTransport() {
+    const queries: string[] = [];
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const futureIso = new Date(now.getTime() + 86_400_000).toISOString();
+    const userId = "00000000-0000-4000-8000-000000000001";
+    const cols: Record<string, string | number | null> = {
+      ...fixtureWorkRoleRow,
+      id: userId,
+      user_id: userId,
+      name: "Owner",
+      username: "owner",
+      phone: "+919876543210",
+      email: null,
+      session_id: "session-1",
+      device_id: "device-1",
+      device_label: "Desktop",
+      device_platform: "web",
+      role: "super_admin",
+      status: "active",
+      permission_version: 1,
+      work_role_id: fixtureWorkRoleId,
+      session_revoked_at: null,
+      device_revoked_at: null,
+      revoked_at: null,
+      expires_at: futureIso,
+      last_seen_at: nowIso,
+      totp_verified_at: nowIso,
+      value: userId,
+    };
+    const replyFor = (query: string): Response => {
+      const select = /^select (.+?) from /i.exec(query)?.[1] ?? "";
+      const names = select.split(", ").map((field) => {
+        const alias = / as `([^`]+)`$/i.exec(field)?.[1];
+        return alias ?? [...field.matchAll(/`([^`]+)`/g)].at(-1)?.[1] ?? field;
+      });
+      return Response.json(
+        {
+          rows: [
+            names.map((name) => {
+              const v = cols[name] ?? null;
+              return v === null ? null : String(v);
+            }),
+          ],
+          types: names.map((name) => ({
+            name,
+            type: typeof cols[name] === "number" ? "INT" : "VARCHAR",
+          })),
+          rowsAffected: 0,
+        },
+        { headers: { "TiDB-Session": "test-session" } },
+      );
+    };
+    const handler = async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const { query } = JSON.parse(String(init?.body)) as { query: string };
+      queries.push(query);
+      if (
+        /^select /i.test(query) &&
+        !/from `(?:qr_logins|staff_logins)`/i.test(query)
+      ) {
+        return replyFor(query);
+      }
+      return Response.json(
+        { rows: [], types: [], rowsAffected: 1 },
+        { headers: { "TiDB-Session": "test-session" } },
+      );
+    };
+    spyOn(globalThis, "fetch").mockImplementation(
+      handler as unknown as typeof fetch,
+    );
+    return queries;
+  }
+
+  test("logout guards session revocation update with revoked_at is null", async () => {
+    const queries = ownerSessionTransport();
+    const res = await app.request(
+      "/api/auth/logout",
+      { method: "POST", headers: authHeaders },
+      databaseEnv,
+    );
+    expect(res.status).toBe(200);
+    const update = queries.find((q) => /^update `sessions`/i.test(q));
+    expect(update).toContain("`revoked_at` is null");
+  });
+
+  test("auth UUID routes normalize uppercase UUID parameters to lowercase", async () => {
+    const upper = "AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE";
+    const qrQueries = ownerSessionTransport();
+    const qrRes = await app.request(
+      `/api/auth/qr/info?id=${upper}`,
+      { headers: authHeaders },
+      databaseEnv,
+    );
+    expect(qrRes.status).toBe(200);
+    expect(await qrRes.json()).toEqual({
+      status: "not_found",
+      targetName: null,
+      deviceLabel: null,
+    });
+    const qrSelect = qrQueries.find((q) => /from `qr_logins`/i.test(q)) ?? "";
+    expect(qrSelect).toContain(upper.toLowerCase());
+    expect(qrSelect).not.toContain(upper);
+
+    mock.restore();
+    const codeQueries = ownerSessionTransport();
+    const codeRes = await app.request(
+      `/api/auth/staff-login/codes?cursor=${upper}`,
+      { headers: authHeaders },
+      databaseEnv,
+    );
+    expect(codeRes.status).toBe(200);
+    expect(await codeRes.json()).toEqual({ codes: [], nextCursor: null });
+    const codeSelect =
+      codeQueries.find((q) => /from `staff_logins`/i.test(q)) ?? "";
+    expect(codeSelect).toContain(upper.toLowerCase());
+    expect(codeSelect).not.toContain(upper);
+  });
 });

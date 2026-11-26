@@ -40,15 +40,13 @@ for (const theme of ["light", "dark"] as const) {
     await openTab(page, "Masters");
     const secondId = await strip.getByRole("tab").nth(1).getAttribute("id");
     expect(secondId).not.toBe(firstId);
-    await page
-      .getByRole("link", { name: "Connected devices", exact: true })
-      .click();
+    await page.getByRole("link", { name: "Orders", exact: true }).click();
     await expect(strip.getByRole("tab")).toHaveCount(2);
     await expect(strip.getByRole("tab").nth(1)).toHaveAttribute(
       "id",
       secondId ?? "",
     );
-    await expect(strip.getByRole("tab").nth(1)).toHaveText("Connected devices");
+    await expect(strip.getByRole("tab").nth(1)).toHaveText("Orders");
     await page.getByRole("link", { name: "Raw material", exact: true }).click();
     await expect(strip.getByRole("tab")).toHaveCount(2);
     await expect(strip.getByRole("tab").nth(1)).toHaveAttribute(
@@ -156,9 +154,7 @@ test("Back and Forward replace the current tab without growing the strip", async
   const strip = page.getByRole("tablist", { name: "Open work pages" });
   const firstId = await strip.getByRole("tab").getAttribute("id");
   await page.getByRole("link", { name: "Masters", exact: true }).click();
-  await page
-    .getByRole("link", { name: "Connected devices", exact: true })
-    .click();
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
   await page.goBack();
   await expect(strip.getByRole("tab")).toHaveText("Masters");
   await page.goBack();
@@ -167,7 +163,7 @@ test("Back and Forward replace the current tab without growing the strip", async
   await expect(strip.getByRole("tab")).toHaveText("Masters");
   await expect(strip.getByRole("tab")).toHaveAttribute("id", firstId ?? "");
   await expect(strip.getByRole("tab")).toHaveCount(1);
-  await openTab(page, "Connected devices");
+  await openTab(page, "Orders");
   const secondId = await strip.getByRole("tab").nth(1).getAttribute("id");
   await page.goBack();
   await expect(strip.getByRole("tab")).toHaveCount(2);
@@ -599,7 +595,7 @@ test("open forms block tab changes and keep the entered draft", async ({
     includeHidden: true,
   });
   await strip.getByRole("tab", { name: "Raw material", exact: true }).click();
-  await page.getByRole("button", { name: "New entry", exact: true }).click();
+  await page.getByRole("button", { name: "New receipt", exact: true }).click();
   const form = page.locator(`[data-work-page="receipt"]`);
   await form.getByLabel("Net weight", { exact: false }).fill("42");
   await strip
@@ -666,10 +662,10 @@ test("the + button stops new tabs once the strip is full for the window width", 
   const names = [
     "Home",
     "Masters",
-    "Send to job worker",
-    "Receive from job worker",
+    "Job work",
+    "Packing",
     "Orders",
-    "Recycle bin",
+    "Color recipes",
   ];
   let opened = 0;
   for (const name of names) {
@@ -1437,11 +1433,12 @@ async function issueSend(page: Page) {
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
   const form = page.locator('[data-work-page="job-send"]');
   await expect(form).toBeVisible();
-  await choose(page, "Job worker", "Surat Dye Works");
-  await choose(page, "Source yarn", /KS-1048/);
-  await form.getByLabel("Gross (kg)", { exact: true }).fill("100");
+  await choose(page, "Worker", "Surat Dye Works");
+  await choose(page, "Yarn source", /KS-1048/);
+  await form.getByLabel("Gross weight", { exact: true }).fill("100");
+  await form.getByRole("button", { name: "Packaging tare and bags" }).click();
   await form.getByLabel("Enter less manually").check();
-  await form.getByLabel("Less (kg)", { exact: true }).fill("0");
+  await form.getByLabel("Less weight", { exact: true }).fill("0");
   await form
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();
@@ -1523,7 +1520,7 @@ test("desktop: Share on WhatsApp opens the one WhatsApp tab beside the challan t
 
   const details = await issueSend(page);
   const challanTab = strip.getByRole("tab", {
-    name: "Send to job worker",
+    name: "Job work",
     exact: true,
   });
   const challanTabId = await challanTab.getAttribute("id");
@@ -1539,9 +1536,7 @@ test("desktop: Share on WhatsApp opens the one WhatsApp tab beside the challan t
   const whatsAppId = stripTabId(await whatsAppTab.getAttribute("id"));
   // The originating tab is untouched and keeps its own page.
   await expect(challanTab).toHaveAttribute("id", challanTabId ?? "");
-  await expect(
-    page.getByRole("tabpanel", { name: "Send to job worker" }),
-  ).toBeHidden();
+  await expect(page.getByRole("tabpanel", { name: "Job work" })).toBeHidden();
   expect(await shareCalls(page)).toHaveLength(1);
   expect((await shareCalls(page))[0]?.[0]).toMatch(/^Challan JW/);
 
@@ -1611,8 +1606,8 @@ test("desktop: Share on WhatsApp bypasses the + width limit and reuses one tab",
     "Home",
     "Masters",
     "Orders",
-    "Recycle bin",
-    "Receive from job worker",
+    "Color recipes",
+    "Packing",
   ]) {
     if (await add.isDisabled()) break;
     await openTab(page, name);
@@ -1621,7 +1616,7 @@ test("desktop: Share on WhatsApp bypasses the + width limit and reuses one tab",
   const before = await strip.getByRole("tab").count();
 
   const challanTab = strip.getByRole("tab", {
-    name: "Send to job worker",
+    name: "Job work",
     exact: true,
   });
   await challanTab.click();
@@ -1690,7 +1685,7 @@ test("desktop: switching, toolbar, overlays, F6 and closing drive the WhatsApp h
 
   // Leaving the tab hides the native views but never closes them.
   const challanTab = strip.getByRole("tab", {
-    name: "Send to job worker",
+    name: "Job work",
     exact: true,
   });
   await challanTab.click();
@@ -1909,6 +1904,141 @@ test("desktop: switching, toolbar, overlays, F6 and closing drive the WhatsApp h
   expect(await resetCalls(page)).toBe(0);
 });
 
+test("desktop: notifications dock in the WhatsApp toolbar and never move WhatsApp", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide work tabs only");
+  await useDesktopBridge(page);
+  const details = await openSendDetails(page);
+  const strip = page.getByRole("tablist", { name: "Open work pages" });
+  await pressShare(page, details);
+  const whatsAppTab = strip.getByRole("tab", {
+    name: "WhatsApp",
+    exact: true,
+  });
+  const whatsAppId = stripTabId(await whatsAppTab.getAttribute("id"));
+  await expectPresentation(page, { id: whatsAppId, bounds: "visible" });
+
+  const pane = page.getByRole("tabpanel", { name: "WhatsApp", exact: true });
+  const toolbar = pane.getByRole("toolbar", { name: "WhatsApp", exact: true });
+  const reloadBtn = toolbar.getByRole("button", {
+    name: "Reload WhatsApp",
+    exact: true,
+  });
+  const region = page.locator(".toast-region");
+  // Any notice already on screen is docked; clear it for a clean start.
+  await page.evaluate(async () => {
+    const url = "/src/main/ui/components/toast-store.ts";
+    const module = (await import(url)) as {
+      toast: { dismiss: () => void };
+    };
+    (window as unknown as { __toast: unknown }).__toast = module.toast;
+    module.toast.dismiss();
+  });
+  await expect(region).toHaveCount(0);
+  const before = await lastPresentation(page);
+  const sentBefore = (await presented(page)).length;
+  const toolbarBefore = await toolbar.boundingBox();
+  if (!before?.bounds || !toolbarBefore)
+    throw new Error("The WhatsApp canvas was not measured.");
+
+  // Several notices, long words and an action: one docked card in the row.
+  await page.evaluate(() => {
+    const toast = (
+      window as unknown as {
+        __toast: {
+          info: (title: string, options: object) => void;
+          success: (title: string, options: object) => void;
+        };
+      }
+    ).__toast;
+    const win = window as unknown as { __clicks: number };
+    win.__clicks = 0;
+    for (let index = 1; index <= 3; index += 1)
+      toast.info(`Older notice ${index}`, { duration: 0 });
+    toast.success("Challan ready in WhatsApp", {
+      duration: 0,
+      description:
+        "Open a chat, then press Attach PDF. This description is long enough that it would wrap onto several lines in the usual stack.",
+      action: {
+        label: "Open",
+        keepOpen: true,
+        onClick: () => {
+          win.__clicks += 1;
+        },
+      },
+    });
+  });
+  await expect(region).toHaveAttribute("data-docked", "true");
+  const front = page.locator(
+    '.toast-slot[data-tier="front"]:not([data-closing="true"])',
+  );
+  await expect(front).toHaveCount(1);
+  await expect(front).toContainText("Challan ready in WhatsApp");
+  await expect(
+    page.getByRole("button", { name: /^Show 3 more notifications/ }),
+  ).toBeVisible();
+
+  const card = await front.locator(".toast-card").boundingBox();
+  const bar = await toolbar.boundingBox();
+  const reloadBox = await reloadBtn.boundingBox();
+  if (!card || !bar || !reloadBox) throw new Error("Nothing was measured.");
+  // Inside the toolbar row, left of Reload, above the canvas.
+  expect(card.y).toBeGreaterThanOrEqual(bar.y - 1);
+  expect(card.y + card.height).toBeLessThanOrEqual(bar.y + bar.height + 1);
+  expect(card.y + card.height).toBeLessThanOrEqual(before.bounds.y);
+  expect(card.x + card.width).toBeLessThanOrEqual(reloadBox.x);
+  expect(bar.height).toBeCloseTo(toolbarBefore.height, 0);
+
+  // The action stays usable.
+  await front.getByRole("button", { name: "Open", exact: true }).click();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __clicks: number }).__clicks,
+    ),
+  ).toBe(1);
+
+  // Nothing about the notices reached the host.
+  expect((await presented(page)).length).toBe(sentBefore);
+  expect((await lastPresentation(page))?.bounds).toEqual(before.bounds);
+
+  // Opening the folded notices reaches over the canvas, so WhatsApp hides
+  // like it does for a menu, then returns at the same size.
+  await page
+    .getByRole("button", { name: /^Show 3 more notifications/ })
+    .click();
+  await expect(front).toHaveCount(4);
+  await expectPresentation(page, { id: whatsAppId, bounds: "hidden" });
+  await page.getByRole("button", { name: "Show less", exact: true }).click();
+  await expect(front).toHaveCount(1);
+  await expectPresentation(page, { id: whatsAppId, bounds: "visible" });
+  expect((await lastPresentation(page))?.bounds).toEqual(before.bounds);
+
+  // Clearing them changes nothing either.
+  await page.evaluate(() =>
+    (
+      window as unknown as { __toast: { dismiss: () => void } }
+    ).__toast.dismiss(),
+  );
+  await expect(region).toHaveCount(0);
+  expect((await lastPresentation(page))?.bounds).toEqual(before.bounds);
+  expect((await toolbar.boundingBox())?.height).toBeCloseTo(
+    toolbarBefore.height,
+    0,
+  );
+
+  // Other tabs keep the usual stack.
+  await strip.getByRole("tab", { name: "Job work", exact: true }).click();
+  await page.evaluate(() =>
+    (
+      window as unknown as { __toast: { info: (title: string) => void } }
+    ).__toast.info("Back to normal"),
+  );
+  await expect(region).toBeVisible();
+  await expect(region).not.toHaveAttribute("data-docked", /.*/);
+});
+
 /**
  * Only a visible confirmation, an unresolved save or an open entry form gates
  * tab work, so a read-only send details page lets staff swap between it and
@@ -1931,7 +2061,7 @@ test("desktop: a read-only send details page switches freely to the WhatsApp tab
   await expectPresentation(page, { id: whatsAppId, bounds: "visible" });
 
   const challanTab = strip.getByRole("tab", {
-    name: "Send to job worker",
+    name: "Job work",
     exact: true,
   });
 
@@ -1974,7 +2104,7 @@ test("desktop: a cancelled share leaves the page and adds no WhatsApp tab", asyn
     .click();
   await expect.poll(async () => (await shareCalls(page)).length).toBe(1);
   // The page stays put: no tab, no navigation, no presentation to the host.
-  await expect(page).toHaveURL(/\/send-to-job-worker(\?|$)/);
+  await expect(page).toHaveURL(/\/job-work(\?|$)/);
   await expect(details).toBeVisible();
   await expect(strip.getByRole("tab")).toHaveCount(before);
   await expect(

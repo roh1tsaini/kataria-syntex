@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { products, type YarnProduct } from "@kataria-syntex/shared";
+import { familyGroups } from "@/components/products/catalog";
 import { ProductImage } from "@/components/products/product-image";
 import { ThreadAnchor } from "@/components/thread/thread-anchor";
 import { Reveal } from "@/components/ui/reveal";
@@ -10,19 +10,9 @@ import { TextLink } from "@/components/ui/text-link";
 import { copy } from "@/content/copy";
 import { cn } from "@kataria-syntex/shared";
 
-type Category = YarnProduct["category"];
-
-/** The range by fibre group, each with its real photo and its yarns. */
-const groups = (["Cotton", "Polyester", "Dyed"] as const satisfies Category[])
-  .map((category) => ({
-    category,
-    items: products.filter((product) => product.category === category),
-  }))
-  .filter((group) => group.items.length > 0);
-
 /**
- * The yarn range as an index: one row per fibre group with its photo,
- * alternating sides, and every yarn linked to its page. The thread runs
+ * The yarn range as an index: one row per yarn family with its photo,
+ * alternating sides, and every quality linked to its page. The thread runs
  * down the left lane beside it.
  */
 export function RangePreview() {
@@ -46,12 +36,12 @@ export function RangePreview() {
       </div>
 
       <div className="mt-14 border-t border-ink lg:mt-20">
-        {groups.map((group, index) => {
+        {familyGroups.map((group, index) => {
           const flip = index % 2 === 1;
           const lead = group.items[0];
           return (
             <Reveal
-              key={group.category}
+              key={group.key}
               className="grid gap-8 border-b border-line py-10 lg:grid-cols-12 lg:gap-x-8 lg:py-14"
             >
               <div
@@ -74,11 +64,9 @@ export function RangePreview() {
                   flip ? "lg:col-start-1" : "lg:col-start-6",
                 )}
               >
-                <h3 className="type-display-3">
-                  {group.category} {range.groupSuffix}
-                </h3>
+                <h3 className="type-display-3">{group.label}</h3>
                 <p className="mt-3 text-pretty text-ink-soft">
-                  {range.groups[group.category]}
+                  {range.groups[group.family]}
                 </p>
                 <ul className="mt-6 border-t border-line">
                   {group.items.map((product) => (

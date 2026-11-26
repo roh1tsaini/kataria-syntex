@@ -24,7 +24,15 @@ class DocumentPrintPlugin : Plugin() {
     fun printDocument(call: PluginCall) {
         val html = call.getString("html")
         val title = call.getString("title")
-        if (html == null || html.length > 2_000_000 || title == null || title.length > 100) {
+        val paper = call.getString("paper") ?: "a5-portrait"
+        val mediaSize = when (paper) {
+            "a5-portrait" -> PrintAttributes.MediaSize.ISO_A5
+            "a5-landscape" -> PrintAttributes.MediaSize.ISO_A5.asLandscape()
+            "a4-portrait" -> PrintAttributes.MediaSize.ISO_A4
+            "a4-landscape" -> PrintAttributes.MediaSize.ISO_A4.asLandscape()
+            else -> null
+        }
+        if (html == null || html.length > 2_000_000 || title == null || title.length > 100 || mediaSize == null) {
             call.reject("Invalid print document")
             return
         }
@@ -61,10 +69,14 @@ class DocumentPrintPlugin : Plugin() {
                                 printingView = null
                             }
                         }
-                        manager.print(title, adapter, PrintAttributes.Builder()
-                            .setMediaSize(PrintAttributes.MediaSize.ISO_A5)
+                        val attributes = PrintAttributes.Builder()
+                            .setMediaSize(mediaSize)
                             .setColorMode(PrintAttributes.COLOR_MODE_MONOCHROME)
-                            .build())
+                        // These fixed sheets already include their own insets.
+                        if (paper == "a5-landscape" || paper == "a4-portrait") {
+                            attributes.setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                        }
+                        manager.print(title, adapter, attributes.build())
                         call.resolve()
                     } catch (_: Exception) {
                         view.destroy()

@@ -9,38 +9,35 @@ import {
   type ReactNode,
 } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import {
-  ArrowDownToLine,
-  Building2,
-  FileText,
-  Info,
-  Link2,
-} from "lucide-react";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import { ArrowDownToLine, Building2, FileText, Link2 } from "lucide-react";
 import {
   canWork,
   fmtDay,
   fmtKg,
-  type JobSend,
-  type MasterRecord,
   type WorkerArrivalPage,
   type WorkerArrivalRecord,
 } from "@kataria-syntex/shared";
 import {
+  ApiError,
   friendlyError,
   toastError,
   useAuth,
   type RegisterSort,
 } from "@kataria-syntex/app-core";
+import { appQueryClient, registerAccountKey } from "@/lib/query";
 import {
-  fetchWorkerArrival,
-  listWorkerArrivals,
-  listJobWork,
-  listMasterRecords,
-} from "@/lib/business-api";
+  arrivalFormDependenciesQuery,
+  jobSendDetailQuery,
+  workerArrivalDetailQuery,
+  workerArrivalsPageQuery,
+} from "@/lib/worker-arrivals-queries";
 import { useMasters } from "@/store/masters";
 import { PageLayout } from "@/ui/components/page-layout";
+import { JobWorkTabs } from "@/ui/components/job-work-tabs";
 import { PageHeader } from "@/ui/components/page-header";
-import { nearestScrollContainer, WorkPage } from "@/ui/components/work-page";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { WorkPage } from "@/ui/components/work-page";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import {
   RegisterActions,
@@ -79,14 +76,17 @@ import {
   EmptyMedia,
 } from "@/ui/components/ui/empty";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { MetricStrip } from "@/ui/components/metric-strip";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
-import { QueryMore } from "@/ui/components/query-more";
+import {
+  RegisterServerEnd,
+  RegisterServerStart,
+} from "@/ui/components/register-server-end";
 import { WorkerArrivalForm } from "@/ui/components/worker-arrival-form";
 import {
   WorkerArrivalDetails,
   arrivalMatchingLabel,
-  arrivalRegisterRow,
 } from "@/ui/components/worker-arrival-details";
 import {
   WORK_LAYER_PARAM,
@@ -149,90 +149,55 @@ const SORT_OPTIONS: RegisterSortOption<ArrivalSortKey>[] = [
   { label: "Worker: A to Z", sort: { key: "workerName", direction: "asc" } },
 ];
 
-const workerCollator = new Intl.Collator("en-IN", {
-  numeric: true,
-  sensitivity: "base",
-});
-
 function mergeArrivals(...groups: readonly ArrivalRow[][]): ArrivalRow[] {
   const byId = new Map<string, ArrivalRow>();
   for (const row of groups.flat()) {
     const previous = byId.get(row.id);
     if (!previous || row.revision >= previous.revision) byId.set(row.id, row);
   }
-  return [...byId.values()].sort(
-    (left, right) =>
-      right.date.localeCompare(left.date) || right.id.localeCompare(left.id),
-  );
+  return [...byId.values()];
 }
 
-/** Resolve the original send again for each opened or restored seeded task. */
+/** Resolve the original send and form picks only when a seeded task opens. */
 function SeededArrival({
+  account,
   companyId,
   sendId,
   recovered,
-  masters,
   onBack,
   onSaved,
   onReload,
 }: {
+  account: string | null;
   companyId: string;
   sendId: string | null;
   recovered: boolean;
-  masters: MasterRecord[];
   onBack: () => void;
   onSaved: (id: string) => void;
   onReload: (id: string) => void;
 }) {
-  const [result, setResult] = useState<
-    | { status: "loading" }
-    | { status: "error"; message: string }
-    | { status: "ready"; send: JobSend; sends: JobSend[] }
-  >({ status: "loading" });
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let live = true;
-    if (!sendId) {
-      setResult({
-        status: "error",
-        message:
-          "That original send is unavailable. Go back and choose a send.",
-      });
-      return;
-    }
-    setResult({ status: "loading" });
-    listJobWork(companyId)
-      .then(({ sends }) => {
-        if (!live) return;
-        const send = sends.find(
-          (item) => item.id === sendId && item.companyId === companyId,
-        );
-        setResult(
-          send
-            ? { status: "ready", send, sends }
-            : {
-                status: "error",
-                message:
-                  "That original send is unavailable. Go back and choose a send.",
-              },
-        );
-      })
-      .catch((failure: unknown) => {
-        if (live)
-          setResult({ status: "error", message: friendlyError(failure) });
-      });
-    return () => {
-      live = false;
-    };
-  }, [companyId, sendId, attempt]);
-  if (result.status === "loading") return <WorkLayerSkeleton width="form" />;
-  if (result.status === "error")
+  const sendQuery = useQuery({
+    ...jobSendDetailQuery(account, companyId, sendId ?? ""),
+    enabled: Boolean(account && sendId),
+  });
+  const depsQuery = useQuery({
+    ...arrivalFormDependenciesQuery(account, companyId),
+    enabled: Boolean(account && sendId && sendQuery.isSuccess),
+  });
+  const notFound =
+    !sendId ||
+    (sendQuery.error instanceof ApiError && sendQuery.error.status === 404);
+  if (notFound || sendQuery.isError)
     return (
       <WorkPage
         id="worker-arrival"
         width="form"
         title="Receive yarn"
-        description="We could not open the original send."
+        description={
+          notFound
+            ? "We could not open the original send."
+            : "We could not load this arrival form."
+        }
         onBack={onBack}
       >
         <ScreenNotice
@@ -242,28 +207,161 @@ function SeededArrival({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setAttempt((value) => value + 1)}
+                onClick={() => void sendQuery.refetch()}
               >
                 Try again
               </Button>
             ) : undefined
           }
         >
-          {result.message}
+          {notFound
+            ? "That original send is unavailable. Go back and choose a send."
+            : friendlyError(
+                sendQuery.error,
+                "We could not load this arrival form.",
+              )}
         </ScreenNotice>
       </WorkPage>
     );
+  if (depsQuery.isError)
+    return (
+      <WorkPage
+        id="worker-arrival"
+        width="form"
+        title="Receive yarn"
+        description="We could not load this arrival form."
+        onBack={onBack}
+      >
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void depsQuery.refetch()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {friendlyError(depsQuery.error)}
+        </ScreenNotice>
+      </WorkPage>
+    );
+  if (!sendQuery.data || !depsQuery.data)
+    return <WorkLayerSkeleton width="form" />;
   return (
     <WorkerArrivalForm
       companyId={companyId}
-      sends={result.sends}
-      masters={masters}
-      initialSend={result.send}
+      sends={depsQuery.data.sends}
+      masters={depsQuery.data.masters}
+      initialSend={sendQuery.data}
       initialRecovered={recovered}
       record={null}
       onBack={onBack}
       onSaved={onSaved}
       onReload={onReload}
+    />
+  );
+}
+
+function ArrivalFormLayer({
+  account,
+  companyId,
+  record,
+  formKey,
+  onBack,
+  onSaved,
+  onReload,
+}: {
+  account: string | null;
+  companyId: string;
+  record: WorkerArrivalRecord | null;
+  formKey: string;
+  onBack: () => void;
+  onSaved: (id: string) => void;
+  onReload: (id: string) => void;
+}) {
+  const depsQuery = useQuery({
+    ...arrivalFormDependenciesQuery(account, companyId),
+    enabled: Boolean(account),
+  });
+  if (depsQuery.isError)
+    return (
+      <WorkPage
+        id="worker-arrival"
+        width="form"
+        title={record ? "Worker arrival" : "Receive yarn"}
+        description="We could not load this arrival form."
+        onBack={onBack}
+      >
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void depsQuery.refetch()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {friendlyError(depsQuery.error)}
+        </ScreenNotice>
+      </WorkPage>
+    );
+  if (!depsQuery.data) return <WorkLayerSkeleton width="form" />;
+  return (
+    <WorkerArrivalForm
+      key={formKey}
+      companyId={companyId}
+      sends={depsQuery.data.sends}
+      masters={depsQuery.data.masters}
+      record={record}
+      onBack={onBack}
+      onSaved={onSaved}
+      onReload={onReload}
+    />
+  );
+}
+
+function ArrivalDetailLayer({
+  account,
+  companyId,
+  record,
+  workerName,
+  onBack,
+  onEdit,
+}: {
+  account: string | null;
+  companyId: string;
+  record: WorkerArrivalRecord;
+  workerName: string;
+  onBack: () => void;
+  onEdit?: () => void;
+}) {
+  const sendIds = useMemo(
+    () => [...new Set(record.sources.map((source) => source.sendId))],
+    [record.sources],
+  );
+  const sendQueries = useQueries({
+    queries: sendIds.map((id) => ({
+      ...jobSendDetailQuery(account, companyId, id),
+      enabled: Boolean(account),
+    })),
+  });
+  const sends = useMemo(
+    () => sendQueries.flatMap((query) => (query.data ? [query.data] : [])),
+    [sendQueries],
+  );
+  return (
+    <WorkerArrivalDetails
+      record={record}
+      sends={sends}
+      workerName={sends[0]?.workerName ?? workerName}
+      onBack={onBack}
+      onEdit={onEdit}
     />
   );
 }
@@ -292,8 +390,10 @@ const status = (
         </Badge>
       )}
       {row.uncheckedPortionCount > 0 && (
-        <Badge variant="warning" className="status-badge">
-          {row.uncheckedPortionCount} awaiting QC
+        <Badge variant="secondary" className="status-badge">
+          {row.uncheckedPortionCount === row.portionCount
+            ? "QC not recorded"
+            : `${row.uncheckedPortionCount} QC not recorded`}
         </Badge>
       )}
       {row.failedPortionCount === 0 &&
@@ -303,13 +403,6 @@ const status = (
             QC passed
           </Badge>
         )}
-      {row.pendingRecoveryPortionCount > 0 && (
-        <Badge variant="default" className="status-badge">
-          {row.pendingRecoveryPortionCount} recovered{" "}
-          {row.pendingRecoveryPortionCount === 1 ? "portion" : "portions"}{" "}
-          awaiting allocation
-        </Badge>
-      )}
     </div>
   );
 };
@@ -366,7 +459,11 @@ const ArrivalRegisterRow = memo(function ArrivalRegisterRow({
           </button>
         </RegisterCardHeader>
         <RegisterCardFacts
-          facts={[fmtDay(row.date), row.challanNo ?? "No challan"]}
+          facts={[
+            fmtDay(row.date),
+            row.challanNo ?? "No challan",
+            ...(row.workerInvoiceNo ? [`Inv ${row.workerInvoiceNo}`] : []),
+          ]}
         />
         <RegisterCardActions status={status(row)}>
           <RegisterActions
@@ -395,6 +492,12 @@ const ArrivalRegisterRow = memo(function ArrivalRegisterRow({
             ) : (
               "No challan"
             )}
+            {row.workerInvoiceNo ? (
+              <>
+                {" · "}
+                <span className="record-id">Inv {row.workerInvoiceNo}</span>
+              </>
+            ) : null}
           </div>
         </div>
       </td>
@@ -416,11 +519,12 @@ const ArrivalRegisterRow = memo(function ArrivalRegisterRow({
 
 export function WorkerArrivalsPage() {
   const user = useAuth((state) => state.user);
+  const account = registerAccountKey(user);
   const companyId = useMasters((state) => state.activeCompanyId);
+  const mastersLoaded = useMasters((state) => state.loaded);
+  const parties = useMasters((state) => state.parties);
   const canManage = canWork(user, "job_work.manage");
-  const scope = `${user?.id ?? ""}:${companyId ?? ""}:${user?.permissionVersion ?? ""}:${user?.workRole?.version ?? ""}`;
-  const current = useRef(scope);
-  current.current = scope;
+  const scope = `${account ?? ""}:${companyId ?? ""}`;
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const taskNavigation = useRef({ setParams, state: location.state });
@@ -441,26 +545,22 @@ export function WorkerArrivalsPage() {
   const phone = useFormFactor();
   const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
-  const [page, setPage] = useState<WorkerArrivalPage | null>(null);
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState<RegisterSort<ArrivalSortKey>>({
     key: "date",
     direction: "desc",
   });
-  const [sends, setSends] = useState<JobSend[]>([]);
-  const [masters, setMasterRecords] = useState<MasterRecord[]>([]);
-  const [record, setRecord] = useState<WorkerArrivalRecord | null>(null);
-  const [recordError, setRecordError] = useState<string | null>(null);
-  const recordsInFlight = useRef(new Set<string>());
-  const pendingSavedId = useRef<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [moreError, setMoreError] = useState<string | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const moreInFlight = useRef(false);
-  const loadGeneration = useRef(0);
-  const [tick, setTick] = useState(0);
-  const [loadedScope, setLoadedScope] = useState<string | null>(null);
-  const visible = loadedScope === scope;
+  const searchQuery = useDeferredValue(search);
+  const criteria = useMemo(
+    () => ({
+      q: searchQuery.trim().slice(0, 1000) || undefined,
+      sort: sort.key === "date" ? ("date" as const) : ("worker" as const),
+      direction: sort.direction,
+    }),
+    [searchQuery, sort],
+  );
+  const windowKey = JSON.stringify([scope, criteria]);
+  const [mastersError, setMastersError] = useState<string | null>(null);
   // The task stack is derived from the URL: browser/Android Back walks the
   // open pages, and a reload restores them.
   const layers = useMemo(
@@ -472,66 +572,95 @@ export function WorkerArrivalsPage() {
     setTaskParams,
   );
   useWorkLayerMemory(rootRef, layers.length);
-  const lastLoad = useRef({ scope, tick });
+  const lastScope = useRef(scope);
   const hadCompanyScope = useRef(Boolean(companyId));
   useEffect(() => {
     void useMasters
       .getState()
       .load()
-      .catch((failure: unknown) => setError(friendlyError(failure)));
+      .then(() => setMastersError(null))
+      .catch((failure: unknown) => setMastersError(friendlyError(failure)));
   }, []);
   useEffect(() => {
-    let live = true;
-    loadGeneration.current += 1;
-    if (lastLoad.current.scope !== scope) {
-      setPage(null);
-      setRecord(null);
-      setRecordError(null);
-      pendingSavedId.current = null;
-      setLoadedScope(null);
-      setMoreError(null);
+    if (lastScope.current !== scope) {
+      lastScope.current = scope;
       // Account, company or role changed; open task pages do not survive it.
       if (hadCompanyScope.current) closeLayers(0);
     }
     if (companyId) hadCompanyScope.current = true;
-    lastLoad.current = { scope, tick };
-    setError(null);
-    if (!companyId) {
-      return;
-    }
-    Promise.all([
-      listWorkerArrivals(companyId),
-      listJobWork(companyId),
-      listMasterRecords("party"),
-      listMasterRecords("color"),
-    ])
-      .then(([arrivals, jobs, parties, colors]) => {
-        if (!live || current.current !== scope) return;
-        setPage(arrivals);
-        setMoreError(null);
-        setSends(jobs.sends);
-        setMasterRecords([...parties.records, ...colors.records]);
-        setLoadedScope(scope);
-      })
-      .catch((failure: unknown) => {
-        if (live && current.current === scope) setError(friendlyError(failure));
-      });
-    return () => {
-      live = false;
-    };
-  }, [companyId, scope, tick, closeLayers]);
+  }, [companyId, scope, closeLayers]);
+  const register = useInfiniteQuery({
+    ...workerArrivalsPageQuery(account, companyId, criteria),
+    enabled: Boolean(account && companyId),
+    placeholderData: (previous, nextQuery) =>
+      nextQuery?.queryKey[1] === account && nextQuery?.queryKey[2] === companyId
+        ? previous
+        : undefined,
+  });
+  const pages = register.data?.pages;
+  const firstPage = pages?.[0];
+  const arrivals = useMemo(
+    () => (pages ? mergeArrivals(...pages.map((item) => item.arrivals)) : []),
+    [pages],
+  );
+  const arrivalCount = firstPage?.totalMatching ?? arrivals.length;
+  const companyTotal = firstPage?.total ?? arrivalCount;
+  const summary = firstPage?.summary;
+  const toMatch = summary
+    ? summary.needsMatchingCount + summary.partlyMatchedCount
+    : undefined;
+  const error =
+    mastersError ??
+    (register.error &&
+    !register.isFetchNextPageError &&
+    !register.isFetchPreviousPageError
+      ? friendlyError(register.error)
+      : null);
+  const detailIds = useMemo(
+    () => [
+      ...new Set(
+        layers.flatMap((layer) =>
+          layer.kind === "detail" || layer.kind === "edit" ? [layer.id] : [],
+        ),
+      ),
+    ],
+    [layers],
+  );
+  const detailQueries = useQueries({
+    queries: detailIds.map((id) => ({
+      ...workerArrivalDetailQuery(account, companyId, id),
+      enabled: Boolean(account && companyId),
+    })),
+  });
+  const detailById = useMemo(
+    () => new Map(detailIds.map((id, index) => [id, detailQueries[index]])),
+    [detailIds, detailQueries],
+  );
   const retry = () => {
     if (!companyId) {
       void useMasters
         .getState()
         .load()
-        .catch((failure: unknown) => setError(friendlyError(failure)));
+        .then(() => setMastersError(null))
+        .catch((failure: unknown) => setMastersError(friendlyError(failure)));
+      return;
     }
-    setTick((value) => value + 1);
+    void (async () => {
+      await appQueryClient.cancelQueries({
+        queryKey: ["worker-arrivals", account, companyId],
+      });
+      await appQueryClient.invalidateQueries({
+        queryKey: ["worker-arrivals", account, companyId],
+      });
+    })();
   };
   const requestedSend = params.get("send");
   useEffect(() => {
-    if (requestedSend === null || (!visible && !error)) return;
+    if (
+      requestedSend === null ||
+      (!companyId && !mastersLoaded && !mastersError)
+    )
+      return;
     // Deep links open the seeded form; without the manage permission there is nothing to open.
     if (!canManage) {
       setTaskParams(
@@ -566,59 +695,23 @@ export function WorkerArrivalsPage() {
       { replace: true },
     );
     reestablishSaveTrap();
-  }, [requestedSend, canManage, setTaskParams, visible, error]);
+  }, [
+    requestedSend,
+    canManage,
+    setTaskParams,
+    companyId,
+    mastersLoaded,
+    mastersError,
+  ]);
   const loadRecord = useCallback(
-    async (id: string) => {
-      if (!companyId) return;
-      const captured = scope;
-      const requestKey = `${captured}:${id}`;
-      if (recordsInFlight.current.has(requestKey)) return;
-      recordsInFlight.current.add(requestKey);
-      setRecordError(null);
-      try {
-        const next = await fetchWorkerArrival(companyId, id);
-        if (current.current !== captured) return;
-        setRecord(next.record);
-        const includeSaved = pendingSavedId.current === id;
-        setPage((previous) => {
-          if (
-            !previous ||
-            (!includeSaved && !previous.arrivals.some((row) => row.id === id))
-          )
-            return previous;
-          return {
-            ...previous,
-            arrivals: mergeArrivals(previous.arrivals, [
-              arrivalRegisterRow(next.record),
-            ]),
-          };
-        });
-        if (includeSaved) pendingSavedId.current = null;
-      } catch (failure) {
-        if (current.current === captured)
-          setRecordError(friendlyError(failure));
-      } finally {
-        recordsInFlight.current.delete(requestKey);
-      }
+    (id: string) => {
+      if (!companyId || !account) return;
+      void appQueryClient.invalidateQueries({
+        queryKey: workerArrivalDetailQuery(account, companyId, id).queryKey,
+      });
     },
-    [companyId, scope],
+    [account, companyId],
   );
-  // The detail/edit page the user sees, if any, is derived from the stack.
-  const recordLayerId = useMemo(() => {
-    for (let index = layers.length - 1; index >= 0; index -= 1) {
-      const layer = layers[index];
-      if (layer.kind === "detail" || layer.kind === "edit") return layer.id;
-    }
-    return null;
-  }, [layers]);
-  useEffect(() => {
-    if (!recordLayerId) setRecord(null);
-  }, [recordLayerId]);
-  useEffect(() => {
-    if (!visible || !recordLayerId) return;
-    if (record?.arrival.id === recordLayerId) return;
-    void loadRecord(recordLayerId);
-  }, [visible, recordLayerId, record, loadRecord]);
   // Editing needs the manage permission; a stale edit layer is dropped.
   useEffect(() => {
     if (canManage) return;
@@ -627,101 +720,27 @@ export function WorkerArrivalsPage() {
     toastError("This arrival action is not available with your role.");
     closeLayers(firstEdit);
   }, [canManage, layers, closeLayers]);
-  const loadMore = useCallback(async () => {
-    if (!companyId || !page?.nextCursor || moreInFlight.current) return;
-    const captured = scope;
-    const generation = loadGeneration.current;
-    moreInFlight.current = true;
-    setLoadingMore(true);
-    try {
-      const next = await listWorkerArrivals(companyId, page.nextCursor);
-      if (current.current !== captured || loadGeneration.current !== generation)
-        return;
-      setPage((previous) =>
-        previous
-          ? {
-              arrivals: mergeArrivals(previous.arrivals, next.arrivals),
-              nextCursor: next.nextCursor,
-            }
-          : next,
-      );
-      setMoreError(null);
-    } catch (failure) {
-      if (current.current === captured && loadGeneration.current === generation)
-        setMoreError(friendlyError(failure));
-    } finally {
-      moreInFlight.current = false;
-      setLoadingMore(false);
-    }
-  }, [companyId, page?.nextCursor, scope]);
   const saved = (id: string) => {
     // The save landed; land on its details page. Back returns to the register.
-    pendingSavedId.current = id;
-    setRecord(null);
-    setRecordError(null);
     replaceLayers([{ kind: "detail", id }]);
-    void loadRecord(id);
+    if (account && companyId) {
+      void appQueryClient.invalidateQueries({
+        queryKey: ["worker-arrivals", account, companyId],
+      });
+      void appQueryClient.invalidateQueries({
+        queryKey: workerArrivalDetailQuery(account, companyId, id).queryKey,
+      });
+    }
   };
-  const workerNameById = useMemo(() => {
-    const names = new Map<string, string>();
-    for (const send of sends)
-      if (!names.has(send.workerId)) names.set(send.workerId, send.workerName);
-    for (let i = masters.length - 1; i >= 0; i--)
-      names.set(masters[i].id, masters[i].name);
-    return names;
-  }, [masters, sends]);
+  const workerNameById = useMemo(
+    () => new Map(parties.map((party) => [party.id, party.name])),
+    [parties],
+  );
   const workerName = useCallback(
-    (id: string) => workerNameById.get(id) ?? "Worker unavailable",
+    (id: string, display?: string) =>
+      display ?? workerNameById.get(id) ?? "Worker unavailable",
     [workerNameById],
   );
-  const searchQuery = useDeferredValue(search);
-  const hasSearch = Boolean(searchQuery.trim());
-  const searchById = useMemo(() => {
-    const text = new Map<string, string>();
-    if (hasSearch)
-      for (const row of page?.arrivals ?? []) {
-        text.set(
-          row.id,
-          [
-            workerName(row.workerId),
-            row.challanNo,
-            row.notes,
-            row.id,
-            arrivalMatchingLabel(row.matchingStatus),
-          ]
-            .join(" ")
-            .toLocaleLowerCase(),
-        );
-      }
-    return text;
-  }, [hasSearch, page?.arrivals, workerName]);
-  const sortedArrivals = useMemo(
-    () =>
-      [...(page?.arrivals ?? [])].sort((left, right) => {
-        const order =
-          sort.key === "date"
-            ? left.date.localeCompare(right.date)
-            : workerCollator.compare(
-                workerName(left.workerId),
-                workerName(right.workerId),
-              );
-        return sort.direction === "asc" ? order : -order;
-      }),
-    [page?.arrivals, sort, workerName],
-  );
-  const arrivals = useMemo(() => {
-    const words = searchQuery
-      .trim()
-      .toLocaleLowerCase()
-      .split(/\s+/)
-      .filter(Boolean);
-    if (!words.length) return sortedArrivals;
-    return sortedArrivals.filter((row) => {
-      const text = searchById.get(row.id) ?? "";
-      return words.every((word) => text.includes(word));
-    });
-  }, [searchQuery, searchById, sortedArrivals]);
-  const arrivalCount = page?.arrivals.length ?? 0;
   const viewControl = (
     <RegisterViewControl value={registerView} onChange={setView} />
   );
@@ -734,15 +753,13 @@ export function WorkerArrivalsPage() {
   const match = useCallback(
     (row: ArrivalRow) => {
       if (!canManage || row.matchingStatus === "matched") return;
-      setRecord(null);
-      setRecordError(null);
       appendLayer({ kind: "edit", id: row.id });
     },
     [appendLayer, canManage],
   );
   const recordName = useCallback(
     (row: ArrivalRow) =>
-      `${workerName(row.workerId)} · ${row.challanNo || fmtDay(row.date)} · ${row.id}`,
+      `${workerName(row.workerId, row.workerName)} · ${row.challanNo || fmtDay(row.date)} · ${row.id}`,
     [workerName],
   );
   const movesFor = useCallback(
@@ -787,11 +804,17 @@ export function WorkerArrivalsPage() {
           className="record-link"
           onClick={() => openDetail(row)}
         >
-          {workerName(row.workerId)}
+          {workerName(row.workerId, row.workerName)}
         </button>
       ),
-      titleText: workerName(row.workerId),
-      meta: `${fmtDay(row.date)} · ${row.challanNo ?? "No challan"}`,
+      titleText: workerName(row.workerId, row.workerName),
+      meta: [
+        fmtDay(row.date),
+        row.challanNo ?? "No challan",
+        row.workerInvoiceNo ? `Inv ${row.workerInvoiceNo}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       quantity: row.netKg === null ? "Unknown" : `${fmtKg(row.netKg)} kg`,
       status: status(row, { board: true }),
     }),
@@ -816,7 +839,7 @@ export function WorkerArrivalsPage() {
         </div>
       );
     if (layer.kind === "new" || layer.kind === "seeded") {
-      if ((!companyId || !visible) && error)
+      if (!companyId && mastersError)
         return (
           <div key={key} {...layerProps}>
             <WorkPage
@@ -834,12 +857,12 @@ export function WorkerArrivalsPage() {
                   </Button>
                 }
               >
-                {error}
+                {mastersError}
               </ScreenNotice>
             </WorkPage>
           </div>
         );
-      if (!companyId || !visible)
+      if (!companyId)
         return (
           <div key={key} {...layerProps}>
             <WorkLayerSkeleton width="form" />
@@ -850,10 +873,10 @@ export function WorkerArrivalsPage() {
           {layer.kind === "seeded" ? (
             <SeededArrival
               key={`${scope}:seed:${layer.sendId}:${layer.recovered}`}
+              account={account}
               companyId={companyId}
               sendId={layer.sendId}
               recovered={layer.recovered}
-              masters={masters}
               onBack={() => closeLayers(index)}
               onSaved={(id) => {
                 void saved(id);
@@ -863,11 +886,10 @@ export function WorkerArrivalsPage() {
               }}
             />
           ) : (
-            <WorkerArrivalForm
-              key={`${scope}:new`}
+            <ArrivalFormLayer
+              account={account}
               companyId={companyId}
-              sends={sends}
-              masters={masters}
+              formKey={`${scope}:new`}
               record={null}
               onBack={() => closeLayers(index)}
               onSaved={(id) => {
@@ -881,7 +903,7 @@ export function WorkerArrivalsPage() {
         </div>
       );
     }
-    if ((!companyId || !visible) && error)
+    if (!companyId && mastersError)
       return (
         <div key={key} {...layerProps}>
           <WorkPage
@@ -899,12 +921,12 @@ export function WorkerArrivalsPage() {
                 </Button>
               }
             >
-              {error}
+              {mastersError}
             </ScreenNotice>
           </WorkPage>
         </div>
       );
-    if (!companyId || !visible)
+    if (!companyId)
       return (
         <div key={key} {...layerProps}>
           <WorkLayerSkeleton
@@ -912,6 +934,14 @@ export function WorkerArrivalsPage() {
           />
         </div>
       );
+    const detailQuery = detailById.get(layer.id);
+    const record =
+      detailQuery?.data?.record.arrival.companyId === companyId
+        ? detailQuery.data.record
+        : undefined;
+    const recordError = detailQuery?.error
+      ? friendlyError(detailQuery.error)
+      : null;
     if (recordError)
       return (
         <div key={key} {...layerProps}>
@@ -928,7 +958,7 @@ export function WorkerArrivalsPage() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => void loadRecord(layer.id)}
+                  onClick={() => void detailQuery?.refetch()}
                 >
                   Try again
                 </Button>
@@ -950,11 +980,10 @@ export function WorkerArrivalsPage() {
     if (layer.kind === "edit")
       return (
         <div key={key} {...layerProps}>
-          <WorkerArrivalForm
-            key={`${scope}:edit:${record.arrival.id}:${record.revision}`}
+          <ArrivalFormLayer
+            account={account}
             companyId={companyId}
-            sends={sends}
-            masters={masters}
+            formKey={`${scope}:edit:${record.arrival.id}:${record.revision}`}
             record={record}
             onBack={() => closeLayers(index)}
             onSaved={(id) => {
@@ -966,12 +995,14 @@ export function WorkerArrivalsPage() {
           />
         </div>
       );
+    const rowMatch = arrivals.find((item) => item.id === record.arrival.id);
     return (
       <div key={key} {...layerProps}>
-        <WorkerArrivalDetails
+        <ArrivalDetailLayer
+          account={account}
+          companyId={companyId}
           record={record}
-          sends={sends}
-          workerName={workerName(record.arrival.workerId)}
+          workerName={workerName(record.arrival.workerId, rowMatch?.workerName)}
           onBack={() => closeLayers(index)}
           onEdit={
             canManage
@@ -983,75 +1014,44 @@ export function WorkerArrivalsPage() {
     );
   };
   const windowSentinel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (
-      phone ||
-      registerView !== "list" ||
-      !page?.nextCursor ||
-      moreError ||
-      layers.length > 0
-    )
-      return;
-    const scroller = nearestScrollContainer(windowSentinel.current);
-    if (!scroller) return;
-    const onScroll = () => {
-      if (
-        scroller.scrollTop + scroller.clientHeight >=
-        scroller.scrollHeight - 1
-      )
-        void loadMore();
-    };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
-  }, [
-    phone,
-    registerView,
-    page?.nextCursor,
-    moreError,
-    layers.length,
-    loadMore,
-    visible,
-  ]);
   const tableWindow = useRegisterWindow(
     arrivals,
     windowSentinel,
     TABLE_ROW_ESTIMATE,
-    { enabled: registerView === "list" && !phone },
+    { enabled: registerView === "list" && !phone, windowKey },
   );
   const cardsWindow = useRegisterWindow(arrivals, windowSentinel, 124, {
     enabled: registerView === "list" && phone,
+    windowKey,
   });
   const tableItems = tableWindow.getVirtualItems();
   const cardsItems = cardsWindow.getVirtualItems();
   const tableBottom =
     tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const listVisible = layers.length === 0;
+  const listHeader = (
+    <RegisterServerStart
+      active={
+        register.hasPreviousPage && !register.isPlaceholderData && listVisible
+      }
+      loading={register.isFetchingPreviousPage}
+      error={register.isFetchPreviousPageError ? register.error : null}
+      load={register.fetchPreviousPage}
+      version={arrivals.length}
+    />
+  );
   const arrivalsFooter = (
-    <>
-      <div ref={windowSentinel} aria-hidden="true" />
-      {moreError && page?.nextCursor && (
-        <ScreenNotice
-          tone="error"
-          action={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void loadMore()}
-              disabled={loadingMore}
-            >
-              Retry loading arrivals
-            </Button>
-          }
-        >
-          {moreError}
-        </ScreenNotice>
-      )}
-      <QueryMore
-        active={Boolean(page?.nextCursor) && !moreError && layers.length === 0}
-        loading={loadingMore}
-        load={loadMore}
-        loadingLabel="arrivals"
-      />
-    </>
+    <RegisterServerEnd
+      sentinelRef={windowSentinel}
+      active={
+        register.hasNextPage && !register.isPlaceholderData && listVisible
+      }
+      loading={register.isFetchingNextPage}
+      error={register.isFetchNextPageError ? register.error : null}
+      load={register.fetchNextPage}
+      shown={arrivals.length}
+      total={arrivalCount}
+    />
   );
   return (
     <>
@@ -1063,28 +1063,24 @@ export function WorkerArrivalsPage() {
       >
         <PageLayout>
           <PageHeader
-            title="Receive from job worker"
+            title="Job work"
             titleRef={registerTitleRef}
             action={
               <>
                 {canManage && (
-                  <Button
-                    shape="capsule"
-                    className="page-primary-action"
-                    disabled={!companyId || !visible}
-                    aria-label="Receive yarn"
+                  <PagePrimaryAction
+                    disabled={!companyId}
                     onClick={() => {
-                      setRecord(null);
                       appendLayer({ kind: "new" });
                     }}
-                  >
-                    <ArrowDownToLine aria-hidden />
-                    <span>Receive yarn</span>
-                  </Button>
+                    icon={<ArrowDownToLine aria-hidden />}
+                    label="Receive yarn"
+                  />
                 )}
               </>
             }
           />
+          <JobWorkTabs active="Receives" />
           {error && (
             <ScreenNotice
               tone="error"
@@ -1096,6 +1092,35 @@ export function WorkerArrivalsPage() {
             >
               {error}
             </ScreenNotice>
+          )}
+          {companyId && !error && (
+            <MetricStrip
+              className="register-summary"
+              label="Receives summary"
+              filtered={Boolean(search.trim())}
+              metrics={[
+                {
+                  label:
+                    summary && summary.unweighedCount > 0
+                      ? "Known received"
+                      : "Received",
+                  value: summary ? fmtKg(summary.netKg) : undefined,
+                  unit: "kg",
+                  detail:
+                    summary && summary.unweighedCount > 0
+                      ? `${summary.unweighedCount} ${summary.unweighedCount === 1 ? "arrival has" : "arrivals have"} no weight yet`
+                      : undefined,
+                },
+                {
+                  label: "Arrivals",
+                  value: summary ? String(summary.totalMatching) : undefined,
+                },
+                {
+                  label: "Still to match",
+                  value: toMatch === undefined ? undefined : String(toMatch),
+                },
+              ]}
+            />
           )}
           {!companyId ? (
             <RegisterCard>
@@ -1121,7 +1146,7 @@ export function WorkerArrivalsPage() {
                 )}
               </Empty>
             </RegisterCard>
-          ) : !visible ? (
+          ) : !firstPage ? (
             !error && (
               <DelayedSkeleton>
                 <section className="register-section" aria-busy="true">
@@ -1142,11 +1167,11 @@ export function WorkerArrivalsPage() {
             )
           ) : (
             <section className="register-section">
-              {arrivalCount > 0 && (
+              {(companyTotal > 0 || search.length > 0) && (
                 <RegisterToolbar
                   title="Worker arrivals"
-                  count={arrivals.length}
-                  total={arrivalCount}
+                  count={arrivalCount}
+                  total={companyTotal}
                   search={search}
                   onSearchChange={setSearch}
                   searchLabel="Search worker arrivals"
@@ -1160,14 +1185,8 @@ export function WorkerArrivalsPage() {
                   viewControl={viewControl}
                 />
               )}
-              {page?.nextCursor && (
-                <div className="register-note" role="note">
-                  <Info aria-hidden />
-                  <p>More arrivals load as you scroll.</p>
-                </div>
-              )}
               <RegisterCard>
-                {!arrivalCount ? (
+                {!companyTotal && !search.trim() ? (
                   <Empty className="m-3 border-0 md:m-4">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
@@ -1183,6 +1202,7 @@ export function WorkerArrivalsPage() {
                   <RegisterNoMatches onClear={() => setSearch("")} />
                 ) : (
                   <RegisterViewPanel view={registerView}>
+                    {listHeader}
                     {registerView === "board" ? (
                       <RegisterBoard
                         label="Worker arrivals board"
@@ -1209,7 +1229,10 @@ export function WorkerArrivalsPage() {
                               isLast={virtualRow.index === arrivals.length - 1}
                               start={virtualRow.start}
                               measure={cardsWindow.measureElement}
-                              workerName={workerName(row.workerId)}
+                              workerName={workerName(
+                                row.workerId,
+                                row.workerName,
+                              )}
                               recordName={recordName(row)}
                               openDetail={openDetail}
                               actionsFor={actionsFor}
@@ -1260,7 +1283,10 @@ export function WorkerArrivalsPage() {
                                       virtualRow.index === arrivals.length - 1
                                     }
                                     measure={tableWindow.measureElement}
-                                    workerName={workerName(row.workerId)}
+                                    workerName={workerName(
+                                      row.workerId,
+                                      row.workerName,
+                                    )}
                                     recordName={recordName(row)}
                                     openDetail={openDetail}
                                     actionsFor={actionsFor}
@@ -1278,7 +1304,8 @@ export function WorkerArrivalsPage() {
                     )}
                   </RegisterViewPanel>
                 )}
-                {(phone || registerView === "board" || !arrivals.length) &&
+                {(phone || registerView === "board") &&
+                  arrivals.length > 0 &&
                   arrivalsFooter}
               </RegisterCard>
             </section>

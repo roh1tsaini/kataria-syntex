@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { workTabPath } from "@/lib/work-route";
 
 /** A retained work tab keeps its own identity; its page may be replaced. */
 export type WorkTab = { id: string; path: string; href: string };
@@ -42,7 +43,7 @@ function validPage(page: WorkPage) {
     return false;
   try {
     const url = new URL(page.href, origin);
-    return url.origin === origin && url.pathname === page.path;
+    return url.origin === origin && workTabPath(url.pathname) === page.path;
   } catch {
     return false;
   }

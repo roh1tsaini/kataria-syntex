@@ -1,72 +1,60 @@
 import { Skeleton } from "@/ui/components/motion";
-import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
 type Metric = {
   label: string;
   value: string | undefined;
-  /** Compact headline value shown on phone (for example rounded whole kg). */
-  phoneValue?: string;
   unit?: string;
+  /** Quiet note about the figure, for example "1 cancelled". */
   detail?: string;
-  /** Hide routine explanatory detail on phone so the 3-number row stays compact. */
-  hideDetailOnPhone?: boolean;
 };
 
+/**
+ * One summary layout on every width: label, value above its unit and the
+ * tile's note beneath it. Only padding and value size tighten on phone, so
+ * both layouts show the same figures at the same precision.
+ */
 export function MetricStrip({
   metrics,
   label = "Register summary",
+  caption,
   filtered = false,
   className,
 }: {
   metrics: Metric[];
   label?: string;
+  /** Visible caption naming what the figures cover; omitted when obvious. */
+  caption?: string;
   filtered?: boolean;
   className?: string;
 }) {
-  const phone = useFormFactor();
-  const phoneNotes = phone
-    ? metrics.flatMap((metric) =>
-        metric.detail && !metric.hideDetailOnPhone ? [metric.detail] : [],
-      )
-    : [];
   const accessibleLabel = filtered ? `Matching ${label.toLowerCase()}` : label;
+  const captionText = filtered ? "Matching" : caption;
   return (
     <div
       className={cn("metric-strip", className)}
       data-filtered={filtered ? "" : undefined}
     >
-      {filtered && <p className="metric-strip-caption">Matching</p>}
+      {captionText && <p className="metric-strip-caption">{captionText}</p>}
       <dl aria-label={accessibleLabel} className="metric-strip-grid">
-        {metrics.map(({ label: title, value, phoneValue, unit, detail }) => {
-          const shown =
-            value === undefined
-              ? undefined
-              : phone && phoneValue !== undefined
-                ? phoneValue
-                : value;
-          return (
-            <div className="metric" key={title}>
-              <dt className="metric-label">{title}</dt>
-              <dd className="metric-value">
-                {shown === undefined ? (
-                  // One line tall, matching the loaded value's line box.
-                  <Skeleton className="h-lh w-20 max-w-full md:w-28" />
-                ) : (
-                  <>
-                    <span>{shown}</span>
-                    {unit && <span className="metric-unit">{unit}</span>}
-                  </>
-                )}
-              </dd>
-              {!phone && detail && <p className="metric-detail">{detail}</p>}
-            </div>
-          );
-        })}
+        {metrics.map(({ label: title, value, unit, detail }) => (
+          <div className="metric" key={title}>
+            <dt className="metric-label">{title}</dt>
+            <dd className="metric-value">
+              {value === undefined ? (
+                // One line tall, matching the loaded value's line box.
+                <Skeleton className="h-lh w-20 max-w-full md:w-28" />
+              ) : (
+                <>
+                  <span>{value}</span>
+                  {unit && <span className="metric-unit">{unit}</span>}
+                </>
+              )}
+            </dd>
+            {detail && <dd className="metric-detail">{detail}</dd>}
+          </div>
+        ))}
       </dl>
-      {phoneNotes.length > 0 && (
-        <p className="metric-strip-note">{phoneNotes.join(" ")}</p>
-      )}
     </div>
   );
 }

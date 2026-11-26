@@ -1,5 +1,15 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/ui/components/ui/alert-dialog";
+import { Button } from "@/ui/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/components/ui/dialog";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
 import {
@@ -35,6 +45,26 @@ function Overlays() {
         <FieldActionSheet open={open} onOpenChange={setOpen} title="Options">
           <button>Choose option</button>
         </FieldActionSheet>
+      ) : kind === "alert" ? (
+        <AlertDialog open={open} onOpenChange={setOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Discard unsaved changes?</AlertDialogTitle>
+              <AlertDialogDescription>
+                The changes on this page are not saved yet.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <Button
+                variant="destructive-solid"
+                onClick={() => setOpen(false)}
+              >
+                Discard
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       ) : kind === "morph" ? (
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogContent

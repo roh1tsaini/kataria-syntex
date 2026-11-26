@@ -1,7 +1,18 @@
-import { useId, useRef, useState, type ComponentProps } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
 import { ScanLine } from "lucide-react";
 import { useCameraAvailable } from "@/ui/hooks/use-camera-available";
 import { useDevicePermissions } from "@/lib/device-permissions";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   InputGroup,
   InputGroupAddon,
@@ -43,10 +54,156 @@ function loadScanDialog(): Promise<ScanDialog> {
   return scanDialog;
 }
 
+/** Gap between the pill and the keyboard, bottom bar or sheet. */
+const PILL_GAP = 12;
+
+type BlurHandler = () => void;
+
+const activePointers = new Set<number>();
+const pendingPointerBlurs = new Set<BlurHandler>();
+const sheetPillSpaces = new Map<symbol, number>();
+let pointerListenerCount = 0;
+let tapInFlight = false;
+let safetyTimer: number | null = null;
+
+/** A tap can deliver its click a task after it lifts; the collapse waits. */
+const SAFETY_FLUSH_MS = 500;
+
+function syncSheetPillSpace() {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  let maxSpace = 0;
+  for (const space of sheetPillSpaces.values()) {
+    if (space > maxSpace) maxSpace = space;
+  }
+  if (maxSpace > 0) {
+    root.style.setProperty("--weight-scan-pill-space", `${maxSpace}px`);
+  } else {
+    root.style.removeProperty("--weight-scan-pill-space");
+  }
+}
+
+function clearSafetyFlush() {
+  if (safetyTimer === null) return;
+  window.clearTimeout(safetyTimer);
+  safetyTimer = null;
+}
+
+function flushPointerBlurs() {
+  clearSafetyFlush();
+  const handlers = [...pendingPointerBlurs];
+  pendingPointerBlurs.clear();
+  for (const handler of handlers) handler();
+}
+
+/** Covers a tap that never turns into a click, such as a cancelled gesture. */
+function scheduleSafetyFlush() {
+  if (safetyTimer !== null) return;
+  safetyTimer = window.setTimeout(() => {
+    safetyTimer = null;
+    if (activePointers.size === 0) {
+      tapInFlight = false;
+      flushPointerBlurs();
+    }
+  }, SAFETY_FLUSH_MS);
+}
+
+function onWindowPointerDown(event: PointerEvent) {
+  clearSafetyFlush();
+  tapInFlight = true;
+  activePointers.add(event.pointerId);
+}
+
+function onWindowPointerUp(event: PointerEvent) {
+  activePointers.delete(event.pointerId);
+  if (activePointers.size === 0) {
+    scheduleSafetyFlush();
+  }
+}
+
+function onWindowPointerCancel(event: PointerEvent) {
+  activePointers.delete(event.pointerId);
+  // A cancelled gesture never produces a click, so nothing is waiting.
+  if (activePointers.size > 0) return;
+  tapInFlight = false;
+  flushPointerBlurs();
+}
+
+/**
+ * The sheet gives up the pill's gap only once the tap has landed. Capture
+ * marks the click as landed and queues a 0 ms fallback in case a handler stops
+ * propagation; bubble flushes immediately once all click handlers finish.
+ */
+function onWindowClickCapture() {
+  tapInFlight = false;
+  if (pendingPointerBlurs.size > 0) {
+    window.setTimeout(() => {
+      if (
+        !tapInFlight &&
+        activePointers.size === 0 &&
+        pendingPointerBlurs.size > 0
+      ) {
+        flushPointerBlurs();
+      }
+    }, 0);
+  }
+}
+
+function onWindowClick() {
+  tapInFlight = false;
+  if (pendingPointerBlurs.size > 0) flushPointerBlurs();
+}
+
+function onWindowKeyDown(event: KeyboardEvent) {
+  // Keyboard navigation supersedes any earlier tap that did not produce a click.
+  if (event.key === "Tab" && activePointers.size === 0) {
+    tapInFlight = false;
+  }
+}
+
+function onWindowBlur() {
+  activePointers.clear();
+  // Leaving the app can dismiss the sheet without a click; keep the gap for
+  // the moment a tap still needs it and collapse once nothing arrives.
+  if (pendingPointerBlurs.size > 0) scheduleSafetyFlush();
+}
+
+function retainPointerTracking() {
+  if (typeof window === "undefined") return () => {};
+  if (pointerListenerCount === 0) {
+    window.addEventListener("pointerdown", onWindowPointerDown, true);
+    window.addEventListener("pointerup", onWindowPointerUp, true);
+    window.addEventListener("pointercancel", onWindowPointerCancel, true);
+    window.addEventListener("click", onWindowClickCapture, true);
+    window.addEventListener("click", onWindowClick);
+    window.addEventListener("keydown", onWindowKeyDown, true);
+    window.addEventListener("blur", onWindowBlur);
+  }
+  pointerListenerCount += 1;
+  return () => {
+    pointerListenerCount -= 1;
+    if (pointerListenerCount === 0) {
+      window.removeEventListener("pointerdown", onWindowPointerDown, true);
+      window.removeEventListener("pointerup", onWindowPointerUp, true);
+      window.removeEventListener("pointercancel", onWindowPointerCancel, true);
+      window.removeEventListener("click", onWindowClickCapture, true);
+      window.removeEventListener("click", onWindowClick);
+      window.removeEventListener("keydown", onWindowKeyDown, true);
+      window.removeEventListener("blur", onWindowBlur);
+      clearSafetyFlush();
+      activePointers.clear();
+      tapInFlight = false;
+      pendingPointerBlurs.clear();
+    }
+  };
+}
+
 /**
  * The one input for every weight staff can put on a scale. Typing works as in
- * any field; where a camera exists, a small Scan action reads the scale's
- * display and only fills the field. Rules: spec.md "Weight scanning".
+ * any field; where a camera exists, a Scan action reads the scale's display
+ * and only fills the field. Phone shows it as a pill floating above the soft
+ * keyboard while the field has focus; wide keeps a small icon in the field.
+ * Rules: spec.md "Weight scanning".
  */
 export function WeightInput({
   label,
@@ -58,6 +215,8 @@ export function WeightInput({
   disabled,
   className,
   "aria-describedby": describedBy,
+  onFocus,
+  onBlur,
   ...props
 }: Omit<ComponentProps<"input">, "value" | "onChange"> & {
   /** The field's visible label, named in the scan action and screen. */
@@ -70,6 +229,9 @@ export function WeightInput({
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const scanRef = useRef<HTMLButtonElement | null>(null);
+  const pendingBlurRef = useRef<BlurHandler | null>(null);
+  const phone = useFormFactor();
+  const [focused, setFocused] = useState(false);
   const noteId = useId();
   const scanForId = useId();
   const cameraAvailable = useCameraAvailable();
@@ -90,6 +252,50 @@ export function WeightInput({
   const activeNote = note && note.value === value ? note.problem : null;
   const editable = !readOnly && !disabled;
   const canScan = cameraAvailable && editable;
+  const showPill = phone && canScan && focused && !open && !promptOpen;
+
+  const clearPendingBlur = useCallback(() => {
+    if (!pendingBlurRef.current) return;
+    pendingPointerBlurs.delete(pendingBlurRef.current);
+    pendingBlurRef.current = null;
+  }, []);
+
+  useEffect(
+    () => (phone && canScan ? retainPointerTracking() : undefined),
+    [phone, canScan],
+  );
+  useEffect(() => clearPendingBlur, [clearPendingBlur]);
+
+  const scheduleBlur = (relatedTarget: EventTarget | null) => {
+    const isStillActive = () =>
+      document.activeElement === inputRef.current ||
+      document.activeElement === scanRef.current;
+    // Screen readers can move focus onto the pill before activating it.
+    if (relatedTarget === scanRef.current) return;
+    // A tap elsewhere can move focus before its click is dispatched; the sheet
+    // keeps the pill's gap until that click has landed.
+    if (tapInFlight || activePointers.size > 0) {
+      clearPendingBlur();
+      const finish = () => {
+        pendingBlurRef.current = null;
+        if (!isStillActive()) setFocused(false);
+      };
+      pendingBlurRef.current = finish;
+      pendingPointerBlurs.add(finish);
+      return;
+    }
+    // Moving focus between weight fields keeps the sheet space open across the handoff.
+    if (
+      relatedTarget instanceof HTMLElement &&
+      relatedTarget.dataset.weightInput === "true"
+    ) {
+      queueMicrotask(() => {
+        if (!isStillActive()) setFocused(false);
+      });
+      return;
+    }
+    setFocused(false);
+  };
 
   const startScan = () => {
     loadScanDialog().then(
@@ -128,10 +334,21 @@ export function WeightInput({
       <InputGroup>
         <InputGroupInput
           ref={inputRef}
+          data-weight-input="true"
           value={value}
           readOnly={readOnly}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
+          onFocus={(event) => {
+            clearPendingBlur();
+            if (phone && canScan) flushPointerBlurs();
+            setFocused(true);
+            onFocus?.(event);
+          }}
+          onBlur={(event) => {
+            scheduleBlur(event.relatedTarget);
+            onBlur?.(event);
+          }}
           inputMode="decimal"
           enterKeyHint="next"
           autoComplete="off"
@@ -151,7 +368,7 @@ export function WeightInput({
             {unit}
           </InputGroupAddon>
         )}
-        {editable && (
+        {editable && !phone && (
           <span className="weight-scan-slot order-last">
             {canScan && (
               <InputGroupButton
@@ -174,6 +391,15 @@ export function WeightInput({
           </span>
         )}
       </InputGroup>
+      {showPill && (
+        <ScanPill
+          buttonRef={scanRef}
+          fieldRef={inputRef}
+          label={label}
+          onScan={needsCameraAccess ? askForCamera : startScan}
+          onLeave={scheduleBlur}
+        />
+      )}
       {activeNote && (
         <FieldDescription id={noteId} className="weight-scan-note">
           {activeNote}
@@ -201,5 +427,111 @@ export function WeightInput({
         />
       )}
     </>
+  );
+}
+
+/**
+ * Phone Scan action: floats just above the soft keyboard (or above the page's
+ * bottom action bar when the keyboard resizes the page) while its weight field
+ * has focus. Inside a form sheet it opens a gap under the sheet instead, so it
+ * never covers the sheet's fields or buttons.
+ */
+function ScanPill({
+  buttonRef,
+  fieldRef,
+  label,
+  onScan,
+  onLeave,
+}: {
+  buttonRef: RefObject<HTMLButtonElement | null>;
+  fieldRef: RefObject<HTMLInputElement | null>;
+  label: string;
+  onScan: () => void;
+  onLeave: (relatedTarget: EventTarget | null) => void;
+}) {
+  const pillId = useId();
+
+  useLayoutEffect(() => {
+    const pill = buttonRef.current;
+    if (!pill) return;
+    const holderId = Symbol();
+    const inSheet = Boolean(
+      fieldRef.current?.closest('[data-slot="dialog-content"]'),
+    );
+    const actions = fieldRef.current
+      ?.closest("[data-work-page]")
+      ?.querySelector(".work-page-actions");
+    const viewport = window.visualViewport;
+    const place = () => {
+      // Pinch zoom also shrinks the visual viewport; only a keyboard counts.
+      const visibleBottom =
+        viewport && viewport.scale <= 1.01
+          ? viewport.offsetTop + viewport.height
+          : window.innerHeight;
+      let anchor = visibleBottom;
+      if (inSheet) {
+        sheetPillSpaces.set(holderId, pill.offsetHeight + PILL_GAP);
+        syncSheetPillSpace();
+      } else {
+        // A bottom bar still on screen (keyboard resized the page) stays clear.
+        const bar = actions?.getBoundingClientRect();
+        if (
+          bar &&
+          bar.height > 0 &&
+          bar.top < visibleBottom &&
+          bar.bottom > visibleBottom - pill.offsetHeight - PILL_GAP
+        )
+          anchor = bar.top;
+      }
+      pill.style.setProperty(
+        "--weight-scan-pill-offset",
+        `${Math.max(0, Math.round(window.innerHeight - anchor))}px`,
+      );
+    };
+    place();
+    // The sheet just gained the pill's height; keep the focused field in view.
+    const reveal = inSheet
+      ? requestAnimationFrame(() =>
+          fieldRef.current?.scrollIntoView({ block: "nearest" }),
+        )
+      : 0;
+    viewport?.addEventListener("resize", place);
+    viewport?.addEventListener("scroll", place);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, { capture: true, passive: true });
+    return () => {
+      cancelAnimationFrame(reveal);
+      viewport?.removeEventListener("resize", place);
+      viewport?.removeEventListener("scroll", place);
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      if (sheetPillSpaces.delete(holderId)) {
+        queueMicrotask(syncSheetPillSpace);
+      }
+    };
+  }, [buttonRef, fieldRef]);
+
+  return createPortal(
+    <button
+      ref={buttonRef}
+      type="button"
+      className="weight-scan-pill"
+      aria-describedby={pillId}
+      // Keep focus, and so the keyboard, on the field while tapping.
+      onPointerDown={(event) => event.preventDefault()}
+      onClick={onScan}
+      onBlur={(event) => {
+        if (event.relatedTarget !== fieldRef.current) {
+          onLeave(event.relatedTarget);
+        }
+      }}
+    >
+      <ScanLine aria-hidden />
+      Scan weight
+      <span id={pillId} hidden>
+        For {label}
+      </span>
+    </button>,
+    document.body,
   );
 }

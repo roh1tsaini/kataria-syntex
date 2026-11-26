@@ -1,4 +1,17 @@
-import { and, asc, desc, eq, inArray, lt, or } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gt,
+  inArray,
+  lt,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import {
   jobSendRecordSchema,
   resolveWorkerReturn,
@@ -8,9 +21,10 @@ import {
   workerArrivalPageSchema,
   workerArrivalDisplayNetKg,
   type WorkerArrivalPage,
+  type WorkerArrivalListCriteria,
   type WorkerArrivalInput,
 } from "@kataria-syntex/shared";
-import { jobSends } from "../db/schema";
+import { jobSends, parties } from "../db/schema";
 import {
   workerArrivals,
   workerReturnOutputs,
@@ -18,6 +32,14 @@ import {
 } from "../db/worker-returns";
 import type { Database, Db } from "../lib/db";
 import { JobWorkError } from "./job-work-calculations";
+import {
+  containsWord,
+  oppositeDirection,
+  registerAfter,
+  registerBefore,
+  registerOrder,
+  registerWords,
+} from "../lib/register-read";
 
 export async function loadWorkerSends(
   db: Db,
@@ -153,6 +175,9 @@ export function workerArrivalRecord(state: WorkerArrivalState) {
     workerId: header.workerId,
     date: header.date,
     challanNo: header.challanNo,
+    ...(header.workerInvoiceNo
+      ? { workerInvoiceNo: header.workerInvoiceNo }
+      : {}),
     notes: header.notes,
     measurements: {
       grossKg: header.grossKg,
@@ -174,6 +199,7 @@ export function workerArrivalRecord(state: WorkerArrivalState) {
         tareKg: output.tareKg,
         netKg: output.netKg,
       },
+      ...(output.gainKg !== null ? { gainKg: output.gainKg } : {}),
       sourceLinks: links
         .filter((link) => link.outputId === output.id)
         .map((link) => ({
@@ -218,28 +244,195 @@ export function listWorkerArrivals(
   db: Database,
   companyId: string,
   before?: NonNullable<WorkerArrivalPage["nextCursor"]>,
+  criteria?: WorkerArrivalListCriteria,
 ) {
   return db.transaction(async (tx) => {
+    const workerName = sql<string>`lower(coalesce(${parties.name}, 'Worker unavailable'))`;
+    const sort = criteria?.sort ?? "date";
+    const direction = criteria?.direction ?? "desc";
+    const words = registerWords(criteria?.q);
+    const edge = before?.edge ?? "next";
+    const reverse = Boolean(before && edge === "prev");
+    const outputs = (matched: boolean) =>
+      exists(
+        tx
+          .select({ id: workerReturnOutputs.id })
+          .from(workerReturnOutputs)
+          .where(
+            and(
+              eq(workerReturnOutputs.arrivalId, workerArrivals.id),
+              (matched ? eq : ne)(
+                workerReturnOutputs.matchingStatus,
+                "matched",
+              ),
+            ),
+          ),
+      );
+    const matchingLabel = sql`case when not ${outputs(false)} then 'matched' when ${outputs(true)} then 'partly matched' else 'needs matching' end`;
+    const qcOutput = (status: "unchecked" | "failed") =>
+      exists(
+        tx
+          .select({ id: workerReturnOutputs.id })
+          .from(workerReturnOutputs)
+          .where(
+            and(
+              eq(workerReturnOutputs.arrivalId, workerArrivals.id),
+              eq(workerReturnOutputs.qcStatus, status),
+            ),
+          ),
+      );
+    const qcLabel = sql`concat(case when ${qcOutput("unchecked")} then 'awaiting qc ' else '' end, case when ${qcOutput("failed")} then 'failed portion' else '' end)`;
+    const formattedDate = sql<string>`concat(${workerArrivals.date}, ' ', coalesce(date_format(${workerArrivals.date}, '%e %b %Y'), ''))`;
+    const matching = and(
+      eq(workerArrivals.companyId, companyId),
+      ...words.map((word) =>
+        containsWord(
+          word,
+          workerName,
+          workerArrivals.challanNo,
+          workerArrivals.workerInvoiceNo,
+          workerArrivals.notes,
+          workerArrivals.id,
+          matchingLabel,
+          qcLabel,
+          formattedDate,
+        ),
+      ),
+    );
+    const forwardDateTie = before
+      ? or(
+          lt(workerArrivals.date, before.date),
+          and(
+            eq(workerArrivals.date, before.date),
+            lt(workerArrivals.id, before.id),
+          ),
+        )
+      : undefined;
+    const backwardDateTie = before
+      ? or(
+          gt(workerArrivals.date, before.date),
+          and(
+            eq(workerArrivals.date, before.date),
+            gt(workerArrivals.id, before.id),
+          ),
+        )
+      : undefined;
+    const sortField = sort === "worker" ? workerName : workerArrivals.date;
+    // A receipt left unweighed shows its weighed portions instead, so the
+    // summary sums the same figure the rows display.
+    const portionTotals = tx
+      .select({
+        arrivalId: workerReturnOutputs.arrivalId,
+        kg: sql<number | null>`sum(${workerReturnOutputs.netKg})`.as(
+          "portion_net_kg",
+        ),
+        count: sql<number>`count(*)`.mapWith(Number).as("portion_count"),
+        matched:
+          sql<number>`count(case when ${workerReturnOutputs.matchingStatus} = 'matched' then 1 end)`
+            .mapWith(Number)
+            .as("matched_count"),
+      })
+      .from(workerReturnOutputs)
+      .groupBy(workerReturnOutputs.arrivalId)
+      .as("portion_totals");
     const rows = await tx
-      .select()
+      .select({
+        id: workerArrivals.id,
+        companyId: workerArrivals.companyId,
+        workerId: workerArrivals.workerId,
+        date: workerArrivals.date,
+        challanNo: workerArrivals.challanNo,
+        workerInvoiceNo: workerArrivals.workerInvoiceNo,
+        notes: workerArrivals.notes,
+        netKg: workerArrivals.netKg,
+        revision: workerArrivals.revision,
+        workerName: workerName.as("register_worker_name"),
+        workerDisplayName: parties.name,
+      })
       .from(workerArrivals)
+      .leftJoin(parties, eq(parties.id, workerArrivals.workerId))
       .where(
         and(
-          eq(workerArrivals.companyId, companyId),
+          matching,
           before
-            ? or(
-                lt(workerArrivals.date, before.date),
-                and(
-                  eq(workerArrivals.date, before.date),
-                  lt(workerArrivals.id, before.id),
-                ),
-              )
+            ? reverse
+              ? registerBefore(
+                  sortField,
+                  direction,
+                  sort === "worker" ? (before.worker ?? "") : before.date,
+                  sort === "worker"
+                    ? backwardDateTie
+                    : gt(workerArrivals.id, before.id),
+                )
+              : registerAfter(
+                  sortField,
+                  direction,
+                  sort === "worker" ? (before.worker ?? "") : before.date,
+                  sort === "worker"
+                    ? forwardDateTie
+                    : lt(workerArrivals.id, before.id),
+                )
             : undefined,
         ),
       )
-      .orderBy(desc(workerArrivals.date), desc(workerArrivals.id))
+      .orderBy(
+        ...(reverse
+          ? [
+              ...registerOrder(sortField, oppositeDirection(direction)),
+              ...(sort === "worker" ? [asc(workerArrivals.date)] : []),
+              asc(workerArrivals.id),
+            ]
+          : [
+              ...registerOrder(sortField, direction),
+              ...(sort === "worker" ? [desc(workerArrivals.date)] : []),
+              desc(workerArrivals.id),
+            ]),
+      )
       .limit(51);
-    const headers = rows.slice(0, 50);
+    const [matchingCountRows, companyCountRows] = criteria
+      ? await Promise.all([
+          tx
+            .select({ total: count() })
+            .from(workerArrivals)
+            .leftJoin(parties, eq(parties.id, workerArrivals.workerId))
+            .where(matching),
+          words.length
+            ? tx
+                .select({ total: count() })
+                .from(workerArrivals)
+                .where(eq(workerArrivals.companyId, companyId))
+            : Promise.resolve(null),
+        ])
+      : [[], null];
+    const summaryRows = criteria
+      ? await tx
+          .select({
+            totalMatching: count(),
+            netKg:
+              sql<number>`round(coalesce(sum(coalesce(${workerArrivals.netKg}, ${portionTotals.kg}, 0)), 0), 3)`
+                .mapWith(Number)
+                .as("received_kg"),
+            unweighedCount:
+              sql<number>`count(case when coalesce(${workerArrivals.netKg}, ${portionTotals.kg}) is null then 1 end)`
+                .mapWith(Number)
+                .as("unweighed_count"),
+            partlyMatchedCount:
+              sql<number>`count(case when ${portionTotals.matched} > 0 and ${portionTotals.matched} < ${portionTotals.count} then 1 end)`
+                .mapWith(Number)
+                .as("partly_matched_count"),
+            needsMatchingCount:
+              sql<number>`count(case when coalesce(${portionTotals.matched}, 0) = 0 then 1 end)`
+                .mapWith(Number)
+                .as("needs_matching_count"),
+          })
+          .from(workerArrivals)
+          .leftJoin(
+            portionTotals,
+            eq(portionTotals.arrivalId, workerArrivals.id),
+          )
+          .where(matching)
+      : [];
+    const headers = reverse ? rows.slice(0, 50).reverse() : rows.slice(0, 50);
     const portions = headers.length
       ? await tx
           .select({
@@ -272,8 +465,14 @@ export function listWorkerArrivals(
         id: header.id,
         companyId: header.companyId,
         workerId: header.workerId,
+        ...(header.workerDisplayName
+          ? { workerName: header.workerDisplayName }
+          : {}),
         date: header.date,
         challanNo: header.challanNo,
+        ...(header.workerInvoiceNo
+          ? { workerInvoiceNo: header.workerInvoiceNo }
+          : {}),
         notes: header.notes,
         netKg: workerArrivalDisplayNetKg(
           header.netKg,
@@ -298,11 +497,40 @@ export function listWorkerArrivals(
               : "partially_matched",
       };
     });
+    const first = headers[0];
     const last = headers.at(-1);
+    const hasMore = rows.length > 50;
+    const makeCursor = (
+      row: (typeof headers)[number],
+      cursorEdge?: "prev",
+    ) => ({
+      date: row.date,
+      id: row.id,
+      ...(sort === "worker" ? { worker: row.workerName } : {}),
+      ...(cursorEdge ? { edge: cursorEdge } : {}),
+    });
+    const totalMatching = criteria
+      ? (matchingCountRows[0]?.total ?? 0)
+      : undefined;
+    const total = criteria
+      ? companyCountRows
+        ? (companyCountRows[0]?.total ?? 0)
+        : totalMatching
+      : undefined;
     return workerArrivalPageSchema.parse({
       arrivals,
       nextCursor:
-        rows.length > 50 && last ? { date: last.date, id: last.id } : null,
+        (reverse ? Boolean(last) : hasMore && Boolean(last)) && last
+          ? makeCursor(last)
+          : null,
+      prevCursor:
+        (reverse ? hasMore && Boolean(first) : Boolean(before && first)) &&
+        first
+          ? makeCursor(first, "prev")
+          : null,
+      ...(total !== undefined ? { total } : {}),
+      ...(totalMatching !== undefined ? { totalMatching } : {}),
+      ...(summaryRows[0] ? { summary: summaryRows[0] } : {}),
     });
   });
 }

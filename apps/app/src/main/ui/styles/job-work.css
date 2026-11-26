@@ -60,7 +60,7 @@
   min-width: 0;
   background: var(--muted);
   padding: var(--space-grid);
-  border-radius: var(--radius-surface);
+  border-radius: var(--radius-inner);
 }
 .job-weight-summary span {
   display: grid;
@@ -188,6 +188,11 @@
 .job-detail-section {
   display: grid;
   gap: var(--surface-padding);
+}
+/* The disclosure triggers carry their own touch height, so the card adds
+ * only side padding. */
+.job-detail-disclosures.ui-surface {
+  padding-block: 0;
 }
 .job-detail-head {
   display: flex;
@@ -322,15 +327,6 @@
   padding-bottom: var(--surface-padding);
 }
 
-.more-menu-options {
-  display: grid;
-  gap: var(--space-inline);
-}
-.more-menu-options > [data-slot="button"] {
-  justify-content: flex-start;
-  width: 100%;
-}
-
 /* Receipt weights (Decision 12): plain section, Net first and larger, Gross & Tare below */
 .receipt-weights-plain {
   display: grid;
@@ -346,18 +342,17 @@
 .receipt-unit-switch {
   display: inline-flex;
   align-items: stretch;
-  padding: var(--space-0-5);
+  padding: 0;
   border-radius: var(--radius-full);
   outline: var(--border-w) solid var(--border);
   outline-offset: calc(-1 * var(--border-w));
   background: var(--muted);
 }
-.receipt-unit-switch > [data-choice-item] {
+/* Each unit fills the switch, so the whole half of the track is the tap
+   target, and the switch stays as tall as the fields beside it. */
+.receipt-unit-switch > button[data-choice-item] {
   min-width: 3rem;
-  /* The whole switch is exactly as tall as the fields beside it. */
-  min-height: calc(
-    max(var(--control-h), var(--touch-min)) - 2 * var(--space-0-5)
-  );
+  min-height: max(var(--control-h), var(--touch-min));
   padding-inline: var(--surface-padding);
   border: 0;
   border-radius: var(--radius-full);
@@ -369,8 +364,9 @@
 .receipt-unit-switch > [data-choice-item]:is(:hover, [aria-pressed="true"]) {
   color: var(--foreground);
 }
+/* The visible pill keeps its inset while the button grows around it. */
 .receipt-unit-switch [data-slot="sliding-choice-indicator"] {
-  inset-block: 0;
+  inset: var(--space-0-5);
 }
 @media (forced-colors: active) {
   .receipt-unit-switch > [data-choice-item][aria-pressed="true"] {
@@ -396,50 +392,19 @@
   min-width: 0;
 }
 
-/* Stock page summary and compact balance line */
-.stock-summary {
-  display: grid;
-  gap: var(--space-grid);
-}
-.stock-summary-head {
+.receipt-stock-actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
   gap: var(--space-inline) var(--space-grid);
 }
-.stock-summary-lead {
-  display: flex;
+.receipt-stock-figures .metric-value > span {
   min-width: 0;
-  flex-direction: column;
-  gap: var(--space-0-5);
-}
-.stock-summary-label {
-  color: var(--muted-foreground);
-  font-size: var(--text-meta);
-  line-height: 1.4;
-}
-.stock-summary-value {
-  font-family: var(--font-heading);
-  font-size: var(--text-page);
-  font-weight: 600;
-  letter-spacing: var(--tracking-heading);
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.stock-compact-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-unit) var(--space-inline);
-  font-size: var(--text-body);
-  font-variant-numeric: tabular-nums;
-  color: var(--muted-foreground);
-}
-.stock-compact-line strong {
-  color: var(--foreground);
-  font-weight: 600;
+@media (width < 768px) {
+  .receipt-stock-actions > button {
+    flex: 1 1 auto;
+  }
 }
 
 .job-table {
@@ -451,6 +416,17 @@
 .job-table td:first-child {
   min-width: 9.5rem;
 }
+.job-ledger-table {
+  min-width: 34rem;
+}
+.job-ledger-opening {
+  display: grid;
+  gap: var(--space-inline);
+  padding: var(--surface-padding);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-inner);
+  background: var(--muted);
+}
 
 @media (width < 768px) {
   .job-field-grid,
@@ -460,15 +436,9 @@
   .job-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .stock-page-actions > [data-slot="button"] {
-    flex: 1 1 0;
-  }
-}
-
-@media (width < 420px) {
-  .receipt-weights-head {
-    flex-direction: column;
-    align-items: flex-start;
+  /* An odd count of facts spans the last row instead of leaving a blank half. */
+  .job-facts > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 

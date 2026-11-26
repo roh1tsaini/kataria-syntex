@@ -1,4 +1,5 @@
 import { expect, test } from "./fixtures/app";
+import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, rowFields, saveRowSheet } from "./fixtures/row-sheet";
 
@@ -51,7 +52,7 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     if (isMobile) {
       await page.getByRole("button", { name: "Board", exact: true }).click();
-      await page.getByRole("button", { name: "Done", exact: true }).click();
+      await closeFilterSheet(page);
     } else {
       await page.keyboard.press("Escape");
       await page.getByRole("button", { name: "Board", exact: true }).click();
@@ -62,7 +63,7 @@ for (const theme of ["light", "dark"] as const) {
     if (isMobile) {
       await page.getByRole("button", { name: filterName, exact: true }).click();
       await page.getByRole("button", { name: "List", exact: true }).click();
-      await page.getByRole("button", { name: "Done", exact: true }).click();
+      await closeFilterSheet(page);
     } else {
       await page.getByRole("button", { name: "List", exact: true }).click();
     }
@@ -419,24 +420,26 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await expect(detail).toBeVisible();
   await detail.getByRole("button", { name: "History", exact: true }).click();
   const history = page.locator('[data-work-page="order-history"]');
-  const edited = history.locator("section").filter({
-    has: page.getByRole("heading", { name: "Version 2 · Edited · Current" }),
+  const edited = history.getByRole("listitem").filter({
+    has: page.getByText("Version 2", { exact: true }),
   });
-  await edited.getByRole("button", { name: "View details" }).click();
+  await expect(
+    edited.getByRole("button", { name: "Hide details" }),
+  ).toBeVisible();
   await expect(edited.locator(".history-diff-after")).toContainText(
     "Changed in test",
   );
   await expect(
     edited.getByRole("group", { name: "Comparison layout" }),
   ).toHaveCount(0);
-  const created = history.locator("section").filter({
-    has: page.getByRole("heading", { name: "Version 1 · Created" }),
+  const created = history.getByRole("listitem").filter({
+    has: page.getByText("Version 1", { exact: true }),
   });
-  await created.getByRole("button", { name: "View details" }).click();
+  await created.getByRole("button", { name: "Show details" }).click();
   await expect(
     created.getByRole("group", { name: "Comparison layout" }),
   ).toHaveCount(0);
-  await created.getByRole("button", { name: "Restore this version" }).click();
+  await created.getByRole("button", { name: "Restore version 1" }).click();
   await page
     .getByRole("alertdialog")
     .getByRole("button", { name: "Restore version", exact: true })
@@ -448,14 +451,23 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
     .getByRole("alertdialog")
     .getByRole("button", { name: "Delete order", exact: true })
     .click();
+  // A deleted order says so and offers the way back; Retry would fail forever.
+  await page.goto(`/orders?task=detail:${order.id}`);
+  const missing = page.locator('[data-work-page="order-not-available"]');
+  await expect(missing).toContainText("Order not found");
+  await expect(missing.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await missing.getByRole("button", { name: "Back to orders" }).click();
+  await expect(page).toHaveURL(/\/orders$/);
   await page.goto("/recycle-bin");
   await page
     .getByRole("searchbox", { name: "Search deleted records" })
     .fill(`ORD-${order.number}`);
-  const row = page.locator(
-    ".receipt-card:visible, .data-table tbody tr:visible",
-  );
-  await expect(row).toContainText(`ORD-${order.number}`);
+  // The register search is a server batch, so the previous page clears once
+  // the filtered one arrives.
+  const row = page
+    .locator(".receipt-card:visible, .data-table tbody tr:visible")
+    .filter({ hasText: `ORD-${order.number}` });
+  await expect(row).toHaveCount(1);
   await row.getByRole("button", { name: /^Restore / }).click();
   await expect(row).toHaveCount(0);
   await page.goto("/orders");
@@ -471,29 +483,125 @@ test("Home Change status confirms an order status change", async ({
   demoApi,
   isMobile,
 }) => {
+  const status = async () =>
+    (await (
+      await demoApi.request("/api/orders?company=demo-company")
+    ).json()) as {
+      orders: { id: string; number: number; status: string }[];
+    };
   await page.goto("/");
+  const board = page.getByRole("region", { name: "Company process board" });
   const orders = isMobile
-    ? page.getByRole("tabpanel", { name: "Orders", exact: true })
-    : page.getByRole("region", { name: "Orders", exact: true });
-  const card = orders
-    .locator('[class*="card"]')
-    .filter({ hasText: "ORD-1" })
-    .first();
-  await card.getByRole("button", { name: /Change status/ }).click();
-  const task = page.locator('[data-work-page="overview-order-status"]');
-  await expect(task).toBeVisible();
-  await task.getByRole("button", { name: "Mark in progress" }).click();
+    ? board.getByRole("tabpanel", { name: "Orders", exact: true })
+    : board.getByRole("region", { name: "Orders", exact: true });
+  const card = (number: string) =>
+    orders.locator('[class*="card"]').filter({ hasText: number }).first();
+  const home = page.locator(".work-page-host").first();
+  const sheet = page.getByRole("dialog");
+
+  // ORD-2 keeps a completed line, so cancelling offers both scopes.
+  await card("ORD-2")
+    .getByRole("button", { name: /Change status/ })
+    .click();
+  await expect(sheet).toBeVisible();
   await expect(
-    task.getByRole("button", { name: "Confirm mark in progress" }),
+    sheet.getByRole("heading", { name: "Update order status", exact: true }),
   ).toBeVisible();
-  await task.getByRole("button", { name: "Confirm mark in progress" }).click();
-  await expect(task).toBeHidden();
-  const result = (await (
-    await demoApi.request("/api/orders?company=demo-company")
-  ).json()) as { orders: { number: number; status: string }[] };
-  expect(result.orders.find((order) => order.number === 1)?.status).toBe(
-    "in_progress",
+  await expect(sheet).toContainText("ORD-2 · Shah Textiles");
+  // The sheet floats over Home: no work page replaces the board or list.
+  await expect(
+    page.locator('[data-work-page="overview-order-status"]'),
+  ).toHaveCount(0);
+  await expect(home).toBeVisible();
+  await expect(home).toContainText("ORD-2");
+  await expect(page).toHaveURL(
+    (url) => url.searchParams.get("task")?.startsWith("order_status:") ?? false,
   );
+
+  await expect
+    .poll(() => sheet.evaluate((element) => element.getAnimations().length))
+    .toBe(0);
+  const layout = await sheet.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    return {
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+      top: box.top,
+      bottom: box.bottom,
+      left: box.left,
+      right: box.right,
+      radius: parseFloat(getComputedStyle(element).borderBottomLeftRadius),
+    };
+  });
+  if (isMobile) {
+    // Phone: a floating bottom island one gap clear of every edge.
+    expect(layout.left).toBeGreaterThanOrEqual(10);
+    expect(layout.left).toBeLessThanOrEqual(16);
+    expect(layout.viewportWidth - layout.right).toBeGreaterThanOrEqual(10);
+    expect(layout.viewportWidth - layout.right).toBeLessThanOrEqual(16);
+    expect(layout.viewportHeight - layout.bottom).toBeGreaterThanOrEqual(10);
+    expect(layout.viewportHeight - layout.bottom).toBeLessThanOrEqual(16);
+    expect(layout.radius).toBeGreaterThanOrEqual(24);
+  } else {
+    // Wide: the same sheet stays a compact centered dialog.
+    expect(
+      Math.abs((layout.left + layout.right) / 2 - layout.viewportWidth / 2),
+    ).toBeLessThan(20);
+    expect(
+      Math.abs((layout.top + layout.bottom) / 2 - layout.viewportHeight / 2),
+    ).toBeLessThan(24);
+    expect(layout.right - layout.left).toBeLessThanOrEqual(460);
+  }
+
+  // A cancellation explains its scope and takes a reason in the same island.
+  await sheet
+    .getByRole("button", { name: "Cancel entire order", exact: true })
+    .click();
+  await expect(
+    sheet.getByRole("heading", { name: "Cancel ORD-2?" }),
+  ).toBeVisible();
+  await sheet
+    .getByLabel("Reason", { exact: true })
+    .fill("Delivered 97 kg, party closed");
+  await sheet
+    .getByRole("button", { name: "Cancel entire order", exact: true })
+    .click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=/);
+  expect(
+    (await status()).orders.find((item) => item.number === 2)?.status,
+  ).toBe("cancelled");
+  await expect(card("ORD-2")).toHaveCount(0);
+
+  // Escape closes the sheet, clears the task parameter and returns focus.
+  await card("ORD-1")
+    .getByRole("button", { name: /Change status/ })
+    .click();
+  await expect(sheet).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=/);
+  await expect(
+    card("ORD-1").getByRole("button", { name: /Change status/ }),
+  ).toBeFocused();
+
+  // A reloaded status link reopens the same island from the order record.
+  const open = (await status()).orders.find((item) => item.number === 1);
+  expect(open).toBeDefined();
+  if (!open) return;
+  await page.goto(`/?task=order_status:${open.id}`);
+  await expect(sheet).toBeVisible();
+  await expect(sheet).toContainText("ORD-1 · Shah Textiles");
+  // A direct step applies without a confirmation step.
+  await sheet
+    .getByRole("button", { name: "Mark in progress", exact: true })
+    .click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page).not.toHaveURL(/task=/);
+  expect(
+    (await status()).orders.find((item) => item.number === 1)?.status,
+  ).toBe("in_progress");
+  await expect(card("ORD-1")).toContainText("In progress");
 });
 
 test("Orders board drag-and-drop applies direct transitions, confirms completions, and rejects invalid drops", async ({
@@ -653,7 +761,7 @@ test("party defaults and color choices follow the selected party", async ({
   ).json()) as { records: Array<Record<string, unknown>> };
   const selected = parties.records.find((record) => record.id === "demo-owner");
   const other = parties.records.find(
-    (record) => record.id !== "demo-owner" && record.name !== "in-house",
+    (record) => record.id !== "demo-owner" && record.name !== "In-house",
   );
   expect(selected).toBeDefined();
   expect(other).toBeDefined();
@@ -728,4 +836,103 @@ test("party defaults and color choices follow the selected party", async ({
     colors.records.find((record) => record.name === "New linked shade")
       ?.partyId,
   ).toBe("demo-owner");
+});
+
+test("server sorting shows no partial warning banner and bounds loaded batches while scrolling both ways", async ({
+  page,
+  demoApi,
+  isMobile,
+}) => {
+  for (let i = 0; i < 260; i++) {
+    const response = await demoApi.request("/api/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Operation-Id": crypto.randomUUID(),
+        "X-Operation-Created-At": new Date().toISOString(),
+      },
+      body: JSON.stringify({
+        companyId: "demo-company",
+        partyId: "demo-supplier-1",
+        date: `2026-08-${String((i % 28) + 1).padStart(2, "0")}`,
+        dueDate: null,
+        orderType: null,
+        deliveryLocationId: null,
+        partyReference: null,
+        notes: `BatchOrder-${i}`,
+        lines: [
+          {
+            denier: "150/48",
+            colorId: null,
+            targetKg: 100,
+            targetCones: null,
+            notes: null,
+          },
+        ],
+      }),
+    });
+    expect(response.status).toBe(201);
+  }
+  await page.goto("/orders");
+  await expect(page.locator(".register-reveal-end")).toContainText(
+    /Showing 50 of 264 records/,
+  );
+  // Server-side sort works on the full dataset without a partial-sort disclaimer.
+  if (isMobile) {
+    await page
+      .getByRole("button", { name: "Filter and sort", exact: true })
+      .click();
+    await page.getByRole("combobox", { name: "Sort by", exact: true }).click();
+    await page
+      .getByRole("option", { name: "Order number", exact: true })
+      .or(page.getByRole("button", { name: "Order number", exact: true }))
+      .click();
+    await closeFilterSheet(page);
+  } else {
+    await page
+      .getByRole("combobox", { name: "Sort records", exact: true })
+      .click();
+    await page
+      .getByRole("option", { name: "Order number", exact: true })
+      .click();
+  }
+  await expect(
+    page.getByRole("button", { name: /^ORD-1 ·/ }).first(),
+  ).toBeVisible();
+  await expect(page.getByText(/scroll to load remaining orders/i)).toHaveCount(
+    0,
+  );
+
+  // Scroll through 6 batches (264 orders) so maxPages caps retained pages at 5 (<= 250).
+  const scroller = page.locator(".register-reveal-end");
+  for (let step = 0; step < 12; step++) {
+    const text = await scroller.textContent();
+    if (text?.includes("214 of 264")) break;
+    await scroller.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(150);
+  }
+  await expect(scroller).toContainText(/Showing 214 of 264 records/);
+
+  // Scroll back up to trigger RegisterServerStart (edge=prev), then scroll to row 0.
+  const scrollTopToZero = async () => {
+    await scroller.evaluate((node) => {
+      let cur: HTMLElement | null = node.parentElement;
+      while (cur && cur.scrollHeight <= cur.clientHeight + 1)
+        cur = cur.parentElement;
+      if (cur) cur.scrollTop = 0;
+    });
+  };
+  await Promise.all([
+    page.waitForResponse(
+      (res) =>
+        res.url().includes("/api/orders") && res.url().includes("edge=prev"),
+    ),
+    scrollTopToZero(),
+  ]);
+  await scrollTopToZero();
+  await expect(
+    page.getByRole("button", { name: /^ORD-1 ·/ }).first(),
+  ).toBeVisible({
+    timeout: 10_000,
+  });
 });

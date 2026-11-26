@@ -1,20 +1,75 @@
-import { useMemo, useRef } from "react";
-import { useSearchParams } from "react-router-dom";
-import { FileSpreadsheet, Info, Plus, Trash2 } from "lucide-react";
-import { fmtDay, fmtKg } from "@kataria-syntex/shared";
-import { useMasters } from "@/store/masters";
 import {
-  roundKg3,
-  useDraftWorkspaces,
-  type ChallanDraft,
-} from "@/store/draft-workspaces";
+  lazy,
+  Suspense,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { useSearchParams } from "react-router-dom";
+import {
+  Copy,
+  FileSpreadsheet,
+  History,
+  Link2Off,
+  Plus,
+  Printer,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
+import {
+  canWork,
+  financialYearLabel,
+  fmtDay,
+  fmtKg,
+  operationPermissions,
+  type ChallanSortKey,
+  type ChallanType,
+} from "@kataria-syntex/shared";
+import {
+  deleteOperationEntry,
+  friendlyError,
+  registerPeriodBounds,
+  useAuth,
+  type RegisterSort,
+} from "@kataria-syntex/app-core";
+
+const ChallanSeriesDialog = lazy(() =>
+  import("@/ui/components/challan-series-dialog").then((module) => ({
+    default: module.ChallanSeriesDialog,
+  })),
+);
+import {
+  createOperationChallanLink,
+  revokeOperationChallanLink,
+} from "@/lib/business-api";
+import { copyText } from "@/lib/platform";
+
+type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
+import {
+  invalidateOperations,
+  useOperationRegister,
+} from "@/lib/operation-queries";
+import { OperationRecordPage } from "@/ui/components/operation-record-page";
+import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
+
+const OperationHistoryPage = lazy(() =>
+  import("@/ui/components/operation-history-page").then((module) => ({
+    default: module.OperationHistoryPage,
+  })),
+);
+import { useConfirm } from "@/ui/components/confirm-dialog";
+import { Button } from "@/ui/components/ui/button";
+import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import { useMasters } from "@/store/masters";
+import type { ChallanDraft } from "@/store/draft-workspaces";
 import { CHALLAN_TYPE_ITEMS, ChallanForm } from "@/ui/components/challan-form";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import {
   RegisterActions,
-  RegisterBar,
   RegisterCard,
   RegisterCardActions,
   RegisterCardFacts,
@@ -22,10 +77,23 @@ import {
   RegisterTable,
   type RegisterAction,
 } from "@/ui/components/register-card";
+import {
+  REGISTER_PERIOD_OPTIONS,
+  RegisterFilterField,
+  RegisterNoMatches,
+  RegisterToolbar,
+  RegisterVirtualSpacer,
+  RegisterWindowRows,
+  SortableHeading,
+  TABLE_ROW_ESTIMATE,
+  useRegisterWindow,
+  type RegisterSortOption,
+} from "@/ui/components/register-controls";
+import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
-import { Badge } from "@/ui/components/ui/badge";
-import { Button } from "@/ui/components/ui/button";
+import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { LoadingButton } from "@/ui/components/loading-button";
 import {
   Empty,
   EmptyDescription,
@@ -35,6 +103,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { WorkPage } from "@/ui/components/work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
   WORK_LAYER_PARAM,
   createWorkLayers,
@@ -43,35 +112,92 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 
-type ChallanLayer = { kind: "new" } | { kind: "edit"; id: string };
+type ChallanLayer = { kind: "new" } | { kind: "edit" | "history"; id: string };
 
 const challanLayers = createWorkLayers<ChallanLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
-    const match = /^edit:(.+)$/.exec(part);
-    return match && isWorkLayerId(match[1])
-      ? { kind: "edit", id: match[1] }
+    const match = /^(edit|history):(.+)$/.exec(part);
+    return match && isWorkLayerId(match[2])
+      ? { kind: match[1] === "history" ? "history" : "edit", id: match[2] }
       : null;
   },
-  (layer) => (layer.kind === "new" ? "new" : `edit:${layer.id}`),
+  (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
 );
 
-function challanTypeTitle(draft: ChallanDraft): string {
-  if (draft.challanType === "custom" && draft.customHeading) {
-    return draft.customHeading;
+function challanTypeTitle(entry: ChallanDraft): string {
+  if (entry.challanType === "custom" && entry.customHeading) {
+    return entry.customHeading;
   }
   return (
-    CHALLAN_TYPE_ITEMS.find((item) => item.value === draft.challanType)
+    CHALLAN_TYPE_ITEMS.find((item) => item.value === entry.challanType)
       ?.label ?? "Challan"
   );
 }
 
+type ChallanFilters = {
+  period: RegisterPeriod;
+  challanType: "" | ChallanType;
+};
+
+const EMPTY_FILTERS: ChallanFilters = {
+  period: "all",
+  challanType: "",
+};
+
+const DEFAULT_SORT: RegisterSort<ChallanSortKey> = {
+  key: "date",
+  direction: "desc",
+};
+
+const SORT_OPTIONS: RegisterSortOption<ChallanSortKey>[] = [
+  { label: "Newest first", sort: DEFAULT_SORT },
+  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  { label: "Challan no: A to Z", sort: { key: "challanNo", direction: "asc" } },
+  {
+    label: "Challan no: Z to A",
+    sort: { key: "challanNo", direction: "desc" },
+  },
+  { label: "Party: A to Z", sort: { key: "partyName", direction: "asc" } },
+  { label: "Party: Z to A", sort: { key: "partyName", direction: "desc" } },
+  { label: "Net kg: high to low", sort: { key: "netKg", direction: "desc" } },
+  { label: "Net kg: low to high", sort: { key: "netKg", direction: "asc" } },
+];
+
 export function ChallansPage() {
   const companyId = useMasters((state) => state.activeCompanyId);
-  const allDrafts = useDraftWorkspaces((state) => state.challanDrafts);
-  const removeChallanDraft = useDraftWorkspaces(
-    (state) => state.removeChallanDraft,
+  const canSave = useAuth((state) =>
+    canWork(state.user, operationPermissions.challan),
   );
+  const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<ChallanFilters>(EMPTY_FILTERS);
+  const [sort, setSort] = useState<RegisterSort<ChallanSortKey>>(DEFAULT_SORT);
+  const deferredSearch = useDeferredValue(search);
+  const periodBounds = useMemo(
+    () => registerPeriodBounds(filters.period),
+    [filters.period],
+  );
+  const criteria = useMemo(
+    () => ({
+      q: deferredSearch.trim().slice(0, 1000) || undefined,
+      first: periodBounds?.first,
+      last: periodBounds?.last,
+      challanType: filters.challanType || undefined,
+      sort: sort.key,
+      direction: sort.direction,
+    }),
+    [
+      deferredSearch,
+      periodBounds?.first,
+      periodBounds?.last,
+      filters.challanType,
+      sort.key,
+      sort.direction,
+    ],
+  );
+
+  const recordsQuery = useOperationRegister("challan", companyId, criteria);
+  const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
   const [params, setParams] = useSearchParams();
   const layers = useMemo(
@@ -82,42 +208,242 @@ export function ChallansPage() {
   const rootRef = useRef<HTMLDivElement>(null);
   useWorkLayerMemory(rootRef, layers.length);
 
-  // Drafts belong to one company; without a company there is nothing to show.
-  const drafts = useMemo(
-    () =>
-      companyId ? allDrafts.filter((row) => row.companyId === companyId) : [],
-    [allDrafts, companyId],
+  const resetCompanyRef = useRef(companyId);
+  useEffect(() => {
+    const previous = resetCompanyRef.current;
+    if (previous === companyId) return;
+    resetCompanyRef.current = companyId;
+    if (!previous) return;
+    setSearch("");
+    setFilters(EMPTY_FILTERS);
+    setSort(DEFAULT_SORT);
+  }, [companyId]);
+
+  const pages = useMemo(
+    () => recordsQuery.data?.pages ?? [],
+    [recordsQuery.data?.pages],
   );
+  const firstPage = pages[0];
+  const records = useMemo(() => pages.flatMap((page) => page.records), [pages]);
+  const summary = firstPage?.summary;
+  const totalSaved = summary?.total ?? 0;
+  const matchingCount = summary?.count ?? 0;
 
-  const summary = useMemo(() => {
-    let totalRows = 0;
-    let totalNetKg = 0;
-    for (const draft of drafts) {
-      totalRows += draft.totalRows;
-      totalNetKg += draft.totalNetKg;
-    }
-    return {
-      challans: drafts.length,
-      totalRows,
-      totalNetKg: roundKg3(totalNetKg),
-    };
-  }, [drafts]);
+  const activeFilters = [
+    ...(filters.challanType
+      ? [
+          {
+            key: "challanType",
+            label: `Type: ${
+              CHALLAN_TYPE_ITEMS.find(
+                (item) => item.value === filters.challanType,
+              )?.label ?? filters.challanType
+            }`,
+            onRemove: () =>
+              setFilters((current) => ({ ...current, challanType: "" })),
+          },
+        ]
+      : []),
+    ...(filters.period !== "all"
+      ? [
+          {
+            key: "period",
+            label: `Date: ${REGISTER_PERIOD_OPTIONS.find((option) => option.value === filters.period)?.label}`,
+            onRemove: () =>
+              setFilters((current) => ({ ...current, period: "all" })),
+          },
+        ]
+      : []),
+  ];
 
-  // The challan number opens the draft, so the row needs only Remove.
+  const clearAll = () => {
+    setSearch("");
+    setFilters(EMPTY_FILTERS);
+  };
+
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const serverEnd = (
+    <RegisterServerEnd
+      sentinelRef={sentinelRef}
+      active={Boolean(
+        recordsQuery.hasNextPage &&
+        !recordsQuery.isPlaceholderData &&
+        layers.length === 0,
+      )}
+      loading={recordsQuery.isFetchingNextPage}
+      error={recordsQuery.isFetchNextPageError ? recordsQuery.error : null}
+      load={recordsQuery.fetchNextPage}
+      shown={records.length}
+      total={matchingCount}
+    />
+  );
+  const tableWindow = useRegisterWindow(
+    records,
+    sentinelRef,
+    TABLE_ROW_ESTIMATE,
+    {
+      enabled: !phone && records.length > 0 && !recordsQuery.isError,
+      windowKey: JSON.stringify([companyId, criteria]),
+    },
+  );
+  const cardsWindow = useRegisterWindow(records, sentinelRef, 132, {
+    enabled: phone && records.length > 0 && !recordsQuery.isError,
+    windowKey: JSON.stringify([companyId, criteria]),
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const cardsItems = cardsWindow.getVirtualItems();
+
+  // Print code loads on first use, keeping it out of the register chunk.
+  const [seriesDialogOpen, setSeriesDialogOpen] = useState(false);
+  const printChallan = (row: ChallanDraft, triplicate: boolean) => {
+    void import("@/lib/operation-print")
+      .then(({ printChallanRecord }) =>
+        printChallanRecord(row, { triplicate }).then(({ withQr }) => {
+          if (!withQr) {
+            toast.warning("Challan printed without QR code", {
+              description: "Print again to add the QR code.",
+            });
+          }
+        }),
+      )
+      .catch((error: unknown) =>
+        toast.error("Could not print the challan", {
+          description: friendlyError(error),
+        }),
+      );
+  };
+  const copyChallanLink = (row: ChallanDraft) => {
+    void createOperationChallanLink(row.id)
+      .then(async (url) => {
+        await copyText(url);
+        toast.success("Link copied");
+      })
+      .catch((error: unknown) =>
+        toast.error("Could not copy the link", {
+          description: friendlyError(error, "Try again in a moment."),
+        }),
+      );
+  };
+  const turnOffChallanLink = (row: ChallanDraft) => {
+    void confirm({
+      title: "Turn off this challan link?",
+      description:
+        "The shared link and every printed QR code stop working at once. The next print or Copy link makes a new link.",
+      confirmLabel: "Turn off link",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await revokeOperationChallanLink(row.id);
+          toast.success("Shared link turned off");
+        } catch (error) {
+          toast.error("Could not turn off the link", {
+            description: friendlyError(error),
+          });
+          throw error;
+        }
+      },
+    });
+  };
+  const [reportPrinting, setReportPrinting] = useState(false);
+  const printReport = () => {
+    if (!companyId || reportPrinting) return;
+    setReportPrinting(true);
+    void import("@/lib/operation-print")
+      .then(({ printSalesChallanReport }) =>
+        printSalesChallanReport({
+          company: companyId,
+          q: criteria.q,
+          first: criteria.first,
+          last: criteria.last,
+        }),
+      )
+      .catch((error: unknown) =>
+        toast.error("Could not print the sales report", {
+          description: friendlyError(error),
+        }),
+      )
+      .finally(() => setReportPrinting(false));
+  };
+
   const actionsFor = (row: ChallanDraft): RegisterAction[] => [
     {
-      label: "Remove",
-      name: `Remove challan draft ${row.challanNo}`,
-      icon: Trash2,
-      onSelect: () => {
-        removeChallanDraft(row.id);
-        toast.info("Challan draft removed", { description: row.challanNo });
-      },
+      label: "Print",
+      name: "Print " + row.challanNo,
+      icon: Printer,
+      title: "Print Original and Duplicate",
+      onSelect: () => printChallan(row, false),
     },
+    {
+      label: "Print 3 copies",
+      name: "Print 3 copies of " + row.challanNo,
+      icon: Printer,
+      title: "Print Original, Duplicate and Triplicate",
+      onSelect: () => printChallan(row, true),
+    },
+    ...(companyId && canSave
+      ? [
+          {
+            label: "Copy link",
+            name: "Copy link for " + row.challanNo,
+            icon: Copy,
+            onSelect: () => copyChallanLink(row),
+          },
+          {
+            label: "Turn off link",
+            name: "Turn off link for " + row.challanNo,
+            icon: Link2Off,
+            onSelect: () => turnOffChallanLink(row),
+          },
+        ]
+      : []),
+    {
+      label: "History",
+      name: "History for " + row.challanNo,
+      icon: History,
+      onSelect: () => appendLayer({ kind: "history", id: row.id }),
+    },
+    ...(companyId && canSave
+      ? [
+          {
+            label: "Delete",
+            name: "Delete " + row.challanNo,
+            icon: Trash2,
+            onSelect: () => {
+              void confirm({
+                title: "Delete this challan entry?",
+                description:
+                  "The entry moves to the Recycle bin and its stock movement is reversed.",
+                confirmLabel: "Delete",
+                destructive: true,
+                onConfirm: async () => {
+                  try {
+                    await deleteOperationEntry(
+                      "challan",
+                      companyId,
+                      row.id,
+                      row.revision,
+                    );
+                    void invalidateOperations(companyId).catch(() => undefined);
+                    toast.success("Moved to the Recycle bin");
+                  } catch (error) {
+                    toast.error("Could not delete the entry", {
+                      description: friendlyError(error),
+                    });
+                    throw error;
+                  }
+                },
+              });
+            },
+          },
+        ]
+      : []),
   ];
 
   return (
     <>
+      {dialog}
       <div
         ref={rootRef}
         hidden={layers.length > 0}
@@ -129,16 +455,36 @@ export function ChallansPage() {
             title="Challans"
             description="Prepare delivery, return and custom challans with item rows and live totals."
             action={
-              <Button
-                shape="capsule"
-                className="page-primary-action"
-                aria-label="New challan"
-                disabled={!companyId}
-                onClick={() => appendLayer({ kind: "new" })}
-              >
-                <Plus aria-hidden />
-                <span>New challan</span>
-              </Button>
+              <>
+                {canSave && (
+                  <Button
+                    variant="outline"
+                    disabled={!companyId}
+                    onClick={() => setSeriesDialogOpen(true)}
+                  >
+                    <SlidersHorizontal aria-hidden />
+                    Series settings
+                  </Button>
+                )}
+                <LoadingButton
+                  variant="outline"
+                  loading={reportPrinting}
+                  disabled={!companyId || totalSaved === 0}
+                  title="Delivery challans for the current search and dates"
+                  onClick={printReport}
+                >
+                  <Printer aria-hidden />
+                  Sales report
+                </LoadingButton>
+                {canSave && (
+                  <PagePrimaryAction
+                    disabled={!companyId}
+                    onClick={() => appendLayer({ kind: "new" })}
+                    icon={<Plus aria-hidden />}
+                    label="New challan"
+                  />
+                )}
+              </>
             }
           />
 
@@ -147,33 +493,110 @@ export function ChallansPage() {
             label="Challan summary"
             metrics={[
               {
-                label: "Draft challans",
-                value: summary.challans.toLocaleString("en-IN"),
+                label: "Saved challans",
+                value: companyId
+                  ? summary
+                    ? summary.count.toLocaleString("en-IN")
+                    : undefined
+                  : "0",
               },
               {
                 label: "Total rows",
-                value: summary.totalRows.toLocaleString("en-IN"),
+                value: companyId
+                  ? summary
+                    ? summary.totalRows.toLocaleString("en-IN")
+                    : undefined
+                  : "0",
               },
               {
                 label: "Total net",
-                value: fmtKg(summary.totalNetKg),
+                value: companyId
+                  ? summary
+                    ? fmtKg(summary.totalNetKg)
+                    : undefined
+                  : fmtKg(0),
                 unit: "kg",
               },
             ]}
           />
 
-          <div className="register-note" role="note">
-            <Info aria-hidden />
-            <p>
-              Drafts stay on this device until you close the app or sign out.
-              Printing and PDF challans come later.
-            </p>
-          </div>
-
           <section className="register-section">
-            <RegisterBar title="Drafts" count={drafts.length} />
+            <RegisterToolbar
+              title="Saved entries"
+              count={companyId && summary ? matchingCount : undefined}
+              total={companyId && summary ? totalSaved : undefined}
+              search={search}
+              onSearchChange={setSearch}
+              searchLabel="Search challan entries"
+              placeholder="Search challan no, party or lot"
+              sort={sort}
+              sortOptions={SORT_OPTIONS}
+              onSortChange={setSort}
+              filters={activeFilters}
+              onClearFilters={() => setFilters(EMPTY_FILTERS)}
+              onClearAll={clearAll}
+            >
+              <RegisterFilterField
+                label="Challan type"
+                value={filters.challanType}
+                options={[
+                  { value: "", label: "All types" },
+                  ...CHALLAN_TYPE_ITEMS.map((item) => ({
+                    value: item.value,
+                    label: item.label,
+                  })),
+                ]}
+                onChange={(value) =>
+                  setFilters((current) => ({
+                    ...current,
+                    challanType:
+                      value === "delivery" ||
+                      value === "job_send" ||
+                      value === "return" ||
+                      value === "custom"
+                        ? value
+                        : "",
+                  }))
+                }
+              />
+              <RegisterFilterField
+                label="Challan date"
+                value={filters.period}
+                options={REGISTER_PERIOD_OPTIONS}
+                onChange={(period) =>
+                  setFilters((current) => ({ ...current, period }))
+                }
+              />
+            </RegisterToolbar>
+
             <RegisterCard>
-              {drafts.length === 0 ? (
+              {companyId && recordsQuery.isError ? (
+                <div className="m-3 md:m-4">
+                  <ScreenNotice
+                    tone="error"
+                    action={
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void recordsQuery.refetch()}
+                      >
+                        Retry
+                      </Button>
+                    }
+                  >
+                    Could not load the register. Check your connection and try
+                    again.
+                  </ScreenNotice>
+                </div>
+              ) : companyId && recordsQuery.isPending ? (
+                <DelayedSkeleton>
+                  <RegisterRowsSkeleton
+                    kind="orders"
+                    rows={3}
+                    label="Loading challans"
+                  />
+                </DelayedSkeleton>
+              ) : !companyId || totalSaved === 0 ? (
                 <Empty className="m-3 border-0 md:m-4">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
@@ -181,82 +604,122 @@ export function ChallansPage() {
                     </EmptyMedia>
                     <EmptyTitle>
                       {companyId
-                        ? "No challan drafts yet"
+                        ? "No challan records yet"
                         : "Choose a company first"}
                     </EmptyTitle>
                     <EmptyDescription>
                       {companyId
                         ? "Use New challan to fill in the party, transport and item rows. Totals add up for you."
-                        : "Challan drafts and their numbers belong to one company. Choose it from the company switcher."}
+                        : "Challan records and their numbers belong to one company. Choose it from the company switcher."}
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
+              ) : records.length === 0 ? (
+                <RegisterNoMatches onClear={clearAll} />
               ) : phone ? (
-                <ul className="receipt-cards">
-                  {drafts.map((row) => (
-                    <li key={row.id} className="receipt-card">
-                      <RegisterCardHeader
-                        quantity={
-                          <div className="receipt-weight">
-                            <span className="receipt-weight-value">
-                              {fmtKg(row.totalNetKg)} kg
-                            </span>
-                            <p className="receipt-weight-stock">
-                              {row.totalRows}{" "}
-                              {row.totalRows === 1 ? "row" : "rows"}
-                            </p>
-                          </div>
-                        }
-                      >
-                        <button
-                          type="button"
-                          className="receipt-title text-left"
-                          onClick={() =>
-                            appendLayer({ kind: "edit", id: row.id })
+                <>
+                  <ul
+                    className="receipt-cards register-virtual-list"
+                    style={{ height: cardsWindow.getTotalSize() }}
+                  >
+                    {cardsItems.map((virtualRow) => {
+                      const row = records[virtualRow.index];
+                      return (
+                        <li
+                          key={row.id}
+                          data-index={virtualRow.index}
+                          data-last={
+                            virtualRow.index === records.length - 1
+                              ? ""
+                              : undefined
                           }
+                          ref={cardsWindow.measureElement}
+                          className="receipt-card"
+                          style={{
+                            transform: `translateY(${virtualRow.start}px)`,
+                          }}
                         >
-                          <span className="record-id">{row.challanNo}</span> ·{" "}
-                          {row.partyName}
-                        </button>
-                      </RegisterCardHeader>
-                      <RegisterCardFacts
-                        facts={[
-                          fmtDay(row.date),
-                          challanTypeTitle(row),
-                          row.vehicleNo || null,
-                          row.totalCones > 0 ? `${row.totalCones} cones` : null,
-                        ]}
-                      />
-                      <RegisterCardActions
-                        status={
-                          <Badge variant="secondary" className="status-badge">
-                            Draft
-                          </Badge>
-                        }
-                      >
-                        <RegisterActions
-                          record={row.challanNo}
-                          actions={actionsFor(row)}
-                          layout="card"
-                        />
-                      </RegisterCardActions>
-                    </li>
-                  ))}
-                </ul>
+                          <RegisterCardHeader
+                            quantity={
+                              <div className="receipt-weight">
+                                <span className="receipt-weight-value">
+                                  {fmtKg(row.totalNetKg)} kg
+                                </span>
+                                <p className="receipt-weight-stock">
+                                  {row.totalRows}{" "}
+                                  {row.totalRows === 1 ? "row" : "rows"}
+                                </p>
+                              </div>
+                            }
+                          >
+                            <button
+                              type="button"
+                              className="receipt-title text-left"
+                              onClick={() =>
+                                appendLayer({ kind: "edit", id: row.id })
+                              }
+                            >
+                              <span className="record-id">{row.challanNo}</span>{" "}
+                              · {row.partyName}
+                            </button>
+                          </RegisterCardHeader>
+                          <RegisterCardFacts
+                            facts={[
+                              fmtDay(row.date),
+                              row.financialYear || financialYearLabel(row.date),
+                              challanTypeTitle(row),
+                              row.vehicleNo || null,
+                              row.totalCones > 0
+                                ? `${row.totalCones} cones`
+                                : null,
+                            ]}
+                          />
+                          <RegisterCardActions>
+                            <RegisterActions
+                              record={row.challanNo}
+                              actions={actionsFor(row)}
+                              layout="card"
+                            />
+                          </RegisterCardActions>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  {serverEnd}
+                </>
               ) : (
-                <RegisterTable label="Challan drafts">
+                <RegisterTable
+                  label="Challan records"
+                  criteriaKey={JSON.stringify([companyId, criteria])}
+                  footer={serverEnd}
+                >
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th scope="col">Challan / Party</th>
-                        <th scope="col">Type / Date</th>
+                        <SortableHeading
+                          column="challanNo"
+                          sort={sort}
+                          onSortChange={setSort}
+                        >
+                          Challan / Party
+                        </SortableHeading>
+                        <SortableHeading
+                          column="date"
+                          sort={sort}
+                          onSortChange={setSort}
+                        >
+                          Type / Date
+                        </SortableHeading>
                         <th scope="col">Items / Counts</th>
-                        <th
-                          scope="col"
-                          className="numeric register-col-weight text-right"
+                        <SortableHeading
+                          column="netKg"
+                          sort={sort}
+                          onSortChange={setSort}
+                          numeric
+                          className="register-col-weight text-right"
                         >
                           Net kg
-                        </th>
+                        </SortableHeading>
                         <th
                           scope="col"
                           className="register-col-actions text-right"
@@ -266,74 +729,98 @@ export function ChallansPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {drafts.map((row) => (
-                        <tr key={row.id}>
-                          <td>
-                            <div className="min-w-0">
-                              <button
-                                type="button"
-                                className="record-link"
-                                onClick={() =>
-                                  appendLayer({ kind: "edit", id: row.id })
-                                }
-                              >
-                                <span className="record-id">
-                                  {row.challanNo}
-                                </span>{" "}
-                                · {row.partyName}
-                              </button>
-                              {(row.deliveryLocationLabel || row.vehicleNo) && (
-                                <div className="table-secondary">
+                      <RegisterWindowRows
+                        items={tableItems}
+                        colSpan={5}
+                        renderRow={(virtualRow) => {
+                          const row = records[virtualRow.index];
+                          return (
+                            <tr
+                              key={row.id}
+                              data-index={virtualRow.index}
+                              data-last={
+                                virtualRow.index === records.length - 1
+                                  ? ""
+                                  : undefined
+                              }
+                              ref={tableWindow.measureElement}
+                            >
+                              <td>
+                                <div className="min-w-0">
+                                  <button
+                                    type="button"
+                                    className="record-link"
+                                    onClick={() =>
+                                      appendLayer({ kind: "edit", id: row.id })
+                                    }
+                                  >
+                                    <span className="record-id">
+                                      {row.challanNo}
+                                    </span>{" "}
+                                    · {row.partyName}
+                                  </button>
+                                  {(row.deliveryLocationLabel ||
+                                    row.vehicleNo) && (
+                                    <div className="table-secondary">
+                                      {[
+                                        row.deliveryLocationLabel || null,
+                                        row.vehicleNo || null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(" · ")}
+                                    </div>
+                                  )}
+                                </div>
+                              </td>
+                              <td>
+                                <div>{challanTypeTitle(row)}</div>
+                                <div className="table-secondary tabular-nums">
                                   {[
-                                    row.deliveryLocationLabel || null,
-                                    row.vehicleNo || null,
+                                    fmtDay(row.date),
+                                    row.financialYear ||
+                                      financialYearLabel(row.date),
                                   ]
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </div>
-                              )}
-                            </div>
-                          </td>
-                          <td>
-                            <div>{challanTypeTitle(row)}</div>
-                            <div className="table-secondary tabular-nums">
-                              {fmtDay(row.date)}
-                            </div>
-                          </td>
-                          <td className="tabular-nums">
-                            {row.totalRows}{" "}
-                            {row.totalRows === 1 ? "row" : "rows"}
-                            {(row.totalBags > 0 || row.totalCones > 0) && (
-                              <div className="table-secondary">
-                                {[
-                                  row.totalBags > 0 &&
-                                    `${row.totalBags.toLocaleString("en-IN")} bags`,
-                                  row.totalCones > 0 &&
-                                    `${row.totalCones.toLocaleString("en-IN")} cones`,
-                                ]
-                                  .filter(Boolean)
-                                  .join(" · ")}
-                              </div>
-                            )}
-                          </td>
-                          <td className="text-right font-semibold tabular-nums text-foreground">
-                            {fmtKg(row.totalNetKg)} kg
-                            <div className="table-secondary font-normal">
-                              Gross {fmtKg(row.totalGrossKg)} · Less{" "}
-                              {fmtKg(row.totalLessKg)}
-                            </div>
-                          </td>
-                          <td className="register-col-actions">
-                            <div className="register-row-actions">
-                              <RegisterActions
-                                record={row.challanNo}
-                                actions={actionsFor(row)}
-                                layout="row"
-                              />
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
+                              </td>
+                              <td className="tabular-nums">
+                                {row.totalRows}{" "}
+                                {row.totalRows === 1 ? "row" : "rows"}
+                                {(row.totalBags > 0 || row.totalCones > 0) && (
+                                  <div className="table-secondary">
+                                    {[
+                                      row.totalBags > 0 &&
+                                        `${row.totalBags.toLocaleString("en-IN")} bags`,
+                                      row.totalCones > 0 &&
+                                        `${row.totalCones.toLocaleString("en-IN")} cones`,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="text-right font-semibold tabular-nums text-foreground">
+                                {fmtKg(row.totalNetKg)} kg
+                                <div className="table-secondary font-normal">
+                                  Gross {fmtKg(row.totalGrossKg)} · Less{" "}
+                                  {fmtKg(row.totalLessKg)}
+                                </div>
+                              </td>
+                              <td className="register-col-actions">
+                                <div className="register-row-actions">
+                                  <RegisterActions
+                                    record={row.challanNo}
+                                    actions={actionsFor(row)}
+                                    layout="row"
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        }}
+                      />
+                      <RegisterVirtualSpacer height={tableBottom} colSpan={5} />
                     </tbody>
                   </table>
                 </RegisterTable>
@@ -346,13 +833,9 @@ export function ChallansPage() {
       {layers.map((layer, index) => {
         const visible = index === layers.length - 1;
         const back = () => closeLayers(index);
-        const existing =
-          layer.kind === "edit"
-            ? (drafts.find((row) => row.id === layer.id) ?? null)
-            : null;
         return (
           <div
-            key={`${layer.kind}-${layer.kind === "edit" ? layer.id : index}`}
+            key={`${layer.kind}-${layer.kind === "new" ? index : layer.id}`}
             data-work-layer={index}
             hidden={!visible}
             inert={!visible}
@@ -366,26 +849,39 @@ export function ChallansPage() {
                 onBack={back}
               >
                 <ScreenNotice tone="info">
-                  Challan drafts belong to one company. Choose it from the
+                  Challan entries belong to one company. Choose it from the
                   company switcher, then start again.
                 </ScreenNotice>
               </WorkPage>
-            ) : layer.kind === "edit" && !existing ? (
-              <WorkPage
-                id="challan-missing"
-                width="compact"
-                title="Challan draft not found"
+            ) : layer.kind === "history" ? (
+              <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+                <OperationHistoryPage
+                  kind="challan"
+                  company={companyId}
+                  id={layer.id}
+                  onBack={back}
+                />
+              </Suspense>
+            ) : layer.kind === "edit" ? (
+              <OperationRecordPage
+                kind="challan"
+                company={companyId}
+                id={layer.id}
                 onBack={back}
               >
-                <ScreenNotice tone="info">
-                  This draft is no longer on this device, or it belongs to
-                  another company. Go back to Challans to start a new one.
-                </ScreenNotice>
-              </WorkPage>
+                {(record) => (
+                  <ChallanForm
+                    companyId={companyId}
+                    initialDraft={record}
+                    onBack={back}
+                    onSaved={() => closeLayers(0)}
+                  />
+                )}
+              </OperationRecordPage>
             ) : (
               <ChallanForm
                 companyId={companyId}
-                initialDraft={existing}
+                initialDraft={null}
                 onBack={back}
                 onSaved={() => closeLayers(0)}
               />
@@ -393,6 +889,14 @@ export function ChallansPage() {
           </div>
         );
       })}
+      <Suspense fallback={null}>
+        {seriesDialogOpen && companyId && (
+          <ChallanSeriesDialog
+            companyId={companyId}
+            onClose={() => setSeriesDialogOpen(false)}
+          />
+        )}
+      </Suspense>
     </>
   );
 }

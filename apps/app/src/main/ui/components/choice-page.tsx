@@ -18,6 +18,9 @@ import {
   X,
   ShoppingBag,
   Package,
+  PackageCheck,
+  FileSpreadsheet,
+  FlaskConical,
   Send,
   Inbox,
   Boxes,
@@ -27,16 +30,16 @@ import {
 import {
   canWork,
   fmtDay,
+  SEARCH_CATEGORIES,
   SERVER_SEARCH_CATEGORIES,
   type SearchCategory,
   type SearchHit,
   type SearchResponse,
   type ServerSearchCategory,
 } from "@kataria-syntex/shared";
-import { useAuth } from "@kataria-syntex/app-core";
+import { useAuth, randomId } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";
-import { searchWorkspace } from "@/lib/business-api";
 import { workspaceSearchCatalog } from "./workspace-search-catalog";
 import { toastError } from "@kataria-syntex/app-core";
 import { hasPendingSave, PENDING_SAVE_BLOCK_COPY } from "@/ui/lib/save-guard";
@@ -72,7 +75,7 @@ const HostContext = createContext<HostValue | null>(null);
 type SearchState = {
   id: string;
   query: string;
-  category: SearchCategory | "all";
+  filter: SearchFilterId;
   highlighted: number;
 };
 
@@ -80,7 +83,7 @@ type SearchPatch = Partial<Omit<SearchState, "id">>;
 
 const EMPTY_SEARCH = {
   query: "",
-  category: "all",
+  filter: "all",
   highlighted: 0,
 } satisfies Omit<SearchState, "id">;
 
@@ -196,7 +199,7 @@ export function ChoiceScope({ children }: { children: ReactNode }) {
       const existing = markerId(currentRouterState(location.state), scope);
       if (existing && requests.current.has(existing)) return;
       nextChoiceNumber += 1;
-      const id = `choice-${nextChoiceNumber}-${crypto.randomUUID()}`;
+      const id = `choice-${nextChoiceNumber}-${randomId()}`;
       triggerToFocus.current = next.trigger ?? null;
       requests.current.set(id, next);
       // Retain a bounded number for browser Forward; consumed choices are
@@ -395,36 +398,112 @@ const groups: {
 }[] = [
   { category: "orders", label: "Orders", icon: ShoppingBag },
   { category: "receipts", label: "Raw receipts", icon: Package },
-  { category: "challans", label: "Send challans", icon: Send },
+  { category: "sends", label: "Job work sends", icon: Send },
   { category: "arrivals", label: "Worker arrivals", icon: Inbox },
+  { category: "packing", label: "Packing", icon: PackageCheck },
+  { category: "challans", label: "Challans", icon: FileSpreadsheet },
+  { category: "color_recipes", label: "Color recipes", icon: FlaskConical },
   { category: "masters", label: "Masters", icon: Boxes },
   { category: "settings", label: "Settings", icon: Settings },
   { category: "actions", label: "Quick actions", icon: Plus },
 ];
-const chipLabels: Partial<Record<SearchCategory, string>> = {
-  receipts: "Receipts",
-  challans: "Challans",
-  arrivals: "Arrivals",
-};
-
-function chipLabel(item: SearchCategory | "all"): string {
-  if (item === "all") return "All";
-  return (
-    chipLabels[item] ??
-    groups.find((group) => group.category === item)?.label ??
-    item
-  );
-}
 
 const ALL_SEARCH_HINT =
-  "Search by order, challan, lot, party, color, or setting.";
+  "Search by order, challan, lot, box, party, shade, or setting.";
 
-const actionIds: Partial<Record<SearchCategory, string>> = {
-  orders: "new-order",
-  receipts: "new-receipt",
-  challans: "new-send",
-  arrivals: "new-arrival",
+type SearchFilterId =
+  | "all"
+  | "orders"
+  | "receipts"
+  | "job-work"
+  | "packing"
+  | "challans"
+  | "color-recipes"
+  | "masters"
+  | "settings";
+
+type SearchFilter = {
+  id: SearchFilterId;
+  label: string;
+  /** Record groups the chip keeps; also the server category it can ask for. */
+  categories: readonly SearchCategory[];
+  /** Quick actions offered before anything is typed. */
+  actions: readonly string[];
 };
+
+const ALL_FILTER: SearchFilter = {
+  id: "all",
+  label: "All",
+  categories: SEARCH_CATEGORIES,
+  actions: [],
+};
+
+/** Chips name the workspaces search covers, in navigation wording, so a chip
+    never borrows a route name: `Job work` holds its sends and receipts, which
+    keeps `Challans` free for the separate challan register. */
+const SEARCH_FILTERS: readonly SearchFilter[] = [
+  ALL_FILTER,
+  {
+    id: "orders",
+    label: "Orders",
+    categories: ["orders"],
+    actions: ["new-order"],
+  },
+  {
+    id: "receipts",
+    label: "Receipts",
+    categories: ["receipts"],
+    actions: ["new-receipt"],
+  },
+  {
+    id: "job-work",
+    label: "Job work",
+    categories: ["sends", "arrivals"],
+    actions: ["new-send", "new-arrival"],
+  },
+  {
+    id: "packing",
+    label: "Packing",
+    categories: ["packing"],
+    actions: [],
+  },
+  {
+    id: "challans",
+    label: "Challans",
+    categories: ["challans"],
+    actions: [],
+  },
+  {
+    id: "color-recipes",
+    label: "Color recipes",
+    categories: ["color_recipes"],
+    actions: [],
+  },
+  {
+    id: "masters",
+    label: "Masters",
+    categories: ["masters"],
+    actions: [],
+  },
+  {
+    id: "settings",
+    label: "Settings",
+    categories: ["settings"],
+    actions: [],
+  },
+];
+
+function findFilter(id: SearchFilterId): SearchFilter {
+  return SEARCH_FILTERS.find((item) => item.id === id) ?? ALL_FILTER;
+}
+
+function isServerCategory(
+  category: SearchCategory,
+): category is ServerSearchCategory {
+  return (SERVER_SEARCH_CATEGORIES as readonly SearchCategory[]).includes(
+    category,
+  );
+}
 
 export function PageLauncher() {
   const { current, currentId, closeChoice } = useHost();
@@ -457,7 +536,7 @@ export function PageLauncher() {
     search.id === displayed.id ? search : { id: displayed.id, ...EMPTY_SEARCH };
   const state: SearchStateProps = {
     query: saved.query,
-    category: saved.category,
+    filter: saved.filter,
     highlighted: saved.highlighted,
     update: (patch) => updateSearch(displayed.id, patch),
   };
@@ -512,7 +591,7 @@ function RouteSearchList({
   closing,
   inputRef: suppliedInputRef,
   onCloseComplete,
-  state: { query, category, highlighted, update },
+  state: { query, filter: filterId, highlighted, update },
 }: {
   state: SearchStateProps;
   request: RouteSearchChoice;
@@ -537,8 +616,7 @@ function RouteSearchList({
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
   const setQuery = (value: string) => update({ query: value });
-  const setCategory = (value: SearchCategory | "all") =>
-    update({ category: value });
+  const setFilter = (value: SearchFilterId) => update({ filter: value });
   const setHighlighted = (value: number) => update({ highlighted: value });
   const committed = useRef(false);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
@@ -581,9 +659,16 @@ function RouteSearchList({
     const raf = requestAnimationFrame(() => setPhase("open"));
     return () => cancelAnimationFrame(raf);
   }, [phone, closing]);
-  const serverCategory = SERVER_SEARCH_CATEGORIES.find(
-    (item) => item === category,
-  ) as ServerSearchCategory | undefined;
+  // One record group can carry a server category; a chip that spans several
+  // groups asks for all of them and keeps the ones it owns.
+  const filter = findFilter(filterId);
+  const [onlyCategory] = filter.categories;
+  const serverCategory =
+    filter.categories.length === 1 &&
+    onlyCategory !== undefined &&
+    isServerCategory(onlyCategory)
+      ? onlyCategory
+      : undefined;
   const queryKey = useMemo(
     () => [
       "workspace-search",
@@ -632,7 +717,7 @@ function RouteSearchList({
     window.addEventListener("keydown", handleKey, true);
     return () => window.removeEventListener("keydown", handleKey, true);
   }, [phone, closing, close]);
-  const allowed = useMemo(
+  const allowed = useMemo<SearchCategory[]>(
     () => [
       ...(canWork(user, "orders.view") || canWork(user, "orders.manage")
         ? ["orders" as const]
@@ -643,10 +728,16 @@ function RouteSearchList({
       ...(canWork(user, "stock.view") ||
       canWork(user, "job_work.manage") ||
       canWork(user, "job_work.settle")
-        ? ["challans" as const, "arrivals" as const]
+        ? ["sends" as const, "arrivals" as const]
+        : []),
+      ...(canWork(user, "stock.view") || canWork(user, "packing.manage")
+        ? ["packing" as const]
+        : []),
+      ...(canWork(user, "stock.view") || canWork(user, "challans.manage")
+        ? ["challans" as const]
         : []),
       ...(canWork(user, "stock.view") || canWork(user, "masters.manage")
-        ? ["masters" as const]
+        ? ["color_recipes" as const, "masters" as const]
         : []),
       "settings" as const,
     ],
@@ -659,13 +750,22 @@ function RouteSearchList({
     );
     return () => cancelAnimationFrame(frame);
   }, [phone, closing, inputRef]);
-  const searchKey = `${trimmed}|${category}|${companyId ?? ""}|${retry}`;
+  const availableFilters = useMemo(
+    () =>
+      SEARCH_FILTERS.filter(
+        (item) =>
+          item.id === "all" ||
+          item.categories.some((category) => allowed.includes(category)),
+      ),
+    [allowed],
+  );
+  const searchKey = `${trimmed}|${filter.id}|${companyId ?? ""}|${retry}`;
   const [settledKey, setSettledKey] = useState("");
   const pending = Boolean(
-    trimmed && category !== "settings" && !fresh && settledKey !== searchKey,
+    trimmed && filter.id !== "settings" && !fresh && settledKey !== searchKey,
   );
   useEffect(() => {
-    if (!trimmed || category === "settings") return;
+    if (!trimmed || filter.id === "settings") return;
     if (fresh) {
       setHits(Object.values(fresh).flat());
       setLoading(false);
@@ -681,13 +781,15 @@ function RouteSearchList({
         .fetchQuery({
           queryKey,
           staleTime: 30_000,
-          queryFn: () =>
-            searchWorkspace({
+          queryFn: async () => {
+            const { searchWorkspace } = await import("@/lib/business-api");
+            return searchWorkspace({
               companyId: companyId ?? undefined,
               q: trimmed,
               category: serverCategory,
               signal: controller.signal,
-            }),
+            });
+          },
         })
         .then((response) => {
           if (!controller.signal.aborted)
@@ -712,7 +814,7 @@ function RouteSearchList({
     };
   }, [
     trimmed,
-    category,
+    filter.id,
     companyId,
     retry,
     searchKey,
@@ -727,21 +829,21 @@ function RouteSearchList({
   const local = useMemo(
     () =>
       catalog.filter((hit) => {
-        if (category === "all")
+        if (filter.id === "all")
           return trimmed ? true : hit.category === "actions";
-        if (hit.category === category) return true;
-        return hit.category === "actions" && hit.id === actionIds[category];
+        if (filter.categories.includes(hit.category)) return true;
+        return hit.category === "actions" && filter.actions.includes(hit.id);
       }),
-    [catalog, category, trimmed],
+    [catalog, filter, trimmed],
   );
   const groupedHits = useMemo(() => {
     const candidates = [
       ...local,
-      ...(trimmed && category !== "settings"
+      ...(trimmed && filter.id !== "settings"
         ? (fresh ? Object.values(fresh).flat() : hits).filter(
             (hit) =>
-              allowed.includes(hit.category as (typeof allowed)[number]) &&
-              (category === "all" || hit.category === category),
+              allowed.includes(hit.category) &&
+              filter.categories.includes(hit.category),
           )
         : []),
     ];
@@ -749,7 +851,7 @@ function RouteSearchList({
       ...group,
       hits: candidates.filter((hit) => hit.category === group.category),
     }));
-  }, [local, trimmed, category, hits, allowed, fresh]);
+  }, [local, trimmed, filter, hits, allowed, fresh]);
   const rows = useMemo(
     () => groupedHits.flatMap((group) => group.hits),
     [groupedHits],
@@ -829,21 +931,21 @@ function RouteSearchList({
   );
   const chips = (
     <div className="search-chips" role="group" aria-label="Search categories">
-      {(["all", ...allowed] as const).map((item) => (
+      {availableFilters.map((item) => (
         <button
           type="button"
-          key={item}
-          aria-pressed={category === item}
+          key={item.id}
+          aria-pressed={filter.id === item.id}
           onClick={() => {
-            if (item === category) return;
-            setCategory(item);
+            if (item.id === filter.id) return;
+            setFilter(item.id);
             setHits([]);
             setLoading(false);
             setError(false);
             setHighlighted(0);
           }}
         >
-          {chipLabel(item)}
+          {item.label}
         </button>
       ))}
     </div>
@@ -932,13 +1034,15 @@ function RouteSearchList({
   );
   const statuses = (
     <>
-      {!trimmed && category !== "settings" && (category !== "all" || phone) && (
-        <p className="search-status">
-          {category === "all"
-            ? ALL_SEARCH_HINT
-            : "Type to search this category."}
-        </p>
-      )}
+      {!trimmed &&
+        filter.id !== "settings" &&
+        (filter.id !== "all" || phone) && (
+          <p className="search-status">
+            {filter.id === "all"
+              ? ALL_SEARCH_HINT
+              : "Type to search this category."}
+          </p>
+        )}
       {trimmed && (loading || pending) && (
         <p className="search-status" role="status">
           Searching...
@@ -947,9 +1051,13 @@ function RouteSearchList({
       {trimmed && error && (
         <div className="search-status" role="alert">
           Search failed.{" "}
-          <button type="button" onClick={retrySearch}>
+          <Button
+            variant="link"
+            className="text-(length:--text-meta)"
+            onClick={retrySearch}
+          >
             Try again
-          </button>
+          </Button>
         </div>
       )}
       {settled && rows.length === 0 && (
@@ -1033,12 +1141,12 @@ function RouteSearchList({
     );
   }
   const footerStatus = !trimmed
-    ? category === "all"
+    ? filter.id === "all"
       ? ALL_SEARCH_HINT
-      : `Filtered to ${chipLabel(category)}`
+      : `Filtered to ${filter.label}`
     : settled && rows.length
       ? `${rows.length} ${rows.length === 1 ? "result" : "results"}${
-          category === "all" ? "" : ` in ${chipLabel(category)}`
+          filter.id === "all" ? "" : ` in ${filter.label}`
         }`
       : "";
   return (
@@ -1051,7 +1159,6 @@ function RouteSearchList({
             variant="ghost"
             size="icon-sm"
             shape="circle"
-            className="command-palette-clear"
             aria-label="Clear search"
             onClick={clearQuery}
           >

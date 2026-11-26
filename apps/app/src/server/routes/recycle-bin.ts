@@ -1,21 +1,18 @@
 import { Hono } from "hono";
-import { and, desc, eq, gt, isNotNull, exists, or } from "drizzle-orm";
+import { and, eq, gt, isNotNull, exists, or } from "drizzle-orm";
 import {
   canWork,
-  formatOrderNumber,
-  fmtDay,
-  fmtKg,
+  operationPermissions,
+  recycleBinCriteriaSchema,
+  recycleBinCursorSchema,
   type RawSnapshot,
-  type RecycleItem,
 } from "@kataria-syntex/shared";
 import {
   batches,
-  parties,
   rawEntries,
   rawStockEvidence,
   jobSends,
   orders,
-  orderLines,
 } from "../db/schema";
 import { requireAuth } from "../auth/session";
 import {
@@ -26,7 +23,12 @@ import { apiError } from "../lib/api-error";
 import { getDb } from "../lib/db";
 import { toIso } from "../lib/datetime";
 import { appendVersion, HistoryError, historyCutoff } from "../lib/history";
+import { readScopedCursor, registerScope } from "../lib/register-read";
+import { changeOperationDeletion } from "../modules/operation-records";
+import { restoreColorRecipe } from "../modules/color-recipes";
+import { RegisterError } from "../modules/operation-register-rules";
 import { hydrateOrders } from "../modules/orders";
+import { listRecycleBinPage } from "../modules/recycle-bin";
 import { nextRawStockRevision } from "../modules/raw-stock-actions";
 import { RawStockError } from "../modules/raw-stock-error";
 import type { AuthEnv } from "./auth-shared";
@@ -42,119 +44,59 @@ recycleBinRoute.use(
 recycleBinRoute.onError((error, c) => {
   if (error instanceof HistoryError)
     return c.json({ error: error.code }, error.status);
+  if (error instanceof RegisterError)
+    return apiError(c, error.code, error.status);
   if (error instanceof RawStockError)
     return apiError(c, error.code, error.status);
   throw error;
 });
 
 recycleBinRoute.get("/", async (c) => {
-  const db = getDb(c.env);
-  const retained = exists(
-    db
-      .select({ id: rawStockEvidence.id })
-      .from(rawStockEvidence)
-      .where(eq(rawStockEvidence.batchId, rawEntries.batchId)),
+  const query = recycleBinCriteriaSchema.safeParse(c.req.query());
+  if (!query.success) return apiError(c, "invalid_request", 400);
+  const scope = await registerScope(c.get("auth"), "recycle-bin", query.data);
+  const cursor = readScopedCursor(
+    c.req.query("cursor"),
+    scope,
+    recycleBinCursorSchema,
   );
-  const referenced = exists(
-    db
-      .select({ id: jobSends.id })
-      .from(jobSends)
-      .where(eq(jobSends.sourceBatchId, rawEntries.batchId)),
+  if (cursor === null) return apiError(c, "invalid_request", 400);
+  return c.json(
+    await listRecycleBinPage(getDb(c.env), query.data, scope, cursor),
   );
-  const [rows, orderRows] = await Promise.all([
-    db
-      .select({
-        id: rawEntries.id,
-        supplierName: parties.name,
-        lotNo: batches.lotNo,
-        netKg: batches.kg,
-        date: rawEntries.date,
-        deletedAt: rawEntries.deletedAt,
-        retained: retained.mapWith(Number),
-        referenced: referenced.mapWith(Number),
-      })
-      .from(rawEntries)
-      .innerJoin(batches, eq(batches.id, rawEntries.batchId))
-      .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
-      .where(
-        and(
-          isNotNull(rawEntries.deletedAt),
-          or(gt(rawEntries.deletedAt, historyCutoff()), retained, referenced),
-        ),
-      )
-      .orderBy(desc(rawEntries.deletedAt), desc(rawEntries.id))
-      .limit(50),
-    db
-      .select({
-        id: orders.id,
-        number: orders.number,
-        partyName: parties.name,
-        date: orders.date,
-        deletedAt: orders.deletedAt,
-        lineCount: db.$count(orderLines, eq(orderLines.orderId, orders.id)),
-      })
-      .from(orders)
-      .innerJoin(parties, eq(parties.id, orders.partyId))
-      .where(
-        and(isNotNull(orders.deletedAt), gt(orders.deletedAt, historyCutoff())),
-      )
-      .orderBy(desc(orders.deletedAt), desc(orders.id))
-      .limit(50),
-  ]);
-  const items: RecycleItem[] = rows.map((row) => {
-    const deletedAt = row.deletedAt ?? toIso(new Date());
-    return {
-      entity: "raw_entry",
-      id: row.id,
-      title: row.supplierName
-        ? row.lotNo
-          ? `${row.supplierName} · Lot ${row.lotNo}`
-          : row.supplierName
-        : row.lotNo
-          ? `No sender recorded · Lot ${row.lotNo}`
-          : "Raw material receipt",
-      description: `${row.netKg === null ? "kg unknown" : `${fmtKg(row.netKg)} kg`} · entered ${fmtDay(row.date)}`,
-      deletedAt,
-      purgeAt:
-        row.retained > 0 || row.referenced > 0
-          ? null
-          : toIso(new Date(new Date(deletedAt).getTime() + RETENTION_MS)),
-    };
-  });
-  for (const row of orderRows) {
-    if (!row.deletedAt) continue;
-    items.push({
-      entity: "order",
-      id: row.id,
-      title: `${formatOrderNumber(row.number)} · ${row.partyName}`,
-      description: `${row.lineCount} ${row.lineCount === 1 ? "line" : "lines"} · ordered ${fmtDay(row.date)}`,
-      deletedAt: row.deletedAt,
-      purgeAt: toIso(
-        new Date(new Date(row.deletedAt).getTime() + RETENTION_MS),
-      ),
-    });
-  }
-  items.sort(
-    (a, b) =>
-      b.deletedAt.localeCompare(a.deletedAt) || b.id.localeCompare(a.id),
-  );
-  return c.json({ items: items.slice(0, 50) });
 });
 
 recycleBinRoute.post("/:entity/:id/restore", async (c) => {
   const entity = c.req.param("entity");
   const id = c.req.param("id").trim();
   if (
-    (entity !== "raw_entry" && entity !== "order") ||
+    (entity !== "raw_entry" &&
+      entity !== "order" &&
+      entity !== "packing" &&
+      entity !== "challan" &&
+      entity !== "color_recipe") ||
     id.length === 0 ||
     id.length > 36
   ) {
     return apiError(c, "not_found", 404);
   }
-  const permission = entity === "order" ? "orders.manage" : "receipts.manage";
+  const permission =
+    entity === "order"
+      ? "orders.manage"
+      : entity === "raw_entry"
+        ? "receipts.manage"
+        : operationPermissions[entity];
   if (!canWork(c.get("profile"), permission))
     return apiError(c, "forbidden", 403);
   const db = getDb(c.env);
+  if (entity === "packing" || entity === "challan") {
+    await changeOperationDeletion(db, c.get("auth"), entity, id, null);
+    return c.json({ status: "restored" });
+  }
+  if (entity === "color_recipe") {
+    await restoreColorRecipe(db, c.get("auth"), id);
+    return c.json({ status: "restored" });
+  }
   if (entity === "order") {
     await businessTransaction(
       db,
@@ -226,14 +168,20 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
       const [row] = await tx
         .select({
           batchId: rawEntries.batchId,
+          entryKind: rawEntries.entryKind,
           date: rawEntries.date,
           supplierId: rawEntries.supplierId,
           grossKg: rawEntries.grossKg,
           tareKg: rawEntries.tareKg,
           bags: rawEntries.bags,
+          eachBagKg: rawEntries.eachBagKg,
           cones: rawEntries.cones,
+          boxes: rawEntries.boxes,
           notes: rawEntries.notes,
+          doNo: rawEntries.doNo,
           challanNo: rawEntries.supplierChallanNo,
+          invoiceNo: rawEntries.invoiceNo,
+          creditNoteWithStock: rawEntries.creditNoteWithStock,
           lotNo: batches.lotNo,
           netKg: batches.kg,
           denier: batches.denier,
@@ -263,6 +211,8 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
         throw new HistoryError("not_found", 404);
       }
       const snapshot: RawSnapshot = {
+        entryKind:
+          row.entryKind === "opening_stock" ? "opening_stock" : "receipt",
         date: row.date,
         supplierId: row.supplierId,
         ownerId: row.ownerId,
@@ -271,10 +221,15 @@ recycleBinRoute.post("/:entity/:id/restore", async (c) => {
         grossKg: row.grossKg,
         tareKg: row.tareKg,
         bags: row.bags,
+        eachBagKg: row.eachBagKg,
         cones: row.cones,
+        boxes: row.boxes,
         notes: row.notes,
         denier: row.denier,
+        doNo: row.doNo,
         challanNo: row.challanNo,
+        invoiceNo: row.invoiceNo,
+        creditNoteWithStock: Boolean(row.creditNoteWithStock),
       };
       const now = toIso(new Date());
       await tx

@@ -2,11 +2,10 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type HTMLAttributes,
+  type MouseEvent,
   type ReactNode,
 } from "react";
 import { Ellipsis, type LucideIcon } from "lucide-react";
-import { Skeleton } from "@/ui/components/motion";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { Button } from "@/ui/components/ui/button";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
@@ -16,7 +15,16 @@ import {
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { cn } from "@/ui/lib/cn";
+import { createLayoutFrame } from "@/ui/lib/layout-frame";
+export {
+  CountPill,
+  RegisterBar,
+  RegisterCard,
+  RegisterCardActions,
+  RegisterCardFacts,
+  RegisterCardHeader,
+  RegisterToolbarSkeleton,
+} from "@/ui/components/register-chrome";
 
 /**
  * Row, receipt-card and board actions share one labelled soft capsule so
@@ -99,15 +107,19 @@ function RegisterMoreMenu({
     </Button>
   );
   const items = (
-    <div className="register-menu" role="group" aria-label={record}>
+    <div
+      className={phone ? "action-sheet-options" : "register-menu"}
+      role="group"
+      aria-label={record}
+    >
       {actions.map((action) => {
         const Icon = action.icon;
         return (
           <Button
             key={action.label}
             type="button"
-            variant="ghost"
-            className="register-menu-item"
+            variant={phone ? "outline" : "ghost"}
+            className={phone ? undefined : "register-menu-item"}
             aria-label={action.name}
             title={action.title}
             onClick={() => {
@@ -145,73 +157,22 @@ function RegisterMoreMenu({
   );
 }
 
-export function RegisterCardHeader({
-  children,
-  quantity,
-}: {
-  children: ReactNode;
-  quantity?: ReactNode;
-}) {
-  return (
-    <div className="receipt-summary">
-      <div className="receipt-identity">{children}</div>
-      {quantity != null && (
-        <div className="receipt-summary-weight">{quantity}</div>
-      )}
-    </div>
-  );
-}
+const ROW_CONTROLS =
+  "a, button, input, select, textarea, label, summary, [role='button'], [role='menuitem'], [role='checkbox'], [contenteditable='true']";
 
-export function RegisterCardFacts({
-  facts,
-}: {
-  facts: readonly (string | null | undefined)[];
-}) {
-  const text = facts.filter(Boolean).join(" · ");
-  return text ? (
-    <p className="receipt-details tabular-nums" title={text}>
-      {text}
-    </p>
-  ) : null;
-}
-
-export function RegisterCardActions({
-  children,
-  status,
-}: {
-  children: ReactNode;
-  status?: ReactNode;
-}) {
-  return (
-    <div className="receipt-footer">
-      {status && <div className="receipt-status">{status}</div>}
-      <div className="receipt-actions">{children}</div>
-    </div>
-  );
-}
-
-/** Shared surface for table rows, cards, boards and empty states. */
-export function RegisterCard({
-  className,
-  ...props
-}: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn(
-        "ui-register min-w-0 overflow-clip rounded-(--radius-surface) border border-border bg-card",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
-
-export function CountPill({ children }: { children: ReactNode }) {
-  return (
-    <span className="inline-flex min-h-5 items-center rounded-(--radius-full) bg-muted px-2 py-0.5 text-(length:--text-meta) font-medium tabular-nums text-muted-foreground">
-      {children}
-    </span>
-  );
+/**
+ * A click anywhere on a body row opens the record the way its name does,
+ * unless it lands on another control or ends a text selection.
+ */
+function openClickedRow(event: MouseEvent<HTMLDivElement>) {
+  if (event.defaultPrevented || event.button !== 0) return;
+  if (!(event.target instanceof Element)) return;
+  if (event.target.closest(ROW_CONTROLS)) return;
+  const row = event.target.closest("tbody tr");
+  if (!row || !event.currentTarget.contains(row)) return;
+  if (window.getSelection()?.toString()) return;
+  const open = row.querySelector<HTMLElement>(".record-link");
+  if (open && !open.matches(":disabled")) open.click();
 }
 
 export function RegisterTable({
@@ -251,26 +212,34 @@ export function RegisterTable({
     // reopen, so it is remembered while visible and restored on reveal.
     let visible = false;
     const sync = () => {
-      if (!element.clientWidth) {
+      const width = element.clientWidth;
+      if (!width) {
         visible = false;
         return;
       }
       // A table that fits is clipped instead of scrolled, so its header can
       // stick to the page. A wider one scrolls sideways and its header
       // follows the page through the scroll-linked rule in screens.css.
-      const overflow =
-        table.getBoundingClientRect().width > element.clientWidth + 0.5;
-      element.dataset.overflow = overflow ? "scroll" : "fit";
-      const head = table.tHead?.offsetHeight ?? 0;
-      element.style.setProperty(
-        "--register-head-travel",
-        `${Math.max(0, table.offsetHeight - head)}px`,
-      );
+      const overflow = table.getBoundingClientRect().width > width + 0.5;
+      const mode = overflow ? "scroll" : "fit";
+      const currentMode = element.dataset.overflow;
+      const travel = overflow
+        ? `${Math.max(0, table.offsetHeight - (table.tHead?.offsetHeight ?? 0))}px`
+        : "";
+      // Read geometry before changing the overflow mode or header timeline.
+      const left = visible && mode === currentMode ? element.scrollLeft : null;
+      if (mode !== currentMode) element.dataset.overflow = mode;
+      if (element.style.getPropertyValue("--register-head-travel") !== travel) {
+        element.style.setProperty("--register-head-travel", travel);
+      }
       if (!visible) {
-        element.scrollLeft = scrollLeft.current;
+        if (scrollLeft.current) element.scrollLeft = scrollLeft.current;
         visible = true;
       }
-      element.toggleAttribute("data-scrolled", element.scrollLeft > 0.5);
+      element.toggleAttribute(
+        "data-scrolled",
+        overflow && (left ?? element.scrollLeft) > 0.5,
+      );
     };
     const remember = () => {
       if (visible && element.clientWidth) {
@@ -278,18 +247,28 @@ export function RegisterTable({
         element.toggleAttribute("data-scrolled", element.scrollLeft > 0.5);
       }
     };
+    // Switching the overflow mode adds or removes this scroller's own
+    // scrollbar, which resizes the box the observer watches. Doing that inside
+    // the callback makes the browser report a resize loop, so the write waits
+    // for the next frame; it still lands before paint.
+    const frame = createLayoutFrame(sync);
     sync();
-    const observer = new ResizeObserver(sync);
+    const observer = new ResizeObserver(frame.schedule);
     observer.observe(element);
     observer.observe(table);
     element.addEventListener("scroll", remember, { passive: true });
     return () => {
       observer.disconnect();
+      frame.cancel();
       element.removeEventListener("scroll", remember);
     };
   }, []);
 
   return (
+    // The row click only extends the record name's own button, which stays
+    // the keyboard and screen-reader way in; the region keeps tab focus for
+    // sideways scrolling.
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions -- Pointer shortcut for the focusable record name button.
     <div
       ref={viewport}
       className="register-table-scroll"
@@ -297,80 +276,10 @@ export function RegisterTable({
       aria-label={label}
       // eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- Keyboard users must be able to scroll the table.
       tabIndex={0}
+      onClick={openClickedRow}
     >
       {children}
       {footer}
-    </div>
-  );
-}
-
-export function RegisterBar({
-  title,
-  count,
-  children,
-}: {
-  title: ReactNode;
-  count?: number;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="register-bar">
-      <div className="register-heading text-(length:--text-body) font-semibold tracking-(--tracking-heading) text-foreground">
-        {title}
-        {count !== undefined && <CountPill>{count}</CountPill>}
-      </div>
-      {children && (
-        <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
-          {children}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/**
- * Mirrors the loaded toolbar. Registers with List/Board use the compact
- * phone top: search beside one Filter and sort button, with no title row.
- */
-export function RegisterToolbarSkeleton({
-  showViewControl = false,
-  showFilters = true,
-  compact = showViewControl,
-}: {
-  showViewControl?: boolean;
-  showFilters?: boolean;
-  compact?: boolean;
-} = {}) {
-  const phone = useFormFactor();
-  if (phone && compact)
-    return (
-      <div className="register-tools" aria-hidden>
-        <div className="register-toolbar" data-compact="">
-          <Skeleton className="register-search h-(--control-h) rounded-full" />
-          <Skeleton className="register-filter-button h-(--control-h) w-36 rounded-full" />
-        </div>
-      </div>
-    );
-  const view = showViewControl && (
-    <Skeleton className="h-(--control-h) w-28 rounded-full" />
-  );
-  return (
-    <div className="register-tools" aria-hidden>
-      <div className="register-heading-row">
-        <div className="register-heading">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-5 w-7 rounded-full" />
-        </div>
-        {phone && view}
-      </div>
-      <div className="register-toolbar">
-        <Skeleton className="register-search h-(--control-h) rounded-full" />
-        {showFilters && (
-          <Skeleton className="register-filter-button h-(--control-h) w-24 rounded-full" />
-        )}
-        <Skeleton className="register-sort-picker h-(--control-h) w-36 rounded-full" />
-        {!phone && view}
-      </div>
     </div>
   );
 }

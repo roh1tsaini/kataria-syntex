@@ -33,8 +33,8 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 **Shared documents** ([Shared documents](spec.md#shared-documents))
 
-- Sharing documents other than job-work challans, including Excel exports.
-- Implementation gap: job sends cannot be cancelled yet, so only a deleted challan's link shows "not available". Add the cancelled check when challan cancellation ships.
+- Sharing documents other than job-work sends and operation challans, including Excel exports.
+- Implementation gap: job sends cannot be cancelled yet, so for job sends only a deleted send's link shows "not available". Add the cancelled check when job-send cancellation ships.
 
 **Deferred email and SMS delivery** ([Deferred email and SMS](spec.md#deferred-email-and-sms))
 
@@ -48,47 +48,39 @@ Confirmed answers live in [spec.md](spec.md). Open and deferred choices are grou
 
 - **Provider outage procedure:** staff fallback procedure while Cloudflare or TiDB is unavailable or a free allowance is exhausted (online-only operation stays settled).
 
-### App simplification options (deferred for owner review)
-
-Any change to confirmed rules in [spec.md](spec.md) needs owner confirmation.
-
-- **Receive from job worker:** decide whether to show Worker, Date, Net kg, Quality and Original send first, placing Gross and Tare, cone comparison, mixed sends, extra portions and missing-yarn recovery behind **Add details** toggles; or only simplify labels and advanced controls.
-- **Send to job worker and details:** decide whether to lead with Worker, Yarn source and Weight sent, putting packaging tare, soft-cone counts and planned color groups behind expandable controls. Consider one primary **Receive yarn** action in Send details and a grouped **Close or report missing** section for Nothing left, Missing yarn, Settle and Reopen.
-- **Raw material intake and stock check:** decide where to group optional references and bag and cone counts. Consider three stock figures (On receipt, Already moved, Left here) and distinct **Count what's left** and **Fix receipt weight** actions.
-- **Sidebar and registers:** decide whether focused registers default to List with a Board toggle. Consider moving **Connected devices** and **Recycle bin** under Settings or More, or merging **Send to job worker** and **Receive from job worker** into a **Job work** sidebar entry with tabs.
-- **Audit follow-ups:** align server search and sort completeness for Overview, Receives and Orders alongside [register loading](#planned-implementation); match demo sign-out and recycle-bin retention with the server; finish or hide status badges for unfinished next steps (manager allocation of recovered returns and redye or onward movement of returned QC portions).
-
 ### Stock workflow discovery coverage
 
 Discussion checklist only, not an approved stock model. Revisit each open item against a real example before implementing.
 
-| Area                                 | Established facts                                                                                                                                           | Still to discover                                                                                                                                                                                                       |
-| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Intake and identity                  | Own and customer yarn, flexible references and weight basis, unweighed arrival, reasoned correction retaining downstream history                            | Ownership and custody fields, direct-delivery bookkeeping, partial, excess, short, and wrong receipts, checked versus stated weight, mismatch resolution                                                                |
-| PVC winding                          | Physical context only: smaller PVC cones (example 1,000–1,500 g); no raw-to-soft app entry or duplicate stock                                               | Tare master and default details, part-used cones, remnants and waste, and interruptions where an actual stock movement needs recording                                                                                  |
-| Dyeing                               | Can happen inside or outside; follows PVC preparation in the usual example                                                                                  | Work requested versus actually performed, shade identity, run and lot boundaries, acceptance and rejection, quantity changes and progress detail                                                                        |
-| Redyeing                             | Redyeing happens; keeps earlier actual shade, optional reason note, rewind onto PVC only when needed, Good and Still failed returns                         | Full and partial redye sends, repeated-pass workflows, before and after finishing or packing, links between process passes and separating new work from entry corrections                                               |
-| Outside work                         | Worker may do all or part; partial balance subtracts actual received kg; full closure records gain and loss and zero pending; direct A-to-B transit tracked | Transfer evidence and measurements and in-transit discrepancies, damaged-stock resolution, manager recovery-case allocation, challan cancellation, linked-stock effects of amendments and remaining document references |
-| Stock integrity and wider exceptions | Source lots may stay separate or mix with links retained; different owners' yarn and quantities stay separate; no guessed weights                           | Exact stock and lineage identities, ownership changes, duplicate entries, concurrent allocation and uncertain saves                                                                                                     |
+| Area                                 | Established facts                                                                                                                                                                                                                                                                        | Still to discover                                                                                                                                                                                                       |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Intake and identity                  | Own and customer yarn, linked references (`DO`, godown challan, supplier invoice), `bags × each-bag weight`, `Cheese`/`Boxes`, `Credit note with stock`, explicit `Opening stock`, quality-grouped stock comparison, unweighed arrival, reasoned correction retaining downstream history | Ownership and custody fields, direct-delivery bookkeeping, partial, excess, short, and wrong receipts, checked versus stated weight, bulk shortage/surplus settlement, mismatch resolution                              |
+| PVC winding                          | Physical context only: smaller PVC cones (example 1,000–1,500 g); no raw-to-soft app entry or duplicate stock                                                                                                                                                                            | Tare master and default details, part-used cones, remnants and waste, and interruptions where an actual stock movement needs recording                                                                                  |
+| Dyeing                               | Can happen inside or outside; follows PVC preparation in the usual example                                                                                                                                                                                                               | Work requested versus actually performed, shade identity, run and lot boundaries, acceptance and rejection, quantity changes and progress detail                                                                        |
+| Redyeing                             | Redyeing happens; keeps earlier actual shade, optional reason note, rewind onto PVC only when needed, Good and Still failed returns                                                                                                                                                      | Full and partial redye sends, repeated-pass workflows, before and after finishing or packing, links between process passes and separating new work from entry corrections                                               |
+| Outside work                         | Worker may do all or part; partial balance subtracts actual received kg; full closure records gain and loss and zero pending; direct A-to-B transit tracked                                                                                                                              | Transfer evidence and measurements and in-transit discrepancies, damaged-stock resolution, manager recovery-case allocation, challan cancellation, linked-stock effects of amendments and remaining document references |
+| Stock integrity and wider exceptions | Source lots may stay separate or mix with links retained; different owners' yarn and quantities stay separate; no guessed weights                                                                                                                                                        | Exact stock and lineage identities, ownership changes, duplicate entries, concurrent allocation and uncertain saves                                                                                                     |
 
 ## Open decisions
 
 **Brand, textures and print layouts**
 
-- **Brand identity:** pick a direction or draft a custom mix in [brand-identity-compare.html](../../design-compare/brand-identity-compare.html) (15 colour directions, 14 logo styles, 16 font pairings, 5 website layouts, cards, print proofs and stationery; `Ink blue` with `Open K` and `Manrope` is recommended, not selected). The public website is ready for a preset switch (`apps/web/src/app/brand.css` and `apps/web/src/content/brand.ts`). Final lettering, print details, physical proofs and rollout remain open.
 - Yarn cone style: Canvas winding selected. Tune fullness, thread density and thread thickness in [yarn-cone-compare.html](../../design-compare/yarn-cone-compare.html)
 - **Yarn texture presentation:** review [sol.html](../web/design-compare/sol.html) before any app or website integration; confirm unresolved trade labels against physical samples or supplier specifications before changing stock masters.
-- **Print layouts:** challan, carton sticker and sales-report comparisons have no selected direction; scratch galleries are listed in [design-compare/README.md](../../design-compare/README.md).
 
 **Business rules and fields still to decide**
 
-- **Raw material:** whether to track supplier-box count and tare for direct sale in those boxes; whether to warn or stay silent on a repeated supplier plus lot number.
+- **Raw material:** whether to warn or stay silent on a repeated supplier plus lot number.
 - **Job work and challans:** initial color selection on the Send-to-worker form; permitted fields on challan rows without a box; custom challan types (heading, series, direction, columns, stock effect, numbering); statutory challan fields and copy count (confirm with the owner's adviser).
 - **Orders, board and dashboard:** start-weight hint formula and default source based on expected gain; process-board card fields (deferred with card and board identity); dashboard additions beyond the current process overview once remaining operation screens are built.
-- **Reports and stickers:** party report remarks meaning and relation to delivery location; carton sticker field set, print timing, operator and sheet arrangement.
+- **Reports and stickers:** party report remarks meaning and relation to delivery location.
 - **Masters and Recycle bin:** master deletion behavior (picker visibility and references from saved entries); restoring a binned entry whose batch has moved onward; company label on bin rows.
 - **Scan extraction and images:** on-device extraction tool and any permitted free provider fallback (verify allowance before building); retention policy for scanned challan photos and color-book sample images.
-- **Money features:** prices and billing stay out of scope unless the owner asks to add them later ([spec.md](spec.md#business-scope-and-firms)).
+- **Money features and where rates exist in practice:** prices and billing stay out of scope unless the owner asks to add them later ([spec.md](spec.md#business-scope-and-firms)). Real business records show rates in these places if pricing is ever added later:
+  - **Dyer monthly job-work bills:** per-kg dyeing rate by denier/quality (`DENIER | NET WEIGHT | RATE | AMOUNT`, for example `37` or `44` per kg), separate `OIL` kg rate, separate `GAIN YARN` kg rate for excess return, round-off, and part payments.
+  - **Sales and purchase invoices (Tally):** per-kg yarn rate, `per` unit, item/bill discounts, GST slabs (`5%` or `12%` on yarn; `5%` `CGST 2.5% + SGST 2.5%` or `IGST 5%` on job work), credit/debit notes, and party outstanding/broker pending-payment ledgers.
+  - **Consumables and materials:** dye and chemical per-kg rates (`₹` per kg per batch) and PVC-tube per-piece supplier prices.
+  - **Adjacent non-yarn records found in folders:** older Rajlaxmi **Servani fabrics** price list (sold by metre `"Metter"` with design codes `D.No-501..711` / `RC-5001`, shed numbers, `GST 5%`, deduction, and party price) and **staff daily-wage attendance & payroll** (`1` / `0.5` / `2` day grid, daily rate, `CASH`, `BANK`, `ADVANCE`, `NET`); decide whether fabric trading and payroll stay permanently outside this yarn app.
 - **Long-term storage capacity:** 10 to 20 year storage horizon remains unverified under the $0 provider baseline ([AGENTS.md](../../AGENTS.md) Section 4.2, [spec.md](spec.md) Section 11).
 
 **Weight scanning** ([Weight scanning](spec.md#weight-scanning))
@@ -105,7 +97,6 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 
 **Assumptions awaiting owner confirmation**
 
-- Color-recipe quantities use grams per kg of yarn, with minutes and Celsius for process settings (`spec.md` Part 1 Masters management).
 - Binning or restoring a raw receipt affects only its unallocated balance, leaving linked worker and return stock intact (confirm alongside downstream restore behavior above).
 
 ## Planned implementation
@@ -116,29 +107,27 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 - **Job-work send and QC and redye gaps:** replace the remaining mandatory Raw or Soft send choice (`job-send-form.tsx`) with confirmed optional winding and count handling. Build onward movement from returned stock with independent matching, QC and quantity holds, count-only QC splits and repeated redyeing. Extend retained source and owner links to other physical mixes and direct worker-to-worker transfers once transfer evidence rules are agreed.
 - **Job-work saved-entry corrections:** issued sends and receipts are currently read-only; implement amendments and cancellations after linked-stock and cancellation rules are agreed ([spec.md](spec.md#worker-return-balances)).
 - **Orders:** add optional server multi-column sorting beyond newest order date if needed. Build stock reservation, job-work linking and sales and dispatch after their rules are agreed ([spec.md](spec.md#orders)).
-- **Remaining operation screens:** fields-and-UI session-draft workspaces exist for Packing (`/packing`), Challans (`/challans`), and Color recipes (`/color-recipes`) with no server persistence, stock updates, PDF, print, or sticker/challan layouts yet. Establish and build full backend workflows, print layouts, in-house processing, dispatch, and report screens with the owner.
+- **Operation follow-up:** in-house processing, further reports (`Date-Denier`, `Date-Party-Denier`, `Date-Wise`, inward and shortage summaries), packing across multiple sources, differences between packed and source weights, and additional dispatch and return movements.
+- **PVC tube yearly opening balances:** retain each financial year's opening and calculate that year's balance with its own movements. The ledger currently stores one editable opening per tube item and includes movements from every year. See [Raw yarn, PVC cones and dyeing](spec.md#raw-yarn-pvc-cones-and-dyeing).
 - **Color-book sample photos and scan extraction:** implement after the photo-retention and extraction-provider decisions in [Open decisions](#open-decisions) are settled.
+- **Dye names:** shop spellings that the matching rules cannot place (`RED2BX`, `RED 02 B SUPRA`, `RED C2B`, `BLUE GNX`, `BLUE LX`, `GREEN M`) still need a staff-editable alias list, and the built-in Colourtex price list (August 2022) needs a way to refresh when a newer list arrives ([spec.md](spec.md#dye-suggestions-for-recipes)). The Color book form in Masters still has its own recipe editor beside the Color recipes page; merge them into one.
 
 **Register loading, UI and shell polish**
 
-- **Server cursor loading** (`spec.md` Sections 7 and 13): replace whole-list reads for Raw material, Job sends, Masters, Recycle bin and the company-wide overview with scoped server cursor batches, full-dataset search, filter, sort, and aggregates, direct by-ID lookup, TanStack Query bounded caches and TanStack Virtual scrolling across all shells (no page-size or pager controls). Keep Zustand for UI state; do not adopt TanStack Router, Start, or Table.
 - **Shared UI and work pages:** finish shared UI polish and work-page migration and verification under [design.md](design.md) and [spec.md](spec.md#page-workflows-and-small-popups). Add bottom-sheet drag-to-dismiss with an explicit close action.
 - **Staff work permissions:** establish future action grants alongside each confirmed workflow and verify the reusable-role boundary and Settings staff management in packaged shells.
-- **OTP issue and reveal audit:** audit owner OTP issue and reveal actions without recording code values ([spec.md](spec.md#authentication---staff-otps)).
 
 **Tests, tooling and release preparation**
 
-- **Browser diagnostics:** investigate the intermittent `ResizeObserver loop completed with undelivered notifications` in `tests/ui/controls.spec.ts` (long company-list viewport-switch test on narrow phone) before suppressing it.
-- **Browser CI stability:** fix the `Dark color` checkbox timeout in `tests/ui/masters.spec.ts` (color recipes) while keeping diagnostic retries and rejecting flaky passes.
 - **Client version floor on release:** when a release is explicitly authorized, raise `minAppVersion` to cover breaking auth and profile, work-role, Electron IPC and arrival recovery-flag changes ([spec.md](spec.md) Section 12).
 
 ### TiDB launch work
 
 - **Owner provisioning:** create the TiDB Cloud Starter Free instance and empty development and deployment databases; configure credentials and GitHub secrets privately using [DEPLOY.md](../../DEPLOY.md) Database setup.
-- **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, job work, stock checks, worker arrivals and responsibility, Orders) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, concurrent sends and receipts, retry idempotency, partial returns, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production (`spec.md` Section 6).
+- **Live migration and transaction verification:** apply the prepared unapplied migrations (core schema, job work, stock checks, worker arrivals, responsibility, colour program & worker quality ledger, Orders) to the live database, then verify login, concurrent OTP and QR claims, rate budgets, concurrent sends and receipts, retry idempotency, partial returns, locking and stock and history rollback. Resolve any TiDB HTTP driver transaction issues before production (`spec.md` Section 6).
 - **Shell and device acceptance:** recheck Electron (`APP_URL`) and Android APK (`VITE_API_URL` or `APP_URL`) builds against the configured origin; verify packaged Electron window behavior, app-close and restart persistent staff sign-in and live revocation across web, Electron and Android.
 - **Weight scan on real scales:** check reading accuracy, lock speed and glare advice with the factory's green and red LED scales on Android phones and any office webcam, in normal and bright light; record misreads before changing the lock rule.
-- **Owner-verified pending (physical devices and print):** Android physical layout, camera, motion and signed-APK install; desktop and Android challan printing, Save as PDF and physical A5 layout.
+- **Owner-verified pending (physical devices and print):** Android physical layout, camera, motion and signed-APK install; desktop and Android challan printing, Save as PDF and physical A5 layout; physical proofs of the two-up A5 delivery challan, six-up A4 carton stickers on the shop's label stock and the A4 sales challan report.
 - **Backup and capacity verification:** verify the provider-managed snapshot and restore procedure in [DEPLOY.md](../../DEPLOY.md) Backups, and measure real database and image growth against [spec.md](spec.md) Section 11 for the 10–20 year horizon.
 
 ## Security review: approved implementation
@@ -151,7 +140,7 @@ Review evidence: [SECURITY-REVIEW.md](../../SECURITY-REVIEW.md) ([checks and rem
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Authentication and roles  | Finish owner setup, recovery, and TOTP verification once owner primary login is settled; complete shared browser and native journeys, old-client cutover, in-flight permission and cache retirement, live lock and revocation checks and a 50-staff shared-office burst test (current 30 starts per 15 minutes per IP limit is untested for 50 simultaneous first sign-ins).         |
 | Telegram administration   | Verify implemented slash commands, confirmation buttons, real-actor audit, webhook and replay guards, allowlist removal and compromise response against the live bot and database; keep delivery failures independent of code use and stock saves.                                                                                                                                   |
-| Safe stock saves          | Implement locked expired-intent resolution (`not_saved` contract in `spec.md` Section 7), add durable pending-save recovery across navigation, reload and restart (controller is currently memory-only), and extend operation-reference protection to remaining stock writes.                                                                                                        |
+| Safe stock saves          | Wire the client create controller to locked expired-intent resolution (`not_saved` contract in `spec.md` Section 7), add durable pending-save recovery across navigation, reload and restart (controller is currently memory-only), and extend operation-reference protection to remaining stock writes.                                                                             |
 | History and comparisons   | Wire the job-work history comparison UI (`job-work-details.tsx`) to stored before-and-after evidence; finish migration metadata and controlled backfill rollout. Keep physical purge disabled until rollout prerequisites pass.                                                                                                                                                      |
 | Diagnostics and status    | Build client diagnostics capture and owner-only private viewing UI; wire grouped Telegram outage and recovery alerts into `apps/status`; finalize shared D1 bindings and deployment scripts; verify live Cron, D1 row and index costs, failure isolation and public summary caching.                                                                                                 |
 | Device burst safeguard    | Measure normal workloads before finalizing per-device thresholds; verify form preservation, live grouped Telegram alerts and per-isolate behavior.                                                                                                                                                                                                                                   |
@@ -182,22 +171,20 @@ Unmeasured engineering targets (not provider guarantees); adjust after live meas
 - **Signed envelope:** sign exact UTF-8 payload bytes (schema and key ID, release version and time, per-target paths, sizes and SHA-256 digests). Reject malformed payloads, arbitrary URLs, wrong targets, unsigned data and tampered bytes.
 - **CI separation and rollout:** keep the signing job and key separate from R2 publishing credentials. Publish versioned artifacts and signed metadata before activating the latest envelope; keep legacy feeds compatible for the first trusted-client rollout.
 - **Native enforcement:** verify metadata signature and final downloaded artifact digest in Electron's main process and Android's native update path before install or launch (never renderer-only). Verify downloaded macOS DMGs rather than opening unverified external URLs; preserve Android package signing and documented unsigned-desktop limits ([desktop signing](https://www.electron.build/v26/docs/features/code-signing/)).
-- **Anti-rollback and rotation:** reject versions older than the installed or highest previously accepted trusted release. Rotate keys via a release signed by the prior pinned key; never trust a key fetched only from release hosting.
+- **Anti-rollback and rotation:** reject versions older than the installed or highest accepted trusted release. Rotate keys via a release signed by the prior pinned key; never trust a key fetched only from release hosting.
 - **Residual limits:** initial installer trust, compromised signing CI, update withholding, public floods against Workers Free quota and Cloudflare-hosted status and alerts sharing Cloudflare's failure boundary remain explicit limits.
 
 ## Website redesign backlog
 
 Open owner decisions and follow-ups for `apps/web`:
 
-- **Brand pick:** select the final brand direction in [Open decisions](#open-decisions); the website is ready for a preset switch via `apps/web/src/app/brand.css` and `apps/web/src/content/brand.ts`.
 - **Markets and export countries:** omitted from the public site until verified by the owner.
 - **Testimonials:** omitted from the public site until real customer quotes are confirmed.
 - **Shade colour names:** shade names in `apps/web/src/components/shade/shade-name.ts` are colour families derived from screen hex values; confirm names and check yarn rendering against a physical shade card.
-- **Product features and specifications:** product feature claims are hidden on the site and specifications in `packages/shared/src/products.ts` are marked as defaults; confirm actual supply terms.
+- **Unconfirmed product facts:** the qualities, deniers and counts in `packages/shared/src/products.ts` come from the shop's own sheets, but packing, MOQ, count ranges and fabric-use lists stay off the site until the owner confirms them.
 - **Per-product photography:** replace the 3 shared yarn photos in `apps/web/public/images/` with real per-product photos.
 - **Turnstile setup:** create the widget and store its two keys ([DEPLOY.md](../../DEPLOY.md) Website inquiry security). The website build reads repository variable `TURNSTILE_SITE_KEY` and the `deploy-web` lane fails while it is empty; the Worker rejects every inquiry until secret `TURNSTILE_SECRET_KEY` exists.
-- **Copy facts to confirm:** whether to name the "RAJ" shade card publicly, whether all six yarn lines and package dyeing match actual supply, and whether a lab-dip match before bulk is offered on every job-work dyeing order (wording in `apps/web/src/content/copy.ts`).
+- **Copy facts to confirm:** whether to name the "RAJ" shade card publicly, whether the seven qualities and package dyeing through partner dye houses match actual supply, and whether a lab-dip match before bulk is offered on every job-work dyeing order (wording in `apps/web/src/content/copy.ts`).
 - **Social links:** Instagram and Facebook links are omitted until the accounts are confirmed.
-- **Favicon (`apps/web/src/app/icon.svg`):** fixed-colour gradient tile that does not follow brand presets; replace once the logo and brand direction are chosen.
 - **Owner-verified pending (website on real phones):** verify scroll-drawn thread performance, lane alignment and touch interaction on physical phones.
-- **Status page branding:** align status page branding and typography after the public-site identity is finalized ([Website design](../web/design.md) Section 8).
+- **Status page branding:** align `apps/status` branding and typography with the active `ink-blue` website identity ([Website design](../web/design.md) Section 8).

@@ -3,8 +3,8 @@ import {
   useId,
   useRef,
   useState,
-  useSyncExternalStore,
   type FormEvent,
+  type Ref,
 } from "react";
 import { Menu } from "@base-ui/react/menu";
 import {
@@ -18,8 +18,6 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  getWhatsAppState,
-  onWhatsAppState,
   whatsAppAccounts,
   type WhatsAppAccountResult,
   type WhatsAppPaneState,
@@ -39,50 +37,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/ui/components/ui/dialog";
+export { WhatsAppLogo, useWhatsAppHostState } from "./whatsapp-host";
 
 const PRIMARY_ACCOUNT_ID = "default";
 const LABEL_MAX = 40;
-
-// ── Host state ──────────────────────────────────────────────────────────────
-
-let hostState: WhatsAppState | null = null;
-const hostListeners = new Set<() => void>();
-let hostUnsubscribe: (() => void) | null = null;
-
-function subscribeHost(listener: () => void) {
-  hostListeners.add(listener);
-  if (!hostUnsubscribe) {
-    const set = (next: WhatsAppState | null) => {
-      hostState = next;
-      for (const notify of hostListeners) notify();
-    };
-    hostUnsubscribe = onWhatsAppState(set);
-    void getWhatsAppState().then(
-      (next) => {
-        // A pushed state may already be newer than this first answer.
-        if (next && !hostState) set(next);
-      },
-      () => undefined,
-    );
-  }
-  return () => {
-    hostListeners.delete(listener);
-    if (hostListeners.size === 0) {
-      hostUnsubscribe?.();
-      hostUnsubscribe = null;
-      hostState = null;
-    }
-  };
-}
-
-/** Desktop: the WhatsApp tab's accounts and status, pushed by the host. */
-export function useWhatsAppHostState(): WhatsAppState | null {
-  return useSyncExternalStore(
-    subscribeHost,
-    () => hostState,
-    () => null,
-  );
-}
 
 // ── Copy ────────────────────────────────────────────────────────────────────
 
@@ -113,11 +71,11 @@ const PANE_STATUS: Record<WhatsAppPaneState, string> = {
 
 /** WhatsApp is on screen and can take keyboard focus: signed in, or showing
  *  its QR code. */
-export function paneShown(pane: WhatsAppPaneState | null | undefined) {
+function paneShown(pane: WhatsAppPaneState | null | undefined) {
   return pane === "ready" || pane === "signed-out";
 }
 
-export function waitingLabel(count: number, account: string): string {
+function waitingLabel(count: number, account: string): string {
   return count > 1
     ? `${count} challans waiting on ${account}`
     : `Challan waiting on ${account}`;
@@ -126,6 +84,7 @@ export function waitingLabel(count: number, account: string): string {
 // ── Toolbar ─────────────────────────────────────────────────────────────────
 
 type ToolbarProps = {
+  toolbarRef?: Ref<HTMLDivElement>;
   tabId: string;
   state: WhatsAppState | null;
   /** WhatsApp is hidden behind a menu or dialog. */
@@ -141,6 +100,7 @@ type ToolbarProps = {
 /** The WhatsApp tab's top bar: the account switcher on the left, a quiet
  *  note when files wait on another account, and Reload on the right. */
 export function WhatsAppToolbar({
+  toolbarRef,
   tabId,
   state,
   covered,
@@ -257,6 +217,7 @@ export function WhatsAppToolbar({
 
   return (
     <div
+      ref={toolbarRef}
       role="toolbar"
       aria-label="WhatsApp"
       className="whatsapp-toolbar"
@@ -507,7 +468,11 @@ function RenameAccountDialog({
         if (!saving) onOpenChange(next);
       }}
     >
-      <DialogContent initialFocus={inputRef} className="max-w-sm">
+      <DialogContent
+        presentation="form"
+        initialFocus={inputRef}
+        className="ui-compact-dialog ui-compact-dialog-sm"
+      >
         <form className="grid gap-5" onSubmit={(event) => void submit(event)}>
           <DialogHeader>
             <DialogTitle className="wrap-anywhere">Rename {label}</DialogTitle>
@@ -540,7 +505,6 @@ function RenameAccountDialog({
             <Button
               type="button"
               variant="outline"
-              className="touch-44"
               disabled={saving}
               onClick={() => onOpenChange(false)}
             >
@@ -548,7 +512,6 @@ function RenameAccountDialog({
             </Button>
             <LoadingButton
               type="submit"
-              className="touch-44"
               loading={saving}
               disabled={!valid || busy}
             >
