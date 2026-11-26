@@ -412,6 +412,8 @@ test("seed survives reload and Back/Forward; an invalid or stale seed has an inl
   const send = await createSend(demoApi);
   const writes = watchWrites(page);
   await page.goto("/send-to-job-worker");
+  // Let the old address finish redirecting so Back has a settled entry.
+  await expect(page).toHaveURL(/\/job-work$/);
   await page.goto(`/receive-from-job-worker?send=${send.id}&recovered=1`);
   const form = page.locator('[data-work-page="worker-arrival"]');
   const checkSeed = async () => {

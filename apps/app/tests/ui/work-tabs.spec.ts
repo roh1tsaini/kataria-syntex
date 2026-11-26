@@ -1937,6 +1937,18 @@ test("desktop: notifications dock in the WhatsApp toolbar and never move WhatsAp
     module.toast.dismiss();
   });
   await expect(region).toHaveCount(0);
+  // The toolbar loads lazily; wait until the canvas sits below it so a late
+  // layout change is not counted as a notice reaching the host.
+  await expect(reloadBtn).toBeVisible();
+  await expect
+    .poll(async () => {
+      const bar = await toolbar.boundingBox();
+      const last = await lastPresentation(page);
+      return Boolean(
+        bar && last?.bounds && last.bounds.y >= bar.y + bar.height - 1,
+      );
+    })
+    .toBe(true);
   const before = await lastPresentation(page);
   const sentBefore = (await presented(page)).length;
   const toolbarBefore = await toolbar.boundingBox();

@@ -310,18 +310,19 @@ jobs:
             turbo-build-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('bun.lock') }}-
             turbo-build-${{ runner.os }}-${{ runner.arch }}-
 
-      # This lane installs the whole workspace, so docs tests run here; the
-      # tests lane installs only the app workspace.
-      - name: Docs site tests
-        working-directory: apps/docs
-        run: bun run test
-
       - name: Production builds
         env:
           VITE_API_URL: ${{ needs.prepare.outputs.app_origin }}
           NEXT_PUBLIC_SITE_URL: ${{ vars.NEXT_PUBLIC_SITE_URL || vars.SITE_URL || 'https://web.katariasyntex.workers.dev' }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: bun run build
+
+      # This lane installs the whole workspace, so docs tests run here; the
+      # tests lane installs only the app workspace. They check the static
+      # export, so they run after the build.
+      - name: Docs site tests
+        working-directory: apps/docs
+        run: bun run test
 
       - name: Build Electron main and preload
         working-directory: apps/app
