@@ -372,6 +372,7 @@ export function PackingPage() {
               },
               {
                 label: "Saved batches",
+                singular: "Saved batch",
                 value: companyId
                   ? summary
                     ? summary.count.toLocaleString("en-IN")

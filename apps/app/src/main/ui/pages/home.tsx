@@ -544,10 +544,12 @@ export function HomePage() {
                     },
                     {
                       label: "Receipts",
+                      singular: "Receipt",
                       value: rawSummary?.total.toLocaleString("en-IN"),
                     },
                     {
                       label: "Senders",
+                      singular: "Sender",
                       value: rawSummary?.supplierCount.toLocaleString("en-IN"),
                     },
                   ]}

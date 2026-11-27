@@ -148,6 +148,7 @@ export function RawQualityStockPage({
             },
             {
               label: "Checks needed",
+              singular: "Check needed",
               value: query.data
                 ? totals.checkRequiredCount.toLocaleString("en-IN")
                 : undefined,

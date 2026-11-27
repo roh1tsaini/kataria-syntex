@@ -645,6 +645,11 @@ test("the Received summary keeps its figures on an empty register and counts rec
 
   const issued = await send(demoApi);
   await record(demoApi, issued.id, { netKg: 101 });
+  await page.reload();
+  const single = page.getByLabel("Received summary");
+  await expect(single).toContainText(/Received\s*101\s*kg/);
+  await expect(single).toContainText(/Entry\s*1/);
+
   await record(demoApi, issued.id, { partial: true });
   await page.reload();
   const filled = page.getByLabel("Received summary");

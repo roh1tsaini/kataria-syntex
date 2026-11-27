@@ -1690,6 +1690,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-main:has(.work-page-actions) {
     padding-bottom: max(var(--space-7), var(--safe-area-inset-bottom));
   }
+  .page-header-action {
+    justify-content: flex-start;
+    margin-inline-start: 0;
+  }
   /* Long phone forms pin their save bar to the bottom edge with the same
      frosted surface, blur and fallbacks as the top bar. */
   .work-page-actions {
@@ -1703,7 +1707,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     );
     padding: var(--surface-padding)
       max(var(--gutter), var(--safe-area-inset-right))
-      calc(var(--surface-padding) + var(--safe-area-inset-bottom))
+      calc(var(--space-grid) + var(--safe-area-inset-bottom))
       max(var(--gutter), var(--safe-area-inset-left));
     border-top: var(--border-w) solid var(--border);
     background: var(--phone-bar-surface);

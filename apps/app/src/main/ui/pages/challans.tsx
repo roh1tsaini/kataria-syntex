@@ -508,6 +508,7 @@ export function ChallansPage() {
               },
               {
                 label: "Saved challans",
+                singular: "Saved challan",
                 value: companyId
                   ? summary
                     ? summary.count.toLocaleString("en-IN")

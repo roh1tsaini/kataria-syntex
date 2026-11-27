@@ -91,8 +91,8 @@ function CompanySummarySkeleton() {
       caption="Raw material receipts"
       metrics={[
         { label: "Total received", value: undefined },
-        { label: "Receipts", value: undefined },
-        { label: "Senders", value: undefined },
+        { label: "Receipts", singular: "Receipt", value: undefined },
+        { label: "Senders", singular: "Sender", value: undefined },
       ]}
     />
   );
@@ -377,8 +377,12 @@ function JobWorkSkeleton() {
             detail: "From returns and settlements",
             explain: true,
           },
-          { label: "Open sends", value: undefined },
-          { label: "Workers with yarn", value: undefined },
+          { label: "Open sends", singular: "Open send", value: undefined },
+          {
+            label: "Workers with yarn",
+            singular: "Worker with yarn",
+            value: undefined,
+          },
         ]}
       />
       <section className="register-section">
@@ -427,7 +431,7 @@ function PackingSkeleton() {
         label="Packing summary"
         metrics={[
           { label: "Total net", value: undefined, unit: "kg" },
-          { label: "Saved batches", value: undefined },
+          { label: "Saved batches", singular: "Saved batch", value: undefined },
           { label: "Total boxes", value: undefined },
         ]}
       />
@@ -454,7 +458,11 @@ function ChallansSkeleton() {
         label="Challan summary"
         metrics={[
           { label: "Total net", value: undefined, unit: "kg" },
-          { label: "Saved challans", value: undefined },
+          {
+            label: "Saved challans",
+            singular: "Saved challan",
+            value: undefined,
+          },
           { label: "Total rows", value: undefined },
         ]}
       />
@@ -480,8 +488,8 @@ function ColorRecipesSkeleton() {
         className="register-summary"
         label="Color recipe summary"
         metrics={[
-          { label: "Saved colors", value: undefined },
-          { label: "Recipes", value: undefined },
+          { label: "Saved colors", singular: "Saved color", value: undefined },
+          { label: "Recipes", singular: "Recipe", value: undefined },
         ]}
       />
       <section className="register-section">

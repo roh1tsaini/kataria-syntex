@@ -1,7 +1,7 @@
 /* Registers place their summary above the toolbar. Wide layouts show a
  * bordered card of hairline-separated columns (label, tabular value, optional
  * note); phone layouts render the same <dl> as one compact value-first line
- * separated by middle dots, hiding per-tile notes. */
+ * with spaced metric pairs, hiding per-tile notes. */
 .register-summary {
   overflow: clip;
   border: var(--border-w) solid var(--border);
@@ -1606,7 +1606,7 @@ button.receipt-title:hover {
     flex-wrap: wrap;
     align-items: baseline;
     row-gap: var(--space-1);
-    column-gap: var(--space-1-5);
+    column-gap: var(--space-3);
   }
   .register-summary .metric {
     display: inline-flex;
@@ -1620,15 +1620,6 @@ button.receipt-title:hover {
   }
   .register-summary .metric + .metric {
     border-inline-start: 0;
-  }
-  .register-summary .metric:not(:last-child)::after {
-    order: 3;
-    margin-inline-start: var(--space-0-5);
-    color: var(--muted-foreground);
-    font-size: var(--text-meta);
-    font-weight: 400;
-    line-height: var(--leading-body);
-    content: "·" / "";
   }
   .register-summary .metric-value {
     order: 1;
@@ -1666,6 +1657,7 @@ button.receipt-title:hover {
     overflow-wrap: break-word;
   }
   .section-chips {
+    width: auto;
     flex-wrap: nowrap;
     overflow-x: auto;
     overscroll-behavior-x: contain;
@@ -1678,8 +1670,10 @@ button.receipt-title:hover {
     scroll-padding-inline: var(--gutter);
   }
   /* Inside a register card the row stays within the card; it keeps only
-     enough side room for focus rings. */
-  .ui-register .section-chips {
+     enough side room for focus rings. Boards draw no card box, so they
+     keep full-bleed column tabs. */
+  .ui-register:not(:has(.register-board, .register-loading-board))
+    .section-chips {
     margin-inline: 0;
     padding-inline: var(--focus-room);
     scroll-padding-inline: var(--focus-room);

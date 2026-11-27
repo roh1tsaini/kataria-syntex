@@ -335,6 +335,7 @@ export function ColorRecipesPage() {
             metrics={[
               {
                 label: "Saved colors",
+                singular: "Saved color",
                 value:
                   colorsQuery.isPending || colorsQuery.isError
                     ? undefined
@@ -342,6 +343,7 @@ export function ColorRecipesPage() {
               },
               {
                 label: "Recipes",
+                singular: "Recipe",
                 value:
                   colorsQuery.isPending || colorsQuery.isError
                     ? undefined

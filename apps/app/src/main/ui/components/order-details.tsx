@@ -540,7 +540,7 @@ export function OrderDetailsPage({
                 <dd>
                   {line.targetKg === null
                     ? "Not set"
-                    : `~${fmtKg(line.targetKg)} kg`}
+                    : `~${fmtKg(line.targetKg)}\u00A0kg`}
                 </dd>
               </div>
               <div>

@@ -151,7 +151,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     const order = row.order;
     const first = order.lines[0];
     const line = first
-      ? `${first.denier}${first.colorName ? ` · ${first.colorName}` : " · Undyed"}${first.targetKg !== null ? ` · Target ~${fmtKg(first.targetKg)} kg` : ""}${first.targetCones !== null ? ` · Target ${first.targetCones} cones` : ""}`
+      ? `${first.denier}${first.colorName ? ` · ${first.colorName}` : " · Undyed"}${first.targetKg !== null ? ` · Target ~${fmtKg(first.targetKg)}\u00A0kg` : ""}${first.targetCones !== null ? ` · Target ${first.targetCones}\u00A0cones` : ""}`
       : "No items";
     const statuses = {
       open: "Open",

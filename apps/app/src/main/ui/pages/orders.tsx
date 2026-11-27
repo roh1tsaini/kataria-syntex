@@ -191,9 +191,11 @@ function lineSummary(order: OrderRecord) {
   return [
     line.denier,
     line.colorName || "Undyed",
-    line.targetKg === null ? null : `Target ~${fmtKg(line.targetKg)} kg`,
-    line.targetCones === null ? null : `Target ${line.targetCones} cones`,
-    order.lines.length > 1 ? `+ ${order.lines.length - 1} more` : null,
+    line.targetKg === null ? null : `Target ~${fmtKg(line.targetKg)}\u00A0kg`,
+    line.targetCones === null ? null : `Target ${line.targetCones}\u00A0cones`,
+    order.lines.length > 1
+      ? `+\u00A0${order.lines.length - 1}\u00A0more`
+      : null,
   ]
     .filter(Boolean)
     .join(" · ");

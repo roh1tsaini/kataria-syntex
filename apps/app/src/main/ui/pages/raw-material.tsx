@@ -1265,6 +1265,7 @@ export function RawMaterialPage() {
                     },
                     {
                       label: "Receipts",
+                      singular: "Receipt",
                       value:
                         entries === null
                           ? undefined
@@ -1272,6 +1273,7 @@ export function RawMaterialPage() {
                     },
                     {
                       label: "Senders",
+                      singular: "Sender",
                       value:
                         entries === null
                           ? undefined

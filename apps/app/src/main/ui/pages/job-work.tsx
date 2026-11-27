@@ -838,12 +838,18 @@ export function JobWorkPage() {
                         label: unknownBalanceCount
                           ? "Known open sends"
                           : "Open sends",
+                        singular: unknownBalanceCount
+                          ? "Known open send"
+                          : "Open send",
                         value: summary ? String(counts.open) : undefined,
                       },
                       {
                         label: unknownBalanceCount
                           ? "Workers with known open sends"
                           : "Workers with yarn",
+                        singular: unknownBalanceCount
+                          ? "Worker with known open send"
+                          : "Worker with yarn",
                         value: summary ? String(openWorkers) : undefined,
                       },
                     ]}

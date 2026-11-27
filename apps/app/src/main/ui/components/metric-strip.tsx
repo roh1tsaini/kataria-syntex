@@ -3,6 +3,8 @@ import { cn } from "@/ui/lib/cn";
 
 type Metric = {
   label: string;
+  /** Label used when `value` is `"1"`, for example `"Receipt"` for `"Receipts"`. */
+  singular?: string;
   value: string | undefined;
   unit?: string;
   /** Quiet note about the figure, for example "1 cancelled". */
@@ -14,9 +16,9 @@ type Metric = {
 /**
  * Shared register summary markup (`<dl>` label/value pairs). Wide layouts
  * render hairline-separated tiles with label, value, unit and optional note;
- * phone layouts render the same figures as a compact value-first line
- * separated by middle dots, with the notes that report facts (such as
- * "1 cancelled") gathered on one quiet line beneath it.
+ * phone layouts render the same figures as a compact value-first line with
+ * spaced metric pairs, with the notes that report facts (such as "1
+ * cancelled") gathered on one quiet line beneath it.
  */
 export function MetricStrip({
   metrics,
@@ -47,9 +49,11 @@ export function MetricStrip({
     >
       {captionText && <p className="metric-strip-caption">{captionText}</p>}
       <dl aria-label={accessibleLabel} className="metric-strip-grid">
-        {metrics.map(({ label: title, value, unit, detail }) => (
+        {metrics.map(({ label: title, singular, value, unit, detail }) => (
           <div className="metric" key={title}>
-            <dt className="metric-label">{title}</dt>
+            <dt className="metric-label">
+              {value === "1" && singular ? singular : title}
+            </dt>
             <dd className="metric-value">
               {value === undefined ? (
                 // One line tall, matching the loaded value's line box.

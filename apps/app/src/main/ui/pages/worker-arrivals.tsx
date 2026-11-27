@@ -1114,6 +1114,7 @@ export function WorkerArrivalsPage() {
                 },
                 {
                   label: "Entries",
+                  singular: "Entry",
                   value: summary ? String(summary.totalMatching) : undefined,
                 },
                 {

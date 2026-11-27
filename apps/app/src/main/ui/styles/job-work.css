@@ -429,6 +429,9 @@
 }
 
 @media (width < 768px) {
+  .job-detail-title {
+    font-size: var(--text-title);
+  }
   .job-field-grid,
   .job-tare-pair {
     grid-template-columns: minmax(0, 1fr);

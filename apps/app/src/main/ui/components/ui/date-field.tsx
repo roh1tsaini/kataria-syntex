@@ -409,7 +409,7 @@ export function DateField({
             }
             autoComplete="off"
             inputMode="text"
-            placeholder="DD/MM/YYYY"
+            placeholder={smallScreen ? "Choose date" : "DD/MM/YYYY"}
             spellCheck={false}
           />
           <InputGroupAddon align="inline-end" className="pr-1">
