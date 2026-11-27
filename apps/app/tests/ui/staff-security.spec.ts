@@ -302,7 +302,9 @@ test("staff form retains input after server rejection", async ({ page }) => {
   await workForm
     .getByRole("button", { name: "Add staff", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    workForm.getByText("Check the form fields and try again."),
+  ).toBeVisible();
   await expect(workForm.getByLabel("Name", { exact: true })).toHaveValue(
     "Retained name",
   );
@@ -417,7 +419,11 @@ test("an uncertain staff write is not retried and keeps the draft", async ({
   await workForm
     .getByRole("button", { name: "Add staff", exact: true })
     .click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    workForm.getByText(
+      "Could not reach the server. Check your connection and try again.",
+    ),
+  ).toBeVisible();
   await expect(workForm.getByLabel("Name", { exact: true })).toHaveValue(
     "Uncertain operator",
   );

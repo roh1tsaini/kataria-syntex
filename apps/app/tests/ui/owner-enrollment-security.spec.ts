@@ -60,14 +60,22 @@ test("setup keeps the original device proof on retry and hides the key after an 
   });
   await setupPage(page);
   await page.getByRole("button", { name: "Start setup" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Could not reach the server. Check your connection and try again.",
+    ),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Start setup" }).click();
   await expect(page.getByText(setupKey, { exact: true })).toBeVisible();
   expect(claims).toHaveLength(2);
   expect(claims[0]).toEqual(claims[1]);
   await page.getByLabel("Authenticator code").fill("123456");
   await page.getByRole("button", { name: "Confirm setup" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Could not reach the server. Check your connection and try again.",
+    ),
+  ).toBeVisible();
   await expect(page.getByText(setupKey, { exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Start setup" })).toBeVisible();
   expect(confirmations).toBe(1);
@@ -102,7 +110,7 @@ test("expired setup removes the key and both verification codes", async ({
   await page.getByLabel("Authenticator code").fill("123456");
   await page.clock.fastForward(10_000);
   await expect(page.getByText(setupKey, { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("alert")).toContainText("Setup expired");
+  await expect(page.getByText("Setup expired", { exact: false })).toBeVisible();
   await expect(page.getByLabel("Telegram code")).toHaveValue("");
   await expect(page.getByLabel("Authenticator code")).toHaveCount(0);
 });

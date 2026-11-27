@@ -5,7 +5,6 @@ import { Label } from "@/ui/components/ui/label";
 function Field({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
-      role="group"
       data-slot="field"
       className={cn(
         "group/field flex w-full min-w-0 flex-col gap-(--space-stack) data-[invalid=true]:text-destructive *:w-full [&>.sr-only]:w-auto",
@@ -59,7 +58,7 @@ function FieldError({
 
   return (
     <div
-      role="alert"
+      aria-live="polite"
       data-slot="field-error"
       className={cn(
         "text-(length:--text-meta) leading-normal font-medium wrap-anywhere text-destructive",

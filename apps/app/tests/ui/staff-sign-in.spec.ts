@@ -122,7 +122,11 @@ test("uncertain start retries the original request and preserves its identity", 
   await page.goto("/auth");
   await page.getByLabel("Username, mobile or email").fill("operator");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(
+    page.getByLabel("Username, mobile or email"),
+  ).toHaveAccessibleDescription(
+    "Could not reach the server. Check your connection and try again.",
+  );
   await expect(page.getByLabel("Username, mobile or email")).toHaveValue(
     "operator",
   );

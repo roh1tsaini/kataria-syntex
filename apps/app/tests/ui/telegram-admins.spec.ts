@@ -134,7 +134,7 @@ test("a rejected Telegram administrator add keeps its draft and shows an inline 
   const idField = page.getByLabel("Telegram numeric user ID");
   await idField.fill("745671239");
   await page.getByRole("button", { name: "Allow Telegram ID" }).click();
-  await expect(page.getByRole("alert")).toContainText(
+  await expect(idField).toHaveAccessibleDescription(
     "Check the form fields and try again.",
   );
   await expect(idField).toHaveValue("745671239");
@@ -154,8 +154,8 @@ test("an uncertain Telegram administrator write is not retried and keeps its dra
   const idField = page.getByLabel("Telegram numeric user ID");
   await idField.fill("745671239");
   await page.getByRole("button", { name: "Allow Telegram ID" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "Check the list before trying again.",
+  await expect(idField).toHaveAccessibleDescription(
+    /Check the list before trying again\./,
   );
   await expect(idField).toHaveValue("745671239");
   expect(attempts).toBe(1);
@@ -223,8 +223,8 @@ test("the primary Telegram owner ID cannot be added and cancel keeps an admin", 
   const idField = page.getByLabel("Telegram numeric user ID");
   await idField.fill(primaryOwnerId);
   await page.getByRole("button", { name: "Allow Telegram ID" }).click();
-  await expect(page.getByRole("alert")).toContainText(
-    "The primary owner ID is fixed",
+  await expect(idField).toHaveAccessibleDescription(
+    /The primary owner ID is fixed/,
   );
   await expect(idField).toHaveValue(primaryOwnerId);
   expect(writes).toEqual([]);

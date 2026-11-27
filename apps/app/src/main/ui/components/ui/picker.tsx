@@ -679,7 +679,7 @@ export function PickerField({
           aria-label={accessibleLabel ?? label}
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-controls={`${fieldId}-options`}
+          aria-controls={open ? `${fieldId}-options` : undefined}
           aria-invalid={visibleError ? true : undefined}
           aria-describedby={describedBy}
           data-layout="field"
@@ -766,9 +766,7 @@ export function PickerField({
                     enterKeyHint="search"
                     maxLength={160}
                   />
-                  {createError && (
-                    <FieldError role="alert">{createError}</FieldError>
-                  )}
+                  {createError && <FieldError>{createError}</FieldError>}
                 </div>
               )}
               <ComboboxEmpty className="picker-sheet-empty">

@@ -34,13 +34,11 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .ui-button:not([data-variant="link"]):not(:disabled):active {
+  .ui-button:not([data-variant="link"]):not(:disabled):not(
+      [aria-disabled="true"]
+    ):active {
     transform: scale(0.975);
   }
-}
-
-.ui-button[aria-busy="true"]:disabled {
-  opacity: 0.85;
 }
 
 .ui-button[aria-disabled="true"]:not(:disabled) {
@@ -48,6 +46,10 @@
   cursor: default;
   pointer-events: none;
   box-shadow: none;
+}
+
+.ui-button[aria-busy="true"]:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.85;
 }
 
 .ui-input,

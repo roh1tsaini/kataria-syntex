@@ -57,9 +57,14 @@ function EmptyMedia({
   );
 }
 
-function EmptyTitle({ className, ...props }: React.ComponentProps<"div">) {
+function EmptyTitle({
+  level = 2,
+  className,
+  ...props
+}: React.ComponentProps<"h2"> & { level?: 1 | 2 | 3 }) {
+  const Tag = level === 1 ? "h1" : level === 3 ? "h3" : "h2";
   return (
-    <div
+    <Tag
       data-slot="empty-title"
       className={cn(
         "font-heading text-(length:--text-section) leading-snug font-semibold tracking-(--tracking-heading) text-foreground",

@@ -36,7 +36,7 @@ export function DisclosureRow({
         type="button"
         className="disclosure-row-trigger"
         aria-expanded={open}
-        aria-controls={id}
+        aria-controls={open ? id : undefined}
         onClick={() => setOpen((current) => !current)}
       >
         <span className="disclosure-row-summary">{summary}</span>

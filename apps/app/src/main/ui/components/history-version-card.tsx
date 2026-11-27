@@ -144,7 +144,7 @@ export function HistoryVersionCard({
             variant="ghost"
             size="sm"
             aria-expanded={open}
-            aria-controls={panelId}
+            aria-controls={open ? panelId : undefined}
             onClick={() => setOpen((current) => !current)}
           >
             <span>{open ? "Hide details" : "Show details"}</span>

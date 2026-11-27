@@ -29,11 +29,7 @@ export function NotFoundPage() {
           <FileQuestion aria-hidden />
         </EmptyMedia>
         <EmptyHeader>
-          <EmptyTitle
-            role="heading"
-            aria-level={1}
-            className="text-(length:--text-page)"
-          >
+          <EmptyTitle level={1} className="text-(length:--text-page)">
             Page not found
           </EmptyTitle>
           <EmptyDescription>Check the link and try again.</EmptyDescription>

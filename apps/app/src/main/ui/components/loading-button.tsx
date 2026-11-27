@@ -14,19 +14,30 @@ type LoadingButtonProps = ButtonPrimitive.Props &
 export function LoadingButton({
   loading = false,
   disabled,
+  focusableWhenDisabled,
   size = "default",
   variant = "default",
   className,
   children,
+  onClick,
   ...props
 }: LoadingButtonProps) {
+  const loadingOnly = loading && !disabled;
   return (
     <Button
       aria-busy={loading}
       disabled={disabled || loading}
+      focusableWhenDisabled={loadingOnly || focusableWhenDisabled}
       size={size}
       variant={variant}
       className={cn("relative", className)}
+      onClick={(event) => {
+        if (loading || disabled) {
+          event.preventDefault();
+          return;
+        }
+        onClick?.(event);
+      }}
       {...props}
     >
       <span

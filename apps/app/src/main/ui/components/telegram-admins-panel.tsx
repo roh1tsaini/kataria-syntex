@@ -128,11 +128,7 @@ export function TelegramAdminsPanel({
           Allow Telegram ID
         </Button>
       </form>
-      {error && (
-        <FieldError id="telegram-admin-error" role="alert">
-          {error}
-        </FieldError>
-      )}
+      {error && <FieldError id="telegram-admin-error">{error}</FieldError>}
       {admins.isPending && (
         <p role="status">Loading Telegram administrators…</p>
       )}

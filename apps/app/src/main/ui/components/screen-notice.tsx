@@ -20,7 +20,7 @@ export function ScreenNotice({
   const Icon = TONE_ICON[tone];
   return (
     <div
-      role={tone === "error" ? "alert" : "note"}
+      role={tone === "error" ? "alert" : tone === "warning" ? "status" : "note"}
       data-tone={tone}
       className={cn("screen-notice", tone === "error" && "screen-notice-error")}
     >

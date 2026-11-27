@@ -133,7 +133,7 @@ export function DyeSuggestionField({
           aria-label={label}
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-controls={`${id}-options`}
+          aria-controls={open ? `${id}-options` : undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-help` : undefined}
           data-layout="field"
