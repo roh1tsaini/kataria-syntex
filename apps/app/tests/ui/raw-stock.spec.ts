@@ -57,6 +57,9 @@ async function stockDialog(page: Page, lot: string) {
   await page.getByRole("searchbox").fill(lot);
   const row = receiptRows(page).filter({ hasText: lot });
   const action = { name: `Stock for ${lot}`, exact: true };
+  // Let the search finish narrowing the list so the row stops moving.
+  await expect(row.first()).toBeVisible();
+  await expect(receiptRows(page).filter({ hasNotText: lot })).toHaveCount(0);
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await row.getByRole("button", { name: /^More actions for / }).click();
     await page.getByRole("button", action).click();

@@ -1556,6 +1556,12 @@ button.receipt-title:hover {
     border-bottom: 0;
     line-height: var(--leading-body);
   }
+  /* The register heading already shows "1 of 9" while searching, and an
+     extra caption line here would shift the list under the person's finger
+     as they type. */
+  .register-summary[data-filtered] .metric-strip-caption {
+    display: none;
+  }
   .register-summary .metric-strip-grid,
   .register-summary[data-count] .metric-strip-grid {
     display: flex;
