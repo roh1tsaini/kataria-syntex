@@ -476,6 +476,9 @@ test("date presets open as nested lists inside the filter surface and keep the r
     // Escape dismisses the preset control without closing the filter surface.
     await trigger.click();
     await expect(surface).toBeVisible();
+    // On phone, wait until the sheet has switched to the nested list, or
+    // Escape would close the whole filter sheet.
+    if (phone) await expect(filters).toHaveAttribute("data-choosing", "true");
     await page.keyboard.press("Escape");
     if (phone) {
       await expect(filters).not.toHaveAttribute("data-choosing", "true");

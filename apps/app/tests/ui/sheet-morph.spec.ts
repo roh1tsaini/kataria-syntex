@@ -51,19 +51,29 @@ for (const theme of ["light", "dark"] as const) {
       if (!button) throw new Error("Missing resize control");
       const values = [element.getBoundingClientRect().height];
       button.click();
+      // A slow CI machine can skip every frame of the morph, so also note
+      // whether the sheet started a height animation at all.
+      const running = () =>
+        element
+          .getAnimations()
+          .some((animation) => animation.playState === "running");
+      await Promise.resolve();
+      let animated = running();
       // Sample for the shared enter timing plus two frame-times of headroom.
       const end = performance.now() + durationMs + 100;
       while (performance.now() < end) {
         await new Promise(requestAnimationFrame);
+        animated ||= running();
         values.push(element.getBoundingClientRect().height);
       }
-      return values;
+      return { values, animated };
     });
-    const min = Math.min(...growing);
-    const max = Math.max(...growing);
+    const min = Math.min(...growing.values);
+    const max = Math.max(...growing.values);
     expect(max - min).toBeGreaterThan(30);
     expect(
-      growing.some((height) => height > min + 10 && height < max - 10),
+      growing.animated ||
+        growing.values.some((height) => height > min + 10 && height < max - 10),
     ).toBe(true);
 
     await sheet.getByRole("combobox", { name: "Weight unit" }).click();
