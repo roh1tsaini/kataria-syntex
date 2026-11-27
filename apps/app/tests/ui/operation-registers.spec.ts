@@ -4,6 +4,22 @@ import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 let demoApi: ReturnType<typeof createDemoApi>;
 
+/** Challans keeps its secondary page actions in one "More" menu. */
+async function openChallanAction(page: Page, name: string) {
+  await page
+    .getByRole("button", { name: "More challan actions", exact: true })
+    .click();
+  // Wide layouts open a menu; phone opens a sheet of buttons.
+  await page
+    .getByRole("menuitem", { name, exact: true })
+    .or(
+      page
+        .getByRole("dialog", { name: "More challan actions", exact: true })
+        .getByRole("button", { name, exact: true }),
+    )
+    .click();
+}
+
 test.beforeEach(async ({ page }) => {
   demoApi = createDemoApi();
   await page.route("**/api/**", async (route) => {
@@ -424,9 +440,7 @@ test("packing customer defaults stickers, challan transport and references persi
 
   // Configure DC1 financial-year reset in Series settings.
   await page.goto("/challans");
-  await page
-    .getByRole("button", { name: "Series settings", exact: true })
-    .click();
+  await openChallanAction(page, "Series settings");
   const seriesDialog = page.getByRole("dialog");
   await expect(seriesDialog).toBeVisible();
   const dcReset = seriesDialog.getByLabel("Reset DC1 every 1 April", {

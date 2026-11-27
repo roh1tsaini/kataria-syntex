@@ -15,7 +15,6 @@ import {
   Link2Off,
   Plus,
   Printer,
-  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import {
@@ -91,9 +90,9 @@ import {
 } from "@/ui/components/register-controls";
 import { RegisterServerEnd } from "@/ui/components/register-server-end";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { MoreMenu } from "@/ui/components/more-menu";
 import { toast } from "@/ui/components/toast";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
-import { LoadingButton } from "@/ui/components/loading-button";
 import {
   Empty,
   EmptyDescription,
@@ -461,26 +460,28 @@ export function ChallansPage() {
             title="Challans"
             action={
               <>
-                {canSave && (
-                  <Button
-                    variant="outline"
-                    disabled={!companyId}
-                    onClick={() => setSeriesDialogOpen(true)}
-                  >
-                    <SlidersHorizontal aria-hidden />
-                    Series settings
-                  </Button>
-                )}
-                <LoadingButton
-                  variant="outline"
-                  loading={reportPrinting}
-                  disabled={!companyId || totalSaved === 0}
-                  title="Delivery challans for the current search and dates"
-                  onClick={printReport}
-                >
-                  <Printer aria-hidden />
-                  Sales report
-                </LoadingButton>
+                <MoreMenu
+                  label="More challan actions"
+                  items={[
+                    ...(canSave
+                      ? [
+                          {
+                            id: "series-settings",
+                            label: "Series settings",
+                            disabled: !companyId,
+                            onSelect: () => setSeriesDialogOpen(true),
+                          },
+                        ]
+                      : []),
+                    {
+                      id: "sales-report",
+                      label: "Sales report",
+                      disabled:
+                        !companyId || totalSaved === 0 || reportPrinting,
+                      onSelect: printReport,
+                    },
+                  ]}
+                />
                 {canSave && (
                   <PagePrimaryAction
                     disabled={!companyId}

@@ -175,24 +175,23 @@ export function RegisterToolbar<Key extends string>({
       {item.label}
     </SelectItem>
   ));
-  // Phone pairs search with one Filter and sort button that holds sort and view.
-  const filterLabel = phone ? "Filter and sort" : "Filters";
+  // Phone pairs search with one Filter button (accessible name Filter and sort) that holds sort and view.
+  const filterName = phone ? "Filter and sort" : "Filters";
+  const filterButtonLabel = phone ? "Filter" : "Filters";
   const filterButton = (
     <Button
       variant="outline"
       className="register-filter-button"
       data-active={filters.length > 0 || undefined}
       aria-label={
-        filters.length
-          ? `${filterLabel}, ${filters.length} active`
-          : filterLabel
+        filters.length ? `${filterName}, ${filters.length} active` : filterName
       }
       aria-haspopup="dialog"
       aria-expanded={filtersOpen}
       onClick={phone ? () => setFiltersOpen(true) : undefined}
     >
       <ListFilter aria-hidden />
-      {filterLabel}
+      {filterButtonLabel}
       {filters.length > 0 && <CountPill>{filters.length}</CountPill>}
     </Button>
   );
@@ -294,7 +293,7 @@ export function RegisterToolbar<Key extends string>({
                   <FieldActionSheet
                     open={filtersOpen}
                     onOpenChange={setFiltersOpen}
-                    title={filterLabel}
+                    title={filterName}
                   >
                     {filterContent}
                   </FieldActionSheet>

@@ -57,6 +57,7 @@ export function MoreMenu({
                 variant={item.destructive ? "destructive-outline" : "outline"}
                 disabled={item.disabled}
                 onClick={() => {
+                  if (item.disabled) return;
                   setOpen(false);
                   item.onSelect();
                 }}
@@ -90,7 +91,10 @@ export function MoreMenu({
                 disabled={item.disabled}
                 className="ui-menu-item flex min-h-(--row-h-menu) w-full items-center gap-2 rounded-(--radius-menu-item) px-3 py-2 text-(length:--text-body) outline-none data-disabled:opacity-45 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-[destructive]:text-destructive"
                 data-destructive={item.destructive || undefined}
-                onClick={item.onSelect}
+                onClick={() => {
+                  if (item.disabled) return;
+                  item.onSelect();
+                }}
               >
                 {item.label}
               </Menu.Item>

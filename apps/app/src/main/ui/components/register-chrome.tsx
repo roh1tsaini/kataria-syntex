@@ -98,8 +98,8 @@ export function RegisterBar({
 
 /**
  * Mirrors the loaded toolbar: the heading and count on every width, then
- * search beside one Filter and sort button on phone, or search, Filters,
- * sort and List/Board on wide layouts.
+ * search beside one Filter button on phone, or search, Filters, sort and
+ * List/Board on wide layouts.
  */
 export function RegisterToolbarSkeleton({
   showViewControl = false,
@@ -118,7 +118,7 @@ export function RegisterToolbarSkeleton({
       <div className="register-toolbar">
         <Skeleton className="register-search h-(--control-h) rounded-full" />
         {phone ? (
-          <Skeleton className="register-filter-button h-(--control-h) w-36 rounded-full" />
+          <Skeleton className="register-filter-button h-(--control-h) w-24 rounded-full" />
         ) : (
           <>
             {showFilters && (

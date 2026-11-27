@@ -575,13 +575,13 @@
   --popover: #1f2025;
   --primary: #889ef6;
   --primary-foreground: #0f153e;
-  --muted: #23242a;
+  --muted: #292b30;
   --secondary-foreground: #d0d2d9;
   --muted-foreground: #a5a7b0;
   --accent: #222841;
   --accent-foreground: #baceff;
-  --border: #2d2f35;
-  --input: #54565d;
+  --border: #36383d;
+  --input: #5c5e63;
   --sidebar: #0c0d11;
 }
 
@@ -612,13 +612,13 @@
   --popover: #1d2125;
   --primary: #6db0f4;
   --primary-foreground: #001b3a;
-  --muted: #212529;
+  --muted: #282c2f;
   --secondary-foreground: #ced3d9;
   --muted-foreground: #a2a8b0;
   --accent: #172c40;
   --accent-foreground: #a4d6ff;
-  --border: #2b3034;
-  --input: #52575d;
+  --border: #35393c;
+  --input: #5b5f62;
   --sidebar: #0b0e11;
 }
 
@@ -649,13 +649,13 @@
   --popover: #1d221e;
   --primary: #84c38d;
   --primary-foreground: #022209;
-  --muted: #212622;
+  --muted: #282c29;
   --secondary-foreground: #cfd4cf;
   --muted-foreground: #a2aaa3;
   --accent: #1c301f;
   --accent-foreground: #b0dfb6;
-  --border: #2c312c;
-  --input: #525852;
+  --border: #353936;
+  --input: #5b5f5c;
   --sidebar: #0b0e0b;
 }
 
@@ -686,13 +686,13 @@
   --popover: #1a2226;
   --primary: #8db8d3;
   --primary-foreground: #081d29;
-  --muted: #1e262a;
+  --muted: #262c30;
   --secondary-foreground: #cbd4da;
   --muted-foreground: #9eaab1;
   --accent: #1a2d38;
   --accent-foreground: #b6d6eb;
-  --border: #283035;
-  --input: #4e575d;
+  --border: #33393d;
+  --input: #595f63;
   --sidebar: #090e11;
 }
 
@@ -723,13 +723,13 @@
   --popover: #202022;
   --primary: #dddee1;
   --primary-foreground: #1e1f21;
-  --muted: #242426;
+  --muted: #2a2b2d;
   --secondary-foreground: #d1d2d5;
   --muted-foreground: #a6a8aa;
   --accent: #323438;
   --accent-foreground: #f0f1f3;
-  --border: #2e2f31;
-  --input: #555658;
+  --border: #37383a;
+  --input: #5d5e60;
   --sidebar: #0d0d0e;
 }
 
@@ -1277,9 +1277,9 @@
   --contrast-swatch-green: #79d3a0;
   --contrast-swatch-amber: #efb55a;
   --contrast-swatch-rose: #f491ad;
-  --contrast-border-mix: 10%;
-  --contrast-input-mix: 28%;
-  --contrast-muted-mix: 5%;
+  --contrast-border-mix: 14%;
+  --contrast-input-mix: 32%;
+  --contrast-muted-mix: 8%;
 }
 
 /* App contrast raises edges along with text. An explicit Border contrast
@@ -1293,9 +1293,9 @@
   --resting-outline-w: var(--border-w);
 }
 :root.dark[data-contrast="high"] {
-  --contrast-border-mix: 20%;
-  --contrast-input-mix: 44%;
-  --contrast-muted-mix: 8%;
+  --contrast-border-mix: 24%;
+  --contrast-input-mix: 48%;
+  --contrast-muted-mix: 11%;
 }
 :root[data-contrast="max"] {
   --contrast-border-mix: 46%;
@@ -1307,17 +1307,17 @@
   --focus-outline-w: 2.5px;
 }
 :root.dark[data-contrast="max"] {
-  --contrast-border-mix: 36%;
-  --contrast-input-mix: 62%;
-  --contrast-muted-mix: 11%;
+  --contrast-border-mix: 40%;
+  --contrast-input-mix: 66%;
+  --contrast-muted-mix: 14%;
 }
 :root[data-border-contrast="subtle"] {
   --contrast-border-mix: 9%;
   --contrast-input-mix: 30%;
 }
 :root.dark[data-border-contrast="subtle"] {
-  --contrast-border-mix: 8%;
-  --contrast-input-mix: 24%;
+  --contrast-border-mix: 12%;
+  --contrast-input-mix: 28%;
 }
 :root[data-border-contrast="strong"] {
   --contrast-border-mix: 30%;
@@ -1326,8 +1326,8 @@
   --resting-outline-w: var(--border-w);
 }
 :root.dark[data-border-contrast="strong"] {
-  --contrast-border-mix: 24%;
-  --contrast-input-mix: 48%;
+  --contrast-border-mix: 28%;
+  --contrast-input-mix: 52%;
 }
 :root[data-border-contrast="bold"] {
   --contrast-border-mix: 50%;
@@ -1337,8 +1337,8 @@
   --border-w: 1.5px;
 }
 :root.dark[data-border-contrast="bold"] {
-  --contrast-border-mix: 40%;
-  --contrast-input-mix: 64%;
+  --contrast-border-mix: 44%;
+  --contrast-input-mix: 68%;
 }
 
 /* A contrast color tints edges at every border level and grows with it. */
