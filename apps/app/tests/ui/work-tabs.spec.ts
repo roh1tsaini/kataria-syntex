@@ -416,12 +416,13 @@ for (const theme of ["light", "dark"] as const) {
     await page.mouse.up();
     await expect(tabs).toHaveText(["Raw material", "Masters", "Home"]);
     await expect(page).toHaveURL(/\/$/);
+    // Tabs settle back on whole pixels; allow subpixel rounding.
     await expect
-      .poll(async () => (await realTab.boundingBox())?.x)
-      .toBe(initial.x);
+      .poll(async () => Math.round((await realTab.boundingBox())?.x ?? -1))
+      .toBe(Math.round(initial.x));
     await expect
-      .poll(async () => (await homeTab.boundingBox())?.x)
-      .toBe(home.x);
+      .poll(async () => Math.round((await homeTab.boundingBox())?.x ?? -1))
+      .toBe(Math.round(home.x));
 
     await strip.evaluate((element) => {
       const settles: number[] = [];

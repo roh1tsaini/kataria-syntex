@@ -478,7 +478,17 @@ test("date presets open as nested lists inside the filter surface and keep the r
     await expect(surface).toBeVisible();
     // On phone, wait until the sheet has switched to the nested list, or
     // Escape would close the whole filter sheet.
-    if (phone) await expect(filters).toHaveAttribute("data-choosing", "true");
+    if (phone) {
+      await expect(filters).toHaveAttribute("data-choosing", "true");
+      // Escape belongs to the nested list once it holds focus.
+      await expect
+        .poll(() =>
+          surface.evaluate((element) =>
+            element.contains(document.activeElement),
+          ),
+        )
+        .toBe(true);
+    }
     await page.keyboard.press("Escape");
     if (phone) {
       await expect(filters).not.toHaveAttribute("data-choosing", "true");
