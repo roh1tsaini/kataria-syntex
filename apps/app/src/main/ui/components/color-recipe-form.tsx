@@ -64,6 +64,7 @@ import {
 import { Textarea } from "@/ui/components/ui/textarea";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WorkPage } from "@/ui/components/work-page";
+import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
@@ -276,7 +277,12 @@ const IngredientCard = memo(function IngredientCard({
             variant="destructive"
             size="sm"
             aria-label={`Remove ingredient ${index + 1}`}
-            onClick={() => onRemove(item.key)}
+            onClick={async (event) => {
+              await animateRowRemoval(
+                event.currentTarget.closest<HTMLElement>(".job-batch"),
+              );
+              onRemove(item.key);
+            }}
           >
             <Trash2 aria-hidden />
             Remove

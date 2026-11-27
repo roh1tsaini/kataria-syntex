@@ -355,8 +355,13 @@
       .mode-option,
       .shell-search-trigger,
       .shell-nav-link,
+      .shell-nav-link svg,
       .settings-nav-item,
       .skin-option,
+      .contrast-choice,
+      .disclosure-row-trigger,
+      .ui-menu-item,
+      .appearance-switch::before,
       .table-sort-button,
       .data-table tbody tr,
       .master-list-nav a,
@@ -1070,13 +1075,17 @@
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  :is(
-    [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
-    [data-slot="alert-dialog-overlay"],
-    [data-slot="field-action-sheet-overlay"]
-  ) {
-    -webkit-backdrop-filter: var(--overlay-backdrop-filter);
-    backdrop-filter: var(--overlay-backdrop-filter);
+  /* Bound full-screen backdrop blur to settled wide overlays; phone keeps
+     scrim-only overlays and wide skips blur while opacity animates. */
+  @media (width >= 768px) {
+    :is(
+        [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
+        [data-slot="alert-dialog-overlay"],
+        [data-slot="field-action-sheet-overlay"]
+      ):not([data-starting-style]):not([data-ending-style]):not([data-closed]) {
+      -webkit-backdrop-filter: var(--overlay-backdrop-filter);
+      backdrop-filter: var(--overlay-backdrop-filter);
+    }
   }
 
   :is(.ui-popover, .ui-menu) {
@@ -1166,6 +1175,7 @@
 }
 
 [data-slot="field-action-sheet-content"] {
+  transition-duration: var(--duration-navigation);
   transition-timing-function: var(--ease-drawer);
 }
 

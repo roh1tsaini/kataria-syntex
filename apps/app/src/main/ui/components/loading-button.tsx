@@ -42,7 +42,7 @@ export function LoadingButton({
     >
       <span
         className={cn(
-          "inline-flex min-w-0 items-center justify-center gap-[inherit]",
+          "ui-loading-button-label inline-flex min-w-0 items-center justify-center gap-[inherit]",
           loading && "opacity-0",
         )}
       >
@@ -50,7 +50,7 @@ export function LoadingButton({
       </span>
       {loading && (
         <span
-          className="absolute inset-0 flex items-center justify-center"
+          className="ui-loading-button-spinner absolute inset-0 flex items-center justify-center"
           aria-hidden="true"
         >
           <Spinner

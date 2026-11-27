@@ -28,7 +28,7 @@ function ComboboxTrigger({
       {...props}
     >
       {children}
-      <ChevronDownIcon className="pointer-events-none size-(--icon-size) text-muted-foreground" />
+      <ChevronDownIcon className="ui-trigger-chevron pointer-events-none size-(--icon-size) text-muted-foreground" />
     </ComboboxPrimitive.Trigger>
   );
 }

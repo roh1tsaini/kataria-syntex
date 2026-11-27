@@ -480,6 +480,10 @@ legend.contrast-group-title + * {
   text-align: center;
   overflow-wrap: anywhere;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 .contrast-choice:hover {
   border-color: var(--input);
@@ -674,6 +678,9 @@ legend.contrast-group-title + * {
   border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--input) 60%, var(--card));
   content: "";
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 .appearance-switch:focus-visible::before {
   outline: var(--focus-outline-w) solid var(--ring);

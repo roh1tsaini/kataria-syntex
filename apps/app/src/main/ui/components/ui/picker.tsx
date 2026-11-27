@@ -694,7 +694,7 @@ export function PickerField({
             {selected?.name ?? (optional ? clearLabel : placeholder)}
           </span>
           <ChevronDown
-            className="size-(--icon-size) text-muted-foreground"
+            className="ui-trigger-chevron size-(--icon-size) text-muted-foreground"
             aria-hidden
           />
         </button>

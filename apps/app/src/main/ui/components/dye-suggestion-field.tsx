@@ -148,7 +148,7 @@ export function DyeSuggestionField({
             {current || "Choose or type a dye"}
           </span>
           <ChevronDown
-            className="size-(--icon-size) text-muted-foreground"
+            className="ui-trigger-chevron size-(--icon-size) text-muted-foreground"
             aria-hidden
           />
         </button>

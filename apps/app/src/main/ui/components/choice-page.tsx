@@ -624,10 +624,14 @@ function RouteSearchList({
   useLayoutEffect(() => {
     if (!phone) return;
     const header = document.querySelector<HTMLElement>(".mobile-shell-header");
-    if (!header) return;
-    header.dataset.searchHandoff = "true";
+    const fabHost = document.querySelector<HTMLElement>(
+      ".mobile-primary-action-host",
+    );
+    if (header) header.dataset.searchHandoff = "true";
+    if (fabHost) fabHost.dataset.searchHandoff = "true";
     return () => {
-      delete header.dataset.searchHandoff;
+      if (header) delete header.dataset.searchHandoff;
+      if (fabHost) delete fabHost.dataset.searchHandoff;
     };
   }, [phone]);
   const closeCompleteRef = useRef(onCloseComplete);
@@ -1159,6 +1163,7 @@ function RouteSearchList({
             variant="ghost"
             size="icon-sm"
             shape="circle"
+            className="ui-search-clear"
             aria-label="Clear search"
             onClick={clearQuery}
           >

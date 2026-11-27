@@ -19,6 +19,7 @@ import {
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { partyOptionsForRole } from "@/lib/party-options";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
+import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { registerAccountKey } from "@/lib/query";
@@ -459,7 +460,12 @@ const PackingBoxCard = memo(function PackingBoxCard({
             variant="destructive"
             size="sm"
             aria-label={`Remove ${title}`}
-            onClick={() => onRemove(box.key)}
+            onClick={async (event) => {
+              await animateRowRemoval(
+                event.currentTarget.closest<HTMLElement>(".job-batch"),
+              );
+              onRemove(box.key);
+            }}
           >
             <Trash2 aria-hidden />
             Remove

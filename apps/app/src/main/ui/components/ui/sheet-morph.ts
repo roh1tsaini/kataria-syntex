@@ -53,6 +53,54 @@ export function useSheetChoiceHost(open: boolean) {
   return { choice, slot, context };
 }
 
+/** Inputs that take typing, where a shrinking list is not a view switch. */
+const TYPING_INPUT_TYPES = new Set([
+  "text",
+  "search",
+  "email",
+  "number",
+  "password",
+  "tel",
+  "url",
+]);
+
+/** True while a field inside the sheet holds the caret and takes typing. */
+function isTypingIn(element: HTMLElement): boolean {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !element.contains(active))
+    return false;
+  if (active instanceof HTMLTextAreaElement) return true;
+  if (active instanceof HTMLInputElement)
+    return TYPING_INPUT_TYPES.has(active.type);
+  return active.isContentEditable;
+}
+
+/** True when a swap replaced elements rather than only text inside them. */
+function swappedElements(records: MutationRecord[]): boolean {
+  for (const record of records) {
+    const { addedNodes, removedNodes } = record;
+    for (let index = 0; index < addedNodes.length; index += 1) {
+      if (addedNodes[index]?.nodeType === Node.ELEMENT_NODE) return true;
+    }
+    for (let index = 0; index < removedNodes.length; index += 1) {
+      if (removedNodes[index]?.nodeType === Node.ELEMENT_NODE) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Only a change the person makes to the sheet's structure - switching step or
+ * mode, or swapping one view for another - resizes it with motion. Typing in a
+ * field filters a list and swaps text without morphing the island under the
+ * keyboard.
+ */
+function changedStructure(records: MutationRecord[], element: HTMLElement) {
+  if (records.some((record) => record.type === "attributes")) return true;
+  if (isTypingIn(element)) return false;
+  return swappedElements(records);
+}
+
 /**
  * Refit an open sheet before a change to its content can paint at a new size,
  * and keep it above a soft keyboard through `--sheet-keyboard-inset`.
@@ -68,19 +116,18 @@ export function useSheetResizeMotion(enabled: boolean) {
     const isOpen = () => !element.hidden && element.hasAttribute("data-open");
     let target = isOpen() ? height() : null;
     let animation: Animation | null = null;
+    let unlock = 0;
 
     function reset() {
+      if (unlock) cancelAnimationFrame(unlock);
+      unlock = 0;
       animation?.cancel();
       animation = null;
       target = isOpen() ? height() : null;
     }
 
-    const content = new MutationObserver(() => {
-      if (!isOpen() || reducedMotion.matches) {
-        reset();
-        return;
-      }
-
+    function morph() {
+      if (!element) return;
       const displayed = height();
       const previous = target;
       const running = animation?.playState === "running" ? animation : null;
@@ -106,13 +153,39 @@ export function useSheetResizeMotion(enabled: boolean) {
       );
       animation = next;
       next.onfinish = () => {
-        if (animation === next) animation = null;
+        if (animation !== next) return;
+        animation = null;
+        // The resting size may have moved under the animation (a list that
+        // filtered while it ran), so read it back for the next switch.
+        target = isOpen() ? height() : null;
       };
+    }
+
+    // One morph per frame: further structural changes wait for the next read.
+    function schedule() {
+      if (unlock) return;
+      unlock = requestAnimationFrame(() => {
+        unlock = 0;
+      });
+      morph();
+    }
+
+    const content = new MutationObserver((records) => {
+      if (!isOpen() || reducedMotion.matches) {
+        reset();
+        return;
+      }
+      if (!changedStructure(records, element)) {
+        // Typing resizes the sheet without motion; keep the resting size so
+        // the next step switch starts from what is on screen.
+        if (!animation) target = height();
+        return;
+      }
+      schedule();
     });
     content.observe(element, {
       subtree: true,
       childList: true,
-      characterData: true,
       attributes: true,
       attributeFilter: ["data-open", "data-choosing", "hidden"],
     });
@@ -149,6 +222,7 @@ export function useSheetResizeMotion(enabled: boolean) {
     viewport?.addEventListener("scroll", liftAboveKeyboard);
 
     return () => {
+      if (unlock) cancelAnimationFrame(unlock);
       content.disconnect();
       size.disconnect();
       window.removeEventListener("resize", reset);

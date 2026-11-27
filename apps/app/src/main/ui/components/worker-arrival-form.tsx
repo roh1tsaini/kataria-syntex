@@ -45,6 +45,7 @@ import { LoadingButton } from "./loading-button";
 import { WorkPage } from "./work-page";
 import { DisclosureGroup, DisclosureRow } from "./disclosure-row";
 import { WeightInput } from "./weight-input";
+import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -780,7 +781,12 @@ const ArrivalPortionFields = memo(function ArrivalPortionFields({
             variant="destructive"
             size="sm"
             aria-label={`Remove portion ${index + 1}`}
-            onClick={() => remove(portion.id)}
+            onClick={async (event) => {
+              await animateRowRemoval(
+                event.currentTarget.closest<HTMLElement>(".job-batch"),
+              );
+              remove(portion.id);
+            }}
           >
             <Trash2 aria-hidden />
             Remove

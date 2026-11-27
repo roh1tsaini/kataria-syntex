@@ -14,6 +14,7 @@ import {
   DialogDescription,
 } from "@/ui/components/ui/dialog";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
+import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
@@ -231,7 +232,12 @@ export function RowSummaryCard({
             variant="destructive"
             size="sm"
             aria-label={removeLabel}
-            onClick={onRemove}
+            onClick={async (event) => {
+              await animateRowRemoval(
+                event.currentTarget.closest<HTMLElement>(".row-summary"),
+              );
+              onRemove();
+            }}
           >
             <Trash2 aria-hidden />
             Remove

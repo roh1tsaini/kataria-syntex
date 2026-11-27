@@ -209,12 +209,17 @@
   font-weight: 400;
   line-height: 1.35;
   text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 .shell-nav-link svg {
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
   flex-shrink: 0;
   color: var(--muted-foreground);
+  transition: color var(--duration-fast) var(--ease-out);
 }
 .shell-nav-link span {
   min-width: 0;
@@ -509,6 +514,14 @@
   height: var(--icon-size);
   flex-shrink: 0;
   color: var(--muted-foreground);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.company-switcher[data-slot="button"]:is(
+    [data-popup-open],
+    [aria-expanded="true"]
+  )
+  .company-switcher-chevron {
+  transform: rotate(180deg);
 }
 .company-switcher-sidebar[data-slot="button"] {
   width: 100%;
@@ -984,6 +997,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   color: var(--foreground);
   font-size: var(--text-body);
   text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 .settings-nav-item:hover {
   background: var(--muted);
@@ -1049,6 +1066,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   background: var(--card);
   font-size: var(--text-meta);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 .mode-option:hover {
   border-color: var(--input);
@@ -1240,6 +1261,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   color: var(--secondary-foreground);
   background: var(--card);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 .skin-option:hover {
   border-color: var(--input);
@@ -2005,6 +2030,20 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       var(--ease-morph), var(--ease-morph), var(--ease-morph),
       var(--ease-morph), var(--ease-morph);
   }
+  .mobile-primary-action-host[data-search-handoff="true"]:not(
+      [data-search-open="true"]
+    )
+    .page-primary-action {
+    transition-duration:
+      var(--duration-fast), var(--duration-fast), var(--duration-fast),
+      var(--duration-fast), var(--duration-morph-open),
+      var(--duration-morph-open), var(--duration-morph-open),
+      var(--duration-morph-open), var(--duration-morph-open);
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
+      var(--ease-morph), var(--ease-morph), var(--ease-morph),
+      var(--ease-morph), var(--ease-morph);
+  }
   .mobile-shell-header[data-search-open="true"] .mobile-header-controls {
     pointer-events: none;
   }
@@ -2027,10 +2066,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       opacity var(--duration-fast) var(--ease-out),
       transform var(--duration-fast) var(--ease-out);
   }
-  .mobile-shell-header:is(
-      [data-search-open="true"],
-      [data-search-handoff="true"]
-    )
+  .mobile-shell-header[data-search-open="true"]
     .mobile-header-controls
     > .mobile-shell-circle[data-slot="button"] {
     transition-property:
@@ -2039,6 +2075,21 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       var(--duration-fast), var(--duration-fast), var(--duration-fast),
       var(--duration-fast), var(--duration-morph-exit),
       var(--duration-morph-exit);
+    transition-timing-function:
+      var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
+      var(--ease-morph), var(--ease-morph);
+  }
+  .mobile-shell-header[data-search-handoff="true"]:not(
+      [data-search-open="true"]
+    )
+    .mobile-header-controls
+    > .mobile-shell-circle[data-slot="button"] {
+    transition-property:
+      background-color, border-color, color, box-shadow, opacity, transform;
+    transition-duration:
+      var(--duration-fast), var(--duration-fast), var(--duration-fast),
+      var(--duration-fast), var(--duration-morph-open),
+      var(--duration-morph-open);
     transition-timing-function:
       var(--ease-out), var(--ease-out), var(--ease-out), var(--ease-out),
       var(--ease-morph), var(--ease-morph);
@@ -2191,7 +2242,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     .phone-search-exit[data-slot="button"],
     .phone-search-backdrop,
     .phone-search-results,
-    .mobile-header-controls > .mobile-shell-circle[data-slot="button"] {
+    .mobile-header-controls > .mobile-shell-circle[data-slot="button"],
+    .mobile-primary-action-host .page-primary-action {
       transition: none;
     }
   }

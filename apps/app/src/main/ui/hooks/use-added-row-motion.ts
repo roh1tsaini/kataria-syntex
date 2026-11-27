@@ -5,6 +5,34 @@ import { getMotionTiming } from "@/ui/lib/motion";
 const ADDED_ROW = "form .job-batch, form .row-summary";
 
 /**
+ * Rows that staff remove from an open form fade and shrink out before the
+ * state update drops them, so the rows below move once instead of jumping up.
+ * Resolves when the row has finished leaving, and at once under reduced motion
+ * or when the exit timing is zero.
+ */
+export async function animateRowRemoval(
+  element: HTMLElement | null | undefined,
+): Promise<void> {
+  if (!element || typeof element.animate !== "function") return;
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  if (reduced?.matches) return;
+  const { duration, easing } = getMotionTiming("exit");
+  if (duration === 0) return;
+  try {
+    await element.animate(
+      [
+        { opacity: 1, transform: "none" },
+        { opacity: 0, transform: "scale(0.985)" },
+      ],
+      // Hold the faded row until the state update removes it.
+      { duration, easing, fill: "forwards" },
+    ).finished;
+  } catch {
+    // A cancelled animation means the row already left; nothing to wait for.
+  }
+}
+
+/**
  * Rows that staff add to an open form fade and rise into place so the eye
  * lands on the new row. Rows present when the form opens, and every row under
  * reduced motion, stay still.

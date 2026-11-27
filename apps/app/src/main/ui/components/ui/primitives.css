@@ -66,7 +66,69 @@
 }
 
 [data-slot="progress-indicator"] {
-  transition: width var(--duration-morph-open) var(--ease-morph);
+  transform-origin: left center;
+  transition: transform var(--duration-morph-open) var(--ease-morph);
+}
+
+.ui-loading-button-label {
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.ui-trigger-chevron {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+
+:is([data-popup-open], [aria-expanded="true"]) > .ui-trigger-chevron {
+  transform: rotate(180deg);
+}
+
+@keyframes ui-loading-spinner-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes ui-enter-scale {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes ui-error-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-loading-button-spinner {
+    animation: ui-loading-spinner-enter var(--duration-fast) var(--ease-out)
+      backwards;
+  }
+
+  .ui-search-clear {
+    animation: ui-enter-scale var(--duration-fast) var(--ease-out) backwards;
+  }
+
+  [data-slot="field-error"],
+  .row-summary-error {
+    animation: ui-error-enter var(--duration-fast) var(--ease-out) backwards;
+  }
 }
 
 /* Buttons retain an outside keyboard marker. Fields use their own edge. */
@@ -335,6 +397,10 @@
 .ui-menu-item {
   flex-shrink: 0;
   overflow-wrap: anywhere;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .ui-field-sheet {
@@ -811,7 +877,13 @@
 @media (width < 768px) {
   .ui-form-dialog[data-slot="dialog-content"],
   .ui-alert-dialog[data-slot="alert-dialog-content"] {
+    transition-duration: var(--duration-navigation);
     transition-timing-function: var(--ease-drawer);
+  }
+
+  .ui-form-dialog[data-slot="dialog-content"][data-ending-style],
+  .ui-alert-dialog[data-slot="alert-dialog-content"][data-ending-style] {
+    transition-duration: var(--duration-morph-exit);
   }
 
   .ui-form-dialog[data-slot="dialog-content"]:is(

@@ -194,7 +194,7 @@ function SelectTrigger({
       {children}
       <SelectPrimitive.Icon
         render={
-          <ChevronDownIcon className="text-muted-foreground size-(--icon-size)" />
+          <ChevronDownIcon className="ui-trigger-chevron text-muted-foreground size-(--icon-size)" />
         }
       />
     </SelectPrimitive.Trigger>

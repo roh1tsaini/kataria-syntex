@@ -22,6 +22,7 @@ import {
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { partyOptionsForRole } from "@/lib/party-options";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
@@ -578,7 +579,12 @@ const ChallanRowCard = memo(function ChallanRowCard({
             variant="destructive"
             size="sm"
             aria-label={`Remove row ${index + 1}`}
-            onClick={() => onRemove(row.key)}
+            onClick={async (event) => {
+              await animateRowRemoval(
+                event.currentTarget.closest<HTMLElement>(".job-batch"),
+              );
+              onRemove(row.key);
+            }}
           >
             <Trash2 aria-hidden />
             Remove

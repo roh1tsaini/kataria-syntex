@@ -378,16 +378,28 @@ type ViewSwitchProps = {
 };
 
 type ViewSwitchSnapshot = {
-  clone: HTMLElement;
+  clone: HTMLElement | null;
   height: number;
   scrollTop: number | null;
+  animateHeight: boolean;
 };
+
+/** Views above this many elements only fade in instead of morphing height. */
+const SMALL_VIEW_NODES = 1500;
+
+/** The phone presentation applies below 768px, as CSS and `useFormFactor` do. */
+function isPhonePresentation(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function")
+    return false;
+  return !window.matchMedia("(min-width: 768px)").matches;
+}
 
 /**
  * Crossfades with a subtle scale when switching between sibling views such as
- * List and Board or phone board columns, smoothly animating host height from
- * the outgoing view to the incoming view while preserving scroll position.
- * Reduced motion swaps immediately.
+ * List and Board or phone board columns, animating host height from the
+ * outgoing view to the incoming view on wide layouts while preserving scroll
+ * position. Phone sets the incoming height at once, and a large outgoing view
+ * only fades the new content in. Reduced motion swaps immediately.
  */
 export class ViewSwitchTransition extends Component<ViewSwitchProps> {
   private readonly hostRef = createRef<HTMLDivElement>();
@@ -439,10 +451,15 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     const content = this.contentRef.current;
     if (!host || !content || !content.getClientRects().length) return null;
     const scroll = host.closest<HTMLElement>(".shell-tab-pane, .shell-scroll");
+    // Phone sets the incoming height at once, so only a small wide view keeps
+    // its outgoing height held for the morph.
+    const phone = isPhonePresentation();
+    const small = content.getElementsByTagName("*").length < SMALL_VIEW_NODES;
     return {
-      clone: prepareGhostClone(content),
+      clone: phone || small ? prepareGhostClone(content) : null,
       height: host.getBoundingClientRect().height,
       scrollTop: scroll ? scroll.scrollTop : null,
+      animateHeight: !phone && small,
     };
   }
 
@@ -462,10 +479,27 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     const enterTiming = getMotionTiming("enter");
     if (exitTiming.duration <= 0 && enterTiming.duration <= 0) return;
 
-    // Hold the outgoing height and scroll offset until sibling layout effects
-    // (such as virtualized lists) settle before the first paint.
-    host.style.height = `${snapshot.height}px`;
-    host.dataset.switchingHeight = "true";
+    // A large outgoing view has no ghost: the new content fades in by itself
+    // and the host takes the incoming height at once.
+    const clone = snapshot.clone;
+    if (!clone) {
+      const enterAnim = content.animate(
+        [
+          { opacity: 0, transform: "scale(0.985)" },
+          { opacity: 1, transform: "scale(1)" },
+        ],
+        enterTiming,
+      );
+      this.animations.push(enterAnim);
+      return;
+    }
+
+    if (snapshot.animateHeight) {
+      // Hold the outgoing height and scroll offset until sibling layout
+      // effects (such as virtualized lists) settle before the first paint.
+      host.style.height = `${snapshot.height}px`;
+      host.dataset.switchingHeight = "true";
+    }
     content.style.opacity = "0";
 
     const ghost = document.createElement("div");
@@ -473,7 +507,7 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     ghost.setAttribute("aria-hidden", "true");
     ghost.inert = true;
     ghost.style.maxHeight = `${snapshot.height}px`;
-    ghost.appendChild(snapshot.clone);
+    ghost.appendChild(clone);
     this.activeGhost = ghost;
     host.appendChild(ghost);
 
@@ -496,9 +530,15 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
       // Measure before starting scale so the natural height is untransformed.
       const nextHeight = currentContent.getBoundingClientRect().height;
       const heightChanged =
+        snapshot.animateHeight &&
         Math.abs(nextHeight - snapshot.height) > 0.5 &&
         enterTiming.duration > 0 &&
         typeof currentHost.animate === "function";
+      // The incoming height is already in place, so clip the outgoing view to
+      // it rather than letting it spill over what follows the host.
+      if (!snapshot.animateHeight && nextHeight < snapshot.height) {
+        ghost.style.maxHeight = `${nextHeight}px`;
+      }
 
       const ghostAnim = ghost.animate(
         [

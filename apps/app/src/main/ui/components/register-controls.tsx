@@ -279,6 +279,7 @@ export function RegisterToolbar<Key extends string>({
                 <InputGroupButton
                   size="icon-sm"
                   shape="circle"
+                  className="ui-search-clear"
                   aria-label="Clear search"
                   onClick={() => onSearchChange("")}
                 >

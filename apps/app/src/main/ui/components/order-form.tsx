@@ -59,6 +59,7 @@ import { Button } from "@/ui/components/ui/button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
+import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import {
   focusFirstInvalid,
   RowSheetDialog,
@@ -314,7 +315,12 @@ const OrderLineFields = memo(function OrderLineFields({
             variant="destructive"
             size="sm"
             aria-label={`Remove item ${index + 1}`}
-            onClick={() => remove(line.key)}
+            onClick={async (event) => {
+              await animateRowRemoval(
+                event.currentTarget.closest<HTMLElement>(".job-batch"),
+              );
+              remove(line.key);
+            }}
           >
             <Trash2 aria-hidden />
             Remove

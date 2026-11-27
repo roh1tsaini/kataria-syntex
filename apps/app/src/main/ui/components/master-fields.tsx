@@ -43,6 +43,7 @@ import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import { Badge } from "@/ui/components/ui/badge";
 import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
+import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { randomId } from "@kataria-syntex/app-core";
 
@@ -290,7 +291,12 @@ function RemovePartButton({
       shape="circle"
       className="shrink-0 text-muted-foreground hover:bg-(--destructive-soft) hover:text-destructive"
       aria-label={label}
-      onClick={onClick}
+      onClick={async (event) => {
+        await animateRowRemoval(
+          event.currentTarget.closest<HTMLElement>(".master-subsection"),
+        );
+        onClick();
+      }}
     >
       <X aria-hidden />
     </Button>
@@ -623,7 +629,12 @@ function RecipeInputs({
               variant="destructive"
               size="sm"
               aria-label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
-              onClick={() => {
+              onClick={async (event) => {
+                await animateRowRemoval(
+                  event.currentTarget.closest<HTMLElement>(
+                    ".master-ingredient-row",
+                  ),
+                );
                 onChange({
                   ...recipe,
                   items: recipe.items.filter((_, i) => i !== itemIndex),

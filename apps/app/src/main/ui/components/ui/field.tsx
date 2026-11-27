@@ -1,6 +1,7 @@
 import { cn } from "@/ui/lib/cn";
 
 import { Label } from "@/ui/components/ui/label";
+import "./primitives.css";
 
 function Field({ className, ...props }: React.ComponentProps<"div">) {
   return (

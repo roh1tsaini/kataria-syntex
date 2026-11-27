@@ -671,9 +671,27 @@
   gap: var(--space-inline);
 }
 
+@keyframes register-chip-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .register-filter-chip {
   min-width: 0;
   text-align: left;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .register-filter-chip {
+    animation: register-chip-enter var(--duration-fast) var(--ease-out)
+      backwards;
+  }
 }
 
 .register-filter-chip > span {
