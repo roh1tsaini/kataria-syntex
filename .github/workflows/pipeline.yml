@@ -382,17 +382,16 @@ jobs:
         with:
           workspace: "@kataria-syntex/web"
 
-      # The public Turnstile site key is baked into the static export. Without
-      # it the contact form cannot render the challenge and every inquiry the
-      # Worker sees is rejected, so stop before publishing a broken form.
+      # The public Turnstile site key is baked into the static export. It is
+      # optional: without it the site still deploys, but the contact form shows
+      # the security check as unavailable and the Worker rejects inquiries.
       - name: Check the website Turnstile site key
         env:
           TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
         run: |
           set -euo pipefail
           if [ -z "$TURNSTILE_SITE_KEY" ]; then
-            echo "::error::Set the repository variable TURNSTILE_SITE_KEY to the Turnstile site key before deploying the website. The inquiry form cannot send without it. Setup: DEPLOY.md section 1."
-            exit 1
+            echo "::warning::TURNSTILE_SITE_KEY is not set, so the website inquiry form cannot send. Setup: DEPLOY.md section 1."
           fi
 
       # D1 steps run before deploy so wrangler.jsonc carries the real database
@@ -477,7 +476,11 @@ jobs:
           fi
           [ -n "${TELEGRAM_ADMIN_ID:-}" ] || { echo "::error::TELEGRAM_ADMIN_ID variable is not set (Settings > Secrets and variables > Actions > Variables)"; exit 1; }
           [[ "$TELEGRAM_ADMIN_ID" =~ ^[1-9][0-9]{0,15}$ ]] && [ "$TELEGRAM_ADMIN_ID" -le 9007199254740991 ] || { echo "::error::TELEGRAM_ADMIN_ID must be a safe positive numeric Telegram user ID"; exit 1; }
-          [[ "${TELEGRAM_GROUP_ID:-}" =~ ^-[1-9][0-9]{0,15}$ ]] && [ "${TELEGRAM_GROUP_ID#-}" -le 9007199254740991 ] || { echo "::error::TELEGRAM_GROUP_ID must be a safe negative numeric group ID"; exit 1; }
+          if [ -z "${TELEGRAM_GROUP_ID:-}" ]; then
+            echo "::warning::TELEGRAM_GROUP_ID is not set, so Telegram group commands are ignored until it is added."
+          else
+            [[ "$TELEGRAM_GROUP_ID" =~ ^-[1-9][0-9]{0,15}$ ]] && [ "${TELEGRAM_GROUP_ID#-}" -le 9007199254740991 ] || { echo "::error::TELEGRAM_GROUP_ID must be a safe negative numeric group ID"; exit 1; }
+          fi
           [ -n "${TELEGRAM_BOT_TOKEN:-}" ] || { echo "::error::TELEGRAM_BOT_TOKEN is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
           [ -n "${TELEGRAM_WEBHOOK_SECRET:-}" ] || { echo "::error::TELEGRAM_WEBHOOK_SECRET is empty - set it under Settings > Secrets and variables > Actions > Secrets"; exit 1; }
           if [[ ! "$TELEGRAM_WEBHOOK_SECRET" =~ ^[A-Za-z0-9_-]+$ ]] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -lt 32 ] || [ "${#TELEGRAM_WEBHOOK_SECRET}" -gt 256 ]; then

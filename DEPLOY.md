@@ -28,7 +28,7 @@
 ### Website inquiry security
 
 1. In the Cloudflare dashboard, open **Turnstile** and add a widget for the website origin. Copy its site key and secret key.
-2. Add the site key as repository variable `TURNSTILE_SITE_KEY` under **Settings > Secrets and variables > Actions > Variables**. Both website builds pass it to Next as `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, and `deploy-web` fails with a clear message while the variable is empty.
+2. Add the site key as repository variable `TURNSTILE_SITE_KEY` under **Settings > Secrets and variables > Actions > Variables**. Both website builds pass it to Next as `NEXT_PUBLIC_TURNSTILE_SITE_KEY`. It is optional: while it is empty, `deploy-web` still deploys with a warning and the inquiry form shows the security check as unavailable.
 3. In `apps/web`, store the secret key as a Worker secret: `bunx wrangler secret put TURNSTILE_SECRET_KEY`. The Worker rejects every inquiry until this secret exists.
 
 - The site key is public and copied into the exported HTML; the secret key stays private and never enters the build.
@@ -47,17 +47,17 @@
 1. Create the Telegram bot with BotFather.
 2. Add these GitHub settings privately under **Settings > Secrets and variables > Actions**:
 
-| GitHub setting            | Kind     | Value                                                                               |
-| ------------------------- | -------- | ----------------------------------------------------------------------------------- |
-| `TELEGRAM_BOT_TOKEN`      | Secret   | BotFather token                                                                     |
-| `TELEGRAM_WEBHOOK_SECRET` | Secret   | Cryptographically random, 32 to 256 characters: letters, digits, underscore or dash |
-| `TELEGRAM_ADMIN_ID`       | Variable | Primary owner's permanent numeric Telegram user ID                                  |
-| `TELEGRAM_GROUP_ID`       | Variable | Private group's negative numeric chat ID                                            |
-| `TOTP_ENCRYPTION_KEY`     | Secret   | Canonical base64url encoding of 32 random private bytes                             |
+| GitHub setting            | Kind     | Value                                                                                     |
+| ------------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `TELEGRAM_BOT_TOKEN`      | Secret   | BotFather token                                                                           |
+| `TELEGRAM_WEBHOOK_SECRET` | Secret   | Cryptographically random, 32 to 256 characters: letters, digits, underscore or dash       |
+| `TELEGRAM_ADMIN_ID`       | Variable | Primary owner's permanent numeric Telegram user ID                                        |
+| `TELEGRAM_GROUP_ID`       | Variable | Optional. Private group's negative numeric chat ID; group commands are ignored without it |
+| `TOTP_ENCRYPTION_KEY`     | Secret   | Canonical base64url encoding of 32 random private bytes                                   |
 
 3. Send `/start` privately to the bot so it can reply to the owner.
 
-- CI validates `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID`, `TELEGRAM_WEBHOOK_SECRET` (length and character rules, no whitespace) and `TOTP_ENCRYPTION_KEY` before migration or deployment.
+- CI validates `TELEGRAM_ADMIN_ID`, `TELEGRAM_GROUP_ID` when set, `TELEGRAM_WEBHOOK_SECRET` (length and character rules, no whitespace) and `TOTP_ENCRYPTION_KEY` before migration or deployment.
 - Deploy writes the secrets to the Worker and registers `<APP_URL>/api/telegram/webhook`. Any setup or registration error fails the deploy.
 - Keep `TOTP_ENCRYPTION_KEY` stable across deployments. Replacing it without a rotation procedure makes existing encrypted authenticator seeds and pending staff codes unreadable.
 - Store local Worker credentials in `apps/app/.dev.vars`, outside version control.
