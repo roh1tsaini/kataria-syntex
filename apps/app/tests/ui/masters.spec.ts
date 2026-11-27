@@ -587,7 +587,9 @@ test("denier creation updates entry pickers and master searches show an empty re
   });
   if ((await moreDetails.getAttribute("aria-expanded")) !== "true")
     await moreDetails.click();
-  await page.getByRole("combobox", { name: "Denier", exact: true }).fill("600");
+  await page
+    .getByRole("combobox", { name: "Denier / quality", exact: true })
+    .fill("600");
   await expect(
     page.getByRole("option", { name: "600/192", exact: true }),
   ).toBeVisible();
@@ -1072,13 +1074,13 @@ test("entry pickers find a quality by another spelling and tare material saves",
   if ((await moreDetails.getAttribute("aria-expanded")) !== "true")
     await moreDetails.click();
   await page
-    .getByRole("combobox", { name: "Denier", exact: true })
+    .getByRole("combobox", { name: "Denier / quality", exact: true })
     .fill("2-40 spun");
   await expect(
     page.getByRole("option", { name: "2/40 SPUN", exact: true }),
   ).toBeVisible();
   await page
-    .getByRole("combobox", { name: "Denier", exact: true })
+    .getByRole("combobox", { name: "Denier / quality", exact: true })
     .fill("300d lichi");
   await expect(
     page.getByRole("option", { name: "300 LICHI", exact: true }),

@@ -46,7 +46,11 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
+import {
+  focusFirstInvalid,
+  RowSheetDialog,
+  RowSummaryCard,
+} from "@/ui/components/ui/row-sheet";
 import {
   Select,
   SelectContent,
@@ -75,6 +79,7 @@ type BoxErrors = {
   cones?: string;
   less?: string;
   net?: string;
+  rejectNote?: string;
 };
 
 type BoxMetrics = {
@@ -224,7 +229,7 @@ function PackingBoxInputs({
         Mark as packing reject
       </label>
       {box.isReject && (
-        <Field>
+        <Field data-invalid={Boolean(errors.rejectNote) || undefined}>
           <FieldLabel htmlFor={rejectNoteId}>Reject note</FieldLabel>
           <Input
             id={rejectNoteId}
@@ -232,8 +237,17 @@ function PackingBoxInputs({
             readOnly={locked}
             maxLength={160}
             placeholder="Reason, such as an oil stain"
+            aria-invalid={Boolean(errors.rejectNote) || undefined}
+            aria-describedby={
+              errors.rejectNote ? `${rejectNoteId}-error` : undefined
+            }
             onChange={(event) => onChange({ rejectNote: event.target.value })}
           />
+          {errors.rejectNote && (
+            <FieldError id={`${rejectNoteId}-error`}>
+              {errors.rejectNote}
+            </FieldError>
+          )}
         </Field>
       )}
     </div>
@@ -636,8 +650,10 @@ export function PackingForm({
     sourceBatchId?: string;
     date?: string;
     lotNo?: string;
+    remarks?: string;
   }>({});
   const [boxErrors, setBoxErrors] = useState<Record<string, BoxErrors>>({});
+  const [boxesError, setBoxesError] = useState<string | null>(null);
   const [boxSheet, setBoxSheet] = useState<BoxSheetState | null>(null);
 
   const lockedSet = useMemo(() => new Set(lockedBoxIds), [lockedBoxIds]);
@@ -687,7 +703,8 @@ export function PackingForm({
   const tubeLabelId = useId();
   const boxLabelId = useId();
   const remarksId = useId();
-  const dateRef = useRef<HTMLInputElement>(null);
+  const boxesErrorId = useId();
+  const formRef = useRef<HTMLFormElement>(null);
 
   const tubeGrams = tube.choice.grams;
   const boxGrams = boxTare.choice.grams;
@@ -767,6 +784,9 @@ export function PackingForm({
         cleared.less = undefined;
         cleared.net = undefined;
       }
+      if ("rejectNote" in change) {
+        cleared.rejectNote = undefined;
+      }
       return {
         ...current,
         draft: { ...current.draft, ...change },
@@ -789,6 +809,7 @@ export function PackingForm({
         ? [...current, draft]
         : current.map((row) => (row.key === key ? draft : row)),
     );
+    setBoxesError(null);
     if (key !== null) {
       setBoxErrors((current) => {
         if (!current[key]) return current;
@@ -806,6 +827,7 @@ export function PackingForm({
       sourceBatchId?: string;
       date?: string;
       lotNo?: string;
+      remarks?: string;
     } = {};
     if (!sourceBatchId) {
       nextHeader.sourceBatchId = "Choose measured factory stock to pack.";
@@ -818,10 +840,12 @@ export function PackingForm({
       const issues = validateBox(box, tubeGrams, boxGrams);
       if (Object.values(issues).some(Boolean)) nextBoxes[box.key] = issues;
     }
+    const nextBoxesError = boxes.length === 0 ? "Add at least one box." : null;
     if (
       sourceBatchId &&
       stockQuery.isSuccess &&
-      !Object.keys(nextBoxes).length
+      !Object.keys(nextBoxes).length &&
+      !nextBoxesError
     ) {
       const previousKg =
         initialDraft?.sourceBatchId === sourceBatchId
@@ -839,7 +863,15 @@ export function PackingForm({
     }
     setHeaderErrors(nextHeader);
     setBoxErrors(nextBoxes);
-    if (Object.keys(nextHeader).length || Object.keys(nextBoxes).length) return;
+    setBoxesError(nextBoxesError);
+    if (
+      Object.keys(nextHeader).length ||
+      Object.keys(nextBoxes).length ||
+      nextBoxesError
+    ) {
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
     if (!sourceBatchId) return;
 
     const chosenBoxId = boxTare.id === NONE_TARE ? null : boxTare.id;
@@ -876,7 +908,67 @@ export function PackingForm({
       boxes,
     });
     if (!parsed.success) {
-      toast.error("Check the packing fields and box weights");
+      const schemaHeader: typeof nextHeader = {};
+      const schemaBoxes: Record<string, BoxErrors> = {};
+      let schemaBoxesError: string | null = null;
+      let hasUnmapped = false;
+
+      for (const issue of parsed.error.issues) {
+        const [root, index, field] = issue.path;
+        if (root === "sourceBatchId") {
+          schemaHeader.sourceBatchId ??=
+            "Choose measured factory stock to pack.";
+        } else if (root === "date") {
+          schemaHeader.date ??= "Choose a valid packing date.";
+        } else if (root === "lotNo") {
+          schemaHeader.lotNo ??= "Lot number must be 40 characters or fewer.";
+        } else if (root === "remarks") {
+          schemaHeader.remarks ??= "Remarks must be 1,000 characters or fewer.";
+        } else if (root === "boxes" && issue.path.length === 1) {
+          schemaBoxesError ??=
+            boxes.length === 0 || issue.code === "too_small"
+              ? "Add at least one box."
+              : issue.code === "too_big"
+                ? "Save at most 100 boxes in one entry."
+                : "Check the boxes in this packing entry.";
+        } else if (root === "boxes" && typeof index === "number") {
+          const target = boxes[index];
+          if (!target) {
+            hasUnmapped = true;
+            continue;
+          }
+          const entry = (schemaBoxes[target.key] ??= {});
+          if (field === "gross") {
+            entry.gross ??=
+              "Enter a valid gross weight (up to 3 decimal places).";
+          } else if (field === "cones") {
+            entry.cones ??= "Enter a whole number of cones (up to 1,000,000).";
+          } else if (field === "less") {
+            entry.less ??=
+              "Enter a valid tare weight (up to 3 decimal places).";
+          } else if (field === "rejectNote") {
+            entry.rejectNote ??= "Reject note must be 160 characters or fewer.";
+          } else {
+            hasUnmapped = true;
+          }
+        } else {
+          hasUnmapped = true;
+        }
+      }
+
+      const hasFieldErrors =
+        Object.keys(schemaHeader).length > 0 ||
+        Object.keys(schemaBoxes).length > 0 ||
+        Boolean(schemaBoxesError);
+      setHeaderErrors(schemaHeader);
+      setBoxErrors(schemaBoxes);
+      setBoxesError(schemaBoxesError);
+      if (hasFieldErrors) {
+        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      }
+      if (hasUnmapped || !hasFieldErrors) {
+        toast.error("Check the packing fields and box weights");
+      }
       return;
     }
     save(
@@ -942,6 +1034,7 @@ export function PackingForm({
     >
       {dialog}
       <form
+        ref={formRef}
         id="packing-form-fields"
         className="work-page-form"
         noValidate
@@ -997,7 +1090,6 @@ export function PackingForm({
             />
           )}
           <DateField
-            inputRef={dateRef}
             label="Packing date"
             value={date}
             description={`Financial year ${packingFy || "—"}`}
@@ -1135,7 +1227,7 @@ export function PackingForm({
           </Field>
         </div>
 
-        <Field>
+        <Field data-invalid={Boolean(headerErrors.remarks) || undefined}>
           <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
           <Textarea
             id={remarksId}
@@ -1143,8 +1235,23 @@ export function PackingForm({
             maxLength={500}
             value={remarks}
             placeholder="Packing notes or dispatch markings"
-            onChange={(event) => setRemarks(event.target.value)}
+            aria-invalid={Boolean(headerErrors.remarks) || undefined}
+            aria-describedby={
+              headerErrors.remarks ? `${remarksId}-error` : undefined
+            }
+            onChange={(event) => {
+              setRemarks(event.target.value);
+              setHeaderErrors((current) => ({
+                ...current,
+                remarks: undefined,
+              }));
+            }}
           />
+          {headerErrors.remarks && (
+            <FieldError id={`${remarksId}-error`}>
+              {headerErrors.remarks}
+            </FieldError>
+          )}
         </Field>
 
         <div className="job-section">
@@ -1198,6 +1305,9 @@ export function PackingForm({
               </p>
             )}
           </div>
+          {boxesError && (
+            <FieldError id={boxesErrorId}>{boxesError}</FieldError>
+          )}
 
           {phone
             ? boxes.map((box, index) => {
@@ -1287,12 +1397,15 @@ export function PackingForm({
             variant="outline"
             size="sm"
             className="self-start"
+            aria-invalid={boxesError ? true : undefined}
+            aria-describedby={boxesError ? boxesErrorId : undefined}
             onClick={() => {
               const next = createBox();
               if (phone) {
                 setBoxSheet({ key: null, draft: next, errors: {} });
               } else {
                 setBoxes((current) => [...current, next]);
+                setBoxesError(null);
               }
             }}
           >

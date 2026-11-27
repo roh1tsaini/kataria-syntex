@@ -58,7 +58,11 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
+import {
+  focusFirstInvalid,
+  RowSheetDialog,
+  RowSummaryCard,
+} from "@/ui/components/ui/row-sheet";
 import { WorkPage } from "@/ui/components/work-page";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -246,7 +250,7 @@ function OrderLineInputs({
         onAdd={onAddColor}
       />
       <OrderSuffixField
-        label="Target kg (approx.)"
+        label="Target weight (approx.)"
         suffix="kg"
         inputMode="decimal"
         value={line.kg}
@@ -380,8 +384,7 @@ export function OrderForm({
   const [currentOrder, setCurrentOrder] = useState(order);
   const [revisionConflict, setRevisionConflict] = useState(false);
   const recordsRef = useRef(records);
-  const dateRef = useRef<HTMLInputElement>(null);
-  const dueRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [busy, setBusy] = useState(false);
   const controller = useRef<OrderCreateSaveController | null>(null);
   const blocked =
@@ -635,6 +638,14 @@ export function OrderForm({
     setSave(result);
     if (result.status === "committed") onSaved(result.order);
   }
+  const clearError = (...keys: string[]) => {
+    setErrors((current) => {
+      if (!keys.some((key) => key in current)) return current;
+      const next = { ...current };
+      for (const key of keys) delete next[key];
+      return next;
+    });
+  };
   function submit() {
     if (locked || revisionConflict) return;
     const parsed = orderInputSchema.safeParse({
@@ -662,7 +673,10 @@ export function OrderForm({
     if (invalidDue) next.dueDate = "Choose a valid delivery date.";
     setErrors(next);
     setError(null);
-    if (!parsed.success || Object.keys(next).length) return;
+    if (!parsed.success || Object.keys(next).length) {
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
     if (order) {
       setBusy(true);
       void updateOrder(order.id, {
@@ -693,6 +707,7 @@ export function OrderForm({
     >
       {dialog}
       <form
+        ref={formRef}
         id="order-form-fields"
         className="work-page-form"
         noValidate
@@ -781,7 +796,7 @@ export function OrderForm({
               error={errors.partyId}
               onChange={(id) => {
                 setParty(id);
-                setErrors((current) => ({ ...current, partyId: "" }));
+                clearError("partyId");
                 const record = recordsRef.current.find(
                   (item) => item.kind === "party" && item.id === id,
                 );
@@ -808,28 +823,22 @@ export function OrderForm({
             <div className="job-field-grid">
               <DateField
                 key={`date:${currentOrder?.revision ?? "new"}`}
-                inputRef={dateRef}
                 label="Order date"
                 value={date}
                 onChange={(value) => {
                   setDate(value);
-                  setErrors((current) => ({
-                    ...current,
-                    date: "",
-                    dueDate: "",
-                  }));
+                  clearError("date", "dueDate");
                 }}
                 error={errors.date}
                 onInvalidChange={setInvalidDate}
               />
               <DateField
                 key={`due:${currentOrder?.revision ?? "new"}`}
-                inputRef={dueRef}
                 label="Due / Delivery date"
                 value={due}
                 onChange={(value) => {
                   setDue(value);
-                  setErrors((current) => ({ ...current, dueDate: "" }));
+                  clearError("dueDate");
                 }}
                 optional
                 error={errors.dueDate}

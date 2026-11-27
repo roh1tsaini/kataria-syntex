@@ -247,7 +247,7 @@ test("creates an order with two lines in the entered order", async ({
     .getByRole("option", { name: /Maroon/ })
     .first()
     .click();
-  await first.getByLabel("Target kg (approx.)").first().fill("100");
+  await first.getByLabel("Target weight (approx.)").first().fill("100");
   await first.getByLabel("Target cones").first().fill("60");
   if (isMobile) {
     await saveRowSheet(first, "Save changes");

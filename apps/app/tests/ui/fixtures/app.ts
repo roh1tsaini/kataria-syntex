@@ -99,6 +99,6 @@ export async function newReceipt(page: Page, lot = "E2E-LOT") {
   await net.fill("12.345");
   await net.blur();
   await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot no", { exact: false }).fill(lot);
+  await form.getByLabel("Lot number", { exact: false }).fill(lot);
   return form;
 }

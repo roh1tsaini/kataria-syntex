@@ -43,6 +43,7 @@ import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { WeightInput } from "@/ui/components/weight-input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -316,6 +317,7 @@ export function RawMaterialFormPage({
   const mountedRef = useRef(true);
   const contextKeyRef = useRef<string | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const wasLockedRef = useRef(false);
 
   const authStatus = useAuth((s) => s.status);
@@ -607,7 +609,8 @@ export function RawMaterialFormPage({
     if (netRaw && calculatedNetKg === null && manualNetKg === null) {
       nextErrors.net = "Enter a valid net weight.";
     } else if (netKg !== null && netKg < 0.001) {
-      nextErrors.net = "Gross must be greater than tare.";
+      // Net comes from gross minus tare, so the fix is one of those two.
+      nextErrors.gross = "Net weight must be above zero. Check gross and tare.";
     }
     const grossRaw = grossText.trim();
     if (grossRaw && grossKg === null) {
@@ -655,7 +658,11 @@ export function RawMaterialFormPage({
     )
       setDetailsReset((current) => current + 1);
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0 || dateInvalid || !ownerId) return;
+    if (Object.keys(nextErrors).length > 0 || dateInvalid || !ownerId) {
+      // The errors render in the next frame; reveal and focus the first one.
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
 
     const input: RawEntryInput = {
       entryKind,
@@ -777,6 +784,7 @@ export function RawMaterialFormPage({
       {dialog}
       <form
         id={formId}
+        ref={formRef}
         onSubmit={(e) => {
           if (e.target !== e.currentTarget) return;
           e.preventDefault();
@@ -940,7 +948,7 @@ export function RawMaterialFormPage({
           >
             <div className="grid gap-(--space-grid) md:grid-cols-2">
               <Field>
-                <FieldLabel htmlFor={`${formId}-lot`}>Lot no</FieldLabel>
+                <FieldLabel htmlFor={`${formId}-lot`}>Lot number</FieldLabel>
                 <Input
                   id={`${formId}-lot`}
                   value={lotNo}
@@ -953,7 +961,7 @@ export function RawMaterialFormPage({
                 />
               </Field>
               <PickerField
-                label="Denier"
+                label="Denier / quality"
                 value={denier}
                 options={qualityOptions}
                 onChange={(value) => {

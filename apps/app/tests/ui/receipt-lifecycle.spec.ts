@@ -328,7 +328,7 @@ test("an uncertain save preserves the draft and explicitly retries the original 
   await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "12.345",
   );
-  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
     "E2E-LOT",
   );
   expect(writes).toHaveLength(1);
@@ -415,7 +415,7 @@ test("more details starts collapsed, opens for count errors or saved zero counts
   ).toBeVisible();
   expect(writes).toBe(0);
 
-  await form.getByLabel("Lot no", { exact: false }).fill("ZERO-COUNT-LOT");
+  await form.getByLabel("Lot number", { exact: false }).fill("ZERO-COUNT-LOT");
   await form.getByLabel("Bags", { exact: true }).fill("0");
   await form.getByLabel("Cones", { exact: true }).fill("0");
   await form.getByRole("button", { name: "Save receipt", exact: true }).click();
@@ -528,7 +528,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
     .fill("Shreeji");
   await page.getByRole("option", { name: /Shreeji Yarns/ }).click();
   await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot no", { exact: false }).fill("WP8-MERCHANT");
+  await form.getByLabel("Lot number", { exact: false }).fill("WP8-MERCHANT");
   await form.getByLabel("DO no", { exact: false }).fill("DO-909");
   await form.getByLabel("Godown challan no", { exact: false }).fill("GC-77");
   await form
@@ -576,7 +576,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
     form.getByRole("combobox", { name: "Sender", exact: true }),
   ).toHaveCount(0);
   await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot no", { exact: false }).fill("OPEN-001");
+  await form.getByLabel("Lot number", { exact: false }).fill("OPEN-001");
   await form.getByLabel("Net weight", { exact: false }).fill("650");
   await form
     .getByRole("button", { name: "Save opening stock", exact: true })

@@ -177,7 +177,7 @@ test("calculator leaves an unsaved receipt draft intact", async ({
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(url);
-  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
     "CALCULATOR-DRAFT",
   );
   await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(

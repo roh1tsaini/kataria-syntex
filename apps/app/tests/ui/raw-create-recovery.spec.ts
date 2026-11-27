@@ -209,7 +209,9 @@ test("a definitive rejection keeps the draft and a later save uses a fresh refer
     }),
   ).toBeVisible();
   await expect(form.getByLabel("Net weight", { exact: false })).toBeEnabled();
-  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(lot);
+  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
+    lot,
+  );
 
   const second = page.waitForRequest(
     (request) =>

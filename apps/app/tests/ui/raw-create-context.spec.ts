@@ -106,7 +106,7 @@ async function openNewReceipt(page: Page, lot: string) {
   await net.fill("12.345");
   await net.blur();
   await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot no", { exact: false }).fill(lot);
+  await form.getByLabel("Lot number", { exact: false }).fill(lot);
   return form;
 }
 
@@ -218,7 +218,9 @@ test("an in-flight create is discarded when the permission version changes befor
   await expect(
     reopened.getByRole("button", { name: "More details", exact: true }),
   ).toHaveAttribute("aria-expanded", "false");
-  await expect(reopened.getByLabel("Lot no", { exact: false })).toBeHidden();
+  await expect(
+    reopened.getByLabel("Lot number", { exact: false }),
+  ).toBeHidden();
   await expect(reopened.getByLabel("Net weight", { exact: false })).toHaveValue(
     "",
   );
@@ -536,7 +538,7 @@ test("dark: the unknown save state is readable, focused, locked and operable", a
 
   // Locked fields and locked dismissal while unresolved.
   await expect(form.getByLabel("Net weight", { exact: false })).toBeDisabled();
-  await expect(form.getByLabel("Lot no", { exact: false })).toBeDisabled();
+  await expect(form.getByLabel("Lot number", { exact: false })).toBeDisabled();
   await expect(
     form.getByRole("combobox", { name: "Sender", exact: true }),
   ).toBeDisabled();

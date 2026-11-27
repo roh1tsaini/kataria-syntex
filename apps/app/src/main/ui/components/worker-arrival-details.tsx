@@ -160,7 +160,7 @@ export function WorkerArrivalDetails({
             )}
             {output.lotNo && (
               <div>
-                <dt>Lot no</dt>
+                <dt>Lot number</dt>
                 <dd>{output.lotNo}</dd>
               </div>
             )}

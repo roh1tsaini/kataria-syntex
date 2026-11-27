@@ -47,7 +47,7 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import {
-  INVALID_CONTROL,
+  focusFirstInvalid,
   RowSheetDialog,
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
@@ -658,8 +658,9 @@ function PortionInputs({
         </label>
         <div className="job-field-grid">
           <ArrivalField
-            label="Gain yarn (kg)"
+            label="Gain yarn"
             accessibleLabel={`${prefix} gain yarn kg`}
+            weight
             value={portion.gainKg}
             onChange={(gainKg) => patch({ gainKg })}
             error={errors[`${path}.gainKg`]}
@@ -690,8 +691,8 @@ function PortionInputs({
             placeholder="Color not recorded"
           />
           <ArrivalField
-            label="Lot no"
-            accessibleLabel={`${prefix} lot no`}
+            label="Lot number"
+            accessibleLabel={`${prefix} lot number`}
             value={portion.lot}
             onChange={(lot) => patch({ lot })}
             maxLength={40}
@@ -873,7 +874,7 @@ export function WorkerArrivalForm({
     ReturnType<WorkerArrivalSaveController["getState"]>
   >({ status: "idle" });
   const finished = useRef(false);
-  const root = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const validationSummary = useRef<HTMLDivElement>(null);
   useEffect(
     () => () => {
@@ -1104,24 +1105,16 @@ export function WorkerArrivalForm({
     setErrors(nextErrors);
     setError(null);
     if (!parsed.success || Object.keys(nextErrors).length) {
-      // WorkPage.onSubmitCapture centers and focuses the first active invalid
-      // field; fall back to the summary banner only when no field carries it.
+      // The errors render in the next frame; reveal and focus the first one.
+      // Some messages have no field to focus, so they fall back to the summary.
       requestAnimationFrame(() => {
-        const hasInvalid = Array.from(
-          root.current?.querySelectorAll<HTMLElement>(INVALID_CONTROL) ?? [],
-        ).some(
-          (field) =>
-            field.getClientRects().length > 0 &&
-            !field.matches(":disabled, [aria-disabled=true]"),
-        );
-        if (!hasInvalid) {
-          validationSummary.current?.scrollIntoView({
-            block: "center",
-            inline: "nearest",
-            behavior: "instant",
-          });
-          validationSummary.current?.focus({ preventScroll: true });
-        }
+        if (focusFirstInvalid(formRef.current)) return;
+        validationSummary.current?.scrollIntoView({
+          block: "center",
+          inline: "nearest",
+          behavior: "instant",
+        });
+        validationSummary.current?.focus({ preventScroll: true });
       });
       return;
     }
@@ -1184,6 +1177,7 @@ export function WorkerArrivalForm({
       {dialog}
       <form
         id="worker-arrival-form"
+        ref={formRef}
         className="work-page-form"
         noValidate
         onChangeCapture={() => {
@@ -1197,7 +1191,7 @@ export function WorkerArrivalForm({
         }}
       >
         <fieldset disabled={locked} className="min-w-0">
-          <div ref={root} className="work-page-form">
+          <div className="work-page-form">
             {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
             {(save.status === "rejected" || save.status === "uncertain") && (
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>

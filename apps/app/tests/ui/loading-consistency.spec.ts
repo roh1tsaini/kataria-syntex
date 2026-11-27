@@ -116,12 +116,12 @@ test("receipt validation returns to the first invalid field and keeps the draft"
   await net.fill("-1");
   await net.blur();
   await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot no", { exact: false }).fill("RETAIN-DRAFT");
+  await form.getByLabel("Lot number", { exact: false }).fill("RETAIN-DRAFT");
   await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(net).toHaveAttribute("aria-invalid", "true");
   await expect(net).toBeFocused();
   await expect(net).toBeInViewport();
-  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
     "RETAIN-DRAFT",
   );
   await net.fill("12");

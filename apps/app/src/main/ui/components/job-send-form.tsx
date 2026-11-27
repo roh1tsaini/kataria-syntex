@@ -37,6 +37,7 @@ import { useMasters } from "@/store/masters";
 import { DisclosureRow } from "./disclosure-row";
 import { JobField, jobNumber } from "./job-work-fields";
 import { PickerField, type PickerOption } from "./ui/picker";
+import { focusFirstInvalid } from "./ui/row-sheet";
 import { DateField, todayIso } from "./ui/date-field";
 import { Button } from "./ui/button";
 import { Field, FieldError, FieldLabel } from "./ui/field";
@@ -172,8 +173,18 @@ export function JobSendForm({
   const [unit, setUnit] = useState("kg");
   const [manualLess, setManualLess] = useState(false);
   const [less, setLess] = useState("");
-  const [tubeId, setTubeId] = useState<string | null>(null);
-  const [bagId, setBagId] = useState<string | null>(null);
+  // A send opened from a receipt already knows its yarn, so it starts on the
+  // same remembered tube and bag tare as choosing that yarn by hand.
+  const [openedTares] = useState(() => {
+    if (!initialSourceId) return null;
+    const denier =
+      stock.find((row) => row.id === initialSourceId)?.denier ?? "";
+    return useJobWorkPicks.getState().tares[denier] ?? null;
+  });
+  const [tubeId, setTubeId] = useState<string | null>(
+    openedTares?.tubeId ?? null,
+  );
+  const [bagId, setBagId] = useState<string | null>(openedTares?.bagId ?? null);
   const [allowance, setAllowance] = useState("");
   const [colorId, setColorId] = useState<string | null>(null);
   const [plannedKg, setPlannedKg] = useState("");
@@ -195,6 +206,7 @@ export function JobSendForm({
     save.status === "committed" ||
     save.status === "invalidated";
   const pending = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
   usePendingSaveGuard(locked);
   useEffect(
     () => () => {
@@ -542,7 +554,8 @@ export function JobSendForm({
     if (invalidDate || (source && date < source.date))
       fieldErrors.date = "Choose a valid date on or after the receipt.";
     if (netKg < 0.001 || !Number.isFinite(netKg))
-      fieldErrors.grossKg = "Gross must be more than bag weight.";
+      fieldErrors.grossKg =
+        "Net weight must be above zero. Check gross and tare.";
     if (source && source.availableKg !== null && netKg > source.availableKg)
       fieldErrors.grossKg = `Only ${fmtKg(source.availableKg)} kg is available.`;
     if (
@@ -593,6 +606,8 @@ export function JobSendForm({
     setError(null);
     if (!input.success || Object.keys(fieldErrors).length) {
       setReviewing(false);
+      // The errors render in the next frame; reveal and focus the first one.
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
     if (!reviewing) {
@@ -619,6 +634,7 @@ export function JobSendForm({
       {dialog}
       <form
         id="job-send-form"
+        ref={formRef}
         className="work-page-form"
         noValidate
         onSubmit={(event) => {

@@ -107,7 +107,7 @@ test("connection loss blocks work, retains the draft and recovery requires an ex
   await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "12.345",
   );
-  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
     "E2E-LOT",
   );
   expect(writes).toBe(0);
@@ -154,7 +154,7 @@ test("a throttled stock save preserves the form and does not replay the write", 
   await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "12.345",
   );
-  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
     "THROTTLED-LOT",
   );
   expect(writes).toBe(1);

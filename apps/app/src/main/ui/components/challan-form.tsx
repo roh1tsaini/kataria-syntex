@@ -47,7 +47,11 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
-import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
+import {
+  focusFirstInvalid,
+  RowSheetDialog,
+  RowSummaryCard,
+} from "@/ui/components/ui/row-sheet";
 import {
   Select,
   SelectContent,
@@ -321,7 +325,7 @@ function ChallanRowInputs({
         <Field
           data-invalid={(!isDelivery && Boolean(errors.lotNo)) || undefined}
         >
-          <FieldLabel htmlFor={lotNoId}>Lot no</FieldLabel>
+          <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
           <Input
             id={lotNoId}
             value={row.lotNo}
@@ -715,7 +719,7 @@ export function ChallanForm({
   const hsnId = useId();
   const remarksId = useId();
   const reasonId = useId();
-  const dateRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
 
   const defaultAddressForParty = useCallback(
     (id: string | null) => {
@@ -977,7 +981,10 @@ export function ChallanForm({
     }
     setHeaderErrors(nextHeader);
     setRowErrors(nextRows);
-    if (Object.keys(nextHeader).length || Object.keys(nextRows).length) return;
+    if (Object.keys(nextHeader).length || Object.keys(nextRows).length) {
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      return;
+    }
 
     const partyName =
       parties.find((item) => item.id === partyId)?.name ?? "Party";
@@ -1063,6 +1070,7 @@ export function ChallanForm({
     >
       {dialog}
       <form
+        ref={formRef}
         id="challan-form-fields"
         className="work-page-form"
         noValidate
@@ -1196,7 +1204,6 @@ export function ChallanForm({
           )}
 
           <DateField
-            inputRef={dateRef}
             label="Challan date"
             value={date}
             error={headerErrors.date}

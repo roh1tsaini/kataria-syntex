@@ -586,7 +586,7 @@ test("master fields reset visible searches, retain all options and wrap long nam
       count: createDemoRecords().companies.length + partyCount + 1,
     },
     {
-      label: "Denier",
+      label: "Denier / quality",
       query: "150",
       count:
         createDemoRecords().masters.filter((m) => m.kind === "quality").length +
@@ -594,7 +594,7 @@ test("master fields reset visible searches, retain all options and wrap long nam
     },
   ]) {
     // Denier lives in the collapsed More details group below the weights.
-    if (label === "Denier")
+    if (label === "Denier / quality")
       await form
         .getByRole("button", { name: "More details", exact: true })
         .click();

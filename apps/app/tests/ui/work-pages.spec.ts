@@ -194,7 +194,7 @@ test("nested stock page returns to the receipt draft", async ({ page }) => {
     .click();
   const edit = page.locator('[data-work-page="receipt"]');
   await expect(edit).toBeVisible();
-  await edit.getByLabel("Lot no", { exact: false }).fill("NESTED-DRAFT-99");
+  await edit.getByLabel("Lot number", { exact: false }).fill("NESTED-DRAFT-99");
 
   await edit
     .getByRole("button", {
@@ -218,7 +218,7 @@ test("nested stock page returns to the receipt draft", async ({ page }) => {
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(stock).toBeHidden();
   await expect(edit).toBeVisible();
-  await expect(edit.getByLabel("Lot no", { exact: false })).toHaveValue(
+  await expect(edit.getByLabel("Lot number", { exact: false })).toHaveValue(
     "NESTED-DRAFT-99",
   );
 });
@@ -282,7 +282,7 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
   await net.fill("10");
   await net.blur();
   await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot no", { exact: false }).fill("UNSAFE-BACK-1");
+  await form.getByLabel("Lot number", { exact: false }).fill("UNSAFE-BACK-1");
 
   let posts = 0;
   await page.route("**/api/raw-material", async (route) => {
@@ -311,7 +311,7 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
     await expect(form).toBeVisible();
     await expect(page).toHaveURL(/task=receipt.new/);
     await expect(form).toHaveAttribute("data-save-identity", "original");
-    await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+    await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
       "UNSAFE-BACK-1",
     );
   }
@@ -325,7 +325,7 @@ test("an uncertain save blocks browser Back, sidebar, tabs, company and settings
   });
   await expect(form).toBeVisible();
   await expect(form).toHaveAttribute("data-save-identity", "original");
-  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
     "UNSAFE-BACK-1",
   );
   await page.setViewportSize(originalViewport);
@@ -420,7 +420,7 @@ test("a long company picker cannot cover or discard an unresolved save", async (
   await net.blur();
   await form.getByRole("button", { name: "More details", exact: true }).click();
   await form
-    .getByLabel("Lot no", { exact: false })
+    .getByLabel("Lot number", { exact: false })
     .fill("PROTECTED-COMPANY-PICK");
   await page.route("**/api/raw-material", async (route) => {
     if (route.request().method() === "POST") return route.abort("failed");
@@ -459,7 +459,7 @@ test("a long company picker cannot cover or discard an unresolved save", async (
   await page.goBack();
   await expect(form).toBeVisible();
   await expect(form).toHaveAttribute("data-save-identity", "original");
-  await expect(form.getByLabel("Lot no", { exact: false })).toHaveValue(
+  await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
     "PROTECTED-COMPANY-PICK",
   );
 });
@@ -643,7 +643,7 @@ test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
   await net.fill("10");
   await net.blur();
   await form.getByRole("button", { name: "More details", exact: true }).click();
-  await form.getByLabel("Lot no", { exact: false }).fill("UNSAFE-COMMA-1");
+  await form.getByLabel("Lot number", { exact: false }).fill("UNSAFE-COMMA-1");
   let posts = 0;
   await page.route("**/api/raw-material", async (route) => {
     if (route.request().method() !== "POST") return route.fallback();
