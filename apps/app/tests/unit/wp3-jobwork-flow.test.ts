@@ -7,6 +7,9 @@ import {
 } from "@kataria-syntex/shared";
 import { createDemoApi } from "../../scripts/demo/api";
 
+// The sample stock is dated today, so a send cannot use a fixed past date.
+const today = new Date().toLocaleDateString("en-CA");
+
 test("WP-3 send allowance, colour program deliveries, optional QC & worker invoice, and negative closing ledger flow", async () => {
   const demo = createDemoApi();
   const sendId = crypto.randomUUID();
@@ -18,7 +21,7 @@ test("WP-3 send allowance, colour program deliveries, optional QC & worker invoi
       companyId: "demo-company",
       workerId: "demo-worker",
       sourceBatchId: "demo-entry-1",
-      date: "2026-11-26",
+      date: today,
       material: "raw",
       grossKg: 100,
       manualLessKg: 0,
@@ -66,7 +69,7 @@ test("WP-3 send allowance, colour program deliveries, optional QC & worker invoi
         id: crypto.randomUUID(),
         companyId: "demo-company",
         entryId: createdPlan?.id,
-        date: "2026-11-26",
+        date: today,
         kg: 80,
         challanNo: "DC-210",
         notes: null,
@@ -96,7 +99,7 @@ test("WP-3 send allowance, colour program deliveries, optional QC & worker invoi
       id: crypto.randomUUID(),
       companyId: "demo-company",
       workerId: "demo-worker",
-      date: "2026-11-26",
+      date: today,
       challanNo: "J/2481",
       workerInvoiceNo: "25020722",
       notes: null,
