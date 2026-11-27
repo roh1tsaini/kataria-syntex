@@ -500,6 +500,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
           status: "pending",
           notes: input.remarks,
           deliveries: [],
+          revision: 1,
           createdAt: now,
           updatedAt: now,
         }),
@@ -886,6 +887,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
             createdAt: sampleTimestamp,
           },
         ],
+        revision: 1,
         createdAt: sampleTimestamp,
         updatedAt: sampleTimestamp,
       }),
@@ -1013,6 +1015,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       status: "pending",
       notes: input.notes ?? null,
       deliveries: [],
+      revision: 1,
       createdAt: now,
       updatedAt: now,
     });
@@ -1063,6 +1066,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       deliveredKg,
       pendingKg: computeColourProgramPendingKg(current.plannedKg, deliveredKg),
       status: colourProgramStatus(current.plannedKg, deliveredKg),
+      revision: current.revision + 1,
       updatedAt: now,
     });
     colourProgram[index] = updated;
@@ -1085,7 +1089,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
     const current = index >= 0 ? colourProgram[index] : undefined;
     if (!current) return c.json({ error: "not_found" }, 404);
     if (current.sendId) return c.json({ error: "invalid_job_work" }, 400);
-    if (current.updatedAt !== input.expectedUpdatedAt)
+    if (current.revision !== input.revision)
       return c.json({ error: "colour_program_revision_conflict" }, 409);
     if (input.workerId === IN_HOUSE_PARTY_ID)
       return c.json({ error: "invalid_job_work" }, 400);
@@ -1116,6 +1120,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       pendingKg: computeColourProgramPendingKg(plannedKg, current.deliveredKg),
       status: colourProgramStatus(plannedKg, current.deliveredKg),
       notes: input.notes,
+      revision: current.revision + 1,
       updatedAt: new Date().toISOString(),
     });
     colourProgram[index] = updated;

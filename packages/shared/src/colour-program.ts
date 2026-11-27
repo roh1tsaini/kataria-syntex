@@ -4,6 +4,7 @@ import { roundJobKg } from "./job-work-core";
 const id = z.string().trim().min(1).max(36);
 const kg = z.number().finite().min(0.001).max(100_000_000);
 const nonNegativeKg = z.number().finite().min(0).max(100_000_000);
+const positiveInt = z.number().int().safe().positive();
 const text = (max: number) =>
   z
     .string()
@@ -68,6 +69,7 @@ export const colourProgramEntrySchema = z.object({
   status: z.enum(["pending", "partial", "delivered"]),
   notes: text(500),
   deliveries: z.array(colourProgramDeliverySchema),
+  revision: positiveInt,
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -103,13 +105,13 @@ export type ColourProgramDeliveryCreateInput = z.input<
 >;
 
 /**
- * The editable facts of one entry. `expectedUpdatedAt` is the last-changed
- * stamp the page opened, so a save never overwrites a newer change.
+ * The editable facts of one entry. `revision` is the entry version the page
+ * loaded, so a save never overwrites a newer change, the same check orders use.
  */
 export const colourProgramUpdateSchema = z.object({
   id: z.uuid().toLowerCase(),
   companyId: id,
-  expectedUpdatedAt: z.string().trim().min(1).max(24),
+  revision: positiveInt,
   date: z.iso.date(),
   workerId: id.nullable().default(null),
   denier: text(60).default(null),

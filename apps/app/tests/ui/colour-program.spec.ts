@@ -184,35 +184,20 @@ test("send allowance, planned kg color program delivery, optional QC and worker 
   await expect(
     cpDetails.getByLabel("Delivery date", { exact: true }),
   ).toBeFocused();
-  await openEntryAction(page, cpDetails, "Edit entry");
-  const editEntry = page.locator('[data-work-page="colour-program-edit"]');
-  await expect(editEntry).toBeVisible();
-  const plannedWeight = editEntry.getByLabel("Planned weight", { exact: true });
-  await expect(plannedWeight).toHaveValue("120");
-  await plannedWeight.fill("100");
-  await fits(page);
-  await editEntry
-    .getByRole("button", { name: "Save changes", exact: true })
+  // An entry made from a send stays with its send: no Edit entry, but its
+  // change history is still available.
+  await cpDetails
+    .getByRole("button", { name: "More entry actions", exact: true })
     .click();
-  await expect(cpDetails).toBeVisible();
-  await expect(cpDetails.getByText("20 kg").first()).toBeVisible();
-  await expect(
-    cpDetails.getByRole("button", { name: "Delete entry", exact: true }),
-  ).toBeVisible();
-  await fits(page);
-
-  await openEntryAction(page, cpDetails, "Change history");
+  await expect(entryActionItem(page, "Change history")).toBeVisible();
+  await expect(entryActionItem(page, "Edit entry")).toHaveCount(0);
+  await entryActionItem(page, "Change history").click();
   const entryHistory = page.locator(
     '[data-work-page="colour-program-history"]',
   );
   await expect(entryHistory).toBeVisible();
   await expect(
-    entryHistory.getByText("Version 2", { exact: true }),
+    entryHistory.getByText("Version 1", { exact: true }),
   ).toBeVisible();
-  await expect(entryHistory.getByText("Edited", { exact: true })).toBeVisible();
-  await expect(
-    entryHistory.getByText("Planned weight", { exact: true }),
-  ).toBeVisible();
-  await expect(entryHistory.getByText("100 kg", { exact: true })).toBeVisible();
   await fits(page);
 });

@@ -44,7 +44,7 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await expect(page).toHaveURL(/\/orders/);
     await expect(
-      page.getByRole("heading", { name: "Orders", exact: true }),
+      page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
     ).toBeVisible();
     await expect(page.getByLabel("Order summary")).toBeVisible();
     await expect(page.locator(".register-reveal-end")).toContainText(
@@ -408,7 +408,7 @@ test("stock-only staff cannot access orders", async ({
   await page.goto("/orders");
   await expect(page).not.toHaveURL(/\/orders/);
   await expect(
-    page.getByRole("heading", { name: "Orders", exact: true }),
+    page.getByRole("heading", { name: "Orders", exact: true, level: 1 }),
   ).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^ORD-/ })).toHaveCount(0);
 });
@@ -995,7 +995,7 @@ test("completed and cancelled order cards show Reopen instead of Change status",
 
   await page.goto("/orders");
   await expect(
-    page.getByRole("heading", { name: "Orders", exact: true }).last(),
+    page.getByRole("heading", { name: "Orders", exact: true, level: 2 }),
   ).toBeVisible();
   const num = `ORD-${order.number}`;
   await searchAndSettle(

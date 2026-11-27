@@ -256,6 +256,7 @@ async function loadColourProgramEntries(
       status: colourProgramStatus(plannedKg, deliveredKg),
       notes: row.entry.notes,
       deliveries,
+      revision: row.entry.revision,
       createdAt: row.entry.createdAt,
       updatedAt: row.entry.updatedAt,
     });
@@ -400,6 +401,7 @@ export async function createColourProgramEntry(
       brokerId: normalized.brokerId,
       plannedKg: normalized.plannedKg,
       notes: normalized.notes,
+      revision: 1,
       createdBy: auth.userId,
       createdAt: now,
       updatedAt: now,
@@ -427,7 +429,7 @@ export async function createColourProgramEntry(
 }
 
 /**
- * Corrects a standalone entry. The last-changed stamp the page opened is the
+ * Corrects a standalone entry. The entry revision the page loaded is the
  * version check, so a save never overwrites a newer change. Recorded
  * deliveries stay and the pending figure is recomputed on read.
  */
@@ -451,7 +453,7 @@ export async function updateColourProgramEntry(
     if (!entry) throw new JobWorkError("not_found");
     // A send's planned color group is corrected on the send, never here.
     if (entry.sendId !== null) throw new JobWorkError("invalid_job_work");
-    if (entry.updatedAt !== input.expectedUpdatedAt)
+    if (entry.revision !== input.revision)
       throw new JobWorkError("colour_program_revision_conflict");
 
     const normalized = normalizeEntry(input);
@@ -460,7 +462,11 @@ export async function updateColourProgramEntry(
     const now = toIso(new Date());
     await tx
       .update(colourProgramEntries)
-      .set({ ...normalized, updatedAt: now })
+      .set({
+        ...normalized,
+        revision: entry.revision + 1,
+        updatedAt: now,
+      })
       .where(eq(colourProgramEntries.id, entry.id));
     await tagEntryParties(tx, normalized, auth.userId);
 
@@ -536,7 +542,7 @@ export async function recordColourProgramDelivery(
 
     await tx
       .update(colourProgramEntries)
-      .set({ updatedAt: now })
+      .set({ revision: entry.revision + 1, updatedAt: now })
       .where(eq(colourProgramEntries.id, entry.id));
 
     const [updated] = await loadColourProgramEntries(tx, input.companyId, {
@@ -579,7 +585,11 @@ export async function deleteColourProgramEntry(
       );
     await tx
       .update(colourProgramEntries)
-      .set({ deletedAt: now, updatedAt: now })
+      .set({
+        deletedAt: now,
+        revision: entry.revision + 1,
+        updatedAt: now,
+      })
       .where(eq(colourProgramEntries.id, entry.id));
 
     await appendVersion(tx, {

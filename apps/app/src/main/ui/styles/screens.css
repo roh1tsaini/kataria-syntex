@@ -1669,11 +1669,10 @@ button.receipt-title:hover {
     padding-inline: var(--gutter);
     scroll-padding-inline: var(--gutter);
   }
-  /* Inside a register card the row stays within the card; it keeps only
-     enough side room for focus rings. Boards draw no card box, so they
-     keep full-bleed column tabs. */
-  .ui-register:not(:has(.register-board, .register-loading-board))
-    .section-chips {
+  /* Inside a register the row stays within the register's width (so the
+     register never scrolls sideways); it keeps only enough side room for
+     focus rings. */
+  .ui-register .section-chips {
     margin-inline: 0;
     padding-inline: var(--focus-room);
     scroll-padding-inline: var(--focus-room);

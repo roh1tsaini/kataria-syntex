@@ -1,6 +1,7 @@
 import {
   double,
   index,
+  int,
   mysqlTable,
   uniqueIndex,
   varchar,
@@ -25,6 +26,9 @@ export const colourProgramEntries = mysqlTable(
     brokerId: varchar("broker_id", { length: 36 }),
     plannedKg: double("planned_kg").notNull(),
     notes: varchar("notes", { length: 500 }),
+    // Bumped by every edit, delivery and delete, so two saves in the same
+    // millisecond still cannot both pass the stale-version check.
+    revision: int("revision").notNull().default(1),
     createdBy: varchar("created_by", { length: 36 }).notNull(),
     createdAt: varchar("created_at", { length: 24 }).notNull(),
     updatedAt: varchar("updated_at", { length: 24 }).notNull(),

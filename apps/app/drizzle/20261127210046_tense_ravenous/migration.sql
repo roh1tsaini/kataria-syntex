@@ -1,0 +1,1 @@
+ALTER TABLE `colour_program_entries` ADD `revision` int DEFAULT 1 NOT NULL;

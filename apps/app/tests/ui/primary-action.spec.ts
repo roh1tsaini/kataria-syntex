@@ -415,7 +415,11 @@ test("empty registers keep their one create action outside the empty state", asy
       empty.getByText(register.empty, { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: register.title, exact: true }),
+      page.getByRole("heading", {
+        name: register.title,
+        exact: true,
+        level: 1,
+      }),
     ).toBeVisible();
     // The page header owns the create action, so the empty state repeats none.
     await expect(empty.getByRole("button")).toHaveCount(0);

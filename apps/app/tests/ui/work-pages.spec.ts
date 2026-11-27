@@ -696,10 +696,10 @@ test("history opens as a normal page with restore behind a confirmation", async 
   const history = page.locator('[data-work-page="receipt-history"]');
   await expect(history).toBeVisible();
   await expect(
-    history.getByRole("heading", { name: "Entry history" }),
+    history.getByRole("heading", { name: "Change history" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("dialog", { name: "Entry history", exact: true }),
+    page.getByRole("dialog", { name: "Change history", exact: true }),
   ).toHaveCount(0);
 
   const previous = history.getByRole("listitem").filter({

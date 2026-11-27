@@ -156,7 +156,7 @@ Nested images, cards, menu items, segmented controls and buttons in bars must fo
 **Layout and component dimensions**
 
 - **Sidebar:** `--sidebar-w: 248px`, `--sidebar-icon-size` follows `--icon-size`; closed width is 0.
-- **Page widths (`PageLayout`):** Exclude shell gutters, align the page to the start gutter on wide layouts (`margin-inline-start: 0`) and shrink to fit narrower viewports, so headings and content edges never move when switching tabs, opening a form or closing the sidebar. Header, metrics, toolbar, records, notices, footer and loading skeletons share the same edges. Pick width for content, not monitor size; phone keeps available width and `--gutter`.
+- **Page widths (`PageLayout`):** Exclude shell gutters, centre each page in the content area on wide layouts (`margin-inline: auto`) and shrink to fit narrower viewports. Header, metrics, toolbar, records, notices, footer and loading skeletons share the same edges. Pick width for content, not monitor size; phone keeps available width and `--gutter`.
 
   | `PageLayout` width   | Token                   | Maximum | Use                                                                    |
   | -------------------- | ----------------------- | ------- | ---------------------------------------------------------------------- |

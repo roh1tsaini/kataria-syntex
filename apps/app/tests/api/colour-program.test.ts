@@ -49,6 +49,7 @@ const storedEntryRow: Row = {
   broker_id: "broker-1",
   planned_kg: 120.5,
   notes: "First batch",
+  revision: 1,
   created_by: "staff",
   created_at: nowIso,
   updated_at: nowIso,
@@ -229,6 +230,7 @@ describe("Color program create idempotency", () => {
       status: "pending",
       notes: "First batch",
       deliveries: [],
+      revision: 1,
     });
     expect(
       queries.some((query) =>
@@ -332,7 +334,7 @@ describe("Color program entry update", () => {
 
     const response = await updateEntry({
       ...updatePayload,
-      expectedUpdatedAt: nowIso,
+      revision: 1,
     });
 
     expect(response.status).toBe(200);
@@ -348,6 +350,11 @@ describe("Color program entry update", () => {
         /^update `colour_program_entries` set .*`updated_at`/i.test(query),
       ),
     ).toBe(true);
+    expect(
+      queries.some((query) =>
+        /^update `colour_program_entries` set .*`revision` = 2/i.test(query),
+      ),
+    ).toBe(true);
     expect(queries.some((query) => /^insert into `history`/i.test(query))).toBe(
       true,
     );
@@ -359,7 +366,7 @@ describe("Color program entry update", () => {
 
     const response = await updateEntry({
       ...updatePayload,
-      expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+      revision: 2,
     });
 
     expect(response.status).toBe(409);
@@ -377,7 +384,7 @@ describe("Color program entry update", () => {
 
     const response = await updateEntry({
       ...updatePayload,
-      expectedUpdatedAt: nowIso,
+      revision: 1,
     });
 
     expect(response.status).toBe(403);
@@ -393,7 +400,7 @@ describe("Color program entry update", () => {
 
     const response = await updateEntry({
       ...updatePayload,
-      expectedUpdatedAt: nowIso,
+      revision: 1,
     });
 
     expect(response.status).toBe(400);

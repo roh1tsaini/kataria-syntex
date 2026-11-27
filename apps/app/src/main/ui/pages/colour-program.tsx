@@ -834,7 +834,7 @@ function EditColourProgramEntry({
   );
   const [brokerId, setBrokerId] = useState<string | null>(entry.brokerId);
   const [notes, setNotes] = useState(entry.notes ?? "");
-  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState(entry.updatedAt);
+  const [revision, setRevision] = useState(entry.revision);
   const [phase, setPhase] = useState<ColourProgramEditPhase>("idle");
   const [inRecovery, setInRecovery] = useState(false);
   const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
@@ -926,7 +926,7 @@ function EditColourProgramEntry({
     setDeliveryPartyId(latest.deliveryPartyId);
     setBrokerId(latest.brokerId);
     setNotes(nextNotes);
-    setExpectedUpdatedAt(latest.updatedAt);
+    setRevision(latest.revision);
     setBaseline(
       snapshotOf({
         date: latest.date,
@@ -984,7 +984,7 @@ function EditColourProgramEntry({
     const parsed = colourProgramUpdateSchema.safeParse({
       id: entry.id,
       companyId: entry.companyId,
-      expectedUpdatedAt,
+      revision,
       date,
       workerId,
       denier: denier.trim() || null,
