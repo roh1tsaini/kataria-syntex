@@ -1075,17 +1075,13 @@
 }
 
 @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-  /* Bound full-screen backdrop blur to settled wide overlays; phone keeps
-     scrim-only overlays and wide skips blur while opacity animates. */
-  @media (width >= 768px) {
-    :is(
-        [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
-        [data-slot="alert-dialog-overlay"],
-        [data-slot="field-action-sheet-overlay"]
-      ):not([data-starting-style]):not([data-ending-style]):not([data-closed]) {
-      -webkit-backdrop-filter: var(--overlay-backdrop-filter);
-      backdrop-filter: var(--overlay-backdrop-filter);
-    }
+  :is(
+    [data-slot="dialog-overlay"]:not([data-presentation="fullscreen"]),
+    [data-slot="alert-dialog-overlay"],
+    [data-slot="field-action-sheet-overlay"]
+  ) {
+    -webkit-backdrop-filter: var(--overlay-backdrop-filter);
+    backdrop-filter: var(--overlay-backdrop-filter);
   }
 
   :is(.ui-popover, .ui-menu) {

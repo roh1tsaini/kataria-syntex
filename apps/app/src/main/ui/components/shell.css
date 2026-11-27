@@ -1066,10 +1066,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   background: var(--card);
   font-size: var(--text-meta);
   cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
 }
 .mode-option:hover {
   border-color: var(--input);
@@ -1261,10 +1257,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   color: var(--secondary-foreground);
   background: var(--card);
   cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
 }
 .skin-option:hover {
   border-color: var(--input);
