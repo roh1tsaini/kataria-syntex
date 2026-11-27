@@ -120,17 +120,18 @@ export function useLayerScrollMemory(
 export function useWorkLayerMemory(
   rootRef: RefObject<HTMLDivElement | null>,
   depth: number,
+  suppressFocus?: () => boolean,
 ) {
   useLayerScrollMemory(rootRef, depth);
 
   // Focus the page that is now on top — a register or the parent task page —
-  // unless a confirmation dialog owns focus.
+  // unless a confirmation dialog owns focus or row-focus recovery is pending.
   const focusDepth = useRef(0);
   useLayoutEffect(() => {
     const previous = focusDepth.current;
     focusDepth.current = depth;
     if (depth >= previous) return;
-    if (hasOpenWorkDialog()) return;
+    if (hasOpenWorkDialog() || suppressFocus?.()) return;
     const container = nearestScrollContainer(rootRef.current);
     const target =
       Array.from(
@@ -140,7 +141,7 @@ export function useWorkLayerMemory(
       ).find((element) => element.getClientRects().length > 0) ??
       container?.querySelector<HTMLElement>(".page-title");
     target?.focus({ preventScroll: true });
-  }, [rootRef, depth]);
+  }, [rootRef, depth, suppressFocus]);
 }
 
 /**

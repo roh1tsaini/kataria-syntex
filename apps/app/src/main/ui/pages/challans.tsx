@@ -104,6 +104,7 @@ import {
 import { WorkPage } from "@/ui/components/work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   WORK_LAYER_PARAM,
   createWorkLayers,
@@ -262,6 +263,10 @@ export function ChallansPage() {
   };
 
   const sentinelRef = useRef<HTMLDivElement>(null);
+  const registerSectionRef = useRef<HTMLElement>(null);
+  const { recoverRowFocus } = useRowFocusRecovery(records, registerSectionRef, {
+    paused: layers.length > 0,
+  });
   const serverEnd = (
     <RegisterServerEnd
       sentinelRef={sentinelRef}
@@ -425,6 +430,7 @@ export function ChallansPage() {
                       row.id,
                       row.revision,
                     );
+                    recoverRowFocus(row.id);
                     void invalidateOperations(companyId).catch(() => undefined);
                     toast.success("Moved to the Recycle bin");
                   } catch (error) {
@@ -519,7 +525,7 @@ export function ChallansPage() {
             ]}
           />
 
-          <section className="register-section">
+          <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
               title="Saved entries"
               count={companyId && summary ? matchingCount : undefined}

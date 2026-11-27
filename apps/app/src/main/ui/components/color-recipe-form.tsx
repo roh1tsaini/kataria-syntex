@@ -301,11 +301,13 @@ export function ColorRecipeForm({
   seedRecipeId,
   onBack,
   onSaved,
+  onDeleted,
 }: {
   seedColor?: ColorRecord | null;
   seedRecipeId?: string | null;
   onBack: () => void;
   onSaved: () => void;
+  onDeleted?: () => void;
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
@@ -670,7 +672,7 @@ export function ColorRecipeForm({
             .invalidateQueries({ queryKey: ["recycle-bin", account] })
             .catch(() => undefined);
           toast.success("Recipe moved to the Recycle bin");
-          onSaved();
+          (onDeleted ?? onSaved)();
         } catch (error) {
           toast.error("Could not delete the recipe", {
             description: friendlyError(error),

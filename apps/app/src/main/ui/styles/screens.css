@@ -329,14 +329,43 @@
   color: var(--foreground);
 }
 
-.query-more[data-loading] {
+.query-more {
+  position: relative;
+}
+
+.query-more[data-loading],
+.query-more:has(.query-more-button:focus-visible) {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: var(--space-inline);
   padding: var(--surface-padding) var(--table-cell-padding);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
+}
+
+.query-more-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-inline);
+}
+
+.query-more-status:empty {
+  display: none;
+}
+
+.query-more-button:not(:focus-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border-width: 0;
 }
 
 .register-loading {

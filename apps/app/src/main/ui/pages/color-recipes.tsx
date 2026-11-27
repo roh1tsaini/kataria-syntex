@@ -66,6 +66,7 @@ import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   WORK_LAYER_PARAM,
   createWorkLayers,
@@ -147,7 +148,10 @@ export function ColorRecipesPage() {
   );
   const { appendLayer, closeLayers } = useWorkLayers(recipeLayers, setParams);
   const rootRef = useRef<HTMLDivElement>(null);
-  useWorkLayerMemory(rootRef, layers.length);
+  const suppressLayerFocusRef = useRef<() => boolean>(() => false);
+  useWorkLayerMemory(rootRef, layers.length, () =>
+    suppressLayerFocusRef.current(),
+  );
 
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<RecipeFilters>(EMPTY_FILTERS);
@@ -253,6 +257,13 @@ export function ColorRecipesPage() {
   const viewKey = JSON.stringify([account, filters, deferredSearch, sort]);
   const presentation = phone ? "cards" : "table";
   const reveal = useRegisterReveal(filtered, viewKey, presentation);
+  const registerSectionRef = useRef<HTMLElement>(null);
+  const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
+    reveal.rows,
+    registerSectionRef,
+    { paused: layers.length > 0 },
+  );
+  suppressLayerFocusRef.current = hasPendingRowFocus;
   const revealEnd = <RegisterRevealEnd {...reveal} />;
   const tableWindow = useRegisterWindow(
     reveal.rows,
@@ -339,7 +350,7 @@ export function ColorRecipesPage() {
             ]}
           />
 
-          <section className="register-section">
+          <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
               title="Color book shades"
               count={
@@ -734,6 +745,16 @@ export function ColorRecipesPage() {
                 }
                 onBack={back}
                 onSaved={() => closeLayers(0)}
+                onDeleted={() => {
+                  if (
+                    seedColor &&
+                    filters.recipeState === "saved" &&
+                    seedColor.recipes.length <= 1
+                  ) {
+                    recoverRowFocus(seedColor.id);
+                  }
+                  closeLayers(0);
+                }}
               />
             )}
           </div>

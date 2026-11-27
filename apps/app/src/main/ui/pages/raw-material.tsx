@@ -86,6 +86,7 @@ import {
 } from "@/ui/lib/work-task-stack";
 import { reestablishSaveTrap } from "@/ui/lib/save-guard";
 import { useLayerScrollMemory } from "@/ui/lib/work-layers";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
 import { RawStockStatus } from "@/ui/components/raw-stock-facts";
 import { RawStockPage } from "@/ui/components/raw-stock-page";
@@ -605,6 +606,7 @@ export function RawMaterialPage() {
     : null;
 
   useLayerScrollMemory(rootRef, layers.length);
+  const suppressLayerFocusRef = useRef<() => boolean>(() => false);
 
   // After a layer closes, focus the page that is now on top — the register
   // or the parent task page — unless a confirmation dialog owns focus.
@@ -613,7 +615,7 @@ export function RawMaterialPage() {
     const previous = focusDepth.current;
     focusDepth.current = layers.length;
     if (layers.length >= previous) return;
-    if (hasOpenWorkDialog()) return;
+    if (hasOpenWorkDialog() || suppressLayerFocusRef.current()) return;
     const container = nearestScrollContainer(rootRef.current);
     const target =
       Array.from(
@@ -723,6 +725,7 @@ export function RawMaterialPage() {
           setDeleting(true);
           try {
             await deleteRawEntry(entry.id);
+            recoverRowFocus(entry.id);
             toastSuccess("Entry deleted");
             closeLayers(0);
             void refreshEntries();
@@ -740,6 +743,13 @@ export function RawMaterialPage() {
   };
 
   const filteredEntries = entries ?? EMPTY_ENTRIES;
+  const registerSectionRef = useRef<HTMLElement>(null);
+  const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
+    filteredEntries,
+    registerSectionRef,
+    { paused: layers.length > 0 },
+  );
+  suppressLayerFocusRef.current = hasPendingRowFocus;
   const viewKey = JSON.stringify(options.queryKey);
   const phone = useFormFactor();
   const presentation = view === "board" ? "board" : phone ? "cards" : "table";
@@ -1271,7 +1281,7 @@ export function RawMaterialPage() {
                 />
               )}
 
-              <section className="register-section">
+              <section ref={registerSectionRef} className="register-section">
                 {entries === null ? (
                   <RegisterToolbarSkeleton showViewControl />
                 ) : (

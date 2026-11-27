@@ -61,6 +61,7 @@ import {
   RegisterServerStart,
 } from "@/ui/components/register-server-end";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { LoadingButton } from "@/ui/components/loading-button";
 import {
   Empty,
@@ -259,35 +260,43 @@ export function RecycleBinPage() {
   const loadError = query.error
     ? friendlyError(query.error, "Could not load the recycle bin.")
     : null;
+  const registerSectionRef = useRef<HTMLElement>(null);
+  const { recoverRowFocus } = useRowFocusRecovery(rows, registerSectionRef);
 
-  const onRestore = useCallback(async (item: RecycleItem) => {
-    const current = useAuth.getState().user;
-    if (
-      !canWork(current, "history.restore") ||
-      !canWork(current, restorePermission(item.entity))
-    )
-      return;
-    setRestoringId(item.id);
-    try {
-      await restoreRecycleItem(item.id, item.entity);
-      await appQueryClient.invalidateQueries({ queryKey: recycleBinKeys.all });
-      if (item.entity === "color_recipe") {
-        void Promise.all([
-          appQueryClient.invalidateQueries({ queryKey: ["master-list"] }),
-          appQueryClient.invalidateQueries({ queryKey: ["master-register"] }),
-          appQueryClient.invalidateQueries({ queryKey: ["master-detail"] }),
-        ]).catch(() => undefined);
+  const onRestore = useCallback(
+    async (item: RecycleItem) => {
+      const current = useAuth.getState().user;
+      if (
+        !canWork(current, "history.restore") ||
+        !canWork(current, restorePermission(item.entity))
+      )
+        return;
+      setRestoringId(item.id);
+      try {
+        await restoreRecycleItem(item.id, item.entity);
+        recoverRowFocus(item.id);
+        await appQueryClient.invalidateQueries({
+          queryKey: recycleBinKeys.all,
+        });
+        if (item.entity === "color_recipe") {
+          void Promise.all([
+            appQueryClient.invalidateQueries({ queryKey: ["master-list"] }),
+            appQueryClient.invalidateQueries({ queryKey: ["master-register"] }),
+            appQueryClient.invalidateQueries({ queryKey: ["master-detail"] }),
+          ]).catch(() => undefined);
+        }
+        if (item.entity === "packing" || item.entity === "challan") {
+          void invalidateOperations().catch(() => undefined);
+        }
+        toastSuccess("Restored");
+      } catch (err) {
+        toastError("Could not restore", friendlyError(err));
+      } finally {
+        setRestoringId(null);
       }
-      if (item.entity === "packing" || item.entity === "challan") {
-        void invalidateOperations().catch(() => undefined);
-      }
-      toastSuccess("Restored");
-    } catch (err) {
-      toastError("Could not restore", friendlyError(err));
-    } finally {
-      setRestoringId(null);
-    }
-  }, []);
+    },
+    [recoverRowFocus],
+  );
 
   const viewKey = JSON.stringify([deferredSearch.trim(), filters, sort]);
   const phone = useFormFactor();
@@ -389,7 +398,7 @@ export function RecycleBinPage() {
       )}
 
       {!(loadError && !query.data) && (
-        <section className="register-section">
+        <section ref={registerSectionRef} className="register-section">
           {!query.data ? (
             <DelayedSkeleton>
               <RegisterToolbarSkeleton />

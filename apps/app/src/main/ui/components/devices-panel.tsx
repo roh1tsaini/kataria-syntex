@@ -27,6 +27,7 @@ import {
 import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import { devicePlatformLabel } from "@kataria-syntex/shared/devices";
 import {
   useAuth,
@@ -293,6 +294,7 @@ export function DevicesPanel() {
   const ordered = [...devices].sort((a, b) =>
     a.isCurrent === b.isCurrent ? 0 : a.isCurrent ? -1 : 1,
   );
+  const { recoverRowFocus } = useRowFocusRecovery(ordered, sectionRef);
   const showSkeleton = loading && devices.length === 0;
   const rows = ordered.map((device) => (
     <DeviceRow
@@ -302,7 +304,11 @@ export function DevicesPanel() {
       revoking={revokingId === device.id}
       revokeLocked={revokingId !== null}
       expanded={infoOpen && selectedId === device.id}
-      onDelete={() => void revoke(device)}
+      onDelete={() => {
+        void revoke(device).then((revoked) => {
+          if (revoked) recoverRowFocus(device.id);
+        });
+      }}
       onInspect={() => {
         setSelectedId(device.id);
         setInfoOpen(true);

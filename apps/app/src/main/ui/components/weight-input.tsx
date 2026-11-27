@@ -198,11 +198,54 @@ function retainPointerTracking() {
   };
 }
 
+const TABBABLE_SELECTOR = [
+  "a[href]",
+  "button:not(:disabled)",
+  'input:not(:disabled):not([type="hidden"])',
+  "select:not(:disabled)",
+  "textarea:not(:disabled)",
+  "[tabindex]",
+].join(", ");
+
+function isTabbable(element: HTMLElement): boolean {
+  if (element.tabIndex < 0) return false;
+  if (element.matches(':disabled, [aria-disabled="true"]')) return false;
+  if (element.closest("[hidden], [inert], [aria-hidden='true']")) return false;
+  if (element.closest("fieldset:disabled")) return false;
+  const style = window.getComputedStyle(element);
+  if (style.display === "none" || style.visibility === "hidden") return false;
+  return element.getClientRects().length > 0;
+}
+
+function focusNextTabbableAfter(
+  field: HTMLInputElement | null,
+  pill: HTMLButtonElement | null,
+): boolean {
+  if (!field) return false;
+  const dialog = field.closest<HTMLElement>(
+    '[role="dialog"], [role="alertdialog"]',
+  );
+  const scope = dialog ?? document.body;
+  const candidates: HTMLElement[] = [];
+  for (const node of scope.querySelectorAll(TABBABLE_SELECTOR)) {
+    if (node instanceof HTMLElement && node !== pill && isTabbable(node)) {
+      candidates.push(node);
+    }
+  }
+  const index = candidates.indexOf(field);
+  if (index === -1) return false;
+  const next = candidates[index + 1] ?? (dialog ? candidates[0] : undefined);
+  if (!next) return false;
+  next.focus();
+  return true;
+}
+
 /**
  * The one input for every weight staff can put on a scale. Typing works as in
  * any field; where a camera exists, a Scan action reads the scale's display
  * and only fills the field. Phone shows it as a pill floating above the soft
- * keyboard while the field has focus; wide keeps a small icon in the field.
+ * keyboard while the field or pill has focus; wide keeps a small icon in the
+ * field.
  * Rules: spec.md "Weight scanning".
  */
 export function WeightInput({
@@ -217,6 +260,7 @@ export function WeightInput({
   "aria-describedby": describedBy,
   onFocus,
   onBlur,
+  onKeyDown,
   ...props
 }: Omit<ComponentProps<"input">, "value" | "onChange"> & {
   /** The field's visible label, named in the scan action and screen. */
@@ -349,10 +393,41 @@ export function WeightInput({
             scheduleBlur(event.relatedTarget);
             onBlur?.(event);
           }}
+          onKeyDown={(event) => {
+            if (
+              canScan &&
+              !event.defaultPrevented &&
+              event.altKey &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.shiftKey &&
+              (event.key.toLowerCase() === "s" || event.code === "KeyS")
+            ) {
+              event.preventDefault();
+              (needsCameraAccess ? askForCamera : startScan)();
+              return;
+            }
+            if (
+              showPill &&
+              !event.defaultPrevented &&
+              event.key === "Tab" &&
+              !event.shiftKey &&
+              !event.altKey &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              scanRef.current
+            ) {
+              event.preventDefault();
+              scanRef.current.focus();
+              return;
+            }
+            onKeyDown?.(event);
+          }}
           inputMode="decimal"
           enterKeyHint="next"
           autoComplete="off"
           className={cn("h-full tabular-nums", className)}
+          aria-keyshortcuts={canScan ? "Alt+S" : undefined}
           aria-describedby={
             [describedBy, activeNote ? noteId : null]
               .filter(Boolean)
@@ -397,6 +472,10 @@ export function WeightInput({
           fieldRef={inputRef}
           label={label}
           onScan={needsCameraAccess ? askForCamera : startScan}
+          onEnter={() => {
+            clearPendingBlur();
+            setFocused(true);
+          }}
           onLeave={scheduleBlur}
         />
       )}
@@ -433,20 +512,22 @@ export function WeightInput({
 /**
  * Phone Scan action: floats just above the soft keyboard (or above the page's
  * bottom action bar when the keyboard resizes the page) while its weight field
- * has focus. Inside a form sheet it opens a gap under the sheet instead, so it
- * never covers the sheet's fields or buttons.
+ * or the pill itself has focus. Inside a form sheet it opens a gap under the
+ * sheet instead, so it never covers the sheet's fields or buttons.
  */
 function ScanPill({
   buttonRef,
   fieldRef,
   label,
   onScan,
+  onEnter,
   onLeave,
 }: {
   buttonRef: RefObject<HTMLButtonElement | null>;
   fieldRef: RefObject<HTMLInputElement | null>;
   label: string;
   onScan: () => void;
+  onEnter: () => void;
   onLeave: (relatedTarget: EventTarget | null) => void;
 }) {
   const pillId = useId();
@@ -520,6 +601,25 @@ function ScanPill({
       // Keep focus, and so the keyboard, on the field while tapping.
       onPointerDown={(event) => event.preventDefault()}
       onClick={onScan}
+      onFocus={onEnter}
+      onKeyDown={(event) => {
+        if (
+          event.key !== "Tab" ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey
+        ) {
+          return;
+        }
+        if (event.shiftKey) {
+          event.preventDefault();
+          fieldRef.current?.focus();
+          return;
+        }
+        if (focusNextTabbableAfter(fieldRef.current, buttonRef.current)) {
+          event.preventDefault();
+        }
+      }}
       onBlur={(event) => {
         if (event.relatedTarget !== fieldRef.current) {
           onLeave(event.relatedTarget);

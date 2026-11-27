@@ -109,6 +109,7 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useLoadingDelay } from "@/ui/hooks/use-loading-delay";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   WORK_LAYER_PARAM,
   createWorkLayers,
@@ -1290,7 +1291,10 @@ export function ColourProgramPage() {
     colourProgramLayers,
     setParams,
   );
-  useWorkLayerMemory(rootRef, layers.length);
+  const suppressLayerFocusRef = useRef<() => boolean>(() => false);
+  useWorkLayerMemory(rootRef, layers.length, () =>
+    suppressLayerFocusRef.current(),
+  );
 
   const scope = `${account ?? ""}:${companyId ?? ""}`;
   const lastScope = useRef(scope);
@@ -1403,6 +1407,13 @@ export function ColourProgramPage() {
     });
     return list;
   }, [listQuery.data?.items, sort]);
+  const registerSectionRef = useRef<HTMLElement>(null);
+  const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
+    items,
+    registerSectionRef,
+    { paused: layers.length > 0 },
+  );
+  suppressLayerFocusRef.current = hasPendingRowFocus;
   const summary = listQuery.data?.summary;
   const showLoading = useLoadingDelay(
     !companiesLoaded ||
@@ -1631,6 +1642,7 @@ export function ColourProgramPage() {
           onBack={() => closeLayers(index)}
           onUpdated={invalidate}
           onDeleted={() => {
+            recoverRowFocus(found.id);
             invalidate();
             closeLayers(index);
           }}
@@ -1738,7 +1750,7 @@ export function ColourProgramPage() {
                     metrics={summaryMetrics(summary)}
                   />
                 </div>
-                <section className="register-section">
+                <section ref={registerSectionRef} className="register-section">
                   <RegisterToolbar
                     title="Color program"
                     count={items.length}

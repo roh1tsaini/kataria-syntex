@@ -112,6 +112,7 @@ import {
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useRowFocusRecovery } from "@/ui/hooks/use-row-focus-recovery";
 import {
   createWorkLayers,
   isWorkLayerId,
@@ -347,7 +348,10 @@ export function OrdersPage() {
     setParams,
   );
   const rootRef = useRef<HTMLDivElement>(null);
-  useWorkLayerMemory(rootRef, layers.length);
+  const suppressLayerFocusRef = useRef<() => boolean>(() => false);
+  useWorkLayerMemory(rootRef, layers.length, () =>
+    suppressLayerFocusRef.current(),
+  );
   const { view, setView } = useRegisterView("list");
   const phone = useFormFactor();
   const { confirm, dialog } = useConfirm();
@@ -475,6 +479,9 @@ export function OrdersPage() {
     replaceLayers([{ kind: "detail", id: order.id }]);
     refresh();
   };
+  // Rows are known only further down; the status handler reaches the row
+  // focus helper through this ref.
+  const recoverRowFocusRef = useRef<(id: string) => void>(() => undefined);
   const applyOrderStatus = useCallback(
     async (
       order: OrderRecord,
@@ -492,6 +499,7 @@ export function OrdersPage() {
           ...(cancelScope ? { cancelScope } : {}),
         });
         cacheOrder(updated);
+        if (status && target !== status) recoverRowFocusRef.current(order.id);
         toastSuccess(
           `${formatOrderNumber(updated.number)} marked ${orderStatusLabel(updated.status).toLowerCase()}.`,
         );
@@ -504,7 +512,7 @@ export function OrdersPage() {
         statusBusyRef.current = false;
       }
     },
-    [cacheOrder, canManage, refresh],
+    [cacheOrder, canManage, refresh, status],
   );
   const requestStatusChange = useCallback(
     (order: OrderRecord, target: OrderStatus) => {
@@ -598,6 +606,14 @@ export function OrdersPage() {
         : [],
     [pages],
   );
+  const registerSectionRef = useRef<HTMLElement>(null);
+  const { recoverRowFocus, hasPendingRowFocus } = useRowFocusRecovery(
+    rows,
+    registerSectionRef,
+    { paused: layers.length > 0 },
+  );
+  suppressLayerFocusRef.current = hasPendingRowFocus;
+  recoverRowFocusRef.current = recoverRowFocus;
   const windowSentinel = useRef<HTMLDivElement>(null);
   const tableWindow = useRegisterWindow(
     rows,
@@ -831,7 +847,7 @@ export function OrdersPage() {
                   },
                 ]}
               />
-              <section className="register-section">
+              <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
                   title="Order register"
                   count={firstPage?.summary.totalMatching}
@@ -1226,6 +1242,7 @@ export function OrdersPage() {
                   refresh();
                 }}
                 onDeleted={() => {
+                  recoverRowFocus(layer.id);
                   appQueryClient.removeQueries({
                     queryKey: orderDetailQuery(accountId, companyId, layer.id)
                       .queryKey,

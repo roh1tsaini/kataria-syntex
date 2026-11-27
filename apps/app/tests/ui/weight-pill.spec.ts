@@ -101,7 +101,7 @@ test("the island holds still when the top-bar Tick is tapped after typing a weig
   await expect.poll(() => pillSpace(page)).toBe("none");
 });
 
-test("the pill leaves at once when the keyboard moves focus out", async ({
+test("keyboard Tab moves from the weight field to the pill and then out", async ({
   page,
   isMobile,
 }) => {
@@ -115,8 +115,13 @@ test("the pill leaves at once when the keyboard moves focus out", async ({
   await expect(pill).toBeVisible();
   await expect.poll(() => pillSpace(page)).not.toBe("none");
 
-  // Keyboard and screen-reader users leave the field without a pointer, so
-  // the pill and its gap go as soon as focus is elsewhere.
+  // Tabbing once reaches the Scan weight pill while keeping it mounted.
+  await page.keyboard.press("Tab");
+  await expect(pill).toBeVisible();
+  await expect(pill).toBeFocused();
+  await expect.poll(() => pillSpace(page)).not.toBe("none");
+
+  // Tabbing again moves focus past both and unmounts the pill and its gap.
   await page.keyboard.press("Tab");
   await expect(pill).toHaveCount(0);
   await expect.poll(() => pillSpace(page)).toBe("none");
