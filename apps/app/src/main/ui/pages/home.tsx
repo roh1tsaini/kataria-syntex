@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   useCallback,
   useDeferredValue,
@@ -6,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Building2, Plus } from "lucide-react";
 import { friendlyError, useAuth } from "@kataria-syntex/app-core";
@@ -112,7 +113,7 @@ export function HomePage() {
   const deferredSearch = useDeferredValue(search).trim();
   const [companyOpen, setCompanyOpen] = useState(false);
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const location = useLocation();
   const setTaskParams = useCallback(
     (

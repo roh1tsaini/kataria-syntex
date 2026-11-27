@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
   Suspense,
@@ -7,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
   Copy,
   FileSpreadsheet,
@@ -199,7 +199,7 @@ export function ChallansPage() {
   const recordsQuery = useOperationRegister("challan", companyId, criteria);
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
     () => challanLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],

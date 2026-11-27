@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
   useCallback,
@@ -7,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
@@ -1268,7 +1269,7 @@ export function ColourProgramPage() {
   const phone = useFormFactor();
   const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [sort, setSort] = useState<RegisterSort<ColourProgramSortKey>>({

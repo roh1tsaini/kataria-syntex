@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
   useCallback,
@@ -7,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useSearchParams } from "react-router-dom";
 import {
   canWork,
   fmtKg,
@@ -175,7 +175,7 @@ export function RawStockPage({
   const formRef = useRef<HTMLDivElement>(null);
   const recoveryRef = useRef<HTMLDivElement>(null);
   const loadedEntryId = useRef(entry.id);
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const [page, setPage] = useState<RawStockEvidencePage | null>(null);
   const [directCheck, setDirectCheck] = useState(initialCheck);
   const action = params.get(STOCK_ACTION_PARAM);

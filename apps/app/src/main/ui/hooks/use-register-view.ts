@@ -1,9 +1,10 @@
-import { useLocation, useSearchParams } from "react-router-dom";
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { useLocation } from "react-router-dom";
 
 export type RegisterView = "list" | "board";
 
 export function useRegisterView(defaultView: RegisterView = "list") {
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const location = useLocation();
   const requested = params.get("view");
   const path = location.pathname.replace(/\/+$/, "") || "/";

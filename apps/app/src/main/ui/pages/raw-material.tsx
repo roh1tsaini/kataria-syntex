@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
   memo,
@@ -11,7 +12,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useSearchParams } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 
 import {
@@ -453,7 +453,7 @@ export function RawMaterialPage() {
   const canManage = canWork(user, "receipts.manage");
   const canSend = canWork(user, "job_work.manage");
   const { view, setView } = useRegisterView();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const requestedEntryId = params.get("entry");
   const loaded = useMasters((s) => s.loaded);
   const companiesLoaded = useMasters((s) => s.companiesLoaded);

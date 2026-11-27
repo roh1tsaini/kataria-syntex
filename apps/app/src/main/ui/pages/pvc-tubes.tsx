@@ -1,5 +1,5 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Layers, PencilLine, Plus, Undo2 } from "lucide-react";
 import {
@@ -251,7 +251,7 @@ export function PvcTubesPage() {
   const canManage = canWork(user, "pvc.manage");
   const canManageMasters = canWork(user, "masters.manage");
   const phone = useFormFactor();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
     () => pvcLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],

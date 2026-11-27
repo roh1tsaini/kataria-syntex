@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
   memo,
@@ -9,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { BookOpen, History, ListFilter, Plus, Search } from "lucide-react";
 import {
@@ -300,7 +301,7 @@ function MasterLoadingLayer({
 }
 
 export function MastersPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useLiveSearchParams();
   const parsed = masterKindSchema.safeParse(searchParams.get("list"));
   const requestedKind = parsed.success ? parsed.data : "company";
   const listNavRef = useSectionChipsScroll(requestedKind);

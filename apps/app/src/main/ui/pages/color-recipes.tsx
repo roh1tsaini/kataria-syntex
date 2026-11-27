@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
   Suspense,
@@ -6,7 +7,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Calculator, FlaskConical, History, Plus } from "lucide-react";
 import {
@@ -140,7 +140,7 @@ export function ColorRecipesPage() {
   const parties = useMasters((state) => state.parties);
   const canSave = canWork(user, "masters.manage");
   const phone = useFormFactor();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
     () => recipeLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],

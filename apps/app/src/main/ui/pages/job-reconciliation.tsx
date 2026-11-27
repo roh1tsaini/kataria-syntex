@@ -1,6 +1,7 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   Building2,
   ChevronLeft,
@@ -2243,7 +2244,7 @@ export default function JobReconciliationPage() {
   const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
 
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
     () => statementLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],

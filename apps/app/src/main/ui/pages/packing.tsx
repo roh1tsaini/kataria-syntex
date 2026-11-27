@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   lazy,
   Suspense,
@@ -7,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { useSearchParams } from "react-router-dom";
 import { History, PackageCheck, Plus, Printer, Trash2 } from "lucide-react";
 import {
   canWork,
@@ -168,7 +168,7 @@ export function PackingPage() {
   const recordsQuery = useOperationRegister("packing", companyId, criteria);
   const { confirm, dialog } = useConfirm();
   const phone = useFormFactor();
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const layers = useMemo(
     () => packingLayers.parse(params.get(WORK_LAYER_PARAM)),
     [params],

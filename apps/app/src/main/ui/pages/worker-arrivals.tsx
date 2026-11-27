@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   memo,
   useCallback,
@@ -8,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine, Building2, FileText, Link2 } from "lucide-react";
 import {
@@ -525,7 +526,7 @@ export function WorkerArrivalsPage() {
   const parties = useMasters((state) => state.parties);
   const canManage = canWork(user, "job_work.manage");
   const scope = `${account ?? ""}:${companyId ?? ""}`;
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const location = useLocation();
   const taskNavigation = useRef({ setParams, state: location.state });
   taskNavigation.current = { setParams, state: location.state };

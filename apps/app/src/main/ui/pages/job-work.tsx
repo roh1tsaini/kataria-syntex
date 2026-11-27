@@ -1,3 +1,4 @@
+import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
   useCallback,
   useDeferredValue,
@@ -7,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -163,7 +164,7 @@ export function JobWorkPage() {
     key: "date",
     direction: "desc",
   });
-  const [params, setParams] = useSearchParams();
+  const [params, setParams] = useLiveSearchParams();
   const { view, setView } = useRegisterView();
   const rootRef = useRef<HTMLDivElement>(null);
   const registerTitleRef = useRef<HTMLHeadingElement>(null);
