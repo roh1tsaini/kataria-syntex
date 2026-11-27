@@ -6,21 +6,41 @@ import type { RegisterSort } from "./registers";
 import { create } from "zustand";
 import { registerDataCache } from "./data-caches";
 
+/** Recently used workers the send form lists first, most recent first. */
+const RECENT_WORKER_LIMIT = 5;
+
 export const useJobWorkPicks = create<{
   tares: Record<string, { tubeId: string | null; bagId: string | null }>;
+  recentWorkers: Record<string, string[]>;
   remember: (
     denier: string | null,
     tubeId: string | null,
     bagId: string | null,
   ) => void;
+  rememberWorker: (companyId: string, workerId: string) => void;
 }>()((set) => ({
   tares: {},
+  recentWorkers: {},
   remember: (denier, tubeId, bagId) =>
     set((state) => ({
       tares: { ...state.tares, [denier ?? ""]: { tubeId, bagId } },
     })),
+  rememberWorker: (companyId, workerId) =>
+    set((state) => ({
+      recentWorkers: {
+        ...state.recentWorkers,
+        [companyId]: [
+          workerId,
+          ...(state.recentWorkers[companyId] ?? []).filter(
+            (id) => id !== workerId,
+          ),
+        ].slice(0, RECENT_WORKER_LIMIT),
+      },
+    })),
 }));
-registerDataCache(() => useJobWorkPicks.setState({ tares: {} }));
+registerDataCache(() =>
+  useJobWorkPicks.setState({ tares: {}, recentWorkers: {} }),
+);
 
 export type JobWorkFilters = {
   workerId: string;

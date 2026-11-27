@@ -157,6 +157,7 @@ export function JobSendForm({
 }) {
   const user = useAuth((state) => state.user);
   const canManageMasters = canWork(user, "masters.manage");
+  const recentWorkers = useJobWorkPicks((state) => state.recentWorkers);
   const bagsId = useId();
   const [requestId, setRequestId] = useState(() => randomId());
   const [sourceId, setSourceId] = useState<string | null>(
@@ -345,6 +346,24 @@ export function JobSendForm({
       })),
     [stock],
   );
+  const recentWorkerIds = useMemo(
+    () => recentWorkers[companyId] ?? [],
+    [recentWorkers, companyId],
+  );
+  // Recent workers come first so a busy dye house is one tap away; the rest
+  // keep the masters order and nothing is picked in advance.
+  const recentWorkerOptions = useMemo(() => {
+    if (!recentWorkerIds.length) return workerOptions;
+    const byId = new Map(workerOptions.map((option) => [option.id, option]));
+    const recent = new Set(recentWorkerIds);
+    return [
+      ...recentWorkerIds.flatMap((id) => {
+        const option = byId.get(id);
+        return option ? [option] : [];
+      }),
+      ...workerOptions.filter((option) => !recent.has(option.id)),
+    ];
+  }, [workerOptions, recentWorkerIds]);
   const addMaster = useCallback(
     async (
       kind: "party" | "color" | "tare_item",
@@ -462,6 +481,9 @@ export function JobSendForm({
         useJobWorkPicks
           .getState()
           .remember(source?.denier ?? null, tubeId, bagId);
+        useJobWorkPicks
+          .getState()
+          .rememberWorker(companyId, result.send.workerId);
         toastSuccess(
           `${result.send.number} issued. Yarn moved to ${result.send.workerName}.`,
         );
@@ -760,7 +782,7 @@ export function JobSendForm({
                 label="Worker"
                 value={workerId}
                 onChange={changeWorker}
-                options={workerOptions}
+                options={recentWorkerOptions}
                 placeholder={
                   canManageMasters
                     ? "Choose or add a worker"

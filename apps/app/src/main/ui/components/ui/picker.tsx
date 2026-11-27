@@ -457,6 +457,7 @@ function VirtualPickerList({
 
 export function PickerField({
   label,
+  accessibleLabel,
   value,
   options,
   onChange,
@@ -469,6 +470,8 @@ export function PickerField({
   error,
 }: {
   label: string;
+  /** Names the field for assistive tech when rows repeat the same label. */
+  accessibleLabel?: string;
   value: string | null;
   options: PickerOption[];
   onChange: (id: string | null) => void;
@@ -673,7 +676,7 @@ export function PickerField({
           type="button"
           id={fieldId}
           role="combobox"
-          aria-label={label}
+          aria-label={accessibleLabel ?? label}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={`${fieldId}-options`}
@@ -833,7 +836,7 @@ export function PickerField({
           ref={inputRef}
           anchorRef={anchorRef}
           id={fieldId}
-          aria-label={label}
+          aria-label={accessibleLabel ?? label}
           aria-invalid={visibleError ? true : undefined}
           aria-describedby={describedBy}
           placeholder={placeholder}

@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import {
+  canWork,
   workerArrivalCreateSchema,
   workerArrivalUpdateSchema,
   workerReturnMeasurementsSchema,
@@ -21,9 +22,11 @@ import {
   WorkerArrivalSaveController,
   friendlyError,
   randomId,
+  useAuth,
 } from "@kataria-syntex/app-core";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
-import { colorPickerOptions } from "@/lib/master-options";
+import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
+import { useMasters } from "@/store/masters";
 import { jobNumber } from "./job-work-fields";
 import { PickerField, type PickerOption } from "./ui/picker";
 import { DateField, todayIso } from "./ui/date-field";
@@ -361,10 +364,19 @@ type PortionFieldProps = {
   hasWorker: boolean;
   linkLimitReached: boolean;
   colors: PickerOption[];
+  denierOptions: PickerOption[];
+  addDenier?: (name: string) => Promise<string>;
   sendOptions: PickerOption[];
   sendDeniers: ReadonlyMap<string, string>;
   errors: Record<string, string>;
 };
+
+/** A carried denier keeps showing when its master was renamed after the send. */
+function withCurrentDenier(options: PickerOption[], current: string) {
+  if (!current || options.some((option) => option.id === current))
+    return options;
+  return [{ id: current, name: current }, ...options];
+}
 
 /**
  * Messages for this portion that no visible field shows, such as a cone count
@@ -382,6 +394,7 @@ function unshownPortionErrors(
       rest === "cones" ||
       rest === "bags" ||
       rest === "gainKg" ||
+      rest === "denier" ||
       rest === "sourceLinks"
     )
       return true;
@@ -416,6 +429,8 @@ function PortionInputs({
   hasWorker,
   linkLimitReached,
   colors,
+  denierOptions,
+  addDenier,
   sendOptions,
   sendDeniers,
   errors,
@@ -428,6 +443,10 @@ function PortionInputs({
   const prefix = `Portion ${index + 1}`;
   const path = `outputs.${index}`;
   const unshown = unshownPortionErrors(portion, index, errors);
+  const denierChoices = useMemo(
+    () => withCurrentDenier(denierOptions, portion.denier),
+    [denierOptions, portion.denier],
+  );
   const measurementProps: MeasurementProps = {
     prefix,
     value: portion.measurements,
@@ -699,12 +718,18 @@ function PortionInputs({
             onChange={(lot) => patch({ lot })}
             maxLength={40}
           />
-          <ArrivalField
-            label="Denier"
+          <PickerField
+            label="Denier / quality"
             accessibleLabel={`${prefix} denier`}
-            value={portion.denier}
-            onChange={(denier) => patch({ denier })}
-            maxLength={60}
+            optional
+            clearLabel="No denier"
+            value={portion.denier || null}
+            options={denierChoices}
+            onChange={(denier) => patch({ denier: denier ?? "" })}
+            placeholder="Choose denier"
+            addLabel="Add denier"
+            onAdd={addDenier}
+            error={errors[`${path}.denier`]}
           />
         </div>
       </DisclosureRow>
@@ -837,6 +862,10 @@ export function WorkerArrivalForm({
   onReload: (id: string) => void;
 }) {
   const [id] = useState(() => record?.arrival.id ?? randomId());
+  const user = useAuth((state) => state.user);
+  const canManageMasters = canWork(user, "masters.manage");
+  const qualities = useMasters((state) => state.qualities);
+  const addQuality = useMasters((state) => state.addQuality);
   const [workerId, setWorkerId] = useState<string | null>(
     record?.arrival.workerId ?? initialSend?.workerId ?? null,
   );
@@ -946,6 +975,14 @@ export function WorkerArrivalForm({
     [sendChoices, workerId],
   );
   const colors = useMemo(() => colorPickerOptions(masters), [masters]);
+  const denierOptions = useMemo(
+    () => qualityPickerOptions(qualities),
+    [qualities],
+  );
+  const addDenier = useCallback(
+    async (name: string) => (await addQuality(name)).name,
+    [addQuality],
+  );
   const colorNames = useMemo(
     () => new Map(colors.map(({ id, name }) => [id, name])),
     [colors],
@@ -1242,6 +1279,8 @@ export function WorkerArrivalForm({
                 hasWorker={Boolean(workerId)}
                 linkLimitReached={totalLinks >= 200}
                 colors={colors}
+                denierOptions={denierOptions}
+                addDenier={canManageMasters ? addDenier : undefined}
                 sendOptions={sendOptions}
                 sendDeniers={sendDeniers}
                 errors={errors}
@@ -1311,6 +1350,8 @@ export function WorkerArrivalForm({
                         hasWorker={Boolean(workerId)}
                         linkLimitReached={totalLinks >= 200}
                         colors={colors}
+                        denierOptions={denierOptions}
+                        addDenier={canManageMasters ? addDenier : undefined}
                         sendOptions={sendOptions}
                         sendDeniers={sendDeniers}
                         errors={errors}
@@ -1392,6 +1433,8 @@ export function WorkerArrivalForm({
                       200
                     }
                     colors={colors}
+                    denierOptions={denierOptions}
+                    addDenier={canManageMasters ? addDenier : undefined}
                     sendOptions={sendOptions}
                     sendDeniers={sendDeniers}
                     errors={portionSheet.errors}

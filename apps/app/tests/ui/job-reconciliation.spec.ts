@@ -73,7 +73,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Original sends and yarn", exact: true })
       .click();
     await page.getByLabel("Portion 1 gain yarn kg", { exact: true }).fill("5");
-    await page.getByLabel("Portion 1 denier", { exact: true }).fill("150/48");
+    await pickOption(page, "Portion 1 denier", /^150\/48$/);
 
     await fits(page);
     await page
