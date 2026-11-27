@@ -1034,7 +1034,6 @@ export function PackingForm({
             : "Edit packing"
           : "New packing"
       }
-      description="Enter the lot, tare weights and each packed box. Totals update as you type."
       onBack={requestBack}
       backDisabled={locked}
     >
@@ -1236,33 +1235,6 @@ export function PackingForm({
           </Field>
         </div>
 
-        <Field data-invalid={Boolean(headerErrors.remarks) || undefined}>
-          <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
-          <Textarea
-            id={remarksId}
-            rows={2}
-            maxLength={500}
-            value={remarks}
-            placeholder="Packing notes or dispatch markings"
-            aria-invalid={Boolean(headerErrors.remarks) || undefined}
-            aria-describedby={
-              headerErrors.remarks ? `${remarksId}-error` : undefined
-            }
-            onChange={(event) => {
-              setRemarks(event.target.value);
-              setHeaderErrors((current) => ({
-                ...current,
-                remarks: undefined,
-              }));
-            }}
-          />
-          {headerErrors.remarks && (
-            <FieldError id={`${remarksId}-error`}>
-              {headerErrors.remarks}
-            </FieldError>
-          )}
-        </Field>
-
         <div className="job-section">
           <h2 className="job-detail-title">Boxes</h2>
           <div
@@ -1422,6 +1394,39 @@ export function PackingForm({
             Add box
           </Button>
         </div>
+
+        <DisclosureRow
+          summary="Remarks"
+          defaultOpen={Boolean(remarks)}
+          openWhen={Boolean(headerErrors.remarks)}
+        >
+          <Field data-invalid={Boolean(headerErrors.remarks) || undefined}>
+            <FieldLabel htmlFor={remarksId}>Remarks</FieldLabel>
+            <Textarea
+              id={remarksId}
+              rows={2}
+              maxLength={500}
+              value={remarks}
+              placeholder="Packing notes or dispatch markings"
+              aria-invalid={Boolean(headerErrors.remarks) || undefined}
+              aria-describedby={
+                headerErrors.remarks ? `${remarksId}-error` : undefined
+              }
+              onChange={(event) => {
+                setRemarks(event.target.value);
+                setHeaderErrors((current) => ({
+                  ...current,
+                  remarks: undefined,
+                }));
+              }}
+            />
+            {headerErrors.remarks && (
+              <FieldError id={`${remarksId}-error`}>
+                {headerErrors.remarks}
+              </FieldError>
+            )}
+          </Field>
+        </DisclosureRow>
 
         {phone && (
           <RowSheetDialog

@@ -22,11 +22,16 @@ function subscribe(onChange: () => void) {
   };
 }
 
-/** True once this device is known to have a camera the app can use. */
-export function useCameraAvailable(): boolean {
+/** Camera availability: null while pending, true if usable, false if absent. */
+export function useCameraAvailability(): boolean | null {
   return useSyncExternalStore(
     subscribe,
-    () => available === true,
-    () => false,
+    () => available,
+    () => null,
   );
+}
+
+/** True once this device is known to have a camera the app can use. */
+export function useCameraAvailable(): boolean {
+  return useCameraAvailability() === true;
 }

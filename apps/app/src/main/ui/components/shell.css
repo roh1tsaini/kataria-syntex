@@ -911,8 +911,13 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 .settings-nav-leave {
   margin-inline-start: auto;
 }
+.settings-nav-divider {
+  margin: var(--space-inline) var(--surface-padding);
+  border: 0;
+  border-top: var(--border-w) solid var(--border);
+}
 .settings-dialog-pane-heading {
-  margin-bottom: var(--space-section);
+  margin-bottom: var(--space-grid);
 }
 .settings-dialog-pane-heading h1 {
   font-family: var(--font-heading);
@@ -994,6 +999,9 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 .appearance-section + .appearance-section {
   margin-top: var(--space-section);
 }
+.settings-dialog-pane .appearance-section + .appearance-section {
+  margin-top: var(--space-group);
+}
 .appearance-legend {
   padding: 0;
   color: var(--foreground);
@@ -1005,6 +1013,9 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: 1.6;
+}
+.settings-dialog-pane .appearance-hint {
+  margin-bottom: var(--space-3);
 }
 .mode-options {
   display: grid;
@@ -1038,7 +1049,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 5 / 2;
   overflow: hidden;
   border: var(--border-w) solid var(--border);
   border-radius: calc(var(--radius-surface) - var(--mode-option-padding));
@@ -1105,8 +1116,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 11px 9px;
+  gap: 7px;
+  padding: 9px 10px 8px;
 }
 .mode-preview-topbar {
   display: flex;
@@ -1236,7 +1247,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     calc(var(--radius-skin-preview) - var(--skin-preview-padding))
   );
   display: flex;
-  height: 94px;
+  height: 76px;
   gap: 7px;
   padding: var(--skin-preview-padding);
   overflow: hidden;
@@ -1315,10 +1326,28 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   display: flex;
   min-height: 36px;
   align-items: center;
+  justify-content: center;
   gap: var(--space-unit);
   padding: var(--space-inline) var(--space-1-5) var(--space-unit);
   font-size: var(--text-meta);
   font-weight: 500;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.settings-dialog-pane .skin-preview-content {
+  gap: 5px;
+  padding-top: 3px;
+}
+.settings-dialog-pane .skin-preview-metrics > span {
+  height: 15px;
+}
+.settings-dialog-pane .skin-preview-table {
+  gap: 3px;
+  padding: 4px;
+}
+.settings-dialog-pane .skin-option-copy {
+  min-height: 32px;
+  padding: var(--space-1-5) var(--space-1-5) var(--space-0-5);
 }
 .skin-option-copy > span:first-child {
   min-width: 0;

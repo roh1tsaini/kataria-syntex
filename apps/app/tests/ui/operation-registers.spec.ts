@@ -568,7 +568,7 @@ test("packing customer defaults stickers, challan transport and references persi
     .fill("PP-77");
   await challanForm.getByLabel("L.R. No.", { exact: true }).fill("LR-88");
   await challanForm
-    .getByLabel("Vehicle no", { exact: true })
+    .getByLabel("Vehicle number", { exact: true })
     .fill("GJ05CD5678");
   await challanForm
     .getByLabel("Buyer's Order No.", { exact: true })

@@ -34,7 +34,7 @@ import { saveMasterRecord } from "@/lib/business-api";
 import { colorPickerOption } from "@/lib/master-options";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { useMasters } from "@/store/masters";
-import { DisclosureRow } from "./disclosure-row";
+import { DisclosureGroup, DisclosureRow } from "./disclosure-row";
 import { JobField, jobNumber } from "./job-work-fields";
 import { PickerField, type PickerOption } from "./ui/picker";
 import { focusFirstInvalid } from "./ui/row-sheet";
@@ -882,238 +882,246 @@ export function JobSendForm({
                   { value: "soft", label: "Soft yarn · known cones" },
                 ]}
               />
-              {material === "soft" && (
-                <DisclosureRow
-                  summary="Soft-cone count"
-                  openWhen={Boolean(cones || errors.cones)}
-                >
-                  <JobField
-                    label="Soft cones"
-                    numeric
-                    value={cones}
-                    onChange={setCones}
-                    error={errors.cones}
-                    required
-                  />
-                </DisclosureRow>
-              )}
-              <DisclosureRow
-                summary="Packaging tare and bags"
-                openWhen={Boolean(
-                  bags ||
-                  tubeId ||
-                  bagId ||
-                  manualLess ||
-                  allowance.trim() ||
-                  errors.bags ||
-                  errors.tubeTareId ||
-                  errors.bagTareId ||
-                  errors.manualLessKg ||
-                  errors.allowanceKg,
-                )}
-              >
-                <div className="job-field-grid">
-                  <Field data-invalid={Boolean(errors.bags)}>
-                    <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
-                    <Input
-                      id={bagsId}
-                      value={bags}
-                      onChange={(event) => setBags(event.target.value)}
-                      enterKeyHint="next"
-                      inputMode="numeric"
-                      placeholder="0"
-                      className="tabular-nums"
-                      aria-invalid={Boolean(errors.bags)}
-                      aria-describedby={
-                        errors.bags ? `${bagsId}-error` : undefined
-                      }
-                    />
-                    {errors.bags && (
-                      <FieldError id={`${bagsId}-error`}>
-                        {errors.bags}
-                      </FieldError>
-                    )}
-                  </Field>
-                  {material === "soft" && (
-                    <SendPicker
-                      label="Tube tare"
-                      value={tubeId}
-                      onChange={setTubeId}
-                      options={tubeOptions}
-                      optional
-                      required={!manualLess && material === "soft"}
-                      placeholder="Choose tube weight"
-                      error={errors.tubeTareId}
-                      onAdd={canManageMasters ? addTube : undefined}
-                      addLabel="Add tube"
-                    />
-                  )}
-                </div>
-                <div className="job-tare-pair">
-                  <SendPicker
-                    label="Bag tare"
-                    value={bagId}
-                    onChange={setBagId}
-                    options={bagOptions}
-                    optional
-                    required={!manualLess && bagCount > 0}
-                    placeholder="Choose bag weight"
-                    error={errors.bagTareId}
-                    onAdd={canManageMasters ? addBag : undefined}
-                    addLabel="Add bag"
-                  />
-                  <label className="job-check">
-                    <Checkbox
-                      checked={manualLess}
-                      onChange={(event) => setManualLess(event.target.checked)}
-                    />
-                    Enter tare manually
-                  </label>
-                </div>
-                {manualLess && (
-                  <JobField
-                    label="Tare weight"
-                    weight={activeUnit === "g" ? "g" : "kg"}
-                    value={less}
-                    onChange={setLess}
-                    error={errors.manualLessKg}
-                    description={
-                      errors.manualLessKg
-                        ? undefined
-                        : "Use zero when the entered gross is already net."
-                    }
-                  />
-                )}
-                <JobField
-                  label="Send allowance (expected excess)"
-                  weight="kg"
-                  value={allowance}
-                  onChange={setAllowance}
-                  error={errors.allowanceKg}
-                  description="Optional expected excess (such as 20 kg) so return differences within allowance are not flagged as errors."
-                />
-              </DisclosureRow>
-              <DisclosureRow
-                summary="Planned color groups"
-                openWhen={Boolean(
-                  colorId ||
-                  plannedKg.trim() ||
-                  deliveryPartyId ||
-                  brokerId ||
-                  individual ||
-                  batchPlans.some(
-                    (plan) =>
-                      plan.plannedKg.trim() ||
-                      plan.deliveryPartyId ||
-                      plan.brokerId,
-                  ) ||
-                  errors.colorIds ||
-                  errors.plannedKg ||
-                  errors.colorPlans ||
-                  Object.keys(errors).some((k) => k.startsWith("plan.")),
-                )}
-              >
-                <SendPicker
-                  label="Planned color"
-                  value={colorId}
-                  onChange={setColorId}
-                  options={colorOptions}
-                  optional={material === "raw"}
-                  required={material === "soft" && !individual}
-                  placeholder="Choose or add a color"
-                  onAdd={canManageMasters ? addColor : undefined}
-                  addLabel="Add color"
-                  error={errors.colorIds}
-                  description={
-                    !errors.colorIds && safeBatchCount > 1
-                      ? "One color applies to every dye batch unless you choose individual colors."
-                      : undefined
-                  }
-                />
-                {!individual && (
-                  <>
-                    <div className="job-field-grid">
-                      <JobField
-                        label="Planned kg (color program)"
-                        weight="kg"
-                        value={plannedKg}
-                        onChange={setPlannedKg}
-                        error={errors.plannedKg}
-                      />
-                      <SendPicker
-                        label="Delivery party"
-                        value={deliveryPartyId}
-                        onChange={setDeliveryPartyId}
-                        options={deliveryPartyOptions}
-                        optional
-                        placeholder="Choose delivery party"
-                        onAdd={canManageMasters ? addDeliveryParty : undefined}
-                        addLabel="Add party"
-                      />
-                    </div>
-                    <SendPicker
-                      label="Broker"
-                      value={brokerId}
-                      onChange={setBrokerId}
-                      options={brokerOptions}
-                      optional
-                      placeholder="Choose broker"
-                      onAdd={canManageMasters ? addBroker : undefined}
-                      addLabel="Add broker"
-                    />
-                  </>
-                )}
+              <DisclosureGroup>
                 {material === "soft" && (
-                  <p className="text-(length:--text-meta) text-muted-foreground">
-                    {capacity
-                      ? `${capacity} cones per dye batch · ${batchCount} batches`
-                      : "Set the worker's capacity in Masters to split dye batches automatically."}
-                  </p>
+                  <DisclosureRow
+                    summary="Soft-cone count"
+                    openWhen={Boolean(cones || errors.cones)}
+                  >
+                    <JobField
+                      label="Soft cones"
+                      numeric
+                      value={cones}
+                      onChange={setCones}
+                      error={errors.cones}
+                      required
+                    />
+                  </DisclosureRow>
                 )}
-                {material === "soft" &&
-                capacity &&
-                coneCount &&
-                coneCount % capacity !== 0 ? (
-                  <ScreenNotice tone="info">
-                    The last dye batch is partial. You can send it as entered,
-                    or top up before sending.
-                  </ScreenNotice>
-                ) : null}
-                {safeBatchCount > 1 && (
-                  <>
-                    <label className="job-check">
-                      <Checkbox
-                        checked={individual}
-                        onChange={(event) =>
-                          setIndividual(event.target.checked)
+                <DisclosureRow
+                  summary="Packaging tare and bags"
+                  openWhen={Boolean(
+                    bags ||
+                    tubeId ||
+                    bagId ||
+                    manualLess ||
+                    allowance.trim() ||
+                    errors.bags ||
+                    errors.tubeTareId ||
+                    errors.bagTareId ||
+                    errors.manualLessKg ||
+                    errors.allowanceKg,
+                  )}
+                >
+                  <div className="job-field-grid">
+                    <Field data-invalid={Boolean(errors.bags)}>
+                      <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
+                      <Input
+                        id={bagsId}
+                        value={bags}
+                        onChange={(event) => setBags(event.target.value)}
+                        enterKeyHint="next"
+                        inputMode="numeric"
+                        placeholder="0"
+                        className="tabular-nums"
+                        aria-invalid={Boolean(errors.bags)}
+                        aria-describedby={
+                          errors.bags ? `${bagsId}-error` : undefined
                         }
                       />
-                      Choose a color per dye batch
+                      {errors.bags && (
+                        <FieldError id={`${bagsId}-error`}>
+                          {errors.bags}
+                        </FieldError>
+                      )}
+                    </Field>
+                    {material === "soft" && (
+                      <SendPicker
+                        label="Tube tare"
+                        value={tubeId}
+                        onChange={setTubeId}
+                        options={tubeOptions}
+                        optional
+                        required={!manualLess && material === "soft"}
+                        placeholder="Choose tube weight"
+                        error={errors.tubeTareId}
+                        onAdd={canManageMasters ? addTube : undefined}
+                        addLabel="Add tube"
+                      />
+                    )}
+                  </div>
+                  <div className="job-tare-pair">
+                    <SendPicker
+                      label="Bag tare"
+                      value={bagId}
+                      onChange={setBagId}
+                      options={bagOptions}
+                      optional
+                      required={!manualLess && bagCount > 0}
+                      placeholder="Choose bag weight"
+                      error={errors.bagTareId}
+                      onAdd={canManageMasters ? addBag : undefined}
+                      addLabel="Add bag"
+                    />
+                    <label className="job-check">
+                      <Checkbox
+                        checked={manualLess}
+                        onChange={(event) =>
+                          setManualLess(event.target.checked)
+                        }
+                      />
+                      Enter tare manually
                     </label>
-                    {individual &&
-                      Array.from({ length: safeBatchCount }, (_, index) => (
-                        <BatchColorPicker
-                          key={index}
-                          index={index}
-                          value={colors[index] ?? colorId}
-                          plan={batchPlans[index] ?? emptyBatchPlan()}
-                          options={colorOptions}
-                          deliveryPartyOptions={deliveryPartyOptions}
-                          brokerOptions={brokerOptions}
-                          onChange={changeBatchColor}
-                          onPlanChange={changeBatchPlan}
-                          onAdd={canManageMasters ? addColor : undefined}
-                          onAddDeliveryParty={
+                  </div>
+                  {manualLess && (
+                    <JobField
+                      label="Tare weight"
+                      weight={activeUnit === "g" ? "g" : "kg"}
+                      value={less}
+                      onChange={setLess}
+                      error={errors.manualLessKg}
+                      description={
+                        errors.manualLessKg
+                          ? undefined
+                          : "Use zero when the entered gross is already net."
+                      }
+                    />
+                  )}
+                  <JobField
+                    label="Send allowance (expected excess)"
+                    weight="kg"
+                    value={allowance}
+                    onChange={setAllowance}
+                    error={errors.allowanceKg}
+                    description="Optional expected excess (such as 20 kg) so return differences within allowance are not flagged as errors."
+                  />
+                </DisclosureRow>
+                <DisclosureRow
+                  summary="Planned color groups"
+                  openWhen={Boolean(
+                    colorId ||
+                    plannedKg.trim() ||
+                    deliveryPartyId ||
+                    brokerId ||
+                    individual ||
+                    batchPlans.some(
+                      (plan) =>
+                        plan.plannedKg.trim() ||
+                        plan.deliveryPartyId ||
+                        plan.brokerId,
+                    ) ||
+                    errors.colorIds ||
+                    errors.plannedKg ||
+                    errors.colorPlans ||
+                    Object.keys(errors).some((k) => k.startsWith("plan.")),
+                  )}
+                >
+                  <SendPicker
+                    label="Planned color"
+                    value={colorId}
+                    onChange={setColorId}
+                    options={colorOptions}
+                    optional={material === "raw"}
+                    required={material === "soft" && !individual}
+                    placeholder="Choose or add a color"
+                    onAdd={canManageMasters ? addColor : undefined}
+                    addLabel="Add color"
+                    error={errors.colorIds}
+                    description={
+                      !errors.colorIds && safeBatchCount > 1
+                        ? "One color applies to every dye batch unless you choose individual colors."
+                        : undefined
+                    }
+                  />
+                  {!individual && (
+                    <>
+                      <div className="job-field-grid">
+                        <JobField
+                          label="Planned kg (color program)"
+                          weight="kg"
+                          value={plannedKg}
+                          onChange={setPlannedKg}
+                          error={errors.plannedKg}
+                        />
+                        <SendPicker
+                          label="Delivery party"
+                          value={deliveryPartyId}
+                          onChange={setDeliveryPartyId}
+                          options={deliveryPartyOptions}
+                          optional
+                          placeholder="Choose delivery party"
+                          onAdd={
                             canManageMasters ? addDeliveryParty : undefined
                           }
-                          onAddBroker={canManageMasters ? addBroker : undefined}
-                          planError={errors[`plan.${index}.plannedKg`]}
-                          colorRequired={material === "soft" && !colorId}
+                          addLabel="Add party"
                         />
-                      ))}
-                  </>
-                )}
-              </DisclosureRow>
+                      </div>
+                      <SendPicker
+                        label="Broker"
+                        value={brokerId}
+                        onChange={setBrokerId}
+                        options={brokerOptions}
+                        optional
+                        placeholder="Choose broker"
+                        onAdd={canManageMasters ? addBroker : undefined}
+                        addLabel="Add broker"
+                      />
+                    </>
+                  )}
+                  {material === "soft" && (
+                    <p className="text-(length:--text-meta) text-muted-foreground">
+                      {capacity
+                        ? `${capacity} cones per dye batch · ${batchCount} batches`
+                        : "Set the worker's capacity in Masters to split dye batches automatically."}
+                    </p>
+                  )}
+                  {material === "soft" &&
+                  capacity &&
+                  coneCount &&
+                  coneCount % capacity !== 0 ? (
+                    <ScreenNotice tone="info">
+                      The last dye batch is partial. You can send it as entered,
+                      or top up before sending.
+                    </ScreenNotice>
+                  ) : null}
+                  {safeBatchCount > 1 && (
+                    <>
+                      <label className="job-check">
+                        <Checkbox
+                          checked={individual}
+                          onChange={(event) =>
+                            setIndividual(event.target.checked)
+                          }
+                        />
+                        Choose a color per dye batch
+                      </label>
+                      {individual &&
+                        Array.from({ length: safeBatchCount }, (_, index) => (
+                          <BatchColorPicker
+                            key={index}
+                            index={index}
+                            value={colors[index] ?? colorId}
+                            plan={batchPlans[index] ?? emptyBatchPlan()}
+                            options={colorOptions}
+                            deliveryPartyOptions={deliveryPartyOptions}
+                            brokerOptions={brokerOptions}
+                            onChange={changeBatchColor}
+                            onPlanChange={changeBatchPlan}
+                            onAdd={canManageMasters ? addColor : undefined}
+                            onAddDeliveryParty={
+                              canManageMasters ? addDeliveryParty : undefined
+                            }
+                            onAddBroker={
+                              canManageMasters ? addBroker : undefined
+                            }
+                            planError={errors[`plan.${index}.plannedKg`]}
+                            colorRequired={material === "soft" && !colorId}
+                          />
+                        ))}
+                    </>
+                  )}
+                </DisclosureRow>
+              </DisclosureGroup>
               <JobField
                 label="Remarks"
                 value={remarks}

@@ -312,42 +312,64 @@ function ChallanRowInputs({
         />
       )}
       <div className="job-field-grid">
-        <Field>
-          <FieldLabel htmlFor={boxNoId}>Box no</FieldLabel>
-          <Input
-            id={boxNoId}
-            value={row.boxNo}
-            readOnly={isDelivery}
-            enterKeyHint="next"
-            maxLength={32}
-            placeholder="Blank for loose lot"
-            className="font-mono tracking-(--tracking-code)"
-            onChange={(event) => onChange({ boxNo: event.target.value })}
-          />
-        </Field>
-        <Field
-          data-invalid={(!isDelivery && Boolean(errors.lotNo)) || undefined}
-        >
-          <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
-          <Input
-            id={lotNoId}
-            value={row.lotNo}
-            readOnly={isDelivery}
-            required={!isDelivery && !row.boxNo.trim()}
-            enterKeyHint="next"
-            maxLength={60}
-            placeholder="e.g. KS-1048"
-            className="font-mono tracking-(--tracking-code)"
-            aria-invalid={(!isDelivery && Boolean(errors.lotNo)) || undefined}
-            aria-describedby={
-              !isDelivery && errors.lotNo ? `${lotNoId}-error` : undefined
-            }
-            onChange={(event) => onChange({ lotNo: event.target.value })}
-          />
-          {!isDelivery && errors.lotNo && (
-            <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-          )}
-        </Field>
+        {isDelivery ? (
+          <Field>
+            <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
+            <output
+              id={boxNoId}
+              className="draft-derived-value"
+              data-code={row.boxNo ? "" : undefined}
+            >
+              <span>
+                {row.boxNo || (row.sourceBatchId ? "Loose lot" : "—")}
+              </span>
+            </output>
+          </Field>
+        ) : (
+          <Field>
+            <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
+            <Input
+              id={boxNoId}
+              value={row.boxNo}
+              enterKeyHint="next"
+              maxLength={32}
+              placeholder="Blank for loose lot"
+              className="font-mono tracking-(--tracking-code)"
+              onChange={(event) => onChange({ boxNo: event.target.value })}
+            />
+          </Field>
+        )}
+        {isDelivery ? (
+          <Field>
+            <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
+            <output
+              id={lotNoId}
+              className="draft-derived-value"
+              data-code={row.lotNo ? "" : undefined}
+            >
+              <span>{row.lotNo || "—"}</span>
+            </output>
+          </Field>
+        ) : (
+          <Field data-invalid={Boolean(errors.lotNo) || undefined}>
+            <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
+            <Input
+              id={lotNoId}
+              value={row.lotNo}
+              required={!row.boxNo.trim()}
+              enterKeyHint="next"
+              maxLength={60}
+              placeholder="e.g. KS-1048"
+              className="font-mono tracking-(--tracking-code)"
+              aria-invalid={Boolean(errors.lotNo) || undefined}
+              aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+              onChange={(event) => onChange({ lotNo: event.target.value })}
+            />
+            {errors.lotNo && (
+              <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
+            )}
+          </Field>
+        )}
         {isDelivery ? (
           <Field>
             <FieldLabel>Denier / quality</FieldLabel>
@@ -1073,7 +1095,6 @@ export function ChallanForm({
       title={
         initialDraft ? `Edit challan ${initialDraft.challanNo}` : "New challan"
       }
-      description="Fill in the challan details and item rows. Totals add up as you type."
       onBack={requestBack}
       backDisabled={locked}
     >
@@ -1140,7 +1161,7 @@ export function ChallanForm({
           </Field>
 
           <Field>
-            <FieldLabel>Challan no</FieldLabel>
+            <FieldLabel>Challan number</FieldLabel>
             <div
               className="draft-derived-value"
               data-code=""
@@ -1495,7 +1516,7 @@ export function ChallanForm({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor={vehicleId}>Vehicle no</FieldLabel>
+                <FieldLabel htmlFor={vehicleId}>Vehicle number</FieldLabel>
                 <Input
                   id={vehicleId}
                   value={vehicleNo}
@@ -1520,7 +1541,7 @@ export function ChallanForm({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor={ewayId}>E-way bill no</FieldLabel>
+                <FieldLabel htmlFor={ewayId}>E-way bill number</FieldLabel>
                 <Input
                   id={ewayId}
                   value={ewayBillNo}

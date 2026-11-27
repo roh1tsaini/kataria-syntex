@@ -509,38 +509,43 @@ function PaneBody({ id }: { id: SectionId }) {
 
 function SettingsLinks({ phone = false }: { phone?: boolean }) {
   const user = useAuth((state) => state.user);
-  return SETTINGS_LINKS.filter((item) => canOpenNavItem(user, item)).map(
-    ({ to, label, icon: Icon, description }) => (
-      <Link key={to} to={to} className="settings-nav-item">
-        <Icon aria-hidden />
-        {phone ? (
-          <>
-            <span className="min-w-0 flex-1">
-              <span className="block">{label}</span>
-              <span
-                data-setting-description
-                className="block text-muted-foreground"
-              >
-                {description}
+  const links = SETTINGS_LINKS.filter((item) => canOpenNavItem(user, item));
+  if (links.length === 0) return null;
+  return (
+    <>
+      {!phone && <hr className="settings-nav-divider" />}
+      {links.map(({ to, label, icon: Icon, description }) => (
+        <Link key={to} to={to} className="settings-nav-item">
+          <Icon aria-hidden />
+          {phone ? (
+            <>
+              <span className="min-w-0 flex-1">
+                <span className="block">{label}</span>
+                <span
+                  data-setting-description
+                  className="block text-muted-foreground"
+                >
+                  {description}
+                </span>
               </span>
-            </span>
-            <ChevronRight
-              className="size-4 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-          </>
-        ) : (
-          <>
-            <span>{label}</span>
-            {/* Leaves Settings for its own page, unlike a section row. */}
-            <ChevronRight
-              className="settings-nav-leave size-4 shrink-0 text-muted-foreground"
-              aria-hidden
-            />
-          </>
-        )}
-      </Link>
-    ),
+              <ChevronRight
+                className="size-4 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+            </>
+          ) : (
+            <>
+              <span>{label}</span>
+              {/* Leaves Settings for its own page, unlike a section row. */}
+              <ChevronRight
+                className="settings-nav-leave size-4 shrink-0 text-muted-foreground"
+                aria-hidden
+              />
+            </>
+          )}
+        </Link>
+      ))}
+    </>
   );
 }
 

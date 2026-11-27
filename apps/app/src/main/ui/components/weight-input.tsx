@@ -10,7 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { ScanLine } from "lucide-react";
-import { useCameraAvailable } from "@/ui/hooks/use-camera-available";
+import { useCameraAvailability } from "@/ui/hooks/use-camera-available";
 import { useDevicePermissions } from "@/lib/device-permissions";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
@@ -281,7 +281,8 @@ export function WeightInput({
   const [focused, setFocused] = useState(false);
   const noteId = useId();
   const scanForId = useId();
-  const cameraAvailable = useCameraAvailable();
+  const cameraAvailability = useCameraAvailability();
+  const cameraAvailable = cameraAvailability === true;
   const [scanner, setScanner] = useState<{ Dialog: ScanDialog } | null>(null);
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState<{ value: string; problem: string } | null>(
@@ -447,7 +448,7 @@ export function WeightInput({
             {unit}
           </InputGroupAddon>
         )}
-        {editable && !phone && (
+        {editable && !phone && cameraAvailability !== false && (
           <span className="weight-scan-slot order-last">
             {canScan && (
               <InputGroupButton

@@ -58,13 +58,15 @@
   }
 }
 
-/* Reserve the icon-only scan slot from the start so async camera detection
-   never shifts the input or its unit label. The slot stretches to the field's
-   inner height and is at least --touch-min wide, so the icon sits centred in
-   the same band as the unit and a weight field keeps the token height it
-   shares with the plain Cones, Less and Net fields beside it. A stretched
-   slot never sets a percentage height: the field's height is auto, so 100%
-   would collapse the slot and squeeze the icon into a short strip. */
+/* Reserve the icon-only scan slot while camera detection is pending or a
+   camera is available so async detection never shifts the input or its unit
+   label; the slot collapses once detection settles to no camera so the unit
+   lines up with plain UnitSuffixInput fields. The slot stretches to the
+   field's inner height and is at least --touch-min wide, so the icon sits
+   centred in the same band as the unit and a weight field keeps the token
+   height it shares with the plain Cones, Less and Net fields beside it. A
+   stretched slot never sets a percentage height: the field's height is auto,
+   so 100% would collapse the slot and squeeze the icon into a short strip. */
 .weight-scan-slot {
   display: inline-flex;
   width: max(var(--control-h), var(--touch-min));

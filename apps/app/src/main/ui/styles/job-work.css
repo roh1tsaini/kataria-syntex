@@ -276,6 +276,18 @@
 }
 
 /* App-drawn disclosure row (replaces native <details>) */
+.disclosure-group {
+  display: grid;
+  min-width: 0;
+  border-top: var(--border-w) solid var(--border);
+  border-bottom: var(--border-w) solid var(--border);
+}
+.disclosure-group + .disclosure-group {
+  border-top: 0;
+}
+.work-page-form > .disclosure-group + .disclosure-group {
+  margin-block-start: calc(-1 * var(--space-group));
+}
 .disclosure-row {
   border-top: var(--border-w) solid var(--border);
 }
@@ -289,7 +301,10 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-inline);
-  padding-block: max(var(--space-unit), calc((var(--touch-min) - 1lh) / 2));
+  padding-block: max(
+    var(--surface-padding),
+    calc((var(--touch-min) - 1lh) / 2)
+  );
   border-radius: var(--shape-sm);
   color: var(--foreground);
   font-size: var(--text-body);
@@ -324,7 +339,7 @@
   display: grid;
   gap: var(--space-inline);
   padding-top: var(--space-unit);
-  padding-bottom: var(--surface-padding);
+  padding-bottom: var(--space-grid);
 }
 
 /* Receipt weights (Decision 12): plain section, Net first and larger, Gross & Tare below */

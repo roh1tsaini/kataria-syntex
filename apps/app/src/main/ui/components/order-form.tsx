@@ -132,16 +132,18 @@ function OrderTextField({
   onChange,
   error,
   maxLength,
+  className,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   error?: string;
   maxLength?: number;
+  className?: string;
 }) {
   const id = useId();
   return (
-    <Field data-invalid={error ? true : undefined}>
+    <Field data-invalid={error ? true : undefined} className={className}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
       <Input
         id={id}
@@ -274,6 +276,7 @@ function OrderLineInputs({
         onChange={(notes) => onChange({ notes })}
         error={errors.notes}
         maxLength={500}
+        className="md:col-span-2"
       />
     </div>
   );
@@ -792,63 +795,65 @@ export function OrderForm({
             {(save.status === "uncertain" || save.status === "rejected") && (
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
             )}
-            <DateField
-              key={`date:${currentOrder?.revision ?? "new"}`}
-              label="Order date"
-              value={date}
-              onChange={(value) => {
-                setDate(value);
-                clearError("date", "dueDate");
-              }}
-              error={errors.date}
-              onInvalidChange={setInvalidDate}
-              required
-            />
-            <PickerField
-              label="Party"
-              value={party}
-              options={partyOptions}
-              placeholder="Choose party"
-              error={errors.partyId}
-              required
-              onChange={(id) => {
-                setParty(id);
-                clearError("partyId");
-                const record = recordsRef.current.find(
-                  (item) => item.kind === "party" && item.id === id,
-                );
-                setLocation(
-                  record?.kind === "party"
-                    ? (record.locations.find((item) => item.isDefault)?.id ??
-                        null)
-                    : null,
-                );
-              }}
-              addLabel="Add party"
-              onAdd={
-                canWork(user, "masters.manage")
-                  ? async (name) => {
-                      const created = await addParty(name, "customer");
-                      const result = await listMasterRecords("party");
-                      recordsRef.current = result.records;
-                      setRecords(result.records);
-                      return created.id;
-                    }
-                  : undefined
-              }
-            />
-            <DateField
-              key={`due:${currentOrder?.revision ?? "new"}`}
-              label="Due / Delivery date"
-              value={due}
-              onChange={(value) => {
-                setDue(value);
-                clearError("dueDate");
-              }}
-              optional
-              error={errors.dueDate}
-              onInvalidChange={setInvalidDue}
-            />
+            <div className="receipt-details-grid">
+              <DateField
+                key={`date:${currentOrder?.revision ?? "new"}`}
+                label="Order date"
+                value={date}
+                onChange={(value) => {
+                  setDate(value);
+                  clearError("date", "dueDate");
+                }}
+                error={errors.date}
+                onInvalidChange={setInvalidDate}
+                required
+              />
+              <PickerField
+                label="Party"
+                value={party}
+                options={partyOptions}
+                placeholder="Choose party"
+                error={errors.partyId}
+                required
+                onChange={(id) => {
+                  setParty(id);
+                  clearError("partyId");
+                  const record = recordsRef.current.find(
+                    (item) => item.kind === "party" && item.id === id,
+                  );
+                  setLocation(
+                    record?.kind === "party"
+                      ? (record.locations.find((item) => item.isDefault)?.id ??
+                          null)
+                      : null,
+                  );
+                }}
+                addLabel="Add party"
+                onAdd={
+                  canWork(user, "masters.manage")
+                    ? async (name) => {
+                        const created = await addParty(name, "customer");
+                        const result = await listMasterRecords("party");
+                        recordsRef.current = result.records;
+                        setRecords(result.records);
+                        return created.id;
+                      }
+                    : undefined
+                }
+              />
+              <DateField
+                key={`due:${currentOrder?.revision ?? "new"}`}
+                label="Due / Delivery date"
+                value={due}
+                onChange={(value) => {
+                  setDue(value);
+                  clearError("dueDate");
+                }}
+                optional
+                error={errors.dueDate}
+                onInvalidChange={setInvalidDue}
+              />
+            </div>
             {duplicates.length > 0 && (
               <ScreenNotice tone="warning">
                 Possible duplicate:{" "}
@@ -1029,7 +1034,10 @@ export function OrderForm({
                 error={errors.partyReference}
                 maxLength={60}
               />
-              <Field data-invalid={errors.notes ? true : undefined}>
+              <Field
+                className="md:col-span-2"
+                data-invalid={errors.notes ? true : undefined}
+              >
                 <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
                 <Textarea
                   id={notesId}

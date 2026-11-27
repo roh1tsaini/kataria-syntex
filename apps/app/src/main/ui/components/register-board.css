@@ -35,6 +35,8 @@
 .register-board-drag-preview {
   --board-column-padding: var(--space-inline);
   --board-column-surface: color-mix(in srgb, var(--muted) 55%, transparent);
+  --board-column-edge-w: 0px;
+  --board-column-edge: transparent;
   --board-card-radius: calc(
     var(--radius-surface) - var(--board-column-padding)
   );
@@ -42,6 +44,23 @@
   --board-drop-line: color-mix(in srgb, var(--primary) 45%, transparent);
   --board-drop-tint: color-mix(in srgb, var(--primary) 7%, transparent);
   --board-drop-tint-strong: color-mix(in srgb, var(--primary) 13%, transparent);
+}
+
+/* Dark mode: sit the column tray between the page background and the cards
+ * (darker than --card) with a subtle edge so cards lift cleanly off the tray. */
+.dark
+  :is(
+    .register-board-scroll,
+    .register-loading-board,
+    .register-board-drag-preview
+  ) {
+  --board-column-surface: color-mix(
+    in srgb,
+    var(--card) 45%,
+    var(--background)
+  );
+  --board-column-edge-w: var(--border-w);
+  --board-column-edge: color-mix(in srgb, var(--border) 55%, transparent);
 }
 
 /* Phone column tabs use the shared scrolling section chips (screens.css);
@@ -81,9 +100,12 @@
   min-width: 0;
   border-radius: var(--radius-surface);
   background: var(--board-column-surface);
-  /* Strong borders and higher contrast give resting columns a visible edge;
-     the outline stays free for drop feedback. */
-  box-shadow: inset 0 0 0 var(--resting-outline-w) var(--border);
+  /* Strong borders and higher contrast give resting columns a full-strength
+     edge over dark mode's subtle tray hairline; the outline stays free for
+     drop feedback. */
+  box-shadow:
+    inset 0 0 0 var(--resting-outline-w) var(--border),
+    inset 0 0 0 var(--board-column-edge-w) var(--board-column-edge);
   outline: calc(var(--border-w) * 1.5) dashed transparent;
   outline-offset: calc(var(--border-w) * -1);
   transition:
