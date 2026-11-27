@@ -484,13 +484,14 @@ test("packing customer defaults stickers, challan transport and references persi
     name: `Print stickers for ${lotNo}`,
     exact: true,
   });
-  if ((page.viewportSize()?.width ?? 0) < 768) {
-    // Phone keeps Print stickers in the row's actions sheet; the saved row
-    // may still be arriving, so wait for its More button instead of probing.
-    await page
-      .getByRole("button", { name: `More actions for ${lotNo}`, exact: true })
-      .click();
-  }
+  const packMore = page.getByRole("button", {
+    name: `More actions for ${lotNo}`,
+    exact: true,
+  });
+  // The saved row may still be arriving: wait for it before choosing how to
+  // reach Print stickers (inline, or inside the row's actions sheet).
+  await expect(printStickersBtn.or(packMore).first()).toBeVisible();
+  if (!(await printStickersBtn.isVisible())) await packMore.click();
   await printStickersBtn.click();
   const stickerDialog = page.getByRole("dialog");
   const stickerParty = stickerDialog.getByRole("combobox", {
