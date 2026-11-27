@@ -10,7 +10,7 @@ import {
   friendlyError,
   formatReceiptWeight,
   toastError,
-  toastSuccess,
+  toastUpdate,
   useAuth,
 } from "@kataria-syntex/app-core";
 
@@ -85,7 +85,7 @@ export function HistoryPage({
     const approved = await confirm({
       title: `Restore version ${version}?`,
       description: "The saved details will become a new change.",
-      confirmLabel: "Restore",
+      confirmLabel: "Restore version",
     });
     if (!approved) {
       restorePending.current = false;
@@ -94,7 +94,7 @@ export function HistoryPage({
     setRestoring(version);
     try {
       await restoreVersion(entry.id, version);
-      toastSuccess("Restored");
+      toastUpdate("Version restored");
       onRestored();
       await load(entry.id);
     } catch (err) {
@@ -105,7 +105,11 @@ export function HistoryPage({
     }
   };
 
-  const description = `${entry.supplierName ?? "No sender recorded"} · ${
+  const sender =
+    entry.entryKind === "opening_stock"
+      ? "Opening stock"
+      : (entry.supplierName ?? "No sender recorded");
+  const description = `${sender} · ${
     entry.lotNo ? `Lot ${entry.lotNo}` : "No lot"
   } · ${formatReceiptWeight(entry.netKg)}`;
 
@@ -113,7 +117,7 @@ export function HistoryPage({
     <WorkPage
       id="receipt-history"
       width="standard"
-      title="Entry history"
+      title="Change history"
       description={description}
       onBack={onBack}
     >

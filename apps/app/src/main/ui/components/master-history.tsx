@@ -70,7 +70,7 @@ export function MasterHistoryPage({
       title: `Restore version ${version}?`,
       description:
         "These details will become a new version. The full history stays available.",
-      confirmLabel: "Restore",
+      confirmLabel: "Restore version",
     });
     if (!approved) {
       pending.current = false;
@@ -106,7 +106,7 @@ export function MasterHistoryPage({
     <WorkPage
       id="master-history"
       width="standard"
-      title="History"
+      title="Change history"
       description={versions?.[0]?.data.name ?? record.name}
       onBack={requestBack}
       backDisabled={saving}

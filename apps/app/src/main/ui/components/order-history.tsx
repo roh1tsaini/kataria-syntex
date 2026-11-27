@@ -8,7 +8,7 @@ import {
 } from "@kataria-syntex/shared";
 import { fetchOrderHistory, restoreOrderVersion } from "@/lib/business-api";
 import { useConfirm } from "@/ui/components/confirm-dialog";
-import type { DiffField } from "@/ui/components/history-diff";
+import { orderFields } from "@/ui/components/history-diff";
 import { HistoryVersionCard } from "@/ui/components/history-version-card";
 import { Skeleton } from "@/ui/components/motion";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -28,59 +28,6 @@ type OrderHistoryPageProps = {
   onBack: () => void;
   onRestored: (order: OrderRecord) => void;
 };
-const status = (value: string) =>
-  value === "in_progress"
-    ? "In progress"
-    : value.charAt(0).toUpperCase() + value.slice(1);
-function fields(order: OrderRecord): DiffField[] {
-  const row = (
-    key: string,
-    label: string,
-    value: string | null,
-  ): DiffField => ({ key, label, value: value || "Empty" });
-  return [
-    row("party", "Party", order.partyName),
-    row("date", "Order date", order.date),
-    row("due", "Delivery date", order.dueDate),
-    row(
-      "type",
-      "Order type",
-      order.orderType === "own_yarn"
-        ? "Our yarn"
-        : order.orderType === "party_yarn"
-          ? "Party's yarn"
-          : "Not specified",
-    ),
-    row(
-      "location",
-      "Delivery location",
-      [order.deliveryLocationName, order.deliveryLocationAddress]
-        .filter(Boolean)
-        .join(" · "),
-    ),
-    row("reference", "Party reference", order.partyReference),
-    row("notes", "Notes", order.notes),
-    row("status", "Status", status(order.status)),
-    row("reason", "Status reason", order.statusReason),
-    ...order.lines.map((line, index) =>
-      row(
-        `line:${index}`,
-        `Item ${index + 1}`,
-        [
-          line.denier,
-          line.colorName || "Undyed / Raw",
-          line.targetKg === null ? null : `Target ${line.targetKg} kg`,
-          line.targetCones === null ? null : `Target ${line.targetCones} cones`,
-          status(line.status),
-          line.statusReason,
-          line.notes,
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      ),
-    ),
-  ];
-}
 /**
  * Order change history: the same shared version cards as raw material and
  * masters, newest first, with one Restore action on older versions.
@@ -153,7 +100,7 @@ export function OrderHistoryPage({
     <WorkPage
       id="order-history"
       width="standard"
-      title="History"
+      title="Change history"
       description={`${formatOrderNumber(order.number)} · ${order.partyName}`}
       onBack={() => {
         if (!pending.current) onBack();
@@ -221,9 +168,9 @@ export function OrderHistoryPage({
                 before={
                   version.before == null
                     ? version.before
-                    : fields(version.before)
+                    : orderFields(version.before)
                 }
-                after={fields(version.data)}
+                after={orderFields(version.data)}
                 canRestore={canRestore}
                 restoring={restoring === version.version}
                 mutationPending={saving}

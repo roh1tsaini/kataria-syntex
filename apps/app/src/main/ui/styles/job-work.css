@@ -176,6 +176,13 @@
   font-weight: 500;
   line-height: 1.4;
 }
+/* A section with nothing to list yet keeps one quiet muted note. */
+.job-detail-empty {
+  padding-inline: var(--space-unit);
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
 .job-remarks {
   display: grid;
   gap: var(--space-unit);
@@ -454,6 +461,10 @@
   .job-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  /* Enlarged text needs one fact per row so labels never squeeze. */
+  :root[data-text-large] .job-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
   /* An odd count of facts spans the last row instead of leaving a blank half. */
   .job-facts > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -464,7 +475,8 @@
   grid-template-columns: minmax(0, 1fr);
 }
 @media (width < 360px) {
-  .receipt-gt-grid {
+  .receipt-gt-grid,
+  .job-facts {
     grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,9 +1,9 @@
-import { compareFields, type DiffField } from "./history-diff";
+import {
+  BLANK_FIELD_VALUE,
+  compareFields,
+  type DiffField,
+} from "./history-diff";
 import "./history-diff.css";
-
-function isFilledValue(value: string | null): value is string {
-  return value !== null && value !== "" && value !== "Empty";
-}
 
 export function HistoryComparison({
   before,
@@ -26,7 +26,9 @@ export function HistoryComparison({
   const rows = compareFields(before ?? [], after);
 
   if (created) {
-    const filled = rows.filter((row) => isFilledValue(row.after));
+    const filled = rows.filter(
+      (row) => row.after !== null && row.after !== "" && !row.afterBlank,
+    );
     return (
       <div className="history-diff">
         {filled.length === 0 ? (
@@ -53,35 +55,45 @@ export function HistoryComparison({
         <p className="history-diff-note">No field changes.</p>
       ) : (
         <dl className="history-diff-list">
-          {rows.map((row) => (
-            <div key={row.key} className="history-diff-row">
-              <dt className="history-diff-label">{row.label}</dt>
-              <dd className="history-diff-values">
-                <del
-                  className={
-                    row.before !== null
-                      ? "history-diff-before"
-                      : "history-diff-before history-diff-empty"
-                  }
-                >
-                  {row.before ?? "Not present"}
-                </del>
-                <span className="history-diff-arrow" aria-hidden="true">
-                  →
-                </span>
-                <span className="sr-only"> changed to </span>
-                <ins
-                  className={
-                    row.after !== null
-                      ? "history-diff-after"
-                      : "history-diff-after history-diff-empty"
-                  }
-                >
-                  {row.after ?? "Not present"}
-                </ins>
-              </dd>
-            </div>
-          ))}
+          {rows.map((row) => {
+            const beforeText =
+              row.before === null || row.before === ""
+                ? BLANK_FIELD_VALUE
+                : row.before;
+            const afterText =
+              row.after === null || row.after === ""
+                ? BLANK_FIELD_VALUE
+                : row.after;
+            return (
+              <div key={row.key} className="history-diff-row">
+                <dt className="history-diff-label">{row.label}</dt>
+                <dd className="history-diff-values">
+                  <del
+                    className={
+                      row.before !== null && !row.beforeBlank
+                        ? "history-diff-before"
+                        : "history-diff-before history-diff-empty"
+                    }
+                  >
+                    {beforeText}
+                  </del>
+                  <span className="history-diff-arrow" aria-hidden="true">
+                    →
+                  </span>
+                  <span className="sr-only"> changed to </span>
+                  <ins
+                    className={
+                      row.after !== null && !row.afterBlank
+                        ? "history-diff-after"
+                        : "history-diff-after history-diff-empty"
+                    }
+                  >
+                    {afterText}
+                  </ins>
+                </dd>
+              </div>
+            );
+          })}
         </dl>
       )}
     </div>

@@ -65,7 +65,7 @@ for (const theme of ["light", "dark"] as const) {
       0,
     );
     await expect(
-      createdVersion.getByText("Empty", { exact: true }),
+      createdVersion.getByText("Not recorded", { exact: true }),
     ).toHaveCount(0);
 
     await createdVersion
@@ -73,7 +73,7 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await page
       .getByRole("alertdialog")
-      .getByRole("button", { name: "Restore", exact: true })
+      .getByRole("button", { name: "Restore version", exact: true })
       .click();
     const restoredVersion = history.getByRole("listitem").filter({
       has: page.getByText("Version 3", { exact: true }),

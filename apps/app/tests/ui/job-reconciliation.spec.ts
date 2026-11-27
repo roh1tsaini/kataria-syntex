@@ -211,7 +211,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByText("Settlement reversed.").first()).toBeVisible();
     await expect(reversePage).toBeHidden();
     await page.getByRole("button", { name: /Settlement history/i }).click();
-    await expect(page.getByText(/Reversed shortage/).first()).toBeVisible();
+    await expect(
+      page.getByText(/Reversed goods shortage/).first(),
+    ).toBeVisible();
 
     // 5. Print A4 HTML verification & CSV download check
     if (isPhone) {

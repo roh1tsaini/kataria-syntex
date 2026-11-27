@@ -6,7 +6,7 @@ import {
   readOperationHistory,
   restoreOperationVersionEntry,
   toastError,
-  toastSuccess,
+  toastUpdate,
   useAuth,
 } from "@kataria-syntex/app-core";
 import {
@@ -45,6 +45,27 @@ function versionFields(
   }
   const parsed = challanRecordSchema.safeParse(value);
   return parsed.success ? challanFields(parsed.data) : null;
+}
+
+function recordDescription(
+  kind: OperationKind,
+  value: unknown,
+): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  if (kind === "packing") {
+    const parsed = packingRecordSchema.safeParse(value);
+    if (!parsed.success) return undefined;
+    return [
+      parsed.data.lotNo ? `Lot ${parsed.data.lotNo}` : "Packing entry",
+      parsed.data.colorLabel || null,
+      parsed.data.denier || null,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+  const parsed = challanRecordSchema.safeParse(value);
+  if (!parsed.success) return undefined;
+  return `${parsed.data.challanNo} · ${parsed.data.partyName}`;
 }
 
 function asHistoryKind(kind: string): HistoryKind {
@@ -87,7 +108,7 @@ export function OperationHistoryPage({
       title: `Restore version ${version}?`,
       description:
         "These saved details will become a new change and adjust linked stock if available.",
-      confirmLabel: "Restore",
+      confirmLabel: "Restore version",
     });
     if (!approved) {
       restorePending.current = false;
@@ -96,7 +117,7 @@ export function OperationHistoryPage({
     setRestoring(version);
     try {
       await restoreOperationVersionEntry(kind, company, id, version);
-      toastSuccess("Restored");
+      toastUpdate("Version restored");
       await invalidateOperations(company);
       await query.refetch();
     } catch (error) {
@@ -107,11 +128,17 @@ export function OperationHistoryPage({
     }
   };
 
+  const latestVersion = query.data?.versions[0];
+  const description = latestVersion
+    ? recordDescription(kind, latestVersion.data)
+    : undefined;
+
   return (
     <WorkPage
       id="operation-history"
       width="standard"
-      title={kind === "packing" ? "Packing history" : "Challan history"}
+      title="Change history"
+      description={description}
       onBack={() => {
         if (!restorePending.current) onBack();
       }}

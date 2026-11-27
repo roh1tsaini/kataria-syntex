@@ -268,7 +268,8 @@ export function OrderDetailsPage({
     <WorkPage
       id="order-details"
       width="compact"
-      title={`${formatOrderNumber(order.number)} · ${order.partyName}`}
+      title={order.partyName}
+      description={formatOrderNumber(order.number)}
       onBack={onBack}
       backDisabled={busy}
     >
@@ -297,10 +298,6 @@ export function OrderDetailsPage({
       >
         <dl className="job-facts">
           <div>
-            <dt>Order number</dt>
-            <dd>{formatOrderNumber(order.number)}</dd>
-          </div>
-          <div>
             <dt>Status</dt>
             <dd>
               <Status
@@ -311,15 +308,11 @@ export function OrderDetailsPage({
             </dd>
           </div>
           <div>
-            <dt>Party</dt>
-            <dd>{order.partyName}</dd>
-          </div>
-          <div>
             <dt>Order date</dt>
             <dd>{fmtDay(order.date)}</dd>
           </div>
           <div>
-            <dt>Delivery / Due date</dt>
+            <dt>Due / Delivery date</dt>
             <dd>
               {order.dueDate ? fmtDay(order.dueDate) : "No due date"}
               {overdue && (

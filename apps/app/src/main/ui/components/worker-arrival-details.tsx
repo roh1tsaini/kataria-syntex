@@ -6,7 +6,7 @@ import {
   type WorkerArrivalPage,
   type JobSend,
 } from "@kataria-syntex/shared";
-import { fmtDateTime } from "@kataria-syntex/app-core";
+import { fmtRelativeTime } from "@kataria-syntex/app-core";
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
@@ -73,6 +73,7 @@ export function WorkerArrivalDetails({
     arrival.measurements.netKg,
     arrival.outputs.map((output) => output.measurements.netKg),
   );
+  const edited = fmtRelativeTime(record.updatedAt, { freshLabel: "just now" });
   return (
     <WorkPage
       id="worker-arrival-details"
@@ -141,21 +142,23 @@ export function WorkerArrivalDetails({
               </dd>
             </div>
             <div>
-              <dt>Cones / bags</dt>
-              <dd>
-                {output.cones ?? "Unknown"} / {output.bags ?? "Unknown"}
-              </dd>
+              <dt>Cones</dt>
+              <dd>{output.cones ?? "Unknown"}</dd>
+            </div>
+            <div>
+              <dt>Bags</dt>
+              <dd>{output.bags ?? "Unknown"}</dd>
             </div>
             {output.measurements.grossKg !== null && (
               <div>
-                <dt>Gross kg</dt>
-                <dd>{fmtKg(output.measurements.grossKg)}</dd>
+                <dt>Gross</dt>
+                <dd>{fmtKg(output.measurements.grossKg)} kg</dd>
               </div>
             )}
             {output.measurements.tareKg !== null && (
               <div>
-                <dt>Tare kg</dt>
-                <dd>{fmtKg(output.measurements.tareKg)}</dd>
+                <dt>Tare</dt>
+                <dd>{fmtKg(output.measurements.tareKg)} kg</dd>
               </div>
             )}
             {output.lotNo && (
@@ -211,9 +214,10 @@ export function WorkerArrivalDetails({
         </p>
       )}
       <p className="text-(length:--text-meta) text-muted-foreground">
-        Updated{" "}
-        <time dateTime={record.updatedAt}>{fmtDateTime(record.updatedAt)}</time>{" "}
-        · Revision {record.revision}
+        Last edited{" "}
+        <time dateTime={record.updatedAt} title={edited.exact}>
+          {edited.text}
+        </time>
       </p>
       {onEdit && (
         <div className="work-page-actions">

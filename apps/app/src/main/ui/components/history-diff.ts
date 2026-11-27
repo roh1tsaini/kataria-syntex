@@ -13,31 +13,66 @@ import {
   type ChallanRecord,
   type HistoryPayload,
   type MasterInput,
+  type OrderRecord,
+  type OrderStatus,
   type PackingRecord,
   type RawSnapshot,
 } from "@kataria-syntex/shared";
 import { formatReceiptWeight } from "@kataria-syntex/app-core";
 
+export const BLANK_FIELD_VALUE = "Not recorded";
+
 export type DiffField = {
   key: string;
   label: string;
   value: string;
+  blank?: boolean;
   identity?: string;
 };
-type DiffRow = {
+export type DiffRow = {
   key: string;
   label: string;
   before: string | null;
   after: string | null;
+  beforeBlank: boolean;
+  afterBlank: boolean;
 };
+
+function isBlankInput(
+  value: string | number | boolean | null | undefined,
+): value is null | undefined | "" {
+  return value === null || value === undefined || value === "";
+}
+
 const display = (value: string | number | boolean | null | undefined) =>
-  value === null || value === undefined || value === ""
-    ? "Empty"
+  isBlankInput(value)
+    ? BLANK_FIELD_VALUE
     : typeof value === "boolean"
       ? value
         ? "Yes"
         : "No"
       : String(value);
+
+export function diffField(
+  key: string,
+  label: string,
+  value: string | number | boolean | null | undefined,
+  identity?: string,
+): DiffField {
+  return {
+    key,
+    label,
+    value: display(value),
+    blank: isBlankInput(value),
+    ...(identity !== undefined ? { identity } : {}),
+  };
+}
+
+function isFieldBlank(field: DiffField | undefined): boolean {
+  if (!field) return true;
+  if (field.blank !== undefined) return field.blank;
+  return field.value === "" || field.value === BLANK_FIELD_VALUE;
+}
 
 export function compareFields(
   before: DiffField[],
@@ -54,8 +89,10 @@ export function compareFields(
       {
         key,
         label: b?.label ?? a?.label ?? "",
-        before: a?.value ?? null,
-        after: b?.value ?? null,
+        before: a ? a.value : null,
+        after: b ? b.value : null,
+        beforeBlank: isFieldBlank(a),
+        afterBlank: isFieldBlank(b),
       },
     ];
   });
@@ -71,13 +108,19 @@ export function rawFields(
       label: "Entry type",
       value: data.entryKind === "opening_stock" ? "Opening stock" : "Receipt",
     },
-    { key: "date", label: "Date", value: fmtDay(data.date) },
+    {
+      key: "date",
+      label: "Date",
+      value: fmtDay(data.date),
+      identity: data.date,
+    },
     {
       key: "sender",
       label: "Sender",
       value: data.supplierId
         ? (payload.partyNames[data.supplierId] ?? "Name unavailable")
-        : "Empty",
+        : BLANK_FIELD_VALUE,
+      blank: !data.supplierId,
       identity: data.supplierId ?? "",
     },
     {
@@ -89,53 +132,54 @@ export function rawFields(
         "Name unavailable",
       identity: data.ownerId,
     },
-    { key: "lot", label: "Lot", value: display(data.lotNo) },
+    diffField("lot", "Lot", data.lotNo),
     {
       key: "net",
       label: "Net",
       value: formatReceiptWeight(data.netKg),
+      blank: false,
       identity: String(data.netKg),
     },
     {
       key: "gross",
       label: "Gross",
-      value: data.grossKg === null ? "Empty" : `${fmtKg(data.grossKg)} kg`,
+      value:
+        data.grossKg === null ? BLANK_FIELD_VALUE : `${fmtKg(data.grossKg)} kg`,
+      blank: data.grossKg === null,
       identity: String(data.grossKg),
     },
     {
       key: "tare",
       label: "Tare",
-      value: data.tareKg === null ? "Empty" : `${fmtKg(data.tareKg)} kg`,
+      value:
+        data.tareKg === null ? BLANK_FIELD_VALUE : `${fmtKg(data.tareKg)} kg`,
+      blank: data.tareKg === null,
       identity: String(data.tareKg),
     },
-    { key: "denier", label: "Denier", value: display(data.denier) },
-    { key: "bags", label: "Bags", value: display(data.bags) },
+    diffField("denier", "Denier", data.denier),
+    diffField("bags", "Bags", data.bags),
     {
       key: "eachBagKg",
       label: "Each bag weight",
-      value: data.eachBagKg === null ? "Empty" : `${fmtKg(data.eachBagKg)} kg`,
+      value:
+        data.eachBagKg === null
+          ? BLANK_FIELD_VALUE
+          : `${fmtKg(data.eachBagKg)} kg`,
+      blank: data.eachBagKg === null,
       identity: String(data.eachBagKg),
     },
-    { key: "cones", label: "Cones", value: display(data.cones) },
-    { key: "boxes", label: "Boxes", value: display(data.boxes) },
-    { key: "doNo", label: "DO no", value: display(data.doNo) },
-    {
-      key: "challan",
-      label: "Godown challan no",
-      value: display(data.challanNo),
-    },
-    {
-      key: "invoiceNo",
-      label: "Supplier invoice no",
-      value: display(data.invoiceNo),
-    },
-    {
-      key: "creditNoteWithStock",
-      label: "Credit note with stock",
-      value: data.creditNoteWithStock ? "Yes" : "Empty",
-      identity: String(data.creditNoteWithStock),
-    },
-    { key: "notes", label: "Notes", value: display(data.notes) },
+    diffField("cones", "Cones", data.cones),
+    diffField("boxes", "Boxes", data.boxes),
+    diffField("doNo", "DO no", data.doNo),
+    diffField("challan", "Godown challan no", data.challanNo),
+    diffField("invoiceNo", "Supplier invoice no", data.invoiceNo),
+    diffField(
+      "creditNoteWithStock",
+      "Credit note with stock",
+      data.creditNoteWithStock,
+      String(data.creditNoteWithStock),
+    ),
+    diffField("notes", "Notes", data.notes),
   ];
 }
 
@@ -147,44 +191,35 @@ export function packingFields(data: PackingRecord): DiffField[] {
       value: fmtDay(data.date),
       identity: data.date,
     },
-    {
-      key: "financialYear",
-      label: "Financial year",
-      value: display(data.financialYear),
-    },
+    diffField("financialYear", "Financial year", data.financialYear),
     {
       key: "source",
       label: "Source stock",
       value: data.lotNo ? `Lot ${data.lotNo}` : "Measured factory stock",
       identity: data.sourceBatchId,
     },
-    {
-      key: "customer",
-      label: "Customer",
-      value: display(data.customerName),
-      identity: data.customerId ?? "",
-    },
-    { key: "lot", label: "Lot number", value: display(data.lotNo) },
+    diffField("customer", "Customer", data.customerName, data.customerId ?? ""),
+    diffField("lot", "Lot number", data.lotNo),
     {
       key: "color",
       label: "Color",
       value: data.colorLabel || "Undyed / Raw",
       identity: data.colorId ?? "",
     },
-    { key: "denier", label: "Denier / quality", value: display(data.denier) },
-    {
-      key: "tubeTare",
-      label: "Tube tare",
-      value: display(data.tubeTareLabel),
-      identity: `${data.tubeTareId ?? ""}:${data.tubeGrams}`,
-    },
-    {
-      key: "boxTare",
-      label: "Box tare",
-      value: display(data.boxTareLabel),
-      identity: `${data.boxTareId ?? ""}:${data.boxGrams}`,
-    },
-    { key: "remarks", label: "Remarks", value: display(data.remarks) },
+    diffField("denier", "Denier / quality", data.denier),
+    diffField(
+      "tubeTare",
+      "Tube tare",
+      data.tubeTareLabel,
+      `${data.tubeTareId ?? ""}:${data.tubeGrams}`,
+    ),
+    diffField(
+      "boxTare",
+      "Box tare",
+      data.boxTareLabel,
+      `${data.boxTareId ?? ""}:${data.boxGrams}`,
+    ),
+    diffField("remarks", "Remarks", data.remarks),
     {
       key: "totals",
       label: "Batch totals",
@@ -237,61 +272,47 @@ export function challanFields(data: ChallanRecord): DiffField[] {
       value: fmtDay(data.date),
       identity: data.date,
     },
-    {
-      key: "financialYear",
-      label: "Financial year",
-      value: display(data.financialYear),
-    },
+    diffField("financialYear", "Financial year", data.financialYear),
     {
       key: "party",
       label: "Party",
       value: data.partyName,
       identity: data.partyId,
     },
-    {
-      key: "location",
-      label: "Deliver at",
-      value: display(data.deliveryLocationLabel),
-      identity: data.deliveryLocationId ?? "",
-    },
-    {
-      key: "consignee",
-      label: "Consignee / Delivery At",
-      value: display(
-        [data.consigneeName, data.consigneeAddress].filter(Boolean).join(" · "),
-      ),
-      identity: `${data.consigneePartyId ?? ""}:${data.consigneeName}:${data.consigneeAddress}`,
-    },
-    {
-      key: "through",
-      label: "Through",
-      value: display(data.through),
-      identity: `${data.throughPartyId ?? ""}:${data.through}`,
-    },
-    {
-      key: "ppRrMrNo",
-      label: "P/P / R.R / M.R. No.",
-      value: display(data.ppRrMrNo),
-    },
-    { key: "lrNo", label: "L.R. No.", value: display(data.lrNo) },
-    { key: "vehicle", label: "Vehicle no", value: display(data.vehicleNo) },
-    { key: "driver", label: "Driver", value: display(data.driver) },
-    { key: "eway", label: "E-way bill no", value: display(data.ewayBillNo) },
-    {
-      key: "broker",
-      label: "Broker",
-      value: display(data.broker),
-      identity: `${data.brokerId ?? ""}:${data.broker}`,
-    },
-    {
-      key: "buyersOrderNo",
-      label: "Buyer's Order No.",
-      value: display(data.buyersOrderNo),
-    },
-    { key: "invoiceNo", label: "Invoice No.", value: display(data.invoiceNo) },
-    { key: "hsn", label: "HSN code", value: display(data.hsnCode) },
-    { key: "remarks", label: "Remarks", value: display(data.remarks) },
-    { key: "reason", label: "Change reason", value: display(data.reason) },
+    diffField(
+      "location",
+      "Deliver at",
+      data.deliveryLocationLabel,
+      data.deliveryLocationId ?? "",
+    ),
+    diffField(
+      "consignee",
+      "Consignee / Delivery At",
+      [data.consigneeName, data.consigneeAddress].filter(Boolean).join(" · "),
+      `${data.consigneePartyId ?? ""}:${data.consigneeName}:${data.consigneeAddress}`,
+    ),
+    diffField(
+      "through",
+      "Through",
+      data.through,
+      `${data.throughPartyId ?? ""}:${data.through}`,
+    ),
+    diffField("ppRrMrNo", "P/P / R.R / M.R. No.", data.ppRrMrNo),
+    diffField("lrNo", "L.R. No.", data.lrNo),
+    diffField("vehicle", "Vehicle no", data.vehicleNo),
+    diffField("driver", "Driver", data.driver),
+    diffField("eway", "E-way bill no", data.ewayBillNo),
+    diffField(
+      "broker",
+      "Broker",
+      data.broker,
+      `${data.brokerId ?? ""}:${data.broker}`,
+    ),
+    diffField("buyersOrderNo", "Buyer's Order No.", data.buyersOrderNo),
+    diffField("invoiceNo", "Invoice No.", data.invoiceNo),
+    diffField("hsn", "HSN code", data.hsnCode),
+    diffField("remarks", "Remarks", data.remarks),
+    diffField("reason", "Change reason", data.reason),
     {
       key: "totals",
       label: "Totals",
@@ -338,7 +359,7 @@ export function masterFields(
     label: string,
     value: string | number | boolean | null | undefined,
     identity?: string,
-  ) => fields.push({ key, label, value: display(value), identity });
+  ) => fields.push(diffField(key, label, value, identity));
   add("name", "Name", data.name);
   if (data.kind === "company" || data.kind === "party") {
     add("address", "Address", data.address);
@@ -476,4 +497,113 @@ export function masterFields(
     add("active", "Active", data.active);
   }
   return fields;
+}
+
+function orderStatusText(value: OrderStatus): string {
+  return value === "in_progress"
+    ? "In progress"
+    : value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+export function orderFields(order: OrderRecord): DiffField[] {
+  const lines = [...order.lines].sort((a, b) => a.position - b.position);
+  return [
+    diffField("party", "Party", order.partyName, order.partyId),
+    {
+      key: "date",
+      label: "Order date",
+      value: fmtDay(order.date),
+      blank: false,
+      identity: order.date,
+    },
+    {
+      key: "due",
+      label: "Due / Delivery date",
+      value: order.dueDate ? fmtDay(order.dueDate) : "Not set",
+      blank: false,
+      identity: order.dueDate ?? "",
+    },
+    diffField(
+      "type",
+      "Order type",
+      order.orderType === "own_yarn"
+        ? "Our yarn"
+        : order.orderType === "party_yarn"
+          ? "Party's yarn"
+          : "Not specified",
+    ),
+    diffField(
+      "location",
+      "Delivery location",
+      [order.deliveryLocationName, order.deliveryLocationAddress]
+        .filter(Boolean)
+        .join(" · "),
+    ),
+    diffField("reference", "Party reference", order.partyReference),
+    diffField("notes", "Notes", order.notes),
+    diffField("status", "Status", orderStatusText(order.status)),
+    diffField("reason", "Status reason", order.statusReason),
+    ...lines.flatMap((line, index) => {
+      const itemNumber = index + 1;
+      const prefix = `line:${itemNumber}`;
+      const labelPrefix = `Item ${itemNumber}`;
+      const colorValue =
+        line.colorId === null
+          ? "Undyed / Raw"
+          : [
+              line.colorName,
+              line.colorCode,
+              line.colorPartyName && line.colorPartyId !== order.partyId
+                ? line.colorPartyName
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "Name unavailable";
+      return [
+        diffField(
+          `${prefix}:denier`,
+          `${labelPrefix} denier / quality`,
+          line.denier,
+        ),
+        {
+          key: `${prefix}:color`,
+          label: `${labelPrefix} color`,
+          value: colorValue,
+          blank: false,
+          identity: line.colorId ?? "",
+        },
+        {
+          key: `${prefix}:targetKg`,
+          label: `${labelPrefix} target weight`,
+          value:
+            line.targetKg === null
+              ? BLANK_FIELD_VALUE
+              : `${fmtKg(line.targetKg)} kg`,
+          blank: line.targetKg === null,
+          identity: String(line.targetKg),
+        },
+        {
+          key: `${prefix}:targetCones`,
+          label: `${labelPrefix} target cones`,
+          value:
+            line.targetCones === null
+              ? BLANK_FIELD_VALUE
+              : `${line.targetCones.toLocaleString("en-IN")} ${line.targetCones === 1 ? "cone" : "cones"}`,
+          blank: line.targetCones === null,
+          identity: String(line.targetCones),
+        },
+        diffField(
+          `${prefix}:status`,
+          `${labelPrefix} status`,
+          orderStatusText(line.status),
+        ),
+        diffField(
+          `${prefix}:reason`,
+          `${labelPrefix} status reason`,
+          line.statusReason,
+        ),
+        diffField(`${prefix}:notes`, `${labelPrefix} note`, line.notes),
+      ];
+    }),
+  ];
 }

@@ -73,7 +73,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Restore version 1", exact: true })
       .click();
     await restoreConfirm
-      .getByRole("button", { name: "Restore", exact: true })
+      .getByRole("button", { name: "Restore version", exact: true })
       .click();
     await expect(
       history
@@ -277,7 +277,7 @@ test("senderless receipts keep notes through create, reload, edit and history re
     name: "Restore version 1?",
   });
   await confirmation
-    .getByRole("button", { name: "Restore", exact: true })
+    .getByRole("button", { name: "Restore version", exact: true })
     .click();
   await expect(
     history

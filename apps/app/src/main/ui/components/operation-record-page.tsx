@@ -10,6 +10,7 @@ import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -43,11 +44,12 @@ export function OperationRecordPage<K extends OperationKind>({
   // state instead of a retry that fails every time.
   const missing =
     query.error instanceof ApiError && query.error.code === "not_found";
+  const register = kind === "packing" ? "packing" : "challans";
   return (
     <WorkPage
       id="operation-record"
       width="compact"
-      title={missing ? "Entry not found" : "Entry unavailable"}
+      title={missing ? "Entry" : "Entry unavailable"}
       onBack={onBack}
     >
       {missing ? (
@@ -56,11 +58,17 @@ export function OperationRecordPage<K extends OperationKind>({
             <EmptyMedia variant="icon">
               <FileQuestion aria-hidden />
             </EmptyMedia>
-            <EmptyTitle>This entry is no longer here</EmptyTitle>
+            <EmptyTitle>Entry not found</EmptyTitle>
             <EmptyDescription>
-              It may have been deleted or moved to the Recycle bin.
+              This entry was deleted, or the link is out of date. Deleted
+              entries stay in the Recycle bin for 30 days.
             </EmptyDescription>
           </EmptyHeader>
+          <EmptyContent>
+            <Button variant="outline" onClick={onBack}>
+              Back to {register}
+            </Button>
+          </EmptyContent>
         </Empty>
       ) : (
         <ScreenNotice

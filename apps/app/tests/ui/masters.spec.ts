@@ -305,7 +305,7 @@ test("company details validate, survive a failed save, update the switcher and r
   await version1.getByRole("button", { name: "Restore version 1" }).click();
   await page
     .getByRole("alertdialog")
-    .getByRole("button", { name: "Restore", exact: true })
+    .getByRole("button", { name: "Restore version", exact: true })
     .click();
   const version3 = history.getByRole("listitem").filter({
     has: page.getByText("Version 3", { exact: true }),

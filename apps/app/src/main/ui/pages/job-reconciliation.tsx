@@ -1351,7 +1351,7 @@ function SettlementsSection({
                         )}
                       </td>
                       <td className="numeric font-medium text-foreground">
-                        {fmtKg(item.kg)}
+                        {kgText(item.kg)}
                       </td>
                       {canSettle && (
                         <td className="register-col-actions text-right">
@@ -1379,10 +1379,9 @@ function SettlementsSection({
                   <div>
                     <p className="job-detail-line font-medium">
                       {ev.kind === "reverse" ? "Reversed" : "Settled"}{" "}
-                      {ev.settlementKind === "shortage"
-                        ? "shortage"
-                        : "surplus"}{" "}
-                      · {ev.quality} · {kgText(ev.kg)}
+                      {SETTLEMENT_KIND[ev.settlementKind].label.toLowerCase()}
+                      {" · "}
+                      {ev.quality} · {kgText(ev.kg)}
                     </p>
                     <p className="job-fact-note">
                       {ev.userName} · {fmtDateTime(ev.at)}
