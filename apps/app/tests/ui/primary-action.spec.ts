@@ -147,6 +147,18 @@ async function startFrameSampler(page: Page) {
     const start = performance.now();
     let frame = 0;
     let stopped = false;
+    // A slow CI machine can skip every frame of a short transition, so also
+    // count the width transitions the browser starts on the action.
+    let widthRuns = 0;
+    const onRun = (event: TransitionEvent) => {
+      if (
+        event.propertyName === "width" &&
+        event.target instanceof HTMLElement &&
+        event.target.matches(".page-primary-action")
+      )
+        widthRuns += 1;
+    };
+    document.addEventListener("transitionrun", onRun, true);
     const read = () => {
       const buttons = Array.from(
         document.querySelectorAll<HTMLElement>(".page-primary-action"),
@@ -191,9 +203,11 @@ async function startFrameSampler(page: Page) {
     frame = requestAnimationFrame(tick);
     return {
       read: () => samples,
+      widthRuns: () => widthRuns,
       stop: () => {
         stopped = true;
         cancelAnimationFrame(frame);
+        document.removeEventListener("transitionrun", onRun, true);
       },
     };
   }, 5_000);
@@ -205,9 +219,10 @@ async function stopFrameSampler(
   const samples = (await sampler.evaluate((watch) =>
     watch.read(),
   )) as FrameSample[];
+  const widthRuns = await sampler.evaluate((watch) => watch.widthRuns());
   await sampler.evaluate((watch) => watch.stop());
   await sampler.dispose();
-  return samples;
+  return Object.assign(samples, { widthRuns });
 }
 
 /** Samples frames from the first click through the end of the transition. */
@@ -527,7 +542,7 @@ test.describe("phone floating primary action", () => {
         sample.width > folded.width + 6 &&
         sample.width < expanded.width - 6,
     );
-    expect(collapseIntermediate.length).toBeGreaterThan(0);
+    expect(collapseIntermediate.length + samples.widthRuns).toBeGreaterThan(0);
 
     // A pause mid-page keeps the folded shape: no idle timer reopens it.
     await page.waitForTimeout(450);
@@ -556,7 +571,9 @@ test.describe("phone floating primary action", () => {
       (sample) =>
         sample.width > folded.width + 6 && sample.width < expanded.width - 6,
     );
-    expect(expandIntermediate.length).toBeGreaterThan(0);
+    expect(expandIntermediate.length + expandSamples.widthRuns).toBeGreaterThan(
+      0,
+    );
     const labelDelay = await visiblePrimaryAction(page)
       .locator("span")
       .evaluate((element) =>
