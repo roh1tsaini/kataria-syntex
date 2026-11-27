@@ -22,7 +22,7 @@ const viewerRole = "33333333-3333-4333-8333-333333333333";
 const allRole = "44444444-4444-4444-8444-444444444444";
 
 async function chooseViewer(page: Page) {
-  await page.getByRole("combobox", { name: "Role", exact: true }).click();
+  await page.getByRole("combobox", { name: "Work role", exact: true }).click();
   await page.getByRole("option", { name: "Stock viewer", exact: true }).click();
 }
 
@@ -100,7 +100,7 @@ test("a new role can be created from staff selection without losing the staff dr
   await workForm
     .getByLabel("Mobile number", { exact: true })
     .fill("+919111222334");
-  await page.getByRole("combobox", { name: "Role", exact: true }).click();
+  await page.getByRole("combobox", { name: "Work role", exact: true }).click();
   await page
     .getByRole("option", { name: "Add work role…", exact: true })
     .click();
@@ -128,7 +128,7 @@ test("a new role can be created from staff selection without losing the staff dr
     "Receipt operator",
   );
   await expect(
-    page.getByRole("combobox", { name: "Role", exact: true }),
+    page.getByRole("combobox", { name: "Work role", exact: true }),
   ).toContainText("Receipt team");
   const saved = page.waitForResponse(
     (response) =>
@@ -492,7 +492,7 @@ test("role change patches the selected staff without revoking devices", async ({
   await expect(
     staffPage.getByRole("heading", { name: "Edit Packing operator" }),
   ).toBeVisible();
-  await staffPage.getByRole("combobox", { name: "Role" }).click();
+  await staffPage.getByRole("combobox", { name: "Work role" }).click();
   await page
     .getByRole("option", { name: "All work permissions", exact: true })
     .click();
@@ -590,7 +590,7 @@ test("the staff editor is a dedicated page; browser Back traverses the task firs
     .fill("Back keeper");
   await page
     .locator('[data-work-page="staff-form"]')
-    .getByRole("combobox", { name: "Role", exact: true })
+    .getByRole("combobox", { name: "Work role", exact: true })
     .click();
   await page
     .getByRole("option", { name: "Add work role…", exact: true })
