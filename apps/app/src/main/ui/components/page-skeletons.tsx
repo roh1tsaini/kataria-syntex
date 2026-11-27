@@ -26,8 +26,14 @@ export {
  * existing page gutter while a route chunk loads, so chrome never flashes.
  */
 
-/** PageHeader shape: title and description on the left, action on the right. */
-function PageHeaderSkeleton({ actions = 1 }: { actions?: 0 | 1 | 2 }) {
+/** PageHeader shape: title (and optional description) on the left, action on the right. */
+function PageHeaderSkeleton({
+  actions = 1,
+  description = false,
+}: {
+  actions?: 0 | 1 | 2;
+  description?: boolean;
+}) {
   return (
     <div className="page-header" aria-hidden>
       <div className="page-header-main">
@@ -41,7 +47,9 @@ function PageHeaderSkeleton({ actions = 1 }: { actions?: 0 | 1 | 2 }) {
           </div>
         )}
       </div>
-      <Skeleton className="page-description h-4 w-72 max-w-full" />
+      {description && (
+        <Skeleton className="page-description h-4 w-72 max-w-full" />
+      )}
     </div>
   );
 }
@@ -114,7 +122,7 @@ export function DeviceRowSkeleton({ action = true }: { action?: boolean }) {
 function DevicesSkeleton() {
   return (
     <PageLayout width="compact" role="status" aria-label="Loading devices">
-      <PageHeaderSkeleton />
+      <PageHeaderSkeleton description />
       <section className="register-section">
         <RegisterBar title={<Skeleton className="h-4 w-36" />} />
         <RegisterCard>
@@ -175,7 +183,7 @@ function RawMaterialSkeleton() {
 function RecycleBinSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading recycle bin">
-      <PageHeaderSkeleton actions={0} />
+      <PageHeaderSkeleton actions={0} description />
       <Skeleton className="h-14 w-full rounded-(--radius-surface)" />
       <section className="register-section">
         <RegisterToolbarSkeleton />
@@ -418,12 +426,11 @@ function PackingSkeleton() {
         className="register-summary"
         label="Packing summary"
         metrics={[
-          { label: "Draft batches", value: undefined },
-          { label: "Total boxes", value: undefined },
           { label: "Total net", value: undefined, unit: "kg" },
+          { label: "Saved batches", value: undefined },
+          { label: "Total boxes", value: undefined },
         ]}
       />
-      <Skeleton className="h-4 w-3/4 max-w-md" />
       <section className="register-section">
         <RegisterBar title={<Skeleton className="h-4 w-32" />} />
         <RegisterCard>
@@ -446,12 +453,11 @@ function ChallansSkeleton() {
         className="register-summary"
         label="Challan summary"
         metrics={[
-          { label: "Draft challans", value: undefined },
-          { label: "Total rows", value: undefined },
           { label: "Total net", value: undefined, unit: "kg" },
+          { label: "Saved challans", value: undefined },
+          { label: "Total rows", value: undefined },
         ]}
       />
-      <Skeleton className="h-4 w-3/4 max-w-md" />
       <section className="register-section">
         <RegisterBar title={<Skeleton className="h-4 w-32" />} />
         <RegisterCard>
@@ -476,10 +482,8 @@ function ColorRecipesSkeleton() {
         metrics={[
           { label: "Saved colors", value: undefined },
           { label: "Recipes", value: undefined },
-          { label: "Draft recipes", value: undefined },
         ]}
       />
-      <Skeleton className="h-4 w-3/4 max-w-md" />
       <section className="register-section">
         <RegisterBar title={<Skeleton className="h-4 w-44" />} />
         <RegisterCard>

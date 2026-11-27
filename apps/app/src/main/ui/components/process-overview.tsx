@@ -173,6 +173,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       quantity:
         order.lines.length > 1 ? `${order.lines.length} items · ${line}` : line,
       detail: [
+        order.lines.length > 1 ? statuses[order.status] : null,
         order.orderType === "own_yarn"
           ? "Our yarn"
           : order.orderType === "party_yarn"
@@ -184,7 +185,10 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
         .join(" · "),
       chips: [
         {
-          label: `${statuses[order.status]}${order.lines.length > 1 ? ` · ${completed}/${order.lines.length} completed` : ""}`,
+          label:
+            order.lines.length > 1
+              ? `${completed} of ${order.lines.length} done`
+              : statuses[order.status],
           tone: orderStatusBadgeVariant(order.status),
           status: order.status,
         },
@@ -230,7 +234,17 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
             : `Available: ${fmtKg(stock.availableKg)} kg`,
       quantityKg: hasKg ? `${fmtKg(stock.availableKg ?? 0)} kg` : undefined,
       quantitySub: hasKg ? "Available" : undefined,
-      detail: `${entry.ownerName}${entry.denier ? ` · ${entry.denier}` : ""}`,
+      detail: [
+        entry.ownerName,
+        entry.denier,
+        stock?.requiresCheck
+          ? "Physical check"
+          : stock && stock.differenceKg !== null && stock.differenceKg !== 0
+            ? `${stock.differenceKg > 0 ? "+" : ""}${fmtKg(stock.differenceKg)} kg difference`
+            : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
       chips: [
         ...(entry.entryKind === "opening_stock"
           ? [{ label: "Opening stock", tone: "secondary" as const }]
@@ -239,15 +253,15 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
           ? [{ label: "Credit note", tone: "secondary" as const }]
           : []),
         !stock
-          ? { label: "Stock summary unavailable", tone: "secondary" }
+          ? { label: "Stock unknown", tone: "secondary" }
           : stock.requiresCheck
             ? {
-                label: "Physical stock check needed",
+                label: "Check needed",
                 tone: "destructive",
               }
             : stock.differenceKg !== null && stock.differenceKg !== 0
               ? {
-                  label: `Stock difference: ${stock.differenceKg > 0 ? "+" : ""}${fmtKg(stock.differenceKg)} kg`,
+                  label: "Stock difference",
                   tone: "warning",
                 }
               : { label: "At factory", tone: "default" },
@@ -276,9 +290,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       detail: `${fmtKg(send.netKg)} kg sent · ${send.lotNo ? `Lot ${send.lotNo}` : "No lot"} · ${send.ownerName}`,
       chips: [
         {
-          label: !balance
-            ? "Worker balance unavailable"
-            : "Worker responsibility open",
+          label: !balance ? "Balance unknown" : "With worker",
           tone: !balance ? "secondary" : "default",
         },
       ],
@@ -295,7 +307,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     ...(arrival.uncheckedPortionCount > 0
       ? [
           {
-            label: `${arrival.uncheckedPortionCount} ${arrival.uncheckedPortionCount === 1 ? "portion" : "portions"} awaiting QC`,
+            label: `${arrival.uncheckedPortionCount} awaiting QC`,
             tone: "warning" as const,
           },
         ]
@@ -303,7 +315,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     ...(arrival.failedPortionCount
       ? [
           {
-            label: `${arrival.failedPortionCount} failed ${arrival.failedPortionCount === 1 ? "portion" : "portions"}`,
+            label: `${arrival.failedPortionCount} failed`,
             tone: "destructive" as const,
           },
         ]

@@ -453,7 +453,6 @@ export function ChallansPage() {
         <PageLayout>
           <PageHeader
             title="Challans"
-            description="Prepare delivery, return and custom challans with item rows and live totals."
             action={
               <>
                 {canSave && (
@@ -493,6 +492,15 @@ export function ChallansPage() {
             label="Challan summary"
             metrics={[
               {
+                label: "Total net",
+                value: companyId
+                  ? summary
+                    ? fmtKg(summary.totalNetKg)
+                    : undefined
+                  : fmtKg(0),
+                unit: "kg",
+              },
+              {
                 label: "Saved challans",
                 value: companyId
                   ? summary
@@ -507,15 +515,6 @@ export function ChallansPage() {
                     ? summary.totalRows.toLocaleString("en-IN")
                     : undefined
                   : "0",
-              },
-              {
-                label: "Total net",
-                value: companyId
-                  ? summary
-                    ? fmtKg(summary.totalNetKg)
-                    : undefined
-                  : fmtKg(0),
-                unit: "kg",
               },
             ]}
           />

@@ -2,10 +2,6 @@
   min-width: 0;
 }
 
-.process-toolbar .register-view-control {
-  margin-inline-start: auto;
-}
-
 .process-note-line {
   display: flex;
   flex-wrap: wrap;
@@ -71,5 +67,9 @@
   .process-toolbar .register-search {
     flex: 1 1 calc(8rem * var(--text-scale));
     width: auto;
+  }
+
+  .process-toolbar .register-view-control {
+    margin-inline-start: auto;
   }
 }

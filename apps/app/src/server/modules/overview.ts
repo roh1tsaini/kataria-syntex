@@ -404,7 +404,7 @@ async function queryJobLane(
     isNull(workerSendBalances.closedAt),
   );
   const workerNameExpr = sql<string>`coalesce(nullif(json_unquote(json_extract(${jobSends.data}, '$.workerName')), ''), ${parties.name}, '')`;
-  const balanceText = sql<string>`case when ${workerSendBalances.sendId} is null then 'worker balance unavailable pending weight unavailable' else 'worker responsibility open' end`;
+  const balanceText = sql<string>`case when ${workerSendBalances.sendId} is null then 'worker balance unavailable balance unknown pending weight unavailable' else 'worker responsibility open with worker' end`;
   const formattedDate = sql<string>`concat(${jobSends.date}, ' ', coalesce(date_format(${jobSends.date}, '%e %b %Y'), ''))`;
   const matching = and(
     companyFilter,

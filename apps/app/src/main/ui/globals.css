@@ -257,6 +257,7 @@
   --content-max-form: 720px;
   --content-max: 1120px;
   --content-max-wide: 1480px;
+  --search-max-w: 28rem;
   --form-dialog-w: 780px;
   --form-dialog-max-h: 820px;
   --calendar-w: 320px;

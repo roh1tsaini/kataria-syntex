@@ -339,7 +339,6 @@ export function PackingPage() {
         <PageLayout>
           <PageHeader
             title="Packing"
-            description="Record packed cartons and boxes with gross, tare and net weights."
             action={
               canSave && (
                 <PagePrimaryAction
@@ -356,6 +355,15 @@ export function PackingPage() {
             className="register-summary"
             label="Packing summary"
             metrics={[
+              {
+                label: "Total net",
+                value: companyId
+                  ? summary
+                    ? fmtKg(summary.totalNetKg)
+                    : undefined
+                  : fmtKg(0),
+                unit: "kg",
+              },
               {
                 label: "Saved batches",
                 value: companyId
@@ -375,15 +383,6 @@ export function PackingPage() {
                   companyId && summary && summary.rejectBoxes > 0
                     ? `${summary.rejectBoxes.toLocaleString("en-IN")} reject`
                     : undefined,
-              },
-              {
-                label: "Total net",
-                value: companyId
-                  ? summary
-                    ? fmtKg(summary.totalNetKg)
-                    : undefined
-                  : fmtKg(0),
-                unit: "kg",
               },
             ]}
           />

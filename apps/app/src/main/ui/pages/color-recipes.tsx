@@ -307,7 +307,6 @@ export function ColorRecipesPage() {
         <PageLayout>
           <PageHeader
             title="Color recipes"
-            description="Shade recipes with dyes, chemicals and bath settings, scaled to any batch weight."
             action={
               canSave && (
                 <PagePrimaryAction

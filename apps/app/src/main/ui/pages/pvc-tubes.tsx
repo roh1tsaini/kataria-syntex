@@ -361,7 +361,6 @@ export function PvcTubesPage() {
         <PageLayout>
           <PageHeader
             title="PVC tubes"
-            description="Tube stock for each supplier: inward bags and pieces, outward tubes with their loss allowance, and used tubes that come back."
             action={
               canManage && (
                 <PagePrimaryAction

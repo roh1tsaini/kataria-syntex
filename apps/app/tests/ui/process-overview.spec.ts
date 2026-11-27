@@ -142,7 +142,7 @@ for (const theme of ["light", "dark"] as const) {
       `[data-record-id="arrival:${arrival.arrival.id}"]`,
     );
     await expect(returnCard).toContainText("OVERVIEW-RETURN");
-    await expect(returnCard).toContainText("1 failed portion");
+    await expect(returnCard).toContainText("1 failed");
     await page.getByRole("button", { name: "Why?", exact: true }).click();
     await expect(
       page.getByText(
@@ -202,8 +202,8 @@ test("an actionable return awaiting QC keeps its independent pending reason whil
     `[data-record-id="arrival:${arrival.arrival.id}"]`,
   );
   await expect(card).toContainText("Needs matching");
-  await expect(card).toContainText("1 portion awaiting QC");
-  await expect(card).not.toContainText("failed portion");
+  await expect(card).toContainText("1 awaiting QC");
+  await expect(card).not.toContainText("failed");
   await expect(
     returnsCol.locator(`[data-record-id="arrival:${matched.arrival.id}"]`),
   ).toHaveCount(0);
@@ -213,8 +213,8 @@ test("an actionable return awaiting QC keeps its independent pending reason whil
     .getByRole("searchbox", { name: "Search process overview" })
     .fill("awaiting QC");
   await expect(list).toContainText("OVERVIEW-RETURN");
-  await expect(list).toContainText("1 portion awaiting QC");
-  await expect(list).not.toContainText("Worker responsibility open");
+  await expect(list).toContainText("1 awaiting QC");
+  await expect(list).not.toContainText("With worker");
 });
 
 test("a partial send uses the receipt's actual batch, survives reload and returns to the retained overview", async ({

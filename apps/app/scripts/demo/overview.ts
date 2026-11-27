@@ -205,8 +205,8 @@ export function demoOverviewApi({
             send.date,
             fmtDay(send.date),
             balance
-              ? "worker responsibility open"
-              : "worker balance unavailable pending weight unavailable",
+              ? "worker responsibility open with worker"
+              : "worker balance unavailable balance unknown pending weight unavailable",
             ...send.rows.map((row) => row.colorName ?? ""),
           ]
             .join(" ")

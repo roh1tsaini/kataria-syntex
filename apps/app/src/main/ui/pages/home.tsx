@@ -434,13 +434,6 @@ export function HomePage() {
         <PageLayout width="wide">
           <PageHeader
             title="Overview"
-            description={
-              company
-                ? `Stock and work recorded for ${company.name}.`
-                : noCompany
-                  ? "Add your company to start recording incoming yarn."
-                  : undefined
-            }
             action={
               loaded &&
               canCreate && (

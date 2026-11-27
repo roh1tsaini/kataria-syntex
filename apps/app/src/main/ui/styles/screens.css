@@ -571,6 +571,15 @@
   flex: 1 1 calc(9rem * var(--text-scale));
 }
 
+/* Wide toolbars cap search width so adjacent controls stay beside it rather
+ * than drifting to the far edge on registers with few toolbar controls. */
+@media (width >= 768px) {
+  .register-toolbar > .register-search {
+    flex: 1 1 calc(9rem * var(--text-scale));
+    max-inline-size: min(var(--search-max-w), 100%);
+  }
+}
+
 .register-search,
 .register-sort-picker {
   border-radius: var(--radius-full);
