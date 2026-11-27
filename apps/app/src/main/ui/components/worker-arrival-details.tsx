@@ -7,6 +7,7 @@ import {
   type JobSend,
 } from "@kataria-syntex/shared";
 import { fmtRelativeTime } from "@kataria-syntex/app-core";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
@@ -68,12 +69,22 @@ export function WorkerArrivalDetails({
   onBack: () => void;
   onEdit?: () => void;
 }) {
+  const phone = useFormFactor();
   const arrival = record.arrival;
   const net = workerArrivalDisplayNetKg(
     arrival.measurements.netKg,
     arrival.outputs.map((output) => output.measurements.netKg),
   );
   const edited = fmtRelativeTime(record.updatedAt, { freshLabel: "just now" });
+  const matchingVariant =
+    record.matchingStatus === "matched"
+      ? ("success" as const)
+      : record.matchingStatus === "needs_matching"
+        ? ("warning" as const)
+        : ("default" as const);
+  const primary = onEdit ? (
+    <Button onClick={onEdit}>Match or update arrival</Button>
+  ) : null;
   return (
     <WorkPage
       id="worker-arrival-details"
@@ -88,22 +99,48 @@ export function WorkerArrivalDetails({
         .join(" · ")}
       onBack={onBack}
     >
-      <dl className="job-facts">
-        <div>
-          <dt>Net received</dt>
-          <dd>{net === null ? "Unknown" : `${fmtKg(net)} kg`}</dd>
+      <section className="ui-surface job-summary" aria-label="Arrival summary">
+        <div className="job-summary-head">
+          <div className="job-summary-lead">
+            <span className="job-summary-label">Net received</span>
+            <span className="job-summary-value">
+              {net === null ? "Unknown" : `${fmtKg(net)} kg`}
+            </span>
+          </div>
+          <Badge variant={matchingVariant} className="status-badge">
+            {arrivalMatchingLabel(record.matchingStatus)}
+          </Badge>
+          {!phone && primary && (
+            <div className="job-summary-actions">{primary}</div>
+          )}
         </div>
-        <div>
-          <dt>Original sends</dt>
-          <dd>{arrivalMatchingLabel(record.matchingStatus)}</dd>
-        </div>
-        {arrival.workerInvoiceNo && (
+        <dl className="job-facts">
           <div>
-            <dt>Worker invoice no</dt>
-            <dd className="record-id">{arrival.workerInvoiceNo}</dd>
+            <dt>Arrival date</dt>
+            <dd>{fmtDay(arrival.date)}</dd>
+          </div>
+          <div>
+            <dt>Worker challan</dt>
+            <dd>{arrival.challanNo || "No challan"}</dd>
+          </div>
+          <div>
+            <dt>Portions</dt>
+            <dd>{arrival.outputs.length}</dd>
+          </div>
+          {arrival.workerInvoiceNo && (
+            <div>
+              <dt>Worker invoice no</dt>
+              <dd className="record-id">{arrival.workerInvoiceNo}</dd>
+            </div>
+          )}
+        </dl>
+        {arrival.notes && (
+          <div className="job-remarks">
+            <h3 className="job-fact-label">Notes</h3>
+            <p>{arrival.notes}</p>
           </div>
         )}
-      </dl>
+      </section>
       {arrival.outputs.map((output, index) => (
         <section
           className="job-batch"
@@ -208,21 +245,14 @@ export function WorkerArrivalDetails({
           })}
         </section>
       ))}
-      {arrival.notes && (
-        <p className="text-(length:--text-body) whitespace-pre-wrap wrap-anywhere">
-          {arrival.notes}
-        </p>
-      )}
       <p className="text-(length:--text-meta) text-muted-foreground">
         Last edited{" "}
         <time dateTime={record.updatedAt} title={edited.exact}>
           {edited.text}
         </time>
       </p>
-      {onEdit && (
-        <div className="work-page-actions">
-          <Button onClick={onEdit}>Match or update arrival</Button>
-        </div>
+      {phone && primary && (
+        <div className="work-page-actions job-detail-footer">{primary}</div>
       )}
     </WorkPage>
   );

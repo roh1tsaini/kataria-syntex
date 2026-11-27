@@ -12,9 +12,11 @@ import {
 } from "@kataria-syntex/shared";
 import { changeOrderStatus, deleteOrder } from "@/lib/business-api";
 import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
+import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { ScreenNotice } from "./screen-notice";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -144,6 +146,7 @@ export function OrderDetailsPage({
   onDeleted,
   onReload,
 }: OrderDetailsPageProps) {
+  const phone = useFormFactor();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
@@ -264,6 +267,156 @@ export function OrderDetailsPage({
     (order.status === "open" || order.status === "in_progress");
   const disabled = busy || conflict;
   const multiLine = lines.length > 1;
+  const hasCancellable = lines.some((line) => line.status !== "cancelled");
+  const primary = canManage ? (
+    primaryAction === "in_progress" ? (
+      <Button
+        disabled={disabled}
+        onClick={() =>
+          void change({
+            target: "order",
+            status: "in_progress",
+            reason: null,
+            revision: order.revision,
+          })
+        }
+      >
+        Mark in progress
+      </Button>
+    ) : primaryAction === "completed" ? (
+      <Button
+        disabled={disabled}
+        onClick={() =>
+          start({
+            label: "Complete order",
+            target: "order",
+            status: "completed",
+          })
+        }
+      >
+        Complete order
+      </Button>
+    ) : primaryAction === "reopen" ? (
+      <Button
+        disabled={disabled}
+        onClick={() =>
+          void change({
+            target: "order",
+            status: "open",
+            reason: null,
+            revision: order.revision,
+          })
+        }
+      >
+        Reopen order
+      </Button>
+    ) : (
+      <Button disabled={disabled} onClick={onEdit}>
+        Edit order
+      </Button>
+    )
+  ) : null;
+  const moreItems: MoreMenuItem[] = [
+    ...(canManage && active && primaryAction !== "completed"
+      ? [
+          {
+            id: "complete-order",
+            label: "Complete order",
+            disabled,
+            onSelect: () =>
+              start({
+                label: "Complete order",
+                target: "order",
+                status: "completed",
+              }),
+          },
+        ]
+      : []),
+    ...(canManage && canReopen && primaryAction !== "reopen"
+      ? [
+          {
+            id: "reopen-order",
+            label: "Reopen order",
+            disabled,
+            onSelect: () =>
+              void change({
+                target: "order",
+                status: "open",
+                reason: null,
+                revision: order.revision,
+              }),
+          },
+        ]
+      : []),
+    ...(canManage && primaryAction !== null
+      ? [
+          {
+            id: "edit-order",
+            label: "Edit order",
+            disabled,
+            onSelect: onEdit,
+          },
+        ]
+      : []),
+    {
+      id: "history",
+      label: "History",
+      disabled: busy,
+      onSelect: onHistory,
+    },
+    ...(canManage && hasCancellable
+      ? completed && active
+        ? [
+            {
+              id: "cancel-remaining",
+              label: "Cancel remaining lines",
+              destructive: true,
+              disabled,
+              onSelect: () =>
+                start({
+                  label: "Cancel remaining lines",
+                  target: "order",
+                  status: "cancelled",
+                  cancelScope: "remaining",
+                }),
+            },
+            {
+              id: "cancel-all",
+              label: "Cancel entire order",
+              destructive: true,
+              disabled,
+              onSelect: () =>
+                start({
+                  label: "Cancel entire order",
+                  target: "order",
+                  status: "cancelled",
+                  cancelScope: "all",
+                }),
+            },
+          ]
+        : [
+            {
+              id: "cancel-order",
+              label: "Cancel order",
+              destructive: true,
+              disabled,
+              onSelect: () =>
+                start({
+                  label: "Cancel order",
+                  target: "order",
+                  status: "cancelled",
+                  cancelScope: "all",
+                }),
+            },
+          ]
+      : []),
+  ];
+  const actions = (
+    <>
+      <MoreMenu items={moreItems} label="More order actions" disabled={busy} />
+      {primary}
+    </>
+  );
   return (
     <WorkPage
       id="order-details"
@@ -292,35 +445,37 @@ export function OrderDetailsPage({
           {error}
         </ScreenNotice>
       )}
-      <section
-        className="ui-surface job-detail-section p-(--space-grid)"
-        aria-label="Order summary"
-      >
-        <dl className="job-facts">
-          <div>
-            <dt>Status</dt>
-            <dd>
-              <Status
-                status={order.status}
-                reason={order.statusReason}
-                at={order.statusChangedAt}
-              />
-            </dd>
+      <section className="ui-surface job-summary" aria-label="Order summary">
+        <div className="job-summary-head">
+          <div className="job-summary-lead">
+            <span className="job-summary-label">Status</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant={orderStatusBadgeVariant(order.status)}
+                className="status-badge"
+                data-status={order.status}
+              >
+                {orderStatusLabel(order.status)}
+              </Badge>
+              {overdue && (
+                <Badge variant="destructive" className="status-badge">
+                  Overdue
+                </Badge>
+              )}
+            </div>
           </div>
+          {!phone && (primary || moreItems.length > 0) && (
+            <div className="job-summary-actions">{actions}</div>
+          )}
+        </div>
+        <dl className="job-facts">
           <div>
             <dt>Order date</dt>
             <dd>{fmtDay(order.date)}</dd>
           </div>
           <div>
             <dt>Due / Delivery date</dt>
-            <dd>
-              {order.dueDate ? fmtDay(order.dueDate) : "No due date"}
-              {overdue && (
-                <span className="ml-2 font-medium text-destructive">
-                  Overdue
-                </span>
-              )}
-            </dd>
+            <dd>{order.dueDate ? fmtDay(order.dueDate) : "No due date"}</dd>
           </div>
           {order.orderType && (
             <div>
@@ -344,6 +499,24 @@ export function OrderDetailsPage({
               <dd>{order.partyReference}</dd>
             </div>
           )}
+          {order.statusChangedAt && (
+            <div>
+              <dt>Status changed</dt>
+              <dd>
+                <time dateTime={order.statusChangedAt}>
+                  {fmtDateTime(order.statusChangedAt)}
+                </time>
+              </dd>
+            </div>
+          )}
+          {order.statusReason && (
+            <div>
+              <dt>Status reason</dt>
+              <dd className="whitespace-pre-wrap wrap-anywhere">
+                {order.statusReason}
+              </dd>
+            </div>
+          )}
           {order.notes && (
             <div>
               <dt>Notes</dt>
@@ -353,122 +526,6 @@ export function OrderDetailsPage({
             </div>
           )}
         </dl>
-        <div className="flex flex-wrap gap-2 border-t border-border pt-(--space-grid)">
-          {canManage && hasOpen && (
-            <Button
-              variant={primaryAction === "in_progress" ? "default" : "outline"}
-              disabled={disabled}
-              onClick={() =>
-                void change({
-                  target: "order",
-                  status: "in_progress",
-                  reason: null,
-                  revision: order.revision,
-                })
-              }
-            >
-              Mark in progress
-            </Button>
-          )}
-          {canManage && active && (
-            <Button
-              variant={primaryAction === "completed" ? "default" : "outline"}
-              disabled={disabled}
-              onClick={() =>
-                start({
-                  label: "Complete order",
-                  target: "order",
-                  status: "completed",
-                })
-              }
-            >
-              Complete order
-            </Button>
-          )}
-          {canManage && canReopen && (
-            <Button
-              variant={primaryAction === "reopen" ? "default" : "outline"}
-              disabled={disabled}
-              onClick={() =>
-                void change({
-                  target: "order",
-                  status: "open",
-                  reason: null,
-                  revision: order.revision,
-                })
-              }
-            >
-              Reopen order
-            </Button>
-          )}
-          {canManage && (
-            <Button variant="outline" disabled={disabled} onClick={onEdit}>
-              Edit order
-            </Button>
-          )}
-          <Button variant="outline" disabled={busy} onClick={onHistory}>
-            History
-          </Button>
-          {canManage &&
-            lines.some((line) => line.status !== "cancelled") &&
-            (completed && active ? (
-              <>
-                <Button
-                  variant="outline"
-                  disabled={disabled}
-                  onClick={() =>
-                    start({
-                      label: "Cancel remaining lines",
-                      target: "order",
-                      status: "cancelled",
-                      cancelScope: "remaining",
-                    })
-                  }
-                >
-                  Cancel remaining lines
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={disabled}
-                  onClick={() =>
-                    start({
-                      label: "Cancel entire order",
-                      target: "order",
-                      status: "cancelled",
-                      cancelScope: "all",
-                    })
-                  }
-                >
-                  Cancel entire order
-                </Button>
-              </>
-            ) : (
-              <Button
-                variant="outline"
-                disabled={disabled}
-                onClick={() =>
-                  start({
-                    label: "Cancel order",
-                    target: "order",
-                    status: "cancelled",
-                    cancelScope: "all",
-                  })
-                }
-              >
-                Cancel order
-              </Button>
-            ))}
-          {canManage && (
-            <Button
-              variant="destructive-outline"
-              className="ms-auto"
-              disabled={disabled}
-              onClick={() => void remove()}
-            >
-              Delete order
-            </Button>
-          )}
-        </div>
       </section>
       {pending && canManage && (
         <section
@@ -508,7 +565,7 @@ export function OrderDetailsPage({
             <h3 className="form-section-title">Item {index + 1}</h3>
             <dl className="job-facts">
               <div>
-                <dt>Denier</dt>
+                <dt>Denier / quality</dt>
                 <dd>{line.denier}</dd>
               </div>
               <div>
@@ -529,7 +586,7 @@ export function OrderDetailsPage({
                 </dd>
               </div>
               <div>
-                <dt>Target kg</dt>
+                <dt>Target weight</dt>
                 <dd>
                   {line.targetKg === null
                     ? "Not set"
@@ -641,6 +698,20 @@ export function OrderDetailsPage({
           </div>
         ))}
       </section>
+      {canManage && (
+        <div className="job-detail-danger">
+          <Button
+            variant="destructive-outline"
+            disabled={disabled}
+            onClick={() => void remove()}
+          >
+            Delete order
+          </Button>
+        </div>
+      )}
+      {phone && (primary || moreItems.length > 0) && (
+        <div className="work-page-actions job-detail-footer">{actions}</div>
+      )}
       {dialog}
     </WorkPage>
   );

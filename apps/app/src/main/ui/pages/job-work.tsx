@@ -1,5 +1,7 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -126,21 +128,30 @@ const SEND_COLUMNS_WITH_UNKNOWN = [
 const sendName = (send: JobSend) => `${send.number} ${send.workerName}`;
 
 type JobWorkLayer =
-  { kind: "send" } | { kind: "detail"; id: string; review?: boolean };
+  | { kind: "send" }
+  | { kind: "detail"; id: string; review?: boolean }
+  | { kind: "history"; id: string };
 
-/** Sent yarn and send details open as dedicated work pages. */
+const JobSendHistoryPage = lazy(() =>
+  import("@/ui/components/job-send-history").then((module) => ({
+    default: module.JobSendHistoryPage,
+  })),
+);
+
+/** Sent yarn, send details and their change history open as work pages. */
 const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   (part) => {
     if (part === "send") return { kind: "send" };
-    const match = /^(detail|review):(.+)$/.exec(part);
-    return match && isWorkLayerId(match[2])
-      ? { kind: "detail", id: match[2], review: match[1] === "review" }
-      : null;
+    const match = /^(detail|review|history):(.+)$/.exec(part);
+    if (!match || !isWorkLayerId(match[2])) return null;
+    if (match[1] === "history") return { kind: "history", id: match[2] };
+    return { kind: "detail", id: match[2], review: match[1] === "review" };
   },
-  (layer) =>
-    layer.kind === "send"
-      ? "send"
-      : `${layer.review ? "review" : "detail"}:${layer.id}`,
+  (layer) => {
+    if (layer.kind === "send") return "send";
+    if (layer.kind === "history") return `history:${layer.id}`;
+    return `${layer.review ? "review" : "detail"}:${layer.id}`;
+  },
 );
 
 export function JobWorkPage() {
@@ -280,7 +291,9 @@ export function JobWorkPage() {
   });
   const detailIds = [
     ...new Set(
-      layers.flatMap((layer) => (layer.kind === "detail" ? [layer.id] : [])),
+      layers.flatMap((layer) =>
+        layer.kind === "detail" || layer.kind === "history" ? [layer.id] : [],
+      ),
     ),
   ];
   const detailQueries = useQueries({
@@ -639,7 +652,9 @@ export function JobWorkPage() {
   const renderLayer = (layer: JobWorkLayer, index: number) => {
     const top = index === layers.length - 1;
     const key =
-      layer.kind === "send" ? `send:${index}` : `detail:${layer.id}:${index}`;
+      layer.kind === "send"
+        ? `send:${index}`
+        : `${layer.kind}:${layer.id}:${index}`;
     const layerProps = {
       hidden: !top,
       inert: !top,
@@ -705,6 +720,14 @@ export function JobWorkPage() {
           )}
         </div>
       );
+    if (layer.kind === "history")
+      return (
+        <div key={key} {...layerProps}>
+          <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+            <JobSendHistoryPage send={send} onBack={() => closeLayers(index)} />
+          </Suspense>
+        </div>
+      );
     if (!balance)
       return (
         <div key={key} {...layerProps}>
@@ -743,6 +766,7 @@ export function JobWorkPage() {
           }}
           onBack={() => closeLayers(index)}
           onReceive={() => receive(send)}
+          onHistory={() => appendLayer({ kind: "history", id: send.id })}
           canReceive={canManage}
           initialCompletionReview={Boolean(layer.review)}
         />

@@ -209,12 +209,19 @@ for (const theme of ["light", "dark"] as const) {
       isPhone
         ? page
             .getByRole("dialog", { name: "More actions" })
-            .getByRole("button", { name: "Entry history", exact: true })
-        : page.getByRole("menuitem", { name: "Entry history", exact: true })
+            .getByRole("button", { name: "Change history", exact: true })
+        : page.getByRole("menuitem", { name: "Change history", exact: true })
     ).click();
-    await expect(details.getByText(/Version 1/)).toBeVisible();
+    const history = page.locator('[data-work-page="job-send-history"]');
+    await expect(history).toBeVisible();
+    await expect(
+      history.getByRole("heading", { name: "Change history", exact: true }),
+    ).toBeVisible();
+    await expect(history.getByText("Version 1", { exact: true })).toBeVisible();
+    await expect(history.getByText("Created", { exact: true })).toBeVisible();
     await fits(page);
     await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(details).toBeVisible();
     await page.goto("/raw-material");
     if ((page.viewportSize()?.width ?? 1440) < 768) {
       await page

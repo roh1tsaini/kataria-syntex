@@ -1,7 +1,26 @@
 import { expect, registerRows, searchAndSettle, test } from "./fixtures/app";
+import type { Locator, Page } from "@playwright/test";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, rowFields, saveRowSheet } from "./fixtures/row-sheet";
+
+function orderActionItem(page: Page, name: string) {
+  // Wide layouts open a menu; phone opens a sheet of buttons.
+  return page
+    .getByRole("menuitem", { name, exact: true })
+    .or(
+      page
+        .getByRole("dialog", { name: "More order actions", exact: true })
+        .getByRole("button", { name, exact: true }),
+    );
+}
+
+async function openOrderAction(page: Page, detail: Locator, name: string) {
+  await detail
+    .getByRole("button", { name: "More order actions", exact: true })
+    .click();
+  await orderActionItem(page, name).click();
+}
 
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: orders register navigation and views`, async ({
@@ -121,13 +140,12 @@ test("partially completed order retains both cancellation choices", async ({
   ).json()) as { orders: { id: string }[] };
   await page.goto(`/orders?task=detail:${result.orders[0].id}`);
   const detail = page.locator('[data-work-page="order-details"]');
-  await expect(
-    detail.getByRole("button", { name: "Cancel remaining lines" }),
-  ).toBeVisible();
-  await expect(
-    detail.getByRole("button", { name: "Cancel entire order" }),
-  ).toBeVisible();
-  await detail.getByRole("button", { name: "Cancel remaining lines" }).click();
+  await detail
+    .getByRole("button", { name: "More order actions", exact: true })
+    .click();
+  await expect(orderActionItem(page, "Cancel remaining lines")).toBeVisible();
+  await expect(orderActionItem(page, "Cancel entire order")).toBeVisible();
+  await orderActionItem(page, "Cancel remaining lines").click();
   await detail
     .getByRole("region", { name: "Cancel remaining lines" })
     .getByRole("button", { name: "Cancel remaining lines" })
@@ -182,7 +200,7 @@ test("order viewers can inspect details and history without mutation controls", 
       0,
     );
   }
-  await detail.getByRole("button", { name: "History", exact: true }).click();
+  await openOrderAction(page, detail, "History");
   await expect(page.locator('[data-work-page="order-history"]')).toBeVisible();
 });
 
@@ -398,7 +416,7 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   if (!order) return;
   await page.goto(`/orders?task=detail:${order.id}`);
   const detail = page.locator('[data-work-page="order-details"]');
-  await detail.getByRole("button", { name: "Edit order" }).click();
+  await openOrderAction(page, detail, "Edit order");
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
   await page.route(
@@ -418,7 +436,7 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "History", exact: true }).click();
+  await openOrderAction(page, detail, "History");
   const history = page.locator('[data-work-page="order-history"]');
   const edited = history.getByRole("listitem").filter({
     has: page.getByText("Version 2", { exact: true }),

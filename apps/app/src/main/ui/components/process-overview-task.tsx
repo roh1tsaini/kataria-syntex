@@ -21,6 +21,7 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { masterListQuery } from "@/lib/register-queries";
 import { useMasters } from "@/store/masters";
 import { JobSendForm } from "./job-send-form";
+import { JobSendHistoryPage } from "./job-send-history";
 import { JobWorkDetails } from "./job-work-details";
 import { Skeleton } from "./motion";
 import { RawStockPage } from "./raw-stock-page";
@@ -88,6 +89,9 @@ export function ProcessOverviewTask({
   const [data, setData] = useState<TaskData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  // A review task covers its own Change history page: the send page already
+  // owns this task, so the history opens over it rather than as a layer.
+  const [sendHistory, setSendHistory] = useState(false);
   const acceptMaster = useCallback((record: MasterRecord) => {
     setData((current) =>
       current?.kind === "send"
@@ -347,7 +351,12 @@ export function ProcessOverviewTask({
       />
     );
   if (data.kind === "review")
-    return (
+    return sendHistory ? (
+      <JobSendHistoryPage
+        send={data.send}
+        onBack={() => setSendHistory(false)}
+      />
+    ) : (
       <JobWorkDetails
         send={data.send}
         balance={data.balance}
@@ -355,6 +364,7 @@ export function ProcessOverviewTask({
         onBack={onBack}
         onRefresh={() => onSaved()}
         onReceive={() => {}}
+        onHistory={() => setSendHistory(true)}
         canReceive={false}
       />
     );

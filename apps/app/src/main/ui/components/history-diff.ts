@@ -12,6 +12,7 @@ import {
   TUBE_MATERIAL_LABELS,
   type ChallanRecord,
   type HistoryPayload,
+  type JobSend,
   type MasterInput,
   type OrderRecord,
   type OrderStatus,
@@ -605,5 +606,79 @@ export function orderFields(order: OrderRecord): DiffField[] {
         diffField(`${prefix}:notes`, `${labelPrefix} note`, line.notes),
       ];
     }),
+  ];
+}
+
+/**
+ * One send's saved facts. Planned color groups keep one row each so a plan
+ * change reads beside the weight and packaging changes.
+ */
+export function jobSendFields(data: JobSend): DiffField[] {
+  return [
+    diffField("number", "Send number", data.number),
+    {
+      key: "date",
+      label: "Date",
+      value: fmtDay(data.date),
+      blank: false,
+      identity: data.date,
+    },
+    diffField("worker", "Worker", data.workerName, data.workerId),
+    {
+      key: "source",
+      label: "Yarn source / lot",
+      value: [data.ownerName, data.lotNo ? `Lot ${data.lotNo}` : null]
+        .filter(Boolean)
+        .join(" · "),
+      identity: data.sourceBatchId,
+    },
+    diffField("denier", "Denier / quality", data.denier),
+    {
+      key: "gross",
+      label: "Gross",
+      value: `${fmtKg(data.grossKg)} kg`,
+      blank: false,
+      identity: String(data.grossKg),
+    },
+    {
+      key: "tare",
+      label: "Tare",
+      value: `${fmtKg(data.lessKg)} kg`,
+      blank: false,
+      identity: String(data.lessKg),
+    },
+    {
+      key: "net",
+      label: "Net",
+      value: `${fmtKg(data.netKg)} kg`,
+      blank: false,
+      identity: String(data.netKg),
+    },
+    diffField("bags", "Bags", data.bags),
+    diffField("cones", "Cones", data.cones),
+    {
+      key: "allowance",
+      label: "Send allowance",
+      value:
+        data.allowanceKg == null
+          ? BLANK_FIELD_VALUE
+          : `${fmtKg(data.allowanceKg)} kg`,
+      blank: data.allowanceKg == null,
+      identity: String(data.allowanceKg),
+    },
+    ...data.rows.map((row, index) => ({
+      key: `group:${row.id}`,
+      label: `Color group ${index + 1}`,
+      value: [
+        row.colorName ?? "Color not planned",
+        row.cones === null ? "Unknown cones" : `${row.cones} cones`,
+        row.plannedKg == null ? null : `${fmtKg(row.plannedKg)} kg plan`,
+        row.deliveryPartyName ?? null,
+        row.brokerName ? `Broker: ${row.brokerName}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    })),
+    diffField("remarks", "Remarks", data.remarks),
   ];
 }

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
@@ -11,13 +11,11 @@ import {
   normalizeQualityKey,
   roundJobKg,
   type JobSend,
-  type JobVersion,
   type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
-import { fmtDateTime, friendlyError, useAuth } from "@kataria-syntex/app-core";
+import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import {
   createJobChallanLink,
-  fetchJobHistory,
   revokeJobChallanLink,
   upsertWorkerQualityOpening,
 } from "@/lib/business-api";
@@ -84,6 +82,7 @@ export function JobWorkDetails({
   onReceive,
   canReceive,
   onRefresh,
+  onHistory,
   initialCompletionReview = false,
 }: {
   send: JobSend;
@@ -92,14 +91,11 @@ export function JobWorkDetails({
   onReceive: () => void;
   canReceive: boolean;
   onRefresh: () => void;
+  /** Opens the send's Change history page; absent where no page hosts it. */
+  onHistory?: () => void;
   initialCompletionReview?: boolean;
 }) {
   const phone = useFormFactor();
-  const [versions, setVersions] = useState<JobVersion[] | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
-  const [historyError, setHistoryError] = useState<string | null>(null);
-  const [loadingHistory, setLoadingHistory] = useState(false);
-  const historyRef = useRef<HTMLElement>(null);
   const [printing, setPrinting] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [copyingLink, setCopyingLink] = useState(false);
@@ -267,29 +263,15 @@ export function JobWorkDetails({
       setSharing(false);
     }
   };
-  const loadHistory = useCallback(async () => {
-    setHistoryOpen(true);
-    setLoadingHistory(true);
-    setHistoryError(null);
-    requestAnimationFrame(() =>
-      historyRef.current?.scrollIntoView({ block: "start" }),
-    );
-    try {
-      setVersions((await fetchJobHistory(send.companyId, send.id)).versions);
-    } catch (error) {
-      setHistoryError(friendlyError(error));
-    } finally {
-      setLoadingHistory(false);
-    }
-  }, [send.companyId, send.id]);
-
-  const moreItems: MoreMenuItem[] = [
-    {
-      id: "entry-history",
-      label: "Entry history",
-      onSelect: () => void loadHistory(),
-    },
-  ];
+  const moreItems: MoreMenuItem[] = onHistory
+    ? [
+        {
+          id: "change-history",
+          label: "Change history",
+          onSelect: onHistory,
+        },
+      ]
+    : [];
   const primary = canReceive ? (
     quantities.closed ? (
       <Button
@@ -783,87 +765,6 @@ export function JobWorkDetails({
         </div>
         {printError && <ScreenNotice tone="error">{printError}</ScreenNotice>}
       </section>
-
-      {historyOpen && (
-        <section
-          ref={historyRef}
-          className="ui-surface job-detail-section"
-          aria-busy={loadingHistory}
-        >
-          <div className="job-detail-head">
-            <h2 className="job-detail-title">Entry history</h2>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={loadingHistory}
-              onClick={() => setHistoryOpen(false)}
-            >
-              Hide
-            </Button>
-          </div>
-          {historyError && (
-            <ScreenNotice
-              tone="error"
-              action={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => void loadHistory()}
-                >
-                  Try again
-                </Button>
-              }
-            >
-              {historyError}
-            </ScreenNotice>
-          )}
-          {loadingHistory && !versions && (
-            <div role="status" className="job-list-skeleton">
-              <span className="sr-only">Loading entry history</span>
-              <Skeleton className="h-5 w-56 max-w-full" />
-              <Skeleton className="h-5 w-44 max-w-full" />
-            </div>
-          )}
-          {versions && (
-            <div className="job-rows">
-              {versions.map((version) => (
-                <DisclosureRow
-                  key={version.version}
-                  summary={
-                    <>
-                      Version {version.version} ·{" "}
-                      {version.kind === "create" ? "Issued" : "Amended"} ·{" "}
-                      {version.byName}
-                    </>
-                  }
-                >
-                  <time className="job-fact-note" dateTime={version.at}>
-                    {fmtDateTime(version.at)}
-                  </time>
-                  <dl className="job-facts">
-                    <div>
-                      <dt>Issued net</dt>
-                      <dd>{fmtKg(version.data.netKg)} kg</dd>
-                    </div>
-                    <div>
-                      <dt>Challan and date</dt>
-                      <dd>
-                        {version.data.number} · {fmtDay(version.data.date)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Company and worker</dt>
-                      <dd>
-                        {version.data.companyName} · {version.data.workerName}
-                      </dd>
-                    </div>
-                  </dl>
-                </DisclosureRow>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
 
       {phone && (primary || moreItems.length > 0) && (
         <div className="work-page-actions job-detail-footer">{actions}</div>

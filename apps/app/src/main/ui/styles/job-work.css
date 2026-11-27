@@ -278,8 +278,15 @@
 .job-detail-footer {
   justify-content: space-between;
 }
-.job-detail-footer > :last-child {
+.job-detail-footer
+  > :last-child:not([data-shape="circle"], [data-size^="icon"]) {
   flex: 1 1 auto;
+}
+.job-detail-danger {
+  display: flex;
+  justify-content: flex-start;
+  padding-top: var(--space-grid);
+  border-top: var(--border-w) solid var(--border);
 }
 
 /* App-drawn disclosure row (replaces native <details>) */
