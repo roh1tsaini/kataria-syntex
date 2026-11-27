@@ -102,6 +102,27 @@ export type ColourProgramDeliveryCreateInput = z.input<
   typeof colourProgramDeliveryCreateSchema
 >;
 
+/**
+ * The editable facts of one entry. `expectedUpdatedAt` is the last-changed
+ * stamp the page opened, so a save never overwrites a newer change.
+ */
+export const colourProgramUpdateSchema = z.object({
+  id: z.uuid().toLowerCase(),
+  companyId: id,
+  expectedUpdatedAt: z.string().trim().min(1).max(24),
+  date: z.iso.date(),
+  workerId: id.nullable().default(null),
+  denier: text(60).default(null),
+  colorId: id.nullable().default(null),
+  deliveryPartyId: id.nullable().default(null),
+  brokerId: id.nullable().default(null),
+  plannedKg: kg,
+  notes: text(500).default(null),
+});
+export type ColourProgramUpdateInput = z.output<
+  typeof colourProgramUpdateSchema
+>;
+
 export const colourProgramQuerySchema = z.object({
   company: id,
   q: z.string().trim().max(200).optional(),
@@ -126,4 +147,60 @@ export const colourProgramListResponseSchema = z.object({
 });
 export type ColourProgramListResponse = z.output<
   typeof colourProgramListResponseSchema
+>;
+
+/**
+ * The entry facts saved in Change history. Only editable fields are kept, and
+ * names resolve from the ids at read time so renamed parties stay current.
+ */
+export const colourProgramSnapshotSchema = z.object({
+  date: z.iso.date(),
+  workerId: id.nullable(),
+  denier: z.string().trim().max(60).nullable(),
+  colorId: id.nullable(),
+  deliveryPartyId: id.nullable(),
+  brokerId: id.nullable(),
+  plannedKg: kg,
+  notes: z.string().trim().max(500).nullable(),
+});
+export type ColourProgramSnapshot = z.output<
+  typeof colourProgramSnapshotSchema
+>;
+
+/** One saved version with the party and shade names resolved for display. */
+export const colourProgramHistorySnapshotSchema = z.strictObject({
+  date: z.iso.date(),
+  workerId: id.nullable(),
+  workerName: z.string().nullable(),
+  denier: z.string().nullable(),
+  colorId: id.nullable(),
+  colorName: z.string().nullable(),
+  deliveryPartyId: id.nullable(),
+  deliveryPartyName: z.string().nullable(),
+  brokerId: id.nullable(),
+  brokerName: z.string().nullable(),
+  plannedKg: kg,
+  notes: z.string().nullable(),
+});
+export type ColourProgramHistorySnapshot = z.output<
+  typeof colourProgramHistorySnapshotSchema
+>;
+
+export const colourProgramHistoryVersionSchema = z.strictObject({
+  version: z.number().int().positive().safe(),
+  kind: z.enum(["create", "edit", "delete"]),
+  byName: z.string(),
+  at: z.string(),
+  data: colourProgramHistorySnapshotSchema,
+  before: colourProgramHistorySnapshotSchema.nullable().optional(),
+});
+export type ColourProgramHistoryVersion = z.output<
+  typeof colourProgramHistoryVersionSchema
+>;
+
+export const colourProgramHistoryPayloadSchema = z.strictObject({
+  versions: z.array(colourProgramHistoryVersionSchema),
+});
+export type ColourProgramHistoryPayload = z.output<
+  typeof colourProgramHistoryPayloadSchema
 >;

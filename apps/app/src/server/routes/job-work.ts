@@ -4,6 +4,7 @@ import {
   colourProgramCreateSchema,
   colourProgramDeliveryCreateSchema,
   colourProgramQuerySchema,
+  colourProgramUpdateSchema,
   JOB_SEND_CREATE_SCOPE,
   jobSendCreateQuerySchema,
   jobSendCursorSchema,
@@ -54,8 +55,10 @@ import {
 import {
   createColourProgramEntry,
   deleteColourProgramEntry,
+  getColourProgramHistory,
   listColourProgram,
   recordColourProgramDelivery,
+  updateColourProgramEntry,
 } from "../modules/colour-program";
 import {
   readWorkerQualityLedger,
@@ -100,7 +103,8 @@ jobWorkRoute.onError((error, c) => {
         ? 404
         : error.code === "stock_unavailable" ||
             error.code === "worker_send_closed" ||
-            error.code === "job_work_conflict"
+            error.code === "job_work_conflict" ||
+            error.code === "colour_program_revision_conflict"
           ? 409
           : 400,
     );
@@ -292,6 +296,30 @@ jobWorkRoute.post("/colour-program", async (c) => {
     },
     201,
   );
+});
+
+jobWorkRoute.put("/colour-program/:id", async (c) => {
+  const raw = await c.req.json<unknown>().catch(() => null);
+  if (!raw || typeof raw !== "object" || Array.isArray(raw))
+    return apiError(c, "invalid_job_work");
+  const parsed = colourProgramUpdateSchema.safeParse({
+    ...raw,
+    id: c.req.param("id"),
+  });
+  if (!parsed.success) return apiError(c, "invalid_job_work");
+  return c.json({
+    entry: await updateColourProgramEntry(
+      getDb(c.env),
+      parsed.data,
+      c.get("auth"),
+    ),
+  });
+});
+
+jobWorkRoute.get("/colour-program/:id/history", async (c) => {
+  const entryId = sendIdSchema.safeParse(c.req.param("id"));
+  if (!entryId.success) return apiError(c, "invalid_request");
+  return c.json(await getColourProgramHistory(getDb(c.env), entryId.data));
 });
 
 jobWorkRoute.post("/colour-program/:id/deliveries", async (c) => {

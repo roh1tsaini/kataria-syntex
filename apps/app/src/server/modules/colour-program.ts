@@ -2,7 +2,9 @@ import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { alias } from "drizzle-orm/mysql-core";
 import {
   colourProgramEntrySchema,
+  colourProgramHistoryPayloadSchema,
   colourProgramListResponseSchema,
+  colourProgramSnapshotSchema,
   colourProgramStatus,
   computeColourProgramPendingKg,
   IN_HOUSE_PARTY_ID,
@@ -10,8 +12,12 @@ import {
   type ColourProgramCreateInput,
   type ColourProgramDeliveryCreateInput,
   type ColourProgramEntry,
+  type ColourProgramHistoryPayload,
+  type ColourProgramHistorySnapshot,
   type ColourProgramListResponse,
   type ColourProgramQuery,
+  type ColourProgramSnapshot,
+  type ColourProgramUpdateInput,
 } from "@kataria-syntex/shared";
 import { businessTransaction } from "../auth/permissions";
 import type { AuthContext } from "../auth/session";
@@ -25,12 +31,104 @@ import {
   users,
 } from "../db/schema";
 import { toIso } from "../lib/datetime";
-import { type Database, type Db } from "../lib/db";
-import { appendVersion } from "../lib/history";
+import { type Database, type Db, type Transaction } from "../lib/db";
+import { appendVersion, listVersions } from "../lib/history";
 import { registerWords } from "../lib/register-read";
 import { generateId } from "../lib/token";
 import { JobWorkError } from "./job-work-calculations";
 import { tagPartyByUse } from "./masters";
+
+/** The editable facts of one entry, after trimming and empty-to-null. */
+type EntryFields = {
+  date: string;
+  workerId?: string | null | undefined;
+  denier?: string | null | undefined;
+  colorId?: string | null | undefined;
+  deliveryPartyId?: string | null | undefined;
+  brokerId?: string | null | undefined;
+  plannedKg: number;
+  notes?: string | null | undefined;
+};
+
+type NormalizedEntry = {
+  date: string;
+  workerId: string | null;
+  denier: string | null;
+  colorId: string | null;
+  deliveryPartyId: string | null;
+  brokerId: string | null;
+  plannedKg: number;
+  notes: string | null;
+};
+
+function normalizeEntry(input: EntryFields): NormalizedEntry {
+  return {
+    date: input.date,
+    workerId: input.workerId ?? null,
+    denier: input.denier?.trim() || null,
+    colorId: input.colorId ?? null,
+    deliveryPartyId: input.deliveryPartyId ?? null,
+    brokerId: input.brokerId ?? null,
+    plannedKg: roundJobKg(input.plannedKg),
+    notes: input.notes?.trim() || null,
+  };
+}
+
+async function validateEntryReferences(
+  tx: Transaction,
+  entry: NormalizedEntry,
+): Promise<void> {
+  if (entry.workerId === IN_HOUSE_PARTY_ID)
+    throw new JobWorkError("invalid_job_work");
+  const partyIds = [
+    ...new Set(
+      [entry.workerId, entry.deliveryPartyId, entry.brokerId].filter(
+        (value): value is string => Boolean(value),
+      ),
+    ),
+  ];
+  if (partyIds.length) {
+    const foundParties = await tx
+      .select({ id: parties.id })
+      .from(parties)
+      .where(and(inArray(parties.id, partyIds), isNull(parties.deletedAt)));
+    if (foundParties.length !== partyIds.length)
+      throw new JobWorkError("invalid_job_work");
+  }
+  if (entry.colorId) {
+    const [foundColor] = await tx
+      .select({ id: colors.id })
+      .from(colors)
+      .where(and(eq(colors.id, entry.colorId), isNull(colors.deletedAt)));
+    if (!foundColor) throw new JobWorkError("invalid_job_work");
+  }
+}
+
+/** Picked parties learn how they are used, so later pickers list them first. */
+async function tagEntryParties(
+  tx: Transaction,
+  entry: NormalizedEntry,
+  userId: string,
+): Promise<void> {
+  if (entry.workerId)
+    await tagPartyByUse(tx, entry.workerId, "job worker", userId);
+  if (entry.deliveryPartyId)
+    await tagPartyByUse(tx, entry.deliveryPartyId, "customer", userId);
+  if (entry.brokerId) await tagPartyByUse(tx, entry.brokerId, "broker", userId);
+}
+
+function entrySnapshot(entry: NormalizedEntry): ColourProgramSnapshot {
+  return {
+    date: entry.date,
+    workerId: entry.workerId,
+    denier: entry.denier,
+    colorId: entry.colorId,
+    deliveryPartyId: entry.deliveryPartyId,
+    brokerId: entry.brokerId,
+    plannedKg: entry.plannedKg,
+    notes: entry.notes,
+  };
+}
 
 async function loadColourProgramEntries(
   db: Db,
@@ -240,16 +338,7 @@ export async function createColourProgramEntry(
       .for("update");
     if (!company) throw new JobWorkError("not_found");
 
-    const normalized = {
-      date: input.date,
-      workerId: input.workerId ?? null,
-      denier: input.denier?.trim() || null,
-      colorId: input.colorId ?? null,
-      deliveryPartyId: input.deliveryPartyId ?? null,
-      brokerId: input.brokerId ?? null,
-      plannedKg: roundJobKg(input.plannedKg),
-      notes: input.notes?.trim() || null,
-    };
+    const normalized = normalizeEntry(input);
 
     const [existing] = await tx
       .select({
@@ -295,36 +384,7 @@ export async function createColourProgramEntry(
       return found;
     }
 
-    if (normalized.workerId === IN_HOUSE_PARTY_ID)
-      throw new JobWorkError("invalid_job_work");
-
-    const partyIds = [
-      ...new Set(
-        [
-          normalized.workerId,
-          normalized.deliveryPartyId,
-          normalized.brokerId,
-        ].filter((value): value is string => Boolean(value)),
-      ),
-    ];
-    if (partyIds.length) {
-      const foundParties = await tx
-        .select({ id: parties.id })
-        .from(parties)
-        .where(and(inArray(parties.id, partyIds), isNull(parties.deletedAt)));
-      if (foundParties.length !== partyIds.length)
-        throw new JobWorkError("invalid_job_work");
-    }
-
-    if (normalized.colorId) {
-      const [foundColor] = await tx
-        .select({ id: colors.id })
-        .from(colors)
-        .where(
-          and(eq(colors.id, normalized.colorId), isNull(colors.deletedAt)),
-        );
-      if (!foundColor) throw new JobWorkError("invalid_job_work");
-    }
+    await validateEntryReferences(tx, normalized);
 
     const now = toIso(new Date());
     const entry = {
@@ -347,24 +407,14 @@ export async function createColourProgramEntry(
     };
     await tx.insert(colourProgramEntries).values(entry);
 
-    if (normalized.workerId)
-      await tagPartyByUse(tx, normalized.workerId, "job worker", auth.userId);
-    if (normalized.deliveryPartyId)
-      await tagPartyByUse(
-        tx,
-        normalized.deliveryPartyId,
-        "customer",
-        auth.userId,
-      );
-    if (normalized.brokerId)
-      await tagPartyByUse(tx, normalized.brokerId, "broker", auth.userId);
+    await tagEntryParties(tx, normalized, auth.userId);
 
     await appendVersion(tx, {
       entity: "colour_program",
       recordId: entry.id,
       kind: "create",
       before: null,
-      data: entry,
+      data: entrySnapshot(normalized),
       userId: auth.userId,
     });
 
@@ -373,6 +423,61 @@ export async function createColourProgramEntry(
     });
     if (!created) throw new JobWorkError("not_found");
     return created;
+  });
+}
+
+/**
+ * Corrects a standalone entry. The last-changed stamp the page opened is the
+ * version check, so a save never overwrites a newer change. Recorded
+ * deliveries stay and the pending figure is recomputed on read.
+ */
+export async function updateColourProgramEntry(
+  db: Database,
+  input: ColourProgramUpdateInput,
+  auth: AuthContext,
+): Promise<ColourProgramEntry> {
+  return businessTransaction(db, auth, "job_work.manage", async (tx) => {
+    const [entry] = await tx
+      .select()
+      .from(colourProgramEntries)
+      .where(
+        and(
+          eq(colourProgramEntries.id, input.id),
+          eq(colourProgramEntries.companyId, input.companyId),
+          isNull(colourProgramEntries.deletedAt),
+        ),
+      )
+      .for("update");
+    if (!entry) throw new JobWorkError("not_found");
+    // A send's planned color group is corrected on the send, never here.
+    if (entry.sendId !== null) throw new JobWorkError("invalid_job_work");
+    if (entry.updatedAt !== input.expectedUpdatedAt)
+      throw new JobWorkError("colour_program_revision_conflict");
+
+    const normalized = normalizeEntry(input);
+    await validateEntryReferences(tx, normalized);
+
+    const now = toIso(new Date());
+    await tx
+      .update(colourProgramEntries)
+      .set({ ...normalized, updatedAt: now })
+      .where(eq(colourProgramEntries.id, entry.id));
+    await tagEntryParties(tx, normalized, auth.userId);
+
+    await appendVersion(tx, {
+      entity: "colour_program",
+      recordId: entry.id,
+      kind: "edit",
+      before: entrySnapshot(entry),
+      data: entrySnapshot(normalized),
+      userId: auth.userId,
+    });
+
+    const [updated] = await loadColourProgramEntries(tx, input.companyId, {
+      entryId: entry.id,
+    });
+    if (!updated) throw new JobWorkError("not_found");
+    return updated;
   });
 }
 
@@ -481,9 +586,110 @@ export async function deleteColourProgramEntry(
       entity: "colour_program",
       recordId: entry.id,
       kind: "delete",
-      before: entry,
-      data: { ...entry, deletedAt: now },
+      before: entrySnapshot(entry),
+      data: entrySnapshot(entry),
       userId: auth.userId,
     });
+  });
+}
+
+function historySnapshot(
+  data: ColourProgramSnapshot,
+  partyNames: Map<string, string>,
+  colorNames: Map<string, string>,
+): ColourProgramHistorySnapshot {
+  const name = (names: Map<string, string>, id: string | null) =>
+    id === null ? null : (names.get(id) ?? "Name unavailable");
+  return {
+    date: data.date,
+    workerId: data.workerId,
+    workerName: name(partyNames, data.workerId),
+    denier: data.denier,
+    colorId: data.colorId,
+    colorName: name(colorNames, data.colorId),
+    deliveryPartyId: data.deliveryPartyId,
+    deliveryPartyName: name(partyNames, data.deliveryPartyId),
+    brokerId: data.brokerId,
+    brokerName: name(partyNames, data.brokerId),
+    plannedKg: data.plannedKg,
+    notes: data.notes,
+  };
+}
+
+/** Every saved version of one entry, newest first, with names resolved. */
+export async function getColourProgramHistory(
+  db: Database,
+  entryId: string,
+): Promise<ColourProgramHistoryPayload> {
+  const [entry] = await db
+    .select({ id: colourProgramEntries.id })
+    .from(colourProgramEntries)
+    .where(
+      and(
+        eq(colourProgramEntries.id, entryId),
+        isNull(colourProgramEntries.deletedAt),
+      ),
+    )
+    .limit(1);
+  if (!entry) throw new JobWorkError("not_found");
+
+  const versions = (await listVersions(db, "colour_program", entryId)).map(
+    (row) => ({
+      version: row.version,
+      kind: row.kind === "create" || row.kind === "delete" ? row.kind : "edit",
+      byName: row.byName ?? "Unknown",
+      at: row.at,
+      data: colourProgramSnapshotSchema.parse(JSON.parse(row.data)),
+      before:
+        row.beforeData === null
+          ? null
+          : colourProgramSnapshotSchema.parse(JSON.parse(row.beforeData)),
+    }),
+  );
+
+  const partyIds = new Set<string>();
+  const colorIds = new Set<string>();
+  for (const version of versions)
+    for (const snapshot of [version.data, version.before])
+      if (snapshot) {
+        if (snapshot.workerId) partyIds.add(snapshot.workerId);
+        if (snapshot.deliveryPartyId) partyIds.add(snapshot.deliveryPartyId);
+        if (snapshot.brokerId) partyIds.add(snapshot.brokerId);
+        if (snapshot.colorId) colorIds.add(snapshot.colorId);
+      }
+  // Names only: a color carries large recipe JSON that history never shows.
+  const [partyRows, colorRows] = await Promise.all([
+    partyIds.size
+      ? db
+          .select({ id: parties.id, name: parties.name })
+          .from(parties)
+          .where(inArray(parties.id, [...partyIds]))
+      : [],
+    colorIds.size
+      ? db
+          .select({ id: colors.id, name: colors.name })
+          .from(colors)
+          .where(inArray(colors.id, [...colorIds]))
+      : [],
+  ]);
+  const partyNames = new Map<string, string>();
+  const colorNames = new Map<string, string>();
+  for (const row of partyRows) partyNames.set(row.id, row.name);
+  for (const row of colorRows) colorNames.set(row.id, row.name);
+
+  return colourProgramHistoryPayloadSchema.parse({
+    versions: versions.map((version) => ({
+      version: version.version,
+      kind: version.kind,
+      byName: version.byName,
+      at: version.at,
+      data: historySnapshot(version.data, partyNames, colorNames),
+      before:
+        version.before === null
+          ? version.kind === "create"
+            ? null
+            : undefined
+          : historySnapshot(version.before, partyNames, colorNames),
+    })),
   });
 }

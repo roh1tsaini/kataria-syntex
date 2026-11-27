@@ -73,7 +73,10 @@ function selectedFields(query: string): Field[] {
   });
 }
 
-function installColourProgramDb(existingEntry: Row | null) {
+function installColourProgramDb(
+  existingEntry: Row | null,
+  permissions: string[] = ["job_work.manage"],
+) {
   const tables: Record<string, Row> = {
     users: {
       id: "staff",
@@ -100,12 +103,20 @@ function installColourProgramDb(existingEntry: Row | null) {
     },
     work_roles: {
       ...fixtureWorkRoleRow,
-      permissions: JSON.stringify(["job_work.manage"]),
+      permissions: JSON.stringify(permissions),
       all_work_permissions: 0,
     },
     companies: {
       id: companyId,
       deleted_at: null,
+    },
+    // History appends take the next version from the durable counter.
+    history_version_counters: { last_version: 1 },
+    // Edits re-check the picked parties and their usage tags.
+    parties: {
+      id: "worker-1",
+      name: "Surat Dye Works",
+      tags: JSON.stringify(["job worker"]),
     },
     cp_worker: { name: "Surat Dye Works" },
     colors: { id: "color-1", name: "Navy", code: "101" },
@@ -289,4 +300,106 @@ describe("Color program create idempotency", () => {
       expect(queries.includes("ROLLBACK")).toBe(true);
     },
   );
+});
+
+const updatePayload = {
+  companyId,
+  date: "2026-11-27",
+  workerId: "worker-1",
+  denier: "2/40 SPUN",
+  colorId: "color-1",
+  deliveryPartyId: null,
+  brokerId: null,
+  plannedKg: 150,
+  notes: "Corrected weight",
+};
+
+function updateEntry(body: Record<string, unknown>) {
+  return app.request(
+    `/api/job-work/colour-program/${entryId}`,
+    {
+      method: "PUT",
+      headers: jsonHeaders,
+      body: JSON.stringify(body),
+    },
+    env,
+  );
+}
+
+describe("Color program entry update", () => {
+  test("saves corrected facts and records a history version", async () => {
+    const queries = installColourProgramDb(storedEntryRow);
+
+    const response = await updateEntry({
+      ...updatePayload,
+      expectedUpdatedAt: nowIso,
+    });
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as { entry: Record<string, unknown> };
+    expect(body.entry).toMatchObject({
+      id: entryId,
+      companyId,
+      workerName: "Surat Dye Works",
+      colorName: "Navy",
+    });
+    expect(
+      queries.some((query) =>
+        /^update `colour_program_entries` set .*`updated_at`/i.test(query),
+      ),
+    ).toBe(true);
+    expect(queries.some((query) => /^insert into `history`/i.test(query))).toBe(
+      true,
+    );
+    expect(queries.includes("COMMIT")).toBe(true);
+  });
+
+  test("refuses a save opened before a newer change", async () => {
+    const queries = installColourProgramDb(storedEntryRow);
+
+    const response = await updateEntry({
+      ...updatePayload,
+      expectedUpdatedAt: "2026-01-01T00:00:00.000Z",
+    });
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: "colour_program_revision_conflict",
+    });
+    expect(
+      queries.some((query) => /^update `colour_program_entries`/i.test(query)),
+    ).toBe(false);
+    expect(queries.includes("ROLLBACK")).toBe(true);
+  });
+
+  test("needs the planning permission", async () => {
+    installColourProgramDb(storedEntryRow, ["job_work.settle"]);
+
+    const response = await updateEntry({
+      ...updatePayload,
+      expectedUpdatedAt: nowIso,
+    });
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "forbidden" });
+  });
+
+  test("leaves a send's planned color group to that send", async () => {
+    const queries = installColourProgramDb({
+      ...storedEntryRow,
+      send_id: "send-1",
+      send_row_id: "row-1",
+    });
+
+    const response = await updateEntry({
+      ...updatePayload,
+      expectedUpdatedAt: nowIso,
+    });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_job_work" });
+    expect(
+      queries.some((query) => /^update `colour_program_entries`/i.test(query)),
+    ).toBe(false);
+  });
 });

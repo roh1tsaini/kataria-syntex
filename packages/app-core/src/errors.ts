@@ -38,6 +38,8 @@ const SERVER_MESSAGES = {
     "This stock has been used or checked. Keep its recorded owner and denier.",
   order_revision_conflict:
     "This order changed. Reload it before saving your changes.",
+  colour_program_revision_conflict:
+    "This color program entry changed. Reload it before saving your changes.",
   invalid_order_transition:
     "This order status cannot be changed that way. Reload and check its lines.",
   stock_revision_conflict:

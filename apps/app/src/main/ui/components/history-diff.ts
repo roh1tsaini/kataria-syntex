@@ -11,6 +11,7 @@ import {
   TARE_TYPE_LABELS,
   TUBE_MATERIAL_LABELS,
   type ChallanRecord,
+  type ColourProgramHistorySnapshot,
   type HistoryPayload,
   type JobSend,
   type MasterInput,
@@ -680,5 +681,38 @@ export function jobSendFields(data: JobSend): DiffField[] {
         .join(" · "),
     })),
     diffField("remarks", "Remarks", data.remarks),
+  ];
+}
+
+/** One color program entry's saved planned facts, in plan-form order. */
+export function colourProgramFields(
+  entry: ColourProgramHistorySnapshot,
+): DiffField[] {
+  return [
+    {
+      key: "date",
+      label: "Program date",
+      value: fmtDay(entry.date),
+      blank: false,
+      identity: entry.date,
+    },
+    {
+      key: "plannedKg",
+      label: "Planned weight",
+      value: `${fmtKg(entry.plannedKg)} kg`,
+      blank: false,
+      identity: String(entry.plannedKg),
+    },
+    diffField("denier", "Denier / quality", entry.denier),
+    diffField("shade", "Shade", entry.colorName, entry.colorId ?? ""),
+    diffField(
+      "deliveryParty",
+      "Delivery party",
+      entry.deliveryPartyName,
+      entry.deliveryPartyId ?? "",
+    ),
+    diffField("broker", "Broker", entry.brokerName, entry.brokerId ?? ""),
+    diffField("worker", "Worker", entry.workerName, entry.workerId ?? ""),
+    diffField("notes", "Notes", entry.notes),
   ];
 }

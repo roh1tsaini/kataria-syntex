@@ -6,6 +6,7 @@ export class JobWorkError extends Error {
       | "worker_send_closed"
       | "stock_unavailable"
       | "job_work_conflict"
+      | "colour_program_revision_conflict"
       | "not_found"
       | "stock_already_moved",
   ) {

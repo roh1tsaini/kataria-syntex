@@ -1,11 +1,29 @@
 import { expect, test } from "./fixtures/app";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 async function choose(page: Page, field: string, option: string | RegExp) {
   await page.getByRole("combobox", { name: field, exact: true }).click();
   await page
     .getByRole("option", { name: option, exact: typeof option === "string" })
     .click();
+}
+
+function entryActionItem(page: Page, name: string) {
+  // Wide layouts open a menu; phone opens a sheet of buttons.
+  return page
+    .getByRole("menuitem", { name, exact: true })
+    .or(
+      page
+        .getByRole("dialog", { name: "More entry actions", exact: true })
+        .getByRole("button", { name, exact: true }),
+    );
+}
+
+async function openEntryAction(page: Page, details: Locator, name: string) {
+  await details
+    .getByRole("button", { name: "More entry actions", exact: true })
+    .click();
+  await entryActionItem(page, name).click();
 }
 
 async function fits(page: Page) {
@@ -145,5 +163,42 @@ test("send allowance, planned kg color program delivery, optional QC and worker 
     .getByRole("button", { name: "Save delivery", exact: true })
     .click();
   await expect(cpDetails.getByText("40 kg").first()).toBeVisible();
+  await fits(page);
+
+  // Recording a delivery is the next step; correcting one and its retained
+  // changes sit behind More entry actions.
+  await expect(
+    cpDetails.getByRole("button", { name: "Record delivery", exact: true }),
+  ).toBeVisible();
+  await openEntryAction(page, cpDetails, "Edit entry");
+  const editEntry = page.locator('[data-work-page="colour-program-edit"]');
+  await expect(editEntry).toBeVisible();
+  const plannedWeight = editEntry.getByLabel("Planned weight", { exact: true });
+  await expect(plannedWeight).toHaveValue("120");
+  await plannedWeight.fill("100");
+  await fits(page);
+  await editEntry
+    .getByRole("button", { name: "Save changes", exact: true })
+    .click();
+  await expect(cpDetails).toBeVisible();
+  await expect(cpDetails.getByText("20 kg").first()).toBeVisible();
+  await expect(
+    cpDetails.getByRole("button", { name: "Delete entry", exact: true }),
+  ).toBeVisible();
+  await fits(page);
+
+  await openEntryAction(page, cpDetails, "Change history");
+  const entryHistory = page.locator(
+    '[data-work-page="colour-program-history"]',
+  );
+  await expect(entryHistory).toBeVisible();
+  await expect(
+    entryHistory.getByText("Version 2", { exact: true }),
+  ).toBeVisible();
+  await expect(entryHistory.getByText("Edited", { exact: true })).toBeVisible();
+  await expect(
+    entryHistory.getByText("Planned weight", { exact: true }),
+  ).toBeVisible();
+  await expect(entryHistory.getByText("100 kg", { exact: true })).toBeVisible();
   await fits(page);
 });

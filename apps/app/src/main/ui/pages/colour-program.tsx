@@ -7,6 +7,8 @@ import {
   useMemo,
   useRef,
   useState,
+  lazy,
+  Suspense,
 } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -22,6 +24,7 @@ import {
   canWork,
   colourProgramCreateSchema,
   colourProgramDeliveryCreateSchema,
+  colourProgramUpdateSchema,
   computeColourProgramPendingKg,
   fmtDay,
   fmtKg,
@@ -31,6 +34,7 @@ import {
   type ColourProgramEntry,
   type ColourProgramListResponse,
   type ColourProgramQuery,
+  type ColourProgramUpdateInput,
 } from "@kataria-syntex/shared";
 import {
   ApiError,
@@ -48,6 +52,7 @@ import {
   fetchColourProgram,
   listMasterRecords,
   recordColourProgramDelivery,
+  updateColourProgramEntry,
 } from "@/lib/business-api";
 import { colourProgramListQuery } from "@/lib/job-sends-queries";
 import { qualityPickerOptions } from "@/lib/master-options";
@@ -85,7 +90,8 @@ import {
 } from "@/ui/components/register-controls";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { UnitSuffixInput } from "@/ui/components/suffix-input";
+import { ColourProgramFields } from "@/ui/components/colour-program-fields";
+import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
@@ -103,7 +109,7 @@ import {
 } from "@/ui/components/ui/empty";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
-import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import type { PickerOption } from "@/ui/components/ui/picker";
 import { WeightInput } from "@/ui/components/weight-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -128,20 +134,34 @@ const SORT_OPTIONS: RegisterSortOption<ColourProgramSortKey>[] = [
 ];
 
 type ColourProgramLayer =
-  { kind: "new" } | { kind: "detail"; id: string; deliver?: boolean };
+  | { kind: "new" }
+  | { kind: "detail"; id: string; deliver?: boolean }
+  | { kind: "edit"; id: string }
+  | { kind: "history"; id: string };
+
+const ColourProgramHistoryPage = lazy(() =>
+  import("@/ui/components/colour-program-history").then((module) => ({
+    default: module.ColourProgramHistoryPage,
+  })),
+);
 
 const colourProgramLayers = createWorkLayers<ColourProgramLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
-    const match = /^(detail|deliver):(.+)$/.exec(part);
-    return match && isWorkLayerId(match[2])
-      ? { kind: "detail", id: match[2], deliver: match[1] === "deliver" }
-      : null;
+    const match = /^(detail|deliver|edit|history):(.+)$/.exec(part);
+    if (!match || !isWorkLayerId(match[2])) return null;
+    if (match[1] === "edit") return { kind: "edit", id: match[2] };
+    if (match[1] === "history") return { kind: "history", id: match[2] };
+    return { kind: "detail", id: match[2], deliver: match[1] === "deliver" };
   },
   (layer) =>
     layer.kind === "new"
       ? "new"
-      : `${layer.deliver ? "deliver" : "detail"}:${layer.id}`,
+      : layer.kind === "edit"
+        ? `edit:${layer.id}`
+        : layer.kind === "history"
+          ? `history:${layer.id}`
+          : `${layer.deliver ? "deliver" : "detail"}:${layer.id}`,
 );
 
 function shadeDisplay(
@@ -285,6 +305,24 @@ function matchesColourProgramCreate(
     entry.brokerId === (input.brokerId ?? null) &&
     roundJobKg(entry.plannedKg) === roundJobKg(input.plannedKg) &&
     entry.notes === (input.notes ?? null)
+  );
+}
+
+function matchesColourProgramUpdate(
+  input: ColourProgramUpdateInput,
+  entry: ColourProgramEntry,
+): boolean {
+  return (
+    entry.id === input.id &&
+    entry.companyId === input.companyId &&
+    entry.date === input.date &&
+    entry.workerId === input.workerId &&
+    entry.denier === input.denier &&
+    entry.colorId === input.colorId &&
+    entry.deliveryPartyId === input.deliveryPartyId &&
+    entry.brokerId === input.brokerId &&
+    roundJobKg(entry.plannedKg) === roundJobKg(input.plannedKg) &&
+    entry.notes === input.notes
   );
 }
 
@@ -646,127 +684,57 @@ function NewColourProgramForm({
               program entry is not recorded twice.
             </ScreenNotice>
           )}
-          <div className="job-field-grid">
-            <DateField
-              label="Program date"
-              value={date}
-              onChange={(next) => {
-                setDate(next);
-                clearFieldError("date");
-              }}
-              error={fieldErrors.date}
-              onInvalidChange={handleDateInvalidChange}
-            />
-            <Field data-invalid={Boolean(fieldErrors.plannedKg)}>
-              <FieldLabel htmlFor="cp-planned-kg">Planned weight</FieldLabel>
-              {/* A planned target is never weighed, so no scale scan. */}
-              <UnitSuffixInput
-                id="cp-planned-kg"
-                suffix="kg"
-                value={plannedKg}
-                onChange={(next) => {
-                  setPlannedKg(next);
-                  clearFieldError("plannedKg");
-                }}
-                aria-invalid={Boolean(fieldErrors.plannedKg)}
-                aria-describedby={
-                  fieldErrors.plannedKg ? "cp-planned-kg-error" : undefined
-                }
-                placeholder="240"
-              />
-              {fieldErrors.plannedKg && (
-                <FieldError id="cp-planned-kg-error">
-                  {fieldErrors.plannedKg}
-                </FieldError>
-              )}
-            </Field>
-          </div>
-          <div className="job-field-grid">
-            <PickerField
-              label="Denier / quality"
-              value={denier || null}
-              onChange={(next) => {
-                setDenier(next ?? "");
-                clearFieldError("denier");
-              }}
-              options={qualityOptions}
-              optional
-              placeholder="Choose denier"
-              error={fieldErrors.denier}
-              addLabel={onAddQuality ? "Add quality" : undefined}
-              onAdd={onAddQuality}
-            />
-            <PickerField
-              label="Shade"
-              value={colorId}
-              onChange={(next) => {
-                setColorId(next);
-                clearFieldError("colorId");
-              }}
-              options={colorOptions}
-              optional
-              placeholder="Choose shade"
-              error={fieldErrors.colorId}
-            />
-          </div>
-          <PickerField
-            label="Delivery party"
-            value={deliveryPartyId}
-            onChange={(next) => {
+          <ColourProgramFields
+            idPrefix="cp"
+            date={date}
+            plannedKg={plannedKg}
+            denier={denier}
+            colorId={colorId}
+            deliveryPartyId={deliveryPartyId}
+            brokerId={brokerId}
+            workerId={workerId}
+            notes={notes}
+            errors={fieldErrors}
+            workerOptions={workerOptions}
+            deliveryPartyOptions={deliveryPartyOptions}
+            brokerOptions={brokerOptions}
+            colorOptions={colorOptions}
+            qualityOptions={qualityOptions}
+            onAddQuality={onAddQuality}
+            onDate={(next) => {
+              setDate(next);
+              clearFieldError("date");
+            }}
+            onPlannedKg={(next) => {
+              setPlannedKg(next);
+              clearFieldError("plannedKg");
+            }}
+            onDenier={(next) => {
+              setDenier(next);
+              clearFieldError("denier");
+            }}
+            onColorId={(next) => {
+              setColorId(next);
+              clearFieldError("colorId");
+            }}
+            onDeliveryPartyId={(next) => {
               setDeliveryPartyId(next);
               clearFieldError("deliveryPartyId");
             }}
-            options={deliveryPartyOptions}
-            optional
-            placeholder="Choose delivery party"
-            error={fieldErrors.deliveryPartyId}
+            onBrokerId={(next) => {
+              setBrokerId(next);
+              clearFieldError("brokerId");
+            }}
+            onWorkerId={(next) => {
+              setWorkerId(next);
+              clearFieldError("workerId");
+            }}
+            onNotes={(next) => {
+              setNotes(next);
+              clearFieldError("notes");
+            }}
+            onInvalidDateChange={handleDateInvalidChange}
           />
-          <div className="job-field-grid">
-            <PickerField
-              label="Broker"
-              value={brokerId}
-              onChange={(next) => {
-                setBrokerId(next);
-                clearFieldError("brokerId");
-              }}
-              options={brokerOptions}
-              optional
-              placeholder="Choose broker"
-              error={fieldErrors.brokerId}
-            />
-            <PickerField
-              label="Worker"
-              value={workerId}
-              onChange={(next) => {
-                setWorkerId(next);
-                clearFieldError("workerId");
-              }}
-              options={workerOptions}
-              optional
-              placeholder="Choose worker"
-              error={fieldErrors.workerId}
-            />
-          </div>
-          <Field data-invalid={Boolean(fieldErrors.notes)}>
-            <FieldLabel htmlFor="cp-notes">Notes</FieldLabel>
-            <Input
-              id="cp-notes"
-              value={notes}
-              onChange={(event) => {
-                setNotes(event.target.value);
-                clearFieldError("notes");
-              }}
-              maxLength={500}
-              aria-invalid={Boolean(fieldErrors.notes)}
-              aria-describedby={
-                fieldErrors.notes ? "cp-notes-error" : undefined
-              }
-              placeholder="Tube, batch or delivery note"
-            />
-            {fieldErrors.notes && (
-              <FieldError id="cp-notes-error">{fieldErrors.notes}</FieldError>
-            )}
-          </Field>
         </fieldset>
       </form>
       <div className="work-page-actions">
@@ -821,6 +789,542 @@ function NewColourProgramForm({
   );
 }
 
+type ColourProgramEditPhase =
+  "idle" | "saving" | "checking" | "uncertain" | "conflict" | "invalidated";
+
+/**
+ * Correcting a saved entry: the plan form's fields, pre-filled. The save
+ * carries the last-changed stamp the page opened, so a newer change is never
+ * overwritten; a lost reply keeps the values locked while the save is checked.
+ */
+function EditColourProgramEntry({
+  entry,
+  workerOptions,
+  deliveryPartyOptions,
+  brokerOptions,
+  colorOptions,
+  qualityOptions,
+  onAddQuality,
+  onBack,
+  onReloaded,
+  onSaved,
+}: {
+  entry: ColourProgramEntry;
+  workerOptions: PickerOption[];
+  deliveryPartyOptions: PickerOption[];
+  brokerOptions: PickerOption[];
+  colorOptions: PickerOption[];
+  qualityOptions: PickerOption[];
+  /** Present only when the user may manage masters. */
+  onAddQuality?: (name: string) => Promise<string>;
+  onBack: () => void;
+  onReloaded: () => void;
+  onSaved: (entry: ColourProgramEntry) => void;
+}) {
+  const [date, setDate] = useState(entry.date);
+  const [invalidDate, setInvalidDate] = useState(false);
+  const [denier, setDenier] = useState(entry.denier ?? "");
+  const [colorId, setColorId] = useState<string | null>(entry.colorId);
+  const [plannedKg, setPlannedKg] = useState(
+    String(roundJobKg(entry.plannedKg)),
+  );
+  const [workerId, setWorkerId] = useState<string | null>(entry.workerId);
+  const [deliveryPartyId, setDeliveryPartyId] = useState<string | null>(
+    entry.deliveryPartyId,
+  );
+  const [brokerId, setBrokerId] = useState<string | null>(entry.brokerId);
+  const [notes, setNotes] = useState(entry.notes ?? "");
+  const [expectedUpdatedAt, setExpectedUpdatedAt] = useState(entry.updatedAt);
+  const [phase, setPhase] = useState<ColourProgramEditPhase>("idle");
+  const [inRecovery, setInRecovery] = useState(false);
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const attemptRef = useRef<{
+    payload: ColourProgramUpdateInput;
+    context: RawCreateSaveContext;
+  } | null>(null);
+  const actionInFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const busy = phase === "saving" || phase === "checking";
+  const locked = busy || inRecovery;
+  usePendingSaveGuard(locked);
+  const snapshotOf = (values: {
+    date: string;
+    denier: string;
+    colorId: string | null;
+    plannedKg: string;
+    workerId: string | null;
+    deliveryPartyId: string | null;
+    brokerId: string | null;
+    notes: string;
+  }) =>
+    JSON.stringify([
+      values.date,
+      values.denier,
+      values.colorId,
+      values.plannedKg,
+      values.workerId,
+      values.deliveryPartyId,
+      values.brokerId,
+      values.notes,
+    ]);
+  const snapshot = snapshotOf({
+    date,
+    denier,
+    colorId,
+    plannedKg,
+    workerId,
+    deliveryPartyId,
+    brokerId,
+    notes,
+  });
+  const [baseline, setBaseline] = useState(snapshot);
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(
+    phase !== "invalidated" && snapshot !== baseline,
+    onBack,
+  );
+  const requestBack = () => {
+    if (locked || actionInFlightRef.current) return;
+    confirmBack();
+  };
+
+  const clearFieldError = useCallback((field: string) => {
+    setFieldErrors((current) => {
+      if (!(field in current)) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }, []);
+
+  const handleDateInvalidChange = useCallback(
+    (invalid: boolean) => {
+      setInvalidDate(invalid);
+      if (!invalid) clearFieldError("date");
+    },
+    [clearFieldError],
+  );
+
+  const applyLatest = (latest: ColourProgramEntry) => {
+    const nextDenier = latest.denier ?? "";
+    const nextPlannedKg = String(roundJobKg(latest.plannedKg));
+    const nextNotes = latest.notes ?? "";
+    setDate(latest.date);
+    setDenier(nextDenier);
+    setColorId(latest.colorId);
+    setPlannedKg(nextPlannedKg);
+    setWorkerId(latest.workerId);
+    setDeliveryPartyId(latest.deliveryPartyId);
+    setBrokerId(latest.brokerId);
+    setNotes(nextNotes);
+    setExpectedUpdatedAt(latest.updatedAt);
+    setBaseline(
+      snapshotOf({
+        date: latest.date,
+        denier: nextDenier,
+        colorId: latest.colorId,
+        plannedKg: nextPlannedKg,
+        workerId: latest.workerId,
+        deliveryPartyId: latest.deliveryPartyId,
+        brokerId: latest.brokerId,
+        notes: nextNotes,
+      }),
+    );
+    setFieldErrors({});
+    setError(null);
+    setInvalidDate(false);
+    setRecoveryMessage(null);
+    setInRecovery(false);
+    attemptRef.current = null;
+    setPhase("idle");
+  };
+
+  const reload = async () => {
+    if (actionInFlightRef.current) return;
+    actionInFlightRef.current = true;
+    setPhase("checking");
+    setError(null);
+    try {
+      const list = await fetchColourProgram({
+        company: entry.companyId,
+        status: "all",
+      });
+      if (!mountedRef.current) return;
+      const latest = list.items.find((item) => item.id === entry.id);
+      if (!latest) {
+        setError(
+          "This entry is no longer in the color program. Go back and check the register.",
+        );
+        setPhase("conflict");
+        return;
+      }
+      applyLatest(latest);
+      onReloaded();
+    } catch (cause) {
+      if (!mountedRef.current) return;
+      setError(friendlyError(cause));
+      setPhase("conflict");
+    } finally {
+      actionInFlightRef.current = false;
+    }
+  };
+
+  const submit = async () => {
+    if (actionInFlightRef.current || locked || phase === "conflict") return;
+    const rawKg = Number(plannedKg);
+    const parsed = colourProgramUpdateSchema.safeParse({
+      id: entry.id,
+      companyId: entry.companyId,
+      expectedUpdatedAt,
+      date,
+      workerId,
+      denier: denier.trim() || null,
+      colorId,
+      deliveryPartyId,
+      brokerId,
+      plannedKg: Number.isFinite(rawKg) ? rawKg : 0,
+      notes: notes.trim() || null,
+    });
+    const nextErrors: Record<string, string> = {};
+    let unmappedError: string | null = null;
+    if (invalidDate) nextErrors.date = "Choose a valid date.";
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const key = typeof issue.path[0] === "string" ? issue.path[0] : "";
+        if (VISIBLE_CREATE_FIELDS.has(key)) {
+          if (!nextErrors[key]) {
+            nextErrors[key] =
+              key === "plannedKg"
+                ? Number.isFinite(rawKg) && rawKg > 100_000_000
+                  ? "Enter planned weight up to 100,000,000 kg."
+                  : "Enter planned weight greater than zero."
+                : key === "date"
+                  ? "Choose a valid date."
+                  : issue.message;
+          }
+        } else if (!unmappedError) {
+          unmappedError = "Check the color program details and try again.";
+        }
+      }
+    }
+    setFieldErrors(nextErrors);
+    setError(unmappedError);
+    if (!parsed.success || Object.keys(nextErrors).length) return;
+
+    const context = readWorkerSaveContext();
+    if (!context || context.companyId !== entry.companyId) {
+      setPhase("invalidated");
+      return;
+    }
+
+    actionInFlightRef.current = true;
+    setPhase("saving");
+    setError(null);
+    try {
+      const updated = await updateColourProgramEntry(parsed.data);
+      if (!mountedRef.current) return;
+      if (!sameSaveContext(readWorkerSaveContext(), context)) {
+        setPhase("invalidated");
+        return;
+      }
+      if (!matchesColourProgramUpdate(parsed.data, updated)) {
+        attemptRef.current = { payload: parsed.data, context };
+        setRecoveryMessage(
+          "This save could not be matched to your entry. Check the save status before trying again.",
+        );
+        setInRecovery(true);
+        setPhase("uncertain");
+        return;
+      }
+      setInRecovery(false);
+      toastSuccess("Color program entry updated");
+      onSaved(updated);
+    } catch (failure) {
+      if (!mountedRef.current) return;
+      if (!sameSaveContext(readWorkerSaveContext(), context)) {
+        setPhase("invalidated");
+        return;
+      }
+      if (
+        failure instanceof ApiError &&
+        failure.code === "colour_program_revision_conflict"
+      ) {
+        attemptRef.current = { payload: parsed.data, context };
+        setPhase("conflict");
+        return;
+      }
+      if (isUncertainSaveFailure(failure)) {
+        attemptRef.current = { payload: parsed.data, context };
+        setRecoveryMessage(
+          friendlyError(
+            failure,
+            "The save could not be confirmed. Check its status or retry the save.",
+          ),
+        );
+        setInRecovery(true);
+        setPhase("uncertain");
+        return;
+      }
+      setError(friendlyError(failure));
+      setPhase("idle");
+    } finally {
+      actionInFlightRef.current = false;
+    }
+  };
+
+  const handleRecovery = async (mode: "check" | "retry") => {
+    const attempt = attemptRef.current;
+    if (!attempt || actionInFlightRef.current) return;
+    if (!sameSaveContext(readWorkerSaveContext(), attempt.context)) {
+      setPhase("invalidated");
+      return;
+    }
+    actionInFlightRef.current = true;
+    setPhase(mode === "check" ? "checking" : "saving");
+    let conflicted = false;
+    try {
+      if (mode === "retry") {
+        try {
+          const updated = await updateColourProgramEntry(attempt.payload);
+          if (!mountedRef.current) return;
+          if (matchesColourProgramUpdate(attempt.payload, updated)) {
+            attemptRef.current = null;
+            setInRecovery(false);
+            toastSuccess("Color program entry updated");
+            onSaved(updated);
+            return;
+          }
+        } catch (failure) {
+          if (
+            failure instanceof ApiError &&
+            failure.code === "colour_program_revision_conflict"
+          )
+            conflicted = true;
+          else {
+            setRecoveryMessage(
+              friendlyError(
+                failure,
+                "The save could not be confirmed. Check its status or retry the save.",
+              ),
+            );
+            setPhase("uncertain");
+            return;
+          }
+        }
+      }
+      const list = await fetchColourProgram({
+        company: attempt.payload.companyId,
+        status: "all",
+      });
+      if (!mountedRef.current) return;
+      if (!sameSaveContext(readWorkerSaveContext(), attempt.context)) {
+        setPhase("invalidated");
+        return;
+      }
+      const found = list.items.find((item) => item.id === attempt.payload.id);
+      if (found && matchesColourProgramUpdate(attempt.payload, found)) {
+        attemptRef.current = null;
+        setInRecovery(false);
+        toastSuccess("Color program entry updated");
+        onSaved(found);
+        return;
+      }
+      if (conflicted) {
+        setInRecovery(false);
+        setPhase("conflict");
+        return;
+      }
+      setRecoveryMessage(
+        "Not confirmed in the color program yet. Check again, or reload the entry.",
+      );
+      setPhase("uncertain");
+    } catch (failure) {
+      if (!mountedRef.current) return;
+      setRecoveryMessage(
+        friendlyError(failure, "Could not check the save status. Try again."),
+      );
+      setPhase("uncertain");
+    } finally {
+      actionInFlightRef.current = false;
+    }
+  };
+
+  const recoveryStatusText =
+    phase === "checking"
+      ? "Checking the saved entry…"
+      : phase === "saving"
+        ? "Retrying the save…"
+        : (recoveryMessage ??
+          "The save could not be confirmed. Check its status or retry the save.");
+
+  return (
+    <WorkPage
+      id="colour-program-edit"
+      width="form"
+      title="Edit color program entry"
+      description={`${shadeDisplay(entry)} · ${fmtDay(entry.date)}`}
+      onBack={requestBack}
+      backDisabled={locked}
+    >
+      <form
+        id="colour-program-entry-form"
+        className="work-page-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        <fieldset
+          disabled={locked || phase === "invalidated"}
+          data-save-locked={locked || undefined}
+          className="work-page-form"
+        >
+          {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+          {phase === "conflict" && (
+            <ScreenNotice
+              tone="error"
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => void reload()}
+                >
+                  Reload entry
+                </Button>
+              }
+            >
+              This entry changed elsewhere. Reload it before saving again.
+            </ScreenNotice>
+          )}
+          {phase === "uncertain" && (
+            <ScreenNotice tone="error">
+              Save not confirmed. The entered values stay locked until the save
+              is checked.
+            </ScreenNotice>
+          )}
+          {phase === "invalidated" && (
+            <ScreenNotice tone="error">
+              Your session, company or permissions changed. Reopen the entry
+              before continuing.
+            </ScreenNotice>
+          )}
+          <ColourProgramFields
+            idPrefix="cp-edit"
+            date={date}
+            plannedKg={plannedKg}
+            denier={denier}
+            colorId={colorId}
+            deliveryPartyId={deliveryPartyId}
+            brokerId={brokerId}
+            workerId={workerId}
+            notes={notes}
+            errors={fieldErrors}
+            workerOptions={workerOptions}
+            deliveryPartyOptions={deliveryPartyOptions}
+            brokerOptions={brokerOptions}
+            colorOptions={colorOptions}
+            qualityOptions={qualityOptions}
+            onAddQuality={onAddQuality}
+            onDate={(next) => {
+              setDate(next);
+              clearFieldError("date");
+            }}
+            onPlannedKg={(next) => {
+              setPlannedKg(next);
+              clearFieldError("plannedKg");
+            }}
+            onDenier={(next) => {
+              setDenier(next);
+              clearFieldError("denier");
+            }}
+            onColorId={(next) => {
+              setColorId(next);
+              clearFieldError("colorId");
+            }}
+            onDeliveryPartyId={(next) => {
+              setDeliveryPartyId(next);
+              clearFieldError("deliveryPartyId");
+            }}
+            onBrokerId={(next) => {
+              setBrokerId(next);
+              clearFieldError("brokerId");
+            }}
+            onWorkerId={(next) => {
+              setWorkerId(next);
+              clearFieldError("workerId");
+            }}
+            onNotes={(next) => {
+              setNotes(next);
+              clearFieldError("notes");
+            }}
+            onInvalidDateChange={handleDateInvalidChange}
+          />
+        </fieldset>
+      </form>
+      <div className="work-page-actions">
+        {inRecovery ? (
+          <div className="receipt-recovery">
+            <p
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="receipt-recovery-status"
+            >
+              {recoveryStatusText}
+            </p>
+            <div className="receipt-recovery-actions">
+              <LoadingButton
+                type="button"
+                variant="outline"
+                loading={phase === "checking"}
+                disabled={busy}
+                onClick={() => void handleRecovery("check")}
+              >
+                Check save status
+              </LoadingButton>
+              <LoadingButton
+                type="button"
+                variant="outline"
+                loading={phase === "saving"}
+                disabled={busy}
+                onClick={() => void handleRecovery("retry")}
+              >
+                Retry save
+              </LoadingButton>
+            </div>
+          </div>
+        ) : phase === "invalidated" ? (
+          <Button type="button" onClick={onBack}>
+            Back to Color program
+          </Button>
+        ) : (
+          <LoadingButton
+            type="submit"
+            form="colour-program-entry-form"
+            loading={phase === "saving"}
+            disabled={locked || phase === "conflict"}
+          >
+            Save changes
+          </LoadingButton>
+        )}
+      </div>
+      {dialog}
+    </WorkPage>
+  );
+}
+
 function ColourProgramDetails({
   entry,
   canManage,
@@ -828,6 +1332,8 @@ function ColourProgramDetails({
   onBack,
   onUpdated,
   onDeleted,
+  onEdit,
+  onHistory,
 }: {
   entry: ColourProgramEntry;
   canManage: boolean;
@@ -835,7 +1341,10 @@ function ColourProgramDetails({
   onBack: () => void;
   onUpdated: () => void;
   onDeleted: () => void;
+  onEdit: () => void;
+  onHistory: () => void;
 }) {
+  const phone = useFormFactor();
   const [startDate] = useState(todayIso);
   const [date, setDate] = useState(startDate);
   const [invalidDate, setInvalidDate] = useState(false);
@@ -846,9 +1355,14 @@ function ColourProgramDetails({
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kgError, setKgError] = useState<string | null>(null);
+  // The next step opens the delivery form, so the summary action is its way in.
+  const [deliveryRequest, setDeliveryRequest] = useState(() =>
+    initialDeliver || entry.deliveries.length === 0 ? 1 : 0,
+  );
   const deliveryIdRef = useRef(randomId());
   const { confirm, dialog } = useConfirm();
-  usePendingSaveGuard(saving || deleting);
+  const busy = saving || deleting;
+  usePendingSaveGuard(busy);
   // An unsaved delivery draft asks before Back throws it away.
   const dirty =
     date !== startDate ||
@@ -935,6 +1449,38 @@ function ColourProgramDetails({
     });
   };
 
+  const requestDelivery = () =>
+    setDeliveryRequest((count) => (count > 0 ? count : 1));
+  const moreItems: MoreMenuItem[] = [
+    ...(canManage && !entry.sendId
+      ? [
+          {
+            id: "edit-entry",
+            label: "Edit entry",
+            disabled: busy,
+            onSelect: onEdit,
+          },
+        ]
+      : []),
+    {
+      id: "history",
+      label: "Change history",
+      disabled: busy,
+      onSelect: onHistory,
+    },
+  ];
+  const primary = canManage ? (
+    <Button type="button" disabled={busy} onClick={requestDelivery}>
+      Record delivery
+    </Button>
+  ) : null;
+  const actions = (
+    <>
+      <MoreMenu items={moreItems} label="More entry actions" disabled={busy} />
+      {primary}
+    </>
+  );
+
   return (
     <WorkPage
       id="colour-program-details"
@@ -942,9 +1488,9 @@ function ColourProgramDetails({
       title={shadeDisplay(entry)}
       description={`${fmtDay(entry.date)}${entry.denier ? ` · ${entry.denier}` : ""}`}
       onBack={() => {
-        if (!(saving || deleting)) requestBack();
+        if (!busy) requestBack();
       }}
-      backDisabled={saving || deleting}
+      backDisabled={busy}
     >
       <section className="ui-surface job-summary" aria-label="Program balance">
         <div className="job-summary-head">
@@ -953,6 +1499,7 @@ function ColourProgramDetails({
             <span className="job-summary-value">{pendingValue(entry)}</span>
           </div>
           {pendingBadge(entry)}
+          {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
         <dl className="job-facts">
           <div>
@@ -995,28 +1542,14 @@ function ColourProgramDetails({
             </div>
           )}
         </dl>
-        {canManage && !entry.sendId && (
-          <div className="flex flex-wrap gap-(--space-inline) border-t border-border pt-(--space-grid)">
-            <LoadingButton
-              type="button"
-              variant="destructive-outline"
-              className="ms-auto"
-              loading={deleting}
-              disabled={saving}
-              onClick={() => void remove()}
-            >
-              <Trash2 aria-hidden />
-              Delete entry
-            </LoadingButton>
-          </div>
-        )}
       </section>
 
       {canManage && (
         <section className="ui-surface job-detail-disclosures">
           <DisclosureRow
+            key={`deliver-${deliveryRequest}`}
             summary="Record delivery"
-            openWhen={initialDeliver || entry.deliveries.length === 0}
+            openWhen={deliveryRequest > 0}
           >
             <form
               className="work-page-form"
@@ -1111,6 +1644,24 @@ function ColourProgramDetails({
           </ul>
         )}
       </section>
+
+      {canManage && !entry.sendId && (
+        <div className="job-detail-danger">
+          <LoadingButton
+            variant="destructive-outline"
+            loading={deleting}
+            disabled={saving}
+            onClick={() => void remove()}
+          >
+            <Trash2 aria-hidden />
+            Delete entry
+          </LoadingButton>
+        </div>
+      )}
+
+      {phone && (
+        <div className="work-page-actions job-detail-footer">{actions}</div>
+      )}
 
       {dialog}
       {discardDialog}
@@ -1528,7 +2079,9 @@ export function ColourProgramPage() {
     const key =
       layer.kind === "new"
         ? `new:${index}`
-        : `detail:${layer.id}:${Boolean(layer.deliver)}:${index}`;
+        : layer.kind === "detail"
+          ? `detail:${layer.id}:${Boolean(layer.deliver)}:${index}`
+          : `${layer.kind}:${layer.id}:${index}`;
     const layerProps = {
       hidden: !top,
       inert: !top,
@@ -1589,7 +2142,15 @@ export function ColourProgramPage() {
     ) {
       return (
         <div key={key} {...layerProps}>
-          <WorkLayerSkeleton width="compact" />
+          <WorkLayerSkeleton
+            width={
+              layer.kind === "edit"
+                ? "form"
+                : layer.kind === "history"
+                  ? "standard"
+                  : "compact"
+            }
+          />
         </div>
       );
     }
@@ -1632,6 +2193,61 @@ export function ColourProgramPage() {
         </div>
       );
     }
+    if (layer.kind === "edit") {
+      if (!canManage || found.sendId) {
+        return (
+          <div key={key} {...layerProps}>
+            <WorkPage
+              id="colour-program-access"
+              width="compact"
+              title="Color program"
+              onBack={() => closeLayers(index)}
+            >
+              <ScreenNotice tone="error">
+                Editing this entry is not available with your current access.
+              </ScreenNotice>
+            </WorkPage>
+          </div>
+        );
+      }
+      return (
+        <div key={key} {...layerProps}>
+          <EditColourProgramEntry
+            key={found.id}
+            entry={found}
+            workerOptions={workerOptions}
+            deliveryPartyOptions={deliveryPartyOptions}
+            brokerOptions={brokerOptions}
+            colorOptions={colorOptions}
+            qualityOptions={qualityOptions}
+            onAddQuality={
+              canAddMasters
+                ? async (name) => (await addQuality(name)).name
+                : undefined
+            }
+            onBack={() => closeLayers(index)}
+            onReloaded={invalidate}
+            onSaved={(updated) => {
+              invalidate();
+              replaceLayers([{ kind: "detail", id: updated.id }]);
+            }}
+          />
+        </div>
+      );
+    }
+    if (layer.kind === "history") {
+      return (
+        <div key={key} {...layerProps}>
+          <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+            <ColourProgramHistoryPage
+              entryId={found.id}
+              description={`${shadeDisplay(found)} · ${fmtDay(found.date)}`}
+              onBack={() => closeLayers(index)}
+            />
+          </Suspense>
+        </div>
+      );
+    }
     return (
       <div key={key} {...layerProps}>
         <ColourProgramDetails
@@ -1641,6 +2257,8 @@ export function ColourProgramPage() {
           initialDeliver={Boolean(layer.deliver)}
           onBack={() => closeLayers(index)}
           onUpdated={invalidate}
+          onEdit={() => appendLayer({ kind: "edit", id: found.id })}
+          onHistory={() => appendLayer({ kind: "history", id: found.id })}
           onDeleted={() => {
             recoverRowFocus(found.id);
             invalidate();

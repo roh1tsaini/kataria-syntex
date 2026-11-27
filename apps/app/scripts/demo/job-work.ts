@@ -24,9 +24,11 @@ import {
   colourProgramCreateSchema,
   colourProgramDeliveryCreateSchema,
   colourProgramEntrySchema,
+  colourProgramHistoryPayloadSchema,
   colourProgramListResponseSchema,
   colourProgramQuerySchema,
   colourProgramStatus,
+  colourProgramUpdateSchema,
   computeColourProgramPendingKg,
   computeWorkerQualityLedger,
   normalizeQualityKey,
@@ -38,6 +40,8 @@ import {
   workerQualityLedgerResponseSchema,
   workerQualityOpeningUpsertSchema,
   type ColourProgramEntry,
+  type ColourProgramHistorySnapshot,
+  type ColourProgramHistoryVersion,
   type RawSnapshot,
   type RawStockActionResult,
   type RawStockEvidencePage,
@@ -69,6 +73,10 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
   const requests = new Map<string, string>();
   const companyNumbers = new Map<string, number>();
   const colourProgram: ColourProgramEntry[] = [];
+  const colourProgramVersions = new Map<
+    string,
+    ColourProgramHistoryVersion[]
+  >();
   const workerOpenings = new Map<string, number>();
   const colorRecord = (id: string | null) =>
     data.masters.find((row) => row.kind === "color" && row.id === id);
@@ -84,6 +92,38 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       (row) => row.kind === "party" && row.id === id,
     );
     return found?.kind === "party" ? found.name : null;
+  };
+  const colourProgramSnapshot = (
+    entry: ColourProgramEntry,
+  ): ColourProgramHistorySnapshot => ({
+    date: entry.date,
+    workerId: entry.workerId,
+    workerName: entry.workerName,
+    denier: entry.denier,
+    colorId: entry.colorId,
+    colorName: entry.colorName,
+    deliveryPartyId: entry.deliveryPartyId,
+    deliveryPartyName: entry.deliveryPartyName,
+    brokerId: entry.brokerId,
+    brokerName: entry.brokerName,
+    plannedKg: entry.plannedKg,
+    notes: entry.notes,
+  });
+  const rememberColourProgramVersion = (
+    entry: ColourProgramEntry,
+    kind: "create" | "edit",
+    before: ColourProgramEntry | null,
+  ) => {
+    const saved = colourProgramVersions.get(entry.id) ?? [];
+    saved.unshift({
+      version: (saved[0]?.version ?? 0) + 1,
+      kind,
+      byName: data.user.name,
+      at: entry.updatedAt,
+      data: colourProgramSnapshot(entry),
+      before: before === null ? null : colourProgramSnapshot(before),
+    });
+    colourProgramVersions.set(entry.id, saved);
   };
   const entryById = (id: string) => data.entries.find((row) => row.id === id);
   const latestCheck = (id: string) =>
@@ -977,6 +1017,7 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
       updatedAt: now,
     });
     colourProgram.unshift(entry);
+    rememberColourProgramVersion(entry, "create", null);
     return c.json({ entry }, 201);
   });
 
@@ -1026,6 +1067,81 @@ export function demoJobWorkApi(data: ReturnType<typeof createDemoRecords>) {
     });
     colourProgram[index] = updated;
     return c.json({ entry: updated }, 201);
+  });
+
+  app.put("/colour-program/:id", async (c) => {
+    const raw = await c.req.json<unknown>().catch(() => null);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+      return c.json({ error: "invalid_job_work" }, 400);
+    const parsed = colourProgramUpdateSchema.safeParse({
+      ...raw,
+      id: c.req.param("id"),
+    });
+    if (!parsed.success) return c.json({ error: "invalid_job_work" }, 400);
+    const input = parsed.data;
+    const index = colourProgram.findIndex(
+      (item) => item.id === input.id && item.companyId === input.companyId,
+    );
+    const current = index >= 0 ? colourProgram[index] : undefined;
+    if (!current) return c.json({ error: "not_found" }, 404);
+    if (current.sendId) return c.json({ error: "invalid_job_work" }, 400);
+    if (current.updatedAt !== input.expectedUpdatedAt)
+      return c.json({ error: "colour_program_revision_conflict" }, 409);
+    if (input.workerId === IN_HOUSE_PARTY_ID)
+      return c.json({ error: "invalid_job_work" }, 400);
+    if (input.workerId && !partyName(input.workerId))
+      return c.json({ error: "invalid_job_work" }, 400);
+    if (input.deliveryPartyId && !partyName(input.deliveryPartyId))
+      return c.json({ error: "invalid_job_work" }, 400);
+    if (input.brokerId && !partyName(input.brokerId))
+      return c.json({ error: "invalid_job_work" }, 400);
+    const color = input.colorId ? colorRecord(input.colorId) : null;
+    if (input.colorId && color?.kind !== "color")
+      return c.json({ error: "invalid_job_work" }, 400);
+    const plannedKg = roundJobKg(input.plannedKg);
+    const updated = colourProgramEntrySchema.parse({
+      ...current,
+      date: input.date,
+      workerId: input.workerId,
+      workerName: partyName(input.workerId),
+      denier: input.denier,
+      colorId: input.colorId,
+      colorCode: color?.kind === "color" ? color.code : null,
+      colorName: color?.kind === "color" ? color.name : null,
+      deliveryPartyId: input.deliveryPartyId,
+      deliveryPartyName: partyName(input.deliveryPartyId),
+      brokerId: input.brokerId,
+      brokerName: partyName(input.brokerId),
+      plannedKg,
+      pendingKg: computeColourProgramPendingKg(plannedKg, current.deliveredKg),
+      status: colourProgramStatus(plannedKg, current.deliveredKg),
+      notes: input.notes,
+      updatedAt: new Date().toISOString(),
+    });
+    colourProgram[index] = updated;
+    // A send's planned group starts its history at its first correction.
+    if (!colourProgramVersions.has(updated.id))
+      rememberColourProgramVersion(current, "create", null);
+    rememberColourProgramVersion(updated, "edit", current);
+    return c.json({ entry: updated });
+  });
+
+  app.get("/colour-program/:id/history", (c) => {
+    const id = c.req.param("id");
+    const entry = colourProgram.find((item) => item.id === id);
+    if (!entry) return c.json({ error: "not_found" }, 404);
+    // Seeded entries carry no saved versions, so their first save reads as one.
+    const saved = colourProgramVersions.get(id) ?? [
+      {
+        version: 1,
+        kind: "create" as const,
+        byName: data.user.name,
+        at: entry.createdAt,
+        data: colourProgramSnapshot(entry),
+        before: null,
+      },
+    ];
+    return c.json(colourProgramHistoryPayloadSchema.parse({ versions: saved }));
   });
 
   app.delete("/colour-program/:id", (c) => {

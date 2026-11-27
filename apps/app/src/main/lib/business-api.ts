@@ -29,12 +29,14 @@ import {
   jobSourceSchema,
   colourProgramListResponseSchema,
   colourProgramEntrySchema,
+  colourProgramHistoryPayloadSchema,
   workerQualityLedgerResponseSchema,
   workerReconciliationResponseSchema,
   dyerComparisonSaveResultSchema,
   type ColourProgramCreateInput,
   type ColourProgramDeliveryCreateInput,
   type ColourProgramQuery,
+  type ColourProgramUpdateInput,
   type DyerComparisonUpsertInput,
   type WorkerQualityOpeningUpsertInput,
   recycleBinPageSchema,
@@ -241,6 +243,28 @@ export async function createColourProgramEntry(
       body: input,
     }),
   ).entry;
+}
+
+export async function updateColourProgramEntry(
+  input: ColourProgramUpdateInput,
+) {
+  return z.strictObject({ entry: colourProgramEntrySchema }).parse(
+    await api<unknown>(
+      `/job-work/colour-program/${encodeURIComponent(input.id)}`,
+      {
+        method: "PUT",
+        body: input,
+      },
+    ),
+  ).entry;
+}
+
+export async function fetchColourProgramHistory(id: string) {
+  return colourProgramHistoryPayloadSchema.parse(
+    await api<unknown>(
+      `/job-work/colour-program/${encodeURIComponent(id)}/history`,
+    ),
+  );
 }
 
 export async function recordColourProgramDelivery(

@@ -2,10 +2,12 @@ import { expect, test } from "bun:test";
 import {
   jobSendRecordSchema,
   masterInputSchema,
+  type ColourProgramHistorySnapshot,
   type OrderRecord,
 } from "@kataria-syntex/shared";
 import {
   BLANK_FIELD_VALUE,
+  colourProgramFields,
   compareFields,
   jobSendFields,
   masterFields,
@@ -370,6 +372,76 @@ test("names a send's saved facts and its planned color groups", () => {
       after: "Dye dark",
       beforeBlank: true,
       afterBlank: false,
+    },
+  ]);
+});
+
+test("names a color program entry's planned facts and their changes", () => {
+  const base: ColourProgramHistorySnapshot = {
+    date: "2026-11-26",
+    workerId: "worker-1",
+    workerName: "Surat Dye Works",
+    denier: "300 LICHI",
+    colorId: "color-1",
+    colorName: "Maroon",
+    deliveryPartyId: "party-1",
+    deliveryPartyName: "Shah Textiles",
+    brokerId: null,
+    brokerName: null,
+    plannedKg: 120.5,
+    notes: null,
+  };
+  const fields = colourProgramFields(base);
+  expect(fields.find((field) => field.key === "date")?.value).toBe(
+    "26 Nov 2026",
+  );
+  expect(fields.find((field) => field.key === "plannedKg")).toMatchObject({
+    label: "Planned weight",
+    value: "120.5 kg",
+    blank: false,
+  });
+  expect(fields.find((field) => field.key === "shade")?.value).toBe("Maroon");
+  expect(fields.find((field) => field.key === "broker")).toMatchObject({
+    label: "Broker",
+    value: BLANK_FIELD_VALUE,
+    blank: true,
+  });
+  expect(
+    compareFields(
+      fields,
+      colourProgramFields({
+        ...base,
+        plannedKg: 95,
+        colorId: "color-2",
+        colorName: "Navy",
+        deliveryPartyId: null,
+        deliveryPartyName: null,
+      }),
+    ),
+  ).toEqual([
+    {
+      key: "plannedKg",
+      label: "Planned weight",
+      before: "120.5 kg",
+      after: "95 kg",
+      beforeBlank: false,
+      afterBlank: false,
+    },
+    {
+      key: "shade",
+      label: "Shade",
+      before: "Maroon",
+      after: "Navy",
+      beforeBlank: false,
+      afterBlank: false,
+    },
+    {
+      key: "deliveryParty",
+      label: "Delivery party",
+      before: "Shah Textiles",
+      after: BLANK_FIELD_VALUE,
+      beforeBlank: false,
+      afterBlank: true,
     },
   ]);
 });

@@ -24,6 +24,7 @@ const API_CODES = [
   "stock_already_moved",
   "stock_revision_conflict",
   "order_revision_conflict",
+  "colour_program_revision_conflict",
   "invalid_order_transition",
   "stock_check_required",
   "weight_correction_required",
