@@ -45,6 +45,7 @@ import { ScreenNotice } from "./screen-notice";
 import { RegisterFilterField } from "./register-controls";
 import { WorkPage } from "./work-page";
 import { LoadingButton } from "./loading-button";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import "@/ui/styles/job-work.css";
@@ -203,9 +204,38 @@ export function JobSendForm({
     [],
   );
   const [error, setError] = useState<string | null>(null);
+  const snapshot = JSON.stringify([
+    sourceId,
+    allMaterialMoved,
+    workerId,
+    date,
+    material,
+    gross,
+    cones,
+    bags,
+    unit,
+    manualLess,
+    less,
+    tubeId,
+    bagId,
+    allowance,
+    colorId,
+    plannedKg,
+    deliveryPartyId,
+    brokerId,
+    individual,
+    colors,
+    batchPlans,
+    remarks,
+  ]);
+  const [baseline] = useState(snapshot);
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(
+    snapshot !== baseline,
+    onBack,
+  );
   const requestBack = () => {
     if (pending.current || locked) return;
-    onBack();
+    confirmBack();
   };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const source = useMemo(
@@ -538,13 +568,15 @@ export function JobSendForm({
       material === "soft" &&
       (tube?.kind !== "tare_item" || !tube.grams)
     )
-      fieldErrors.tubeTareId = "Choose a weighed tube, or enter manual less.";
+      fieldErrors.tubeTareId =
+        "Choose a weighed tube, or enter the tare by hand.";
     if (
       !manualLess &&
       bagCount > 0 &&
       (bag?.kind !== "tare_item" || !bag.grams)
     )
-      fieldErrors.bagTareId = "Choose a weighed bag, or enter manual less.";
+      fieldErrors.bagTareId =
+        "Choose a weighed bag, or enter the tare by hand.";
     if (batchCount > 200)
       fieldErrors.cones = "Split this send into at most 200 dye batches.";
     if (
@@ -584,6 +616,7 @@ export function JobSendForm({
       onBack={requestBack}
       backDisabled={locked}
     >
+      {dialog}
       <form
         id="job-send-form"
         className="work-page-form"
@@ -640,7 +673,7 @@ export function JobSendForm({
                   <dd className="break-words">{source?.ownerName}</dd>
                 </div>
                 <div>
-                  <dt>Gross / less</dt>
+                  <dt>Gross / tare</dt>
                   <dd className="tabular-nums">
                     {fmtKg(grossKg)} / {fmtKg(lessKg)} kg
                   </dd>
@@ -751,7 +784,7 @@ export function JobSendForm({
                 />
                 <div className="job-weight-summary" aria-live="polite">
                   <span>
-                    Less{" "}
+                    Tare{" "}
                     <strong>
                       {Number.isFinite(lessKg) ? fmtKg(lessKg) : "—"} kg
                     </strong>
@@ -884,12 +917,12 @@ export function JobSendForm({
                       checked={manualLess}
                       onChange={(event) => setManualLess(event.target.checked)}
                     />
-                    Enter less manually
+                    Enter tare manually
                   </label>
                 </div>
                 {manualLess && (
                   <JobField
-                    label="Less weight"
+                    label="Tare weight"
                     weight={activeUnit === "g" ? "g" : "kg"}
                     value={less}
                     onChange={setLess}
@@ -950,7 +983,7 @@ export function JobSendForm({
                   <>
                     <div className="job-field-grid">
                       <JobField
-                        label="Planned kg (colour program)"
+                        label="Planned kg (color program)"
                         weight="kg"
                         value={plannedKg}
                         onChange={setPlannedKg}

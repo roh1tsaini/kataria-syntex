@@ -286,7 +286,7 @@
 }
 .shell-tab-page {
   padding: var(--space-grid) var(--gutter)
-    max(32px, var(--safe-area-inset-bottom));
+    max(var(--space-8), var(--safe-area-inset-bottom));
   container-type: inline-size;
 }
 @media (pointer: coarse) {
@@ -477,7 +477,8 @@
   cursor: default;
 }
 .whatsapp-toolbar-icon[data-spinning] svg {
-  animation: whatsapp-reload-spin var(--duration-loading) linear infinite;
+  animation: whatsapp-reload-spin var(--duration-loading) var(--ease-linear)
+    infinite;
 }
 @keyframes whatsapp-reload-spin {
   to {
@@ -676,13 +677,13 @@
   }
   /* A slow fade replaces the spin, like every other spinner. */
   .whatsapp-toolbar-icon[data-spinning] svg {
-    animation: reduced-spinner-pulse var(--duration-skeleton) ease-in-out
+    animation: reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite !important;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .whatsapp-account-status[data-state="loading"] {
-    animation: whatsapp-status-pulse var(--duration-skeleton) ease-in-out
+    animation: whatsapp-status-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite;
   }
   .whatsapp-account-pill:not(:disabled):active,

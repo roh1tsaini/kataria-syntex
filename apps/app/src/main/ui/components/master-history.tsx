@@ -113,7 +113,7 @@ export function MasterHistoryPage({
     >
       <div className="history-page-body">
         <p className="mb-3 text-(length:--text-meta) text-muted-foreground">
-          Changes are retained for 30 days.
+          Saved changes are kept for 30 days.
         </p>
         {error && (
           <ScreenNotice
@@ -156,7 +156,7 @@ export function MasterHistoryPage({
               <EmptyMedia variant="icon">
                 <History aria-hidden />
               </EmptyMedia>
-              <EmptyTitle>No saved changes yet.</EmptyTitle>
+              <EmptyTitle>No saved changes yet</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (

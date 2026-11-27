@@ -93,6 +93,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/ui/components/ui/select";
+import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -391,7 +392,7 @@ export function PvcTubesPage() {
                 label: "Balance",
                 value: loading ? undefined : fmtKg(totals.balanceKg),
                 unit: "kg",
-                detail: "Opening, in and returned less out",
+                detail: "Opening plus in and returned, minus out",
               },
             ]}
           />
@@ -424,7 +425,7 @@ export function PvcTubesPage() {
                         size="sm"
                         onClick={() => void itemsQuery.refetch()}
                       >
-                        Retry
+                        Try again
                       </Button>
                     }
                   >
@@ -481,9 +482,16 @@ export function PvcTubesPage() {
                         >
                           <RegisterCardHeader
                             quantity={
-                              <span className="receipt-weight-number">
-                                {kgLabel(item.totals.balanceKg)}
-                              </span>
+                              <div className="receipt-weight">
+                                <p className="receipt-weight-value">
+                                  <span className="receipt-weight-number">
+                                    {fmtKg(item.totals.balanceKg)}
+                                  </span>
+                                  <span className="receipt-weight-unit">
+                                    kg
+                                  </span>
+                                </p>
+                              </div>
                             }
                           >
                             <button
@@ -709,6 +717,9 @@ function PvcItemLookupState({
   onRetry: () => void;
   onBack: () => void;
 }) {
+  if (!isError && isPending) {
+    return <WorkLayerSkeleton width="form" onBack={onBack} />;
+  }
   return (
     <WorkPage
       id="pvc-tube-item"
@@ -721,20 +732,12 @@ function PvcItemLookupState({
           tone="error"
           action={
             <Button variant="outline" size="sm" onClick={onRetry}>
-              Retry
+              Try again
             </Button>
           }
         >
           Could not load this tube item. Check the connection and try again.
         </ScreenNotice>
-      ) : isPending ? (
-        <DelayedSkeleton>
-          <RegisterRowsSkeleton
-            kind="masters"
-            rows={3}
-            label="Loading tube item"
-          />
-        </DelayedSkeleton>
       ) : (
         <ScreenNotice tone="error">
           That tube item could not be found.
@@ -1010,7 +1013,7 @@ function PvcItemForm({
                 <FieldError>{errors.openingKg}</FieldError>
               ) : (
                 <FieldDescription>
-                  Tubes already held when this hisab starts.
+                  Tubes already held at the start of this ledger.
                 </FieldDescription>
               )}
             </Field>
@@ -1186,7 +1189,7 @@ function PvcLedgerPage({
                 size="sm"
                 onClick={() => void ledgerQuery.refetch()}
               >
-                Retry
+                Try again
               </Button>
             }
           >
@@ -1235,7 +1238,7 @@ function PvcLedgerPage({
       id="pvc-ledger"
       width="form"
       title={`${item.supplierName} · ${item.size}`}
-      description={`Tube hisab for ${item.openingYear}. PVC stock stays separate from yarn weights.`}
+      description={`Tube ledger for ${item.openingYear}. PVC stock stays separate from yarn weights.`}
       onBack={() => {
         if (!pending.current) requestBack();
       }}

@@ -1,5 +1,6 @@
 import { BackButton } from "@/ui/components/icon-button";
 import { useShellBackAction } from "@/ui/components/shell-back";
+import { useAddedRowMotion } from "@/ui/hooks/use-added-row-motion";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
   useCallback,
@@ -75,6 +76,7 @@ export function WorkPage({
   const phone = useFormFactor();
   useShellBackAction({ onBack, disabled: backDisabled, label: "Back" });
   const localRef = useRef<HTMLHeadingElement | null>(null);
+  const rowMotionRef = useAddedRowMotion<HTMLDivElement>();
   const validationFrame = useRef<number | null>(null);
 
   const mergedRef = useCallback(
@@ -100,6 +102,7 @@ export function WorkPage({
 
   return (
     <PageLayout
+      ref={rowMotionRef}
       width={width}
       className="work-page"
       data-work-page={id}

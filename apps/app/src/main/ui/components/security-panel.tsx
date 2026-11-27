@@ -34,7 +34,7 @@ import {
 import { LoadingButton } from "./loading-button";
 import { Button } from "./ui/button";
 import { Field, FieldError, FieldLabel } from "./ui/field";
-import { Input } from "./ui/input";
+import { CodeInput } from "./code-input";
 import { useConfirm } from "./confirm-dialog";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import {
@@ -817,11 +817,9 @@ export function SecurityPanel({
             )}
             <Field>
               <FieldLabel htmlFor="owner-proof">Authenticator code</FieldLabel>
-              <Input
+              <CodeInput
                 ref={proofInputRef}
                 id="owner-proof"
-                inputMode="numeric"
-                autoComplete="one-time-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 required

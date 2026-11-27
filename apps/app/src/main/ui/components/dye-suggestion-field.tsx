@@ -108,7 +108,7 @@ export function DyeSuggestionField({
           {SHADE_CODE.test(item.shade) && (
             <span
               aria-hidden="true"
-              className="size-4 shrink-0 rounded-full border border-border"
+              className="size-(--icon-size) shrink-0 rounded-full border border-border"
               style={{ backgroundColor: item.shade }}
             />
           )}

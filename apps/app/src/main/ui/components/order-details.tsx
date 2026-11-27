@@ -11,6 +11,7 @@ import {
   type OrderYarnType,
 } from "@kataria-syntex/shared";
 import { changeOrderStatus, deleteOrder } from "@/lib/business-api";
+import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
@@ -93,18 +94,6 @@ export function OrderNotAvailablePage({ onBack }: { onBack: () => void }) {
     </WorkPage>
   );
 }
-function statusBadgeVariant(status: OrderStatus) {
-  switch (status) {
-    case "completed":
-      return "success" as const;
-    case "cancelled":
-      return "destructive" as const;
-    case "in_progress":
-      return "default" as const;
-    default:
-      return "secondary" as const;
-  }
-}
 type PendingAction =
   | {
       label: string;
@@ -129,7 +118,7 @@ function Status({
 }) {
   return (
     <>
-      <Badge variant={statusBadgeVariant(status)}>
+      <Badge variant={orderStatusBadgeVariant(status)} className="status-badge">
         {orderStatusLabel(status)}
       </Badge>
       {reason && (

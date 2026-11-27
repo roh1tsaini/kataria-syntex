@@ -24,7 +24,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 
 ## Navigation and screens
 
-- **Decision:** Job work opens on Sends. Receives has its own link, and both open in the same desktop work tab. See [App specification](apps/app/spec.md#navigation).
+- **Decision:** Job work opens on Sent. Received has its own link, and both open in the same desktop work tab. See [App specification](apps/app/spec.md#navigation).
   - **Why:** one workspace makes it easier to check both sides of a job.
   - **Undo:** give both registers their own sidebar entry and desktop work tab.
 - **Decision:** Settings links open the full Connected devices and Recycle bin pages. See [Settings](apps/app/design.md#settings).
@@ -37,7 +37,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** those three registers could not be searched before, two separate Challans chips sent staff to the wrong place, and clear workspace names fit cleanly without cutting off on phones.
   - **Undo:** remove the extra chips in `apps/app/src/main/ui/components/choice-page.tsx` and restore the old Challans and Arrivals chips.
 - **Decision:** index **Open PVC tubes** and **New PVC tube** in universal search (`Ctrl/Cmd K`). See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing).
-  - **Why:** staff can jump straight to the PVC hisab from search just like other registers.
+  - **Why:** staff can jump straight to the PVC tube ledger from search just like other registers.
   - **Undo:** remove the PVC shortcuts from universal search.
 
 ## Forms and workflows
@@ -53,10 +53,10 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** entering **Bags** and **Each bag weight** fills **Net weight** automatically (`bags × each-bag weight`) unless both **Gross weight** and **Tare weight** are filled. See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing).
   - **Why:** merchant deliveries bill by bag count times standard bag weight, while weighed mill deliveries still need gross minus tare to win.
   - **Undo:** add a manual mode switch between direct weighing and bag-weight calculation.
-- **Decision:** keep **Net** first with **Gross** and **Tare (Less)** optional on weight-entry screens, while printing `Gross Wt.`, `Less Wt.`, `Nett Wt.` left to right on challans and carton stickers. See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing).
-  - **Why:** daily working sheets enter a single net weight, while printed challans and stickers expect Gross, Less and Nett from left to right.
+- **Decision:** keep **Net** first with **Gross** and **Tare** optional on weight-entry screens, while printing `Gross Wt.`, `Tare Wt.`, `Net Wt.` left to right on challans and carton stickers. See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing).
+  - **Why:** daily working sheets enter a single net weight, while printed challans and stickers expect Gross, Tare and Net from left to right.
   - **Undo:** change entry screens to Gross-first or change printed forms to Net-first.
-- **Decision:** calculate default tare (`Less`) from `Cheese × per-cone weight + cover weight` (for example `0.08 kg` per cone plus a variable carton or bag cover around `1.85 kg`), keeping manual `Less` entry and per-box variation without fixed carton sizes. See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing) and [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
+- **Decision:** calculate default tare from `(cones × per-cone weight) + cover weight` (for example `0.08 kg` per cone plus a variable carton or bag cover around `1.85 kg`), keeping manual tare entry and per-box variation without fixed carton sizes. See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing) and [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
   - **Why:** the shop calculates package tare line by line with this formula, and real cover weight varies with carton fill.
   - **Undo:** use only flat tare items without the per-cone plus cover formula.
 - **Decision:** use separate focused pages for stock count and weight correction. Show **Count needed** when further movement is on hold and **None** when all material has been marked moved. See [Physical stock checks and retained evidence](apps/app/spec.md#physical-stock-checks-and-retained-evidence).
@@ -74,14 +74,14 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** keep continuous per-firm per-series numbering as the default, add an optional per-series 1 April financial-year reset (`resetOnFinancialYear`) in a **Series settings** dialog on **Challans** (never reusing an issued number within a year, even if soft-deleted), and store and print the financial year (`FY YYYY-YY`) alongside every document and box number. See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
   - **Why:** real series reset every April and can repeat across years, challan staff do not always hold Masters permission, and continuous numbering avoids duplicates unless opted into.
   - **Undo:** always reset sequences on 1 April, move the setting into Masters, or omit the financial year from printed papers.
-- **Decision:** adopt the business's own trade words (`Cheese` for cones per box, `Less` and `Less Wt.` for tare, `Nett` and `Nett Wt.` for net weight, `Carton No.` and `Box No.`, `Bori` and `Bag`, `PVC` for plastic dye tubes, `Denier / quality`, `Sh.` for shade, `Through`, `P/P / R.R / M.R. No.`, and `Job hisab`). See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
-  - **Why:** staff, dyers, transporters and mill bills use these exact words every day on stickers, challans and ledgers.
-  - **Undo:** change document and screen labels back to generic wording (`cone count`, `tare`, `net`).
+- **Decision:** use standard professional wording across screens and printed documents (`Tare` / `Tare Wt.`, `Cones`, `Net` / `Net Wt.`, `Reconciliation`, `Color program`, and `Tube ledger`) while keeping the trade terms `Carton No.`, `Box No.`, `Bori` and `Bag`, `Sh.`, `Through`, `P/P / R.R / M.R. No.`, `PVC`, and `Denier / quality`. See [Packing, challans and color recipes](apps/app/spec.md#packing-challans-and-color-recipes).
+  - **Why:** documents go to customers, transporters and mills and should read professionally, as the owner asked.
+  - **Undo:** switch labels back to shop words.
 
 ### PVC tubes
 
 - **Decision:** track PVC tubes in their own separate stocked consumable ledger (supplier, tube size such as `57x170`, pieces per bag such as `350`, per-piece weight, outward/inward challans, configurable 2%–3% outward loss allowance, yearly opening balance, and `RETURN PVC` returns) completely outside yarn stock weights. See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing).
-  - **Why:** the shop keeps a dedicated PVC hisab workbook per tube supplier, which yarn tare masters alone cannot replace.
+  - **Why:** the shop keeps a dedicated PVC tube ledger workbook per tube supplier, which yarn tare masters alone cannot replace.
   - **Undo:** treat PVC tubes only as non-stock tare items.
 - **Decision:** count returned used tubes in the PVC-tube balance (`opening + in + returned − (out − allowance)`) rather than as a separate memo count. See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing).
   - **Why:** returned tubes can be issued again, so leaving them out would overstate loss.
@@ -93,7 +93,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
   - **Why:** paper workbooks are corrected in place, and a wrong weight would otherwise sit in the balance permanently.
   - **Undo:** make PVC movement rows read-only after saving.
 - **Decision:** treat tube sizes that differ only in spaces or capital letters (`57 X 170`, `57X170`) as the same size, shown as `57x170`. See [Raw yarn, PVC cones and dyeing](apps/app/spec.md#raw-yarn-pvc-cones-and-dyeing).
-  - **Why:** a supplier has one tube of a size, and a second spelling would split its hisab balance.
+  - **Why:** a supplier has one tube of a size, and a second spelling would split its tube ledger balance.
   - **Undo:** keep exact typed spellings and allow separate rows per spelling.
 
 ### Job work, balances and reconciliation
@@ -110,19 +110,19 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** hide next-step badges for unfinished allocation, redye and onward movement while keeping the recorded **Recovered yarn** fact visible in arrival details.
   - **Why:** staff only see actions that actually work today.
   - **Undo:** show the next-step badges once those follow-up actions are built.
-- **Decision:** keep a job send's planned cone and colour rows working with counts and colour only, and add optional `plannedKg`, delivery party and broker fields on those rows to feed the **Colour program** (`planned kg − delivered kg = pending kg`), leaving count-only sends untouched. See [Worker-return balances](apps/app/spec.md#worker-return-balances).
-  - **Why:** the Colour program plans kilograms per shade, buyer and dyer without inventing kg from cone counts or requiring a second form after sending.
-  - **Undo:** remove Colour program fields from send shade rows or make Colour program a separate entry step.
+- **Decision:** keep a job send's planned cone and color rows working with counts and color only, and add optional `plannedKg`, delivery party and broker fields on those rows to feed the **Color program** (`planned kg − delivered kg = pending kg`), leaving count-only sends untouched. See [Worker-return balances](apps/app/spec.md#worker-return-balances).
+  - **Why:** the Color program plans kilograms per shade, buyer and dyer without inventing kg from cone counts or requiring a second form after sending.
+  - **Undo:** remove Color program fields from send shade rows or make Color program a separate entry step.
 - **Decision:** add optional `allowanceKg` (deliberate extra yarn such as 20 kg sent with a lot) on job sends and a worker quality-wise running ledger (`Opening + Out − Returned = Closing`, showing negative over-returns visually with editable per-worker+quality openings defaulting to `0 kg`) alongside the zero-floored send pending balance. See [Worker-return balances](apps/app/spec.md#worker-return-balances).
   - **Why:** real sends deliberately include extra yarn expected back, and dyers track quality-wise opening, out and closing balances on their own challans.
   - **Undo:** track all differences only at the send level with no allowance or worker quality ledger.
-- **Decision:** capture optional worker challan and invoice numbers on arrivals, and record excess returned yarn as quantity-only **Gain yarn (kg)** (up to the portion's net kg, with no money rates) so the monthly **Job hisab** balances each dyer quality using `Closing = Opening + Out + Gain yarn + Surplus settled − Returned − Shortage settled` without making send pending negative or editing sent weights. See [Worker-return balances](apps/app/spec.md#worker-return-balances).
+- **Decision:** capture optional worker challan and invoice numbers on arrivals, and record excess returned yarn as quantity-only **Gain yarn (kg)** (up to the portion's net kg, with no money rates) so monthly **Reconciliation** balances each dyer quality using `Closing = Opening + Out + Gain yarn + Surplus settled − Returned − Shortage settled` without making send pending negative or editing sent weights. See [Worker-return balances](apps/app/spec.md#worker-return-balances).
   - **Why:** dyers absorb moisture or oil during dyeing and list Gain yarn separately from shrinking qualities, while physical send weights and godown stock stay truthful.
   - **Undo:** leave `gainKg` unused or adjust whether Gain yarn adds to or subtracts from dyer closing.
 - **Decision:** record monthly worker shortage and surplus settlements per worker, calendar month (`YYYY-MM`), yarn quality and optional shade under `job_work.settle` with an append-only audit log and explicit reversal (requiring a note), instead of editing past send weights or adding fake return entries. See [Worker-return balances](apps/app/spec.md#worker-return-balances) and [Physical stock checks and retained evidence](apps/app/spec.md#physical-stock-checks-and-retained-evidence).
   - **Why:** monthly shortage write-offs need clear accountability and safe reversal without altering physical challan history.
-  - **Undo:** reverse recorded monthly settlements from the **Job hisab** audit section; underlying sends and returns stay untouched.
-- **Decision:** include quantity-only comparison inputs on the monthly **Job hisab** (`/job-work/hisab`) for the dyer's report reference, invoice numbers, optional oil/chemical kg and reported weights (computing `dyer minus ours` differences live), plus an A4 portrait black-ink Party Wise Job Report and CSV download without rates or rupees. See [Worker-return balances](apps/app/spec.md#worker-return-balances).
+  - **Undo:** reverse recorded monthly settlements from the **Reconciliation** audit section; underlying sends and returns stay untouched.
+- **Decision:** include quantity-only comparison inputs on the monthly **Reconciliation** page (`/job-work/reconciliation`) for the dyer's report reference, invoice numbers, optional oil/chemical kg and reported weights (computing `dyer minus ours` differences live), plus the A4 reconciliation report and CSV download (`job-work-reconciliation-…`) without rates or rupees. See [Worker-return balances](apps/app/spec.md#worker-return-balances).
   - **Why:** comparing our challans and returns directly against the dyer's monthly report catches weight mismatches quickly while keeping pricing out of scope.
   - **Undo:** adjust the comparison table or A4 report once rates or extra columns are wanted.
 - **Decision:** make routine per-return QC optional on worker arrivals (defaulting to `Not recorded` inside a collapsible row) so normal returns can move to packing and dispatch, while keeping the full `Good` / `Failed` / `Still failed` redye workflow whenever QC failure is recorded. See [Worker-return balances](apps/app/spec.md#worker-return-balances) and [QC-failed yarn and redyeing](apps/app/spec.md#qc-failed-yarn-and-redyeing).
@@ -185,7 +185,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** the Receive from job worker form keeps four clearly named optional rows—**Gross and tare**, **Original sends and yarn**, **Extra portions and combined weight**, and **Challan and notes**—instead of six rows all starting with `Add details`. See [Job work](apps/app/design.md#job-work-send-receive-and-pending-stock).
   - **Why:** six identical prefixes hid the fields staff usually want, and each name now says what it opens.
   - **Undo:** restore the six separate rows and their `Add details:` prefix.
-- **Decision:** every weight field names the measurement in its label (`Net weight`, `Gross weight`, `Tare weight`, `Less weight`) and shows its unit inside the box. See [Weight scan](apps/app/design.md#weight-scan).
+- **Decision:** every weight field names the measurement in its label (`Net weight`, `Gross weight`, `Tare weight`) and shows its unit inside the box. See [Weight scan](apps/app/design.md#weight-scan).
   - **Why:** different forms placed the unit in different places, making the same weight box look inconsistent.
   - **Undo:** move units back into field labels such as `Gross (kg)`.
 - **Decision:** on phone, a row sheet holds the **Scan weight** pill's gap until the tap leaving the weight field has landed, so tapping the sheet's Tick right after typing a weight never misses. See [Weight scan](apps/app/design.md#weight-scan).
@@ -248,7 +248,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** Home loads the process overview in one permission-checked server request with company-wide raw-material totals, full lane counts and up to 20 active records per permitted lane, then loads 50-record pages on demand (`maxPages: 5`).
   - **Why:** one request fills Board and List right away without over-fetching full registers or hiding summary totals.
   - **Undo:** fetch each overview lane separately on mount or flatten all four sources into one date-sorted feed.
-- **Decision:** register search also matches the displayed status and date words (`in progress`, `partly matched`, `awaiting qc`, `5 Jan`) in Orders and Receives, matching Home.
+- **Decision:** register search also matches the displayed status and date words (`in progress`, `partly matched`, `awaiting qc`, `5 Jan`) in Orders and Received, matching Home.
   - **Why:** searching the same words in Home and in the register it opens should find the same records.
   - **Undo:** remove status and date terms from `apps/app/src/server/modules/orders.ts`, `apps/app/src/server/modules/worker-arrival-data.ts` and their demo routes.
 - **Decision:** in the local sample demo, **Sign out** ends the sample session and the sign-in screen shows a demo-only **Open the sample workspace** button to start a fresh one.
@@ -257,8 +257,8 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** job-send, worker-arrival and matching forms load `GET /api/job-work/stock`, pending send lists and Masters pickers lazily when a form opens instead of during initial register browsing.
   - **Why:** browsing a register stays fast and avoids loading stock and picker lists staff did not open.
   - **Undo:** prefetch send stock and master pickers when the register mounts.
-- **Decision:** Job work Receives shows a three-figure summary strip matching Sends (received net kg, number of arrivals, and how many still need matching) from full-dataset server figures, keeping its zeros when empty. See [App UI](apps/app/spec.md#10-app-ui).
-  - **Why:** switching between Sends and Receives keeps the same page layout, and an empty tab looks consistent with Packing.
+- **Decision:** Job work **Received** shows a three-figure **Received summary** strip matching **Sent** (received net kg, number of arrivals, and how many still need matching) from full-dataset server figures, keeping its zeros when empty. See [App UI](apps/app/spec.md#10-app-ui).
+  - **Why:** switching between Sent and Received keeps the same page layout, and an empty tab looks consistent with Packing.
   - **Undo:** hide the strip until an arrival exists and remove `summary` from `GET /api/job-work/arrivals`.
 
 ## Website
@@ -279,7 +279,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Website Turnstile keys:** create the Cloudflare Turnstile widget and store `TURNSTILE_SITE_KEY` (GitHub variable) and `TURNSTILE_SECRET_KEY` (Worker secret) so live website inquiries are accepted ([DEPLOY.md](DEPLOY.md#website-inquiry-security)).
 - **Android keyboard on a real phone:** check that row sheets, form popups and the **Scan weight** pill sit just above the keyboard and the bottom action bar stays visible. `user-verified pending`.
 - **Camera weight scan on real factory scales:** test reading accuracy, lock speed and glare handling on the shop's green and red LED scales using Android phones and any office webcam in normal and bright light. `user-verified pending`.
-- **Physical printing and label fit:** print and check real paper proofs from desktop and Android for the two-up A5 landscape delivery challan (including 3-copy Triplicate and continuation pages), six-up A4 carton stickers on real label stock, A5 job-work challans, the A4 sales challan report and the A4 monthly Job hisab report. `user-verified pending`.
+- **Physical printing and label fit:** print and check real paper proofs from desktop and Android for the two-up A5 landscape delivery challan (including 3-copy Triplicate and continuation pages), six-up A4 carton stickers on real label stock, A5 job-work challans, the A4 sales challan report and the A4 reconciliation report. `user-verified pending`.
 - **QR code scanning on real phones:** test scanning printed challan QR codes (opening `docs.katariasyntex.workers.dev`) and device sign-in QR codes with real phone cameras. `user-verified pending`.
 - **App installation, updates and motion on real devices:** install the signed Android APK and packaged desktop builds, and verify Android permissions setup, in-place updates, sliding phone drawer motion, touch scrolling and persistent sign-in across app and device restarts. `user-verified pending`.
 - **Unconfirmed website facts and product photos:** confirm whether to name the RAJ shade card publicly, confirm the seven qualities and partner dyeing / lab-dip copy, supply any confirmed packing, MOQ, count-range, fabric-use, market/export, testimonial or social-link details, check physical shade-card colour names, and replace the three shared yarn photos with per-product photos ([backlog.md](apps/app/backlog.md#website-redesign-backlog)).

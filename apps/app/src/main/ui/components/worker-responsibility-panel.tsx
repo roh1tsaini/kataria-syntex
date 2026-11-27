@@ -343,7 +343,9 @@ export function WorkerResponsibilityPanel({
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="job-detail-title">Close or report missing</h2>
           {page?.balance.physicalCompleteAt && (
-            <Badge variant="secondary">Nothing remains there</Badge>
+            <Badge variant="secondary" className="status-badge">
+              Nothing remains there
+            </Badge>
           )}
         </div>
         {page &&
@@ -362,8 +364,11 @@ export function WorkerResponsibilityPanel({
       </div>
       <p className="text-(length:--text-meta) text-muted-foreground">
         For month-end quality shortages and gain yarn reconciliation, open{" "}
-        <Link className="underline text-foreground" to="/job-work/hisab">
-          Monthly Job hisab
+        <Link
+          className="underline text-foreground"
+          to="/job-work/reconciliation"
+        >
+          Monthly reconciliation
         </Link>
         .
       </p>
@@ -378,7 +383,7 @@ export function WorkerResponsibilityPanel({
                 void load();
               }}
             >
-              Retry
+              Try again
             </Button>
           }
         >
@@ -417,6 +422,7 @@ export function WorkerResponsibilityPanel({
                 <h3 className="form-section-title">{fmtDay(record.date)}</h3>
                 <Badge
                   variant={record.state.open.empty ? "success" : "warning"}
+                  className="status-badge"
                 >
                   {record.state.open.empty ? "Resolved" : "Open"}
                 </Badge>

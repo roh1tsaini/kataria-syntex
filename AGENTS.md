@@ -79,13 +79,16 @@
 **1.4 Git and parallel agents**
 
 - Work only on `main` in the main repo folder. Never create branches, worktrees or pull requests, even when tool or harness defaults suggest them.
-- A commit is a local checkpoint. Pushing `main` publishes a release through CI (`DEPLOY.md`), so push only when Rohit asks.
+- Keep GitHub in sync. Rohit works on several devices, so `main` on GitHub must always have the latest finished work:
+  - Before starting, pull the latest `main` (`git pull --rebase`).
+  - When a piece of work is finished and its checks pass, commit it and push `main`. Do not wait to be asked.
+  - Pushing `main` publishes a release through CI (`DEPLOY.md`), so never push work that fails its checks.
 - Several agents may work in the same folder at the same time, sometimes on the same files. Expect files to change under you:
   - Re-read a file right before editing it; keep edits targeted.
   - Never revert, overwrite, reformat or delete changes you did not make. If another agent's edit conflicts with yours, merge both intents or report the conflict.
   - Unexpected changes in `git status` or `git diff` belong to other agents; leave them alone.
   - A failing check caused by another agent's unfinished work is not yours to fix; report it.
-  - When asked to commit, stage only the files you changed unless Rohit asks to commit all work.
+  - Commit all finished work in the folder, including other agents' finished changes, so nothing stays on one device only. Leave out work another agent is still in the middle of.
 - CI: use GitHub Actions freely to test and deploy. Do not limit runs, shards or reruns to save Actions minutes; if the private-repo minutes run out, Rohit makes the repository public.
 - Machine: Windows 11, Node 24. Bun only; no pnpm, yarn or npm installs.
 - Provider baseline: Section 4.2. Open operations and capacity questions: `apps/app/backlog.md`.
@@ -146,8 +149,8 @@
 - Review `git diff` against the owning spec and fix issues found.
 - Run full root gates (`bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`) for releases or broad changes.
 - Check changed-file formatting with `bunx prettier --check`; report unrelated failures.
-- Run Electron and Android build checks when those shells are affected or during release verification.
-- Sync Android only after building its renderer. CI assembles the signed APK.
+- Android sync and APK builds (`apps/android`), Electron packaging (`electron:package`), and Playwright browser suites (`test:e2e`, `test:ui`, `test:all`) run on GitHub Actions CI only; never install Android SDK or Playwright browsers, package Electron installers, or run Android sync, Gradle APK, or Playwright suites locally.
+- When Electron or Android shells are affected, run local `typecheck`, `lint`, and `apps/app` `build:electron` (for Electron main and preload bundles) and rely on CI for packaging, Android sync and APK assembly, and Playwright browser tests.
 - Device motion, camera, install and physical layout: report `user-verified pending`.
 - Docs-only: check formatting, scope and edited tooling config, and verify that:
   - Relative links and `#anchors` resolve.
@@ -171,7 +174,7 @@
 | Root           | `bun run build:web` / `bun run build:app`                               | Targeted build                                  |
 | Root           | `bun run typecheck` / `bun run lint`                                    | Type and lint gates                             |
 | Root           | `bun run test` / `bun run test:coverage`                                | Business-app unit, API and database contracts   |
-| Root           | `bun run test:e2e` / `bun run test:all`                                 | Browser suite / all business-app tests          |
+| Root           | `bun run test:e2e` / `bun run test:all`                                 | Browser suite / all tests (CI only)             |
 | Root           | `bun run format:check`                                                  | Formatting gate                                 |
 | Root           | `bun run format`                                                        | Format repo; only when scope permits            |
 | Root           | `bun run check:updates`                                                 | Check for package updates when requested        |
@@ -183,19 +186,19 @@
 | `apps/app`     | `bun run electron:demo`                                                 | Electron with the sample-data demo, no sign-in  |
 | `apps/app`     | `bun run build`                                                         | Renderer bundle                                 |
 | `apps/app`     | `bun run build:electron`                                                | Main and preload bundles                        |
-| `apps/app`     | `bun run electron:package`                                              | Local installers                                |
+| `apps/app`     | `bun run electron:package`                                              | Desktop installers (CI only)                    |
 | `apps/app`     | `bun run typecheck` / `bun run lint`                                    | App, server and Electron checks                 |
 | `apps/app`     | `bun run db:generate` / `bun run db:migrate`                            | Generate or apply TiDB migrations               |
 | `apps/app`     | `bun run test:db`                                                       | Database and auth driver contract tests         |
-| `apps/app`     | `bun run test:ui` / `bun run test:e2e`                                  | Browser journeys and UI regression checks       |
+| `apps/app`     | `bun run test:ui` / `bun run test:e2e`                                  | Playwright UI and E2E checks (CI only)          |
 | `apps/app`     | `bun run icons`                                                         | Generate app icons                              |
 | `apps/web`     | `bun run dev` / `bun run preview`                                       | Next.js dev port 3000 / Wrangler Worker preview |
 | `apps/web`     | `bun run build` / `bun run typecheck` / `bun run lint` / `bun run test` | Website static export, gates and tests          |
 | `apps/android` | `bun run build:web:apk`                                                 | Renderer with APK API origin                    |
 | `apps/android` | `bun run build:web`                                                     | Plain renderer build                            |
-| `apps/android` | `bun run sync`                                                          | APK renderer build and sync                     |
+| `apps/android` | `bun run sync`                                                          | APK renderer build and sync (CI only)           |
 | `apps/android` | `bun run open`                                                          | Android Studio                                  |
-| `apps/android` | `bun run build:apk`                                                     | Sync and release Gradle build; SDK required     |
+| `apps/android` | `bun run build:apk`                                                     | Sync and release Gradle APK build (CI only)     |
 | `apps/android` | `bun run typecheck` / `bun run lint`                                    | Android shell checks                            |
 
 - Website and API dev servers share a port; run separately when needed.
@@ -245,7 +248,7 @@
 - Spending money or adding a paid or third-party service.
 - Deleting unrelated files/data or overwriting files outside the requested scope.
 - Moving hosting, database or auth provider.
-- Commit, push and amend need an explicit request; never initiate them to finish.
+- Amending or rewriting pushed commits needs an explicit request. Commit and push finished work under Section 1.4.
 - Ask about conflicting user instructions only when the newest cannot resolve them.
 
 **4.2 Free-forever and zero-lock-in policy**

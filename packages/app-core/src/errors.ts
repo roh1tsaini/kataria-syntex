@@ -33,7 +33,7 @@ const SERVER_MESSAGES = {
   missing_case_conflict:
     "This missing-yarn case changed or is already resolved. Reload it before continuing.",
   missing_responsibility_open:
-    "Missing yarn is still open. Record Nothing remains there, or settle its missing cases before closing.",
+    "Missing yarn is still open. Choose Nothing remains there, or settle the missing cases before closing.",
   stock_already_moved:
     "This stock has been used or checked. Keep its recorded owner and denier.",
   order_revision_conflict:
@@ -43,13 +43,13 @@ const SERVER_MESSAGES = {
   stock_revision_conflict:
     "This stock changed. Reload it and check the remaining quantity again.",
   stock_check_required:
-    "Check this source's remaining stock before moving more.",
+    "Check how much stock is left at this source before moving more.",
   weight_correction_required:
-    "Use Fix receipt weight and give a reason to change measurements already in use.",
+    "Use Fix receipt weight and give a reason to change weights already in use.",
   history_preparing:
     "Change history is being prepared. Your form is kept; try again shortly.",
   history_version_exhausted:
-    "This record needs attention before another change can be saved.",
+    "This record has reached its change limit. Ask the owner to check it.",
   operation_stock_unavailable:
     "The stock is no longer available in that quantity.",
   operation_stock_changed:
@@ -63,16 +63,16 @@ const SERVER_MESSAGES = {
     "Enter a reason for the amendment. The challan type and number stay the same.",
   operation_recipe_limit: "This shade has reached its recipe limit.",
   operation_conflict:
-    "This save reference belongs to different details. Confirm the original result before saving new details.",
+    "This entry was already saved with different details. Check the saved entry before saving again.",
   operation_expired:
-    "This save reference has expired. The original save must be checked before another save.",
+    "The earlier save can no longer be confirmed. Check the saved entry before saving again.",
   master_name_taken:
     "This name is already in the list. Open that record or use another name.",
   invalid_request: "Check the form fields and try again.",
   invalid_identifier: "Enter a valid username, mobile number or email address.",
-  not_found: "This record was deleted already.",
+  not_found: "This record could not be found. It may have been deleted.",
   forbidden: "You don't have permission to do this.",
-  unauthorized: "Your session expired. Log in again.",
+  unauthorized: "Your session expired. Sign in again.",
   // auth / otp
   invalid_code: "Wrong code. Try again.",
   otp_expired: "Code expired. Request a new one.",
@@ -80,7 +80,7 @@ const SERVER_MESSAGES = {
   auth_not_ready: "Sign-in is not ready. Ask the owner to check setup.",
   recent_totp_required: "Confirm with your authenticator code to continue.",
   turnstile_required: "Complete the browser security check.",
-  turnstile_failed: "The browser security check expired. Please try again.",
+  turnstile_failed: "The browser security check expired. Try again.",
   // qr login
   qr_code_invalid: "That code is not valid or was already used.",
   qr_code_expired: "That code has expired. Ask for a new one.",

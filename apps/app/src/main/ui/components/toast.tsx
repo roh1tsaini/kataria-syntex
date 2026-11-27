@@ -110,6 +110,7 @@ function runAction(notice: ToastNotice, action: ToastAction) {
 type CardProps = {
   notice: ToastNotice;
   docked: boolean;
+  reduced: boolean;
   tier: Tier;
   level: number;
   zIndex: number;
@@ -119,6 +120,7 @@ type CardProps = {
 const ToastCard = memo(function ToastCard({
   notice,
   docked,
+  reduced,
   tier,
   level,
   zIndex,
@@ -183,16 +185,20 @@ const ToastCard = memo(function ToastCard({
       toast.dismiss(notice.id);
       return;
     }
-    const timing = getMotionTiming("enter");
-    card
-      .animate(
-        [
-          { translate: card.style.translate, opacity: card.style.opacity },
-          { translate: "0 0", opacity: "1" },
-        ],
-        { duration: timing.duration, easing: timing.easing },
-      )
-      .finished.catch(() => {});
+    if (!reduced) {
+      const timing = getMotionTiming("enter");
+      if (timing.duration > 0) {
+        card
+          .animate(
+            [
+              { translate: card.style.translate, opacity: card.style.opacity },
+              { translate: "0 0", opacity: "1" },
+            ],
+            { duration: timing.duration, easing: timing.easing },
+          )
+          .finished.catch(() => {});
+      }
+    }
     card.style.translate = "";
     card.style.opacity = "";
   };
@@ -381,6 +387,11 @@ export const Toaster = memo(function Toaster() {
     slots.current.forEach((element, id) => {
       if (element.dataset.closing !== "true" || exiting.current.has(id)) return;
       exiting.current.add(id);
+      // A notice that was never on screen leaves at once; it has no place to slide from.
+      if (tiers.current.get(id) === "hidden") {
+        finishToastExit(id);
+        return;
+      }
       const previous = tops.current.get(id);
       if (previous !== undefined) element.style.top = `${previous}px`;
       element.getAnimations().forEach((animation) => animation.cancel());
@@ -406,7 +417,8 @@ export const Toaster = memo(function Toaster() {
     // Measure every live slot before starting or changing any live animation.
     const positions = placed.flatMap(({ notice, tier }) => {
       const element = slots.current.get(notice.id);
-      if (!element || notice.closing) return [];
+      // Hidden slots have no box, so their measurements would be wrong.
+      if (!element || notice.closing || tier === "hidden") return [];
       const current = translateY(element);
       const top =
         element.getBoundingClientRect().top - stackTop + scrolled - current;
@@ -440,7 +452,9 @@ export const Toaster = memo(function Toaster() {
         );
         flip.id = "toast-flip";
       } else if (reduced) {
-        element.getAnimations().forEach((animation) => animation.cancel());
+        element.getAnimations().forEach((animation) => {
+          if (animation.id === "toast-flip") animation.cancel();
+        });
       }
       const card = element.firstElementChild;
       if (card && !reduced && tiers.current.get(notice.id) !== tier) {
@@ -584,6 +598,7 @@ export const Toaster = memo(function Toaster() {
                   key={notice.id}
                   notice={notice}
                   docked={docked}
+                  reduced={reduced}
                   tier={tier}
                   level={level}
                   zIndex={placed.length - index}

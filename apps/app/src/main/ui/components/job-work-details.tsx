@@ -297,7 +297,7 @@ export function JobWorkDetails({
         nativeButton={false}
         render={
           <Link
-            to={`/job-work/receives?send=${encodeURIComponent(send.id)}&recovered=1`}
+            to={`/job-work/received?send=${encodeURIComponent(send.id)}&recovered=1`}
           />
         }
       >
@@ -564,7 +564,7 @@ export function JobWorkDetails({
                 size="sm"
                 onClick={() => void ledgerQuery.refetch()}
               >
-                Retry
+                Try again
               </Button>
             }
           >
@@ -584,10 +584,14 @@ export function JobWorkDetails({
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     {row.quality === normalizeQualityKey(send.denier) && (
-                      <Badge variant="outline">This send</Badge>
+                      <Badge variant="outline" className="status-badge">
+                        This send
+                      </Badge>
                     )}
                     {row.overReturned && (
-                      <Badge variant="secondary">Over-returned</Badge>
+                      <Badge variant="secondary" className="status-badge">
+                        Over-returned
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -630,10 +634,14 @@ export function JobWorkDetails({
                           {row.quality}
                         </span>
                         {row.quality === normalizeQualityKey(send.denier) && (
-                          <Badge variant="outline">This send</Badge>
+                          <Badge variant="outline" className="status-badge">
+                            This send
+                          </Badge>
                         )}
                         {row.overReturned && (
-                          <Badge variant="secondary">Over-returned</Badge>
+                          <Badge variant="secondary" className="status-badge">
+                            Over-returned
+                          </Badge>
                         )}
                       </div>
                     </td>
@@ -682,7 +690,7 @@ export function JobWorkDetails({
             size="sm"
             disabled={locked}
             nativeButton={false}
-            render={<Link to="/job-work/receives" />}
+            render={<Link to="/job-work/received" />}
           >
             View arrivals
           </Button>
@@ -802,7 +810,7 @@ export function JobWorkDetails({
                   size="sm"
                   onClick={() => void loadHistory()}
                 >
-                  Retry
+                  Try again
                 </Button>
               }
             >

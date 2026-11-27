@@ -127,7 +127,7 @@ const sendName = (send: JobSend) => `${send.number} ${send.workerName}`;
 type JobWorkLayer =
   { kind: "send" } | { kind: "detail"; id: string; review?: boolean };
 
-/** Send-outs and send details open as dedicated work pages. */
+/** Sent yarn and send details open as dedicated work pages. */
 const jobWorkLayers = createWorkLayers<JobWorkLayer>(
   (part) => {
     if (part === "send") return { kind: "send" };
@@ -406,7 +406,7 @@ export function JobWorkPage() {
     (send: JobSend | null) => {
       if (!canWork(useAuth.getState().user, "job_work.manage")) return;
       navigate(
-        `/job-work/receives${send ? `?send=${encodeURIComponent(send.id)}` : ""}`,
+        `/job-work/received${send ? `?send=${encodeURIComponent(send.id)}` : ""}`,
       );
     },
     [navigate],
@@ -774,7 +774,7 @@ export function JobWorkPage() {
               </>
             }
           />
-          <JobWorkTabs active="Sends" />
+          <JobWorkTabs active="Sent" />
           {error && (
             <ScreenNotice
               tone="error"
@@ -830,12 +830,12 @@ export function JobWorkPage() {
                         detail:
                           unweighedPending || unknownBalanceCount
                             ? `${unweighedPending + unknownBalanceCount} sends have unknown pending kg or balance`
-                            : "From actual returns and explicit settlements",
+                            : "From returns and settlements",
                       },
                       {
                         label: unknownBalanceCount
-                          ? "Known open send-outs"
-                          : "Open send-outs",
+                          ? "Known open sends"
+                          : "Open sends",
                         value: summary ? String(counts.open) : undefined,
                       },
                       {
@@ -856,20 +856,20 @@ export function JobWorkPage() {
                           kind="sends"
                           view={view}
                           rows={3}
-                          label="Loading send-outs"
+                          label="Loading sent yarn"
                         />
                       </RegisterCard>
                     </>
                   ) : (
                     <>
                       <RegisterToolbar
-                        title="Send-outs"
+                        title="Sent yarn"
                         count={summary?.count}
                         total={summary?.total}
                         search={search}
                         onSearchChange={setSearch}
                         searchLabel="Search job work"
-                        placeholder="Search send-outs"
+                        placeholder="Search sent yarn"
                         sort={sort}
                         sortOptions={SORT_OPTIONS}
                         onSortChange={setSort}
@@ -903,7 +903,7 @@ export function JobWorkPage() {
                             setFilters((current) => ({ ...current, status }))
                           }
                           options={[
-                            { value: "all", label: "All send-outs" },
+                            { value: "all", label: "All sends" },
                             { value: "pending", label: "Open" },
                             { value: "completed", label: "Closed" },
                           ]}
@@ -916,7 +916,7 @@ export function JobWorkPage() {
                               <EmptyMedia variant="icon">
                                 <Truck aria-hidden />
                               </EmptyMedia>
-                              <EmptyTitle>No send-outs yet</EmptyTitle>
+                              <EmptyTitle>No sends yet</EmptyTitle>
                               <EmptyDescription>
                                 Send yarn from a raw receipt.
                               </EmptyDescription>
@@ -940,7 +940,7 @@ export function JobWorkPage() {
                             {revealStart}
                             {view === "board" ? (
                               <RegisterBoard
-                                label="Job-work send-outs"
+                                label="Job-work sends"
                                 columns={
                                   missingBalanceCount > 0
                                     ? SEND_COLUMNS_WITH_UNKNOWN
@@ -1025,7 +1025,7 @@ export function JobWorkPage() {
                               </ul>
                             ) : (
                               <RegisterTable
-                                label="Job-work send-outs"
+                                label="Job-work sends"
                                 criteriaKey={viewKey}
                                 footer={revealEnd}
                               >

@@ -286,18 +286,18 @@ describe("delivery challan", () => {
     for (const word of [
       "Sr.",
       "Box No.",
-      "Cheese",
+      "Cones",
       "Gross Wt.",
-      "Less Wt.",
-      "Nett Wt.",
+      "Tare Wt.",
+      "Net Wt.",
       "Denier",
       "Color",
       "Lot No.",
       "Total Box",
-      "Total Cheese",
+      "Total Cones",
       "Total Gross Wt.",
-      "Total Less Wt.",
-      "Total Nett Wt.",
+      "Total Tare Wt.",
+      "Total Net Wt.",
       "1. Please do not mix different lots.",
       "2. Subject to Surat jurisdiction.",
       "GSTIN : 24ABCDE1234F1Z5",
@@ -314,7 +314,7 @@ describe("delivery challan", () => {
     ])
       expect(html).toContain(word);
     expect(html.indexOf("Total Box")).toBeLessThan(
-      html.indexOf("Total Nett Wt."),
+      html.indexOf("Total Net Wt."),
     );
     expect(html.match(/data-copy="Original"/g)).toHaveLength(1);
     expect(html.match(/data-copy="Duplicate"/g)).toHaveLength(1);
@@ -498,17 +498,17 @@ describe("carton stickers", () => {
       "Carton No.",
       "Lot No.",
       "Gross Wt.",
-      "Less Wt.",
-      "Nett Wt.",
+      "Tare Wt.",
+      "Net Wt.",
       "Denier",
       "Sh.",
-      "Cheese",
+      "Cones",
       "FY 2026-27",
       "@page{size:A4 portrait",
     ])
       expect(html).toContain(word);
-    expect(html.indexOf("Gross Wt.")).toBeLessThan(html.indexOf("Less Wt."));
-    expect(html.indexOf("Less Wt.")).toBeLessThan(html.indexOf("Nett Wt."));
+    expect(html.indexOf("Gross Wt.")).toBeLessThan(html.indexOf("Tare Wt."));
+    expect(html.indexOf("Tare Wt.")).toBeLessThan(html.indexOf("Net Wt."));
   });
 });
 
@@ -616,8 +616,8 @@ describe("sales challan report", () => {
       "Box No.",
       "Lot No.",
       "Gross Wt.",
-      "Less Wt.",
-      "Nett Wt.",
+      "Tare Wt.",
+      "Net Wt.",
       "Denier Name",
       "Color Name",
       "Remarks",

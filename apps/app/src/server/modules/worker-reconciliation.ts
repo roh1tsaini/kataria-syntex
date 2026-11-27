@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import {
-  buildWorkerMonthlyHisab,
+  buildWorkerMonthlyStatement,
   colorDisplayName,
   currentYearMonth,
   normalizeReconciliationQualityKey,
@@ -11,9 +11,9 @@ import {
   workerMonthlySettlementResultSchema,
   type DyerComparisonUpsertInput,
   type DyerQualityFigure,
-  type HisabReturnRow,
-  type HisabSendRow,
-  type HisabWorkerSummary,
+  type StatementReturnRow,
+  type StatementSendRow,
+  type StatementWorkerSummary,
   type ShadeSystem,
   type WorkerMonthlySettlementAction,
   type WorkerMonthlySettlementEvent,
@@ -32,7 +32,7 @@ import {
   parties,
   users,
   workerArrivals,
-  workerMonthlyHisab,
+  workerMonthlyStatement,
   workerMonthlySettlementEvents,
   workerMonthlySettlements,
   workerQualityOpenings,
@@ -239,7 +239,7 @@ export async function readMonthlyWorkerReconciliation(
     sendRows,
     arrivalRows,
     settlementRows,
-    hisabRows,
+    statementRows,
     balanceRows,
   ] = await Promise.all([
     db
@@ -318,11 +318,11 @@ export async function readMonthlyWorkerReconciliation(
       ),
     db
       .select()
-      .from(workerMonthlyHisab)
+      .from(workerMonthlyStatement)
       .where(
         and(
-          eq(workerMonthlyHisab.companyId, companyId),
-          eq(workerMonthlyHisab.month, month),
+          eq(workerMonthlyStatement.companyId, companyId),
+          eq(workerMonthlyStatement.month, month),
         ),
       ),
     db
@@ -402,11 +402,11 @@ export async function readMonthlyWorkerReconciliation(
   >();
   for (const row of balanceRows) balanceBySendId.set(row.sendId, row);
 
-  const hisabByWorker = new Map<
+  const statementByWorker = new Map<
     string,
-    typeof workerMonthlyHisab.$inferSelect
+    typeof workerMonthlyStatement.$inferSelect
   >();
-  for (const row of hisabRows) hisabByWorker.set(row.workerId, row);
+  for (const row of statementRows) statementByWorker.set(row.workerId, row);
 
   const workerIdsWithActivity = new Set<string>();
   for (const row of partyById.values())
@@ -415,7 +415,7 @@ export async function readMonthlyWorkerReconciliation(
   for (const row of sendById.values()) workerIdsWithActivity.add(row.workerId);
   for (const row of arrivalRows) workerIdsWithActivity.add(row.workerId);
   for (const row of settlementRows) workerIdsWithActivity.add(row.workerId);
-  for (const row of hisabRows) workerIdsWithActivity.add(row.workerId);
+  for (const row of statementRows) workerIdsWithActivity.add(row.workerId);
   if (requestedWorkerId) workerIdsWithActivity.add(requestedWorkerId);
 
   const resolveOutputQuality = (
@@ -458,7 +458,7 @@ export async function readMonthlyWorkerReconciliation(
     openingsByWorker.set(row.workerId, list);
   }
 
-  const workerSummaries: HisabWorkerSummary[] = [];
+  const workerSummaries: StatementWorkerSummary[] = [];
   for (const workerId of workerIdsWithActivity) {
     const party = partyById.get(workerId);
     if (!party) continue;
@@ -466,7 +466,7 @@ export async function readMonthlyWorkerReconciliation(
     const workerSends = sendsByWorker.get(workerId) ?? [];
     const partyArrivals = arrivalsByWorker.get(workerId) ?? [];
     const workerSettlements = settlementsByWorker.get(workerId) ?? [];
-    const savedHisab = hisabByWorker.get(workerId) ?? null;
+    const savedStatement = statementByWorker.get(workerId) ?? null;
 
     const priorOut = workerSends
       .filter((s) => s.date < startDate)
@@ -548,7 +548,7 @@ export async function readMonthlyWorkerReconciliation(
       sendCount: mSends.length,
       returnCount: mArrivals.length,
       settlementCount: mSettlements.length,
-      hasDyerFigures: Boolean(savedHisab),
+      hasDyerFigures: Boolean(savedStatement),
     });
   }
 
@@ -576,7 +576,7 @@ export async function readMonthlyWorkerReconciliation(
       monthLabel,
       selectedWorkerId: null,
       workers: workerSummaries,
-      hisab: null,
+      statement: null,
     };
   }
 
@@ -643,7 +643,7 @@ export async function readMonthlyWorkerReconciliation(
         "active" | "reversed",
     }));
 
-  const monthSends: HisabSendRow[] = workerSends
+  const monthSends: StatementSendRow[] = workerSends
     .filter((s) => s.date >= startDate && s.date < endDateExclusive)
     .sort(
       (a, b) =>
@@ -677,7 +677,7 @@ export async function readMonthlyWorkerReconciliation(
       };
     });
 
-  const monthReturns: HisabReturnRow[] = selectedArrivals
+  const monthReturns: StatementReturnRow[] = selectedArrivals
     .filter((r) => r.date >= startDate && r.date < endDateExclusive)
     .map((r) => {
       const sendIds = linkedSendIdsByOutput.get(r.outputId) ?? [];
@@ -730,8 +730,8 @@ export async function readMonthlyWorkerReconciliation(
       at: event.at,
     }));
 
-  const savedHisab = hisabByWorker.get(selectedWorkerId);
-  const hisab = buildWorkerMonthlyHisab({
+  const savedStatement = statementByWorker.get(selectedWorkerId);
+  const statement = buildWorkerMonthlyStatement({
     companyId,
     workerId: selectedWorkerId,
     workerName: selectedParty.name,
@@ -747,21 +747,21 @@ export async function readMonthlyWorkerReconciliation(
     monthReturns,
     monthSettlements,
     settlementEvents,
-    savedDyerComparison: savedHisab
+    savedDyerComparison: savedStatement
       ? {
-          dyerReportNo: savedHisab.dyerReportNo,
-          dyerInvoiceNos: savedHisab.dyerInvoiceNos,
-          dyerOpeningKg: savedHisab.dyerOpeningKg,
-          dyerOutKg: savedHisab.dyerOutKg,
-          dyerReturnedKg: savedHisab.dyerReturnedKg,
-          dyerOilKg: savedHisab.dyerOilKg,
-          dyerGainKg: savedHisab.dyerGainKg,
-          dyerShortageKg: savedHisab.dyerShortageKg,
-          dyerClosingKg: savedHisab.dyerClosingKg,
-          notes: savedHisab.notes,
-          qualityFigures: parseQualityFigures(savedHisab.qualityFigures),
-          updatedBy: savedHisab.updatedBy,
-          updatedAt: savedHisab.updatedAt,
+          dyerReportNo: savedStatement.dyerReportNo,
+          dyerInvoiceNos: savedStatement.dyerInvoiceNos,
+          dyerOpeningKg: savedStatement.dyerOpeningKg,
+          dyerOutKg: savedStatement.dyerOutKg,
+          dyerReturnedKg: savedStatement.dyerReturnedKg,
+          dyerOilKg: savedStatement.dyerOilKg,
+          dyerGainKg: savedStatement.dyerGainKg,
+          dyerShortageKg: savedStatement.dyerShortageKg,
+          dyerClosingKg: savedStatement.dyerClosingKg,
+          notes: savedStatement.notes,
+          qualityFigures: parseQualityFigures(savedStatement.qualityFigures),
+          updatedBy: savedStatement.updatedBy,
+          updatedAt: savedStatement.updatedAt,
         }
       : null,
   });
@@ -772,11 +772,11 @@ export async function readMonthlyWorkerReconciliation(
     monthLabel,
     selectedWorkerId,
     workers: workerSummaries,
-    hisab,
+    statement,
   };
 }
 
-export async function saveDyerHisabComparison(
+export async function saveDyerStatementComparison(
   db: Database,
   input: DyerComparisonUpsertInput,
   auth: AuthContext,
@@ -793,7 +793,7 @@ export async function saveDyerHisabComparison(
     await lockWorker(tx, input.workerId);
     const id = `${input.companyId}:${input.workerId}:${input.month}`;
     await tx
-      .insert(workerMonthlyHisab)
+      .insert(workerMonthlyStatement)
       .values({
         id: crypto.randomUUID(),
         companyId: input.companyId,
@@ -839,8 +839,8 @@ export async function saveDyerHisabComparison(
     input.month,
     input.workerId,
   );
-  if (!refreshed.hisab) throw new JobWorkError("not_found");
-  return { hisab: refreshed.hisab };
+  if (!refreshed.statement) throw new JobWorkError("not_found");
+  return { statement: refreshed.statement };
 }
 
 export async function changeWorkerMonthlySettlement(

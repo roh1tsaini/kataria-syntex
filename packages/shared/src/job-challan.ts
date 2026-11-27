@@ -15,7 +15,7 @@ function challanTable(send: SharedJobChallan, perBatch: boolean) {
   const colors = [
     ...new Set(send.rows.map((row) => row.colorName ?? "Not planned")),
   ].join(", ");
-  const measured = `<table><caption>Whole send</caption><thead><tr><th>Bags</th><th>Cheese</th><th>Gross kg</th><th>Less kg</th><th>Nett kg</th><th>Denier</th><th>Color</th><th>Source lot</th></tr></thead><tbody><tr><td>${send.bags}</td><td>${escape(send.cones)}</td><td>${fmtKg(send.grossKg)}</td><td>${fmtKg(send.lessKg)}</td><td>${fmtKg(send.netKg)}</td><td>${escape(send.denier)}</td><td>${escape(colors)}</td><td>${escape(send.lotNo)}</td></tr></tbody></table>`;
+  const measured = `<table><caption>Whole send</caption><thead><tr><th>Bags</th><th>Cones</th><th>Gross kg</th><th>Tare kg</th><th>Net kg</th><th>Denier</th><th>Color</th><th>Source lot</th></tr></thead><tbody><tr><td>${send.bags}</td><td>${escape(send.cones)}</td><td>${fmtKg(send.grossKg)}</td><td>${fmtKg(send.lessKg)}</td><td>${fmtKg(send.netKg)}</td><td>${escape(send.denier)}</td><td>${escape(colors)}</td><td>${escape(send.lotNo)}</td></tr></tbody></table>`;
   if (!perBatch) return measured;
   const hasPlans = send.rows.some(
     (row) => row.plannedKg != null || row.deliveryPartyName,
@@ -26,7 +26,7 @@ function challanTable(send: SharedJobChallan, perBatch: boolean) {
         `<tr><td>${index + 1}</td><td>${escape(row.cones)}</td><td>${escape(row.colorName ?? "Not planned")}</td>${hasPlans ? `<td>${row.plannedKg != null ? `${fmtKg(row.plannedKg)} kg` : "—"}</td><td>${escape(row.deliveryPartyName ?? null)}</td>` : ""}</tr>`,
     )
     .join("");
-  return `${measured}<table><caption>Planned cone groups</caption><thead><tr><th>Group</th><th>Cheese</th><th>Color</th>${hasPlans ? "<th>Planned kg</th><th>Delivery</th>" : ""}</tr></thead><tbody>${planned}</tbody></table><p class="terms">Weights and bags are recorded for the whole send; individual groups have not been weighed separately.</p>`;
+  return `${measured}<table><caption>Planned cone groups</caption><thead><tr><th>Group</th><th>Cones</th><th>Color</th>${hasPlans ? "<th>Planned kg</th><th>Delivery</th>" : ""}</tr></thead><tbody>${planned}</tbody></table><p class="terms">Weights and bags are recorded for the whole send; individual groups have not been weighed separately.</p>`;
 }
 
 /** App-generated inline SVG, trusted as-is; the caption is fixed copy. */
@@ -51,7 +51,7 @@ function challanCopy(
       <p><strong>To: ${escape(send.workerName)}</strong><br>${escape(send.workerAddress)}<br>GSTIN: ${escape(send.workerGstin)}</p>
     </div>
     <p>Owner: ${escape(send.ownerName)}${send.allowanceKg ? ` · Expected return (incl. +${fmtKg(send.allowanceKg)} kg allowance): ${fmtKg(jobSendExpectedReturnKg(send.netKg, send.allowanceKg))} kg` : ""}</p>${table}
-    <p>Tube tare: ${send.tubeTare ? `${escape(send.tubeTare.name)} · ${send.tubeTare.grams} g each` : "—"}<br>Bag tare: ${send.bagTare ? `${escape(send.bagTare.name)} · ${send.bagTare.grams} g each` : "—"}${send.manualLess ? "<br>Less entered manually" : ""}</p>
+    <p>Tube tare: ${send.tubeTare ? `${escape(send.tubeTare.name)} · ${send.tubeTare.grams} g each` : "—"}<br>Bag tare: ${send.bagTare ? `${escape(send.bagTare.name)} · ${send.bagTare.grams} g each` : "—"}${send.manualLess ? "<br>Tare entered manually" : ""}</p>
     ${send.remarks ? `<p>Remarks: ${escape(send.remarks)}</p>` : ""}
     ${send.companyTerms ? `<p class="terms">${escape(send.companyTerms)}</p>` : ""}
     <footer><span>Issued by ${escape(send.byName)}</span><span>Receiver signature</span></footer>

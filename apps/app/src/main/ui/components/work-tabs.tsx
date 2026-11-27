@@ -776,7 +776,7 @@ export function WorkTabBar({
             <Menu.Popup
               aria-label="New work tab pages"
               data-slot="menu-content"
-              className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-2 text-popover-foreground shadow-(--shadow-popover) outline-none"
+              className="ui-menu z-50 max-h-(--available-height) origin-(--transform-origin) overflow-y-auto rounded-(--radius-surface) border border-border bg-popover p-(--menu-padding) text-popover-foreground shadow-(--shadow-popover) outline-none"
             >
               {SECTIONS.map((section) => {
                 const items = section.items.filter(
@@ -1352,7 +1352,7 @@ const WhatsAppTabPane = memo(function WhatsAppTabPane({
                   loading={retrying}
                   onClick={retry}
                 >
-                  Retry
+                  Try again
                 </LoadingButton>
               </div>
             )}

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { roundJobKg } from "./job-work-core";
 import {
-  computeHisabClosingKg,
+  computeStatementClosingKg,
   csvEscapeCell,
   dyerWeightDifferenceKg,
   isYearMonth,
@@ -82,7 +82,7 @@ function optionalText(maxLength: number) {
     .transform((value) => (value && value.length > 0 ? value : null));
 }
 
-export const hisabQualityRowSchema = z.strictObject({
+export const statementQualityRowSchema = z.strictObject({
   quality: z.string().trim().min(1).max(60),
   openingKg: signedKg,
   outKg: nonnegativeKg,
@@ -104,9 +104,9 @@ export const hisabQualityRowSchema = z.strictObject({
   diffReturnedKg: signedKg.nullable(),
   diffClosingKg: signedKg.nullable(),
 });
-export type HisabQualityRow = z.output<typeof hisabQualityRowSchema>;
+export type StatementQualityRow = z.output<typeof statementQualityRowSchema>;
 
-export const hisabSendRowSchema = z.strictObject({
+export const statementSendRowSchema = z.strictObject({
   id,
   number: z.string().trim().min(1).max(40),
   date: calendarDate,
@@ -120,9 +120,9 @@ export const hisabSendRowSchema = z.strictObject({
   pendingKg: nonnegativeKg,
   closed: z.boolean(),
 });
-export type HisabSendRow = z.output<typeof hisabSendRowSchema>;
+export type StatementSendRow = z.output<typeof statementSendRowSchema>;
 
-export const hisabReturnRowSchema = z.strictObject({
+export const statementReturnRowSchema = z.strictObject({
   arrivalId: id,
   outputId: id,
   date: calendarDate,
@@ -140,7 +140,7 @@ export const hisabReturnRowSchema = z.strictObject({
   recovered: z.boolean(),
   sendNumbers: z.array(z.string()),
 });
-export type HisabReturnRow = z.output<typeof hisabReturnRowSchema>;
+export type StatementReturnRow = z.output<typeof statementReturnRowSchema>;
 
 export const workerMonthlySettlementRecordSchema = z.strictObject({
   id,
@@ -215,7 +215,7 @@ export const dyerComparisonRecordSchema = z.strictObject({
 });
 export type DyerComparisonRecord = z.output<typeof dyerComparisonRecordSchema>;
 
-export const workerMonthlyHisabTotalsSchema = z.strictObject({
+export const workerMonthlyStatementTotalsSchema = z.strictObject({
   openingKg: signedKg,
   outKg: nonnegativeKg,
   allowanceKg: nonnegativeKg,
@@ -230,7 +230,7 @@ export const workerMonthlyHisabTotalsSchema = z.strictObject({
   settlementCount: safeInt,
 });
 
-export const workerMonthlyHisabSchema = z.strictObject({
+export const workerMonthlyStatementSchema = z.strictObject({
   companyId: id,
   workerId: id,
   workerName: z.string().trim().min(1).max(160),
@@ -239,19 +239,21 @@ export const workerMonthlyHisabSchema = z.strictObject({
   workerGstin: z.string().max(32),
   month: yearMonthSchema,
   monthLabel: z.string().trim().min(1).max(40),
-  qualities: z.array(hisabQualityRowSchema),
-  totals: workerMonthlyHisabTotalsSchema,
-  sends: z.array(hisabSendRowSchema),
-  returns: z.array(hisabReturnRowSchema),
+  qualities: z.array(statementQualityRowSchema),
+  totals: workerMonthlyStatementTotalsSchema,
+  sends: z.array(statementSendRowSchema),
+  returns: z.array(statementReturnRowSchema),
   detectedInvoices: z.array(z.string()),
   detectedChallans: z.array(z.string()),
   settlements: z.array(workerMonthlySettlementRecordSchema),
   settlementEvents: z.array(workerMonthlySettlementEventSchema),
   dyerComparison: dyerComparisonRecordSchema,
 });
-export type WorkerMonthlyHisab = z.output<typeof workerMonthlyHisabSchema>;
+export type WorkerMonthlyStatement = z.output<
+  typeof workerMonthlyStatementSchema
+>;
 
-export const hisabWorkerSummarySchema = z.strictObject({
+export const statementWorkerSummarySchema = z.strictObject({
   workerId: id,
   workerName: z.string().trim().min(1).max(160),
   shortCode: z.string().max(40),
@@ -267,15 +269,17 @@ export const hisabWorkerSummarySchema = z.strictObject({
   settlementCount: safeInt,
   hasDyerFigures: z.boolean(),
 });
-export type HisabWorkerSummary = z.output<typeof hisabWorkerSummarySchema>;
+export type StatementWorkerSummary = z.output<
+  typeof statementWorkerSummarySchema
+>;
 
 export const workerReconciliationResponseSchema = z.strictObject({
   companyId: id,
   month: yearMonthSchema,
   monthLabel: z.string().trim().min(1).max(40),
   selectedWorkerId: id.nullable(),
-  workers: z.array(hisabWorkerSummarySchema),
-  hisab: workerMonthlyHisabSchema.nullable(),
+  workers: z.array(statementWorkerSummarySchema),
+  statement: workerMonthlyStatementSchema.nullable(),
 });
 export type WorkerReconciliationResponse = z.output<
   typeof workerReconciliationResponseSchema
@@ -311,7 +315,7 @@ export type DyerComparisonUpsertInput = z.output<
 >;
 
 export const dyerComparisonSaveResultSchema = z.strictObject({
-  hisab: workerMonthlyHisabSchema,
+  statement: workerMonthlyStatementSchema,
 });
 export type DyerComparisonSaveResult = z.output<
   typeof dyerComparisonSaveResultSchema
@@ -355,7 +359,7 @@ export type WorkerMonthlySettlementResult = z.output<
   typeof workerMonthlySettlementResultSchema
 >;
 
-export type MonthlyHisabAssemblyInput = {
+export type MonthlyStatementAssemblyInput = {
   companyId: string;
   workerId: string;
   workerName: string;
@@ -376,8 +380,8 @@ export type MonthlyHisabAssemblyInput = {
     kg: number;
     status: "active" | "reversed";
   }>;
-  monthSends: readonly HisabSendRow[];
-  monthReturns: readonly HisabReturnRow[];
+  monthSends: readonly StatementSendRow[];
+  monthReturns: readonly StatementReturnRow[];
   monthSettlements: readonly WorkerMonthlySettlementRecord[];
   settlementEvents: readonly WorkerMonthlySettlementEvent[];
   savedDyerComparison: {
@@ -444,9 +448,9 @@ function qualityOrder(a: string, b: string): number {
   return a.localeCompare(b, "en-IN", { numeric: true });
 }
 
-export function buildWorkerMonthlyHisab(
-  input: MonthlyHisabAssemblyInput,
-): WorkerMonthlyHisab {
+export function buildWorkerMonthlyStatement(
+  input: MonthlyStatementAssemblyInput,
+): WorkerMonthlyStatement {
   const { label: monthLabel } = reconciliationMonthBounds(input.month);
   const byQuality = new Map<string, QualityAccumulator>();
   const get = (qualityKey: string): QualityAccumulator => {
@@ -510,10 +514,10 @@ export function buildWorkerMonthlyHisab(
     get(normalized);
   }
 
-  const qualities: HisabQualityRow[] = [...byQuality.entries()]
+  const qualities: StatementQualityRow[] = [...byQuality.entries()]
     .sort(([a], [b]) => qualityOrder(a, b))
     .map(([quality, acc]) => {
-      const openingKg = computeHisabClosingKg({
+      const openingKg = computeStatementClosingKg({
         openingKg: acc.baseOpeningKg,
         outKg: acc.priorOutKg,
         returnedKg: acc.priorReturnedKg,
@@ -521,7 +525,7 @@ export function buildWorkerMonthlyHisab(
         shortageSettledKg: acc.priorShortageKg,
         surplusSettledKg: acc.priorSurplusKg,
       });
-      const closingKg = computeHisabClosingKg({
+      const closingKg = computeStatementClosingKg({
         openingKg,
         outKg: acc.outKg,
         returnedKg: acc.returnedKg,
@@ -639,7 +643,7 @@ export function buildWorkerMonthlyHisab(
     ),
   ].sort((a, b) => a.localeCompare(b, "en-IN", { numeric: true }));
 
-  return workerMonthlyHisabSchema.parse({
+  return workerMonthlyStatementSchema.parse({
     companyId: input.companyId,
     workerId: input.workerId,
     workerName: input.workerName,
@@ -660,7 +664,9 @@ export function buildWorkerMonthlyHisab(
   });
 }
 
-export function workerMonthlyHisabCsv(hisab: WorkerMonthlyHisab): string {
+export function workerMonthlyStatementCsv(
+  statement: WorkerMonthlyStatement,
+): string {
   const lines: string[] = [];
   lines.push(
     [
@@ -686,15 +692,15 @@ export function workerMonthlyHisabCsv(hisab: WorkerMonthlyHisab): string {
       .join(","),
   );
 
-  for (const row of hisab.qualities) {
+  for (const row of statement.qualities) {
     lines.push(
       [
-        hisab.month,
-        hisab.workerName,
+        statement.month,
+        statement.workerName,
         "Quality summary",
         "",
         "",
-        hisab.dyerComparison.dyerInvoiceNos ?? "",
+        statement.dyerComparison.dyerInvoiceNos ?? "",
         row.quality,
         "",
         row.openingKg,
@@ -712,11 +718,11 @@ export function workerMonthlyHisabCsv(hisab: WorkerMonthlyHisab): string {
     );
   }
 
-  for (const send of hisab.sends) {
+  for (const send of statement.sends) {
     lines.push(
       [
-        hisab.month,
-        hisab.workerName,
+        statement.month,
+        statement.workerName,
         "Our send",
         send.date,
         send.number,
@@ -738,11 +744,11 @@ export function workerMonthlyHisabCsv(hisab: WorkerMonthlyHisab): string {
     );
   }
 
-  for (const ret of hisab.returns) {
+  for (const ret of statement.returns) {
     lines.push(
       [
-        hisab.month,
-        hisab.workerName,
+        statement.month,
+        statement.workerName,
         "Worker return",
         ret.date,
         ret.challanNo ?? "",
@@ -764,11 +770,11 @@ export function workerMonthlyHisabCsv(hisab: WorkerMonthlyHisab): string {
     );
   }
 
-  for (const settlement of hisab.settlements) {
+  for (const settlement of statement.settlements) {
     lines.push(
       [
-        hisab.month,
-        hisab.workerName,
+        statement.month,
+        statement.workerName,
         `Settlement (${settlement.status})`,
         settlement.updatedAt.slice(0, 10),
         settlement.id,

@@ -24,7 +24,7 @@ for (const theme of ["light", "dark"] as const) {
     const form = await newReceipt(page, "UNWEIGHED-COUNTS");
     await form.getByLabel("Net weight", { exact: false }).fill("");
     await form.getByLabel(/^Bags/).fill("0");
-    await form.getByLabel(/^Cheese \(cones\)/).fill("12");
+    await form.getByLabel(/^Cones/).fill("12");
     const saved = page.waitForRequest(
       (request) =>
         request.method() === "POST" &&
@@ -79,7 +79,7 @@ for (const theme of ["light", "dark"] as const) {
       "",
     );
     await expect(edit.getByLabel(/^Bags/)).toHaveValue("0");
-    await expect(edit.getByLabel(/^Cheese \(cones\)/)).toHaveValue("12");
+    await expect(edit.getByLabel(/^Cones/)).toHaveValue("12");
     await edit.getByLabel("Gross weight", { exact: false }).fill("10");
     await edit.getByLabel("Tare weight", { exact: false }).fill("0");
     await expect(edit.getByLabel("Net weight", { exact: false })).toHaveValue(
@@ -158,8 +158,8 @@ test("an actual partial send keeps unknown availability until explicit final clo
       .getByLabel("Gross weight", { exact: true })
       .fill(final ? "60" : "40");
     await send.getByRole("button", { name: "Packaging tare and bags" }).click();
-    await send.getByLabel("Enter less manually").check();
-    await send.getByLabel("Less weight", { exact: true }).fill("0");
+    await send.getByLabel("Enter tare manually").check();
+    await send.getByLabel("Tare weight", { exact: true }).fill("0");
     await send
       .getByRole("button", { name: "Review send-out", exact: true })
       .click();

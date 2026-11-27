@@ -24,6 +24,7 @@ import {
   type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import {
   RegisterBoard,
   RegisterViewControl,
@@ -105,7 +106,7 @@ const COLUMNS = [
   {
     id: "returns",
     label: "Returns",
-    seeAllTo: "/job-work/receives",
+    seeAllTo: "/job-work/received",
     seeAllLabel: "See all returns",
   },
 ] as const;
@@ -165,14 +166,6 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       order.dueDate &&
       order.dueDate < today &&
       (order.status === "open" || order.status === "in_progress");
-    const statusTone: BadgeTone =
-      order.status === "in_progress"
-        ? "warning"
-        : order.status === "completed"
-          ? "success"
-          : order.status === "cancelled"
-            ? "secondary"
-            : "default";
     return {
       name: order.partyName,
       sourceId: formatOrderNumber(order.number),
@@ -192,7 +185,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       chips: [
         {
           label: `${statuses[order.status]}${order.lines.length > 1 ? ` · ${completed}/${order.lines.length} completed` : ""}`,
-          tone: statusTone,
+          tone: orderStatusBadgeVariant(order.status),
           status: order.status,
         },
         ...(overdue
@@ -328,7 +321,7 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     quantitySub: arrival.netKg !== null ? "Arrived" : undefined,
     detail: `${arrival.portionCount} ${arrival.portionCount === 1 ? "portion" : "portions"} recorded`,
     chips,
-    link: `/job-work/receives?task=detail:${encodeURIComponent(arrival.id)}`,
+    link: `/job-work/received?task=detail:${encodeURIComponent(arrival.id)}`,
     extra: [arrival.notes],
   };
 }

@@ -335,7 +335,7 @@ test("long phone titles stay a compact single-line pill at 320px and 150% text",
 }) => {
   test.skip(!isMobile, "Phone scrolling title");
   await page.setViewportSize({ width: 320, height: 600 });
-  await page.goto("/job-work/receives?task=new");
+  await page.goto("/job-work/received?task=new");
   await expect(
     page.getByRole("heading", {
       level: 1,

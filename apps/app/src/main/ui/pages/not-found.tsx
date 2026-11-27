@@ -18,6 +18,8 @@ import { PageLayout } from "@/ui/components/page-layout";
  */
 export function NotFoundPage() {
   return (
+    // The shell stage is a start-aligned grid, so vertical centring needs a
+    // minimum height; it matches the crash fallback in error-boundary.css.
     <PageLayout
       width="compact"
       className="min-h-[min(40rem,72dvh)] justify-center"
@@ -27,7 +29,11 @@ export function NotFoundPage() {
           <FileQuestion aria-hidden />
         </EmptyMedia>
         <EmptyHeader>
-          <EmptyTitle role="heading" aria-level={1} className="text-2xl">
+          <EmptyTitle
+            role="heading"
+            aria-level={1}
+            className="text-(length:--text-page)"
+          >
             Page not found
           </EmptyTitle>
           <EmptyDescription>Check the link and try again.</EmptyDescription>

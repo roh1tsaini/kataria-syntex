@@ -134,8 +134,8 @@ for (const theme of ["light", "dark"] as const) {
     const send = page.locator('[data-work-page="job-send"]');
     await send.getByLabel("Gross weight", { exact: true }).fill("5");
     await send.getByRole("button", { name: "Packaging tare and bags" }).click();
-    await send.getByLabel("Enter less manually").check();
-    await send.getByLabel("Less weight", { exact: true }).fill("0");
+    await send.getByLabel("Enter tare manually").check();
+    await send.getByLabel("Tare weight", { exact: true }).fill("0");
     await send
       .getByRole("button", { name: "Review send-out", exact: true })
       .click();

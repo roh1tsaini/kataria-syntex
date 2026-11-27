@@ -69,7 +69,7 @@ export function dyerWeightDifferenceKg(
  * explicitly in the movement identity without modifying original sends or
  * inventing fake return weights.
  */
-export function computeHisabClosingKg(values: {
+export function computeStatementClosingKg(values: {
   openingKg: number;
   outKg: number;
   returnedKg: number;

@@ -37,7 +37,7 @@ test("the first navigation initializes one tab, further navigation replaces it",
 
 test("the receives address belongs to the same Job work tab", () => {
   const id = open("/job-work");
-  const href = "/job-work/receives?task=new#entry";
+  const href = "/job-work/received?task=new#entry";
   visit("/job-work", href);
   expect(state().tabs).toEqual([{ id, path: "/job-work", href }]);
   visit("/job-work", "/orders");

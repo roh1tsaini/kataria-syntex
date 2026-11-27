@@ -1,4 +1,4 @@
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { ChevronRight } from "lucide-react";
 import { fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
@@ -23,10 +23,13 @@ import {
   SelectValue,
 } from "./ui/select";
 import { WorkPage } from "./work-page";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
 import { RegisterCard } from "./register-card";
+import { ScreenNotice } from "./screen-notice";
+import { Skeleton } from "./motion";
 
 export type StaffDraft = {
   name: string;
@@ -54,6 +57,63 @@ type Page<T> = { nextCursor: string | null } & T;
 export type StaffPage = Page<{ staff: StaffAccount[] }>;
 export type StaffDevicesQueryPage = Page<{ devices: StaffDevice[] }>;
 
+/** Loading rows shaped like the Settings list rows they stand in for. */
+function SettingsRowsSkeleton({
+  label,
+  rows = 3,
+  action = false,
+}: {
+  label: string;
+  rows?: number;
+  action?: boolean;
+}) {
+  return (
+    <div role="status" aria-label={label} className="settings-list">
+      {Array.from({ length: rows }, (_, row) => (
+        <div key={row} className="settings-list-row" aria-hidden>
+          <div className="settings-list-main">
+            <Skeleton className="h-4 w-40 max-w-full" />
+          </div>
+          {action ? (
+            <Skeleton className="h-(--control-h-sm) w-20 rounded-full" />
+          ) : (
+            <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A failed first load names the problem and offers one way to retry. */
+function LoadErrorNotice({
+  error,
+  retrying,
+  onRetry,
+}: {
+  error: unknown;
+  retrying: boolean;
+  onRetry: () => void;
+}) {
+  return (
+    <ScreenNotice
+      tone="error"
+      action={
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={retrying}
+          onClick={onRetry}
+        >
+          Try again
+        </Button>
+      }
+    >
+      {friendlyError(error)}
+    </ScreenNotice>
+  );
+}
+
 function staffStatusLabel(status: StaffAccount["status"]): string {
   return status === "active" ? "Active" : "Disabled";
 }
@@ -72,16 +132,22 @@ function StaffRow({
       type="button"
       disabled={disabled}
       onClick={onOpen}
-      className="settings-list-row -mx-(--space-grid) w-[calc(100%+var(--space-grid)*2)] cursor-pointer px-(--space-grid) text-left transition-colors hover:bg-(--surface-hover) active:bg-(--surface-active) focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 disabled:pointer-events-none disabled:opacity-45"
+      className="settings-list-row -mx-(--space-grid) w-[calc(100%+var(--space-grid)*2)] cursor-pointer px-(--space-grid) text-left transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-(--surface-hover) active:bg-(--surface-active) focus-visible:outline-solid focus-visible:outline-(length:--focus-outline-w) focus-visible:outline-offset-(length:--field-focus-offset) focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-45"
     >
       <span className="settings-list-main">
         <span className="settings-list-title">{person.name}</span>
       </span>
       <span className="flex shrink-0 items-center gap-(--space-inline)">
-        <Badge variant={person.status === "active" ? "success" : "outline"}>
+        <Badge
+          variant={person.status === "active" ? "success" : "outline"}
+          className="status-badge"
+        >
           {staffStatusLabel(person.status)}
         </Badge>
-        <ChevronRight className="size-4 text-muted-foreground" aria-hidden />
+        <ChevronRight
+          className="size-(--icon-size) text-muted-foreground"
+          aria-hidden
+        />
       </span>
     </button>
   );
@@ -136,9 +202,13 @@ export function StaffSections({
             Add staff
           </Button>
         </div>
-        {staff.isPending && <p role="status">Loading staff…</p>}
+        {staff.isPending && <SettingsRowsSkeleton label="Loading staff" />}
         {staff.isError && !staff.isFetchNextPageError && (
-          <FieldError>{friendlyError(staff.error)}</FieldError>
+          <LoadErrorNotice
+            error={staff.error}
+            retrying={staff.isFetching}
+            onRetry={() => void staff.refetch()}
+          />
         )}
         {staff.data && (
           <div className="settings-list overflow-clip">
@@ -199,6 +269,9 @@ export function StaffSections({
             Add work role
           </Button>
         </div>
+        {roles.isPending && (
+          <SettingsRowsSkeleton label="Loading work roles" rows={2} action />
+        )}
         {roles.data && (
           <div className="settings-list">
             {roles.data.roles.map((role) => (
@@ -221,7 +294,13 @@ export function StaffSections({
             )}
           </div>
         )}
-        {roles.isError && <FieldError>{friendlyError(roles.error)}</FieldError>}
+        {roles.isError && (
+          <LoadErrorNotice
+            error={roles.error}
+            retrying={roles.isFetching}
+            onRetry={() => void roles.refetch()}
+          />
+        )}
       </section>
     </>
   );
@@ -260,18 +339,31 @@ export function StaffDetailPage({
       backDisabled={busy}
     >
       {!person ? (
-        <p
+        <div
           role="status"
-          className="text-(length:--text-body) text-muted-foreground"
+          aria-label="Loading staff"
+          className="flex w-full max-w-(--content-max-form) flex-col gap-(--space-group)"
         >
-          Loading staff…
-        </p>
+          <span className="sr-only">Loading staff</span>
+          <div className="ui-surface" aria-hidden>
+            <Skeleton className="mb-(--space-grid) h-5 w-16 rounded-(--shape-sm)" />
+            <div className="grid gap-(--space-grid) sm:grid-cols-2">
+              {Array.from({ length: 4 }, (_, index) => (
+                <div key={index} className="min-w-0 space-y-2">
+                  <Skeleton className="h-3 w-20" />
+                  <Skeleton className="h-4 w-36 max-w-full" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       ) : (
-        <div className="flex w-full max-w-[45rem] flex-col gap-(--space-group)">
+        <div className="flex w-full max-w-(--content-max-form) flex-col gap-(--space-group)">
           <div className="ui-surface">
             <div className="mb-(--space-grid) flex flex-wrap items-center gap-(--space-inline)">
               <Badge
                 variant={person.status === "active" ? "success" : "outline"}
+                className="status-badge"
               >
                 {staffStatusLabel(person.status)}
               </Badge>
@@ -388,6 +480,20 @@ export function StaffFormPage({
   onPickRole: (value: string) => void;
 }) {
   usePendingSaveGuard(busy);
+  const snapshot = JSON.stringify(draft);
+  // Cold deep links mount while the staff list is still loading, so hold off on
+  // capturing the baseline until the hydrated record draft arrives.
+  const [baseline, setBaseline] = useState<string | null>(() =>
+    loading ? null : snapshot,
+  );
+  if (loading && baseline !== null) setBaseline(null);
+  else if (!loading && baseline === null) setBaseline(snapshot);
+  const dirty = !loading && baseline !== null && snapshot !== baseline;
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(dirty, onBack);
+  const requestBack = () => {
+    if (busy) return;
+    confirmBack();
+  };
   const title = editing
     ? `Edit ${editing.name}`
     : loading
@@ -401,9 +507,10 @@ export function StaffFormPage({
       description={
         editing ? undefined : "Only the owner creates staff accounts."
       }
-      onBack={onBack}
+      onBack={requestBack}
       backDisabled={busy}
     >
+      {dialog}
       {loading ? (
         <p role="status">Loading staff…</p>
       ) : (
@@ -552,10 +659,15 @@ export function StaffDevicesPage({
       onBack={onBack}
       backDisabled={busy}
     >
-      {!person && <p role="status">Loading staff…</p>}
-      {devices.isPending && <p role="status">Loading devices…</p>}
+      {(!person || devices.isPending) && (
+        <SettingsRowsSkeleton label="Loading devices" action />
+      )}
       {devices.isError && !devices.isFetchNextPageError && (
-        <FieldError>{friendlyError(devices.error)}</FieldError>
+        <LoadErrorNotice
+          error={devices.error}
+          retrying={devices.isFetching}
+          onRetry={() => void devices.refetch()}
+        />
       )}
       {deviceRows.length > 0 && (
         <RegisterCard>
@@ -590,7 +702,11 @@ export function StaffDevicesPage({
           </ul>
         </RegisterCard>
       )}
-      {devices.data && deviceRows.length === 0 && <p>No devices found.</p>}
+      {devices.data && deviceRows.length === 0 && (
+        <div className="settings-list">
+          <p className="settings-list-empty">No signed-in devices yet.</p>
+        </div>
+      )}
       {devices.hasNextPage && (
         <QueryMore
           active={!devices.isFetching && !devices.isFetchNextPageError}

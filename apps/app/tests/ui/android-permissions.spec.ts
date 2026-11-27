@@ -222,7 +222,7 @@ async function letPermissionChecksSucceed(page: Page) {
   });
 }
 
-test("a failed permission check offers Retry instead of loading forever", async ({
+test("a failed permission check offers Try again instead of loading forever", async ({
   page,
 }) => {
   await skipGuidedSetup(page);
@@ -233,7 +233,7 @@ test("a failed permission check offers Retry instead of loading forever", async 
   );
   await expect(failure).toBeVisible();
   await letPermissionChecksSucceed(page);
-  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(failure).toHaveCount(0);
   await expect(
     page
@@ -242,7 +242,7 @@ test("a failed permission check offers Retry instead of loading forever", async 
   ).toBeVisible();
 });
 
-test("guided setup recovers from a failed check with Retry or Continue", async ({
+test("guided setup recovers from a failed check with Try again or Continue", async ({
   page,
 }) => {
   await skipGuidedSetup(page);
@@ -256,14 +256,14 @@ test("guided setup recovers from a failed check with Retry or Continue", async (
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Continue" })).toBeEnabled();
   await letPermissionChecksSucceed(page);
-  await page.getByRole("button", { name: "Retry" }).click();
+  await page.getByRole("button", { name: "Try again" }).click();
   await expect(page.getByText("Not allowed yet")).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Allow camera" }),
   ).toBeVisible();
 });
 
-test("the weight scanner offers Retry when the camera check fails", async ({
+test("the weight scanner offers Try again when the camera check fails", async ({
   page,
 }) => {
   await skipGuidedSetup(page);
@@ -293,7 +293,7 @@ test("the weight scanner offers Retry when the camera check fails", async ({
     scanner.getByRole("button", { name: "Type instead" }),
   ).toBeVisible();
   await letPermissionChecksSucceed(page);
-  await scanner.getByRole("button", { name: "Retry" }).click();
+  await scanner.getByRole("button", { name: "Try again" }).click();
   await expect(
     scanner.getByRole("heading", { name: "Allow camera access" }),
   ).toBeVisible();

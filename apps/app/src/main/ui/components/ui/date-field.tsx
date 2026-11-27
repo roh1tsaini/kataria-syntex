@@ -161,6 +161,7 @@ export function DateField({
   onInvalidChange,
   inputRef,
   optional = false,
+  description,
   error,
 }: {
   label: string;
@@ -169,10 +170,12 @@ export function DateField({
   onInvalidChange?: (invalid: boolean) => void;
   inputRef?: Ref<HTMLInputElement>;
   optional?: boolean;
+  description?: string;
   error?: string;
 }) {
   const labelId = useId();
   const inputId = `${labelId}-input`;
+  const noteId = `${labelId}-note`;
   const descriptionId = `${labelId}-description`;
   const errorId = `${labelId}-error`;
   const smallScreen = useSmallScreen();
@@ -388,7 +391,11 @@ export function DateField({
             aria-haspopup={smallScreen ? "dialog" : undefined}
             aria-expanded={smallScreen ? open : undefined}
             aria-describedby={
-              [showHint && descriptionId, effectiveInvalid && errorId]
+              [
+                description && noteId,
+                showHint && descriptionId,
+                effectiveInvalid && errorId,
+              ]
                 .filter(Boolean)
                 .join(" ") || undefined
             }
@@ -422,6 +429,9 @@ export function DateField({
             </PopoverTrigger>
           </InputGroupAddon>
         </InputGroup>
+        {description && (
+          <FieldDescription id={noteId}>{description}</FieldDescription>
+        )}
         {showHint && (
           <FieldDescription id={descriptionId}>
             Enter a date or choose one from the calendar.

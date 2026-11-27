@@ -37,6 +37,7 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { changeOrderStatus } from "@/lib/business-api";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
 import { useMasters } from "@/store/masters";
+import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -150,13 +151,6 @@ const sortOptions: RegisterSortOption<SortKey>[] = [
   { label: "Order number", sort: { key: "number", direction: "asc" } },
 ];
 
-function orderStatusVariant(status: OrderStatus) {
-  if (status === "in_progress") return "warning" as const;
-  if (status === "completed") return "success" as const;
-  if (status === "cancelled") return "secondary" as const;
-  return "default" as const;
-}
-
 /** Matches server order-level transition rules in spec.md Orders. */
 function canTransitionOrder(order: OrderRecord, target: OrderStatus): boolean {
   if (target === "in_progress")
@@ -205,7 +199,7 @@ function lineSummary(order: OrderRecord) {
 function OrderStatusBadge({ status }: { status: OrderStatus }) {
   return (
     <Badge
-      variant={orderStatusVariant(status)}
+      variant={orderStatusBadgeVariant(status)}
       className="status-badge"
       data-status={status}
     >
@@ -253,12 +247,9 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
               {fmtDay(row.date)} ·{" "}
               {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
               {row.orderType ? ` · ${orderTypeLabel(row.orderType)}` : ""}
-              {overdue(row) && (
-                <span className="text-destructive"> · Overdue</span>
-              )}
             </p>
           </div>
-          <p>{lineSummary(row)}</p>
+          <p className="tabular-nums">{lineSummary(row)}</p>
         </div>
         <RegisterCardActions
           status={
@@ -294,12 +285,16 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
         <p>{fmtDay(row.date)}</p>
         <p className="table-secondary">
           {row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"}
-          {overdue(row) && <span className="text-destructive"> · Overdue</span>}
         </p>
       </td>
       <td>
         <div className="register-badges">
           <OrderStatusBadge status={row.status} />
+          {overdue(row) && (
+            <Badge variant="destructive" className="status-badge">
+              Overdue
+            </Badge>
+          )}
         </div>
         {row.orderType && (
           <p className="table-secondary">{orderTypeLabel(row.orderType)}</p>
@@ -801,7 +796,7 @@ export function OrdersPage() {
                   tone="error"
                   action={
                     <Button variant="outline" size="sm" onClick={refresh}>
-                      Retry
+                      Try again
                     </Button>
                   }
                 >
@@ -1138,7 +1133,7 @@ export function OrdersPage() {
                     tone="error"
                     action={
                       <Button variant="outline" size="sm" onClick={refresh}>
-                        Retry
+                        Try again
                       </Button>
                     }
                   >
@@ -1176,7 +1171,7 @@ export function OrdersPage() {
                   tone="error"
                   action={
                     <Button variant="outline" size="sm" onClick={refresh}>
-                      Retry
+                      Try again
                     </Button>
                   }
                 >
@@ -1195,7 +1190,7 @@ export function OrdersPage() {
                       size="sm"
                       onClick={() => void detail?.refetch()}
                     >
-                      Retry
+                      Try again
                     </Button>
                   }
                 >

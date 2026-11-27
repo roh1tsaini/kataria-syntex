@@ -96,7 +96,7 @@ async function switchView(
 
 async function openColumn(page: Page, isMobile: boolean, name: string) {
   const board = page.getByRole("region", {
-    name: "Job-work send-outs",
+    name: "Job-work sends",
     exact: true,
   });
   if (isMobile) {
@@ -255,8 +255,8 @@ test("an uncertain send stays guarded through resize and retries the exact origi
   await choose(page, "Yarn source", /KS-1048/);
   await form.getByLabel("Gross weight", { exact: true }).fill("40");
   await form.getByRole("button", { name: "Packaging tare and bags" }).click();
-  await form.getByLabel("Enter less manually").check();
-  await form.getByLabel("Less weight", { exact: true }).fill("0");
+  await form.getByLabel("Enter tare manually").check();
+  await form.getByLabel("Tare weight", { exact: true }).fill("0");
   await form.getByRole("button", { name: "Review send-out" }).click();
   let body: string | null = null;
   let posts = 0;
@@ -295,7 +295,7 @@ test("an uncertain send stays guarded through resize and retries the exact origi
   expect(posts).toBe(2);
 });
 
-test("a committed send keeps Back and Retry available when its details cannot load", async ({
+test("a committed send keeps Back and Try again available when its details cannot load", async ({
   page,
 }) => {
   await page.goto("/send-to-job-worker");
@@ -305,8 +305,8 @@ test("a committed send keeps Back and Retry available when its details cannot lo
   await choose(page, "Yarn source", /KS-1048/);
   await form.getByLabel("Gross weight", { exact: true }).fill("40");
   await form.getByRole("button", { name: "Packaging tare and bags" }).click();
-  await form.getByLabel("Enter less manually").check();
-  await form.getByLabel("Less weight", { exact: true }).fill("0");
+  await form.getByLabel("Enter tare manually").check();
+  await form.getByLabel("Tare weight", { exact: true }).fill("0");
   await form.getByRole("button", { name: "Review send-out" }).click();
   let posts = 0;
   page.on("request", (request) => {

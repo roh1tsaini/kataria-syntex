@@ -620,7 +620,9 @@ test("staff devices is a dedicated page and Back returns to the staff list", asy
       name: "Packing operator's devices",
     }),
   ).toBeVisible();
-  await expect(devicesPage.getByText("No devices found.")).toBeVisible();
+  await expect(
+    devicesPage.getByText("No signed-in devices yet."),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(devicesPage).toHaveCount(0);
   await expect(detail).toBeVisible();

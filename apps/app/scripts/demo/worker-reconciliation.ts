@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import {
-  buildWorkerMonthlyHisab,
+  buildWorkerMonthlyStatement,
   colorDisplayName,
   currentYearMonth,
   dyerComparisonSaveResultSchema,
@@ -15,9 +15,9 @@ import {
   workerReconciliationQuerySchema,
   workerReconciliationResponseSchema,
   type DyerComparisonUpsertInput,
-  type HisabReturnRow,
-  type HisabSendRow,
-  type HisabWorkerSummary,
+  type StatementReturnRow,
+  type StatementSendRow,
+  type StatementWorkerSummary,
   type JobSend,
   type MasterRecord,
   type WorkerArrivalRecord,
@@ -149,7 +149,7 @@ export function demoWorkerReconciliationApi(
     if (requestedWorkerId) activeIds.add(requestedWorkerId);
 
     const sendById = new Map(companySends.map((s) => [s.id, s]));
-    const workerSummaries: HisabWorkerSummary[] = [];
+    const workerSummaries: StatementWorkerSummary[] = [];
 
     for (const workerId of activeIds) {
       const party = data.parties.find((p) => p.id === workerId);
@@ -281,7 +281,7 @@ export function demoWorkerReconciliationApi(
         monthLabel,
         selectedWorkerId: null,
         workers: workerSummaries,
-        hisab: null,
+        statement: null,
       });
     }
 
@@ -339,7 +339,7 @@ export function demoWorkerReconciliationApi(
         status: s.status,
       }));
 
-    const monthSends: HisabSendRow[] = wSends
+    const monthSends: StatementSendRow[] = wSends
       .filter((s) => s.date >= startDate && s.date < endDateExclusive)
       .sort(
         (a, b) =>
@@ -364,7 +364,7 @@ export function demoWorkerReconciliationApi(
         };
       });
 
-    const monthReturns: HisabReturnRow[] = wArrivals
+    const monthReturns: StatementReturnRow[] = wArrivals
       .filter(
         (a) => a.arrival.date >= startDate && a.arrival.date < endDateExclusive,
       )
@@ -410,7 +410,7 @@ export function demoWorkerReconciliationApi(
       `${companyId}\0${selectedWorkerId}\0${month}`,
     );
 
-    const hisab = buildWorkerMonthlyHisab({
+    const statement = buildWorkerMonthlyStatement({
       companyId,
       workerId: selectedWorkerId,
       workerName: party.name,
@@ -435,7 +435,7 @@ export function demoWorkerReconciliationApi(
       monthLabel,
       selectedWorkerId,
       workers: workerSummaries,
-      hisab,
+      statement,
     });
   }
 
@@ -451,7 +451,7 @@ export function demoWorkerReconciliationApi(
     return c.json(result);
   });
 
-  app.put("/hisab", async (c) => {
+  app.put("/statement", async (c) => {
     const body = await c.req.json().catch(() => null);
     const parsed = dyerComparisonUpsertSchema.safeParse(body);
     if (!parsed.success) return c.json({ error: "invalid_job_work" }, 400);
@@ -483,9 +483,9 @@ export function demoWorkerReconciliationApi(
     });
 
     const result = buildResponse(input.companyId, input.month, input.workerId);
-    if (!result?.hisab) return c.json({ error: "not_found" }, 404);
+    if (!result?.statement) return c.json({ error: "not_found" }, 404);
     return c.json(
-      dyerComparisonSaveResultSchema.parse({ hisab: result.hisab }),
+      dyerComparisonSaveResultSchema.parse({ statement: result.statement }),
     );
   });
 

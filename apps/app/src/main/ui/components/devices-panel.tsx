@@ -7,7 +7,7 @@ import {
   useState,
 } from "react";
 
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, MonitorSmartphone } from "lucide-react";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { LeadTile } from "@/ui/components/lead-tile";
 import { Badge } from "@/ui/components/ui/badge";
@@ -17,7 +17,13 @@ import {
   RegisterTable,
 } from "@/ui/components/register-card";
 import { ScreenNotice } from "@/ui/components/screen-notice";
-import { Empty, EmptyHeader, EmptyTitle } from "@/ui/components/ui/empty";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
 import { DeviceRowSkeleton } from "@/ui/components/page-skeletons";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -73,7 +79,7 @@ function useRevokeDevice() {
         if (!stillListed) return false;
         setRevokingId(device.id);
         await deleteDevice(device.id);
-        toastSuccess("Device session ended.");
+        toastSuccess("Device signed out");
         return true;
       } catch (err) {
         toastError("Could not revoke device", friendlyError(err));
@@ -129,11 +135,18 @@ function DeviceRow({
       <span className="device-identity-copy">
         <span className="device-name-line">
           <span className="device-name">{device.label}</span>
-          {device.isCurrent && <Badge variant="secondary">This device</Badge>}
+          {device.isCurrent && (
+            <Badge variant="secondary" className="status-badge">
+              This device
+            </Badge>
+          )}
         </span>
         <span className="device-meta">{platform}</span>
       </span>
-      <ChevronRight className="device-open-chevron size-4" aria-hidden />
+      <ChevronRight
+        className="device-open-chevron size-(--icon-size)"
+        aria-hidden
+      />
     </button>
   );
   const lastSeen = lastActive(device);
@@ -302,7 +315,7 @@ export function DevicesPanel() {
       <section className="register-section" ref={sectionRef}>
         <RegisterBar
           title={
-            <h2 tabIndex={-1} data-devices-heading className="outline-none">
+            <h2 tabIndex={-1} data-devices-heading>
               Signed-in sessions
             </h2>
           }
@@ -324,9 +337,15 @@ export function DevicesPanel() {
             {showSkeleton ? (
               <DevicesPanelSkeleton />
             ) : ordered.length === 0 ? (
-              <Empty className="m-4 w-auto">
+              <Empty className="m-4 w-auto border-0">
                 <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <MonitorSmartphone aria-hidden />
+                  </EmptyMedia>
                   <EmptyTitle>No devices yet</EmptyTitle>
+                  <EmptyDescription>
+                    Devices appear here once someone signs in on them.
+                  </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             ) : phone ? (

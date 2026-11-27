@@ -189,7 +189,11 @@ function PermissionBadge({
 }) {
   const badge = STATUS_BADGE[status];
   return (
-    <Badge variant={badge.variant} data-permission-status={status}>
+    <Badge
+      variant={badge.variant}
+      className="status-badge"
+      data-permission-status={status}
+    >
       {status === "granted" && <CircleCheck aria-hidden />}
       {wording === "setup" ? badge.setupLabel : badge.label}
     </Badge>
@@ -451,7 +455,7 @@ export function PermissionsSetupPage({ manual }: { manual: boolean }) {
                 onClick={() => void retry()}
               >
                 <RefreshCw aria-hidden />
-                Retry
+                Try again
               </LoadingButton>
               <Button
                 variant="ghost"
@@ -546,7 +550,7 @@ export function PermissionsPane() {
               loading={retrying}
               onClick={() => void retry()}
             >
-              Retry
+              Try again
             </LoadingButton>
           }
         >
@@ -924,7 +928,7 @@ export function CameraAccessPanel({
           onClick={() => void retryCheck()}
         >
           <RefreshCw aria-hidden />
-          Retry
+          Try again
         </LoadingButton>
       </div>
     );

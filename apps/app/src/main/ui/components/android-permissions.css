@@ -323,7 +323,7 @@
   background: var(--muted-foreground);
 }
 
-/* Row tiles sit inside 20px lists, so their corners stay concentric. */
+/* Row tiles sit inside 20px lists with 16px side padding, so corners stay concentric. */
 .perm-row-tile {
   display: flex;
   width: var(--space-10);
@@ -331,7 +331,7 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-inner);
+  border-radius: var(--shape-xs);
   background: var(--muted);
   color: var(--foreground);
 }

@@ -240,10 +240,10 @@ const DEFAULT_TERMS = [
 const COLUMNS: { label: string; width: number; className?: string }[] = [
   { label: "Sr.", width: 4 },
   { label: "Box No.", width: 8 },
-  { label: "Cheese", width: 7.5 },
+  { label: "Cones", width: 7.5 },
   { label: "Gross Wt.", width: 9.5, className: "num" },
-  { label: "Less Wt.", width: 8.5, className: "num" },
-  { label: "Nett Wt.", width: 9.5, className: "num" },
+  { label: "Tare Wt.", width: 8.5, className: "num" },
+  { label: "Net Wt.", width: 9.5, className: "num" },
   { label: "Denier", width: 24, className: "text" },
   { label: "Color", width: 19, className: "text" },
   { label: "Lot No.", width: 10 },
@@ -309,14 +309,14 @@ function copyPage(
     .join("");
   const totalsRows: [string, string, boolean][] = [
     ["Total Box", String(totals.boxes), true],
-    ["Total Cheese", String(totals.cheese), true],
+    ["Total Cones", String(totals.cheese), true],
     ["Total Gross Wt.", printKg(totals.grossKg), false],
-    ["Total Less Wt.", printKg(totals.lessKg), false],
-    ["Total Nett Wt.", printKg(totals.netKg), true],
+    ["Total Tare Wt.", printKg(totals.lessKg), false],
+    ["Total Net Wt.", printKg(totals.netKg), true],
   ];
   const pageNote =
     pageCount > 1
-      ? ` · This page: ${pageTotals.boxes} boxes · Nett ${printKg(pageTotals.netKg)} kg`
+      ? ` · This page: ${pageTotals.boxes} boxes · Net ${printKg(pageTotals.netKg)} kg`
       : "";
   const contact = firm.mobile ? `Contact No.: ${escapeHtml(firm.mobile)}` : "";
   const deliveryHeading = joinFilled(

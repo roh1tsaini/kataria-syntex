@@ -5,6 +5,23 @@ import {
   openReceiptHistory,
   receiptRows,
 } from "./fixtures/app";
+import type { Page } from "@playwright/test";
+
+/** Raw material keeps its secondary page actions in one "More" menu. */
+async function openRawAction(page: Page, name: string) {
+  await page
+    .getByRole("button", { name: "More raw material actions", exact: true })
+    .click();
+  // Wide layouts open a menu; phone opens a sheet of buttons.
+  await page
+    .getByRole("menuitem", { name, exact: true })
+    .or(
+      page
+        .getByRole("dialog", { name: "More raw material actions", exact: true })
+        .getByRole("button", { name, exact: true }),
+    )
+    .click();
+}
 
 for (const theme of ["light", "dark"] as const) {
   test(`${theme}: receipt create, edit, history restore, cancel delete, delete and bin restore`, async ({
@@ -400,7 +417,7 @@ test("more details starts collapsed, opens for count errors or saved zero counts
 
   await form.getByLabel("Lot no", { exact: false }).fill("ZERO-COUNT-LOT");
   await form.getByLabel("Bags", { exact: true }).fill("0");
-  await form.getByLabel("Cheese (cones)", { exact: true }).fill("0");
+  await form.getByLabel("Cones", { exact: true }).fill("0");
   await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(form).toBeHidden();
 
@@ -416,9 +433,7 @@ test("more details starts collapsed, opens for count errors or saved zero counts
     form.getByRole("button", { name: "More details", exact: true }),
   ).toHaveAttribute("aria-expanded", "true");
   await expect(form.getByLabel("Bags", { exact: true })).toHaveValue("0");
-  await expect(form.getByLabel("Cheese (cones)", { exact: true })).toHaveValue(
-    "0",
-  );
+  await expect(form.getByLabel("Cones", { exact: true })).toHaveValue("0");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(form).toBeHidden();
 
@@ -524,7 +539,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue(
     "428.5",
   );
-  await form.getByLabel("Cheese (cones)", { exact: true }).fill("120");
+  await form.getByLabel("Cones", { exact: true }).fill("120");
   await form.getByLabel("Boxes", { exact: true }).fill("6");
   await form.getByLabel("Credit note with stock (sales return)").check();
   await form.getByRole("button", { name: "Save receipt", exact: true }).click();
@@ -553,9 +568,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   await expect(form).toBeHidden();
 
   await search.fill("");
-  await page
-    .getByRole("button", { name: "Opening stock", exact: true })
-    .click();
+  await openRawAction(page, "Opening stock");
   await expect(
     form.getByRole("heading", { name: "Opening stock", exact: true }),
   ).toBeVisible();
@@ -575,9 +588,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   await expect(openRow).toHaveCount(1);
   await expect(openRow).toContainText("Opening stock");
 
-  await page
-    .getByRole("button", { name: "Stock by quality", exact: true })
-    .click();
+  await openRawAction(page, "Stock by quality");
   const qualityPage = page.locator('[data-work-page="quality-stock"]');
   await expect(qualityPage).toBeVisible();
   await expect(qualityPage).toContainText("Stock by quality");

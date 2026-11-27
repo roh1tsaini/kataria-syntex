@@ -49,7 +49,7 @@ describe("WP-3 shared contracts", () => {
     expect(parsed.colorPlans?.[0]?.plannedKg).toBe(120);
   });
 
-  test("colour program pending calculation keeps signed pending and status", () => {
+  test("color program pending calculation keeps signed pending and status", () => {
     expect(computeColourProgramPendingKg(240, 100)).toBe(140);
     expect(colourProgramStatus(240, 0)).toBe("pending");
     expect(colourProgramStatus(240, 100)).toBe("partial");

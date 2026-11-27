@@ -1,7 +1,22 @@
-import { useDeferredValue, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Palette, Plus, Trash2, Truck } from "lucide-react";
+import {
+  Building2,
+  FileQuestion,
+  Palette,
+  Plus,
+  Trash2,
+  Truck,
+} from "lucide-react";
 import {
   canWork,
   colourProgramCreateSchema,
@@ -11,25 +26,32 @@ import {
   fmtKg,
   IN_HOUSE_PARTY_ID,
   roundJobKg,
+  type ColourProgramCreateInput,
   type ColourProgramEntry,
+  type ColourProgramListResponse,
   type ColourProgramQuery,
 } from "@kataria-syntex/shared";
 import {
+  ApiError,
   friendlyError,
   randomId,
   toastSuccess,
   useAuth,
+  type RawCreateSaveContext,
   type RegisterSort,
 } from "@kataria-syntex/app-core";
 import { toast } from "@/ui/components/toast";
 import {
   createColourProgramEntry,
   deleteColourProgramEntry,
+  fetchColourProgram,
   listMasterRecords,
   recordColourProgramDelivery,
 } from "@/lib/business-api";
 import { colourProgramListQuery } from "@/lib/job-sends-queries";
+import { qualityPickerOptions } from "@/lib/master-options";
 import { appQueryClient, registerAccountKey } from "@/lib/query";
+import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { useMasters } from "@/store/masters";
 import { JobWorkTabs } from "@/ui/components/job-work-tabs";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -50,11 +72,19 @@ import {
 import {
   RegisterFilterField,
   RegisterNoMatches,
+  RegisterRevealEnd,
   RegisterToolbar,
+  RegisterVirtualSpacer,
+  RegisterWindowRows,
+  SortableHeading,
+  TABLE_ROW_ESTIMATE,
+  useRegisterReveal,
+  useRegisterWindow,
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
@@ -74,6 +104,7 @@ import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { WeightInput } from "@/ui/components/weight-input";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useLoadingDelay } from "@/ui/hooks/use-loading-delay";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -81,7 +112,7 @@ import {
   WORK_LAYER_PARAM,
   createWorkLayers,
   isWorkLayerId,
-  useLayerScrollMemory,
+  useWorkLayerMemory,
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 import "@/ui/styles/job-work.css";
@@ -122,12 +153,137 @@ function shadeDisplay(
 
 function pendingBadge(entry: ColourProgramEntry) {
   if (entry.pendingKg < 0)
-    return <Badge variant="secondary">Over-delivered</Badge>;
+    return (
+      <Badge variant="warning" className="status-badge">
+        Over-delivered
+      </Badge>
+    );
   if (entry.status === "delivered")
-    return <Badge variant="success">Delivered</Badge>;
+    return (
+      <Badge variant="success" className="status-badge">
+        Delivered
+      </Badge>
+    );
   if (entry.status === "partial")
-    return <Badge variant="default">Partial</Badge>;
-  return <Badge variant="outline">Pending</Badge>;
+    return (
+      <Badge variant="default" className="status-badge">
+        Partial
+      </Badge>
+    );
+  return (
+    <Badge variant="outline" className="status-badge">
+      Pending
+    </Badge>
+  );
+}
+
+/** Plain balance wording: what is still to deliver, or how much went over. */
+function pendingLabel(entry: Pick<ColourProgramEntry, "pendingKg">) {
+  return entry.pendingKg < 0 ? "Over-delivered by" : "Pending to deliver";
+}
+
+function pendingValue(entry: Pick<ColourProgramEntry, "pendingKg">) {
+  return `${fmtKg(Math.abs(entry.pendingKg))} kg`;
+}
+
+/** Undefined figures render the strip's loading placeholders. */
+function summaryMetrics(
+  summary: ColourProgramListResponse["summary"] | undefined,
+) {
+  return [
+    {
+      label: "Planned",
+      value: summary ? fmtKg(summary.plannedKg) : undefined,
+      unit: "kg",
+    },
+    {
+      label: "Delivered",
+      value: summary ? fmtKg(summary.deliveredKg) : undefined,
+      unit: "kg",
+    },
+    {
+      label: "Pending",
+      value: summary ? fmtKg(summary.pendingKg) : undefined,
+      unit: "kg",
+      detail: summary
+        ? `${summary.pendingCount} pending · ${summary.deliveredCount} complete`
+        : undefined,
+    },
+  ];
+}
+
+const VISIBLE_CREATE_FIELDS = new Set([
+  "date",
+  "plannedKg",
+  "denier",
+  "colorId",
+  "deliveryPartyId",
+  "brokerId",
+  "workerId",
+  "notes",
+]);
+
+type ColourProgramCreatePhase =
+  "idle" | "saving" | "checking" | "uncertain" | "committed" | "invalidated";
+
+/** A response without saved proof only proves rejection for non-network 4xx responses. */
+function isUncertainSaveFailure(failure: unknown): boolean {
+  return (
+    !(failure instanceof ApiError) ||
+    failure.isNetworkError ||
+    failure.status < 400 ||
+    failure.status >= 500
+  );
+}
+
+function sameSaveContext(
+  current: RawCreateSaveContext | null,
+  expected: RawCreateSaveContext,
+): boolean {
+  return (
+    current !== null &&
+    current.userId === expected.userId &&
+    current.companyId === expected.companyId &&
+    current.permissionVersion === expected.permissionVersion &&
+    current.role === expected.role &&
+    current.workRoleVersion === expected.workRoleVersion
+  );
+}
+
+function colourProgramPayloadKey(
+  input: Omit<ColourProgramCreateInput, "id">,
+): string {
+  return JSON.stringify({
+    companyId: input.companyId,
+    date: input.date,
+    workerId: input.workerId ?? null,
+    denier: input.denier ?? null,
+    colorId: input.colorId ?? null,
+    deliveryPartyId: input.deliveryPartyId ?? null,
+    brokerId: input.brokerId ?? null,
+    plannedKg: roundJobKg(input.plannedKg),
+    notes: input.notes ?? null,
+  });
+}
+
+function matchesColourProgramCreate(
+  input: ColourProgramCreateInput,
+  entry: ColourProgramEntry,
+): boolean {
+  return (
+    entry.id === input.id &&
+    entry.companyId === input.companyId &&
+    entry.date === input.date &&
+    entry.sendId === null &&
+    entry.sendRowId === null &&
+    entry.workerId === (input.workerId ?? null) &&
+    entry.denier === (input.denier ?? null) &&
+    entry.colorId === (input.colorId ?? null) &&
+    entry.deliveryPartyId === (input.deliveryPartyId ?? null) &&
+    entry.brokerId === (input.brokerId ?? null) &&
+    roundJobKg(entry.plannedKg) === roundJobKg(input.plannedKg) &&
+    entry.notes === (input.notes ?? null)
+  );
 }
 
 function NewColourProgramForm({
@@ -136,7 +292,8 @@ function NewColourProgramForm({
   deliveryPartyOptions,
   brokerOptions,
   colorOptions,
-  denierOptions,
+  qualityOptions,
+  onAddQuality,
   onBack,
   onCreated,
 }: {
@@ -145,7 +302,9 @@ function NewColourProgramForm({
   deliveryPartyOptions: PickerOption[];
   brokerOptions: PickerOption[];
   colorOptions: PickerOption[];
-  denierOptions: string[];
+  qualityOptions: PickerOption[];
+  /** Present only when the user may manage masters. */
+  onAddQuality?: (name: string) => Promise<string>;
   onBack: () => void;
   onCreated: (entry: ColourProgramEntry) => void;
 }) {
@@ -158,14 +317,85 @@ function NewColourProgramForm({
   const [deliveryPartyId, setDeliveryPartyId] = useState<string | null>(null);
   const [brokerId, setBrokerId] = useState<string | null>(null);
   const [notes, setNotes] = useState("");
-  const [saving, setSaving] = useState(false);
+  const [savePhase, setSavePhase] = useState<ColourProgramCreatePhase>("idle");
+  const [inRecovery, setInRecovery] = useState(false);
+  const [retryBlocked, setRetryBlocked] = useState<"conflict" | null>(null);
+  const [recoveryMessage, setRecoveryMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const entryIdRef = useRef(randomId());
-  usePendingSaveGuard(saving);
+  const lastSentPayloadKeyRef = useRef<string | null>(null);
+  const uncertainAttemptRef = useRef<{
+    payload: ColourProgramCreateInput;
+    context: RawCreateSaveContext;
+  } | null>(null);
+  const actionInFlightRef = useRef(false);
+  const mountedRef = useRef(true);
+  const committedRef = useRef(false);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const busy = savePhase === "saving" || savePhase === "checking";
+  const locked = busy || savePhase === "uncertain" || savePhase === "committed";
+  const invalidated = savePhase === "invalidated";
+  const fieldsDisabled = locked || invalidated;
+  usePendingSaveGuard(locked);
+  const snapshot = JSON.stringify([
+    date,
+    denier,
+    colorId,
+    plannedKg,
+    workerId,
+    deliveryPartyId,
+    brokerId,
+    notes,
+  ]);
+  const [baseline] = useState(snapshot);
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(
+    !invalidated && snapshot !== baseline,
+    onBack,
+  );
+  const requestBack = () => {
+    if (locked || actionInFlightRef.current) return;
+    confirmBack();
+  };
+
+  const clearFieldError = useCallback((field: string) => {
+    setFieldErrors((current) => {
+      if (!(field in current)) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  }, []);
+
+  const handleDateInvalidChange = useCallback(
+    (invalid: boolean) => {
+      setInvalidDate(invalid);
+      if (!invalid) clearFieldError("date");
+    },
+    [clearFieldError],
+  );
+
+  const commitCreated = (entry: ColourProgramEntry) => {
+    uncertainAttemptRef.current = null;
+    setInRecovery(false);
+    setRetryBlocked(null);
+    setRecoveryMessage(null);
+    setSavePhase("committed");
+    if (committedRef.current) return;
+    committedRef.current = true;
+    toastSuccess("Color program entry added");
+    onCreated(entry);
+  };
 
   const submit = async () => {
-    if (saving) return;
+    if (fieldsDisabled || actionInFlightRef.current) return;
     const rawKg = Number(plannedKg);
     const parsed = colourProgramCreateSchema.safeParse({
       id: entryIdRef.current,
@@ -180,38 +410,212 @@ function NewColourProgramForm({
       notes: notes.trim() || null,
     });
     const nextErrors: Record<string, string> = {};
+    let unmappedError: string | null = null;
     if (invalidDate) nextErrors.date = "Choose a valid date.";
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
-        nextErrors[String(issue.path[0])] =
-          issue.path[0] === "plannedKg"
-            ? "Enter planned weight greater than zero."
-            : issue.message;
+        const key = typeof issue.path[0] === "string" ? issue.path[0] : "";
+        if (VISIBLE_CREATE_FIELDS.has(key)) {
+          if (!nextErrors[key]) {
+            nextErrors[key] =
+              key === "plannedKg"
+                ? Number.isFinite(rawKg) && rawKg > 100_000_000
+                  ? "Enter planned weight up to 100,000,000 kg."
+                  : "Enter planned weight greater than zero."
+                : key === "date"
+                  ? "Choose a valid date."
+                  : issue.message;
+          }
+        } else if (!unmappedError) {
+          unmappedError = "Check the color program details and try again.";
+        }
       }
     }
     setFieldErrors(nextErrors);
-    setError(null);
+    setError(unmappedError);
     if (!parsed.success || Object.keys(nextErrors).length) return;
-    setSaving(true);
+
+    const context = readWorkerSaveContext();
+    if (!context || context.companyId !== companyId) {
+      setSavePhase("invalidated");
+      return;
+    }
+
+    const payloadKey = colourProgramPayloadKey(parsed.data);
+    if (
+      lastSentPayloadKeyRef.current !== null &&
+      lastSentPayloadKeyRef.current !== payloadKey
+    ) {
+      entryIdRef.current = randomId();
+    }
+    const payload: ColourProgramCreateInput = {
+      ...parsed.data,
+      id: entryIdRef.current,
+    };
+    lastSentPayloadKeyRef.current = payloadKey;
+
+    actionInFlightRef.current = true;
+    setSavePhase("saving");
+    setError(null);
     try {
-      const created = await createColourProgramEntry(parsed.data);
-      toastSuccess("Colour program entry added");
-      onCreated(created);
+      const created = await createColourProgramEntry(payload);
+      if (!mountedRef.current) return;
+      if (!sameSaveContext(readWorkerSaveContext(), context)) {
+        setSavePhase("invalidated");
+        return;
+      }
+      if (matchesColourProgramCreate(payload, created)) {
+        commitCreated(created);
+        return;
+      }
+      uncertainAttemptRef.current = { payload, context };
+      setInRecovery(true);
+      setRetryBlocked("conflict");
+      setRecoveryMessage(
+        "This save could not be matched to your entry. Use Check save status to see what was saved.",
+      );
+      setSavePhase("uncertain");
     } catch (failure) {
+      if (!mountedRef.current) return;
+      if (!sameSaveContext(readWorkerSaveContext(), context)) {
+        setSavePhase("invalidated");
+        return;
+      }
+      if (isUncertainSaveFailure(failure)) {
+        uncertainAttemptRef.current = { payload, context };
+        setInRecovery(true);
+        setRetryBlocked(null);
+        setRecoveryMessage(
+          friendlyError(
+            failure,
+            "The save could not be confirmed. Check its status or retry the original save.",
+          ),
+        );
+        setSavePhase("uncertain");
+        return;
+      }
       setError(friendlyError(failure));
+      setSavePhase("idle");
     } finally {
-      setSaving(false);
+      actionInFlightRef.current = false;
     }
   };
+
+  const handleRecovery = async (mode: "check" | "retry") => {
+    const attempt = uncertainAttemptRef.current;
+    if (!attempt || actionInFlightRef.current || savePhase !== "uncertain")
+      return;
+    if (!sameSaveContext(readWorkerSaveContext(), attempt.context)) {
+      setInRecovery(false);
+      setRetryBlocked(null);
+      setSavePhase("invalidated");
+      return;
+    }
+    const checking = mode === "check" || Boolean(retryBlocked);
+    actionInFlightRef.current = true;
+    setSavePhase(checking ? "checking" : "saving");
+    try {
+      if (checking) {
+        const list = await fetchColourProgram({
+          company: attempt.payload.companyId,
+          status: "all",
+        });
+        if (!mountedRef.current) return;
+        if (!sameSaveContext(readWorkerSaveContext(), attempt.context)) {
+          setInRecovery(false);
+          setRetryBlocked(null);
+          setSavePhase("invalidated");
+          return;
+        }
+        const found = list.items.find((item) => item.id === attempt.payload.id);
+        if (found && matchesColourProgramCreate(attempt.payload, found)) {
+          commitCreated(found);
+          return;
+        }
+        if (found) {
+          setRetryBlocked("conflict");
+          setRecoveryMessage(
+            "This save could not be matched to your entry. Use Check save status to see what was saved.",
+          );
+          setSavePhase("uncertain");
+          return;
+        }
+        setRecoveryMessage(
+          "Not confirmed in the color program yet. Retry the original save or check again.",
+        );
+        setSavePhase("uncertain");
+        return;
+      }
+
+      const created = await createColourProgramEntry(attempt.payload);
+      if (!mountedRef.current) return;
+      if (!sameSaveContext(readWorkerSaveContext(), attempt.context)) {
+        setInRecovery(false);
+        setRetryBlocked(null);
+        setSavePhase("invalidated");
+        return;
+      }
+      if (matchesColourProgramCreate(attempt.payload, created)) {
+        commitCreated(created);
+        return;
+      }
+      setRetryBlocked("conflict");
+      setRecoveryMessage(
+        "This save could not be matched to your entry. Use Check save status to see what was saved.",
+      );
+      setSavePhase("uncertain");
+    } catch (failure) {
+      if (!mountedRef.current) return;
+      if (!sameSaveContext(readWorkerSaveContext(), attempt.context)) {
+        setInRecovery(false);
+        setRetryBlocked(null);
+        setSavePhase("invalidated");
+        return;
+      }
+      if (
+        !checking &&
+        failure instanceof ApiError &&
+        failure.code === "job_work_conflict"
+      ) {
+        setRetryBlocked("conflict");
+        setRecoveryMessage(
+          "This save could not be matched to your entry. Use Check save status to see what was saved.",
+        );
+      } else {
+        setRecoveryMessage(
+          friendlyError(
+            failure,
+            checking
+              ? "Could not check the save status. Try again."
+              : "The save could not be confirmed. Check its status or retry the original save.",
+          ),
+        );
+      }
+      setSavePhase("uncertain");
+    } finally {
+      actionInFlightRef.current = false;
+    }
+  };
+
+  const recoveryStatusText =
+    retryBlocked === "conflict"
+      ? (recoveryMessage ??
+        "This save could not be matched to your entry. Use Check save status to see what was saved.")
+      : savePhase === "checking"
+        ? "Checking the original color program save…"
+        : savePhase === "saving"
+          ? "Retrying the original color program save…"
+          : (recoveryMessage ??
+            "The save could not be confirmed. Check its status or retry the original save.");
 
   return (
     <WorkPage
       id="colour-program-new"
       width="form"
-      title="Plan colour program"
+      title="Plan color program"
       description="Track planned weight against deliveries per shade, delivery party and broker."
-      onBack={() => !saving && onBack()}
-      backDisabled={saving}
+      onBack={requestBack}
+      backDisabled={locked}
     >
       <form
         id="colour-program-form"
@@ -222,105 +626,195 @@ function NewColourProgramForm({
           void submit();
         }}
       >
-        <fieldset disabled={saving} className="work-page-form">
+        <fieldset
+          disabled={fieldsDisabled}
+          data-save-locked={locked || undefined}
+          className="work-page-form"
+        >
           {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+          {invalidated && (
+            <ScreenNotice tone="error">
+              Your session, company or permissions changed. Reopen the form
+              before continuing.
+            </ScreenNotice>
+          )}
+          {inRecovery && (
+            <ScreenNotice tone="error">
+              Save not confirmed. Submitted values stay locked so this colour
+              program entry is not recorded twice.
+            </ScreenNotice>
+          )}
           <div className="job-field-grid">
             <DateField
               label="Program date"
               value={date}
-              onChange={setDate}
+              onChange={(next) => {
+                setDate(next);
+                clearFieldError("date");
+              }}
               error={fieldErrors.date}
-              onInvalidChange={setInvalidDate}
+              onInvalidChange={handleDateInvalidChange}
             />
             <Field data-invalid={Boolean(fieldErrors.plannedKg)}>
-              <FieldLabel htmlFor="cp-planned-kg">Planned kg</FieldLabel>
-              <WeightInput
+              <FieldLabel htmlFor="cp-planned-kg">Planned weight</FieldLabel>
+              {/* A planned target is never weighed, so no scale scan. */}
+              <UnitSuffixInput
                 id="cp-planned-kg"
-                label="Planned kg"
-                unit="kg"
+                suffix="kg"
                 value={plannedKg}
-                onChange={setPlannedKg}
+                onChange={(next) => {
+                  setPlannedKg(next);
+                  clearFieldError("plannedKg");
+                }}
                 aria-invalid={Boolean(fieldErrors.plannedKg)}
+                aria-describedby={
+                  fieldErrors.plannedKg ? "cp-planned-kg-error" : undefined
+                }
                 placeholder="240"
               />
               {fieldErrors.plannedKg && (
-                <FieldError>{fieldErrors.plannedKg}</FieldError>
+                <FieldError id="cp-planned-kg-error">
+                  {fieldErrors.plannedKg}
+                </FieldError>
               )}
             </Field>
           </div>
           <div className="job-field-grid">
-            <Field>
-              <FieldLabel htmlFor="cp-denier">Quality / Denier</FieldLabel>
-              <Input
-                id="cp-denier"
-                value={denier}
-                onChange={(event) => setDenier(event.target.value)}
-                list="cp-denier-list"
-                maxLength={60}
-                placeholder="e.g. 300 LICHI"
-              />
-              <datalist id="cp-denier-list">
-                {denierOptions.map((item) => (
-                  <option key={item} value={item} />
-                ))}
-              </datalist>
-            </Field>
+            <PickerField
+              label="Denier / quality"
+              value={denier || null}
+              onChange={(next) => {
+                setDenier(next ?? "");
+                clearFieldError("denier");
+              }}
+              options={qualityOptions}
+              optional
+              placeholder="Choose denier"
+              error={fieldErrors.denier}
+              addLabel={onAddQuality ? "Add quality" : undefined}
+              onAdd={onAddQuality}
+            />
             <PickerField
               label="Shade"
               value={colorId}
-              onChange={setColorId}
+              onChange={(next) => {
+                setColorId(next);
+                clearFieldError("colorId");
+              }}
               options={colorOptions}
               optional
               placeholder="Choose shade"
+              error={fieldErrors.colorId}
             />
           </div>
           <PickerField
             label="Delivery party"
             value={deliveryPartyId}
-            onChange={setDeliveryPartyId}
+            onChange={(next) => {
+              setDeliveryPartyId(next);
+              clearFieldError("deliveryPartyId");
+            }}
             options={deliveryPartyOptions}
             optional
             placeholder="Choose delivery party"
+            error={fieldErrors.deliveryPartyId}
           />
           <div className="job-field-grid">
             <PickerField
               label="Broker"
               value={brokerId}
-              onChange={setBrokerId}
+              onChange={(next) => {
+                setBrokerId(next);
+                clearFieldError("brokerId");
+              }}
               options={brokerOptions}
               optional
               placeholder="Choose broker"
+              error={fieldErrors.brokerId}
             />
             <PickerField
-              label="Dyer / Job worker"
+              label="Worker"
               value={workerId}
-              onChange={setWorkerId}
+              onChange={(next) => {
+                setWorkerId(next);
+                clearFieldError("workerId");
+              }}
               options={workerOptions}
               optional
               placeholder="Choose worker"
+              error={fieldErrors.workerId}
             />
           </div>
-          <Field>
+          <Field data-invalid={Boolean(fieldErrors.notes)}>
             <FieldLabel htmlFor="cp-notes">Notes</FieldLabel>
             <Input
               id="cp-notes"
               value={notes}
-              onChange={(event) => setNotes(event.target.value)}
+              onChange={(event) => {
+                setNotes(event.target.value);
+                clearFieldError("notes");
+              }}
               maxLength={500}
+              aria-invalid={Boolean(fieldErrors.notes)}
+              aria-describedby={
+                fieldErrors.notes ? "cp-notes-error" : undefined
+              }
               placeholder="Tube, batch or delivery note"
             />
+            {fieldErrors.notes && (
+              <FieldError id="cp-notes-error">{fieldErrors.notes}</FieldError>
+            )}
           </Field>
         </fieldset>
       </form>
       <div className="work-page-actions">
-        <LoadingButton
-          type="submit"
-          form="colour-program-form"
-          loading={saving}
-        >
-          Save colour program
-        </LoadingButton>
+        {inRecovery ? (
+          <div className="receipt-recovery">
+            <p
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="receipt-recovery-status"
+            >
+              {recoveryStatusText}
+            </p>
+            <div className="receipt-recovery-actions">
+              <LoadingButton
+                type="button"
+                variant="outline"
+                loading={savePhase === "checking"}
+                disabled={busy}
+                onClick={() => void handleRecovery("check")}
+              >
+                Check save status
+              </LoadingButton>
+              <LoadingButton
+                type="button"
+                variant="outline"
+                loading={savePhase === "saving"}
+                disabled={busy || Boolean(retryBlocked)}
+                onClick={() => void handleRecovery("retry")}
+              >
+                Retry original save
+              </LoadingButton>
+            </div>
+          </div>
+        ) : invalidated ? (
+          <Button type="button" onClick={onBack}>
+            Back to Color program
+          </Button>
+        ) : (
+          <LoadingButton
+            type="submit"
+            form="colour-program-form"
+            loading={busy}
+            disabled={locked}
+          >
+            Save color program
+          </LoadingButton>
+        )}
       </div>
+      {dialog}
     </WorkPage>
   );
 }
@@ -340,16 +834,26 @@ function ColourProgramDetails({
   onUpdated: () => void;
   onDeleted: () => void;
 }) {
-  const [date, setDate] = useState(todayIso);
+  const [startDate] = useState(todayIso);
+  const [date, setDate] = useState(startDate);
+  const [invalidDate, setInvalidDate] = useState(false);
   const [kg, setKg] = useState("");
   const [challanNo, setChallanNo] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [kgError, setKgError] = useState<string | null>(null);
   const deliveryIdRef = useRef(randomId());
   const { confirm, dialog } = useConfirm();
   usePendingSaveGuard(saving || deleting);
+  // An unsaved delivery draft asks before Back throws it away.
+  const dirty =
+    date !== startDate ||
+    kg.trim() !== "" ||
+    challanNo.trim() !== "" ||
+    notes.trim() !== "";
+  const { requestBack, dialog: discardDialog } = useDiscardGuard(dirty, onBack);
 
   const previewPending = useMemo(() => {
     const num = Number(kg);
@@ -373,8 +877,16 @@ function ColourProgramDetails({
       challanNo: challanNo.trim() || null,
       notes: notes.trim() || null,
     });
-    if (!parsed.success) {
-      setError("Enter a delivery weight greater than zero and a valid date.");
+    const kgIssue =
+      !parsed.success &&
+      parsed.error.issues.some((issue) => issue.path[0] === "kg");
+    setKgError(kgIssue ? "Enter a delivery weight greater than zero." : null);
+    if (!parsed.success || invalidDate) {
+      setError(
+        kgIssue || invalidDate
+          ? null
+          : "Check the delivery details and try again.",
+      );
       return;
     }
     setSaving(true);
@@ -382,6 +894,7 @@ function ColourProgramDetails({
     try {
       await recordColourProgramDelivery(parsed.data);
       deliveryIdRef.current = randomId();
+      setDate(startDate);
       setKg("");
       setChallanNo("");
       setNotes("");
@@ -397,19 +910,19 @@ function ColourProgramDetails({
   const remove = async () => {
     if (deleting) return;
     await confirm({
-      title: "Remove colour program entry?",
+      title: "Delete this color program entry?",
       description:
-        "This hides the planned colour program entry and its recorded deliveries from active reports.",
-      confirmLabel: "Remove entry",
+        "This hides the planned color program entry and its recorded deliveries from active reports.",
+      confirmLabel: "Delete",
       destructive: true,
       onConfirm: async () => {
         setDeleting(true);
         try {
           await deleteColourProgramEntry(entry.companyId, entry.id);
-          toastSuccess("Colour program entry removed");
+          toastSuccess("Color program entry deleted");
           onDeleted();
         } catch (failure) {
-          toast.error("Could not remove entry", {
+          toast.error("Could not delete entry", {
             description: friendlyError(failure),
           });
           throw failure;
@@ -426,18 +939,16 @@ function ColourProgramDetails({
       width="compact"
       title={shadeDisplay(entry)}
       description={`${fmtDay(entry.date)}${entry.denier ? ` · ${entry.denier}` : ""}`}
-      onBack={() => !(saving || deleting) && onBack()}
+      onBack={() => {
+        if (!(saving || deleting)) requestBack();
+      }}
       backDisabled={saving || deleting}
     >
       <section className="ui-surface job-summary" aria-label="Program balance">
         <div className="job-summary-head">
           <div className="job-summary-lead">
-            <span className="job-summary-label">
-              Pending (Plan - Delivered)
-            </span>
-            <span className="job-summary-value">
-              {fmtKg(entry.pendingKg)} kg
-            </span>
+            <span className="job-summary-label">{pendingLabel(entry)}</span>
+            <span className="job-summary-value">{pendingValue(entry)}</span>
           </div>
           {pendingBadge(entry)}
         </div>
@@ -451,7 +962,7 @@ function ColourProgramDetails({
             <dd>{fmtKg(entry.deliveredKg)} kg</dd>
           </div>
           <div>
-            <dt>Dyer / Worker</dt>
+            <dt>Worker</dt>
             <dd>
               {entry.workerName ?? "Not assigned"}
               {entry.sendNumber ? (
@@ -482,16 +993,32 @@ function ColourProgramDetails({
             </div>
           )}
         </dl>
+        {canManage && !entry.sendId && (
+          <div className="flex flex-wrap gap-(--space-inline) border-t border-border pt-(--space-grid)">
+            <LoadingButton
+              type="button"
+              variant="destructive-outline"
+              className="ms-auto"
+              loading={deleting}
+              disabled={saving}
+              onClick={() => void remove()}
+            >
+              <Trash2 aria-hidden />
+              Delete entry
+            </LoadingButton>
+          </div>
+        )}
       </section>
 
       {canManage && (
-        <section className="ui-surface job-detail-section">
+        <section className="ui-surface job-detail-disclosures">
           <DisclosureRow
             summary="Record delivery"
             openWhen={initialDeliver || entry.deliveries.length === 0}
           >
             <form
               className="work-page-form"
+              noValidate
               onSubmit={(e) => void submitDelivery(e)}
             >
               {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
@@ -500,17 +1027,26 @@ function ColourProgramDetails({
                   label="Delivery date"
                   value={date}
                   onChange={setDate}
+                  onInvalidChange={setInvalidDate}
                 />
-                <Field>
+                <Field data-invalid={Boolean(kgError)}>
                   <FieldLabel htmlFor="cp-deliver-kg">Delivered kg</FieldLabel>
                   <WeightInput
                     id="cp-deliver-kg"
                     label="Delivered kg"
                     unit="kg"
                     value={kg}
-                    onChange={setKg}
+                    onChange={(value) => {
+                      setKg(value);
+                      if (kgError) setKgError(null);
+                    }}
                     placeholder="e.g. 80"
+                    aria-invalid={Boolean(kgError)}
+                    aria-describedby={
+                      kgError ? "cp-deliver-kg-error" : undefined
+                    }
                   />
+                  <FieldError id="cp-deliver-kg-error">{kgError}</FieldError>
                 </Field>
               </div>
               <div className="job-field-grid">
@@ -539,7 +1075,9 @@ function ColourProgramDetails({
               </div>
               {previewPending !== null && (
                 <p className="text-(length:--text-meta) text-muted-foreground tabular-nums">
-                  Pending after this delivery: {fmtKg(previewPending)} kg
+                  {previewPending < 0
+                    ? `Over-delivered by ${fmtKg(Math.abs(previewPending))} kg after this delivery`
+                    : `Pending to deliver after this delivery: ${fmtKg(previewPending)} kg`}
                 </p>
               )}
               <LoadingButton type="submit" loading={saving}>
@@ -572,22 +1110,145 @@ function ColourProgramDetails({
         )}
       </section>
 
-      {canManage && !entry.sendId && (
-        <div className="work-page-actions">
-          <Button
-            variant="destructive-outline"
-            disabled={saving || deleting}
-            onClick={() => void remove()}
-          >
-            <Trash2 aria-hidden />
-            Remove entry
-          </Button>
-        </div>
-      )}
       {dialog}
+      {discardDialog}
     </WorkPage>
   );
 }
+
+const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
+  entry,
+  index,
+  isLast,
+  start,
+  measure,
+  canManage,
+  openDetail,
+  actionsFor,
+}: {
+  entry: ColourProgramEntry;
+  index: number;
+  isLast: boolean;
+  start?: number;
+  measure: (element: HTMLElement | null) => void;
+  canManage: boolean;
+  openDetail: (entry: ColourProgramEntry, deliver?: boolean) => void;
+  actionsFor: (entry: ColourProgramEntry) => readonly RegisterAction[];
+}) {
+  const actions = actionsFor(entry);
+  if (start !== undefined) {
+    return (
+      <li
+        className="receipt-card"
+        data-index={index}
+        data-last={isLast ? "" : undefined}
+        ref={measure}
+        style={{
+          transform: `translateY(${start}px)`,
+        }}
+      >
+        <RegisterCardHeader
+          quantity={
+            <div className="receipt-weight">
+              <span className="receipt-weight-value">
+                {pendingValue(entry)}
+              </span>
+              <span className="receipt-weight-unit">
+                {entry.pendingKg < 0 ? "over" : "pending"}
+              </span>
+              <p className="receipt-weight-stock">
+                {fmtKg(entry.deliveredKg)} of {fmtKg(entry.plannedKg)} kg
+                delivered
+              </p>
+            </div>
+          }
+        >
+          <button
+            type="button"
+            className="receipt-title text-left"
+            onClick={() => openDetail(entry)}
+          >
+            {shadeDisplay(entry)}
+          </button>
+        </RegisterCardHeader>
+        <RegisterCardFacts
+          facts={[
+            entry.denier ?? "Quality not specified",
+            entry.workerName ?? "No worker",
+            entry.deliveryPartyName ?? "No delivery party",
+            ...(entry.brokerName ? [`Broker: ${entry.brokerName}`] : []),
+            fmtDay(entry.date),
+          ]}
+        />
+        <RegisterCardActions status={pendingBadge(entry)}>
+          {canManage && (
+            <RegisterActions
+              record={`${shadeDisplay(entry)} ${entry.id}`}
+              actions={actions}
+              layout="card"
+            />
+          )}
+        </RegisterCardActions>
+      </li>
+    );
+  }
+  return (
+    <tr data-index={index} data-last={isLast ? "" : undefined} ref={measure}>
+      <td>
+        <div className="min-w-0">
+          <button
+            type="button"
+            className="record-link"
+            onClick={() => openDetail(entry)}
+          >
+            {shadeDisplay(entry)}
+          </button>
+          <div className="table-secondary">
+            {entry.denier ?? "Quality not specified"}
+          </div>
+          <div className="mt-1">{pendingBadge(entry)}</div>
+        </div>
+      </td>
+      <td>
+        <div className="min-w-0">
+          <p className="font-normal text-foreground">
+            {entry.deliveryPartyName ?? "No delivery party"}
+          </p>
+          {entry.brokerName && (
+            <p className="table-secondary">Broker: {entry.brokerName}</p>
+          )}
+        </div>
+      </td>
+      <td>
+        <div className="min-w-0">
+          <p className="text-foreground">
+            {entry.workerName ?? "Not assigned"}
+          </p>
+          <p className="table-secondary tabular-nums">
+            {fmtDay(entry.date)}
+            {entry.sendNumber ? ` · ${entry.sendNumber}` : ""}
+          </p>
+        </div>
+      </td>
+      <td className="numeric">{fmtKg(entry.plannedKg)}</td>
+      <td className="numeric">{fmtKg(entry.deliveredKg)}</td>
+      <td className="numeric font-medium text-foreground">
+        {fmtKg(entry.pendingKg)}
+      </td>
+      {canManage && (
+        <td className="register-col-actions text-right">
+          <div className="register-row-actions">
+            <RegisterActions
+              record={`${shadeDisplay(entry)} ${entry.id}`}
+              actions={actions}
+              layout="row"
+            />
+          </div>
+        </td>
+      )}
+    </tr>
+  );
+});
 
 export function ColourProgramPage() {
   const user = useAuth((state) => state.user);
@@ -596,14 +1257,17 @@ export function ColourProgramPage() {
   const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const parties = useMasters((state) => state.parties);
   const qualities = useMasters((state) => state.qualities);
+  const addQuality = useMasters((state) => state.addQuality);
   const colorsQuery = useQuery({
     queryKey: ["masters", "color", account],
     queryFn: ({ signal }) => listMasterRecords("color", signal),
     enabled: Boolean(account),
   });
   const canManage = canWork(user, "job_work.manage");
+  const canAddMasters = canWork(user, "masters.manage");
   const phone = useFormFactor();
   const rootRef = useRef<HTMLDivElement>(null);
+  const registerTitleRef = useRef<HTMLHeadingElement>(null);
   const [params, setParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
@@ -625,7 +1289,19 @@ export function ColourProgramPage() {
     colourProgramLayers,
     setParams,
   );
-  useLayerScrollMemory(rootRef, layers.length);
+  useWorkLayerMemory(rootRef, layers.length);
+
+  const scope = `${account ?? ""}:${companyId ?? ""}`;
+  const lastScope = useRef(scope);
+  const hadCompanyScope = useRef(Boolean(companyId));
+  useEffect(() => {
+    if (lastScope.current !== scope) {
+      lastScope.current = scope;
+      // Account, company or role changed; open task pages do not survive it.
+      if (hadCompanyScope.current) closeLayers(0);
+    }
+    if (companyId) hadCompanyScope.current = true;
+  }, [companyId, scope, closeLayers]);
 
   const queryCriteria: ColourProgramQuery = useMemo(
     () => ({
@@ -649,7 +1325,25 @@ export function ColourProgramPage() {
   const listQuery = useQuery({
     ...colourProgramListQuery(account, queryCriteria),
     enabled: Boolean(account && companyId),
+    // New criteria keep the current rows on screen, dimmed, until the
+    // matching ones arrive; never across accounts or companies.
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === account &&
+      previousQuery?.queryKey[2] === companyId
+        ? previous
+        : undefined,
   });
+  // The unfiltered list is the same request as the register when no criteria
+  // apply, so it only fetches on its own while a search or filter is active.
+  const totalQuery = useQuery({
+    ...colourProgramListQuery(account, {
+      company: companyId ?? "",
+      status: "all",
+    }),
+    enabled: Boolean(account && companyId),
+  });
+  const companyTotal = totalQuery.data?.items.length;
+  const refreshing = listQuery.isPlaceholderData && listQuery.isFetching;
 
   const invalidate = () => {
     void appQueryClient.invalidateQueries({
@@ -662,7 +1356,7 @@ export function ColourProgramPage() {
     deliveryPartyOptions,
     brokerOptions,
     colorOptions,
-    denierOptions,
+    qualityOptions,
   } = useMemo(() => {
     const activeParties = parties.filter(
       (party) => party.id !== IN_HOUSE_PARTY_ID,
@@ -686,7 +1380,7 @@ export function ColourProgramPage() {
           id: c.id,
           name: c.code ? `${c.code} · ${c.name}` : c.name,
         })),
-      denierOptions: qualities.map((q) => q.name),
+      qualityOptions: qualityPickerOptions(qualities),
     };
   }, [parties, colorsQuery.data, qualities]);
 
@@ -710,8 +1404,37 @@ export function ColourProgramPage() {
   }, [listQuery.data?.items, sort]);
   const summary = listQuery.data?.summary;
   const showLoading = useLoadingDelay(
-    Boolean(companyId) && !listQuery.data && !listQuery.error,
+    !companiesLoaded ||
+      (Boolean(companyId) && !listQuery.data && !listQuery.error),
   );
+  const viewKey = JSON.stringify([
+    account,
+    companyId,
+    deferredSearch,
+    statusFilter,
+    workerFilter,
+    deliveryFilter,
+    brokerFilter,
+    sort,
+  ]);
+  const presentation = phone ? "cards" : "table";
+  const reveal = useRegisterReveal(items, viewKey, presentation);
+  const revealEnd = <RegisterRevealEnd {...reveal} />;
+  const tableWindow = useRegisterWindow(
+    reveal.rows,
+    reveal.sentinelRef,
+    TABLE_ROW_ESTIMATE,
+    { enabled: !phone && reveal.rows.length > 0, windowKey: viewKey },
+  );
+  const cardsWindow = useRegisterWindow(reveal.rows, reveal.sentinelRef, 132, {
+    enabled: phone && reveal.rows.length > 0,
+    windowKey: viewKey,
+  });
+  const tableItems = tableWindow.getVirtualItems();
+  const tableBottom =
+    tableWindow.getTotalSize() - (tableItems.at(-1)?.end ?? 0);
+  const cardsItems = cardsWindow.getVirtualItems();
+  const tableColSpan = canManage ? 7 : 6;
   const filtered = Boolean(
     search.trim() ||
     statusFilter !== "all" ||
@@ -766,27 +1489,27 @@ export function ColourProgramPage() {
     setBrokerFilter("");
   };
 
-  const openDetail = (entry: ColourProgramEntry, deliver = false) =>
-    appendLayer({ kind: "detail", id: entry.id, deliver });
+  const openDetail = useCallback(
+    (entry: ColourProgramEntry, deliver = false) =>
+      appendLayer({ kind: "detail", id: entry.id, deliver }),
+    [appendLayer],
+  );
 
-  const actionsFor = (entry: ColourProgramEntry): RegisterAction[] => {
-    const list: RegisterAction[] = [];
-    if (canManage) {
-      list.push({
-        label: "Record delivery",
-        name: `Record delivery for ${shadeDisplay(entry)} (${entry.id})`,
-        icon: Truck,
-        onSelect: () => openDetail(entry, true),
-      });
-    }
-    list.push({
-      label: "View",
-      name: `View colour program ${entry.id}`,
-      icon: Palette,
-      onSelect: () => openDetail(entry, false),
-    });
-    return list;
-  };
+  // The row itself opens details, like every other register.
+  const actionsFor = useCallback(
+    (entry: ColourProgramEntry): RegisterAction[] =>
+      canManage
+        ? [
+            {
+              label: "Record delivery",
+              name: `Record delivery for ${shadeDisplay(entry)} (${entry.id})`,
+              icon: Truck,
+              onSelect: () => openDetail(entry, true),
+            },
+          ]
+        : [],
+    [canManage, openDetail],
+  );
 
   const renderLayer = (layer: ColourProgramLayer, index: number) => {
     const top = index === layers.length - 1;
@@ -801,6 +1524,23 @@ export function ColourProgramPage() {
       className: "work-page-layer",
     };
     if (layer.kind === "new") {
+      if (!canManage) {
+        return (
+          <div key={key} {...layerProps}>
+            <WorkPage
+              id="colour-program-new"
+              width="form"
+              title="Plan color program"
+              onBack={() => closeLayers(index)}
+            >
+              <ScreenNotice tone="error">
+                Planning color programs is not available with your current
+                access.
+              </ScreenNotice>
+            </WorkPage>
+          </div>
+        );
+      }
       if (!companyId) return null;
       return (
         <div key={key} {...layerProps}>
@@ -810,7 +1550,12 @@ export function ColourProgramPage() {
             deliveryPartyOptions={deliveryPartyOptions}
             brokerOptions={brokerOptions}
             colorOptions={colorOptions}
-            denierOptions={denierOptions}
+            qualityOptions={qualityOptions}
+            onAddQuality={
+              canAddMasters
+                ? async (name) => (await addQuality(name)).name
+                : undefined
+            }
             onBack={() => closeLayers(index)}
             onCreated={(created) => {
               invalidate();
@@ -820,11 +1565,58 @@ export function ColourProgramPage() {
         </div>
       );
     }
-    const found = items.find((item) => item.id === layer.id);
-    if (!found) {
+    const found =
+      items.find((item) => item.id === layer.id) ??
+      totalQuery.data?.items.find((item) => item.id === layer.id);
+    if (
+      !found &&
+      (listQuery.isPending ||
+        listQuery.isFetching ||
+        totalQuery.isPending ||
+        totalQuery.isFetching)
+    ) {
       return (
         <div key={key} {...layerProps}>
           <WorkLayerSkeleton width="compact" />
+        </div>
+      );
+    }
+    if (!found) {
+      return (
+        <div key={key} {...layerProps}>
+          <WorkPage
+            id="colour-program-missing"
+            width="compact"
+            title="Color program"
+            onBack={() => closeLayers(index)}
+          >
+            {listQuery.isError ? (
+              <ScreenNotice
+                tone="error"
+                action={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void listQuery.refetch()}
+                  >
+                    Try again
+                  </Button>
+                }
+              >
+                {friendlyError(listQuery.error)}
+              </ScreenNotice>
+            ) : (
+              <Empty>
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <FileQuestion aria-hidden />
+                  </EmptyMedia>
+                  <EmptyTitle>Entry not found</EmptyTitle>
+                  <EmptyDescription>It may have been deleted.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            )}
+          </WorkPage>
         </div>
       );
     }
@@ -857,6 +1649,7 @@ export function ColourProgramPage() {
         <PageLayout>
           <PageHeader
             title="Job work"
+            titleRef={registerTitleRef}
             action={
               canManage &&
               companyId && (
@@ -868,7 +1661,7 @@ export function ColourProgramPage() {
               )
             }
           />
-          <JobWorkTabs active="Colour program" />
+          <JobWorkTabs active="Color program" />
           {listQuery.error && (
             <ScreenNotice
               tone="error"
@@ -894,7 +1687,7 @@ export function ColourProgramPage() {
                   </EmptyMedia>
                   <EmptyTitle>Add a company first</EmptyTitle>
                   <EmptyDescription>
-                    Colour program entries belong to a company.
+                    Color program entries belong to a company.
                   </EmptyDescription>
                 </EmptyHeader>
                 {canWork(user, "masters.manage") && (
@@ -909,52 +1702,49 @@ export function ColourProgramPage() {
                 )}
               </Empty>
             </RegisterCard>
-          ) : showLoading ? (
-            <section className="register-section" aria-busy="true">
-              <RegisterToolbarSkeleton showFilters />
-              <RegisterCard>
-                <RegisterRowsSkeleton
-                  kind="masters"
-                  rows={3}
-                  label="Loading colour program"
-                />
-              </RegisterCard>
-            </section>
-          ) : (
-            companyId && (
+          ) : !listQuery.data ? (
+            !listQuery.error &&
+            showLoading && (
               <>
                 <MetricStrip
                   className="register-summary"
-                  label="Colour program summary"
-                  filtered={filtered}
-                  metrics={[
-                    {
-                      label: "Planned",
-                      value: summary ? fmtKg(summary.plannedKg) : "0",
-                      unit: "kg",
-                    },
-                    {
-                      label: "Delivered",
-                      value: summary ? fmtKg(summary.deliveredKg) : "0",
-                      unit: "kg",
-                    },
-                    {
-                      label: "Pending",
-                      value: summary ? fmtKg(summary.pendingKg) : "0",
-                      unit: "kg",
-                      detail: summary
-                        ? `${summary.pendingCount} pending · ${summary.deliveredCount} complete`
-                        : undefined,
-                    },
-                  ]}
+                  label="Color program summary"
+                  metrics={summaryMetrics(undefined)}
                 />
+                <section className="register-section" aria-busy="true">
+                  <RegisterToolbarSkeleton showFilters />
+                  <RegisterCard>
+                    <RegisterRowsSkeleton
+                      kind="masters"
+                      rows={3}
+                      label="Loading color program"
+                    />
+                  </RegisterCard>
+                </section>
+              </>
+            )
+          ) : (
+            companyId && (
+              <>
+                <div
+                  className="job-refresh"
+                  aria-busy={refreshing || undefined}
+                >
+                  <MetricStrip
+                    className="register-summary"
+                    label="Color program summary"
+                    filtered={filtered}
+                    metrics={summaryMetrics(summary)}
+                  />
+                </div>
                 <section className="register-section">
                   <RegisterToolbar
-                    title="Colour program"
+                    title="Color program"
                     count={items.length}
+                    total={companyTotal}
                     search={search}
                     onSearchChange={setSearch}
-                    searchLabel="Search colour program"
+                    searchLabel="Search color program"
                     placeholder="Search shade, denier, party, broker or worker"
                     sort={sort}
                     sortOptions={SORT_OPTIONS}
@@ -968,228 +1758,179 @@ export function ColourProgramPage() {
                     }}
                     onClearAll={clearAllFilters}
                   >
-                    <div className="grid gap-3">
-                      <RegisterFilterField
-                        label="Status"
-                        value={statusFilter}
-                        onChange={(value) =>
-                          setStatusFilter(value as ColourProgramQuery["status"])
-                        }
-                        options={[
-                          { value: "all", label: "All entries" },
-                          { value: "pending", label: "Pending" },
-                          { value: "delivered", label: "Delivered" },
-                        ]}
-                      />
-                      <RegisterFilterField
-                        label="Delivery party"
-                        value={deliveryFilter || "__all"}
-                        onChange={(value) =>
-                          setDeliveryFilter(value === "__all" ? "" : value)
-                        }
-                        options={[
-                          { value: "__all", label: "All parties" },
-                          ...deliveryPartyOptions.map((item) => ({
-                            value: item.id,
-                            label: item.name,
-                          })),
-                        ]}
-                      />
-                      <RegisterFilterField
-                        label="Broker"
-                        value={brokerFilter || "__all"}
-                        onChange={(value) =>
-                          setBrokerFilter(value === "__all" ? "" : value)
-                        }
-                        options={[
-                          { value: "__all", label: "All brokers" },
-                          ...brokerOptions.map((item) => ({
-                            value: item.id,
-                            label: item.name,
-                          })),
-                        ]}
-                      />
-                      <RegisterFilterField
-                        label="Dyer / Worker"
-                        value={workerFilter || "__all"}
-                        onChange={(value) =>
-                          setWorkerFilter(value === "__all" ? "" : value)
-                        }
-                        options={[
-                          { value: "__all", label: "All workers" },
-                          ...workerOptions.map((item) => ({
-                            value: item.id,
-                            label: item.name,
-                          })),
-                        ]}
-                      />
-                    </div>
+                    <RegisterFilterField
+                      label="Status"
+                      value={statusFilter}
+                      onChange={(value) =>
+                        setStatusFilter(value as ColourProgramQuery["status"])
+                      }
+                      options={[
+                        { value: "all", label: "All entries" },
+                        { value: "pending", label: "Pending" },
+                        { value: "delivered", label: "Delivered" },
+                      ]}
+                    />
+                    <RegisterFilterField
+                      label="Delivery party"
+                      value={deliveryFilter || "__all"}
+                      onChange={(value) =>
+                        setDeliveryFilter(value === "__all" ? "" : value)
+                      }
+                      options={[
+                        { value: "__all", label: "All parties" },
+                        ...deliveryPartyOptions.map((item) => ({
+                          value: item.id,
+                          label: item.name,
+                        })),
+                      ]}
+                    />
+                    <RegisterFilterField
+                      label="Broker"
+                      value={brokerFilter || "__all"}
+                      onChange={(value) =>
+                        setBrokerFilter(value === "__all" ? "" : value)
+                      }
+                      options={[
+                        { value: "__all", label: "All brokers" },
+                        ...brokerOptions.map((item) => ({
+                          value: item.id,
+                          label: item.name,
+                        })),
+                      ]}
+                    />
+                    <RegisterFilterField
+                      label="Worker"
+                      value={workerFilter || "__all"}
+                      onChange={(value) =>
+                        setWorkerFilter(value === "__all" ? "" : value)
+                      }
+                      options={[
+                        { value: "__all", label: "All workers" },
+                        ...workerOptions.map((item) => ({
+                          value: item.id,
+                          label: item.name,
+                        })),
+                      ]}
+                    />
                   </RegisterToolbar>
-                  <RegisterCard>
+                  <RegisterCard
+                    className="job-refresh"
+                    aria-busy={refreshing || undefined}
+                  >
                     {!items.length && !filtered ? (
                       <Empty className="m-3 border-0 md:m-4">
                         <EmptyHeader>
                           <EmptyMedia variant="icon">
                             <Palette aria-hidden />
                           </EmptyMedia>
-                          <EmptyTitle>No colour program entries</EmptyTitle>
+                          <EmptyTitle>No color program entries</EmptyTitle>
                           <EmptyDescription>
-                            Plan shade quantities on job sends or add entries
-                            directly here to track deliveries.
+                            {canManage
+                              ? "Plan shade quantities here or on a job send to track deliveries."
+                              : "Shade quantities planned on job sends appear here."}
                           </EmptyDescription>
                         </EmptyHeader>
-                        {canManage && (
-                          <EmptyContent>
-                            <Button
-                              onClick={() => appendLayer({ kind: "new" })}
-                            >
-                              Plan shade
-                            </Button>
-                          </EmptyContent>
-                        )}
                       </Empty>
                     ) : !items.length ? (
                       <RegisterNoMatches onClear={clearAllFilters} />
                     ) : phone ? (
-                      <ul className="receipt-cards">
-                        {items.map((entry) => (
-                          <li key={entry.id} className="receipt-card">
-                            <RegisterCardHeader
-                              quantity={
-                                <div className="receipt-weight">
-                                  <span className="receipt-weight-value">
-                                    {fmtKg(entry.pendingKg)} kg
-                                  </span>
-                                  <span className="receipt-weight-unit">
-                                    pending
-                                  </span>
-                                  <p className="receipt-weight-stock">
-                                    {fmtKg(entry.plannedKg)} −{" "}
-                                    {fmtKg(entry.deliveredKg)} kg
-                                  </p>
-                                </div>
-                              }
-                            >
-                              <button
-                                type="button"
-                                className="receipt-title text-left"
-                                onClick={() => openDetail(entry)}
-                              >
-                                {shadeDisplay(entry)}
-                              </button>
-                            </RegisterCardHeader>
-                            <RegisterCardFacts
-                              facts={[
-                                entry.denier ?? "No denier",
-                                entry.workerName ?? "No worker",
-                                entry.deliveryPartyName ?? "No delivery party",
-                                ...(entry.brokerName
-                                  ? [`Broker: ${entry.brokerName}`]
-                                  : []),
-                                fmtDay(entry.date),
-                              ]}
-                            />
-                            <RegisterCardActions status={pendingBadge(entry)}>
-                              <RegisterActions
-                                record={`${shadeDisplay(entry)} ${entry.id}`}
-                                actions={actionsFor(entry)}
-                                layout="card"
+                      <>
+                        <ul
+                          className="receipt-cards register-virtual-list"
+                          style={{ height: cardsWindow.getTotalSize() }}
+                        >
+                          {cardsItems.map((virtualRow) => {
+                            const entry = reveal.rows[virtualRow.index];
+                            if (!entry) return null;
+                            return (
+                              <ColourProgramRegisterRow
+                                key={entry.id}
+                                entry={entry}
+                                index={virtualRow.index}
+                                isLast={
+                                  virtualRow.index === reveal.rows.length - 1
+                                }
+                                start={virtualRow.start}
+                                measure={cardsWindow.measureElement}
+                                canManage={canManage}
+                                openDetail={openDetail}
+                                actionsFor={actionsFor}
                               />
-                            </RegisterCardActions>
-                          </li>
-                        ))}
-                      </ul>
+                            );
+                          })}
+                        </ul>
+                        {revealEnd}
+                      </>
                     ) : (
-                      <RegisterTable label="Colour program">
+                      <RegisterTable
+                        label="Color program"
+                        criteriaKey={viewKey}
+                        footer={revealEnd}
+                      >
                         <table className="data-table job-table">
                           <thead>
                             <tr>
-                              <th scope="col">Quality & Shade</th>
-                              <th scope="col">Delivery / Broker</th>
-                              <th scope="col">Dyer / Date</th>
-                              <th scope="col" className="text-right">
+                              <th scope="col">Shade / quality</th>
+                              <th scope="col">Delivery party / broker</th>
+                              <SortableHeading
+                                column="date"
+                                sort={sort}
+                                onSortChange={setSort}
+                              >
+                                Worker / date
+                              </SortableHeading>
+                              <th scope="col" className="numeric">
                                 Planned kg
                               </th>
-                              <th scope="col" className="text-right">
+                              <th scope="col" className="numeric">
                                 Delivered kg
                               </th>
-                              <th scope="col" className="text-right">
-                                Pending kg
-                              </th>
-                              <th
-                                scope="col"
-                                className="register-col-actions text-right"
+                              <SortableHeading
+                                column="pendingKg"
+                                sort={sort}
+                                onSortChange={setSort}
+                                numeric
                               >
-                                Actions
-                              </th>
+                                Pending kg
+                              </SortableHeading>
+                              {canManage && (
+                                <th
+                                  scope="col"
+                                  className="register-col-actions text-right"
+                                >
+                                  Actions
+                                </th>
+                              )}
                             </tr>
                           </thead>
                           <tbody>
-                            {items.map((entry) => (
-                              <tr key={entry.id}>
-                                <td>
-                                  <div className="min-w-0">
-                                    <button
-                                      type="button"
-                                      className="record-link"
-                                      onClick={() => openDetail(entry)}
-                                    >
-                                      {shadeDisplay(entry)}
-                                    </button>
-                                    <div className="table-secondary">
-                                      {entry.denier ?? "Quality not specified"}
-                                    </div>
-                                    <div className="mt-1">
-                                      {pendingBadge(entry)}
-                                    </div>
-                                  </div>
-                                </td>
-                                <td>
-                                  <div className="min-w-0">
-                                    <p className="font-normal text-foreground">
-                                      {entry.deliveryPartyName ??
-                                        "No delivery party"}
-                                    </p>
-                                    {entry.brokerName && (
-                                      <p className="table-secondary">
-                                        Broker: {entry.brokerName}
-                                      </p>
-                                    )}
-                                  </div>
-                                </td>
-                                <td>
-                                  <div className="min-w-0">
-                                    <p className="text-foreground">
-                                      {entry.workerName ?? "Not assigned"}
-                                    </p>
-                                    <p className="table-secondary tabular-nums">
-                                      {fmtDay(entry.date)}
-                                      {entry.sendNumber
-                                        ? ` · ${entry.sendNumber}`
-                                        : ""}
-                                    </p>
-                                  </div>
-                                </td>
-                                <td className="text-right font-medium tabular-nums">
-                                  {fmtKg(entry.plannedKg)}
-                                </td>
-                                <td className="text-right tabular-nums text-muted-foreground">
-                                  {fmtKg(entry.deliveredKg)}
-                                </td>
-                                <td className="text-right font-semibold tabular-nums">
-                                  {fmtKg(entry.pendingKg)}
-                                </td>
-                                <td className="register-col-actions text-right">
-                                  <div className="register-row-actions">
-                                    <RegisterActions
-                                      record={`${shadeDisplay(entry)} ${entry.id}`}
-                                      actions={actionsFor(entry)}
-                                      layout="row"
-                                    />
-                                  </div>
-                                </td>
-                              </tr>
-                            ))}
+                            <RegisterWindowRows
+                              items={tableItems}
+                              colSpan={tableColSpan}
+                              renderRow={(virtualRow) => {
+                                const entry = reveal.rows[virtualRow.index];
+                                if (!entry) return null;
+                                return (
+                                  <ColourProgramRegisterRow
+                                    key={entry.id}
+                                    entry={entry}
+                                    index={virtualRow.index}
+                                    isLast={
+                                      virtualRow.index ===
+                                      reveal.rows.length - 1
+                                    }
+                                    measure={tableWindow.measureElement}
+                                    canManage={canManage}
+                                    openDetail={openDetail}
+                                    actionsFor={actionsFor}
+                                  />
+                                );
+                              }}
+                            />
+                            <RegisterVirtualSpacer
+                              height={tableBottom}
+                              colSpan={tableColSpan}
+                            />
                           </tbody>
                         </table>
                       </RegisterTable>

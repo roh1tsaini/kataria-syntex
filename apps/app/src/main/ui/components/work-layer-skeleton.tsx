@@ -1,20 +1,38 @@
+import { BackButton } from "@/ui/components/icon-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton } from "@/ui/components/motion";
+import { useShellBackAction } from "@/ui/components/shell-back";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+
+/** A working Back while the record loads, so a slow or stalled load never traps staff. */
+function SkeletonBack({ onBack }: { onBack: () => void }) {
+  const phone = useFormFactor();
+  useShellBackAction({ onBack, label: "Back" });
+  return phone ? null : (
+    <BackButton label="Back" className="work-page-back" onClick={onBack} />
+  );
+}
 
 /** Placeholder shown while a task layer waits for its record to load. */
 export function WorkLayerSkeleton({
   width = "compact",
+  onBack,
 }: {
   width?: "form" | "compact" | "standard";
+  onBack?: () => void;
 }) {
   return (
     <PageLayout width={width} className="work-page" role="status">
       <span className="sr-only">Loading page</span>
-      <div className="work-page-heading" aria-hidden>
+      <div className="work-page-heading">
         <div className="work-page-topline settings-back-wide">
-          <Skeleton className="h-(--control-h) w-(--control-h) rounded-(--radius-full)" />
+          {onBack ? (
+            <SkeletonBack onBack={onBack} />
+          ) : (
+            <Skeleton className="h-(--control-h) w-(--control-h) rounded-(--radius-full)" />
+          )}
         </div>
-        <div className="page-header">
+        <div className="page-header" aria-hidden>
           <div className="page-header-main">
             <Skeleton className="h-9 w-56 max-w-full" />
           </div>

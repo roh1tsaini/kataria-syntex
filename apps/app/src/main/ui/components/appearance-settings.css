@@ -175,13 +175,13 @@
 }
 .text-size-range:focus-visible::-webkit-slider-thumb {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--card);
+  outline-offset: var(--focus-outline-offset);
+  box-shadow: 0 0 0 var(--focus-outline-offset) var(--card);
 }
 .text-size-range:focus-visible::-moz-range-thumb {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 2px var(--card);
+  outline-offset: var(--focus-outline-offset);
+  box-shadow: 0 0 0 var(--focus-outline-offset) var(--card);
 }
 .text-size-range:disabled {
   cursor: default;
@@ -195,12 +195,12 @@
 }
 .text-size-tick {
   position: absolute;
-  top: calc(50% + var(--text-track-h) / 2 + 4px);
+  top: calc(50% + var(--text-track-h) / 2 + var(--space-1));
   left: calc(
     var(--text-thumb) / 2 + (100% - var(--text-thumb)) * var(--tick-at)
   );
-  width: 2px;
-  height: 4px;
+  width: var(--space-0-5);
+  height: var(--space-1);
   border-radius: var(--radius-full);
   background: var(--text-tick-rest);
   translate: -50% 0;
@@ -213,10 +213,10 @@
 }
 .text-size-tick[data-default]::before {
   position: absolute;
-  bottom: calc(100% + var(--text-track-h) + 8px);
+  bottom: calc(100% + var(--text-track-h) + var(--space-2));
   left: 50%;
-  width: 4px;
-  height: 4px;
+  width: var(--space-1);
+  height: var(--space-1);
   border-radius: var(--radius-full);
   background: var(--muted-foreground);
   translate: -50% 0;
@@ -343,7 +343,7 @@
   margin-top: var(--space-1);
   padding: var(--space-1) var(--control-px);
   border: var(--border-w) solid var(--input);
-  border-radius: var(--shape-sm);
+  border-radius: var(--radius-none);
   background: var(--card);
 }
 .appearance-preview-field-label {
@@ -383,7 +383,7 @@
   font-size: var(--text-meta);
   font-weight: 600;
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-outline-offset);
 }
 /* A bottom summary pill in normal flow shows frosted or solid surfaces without
    colliding with preview text at narrow widths or enlarged text sizes. */
@@ -573,7 +573,7 @@ legend.contrast-group-title + * {
       var(--contrast-ink, var(--foreground)) var(--sample-edge),
       var(--card)
     );
-  border-radius: var(--shape-sm);
+  border-radius: var(--shape-xs);
   background: var(--card);
 }
 .contrast-colors {
@@ -711,14 +711,14 @@ legend.contrast-group-title + * {
   }
   .text-size-range:focus-visible {
     outline: var(--focus-outline-w) solid Highlight;
-    outline-offset: 2px;
+    outline-offset: var(--focus-outline-offset);
   }
   .text-size-range::-webkit-slider-runnable-track {
-    border: 1px solid ButtonText;
+    border: var(--border-w) solid ButtonText;
     background: Canvas;
   }
   .text-size-range::-moz-range-track {
-    border: 1px solid ButtonText;
+    border: var(--border-w) solid ButtonText;
     background: Canvas;
   }
   .text-size-range::-webkit-slider-thumb {
@@ -731,11 +731,11 @@ legend.contrast-group-title + * {
   }
   .text-size-range:focus-visible::-webkit-slider-thumb {
     outline: var(--focus-outline-w) solid Highlight;
-    outline-offset: 2px;
+    outline-offset: var(--focus-outline-offset);
   }
   .text-size-range:focus-visible::-moz-range-thumb {
     outline: var(--focus-outline-w) solid Highlight;
-    outline-offset: 2px;
+    outline-offset: var(--focus-outline-offset);
   }
   .text-size-tick {
     background: CanvasText;
@@ -754,7 +754,7 @@ legend.contrast-group-title + * {
   }
   .contrast-choice,
   .contrast-color-option {
-    border: 1px solid ButtonText;
+    border: var(--border-w) solid ButtonText;
     background: Canvas;
     color: CanvasText;
   }
@@ -764,11 +764,11 @@ legend.contrast-group-title + * {
     border: 2px solid Highlight;
     background: Highlight;
     color: HighlightText;
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
+    outline: var(--focus-outline-w) solid Highlight;
+    outline-offset: calc(-1 * var(--focus-outline-w));
   }
   .contrast-choice:has(input:checked) .contrast-sample {
-    border: 1px solid HighlightText;
+    border: var(--border-w) solid HighlightText;
     background: Canvas;
   }
   .contrast-choice:has(input:focus-visible),
@@ -783,7 +783,7 @@ legend.contrast-group-title + * {
     border-color: CanvasText;
   }
   .contrast-swatch {
-    border: 1px solid CanvasText;
+    border: var(--border-w) solid CanvasText;
   }
   .appearance-switch {
     forced-color-adjust: none;

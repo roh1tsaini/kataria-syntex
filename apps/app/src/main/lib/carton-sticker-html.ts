@@ -40,8 +40,8 @@ function label(sticker: CartonStickerView) {
 <div class="brand"><span class="firm">${escapeHtml(sticker.firmName)}</span><span class="fy">${escapeHtml(sticker.financialYear)}</span></div>
 <p class="party">${sticker.partyName ? escapeHtml(sticker.partyName) : '<span class="write-in"></span>'}</p>
 <div class="identity"><div><span class="name">Carton No.</span><strong class="carton">${escapeHtml(sticker.boxNo)}</strong></div><div class="lot"><span class="name">Lot No.</span><strong>${escapeHtml(sticker.lotNo) || "&nbsp;"}</strong></div></div>
-<div class="spec"><div class="wide"><span class="name">Denier</span><b>${escapeHtml(sticker.denier)}</b></div><div class="wide"><span class="name">Sh.</span><b>${escapeHtml(sticker.shade)}</b></div><div class="cheese"><span class="name">Cheese</span><b>${sticker.cheese ?? ""}</b></div></div>
-<div class="foot"><div class="weights"><span>Gross Wt.</span><b>${printKg(sticker.grossKg)}</b><span>Less Wt.</span><b>${printKg(sticker.lessKg)}</b></div><div class="nett"><span class="name">Nett Wt.</span><strong>${printKg(sticker.netKg)}</strong></div></div>
+<div class="spec"><div class="wide"><span class="name">Denier</span><b>${escapeHtml(sticker.denier)}</b></div><div class="wide"><span class="name">Sh.</span><b>${escapeHtml(sticker.shade)}</b></div><div class="cheese"><span class="name">Cones</span><b>${sticker.cheese ?? ""}</b></div></div>
+<div class="foot"><div class="weights"><span>Gross Wt.</span><b>${printKg(sticker.grossKg)}</b><span>Tare Wt.</span><b>${printKg(sticker.lessKg)}</b></div><div class="nett"><span class="name">Net Wt.</span><strong>${printKg(sticker.netKg)}</strong></div></div>
 <p class="note">${DO_NOT_MIX_LINE}</p>
 </article>`;
 }

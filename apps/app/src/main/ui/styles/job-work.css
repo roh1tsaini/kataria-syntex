@@ -60,7 +60,7 @@
   min-width: 0;
   background: var(--muted);
   padding: var(--space-grid);
-  border-radius: var(--radius-inner);
+  border-radius: var(--shape-xs);
 }
 .job-weight-summary span {
   display: grid;
@@ -447,6 +447,106 @@
 }
 @media (width < 360px) {
   .receipt-gt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Job statement: the month stepper sizes to its content and the worker control
+ * takes the rest of the row; phone stacks them. */
+.job-reconciliation-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-grid);
+}
+.job-reconciliation-month {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-inline);
+}
+.job-reconciliation-month > input {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.job-reconciliation-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--space-section);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.job-reconciliation-content[aria-busy="true"] {
+  opacity: 0.6;
+}
+/* Six reconciliation facts share one summary card in two hairline-separated
+ * three-column rows on wide layouts, leading with Closing. */
+@media (width >= 768px) {
+  .register-summary.job-reconciliation-summary .metric:nth-child(3n + 1) {
+    border-inline-start: 0;
+  }
+  .register-summary.job-reconciliation-summary .metric:nth-child(n + 4) {
+    border-top: var(--border-w) solid var(--border);
+  }
+}
+.job-reconciliation-groups {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-group);
+}
+.job-reconciliation-group {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-inline);
+}
+.job-reconciliation-chip-figure {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+}
+.job-reconciliation-workers
+  > .section-chip[aria-pressed="true"]
+  .job-reconciliation-chip-figure {
+  color: inherit;
+}
+.job-reconciliation-more,
+.job-reconciliation-empty {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+.job-reconciliation-more {
+  align-self: center;
+  padding-inline: var(--space-unit);
+}
+.job-reconciliation-empty {
+  padding-inline: var(--space-unit);
+}
+.job-reconciliation-card-facts {
+  margin-top: var(--space-3);
+}
+/* The total row closes the quality table with foreground figures. */
+.job-reconciliation-table tfoot :is(th, td) {
+  height: var(--row-h-data);
+  padding: var(--table-row-padding) var(--table-px);
+  border-bottom: 0;
+  background: var(--card);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+.job-reconciliation-table tfoot .table-secondary {
+  font-weight: 400;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .job-reconciliation-content {
+    transition: none;
+  }
+}
+
+@media (width < 768px) {
+  .job-reconciliation-controls {
     grid-template-columns: minmax(0, 1fr);
   }
 }

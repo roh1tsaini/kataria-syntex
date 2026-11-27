@@ -389,7 +389,7 @@ test("empty registers keep their one create action outside the empty state", asy
     {
       path: "/send-to-job-worker",
       title: "Job work",
-      empty: "No send-outs yet",
+      empty: "No sends yet",
     },
   ];
   for (const register of registers) {

@@ -61,6 +61,7 @@ import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
 import { WorkPage } from "@/ui/components/work-page";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import "@/ui/styles/job-work.css";
@@ -392,6 +393,21 @@ export function OrderForm({
       (save.reason === "conflict" || save.reason === "expired"));
   const locked = busy || blocked;
   usePendingSaveGuard(locked);
+  const snapshot = JSON.stringify([
+    party,
+    date,
+    due,
+    location,
+    type,
+    reference,
+    notes,
+    lines,
+  ]);
+  const [baseline, setBaseline] = useState(snapshot);
+  const { requestBack, dialog } = useDiscardGuard(
+    snapshot !== baseline,
+    onBack,
+  );
   useEffect(() => {
     const load = new AbortController();
     void Promise.all([
@@ -671,10 +687,11 @@ export function OrderForm({
       width="form"
       title={order ? `Edit ${formatOrderNumber(order.number)}` : "New order"}
       onBack={() => {
-        if (!locked) onBack();
+        if (!locked) requestBack();
       }}
       backDisabled={locked}
     >
+      {dialog}
       <form
         id="order-form-fields"
         className="work-page-form"
@@ -709,17 +726,28 @@ export function OrderForm({
                           setType(latest.orderType ?? "");
                           setReference(latest.partyReference ?? "");
                           setNotes(latest.notes ?? "");
-                          setLines(
-                            latest.lines.map((line) => ({
-                              key: line.id,
-                              id: line.id,
-                              denier: line.denier,
-                              colorId: line.colorId,
-                              kg: line.targetKg?.toString() ?? "",
-                              cones: line.targetCones?.toString() ?? "",
-                              notes: line.notes ?? "",
-                              status: line.status,
-                            })),
+                          const reloadedLines = latest.lines.map((line) => ({
+                            key: line.id,
+                            id: line.id,
+                            denier: line.denier,
+                            colorId: line.colorId,
+                            kg: line.targetKg?.toString() ?? "",
+                            cones: line.targetCones?.toString() ?? "",
+                            notes: line.notes ?? "",
+                            status: line.status,
+                          }));
+                          setLines(reloadedLines);
+                          setBaseline(
+                            JSON.stringify([
+                              latest.partyId,
+                              latest.date,
+                              latest.dueDate ?? "",
+                              latest.deliveryLocationId,
+                              latest.orderType ?? "",
+                              latest.partyReference ?? "",
+                              latest.notes ?? "",
+                              reloadedLines,
+                            ]),
                           );
                           setErrors({});
                           setError(null);
@@ -1035,8 +1063,8 @@ export function OrderForm({
             {(save.status === "rejected" ||
               (save.status === "uncertain" && save.retryBlocked)) && (
               <p className="text-(length:--text-meta) text-muted-foreground">
-                Retry is unavailable because the save reference conflicted or
-                expired. Check its status.
+                The original save can no longer be retried. Use Check save
+                status to see whether it was saved.
               </p>
             )}
           </>

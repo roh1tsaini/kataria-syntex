@@ -94,7 +94,7 @@ export function HistoryPage({
     setRestoring(version);
     try {
       await restoreVersion(entry.id, version);
-      toastSuccess("Restored.");
+      toastSuccess("Restored");
       onRestored();
       await load(entry.id);
     } catch (err) {
@@ -119,7 +119,7 @@ export function HistoryPage({
     >
       <div className="history-page-body">
         <p className="mb-3 text-(length:--text-meta) text-muted-foreground">
-          Changes are retained for 30 days.
+          Saved changes are kept for 30 days.
         </p>
         {loadError ? (
           <ScreenNotice
@@ -159,7 +159,7 @@ export function HistoryPage({
               <EmptyMedia variant="icon">
                 <History aria-hidden />
               </EmptyMedia>
-              <EmptyTitle>No versions recorded</EmptyTitle>
+              <EmptyTitle>No saved changes yet</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (

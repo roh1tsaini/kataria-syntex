@@ -28,6 +28,7 @@ import { useMasters } from "@/store/masters";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { WorkPage } from "@/ui/components/work-page";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { Button } from "@/ui/components/ui/button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -518,7 +519,7 @@ export function RawMaterialFormPage({
           unit,
         });
       setCreateState(state);
-      toastSuccess("Entry saved.");
+      toastSuccess("Entry saved");
       onSaved();
       onBackRef.current();
       return;
@@ -682,7 +683,7 @@ export function RawMaterialFormPage({
       setSaving(true);
       try {
         await updateRawEntry(editing.id, input);
-        toastSuccess("Entry saved.");
+        toastSuccess("Entry saved");
         onSaved();
         onBackRef.current();
       } catch (err) {
@@ -718,9 +719,34 @@ export function RawMaterialFormPage({
     }
   };
 
+  const snapshot = JSON.stringify([
+    date,
+    supplierId,
+    ownerId,
+    lotNo,
+    notes,
+    unit,
+    netText,
+    grossText,
+    tareText,
+    bagsText,
+    eachBagText,
+    conesText,
+    boxesText,
+    denier,
+    doNo,
+    challanNo,
+    invoiceNo,
+    creditNoteWithStock,
+  ]);
+  const [baseline] = useState(snapshot);
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(
+    canManage && snapshot !== baseline,
+    onBack,
+  );
   const requestBack = () => {
     if (formLocked || savingRef.current || createActionRef.current) return;
-    onBackRef.current();
+    confirmBack();
   };
 
   return (
@@ -748,6 +774,7 @@ export function RawMaterialFormPage({
       onBack={requestBack}
       backDisabled={formLocked}
     >
+      {dialog}
       <form
         id={formId}
         onSubmit={(e) => {
@@ -1030,7 +1057,7 @@ export function RawMaterialFormPage({
             </div>
             <div className="grid gap-(--space-grid) md:grid-cols-2">
               <CountField
-                label="Cheese (cones)"
+                label="Cones"
                 value={conesText}
                 onChange={(value) => {
                   setConesText(value);

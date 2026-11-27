@@ -185,7 +185,8 @@ test("recipe dye suggestions show shades and allow typing an unlisted chemical",
 async function fits(page: Page) {
   const overflow = await page
     .locator(
-      ".master-list-nav, .master-field-grid, .master-subsection, .master-ingredient, .master-section-heading, .master-table td, .receipt-card, .work-page-form",
+      // The list switcher scrolls sideways on phone by design.
+      ".master-field-grid, .master-subsection, .master-ingredient, .master-section-heading, .master-table td, .receipt-card, .work-page-form",
     )
     .evaluateAll((elements) =>
       elements
@@ -971,7 +972,7 @@ test("quality parts build the fused name, spellings find it and duplicates are r
     "3/30 SPUN",
   );
   await form.getByLabel("HSN code", { exact: true }).fill("55092100");
-  await form.getByLabel("Tube nose colour", { exact: true }).fill("Pink");
+  await form.getByLabel("Tube nose color", { exact: true }).fill("Pink");
   await fits(page);
   await form.getByRole("button", { name: "Add denier / quality" }).click();
   await expect(form).not.toBeVisible();

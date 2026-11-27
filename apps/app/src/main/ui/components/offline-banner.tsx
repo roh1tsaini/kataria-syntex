@@ -46,7 +46,10 @@ export function OfflineBanner() {
           </DialogDescription>
         </DialogHeader>
         {failed && (
-          <p role="status" className="text-sm text-muted-foreground">
+          <p
+            role="status"
+            className="text-(length:--text-body) text-muted-foreground"
+          >
             The server is still unavailable.
           </p>
         )}

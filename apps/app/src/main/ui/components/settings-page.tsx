@@ -242,15 +242,11 @@ function AppearancePane() {
         <p className="appearance-hint">
           Every theme includes light and dark colors.
         </p>
-        <div className="skin-options max-md:!grid-cols-3 max-md:!gap-(--space-inline)">
+        <div className="skin-options">
           {SKINS.map((option) => (
             <label
               key={option.value}
-              className={cn(
-                "skin-option",
-                skin === option.value &&
-                  "!border-primary !bg-accent !shadow-none",
-              )}
+              className="skin-option"
               title={option.description}
             >
               <input
@@ -263,7 +259,7 @@ function AppearancePane() {
                 aria-label={`${option.label}: ${option.description}`}
               />
               <span
-                className="skin-preview max-md:!h-16"
+                className="skin-preview"
                 data-skin={option.value}
                 aria-hidden
               >
@@ -515,15 +511,7 @@ function SettingsLinks({ phone = false }: { phone?: boolean }) {
   const user = useAuth((state) => state.user);
   return SETTINGS_LINKS.filter((item) => canOpenNavItem(user, item)).map(
     ({ to, label, icon: Icon, description }) => (
-      <Link
-        key={to}
-        to={to}
-        className={cn(
-          "settings-nav-item",
-          phone &&
-            "!rounded-none !border-0 !bg-transparent hover:!bg-(--surface-hover) active:!bg-(--surface-active)",
-        )}
-      >
+      <Link key={to} to={to} className="settings-nav-item">
         <Icon aria-hidden />
         {phone ? (
           <>
@@ -771,7 +759,7 @@ function SettingsPage() {
           aria-label="Settings sections"
           className="settings-page-navigation"
         >
-          <div className="settings-nav-list !gap-0 overflow-clip rounded-(--radius-surface) border border-border bg-card divide-y divide-border">
+          <div className="settings-nav-list">
             {sections.map((id) => {
               const Icon = SECTION_META[id].icon;
               return (
@@ -780,7 +768,7 @@ function SettingsPage() {
                   id={`settings-nav-${id}`}
                   to={`/settings?section=${id}`}
                   state={{ settingsIndex: true }}
-                  className="settings-nav-item !rounded-none !border-0 !bg-transparent hover:!bg-(--surface-hover) active:!bg-(--surface-active)"
+                  className="settings-nav-item"
                 >
                   <Icon aria-hidden />
                   <span className="min-w-0 flex-1">

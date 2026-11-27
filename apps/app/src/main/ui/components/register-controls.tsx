@@ -265,7 +265,7 @@ export function RegisterToolbar<Key extends string>({
           <div className="register-toolbar">
             <InputGroup className="register-search" role="search">
               <InputGroupAddon align="inline-start">
-                <Search aria-hidden className="size-4" />
+                <Search aria-hidden className="size-(--icon-size)" />
               </InputGroupAddon>
               <InputGroupInput
                 type="search"
@@ -325,7 +325,7 @@ export function RegisterToolbar<Key extends string>({
                   layout="content"
                 >
                   <ArrowDownUp
-                    className="size-4 text-muted-foreground"
+                    className="size-(--icon-size) text-muted-foreground"
                     aria-hidden
                   />
                   <SelectValue />

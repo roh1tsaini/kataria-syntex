@@ -39,7 +39,7 @@ export * from "./job-work";
 export * from "./colour-program";
 export * from "./worker-quality-ledger";
 export * from "./worker-reconciliation";
-export * from "./job-hisab-html";
+export * from "./job-reconciliation-html";
 export * from "./job-challan";
 export * from "./print-format";
 export * from "./delivery-challan-html";

@@ -246,8 +246,8 @@ export function colorSpellings(color: {
 }
 
 /**
- * Packing tare: `Less = (Cheese × per-cone weight) + cover weight`, in grams.
- * Staff may still type Less by hand; this is only the default.
+ * Packing tare: `tare = (cones × per-cone weight) + cover weight`, in grams.
+ * Staff may still enter the tare by hand; this is only the default.
  */
 export function tareLessGrams(
   cheese: number,

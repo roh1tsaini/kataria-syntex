@@ -117,6 +117,7 @@ export function TelegramAdminsPanel({
             autoComplete="off"
             maxLength={16}
             required
+            className="font-mono tabular-nums"
             value={telegramId}
             onChange={(event) => setTelegramId(event.target.value)}
             disabled={busy || !primaryOwnerId}

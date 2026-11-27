@@ -120,7 +120,7 @@ export function WorkerSendCompletePanel({
                     void run((controller) => controller.retry());
                   }}
                 >
-                  Retry same completion
+                  Retry original save
                 </Button>
               </>
             ) : fresh ? (

@@ -9,6 +9,7 @@ import {
 import { invalidateOperations } from "@/lib/operation-queries";
 import { registerAccountKey } from "@/lib/query";
 import { LoadingButton } from "./loading-button";
+import { Skeleton } from "./motion";
 import { ScreenNotice } from "./screen-notice";
 import { toast } from "./toast";
 import { Button } from "./ui/button";
@@ -124,35 +125,67 @@ export function ChallanSeriesDialog({
           </DialogHeader>
         )}
         {phone && (
-          <p className="text-sm text-muted-foreground">{description}</p>
+          <p className="text-(length:--text-body) text-muted-foreground">
+            {description}
+          </p>
         )}
         {settingsQuery.isError && (
-          <ScreenNotice tone="error">
-            Could not load series settings. Check your connection and try again.
+          <ScreenNotice
+            tone="error"
+            action={
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={settingsQuery.isFetching}
+                onClick={() => void settingsQuery.refetch()}
+              >
+                Try again
+              </Button>
+            }
+          >
+            Could not load series settings. Check your connection.
           </ScreenNotice>
         )}
         {saveError && <ScreenNotice tone="error">{saveError}</ScreenNotice>}
         {settingsQuery.isPending ? (
-          <p className="text-sm text-muted-foreground">Loading series…</p>
+          <div
+            role="status"
+            aria-label="Loading series"
+            className="flex flex-col gap-(--space-2-5)"
+          >
+            {Array.from({ length: 3 }, (_, row) => (
+              <div
+                key={row}
+                aria-hidden
+                className="flex items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
+              >
+                <div className="min-w-0 flex-1 space-y-2">
+                  <Skeleton className="h-4 w-40 max-w-full" />
+                  <Skeleton className="h-3 w-56 max-w-full" />
+                </div>
+                <Skeleton className="size-5 rounded-(--shape-sm)" />
+              </div>
+            ))}
+          </div>
         ) : (
-          <div className="flex flex-col gap-2.5">
+          <div className="flex flex-col gap-(--space-2-5)">
             {rows.map((row) => {
               const checked = resetValue(row.series, row.resetOnFinancialYear);
               return (
                 <label
                   key={row.series}
-                  className="flex cursor-pointer items-start justify-between gap-3 rounded-lg border border-border bg-card p-3 transition-colors hover:bg-accent/30"
+                  className="flex cursor-pointer items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding) transition-colors duration-(--duration-fast) ease-(--ease-out) hover:bg-(--surface-hover)"
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-semibold text-foreground">
+                      <span className="font-mono text-(length:--text-body) font-semibold text-foreground">
                         {row.series}
                       </span>
-                      <span className="text-sm text-foreground">
+                      <span className="text-(length:--text-body) text-foreground">
                         {row.label}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
+                    <p className="mt-0.5 text-(length:--text-meta) text-muted-foreground">
                       {checked
                         ? `Resets to 1 on 1 April (${row.financialYear})`
                         : `Continuous numbering · Next: ${row.nextNumber} (${row.financialYear})`}

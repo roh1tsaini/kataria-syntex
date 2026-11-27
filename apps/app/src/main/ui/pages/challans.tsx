@@ -580,7 +580,7 @@ export function ChallansPage() {
                         size="sm"
                         onClick={() => void recordsQuery.refetch()}
                       >
-                        Retry
+                        Try again
                       </Button>
                     }
                   >
@@ -803,7 +803,7 @@ export function ChallansPage() {
                               <td className="text-right font-semibold tabular-nums text-foreground">
                                 {fmtKg(row.totalNetKg)} kg
                                 <div className="table-secondary font-normal">
-                                  Gross {fmtKg(row.totalGrossKg)} · Less{" "}
+                                  Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
                                   {fmtKg(row.totalLessKg)}
                                 </div>
                               </td>

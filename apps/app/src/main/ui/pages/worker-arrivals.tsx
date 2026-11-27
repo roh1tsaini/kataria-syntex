@@ -1080,7 +1080,7 @@ export function WorkerArrivalsPage() {
               </>
             }
           />
-          <JobWorkTabs active="Receives" />
+          <JobWorkTabs active="Received" />
           {error && (
             <ScreenNotice
               tone="error"
@@ -1096,7 +1096,7 @@ export function WorkerArrivalsPage() {
           {companyId && !error && (
             <MetricStrip
               className="register-summary"
-              label="Receives summary"
+              label="Received summary"
               filtered={Boolean(search.trim())}
               metrics={[
                 {
@@ -1108,11 +1108,11 @@ export function WorkerArrivalsPage() {
                   unit: "kg",
                   detail:
                     summary && summary.unweighedCount > 0
-                      ? `${summary.unweighedCount} ${summary.unweighedCount === 1 ? "arrival has" : "arrivals have"} no weight yet`
+                      ? `${summary.unweighedCount} ${summary.unweighedCount === 1 ? "received entry has" : "received entries have"} no weight yet`
                       : undefined,
                 },
                 {
-                  label: "Arrivals",
+                  label: "Entries",
                   value: summary ? String(summary.totalMatching) : undefined,
                 },
                 {
@@ -1131,7 +1131,7 @@ export function WorkerArrivalsPage() {
                   </EmptyMedia>
                   <EmptyTitle>Add a company first</EmptyTitle>
                   <EmptyDescription>
-                    Worker arrivals belong to a company.
+                    Received yarn belongs to a company.
                   </EmptyDescription>
                 </EmptyHeader>
                 {canWork(user, "masters.manage") && (
@@ -1159,7 +1159,7 @@ export function WorkerArrivalsPage() {
                       kind="arrivals"
                       view={registerView}
                       rows={3}
-                      label="Loading worker arrivals"
+                      label="Loading received yarn"
                     />
                   </RegisterCard>
                 </section>
@@ -1169,13 +1169,13 @@ export function WorkerArrivalsPage() {
             <section className="register-section">
               {(companyTotal > 0 || search.length > 0) && (
                 <RegisterToolbar
-                  title="Worker arrivals"
+                  title="Received yarn"
                   count={arrivalCount}
                   total={companyTotal}
                   search={search}
                   onSearchChange={setSearch}
-                  searchLabel="Search worker arrivals"
-                  placeholder="Search arrivals"
+                  searchLabel="Search received yarn"
+                  placeholder="Search received yarn"
                   sort={sort}
                   sortOptions={SORT_OPTIONS}
                   onSortChange={setSort}
@@ -1192,7 +1192,7 @@ export function WorkerArrivalsPage() {
                       <EmptyMedia variant="icon">
                         <ArrowDownToLine aria-hidden />
                       </EmptyMedia>
-                      <EmptyTitle>No worker arrivals yet</EmptyTitle>
+                      <EmptyTitle>No yarn received yet</EmptyTitle>
                       <EmptyDescription>
                         Record yarn returned by a job worker.
                       </EmptyDescription>
@@ -1205,7 +1205,7 @@ export function WorkerArrivalsPage() {
                     {listHeader}
                     {registerView === "board" ? (
                       <RegisterBoard
-                        label="Worker arrivals board"
+                        label="Received yarn board"
                         columns={ARRIVAL_COLUMNS}
                         records={arrivals}
                         columnFor={arrivalColumn}
@@ -1242,7 +1242,7 @@ export function WorkerArrivalsPage() {
                       </ul>
                     ) : (
                       <RegisterTable
-                        label="Worker arrivals"
+                        label="Received yarn"
                         criteriaKey={JSON.stringify([scope, searchQuery, sort])}
                         footer={arrivalsFooter}
                       >

@@ -201,7 +201,7 @@ test("an in-flight create is discarded when the permission version changes befor
   await settle(page);
 
   expect(held.posts()).toBe(1);
-  await expect(page.getByText("Entry saved.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Entry saved", { exact: true })).toHaveCount(0);
   await expect(form).toBeHidden();
 
   // The released save really committed server-side; only the stale UI must
@@ -222,7 +222,7 @@ test("an in-flight create is discarded when the permission version changes befor
   await expect(reopened.getByLabel("Net weight", { exact: false })).toHaveValue(
     "",
   );
-  await expect(page.getByText("Entry saved.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Entry saved", { exact: true })).toHaveCount(0);
 });
 
 test("a held receipt lookup is discarded when the permission version changes before the receipt lands", async ({
@@ -303,7 +303,7 @@ test("a held receipt lookup is discarded when the permission version changes bef
   // context.
   expect(posts).toBe(1);
   expect(gets).toBe(1);
-  await expect(page.getByText("Entry saved.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Entry saved", { exact: true })).toHaveCount(0);
   await expect(form).toBeHidden();
 
   // The original save really committed; the released receipt was valid.
@@ -354,7 +354,7 @@ test("SPA navigation mid-save unmounts the form without touching the new screen"
 
   // The old completion does not affect the new screen.
   expect(held.posts()).toBe(1);
-  await expect(page.getByText("Entry saved.", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Entry saved", { exact: true })).toHaveCount(0);
   await expect(page).toHaveURL(/\/masters$/);
   await expect(
     page.getByRole("heading", { name: "Masters", exact: true }),

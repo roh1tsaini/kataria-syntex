@@ -408,7 +408,7 @@ export function ColorRecipesPage() {
                         size="sm"
                         onClick={() => void colorsQuery.refetch()}
                       >
-                        Retry
+                        Try again
                       </Button>
                     }
                   >
@@ -687,7 +687,7 @@ export function ColorRecipesPage() {
                       size="sm"
                       onClick={() => void colorsQuery.refetch()}
                     >
-                      Retry
+                      Try again
                     </Button>
                   }
                 >

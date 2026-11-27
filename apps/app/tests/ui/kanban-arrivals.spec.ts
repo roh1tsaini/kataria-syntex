@@ -118,7 +118,7 @@ async function switchView(
 }
 
 async function openColumn(page: Page, isMobile: boolean, name: string) {
-  const board = page.getByRole("region", { name: "Worker arrivals board" });
+  const board = page.getByRole("region", { name: "Received yarn board" });
   if (isMobile) {
     await page.getByRole("tab", { name: new RegExp(`^${name}\\b`) }).click();
     return board.getByRole("tabpanel", { name, exact: true });
@@ -353,7 +353,7 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
   const initialRequests = firstRequests;
   if (!isMobile) {
     const table = page.getByRole("region", {
-      name: "Worker arrivals",
+      name: "Received yarn",
       exact: true,
     });
     // The page scrolls the table rows.
@@ -369,7 +369,7 @@ test("next cursor loads automatically, retries without losing rows, and deduplic
   }
   await switchView(page, isMobile, "Board");
   await expect(
-    page.getByRole("region", { name: "Worker arrivals board" }),
+    page.getByRole("region", { name: "Received yarn board" }),
   ).toBeVisible();
   const needs = await openColumn(page, isMobile, "Needs matching");
   await page.locator(".ui-register").evaluate((element) => {
@@ -522,7 +522,7 @@ test("empty arrivals register keeps one create action and hides view controls", 
 }) => {
   await page.goto("/receive-from-job-worker?view=board");
   await expect(
-    page.getByText("No worker arrivals yet", { exact: true }),
+    page.getByText("No yarn received yet", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("group", { name: "View", exact: true }),
@@ -644,7 +644,7 @@ test("receives register avoids eager whole-list job-work/master loads and pagina
   );
   expect(eagerCalls).toEqual([]);
   await page
-    .getByRole("searchbox", { name: "Search worker arrivals" })
+    .getByRole("searchbox", { name: "Search received yarn" })
     .fill("RCV-03");
   await expect(page.locator(".register-result-count")).toContainText(/1 of 55/);
   await expect(page.locator(".register-reveal-end")).toContainText(/1 record/);

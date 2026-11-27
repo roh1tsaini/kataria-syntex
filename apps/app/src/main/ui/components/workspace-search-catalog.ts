@@ -156,7 +156,7 @@ const entries: CatalogEntry[] = [
     id: "new-arrival",
     category: "actions",
     title: "Receive from job worker",
-    href: "/job-work/receives?task=new",
+    href: "/job-work/received?task=new",
     keywords: "arrival receive",
     permission: "job_work.manage",
     company: true,
@@ -288,20 +288,20 @@ export function workspaceSearchCatalog(
         [
           "receive",
           "Receive from job worker",
-          "/job-work/receives",
+          "/job-work/received",
           "receive from job worker arrivals",
         ],
         [
           "colour-program",
-          "Colour program",
-          "/job-work/colour-program",
-          "colour program color program planned delivered pending broker",
+          "Color program",
+          "/job-work/color-program",
+          "color program colour program planned delivered pending broker",
         ],
         [
-          "job-hisab",
-          "Job hisab",
-          "/job-work/hisab",
-          "job hisab dyer reconciliation monthly shortage gain yarn settlement",
+          "job-work-reconciliation",
+          "Job work reconciliation",
+          "/job-work/reconciliation",
+          "reconciliation monthly worker statement dyer shortage surplus gain yarn settlement hisab",
         ],
       ] as const
     ).map(([id, title, href, keywords]) => ({

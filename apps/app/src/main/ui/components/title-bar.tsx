@@ -25,7 +25,7 @@ function CaptionGlyph({ children }: { children: ReactNode }) {
       fill="none"
       stroke="currentColor"
       strokeWidth={1}
-      className="size-4"
+      className="size-(--icon-size)"
     >
       {children}
     </svg>

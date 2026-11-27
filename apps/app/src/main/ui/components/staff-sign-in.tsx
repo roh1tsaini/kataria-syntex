@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { friendlyError, useAuth, randomId } from "@kataria-syntex/app-core";
 import type { StaffLoginRequest } from "@kataria-syntex/shared";
 import { Input } from "./ui/input";
+import { CodeInput } from "./code-input";
 import { Button } from "./ui/button";
 import { LoadingButton } from "./loading-button";
 import { Field, FieldError, FieldLabel } from "./ui/field";
@@ -83,18 +84,15 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
           </div>
           <Field data-invalid={Boolean(error)} data-disabled={busy}>
             <FieldLabel htmlFor="staff-login-code">Sign-in code</FieldLabel>
-            <Input
+            <CodeInput
               id="staff-login-code"
               value={otp}
               onChange={(event) => {
                 setOtp(event.target.value.replace(/\D/g, "").slice(0, 8));
                 if (error) setError("");
               }}
-              inputMode="numeric"
-              autoComplete="one-time-code"
               pattern="[0-9]{8}"
               placeholder="12345678"
-              className="text-center font-mono text-(length:--text-section) tracking-(--tracking-code)"
               disabled={busy}
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "staff-login-error" : undefined}

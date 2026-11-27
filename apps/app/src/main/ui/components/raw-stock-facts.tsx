@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { fmtKg, type RawStockSummary } from "@kataria-syntex/shared";
 import { formatReceiptWeight } from "@kataria-syntex/app-core";
+import { cn } from "@/ui/lib/cn";
 import { Badge } from "./ui/badge";
 import { ScreenNotice } from "./screen-notice";
 import { MetricStrip } from "./metric-strip";
@@ -16,13 +17,13 @@ export function RawStockStatus({
 }) {
   if (stock.requiresCheck)
     return (
-      <Badge variant="destructive" className={className}>
+      <Badge variant="destructive" className={cn("status-badge", className)}>
         Stock check needed
       </Badge>
     );
   if (stock.differenceKg !== null && stock.differenceKg !== 0)
     return (
-      <Badge variant="warning" className={className}>
+      <Badge variant="warning" className={cn("status-badge", className)}>
         Stock difference
       </Badge>
     );

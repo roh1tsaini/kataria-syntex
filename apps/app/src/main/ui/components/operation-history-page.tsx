@@ -96,7 +96,7 @@ export function OperationHistoryPage({
     setRestoring(version);
     try {
       await restoreOperationVersionEntry(kind, company, id, version);
-      toastSuccess("Restored.");
+      toastSuccess("Restored");
       await invalidateOperations(company);
       await query.refetch();
     } catch (error) {
@@ -119,7 +119,7 @@ export function OperationHistoryPage({
     >
       <div className="history-page-body">
         <p className="mb-3 text-(length:--text-meta) text-muted-foreground">
-          Changes are retained for 30 days.
+          Saved changes are kept for 30 days.
         </p>
         {query.isError ? (
           <ScreenNotice
@@ -157,7 +157,7 @@ export function OperationHistoryPage({
               <EmptyMedia variant="icon">
                 <History aria-hidden />
               </EmptyMedia>
-              <EmptyTitle>No versions recorded</EmptyTitle>
+              <EmptyTitle>No saved changes yet</EmptyTitle>
             </EmptyHeader>
           </Empty>
         ) : (

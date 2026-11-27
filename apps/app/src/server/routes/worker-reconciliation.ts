@@ -19,7 +19,7 @@ import { JobWorkError } from "../modules/job-work-calculations";
 import {
   changeWorkerMonthlySettlement,
   readMonthlyWorkerReconciliation,
-  saveDyerHisabComparison,
+  saveDyerStatementComparison,
 } from "../modules/worker-reconciliation";
 import type { AuthEnv } from "./auth-shared";
 
@@ -75,7 +75,7 @@ workerReconciliationRoute.get("/", readAccess, async (c) => {
   );
 });
 
-workerReconciliationRoute.put("/hisab", async (c) => {
+workerReconciliationRoute.put("/statement", async (c) => {
   const profile = c.get("profile");
   const permission: WorkPermission | null = canWork(profile, "job_work.manage")
     ? "job_work.manage"
@@ -87,7 +87,7 @@ workerReconciliationRoute.put("/hisab", async (c) => {
   if (!input) return apiError(c, "invalid_job_work");
   const baseAuth = c.get("auth");
   return c.json(
-    await saveDyerHisabComparison(
+    await saveDyerStatementComparison(
       getDb(c.env),
       input,
       {

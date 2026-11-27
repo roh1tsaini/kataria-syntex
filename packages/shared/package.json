@@ -16,7 +16,7 @@
     "./devices": "./src/devices.ts",
     "./errors": "./src/errors.ts",
     "./format": "./src/format.ts",
-    "./job-hisab-html": "./src/job-hisab-html.ts",
+    "./job-reconciliation-html": "./src/job-reconciliation-html.ts",
     "./job-work-core": "./src/job-work-core.ts",
     "./job-work": "./src/job-work.ts",
     "./masters": "./src/masters.ts",

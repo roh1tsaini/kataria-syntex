@@ -6,6 +6,7 @@ import { StyledQrCode } from "@/ui/components/styled-qr";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { CodeInput } from "@/ui/components/code-input";
 import {
   Select,
   SelectContent,
@@ -171,10 +172,8 @@ export function QrLoginPanel({ request }: { request: SignInRequest }) {
         >
           <Field>
             <FieldLabel htmlFor="owner-totp">Authenticator code</FieldLabel>
-            <Input
+            <CodeInput
               id="owner-totp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
               value={totp}
               onChange={(e) => setTotp(e.target.value)}
               required

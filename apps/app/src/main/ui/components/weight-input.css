@@ -29,8 +29,8 @@
   translate: -50% 0;
   animation: weight-scan-pill-in var(--duration-morph-open) var(--ease-morph);
   transition:
-    scale var(--duration-fast),
-    background-color var(--duration-fast);
+    scale var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -47,7 +47,7 @@
 }
 
 .weight-scan-pill:focus-visible {
-  outline: 2px solid var(--ring);
+  outline: var(--focus-outline-w) solid var(--ring);
   outline-offset: var(--focus-outline-offset);
 }
 

@@ -42,6 +42,7 @@ import { LoadingButton } from "./loading-button";
 import { WorkPage } from "./work-page";
 import { DisclosureRow } from "./disclosure-row";
 import { WeightInput } from "./weight-input";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -889,9 +890,24 @@ export function WorkerArrivalForm({
     save.status === "committed" ||
     Boolean(fresh);
   usePendingSaveGuard(locked);
+  const snapshot = JSON.stringify([
+    workerId,
+    date,
+    challan,
+    workerInvoiceNo,
+    notes,
+    overall,
+    portions,
+    reason,
+  ]);
+  const [baseline] = useState(snapshot);
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(
+    snapshot !== baseline,
+    onBack,
+  );
   const requestBack = () => {
     if (locked) return;
-    onBack();
+    confirmBack();
   };
   const workers = useMemo(() => {
     const options = new Map<string, PickerOption>();
@@ -1165,6 +1181,7 @@ export function WorkerArrivalForm({
       onBack={requestBack}
       backDisabled={locked}
     >
+      {dialog}
       <form
         id="worker-arrival-form"
         className="work-page-form"
@@ -1468,7 +1485,7 @@ export function WorkerArrivalForm({
                 void run((controller) => controller.retry());
               }}
             >
-              Retry same save
+              Retry original save
             </Button>
           </>
         )}

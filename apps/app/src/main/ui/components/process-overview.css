@@ -42,7 +42,7 @@
 }
 
 .process-why-popover.ui-popover {
-  max-width: min(22rem, calc(100vw - 1.5rem));
+  max-width: min(22rem, calc(100vw - var(--space-6)));
   padding: var(--space-grid);
   font-size: var(--text-meta);
   line-height: var(--leading-body);
@@ -63,7 +63,7 @@
 .process-overview .data-table .process-quantity-text {
   text-align: left;
   white-space: normal;
-  font-variant-numeric: proportional-nums;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (width < 768px) {

@@ -401,11 +401,14 @@
 .page-layout[data-width="form"] {
   max-width: var(--content-max-compact);
 }
-/* Wide entry forms keep one readable column aligned to the page gutter. */
+/* Wide pages align to the start gutter so headings and content edges stay put
+   when switching tabs, opening a form or closing the sidebar. */
 @media (width >= 768px) {
+  .page-layout {
+    margin-inline-start: 0;
+  }
   .page-layout[data-width="form"] {
     max-width: var(--content-max-form);
-    margin-inline-start: 0;
   }
 }
 .page-layout[data-width="wide"] {
@@ -1472,7 +1475,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   align-items: center;
   gap: var(--surface-padding);
   padding: var(--space-inline);
-  border-radius: var(--radius-inner);
+  border-radius: var(--shape-xs);
   overflow-wrap: anywhere;
 }
 .work-role-permission:has(input:enabled) {
@@ -1840,8 +1843,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     background: var(--card);
   }
   .mode-preview-phone-nav > span {
-    width: 6px;
-    height: 6px;
+    width: var(--space-1-5);
+    height: var(--space-1-5);
     background: var(--muted-foreground);
     opacity: 0.55;
   }
@@ -1850,10 +1853,42 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     opacity: 1;
   }
   .skin-options {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-inline);
   }
   .skin-preview {
-    height: 102px;
+    height: var(--space-16);
+  }
+  .settings-page-navigation .settings-nav-list {
+    gap: 0;
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--radius-surface);
+    background: var(--card);
+  }
+  .settings-page-navigation .settings-nav-item {
+    border: 0;
+    border-radius: var(--radius-none);
+    background: transparent;
+  }
+  .settings-page-navigation .settings-nav-item + .settings-nav-item {
+    border-top: var(--border-w) solid var(--border);
+  }
+  .settings-page-navigation .settings-nav-item:first-child {
+    border-start-start-radius: calc(var(--radius-surface) - var(--border-w));
+    border-start-end-radius: calc(var(--radius-surface) - var(--border-w));
+  }
+  .settings-page-navigation .settings-nav-item:last-child {
+    border-end-start-radius: calc(var(--radius-surface) - var(--border-w));
+    border-end-end-radius: calc(var(--radius-surface) - var(--border-w));
+  }
+  .settings-page-navigation .settings-nav-item:hover {
+    background: var(--surface-hover);
+  }
+  .settings-page-navigation .settings-nav-item:active {
+    background: var(--surface-active);
+  }
+  .settings-page-navigation .settings-nav-item:focus-visible {
+    outline: var(--focus-outline-w) solid var(--ring);
+    outline-offset: var(--field-focus-offset);
   }
   .settings-row-wide {
     align-items: stretch;

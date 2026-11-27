@@ -1,6 +1,7 @@
 import {
   memo,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -18,6 +19,7 @@ import {
 } from "@tanstack/react-virtual";
 import { GripVertical } from "lucide-react";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import {
   usePointerDrag,
   type PointerPosition,
@@ -201,6 +203,7 @@ export function RegisterBoard<T extends { id: string }>({
     pickedColumn && columns.some((col) => col.id === pickedColumn)
       ? pickedColumn
       : defaultColumnId;
+  const tabsStripRef = useSectionChipsScroll(activeColumnId);
   const visibleColumns = useMemo(() => {
     if (!phone) return columns;
     const match = columns.find((col) => col.id === activeColumnId);
@@ -286,6 +289,10 @@ export function RegisterBoard<T extends { id: string }>({
       return;
     }
     const { duration, easing } = getMotionTiming("enter");
+    if (duration <= 0) {
+      setPreview(null);
+      return;
+    }
     const { x, y } = preview.returnTo;
     const animation = node.animate(
       [
@@ -324,12 +331,112 @@ export function RegisterBoard<T extends { id: string }>({
     [dragged, dragMovesFor],
   );
   const previewRecord = preview ? recordsById.get(preview.id) : undefined;
+  // A card that leaves the list mid-drag takes its floating copy with it.
+  useEffect(() => {
+    if (preview && !previewRecord) setPreview(null);
+  }, [preview, previewRecord]);
   const previewColumn = previewRecord && columnFor(previewRecord);
+
+  const boardColumns = (
+    <div className="register-board register-virtual-list">
+      {visibleColumns.map((column) => {
+        const rows = grouped.get(column.id) ?? [];
+        const count = countFor(column.id);
+        const isLoading = Boolean(column.loading && rows.length === 0);
+        const isEmpty = !isLoading && count === 0;
+        const move = supported.find((item) => item.targetId === column.id);
+        return (
+          <section
+            key={column.id}
+            id={phone ? `${tabPrefix}-panel-${column.id}` : undefined}
+            role={phone ? "tabpanel" : undefined}
+            aria-label={column.label}
+            className="register-board-column"
+            data-empty={isEmpty ? "" : undefined}
+            data-drop-target={column.id}
+            data-drop-available={move ? "" : undefined}
+            data-drop-over={
+              move && hoveredDropTarget === column.id ? "" : undefined
+            }
+          >
+            <div className="register-board-heading">
+              <h3 className="register-board-heading-main">
+                <span className="register-board-title">{column.label}</span>
+                {!isLoading && (
+                  <span
+                    className="register-board-count"
+                    aria-label={`${count.toLocaleString("en-IN")} records`}
+                  >
+                    {count.toLocaleString("en-IN")}
+                  </span>
+                )}
+              </h3>
+              {column.seeAllTo && (
+                <Link
+                  className="register-board-see-all"
+                  to={column.seeAllTo}
+                  aria-label={
+                    column.seeAllLabel ??
+                    `See all ${column.label.toLowerCase()}`
+                  }
+                >
+                  See all
+                </Link>
+              )}
+            </div>
+            {isLoading ? (
+              <div
+                className="register-board-loading"
+                role="status"
+                aria-label={`Loading ${column.label.toLowerCase()}`}
+              >
+                {[0, 1].map((slot) => (
+                  <div key={slot} className="register-board-item" aria-hidden>
+                    <div className="register-board-card">
+                      <div className="register-board-record">
+                        <Skeleton className="h-[1lh] w-36 max-w-full" />
+                        <Skeleton className="h-3 w-24 max-w-full" />
+                        <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
+                        <div className="register-board-foot">
+                          <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
+                          <Skeleton className="ms-auto h-(--board-action-h) w-16 rounded-full" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <>
+                {isEmpty && (
+                  <p className="register-board-empty">No records here</p>
+                )}
+                <MemoBoardColumn
+                  rows={rows}
+                  showEmpty={isEmpty}
+                  renderCard={renderCard}
+                  actionsFor={actionsFor}
+                  renderActions={renderActions}
+                  recordName={recordName}
+                  dragMovesFor={dragMovesFor}
+                  getPointerHandlers={phone ? undefined : getPointerHandlers}
+                  previewId={
+                    column.id === previewColumn ? preview?.id : undefined
+                  }
+                />
+              </>
+            )}
+          </section>
+        );
+      })}
+    </div>
+  );
 
   return (
     <>
       {phone && columns.length > 0 && (
         <div
+          ref={tabsStripRef}
           className="section-chips register-board-tabs"
           role="tablist"
           aria-label={label}
@@ -372,104 +479,16 @@ export function RegisterBoard<T extends { id: string }>({
         aria-label={label}
         tabIndex={phone ? undefined : 0}
       >
-        <div className="register-board register-virtual-list">
-          {visibleColumns.map((column) => {
-            const rows = grouped.get(column.id) ?? [];
-            const count = countFor(column.id);
-            const isLoading = Boolean(column.loading && rows.length === 0);
-            const isEmpty = !isLoading && count === 0;
-            const move = supported.find((item) => item.targetId === column.id);
-            return (
-              <section
-                key={column.id}
-                id={phone ? `${tabPrefix}-panel-${column.id}` : undefined}
-                role={phone ? "tabpanel" : undefined}
-                aria-label={column.label}
-                className="register-board-column"
-                data-empty={isEmpty ? "" : undefined}
-                data-drop-target={column.id}
-                data-drop-available={move ? "" : undefined}
-                data-drop-over={
-                  move && hoveredDropTarget === column.id ? "" : undefined
-                }
-              >
-                <div className="register-board-heading">
-                  <h3 className="register-board-heading-main">
-                    <span className="register-board-title">{column.label}</span>
-                    {!isLoading && (
-                      <span
-                        className="register-board-count"
-                        aria-label={`${count.toLocaleString("en-IN")} records`}
-                      >
-                        {count.toLocaleString("en-IN")}
-                      </span>
-                    )}
-                  </h3>
-                  {column.seeAllTo && (
-                    <Link
-                      className="register-board-see-all"
-                      to={column.seeAllTo}
-                      aria-label={
-                        column.seeAllLabel ??
-                        `See all ${column.label.toLowerCase()}`
-                      }
-                    >
-                      See all
-                    </Link>
-                  )}
-                </div>
-                {isLoading ? (
-                  <div
-                    className="register-board-loading"
-                    role="status"
-                    aria-label={`Loading ${column.label.toLowerCase()}`}
-                  >
-                    {[0, 1].map((slot) => (
-                      <div
-                        key={slot}
-                        className="register-board-item"
-                        aria-hidden
-                      >
-                        <div className="register-board-card">
-                          <div className="register-board-record">
-                            <Skeleton className="h-[1lh] w-36 max-w-full" />
-                            <Skeleton className="h-3 w-24 max-w-full" />
-                            <Skeleton className="mt-1 h-[1lh] w-28 max-w-full" />
-                            <div className="register-board-foot">
-                              <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
-                              <Skeleton className="ms-auto h-(--board-action-h) w-16 rounded-full" />
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <>
-                    {isEmpty && (
-                      <p className="register-board-empty">No records here</p>
-                    )}
-                    <MemoBoardColumn
-                      rows={rows}
-                      showEmpty={isEmpty}
-                      renderCard={renderCard}
-                      actionsFor={actionsFor}
-                      renderActions={renderActions}
-                      recordName={recordName}
-                      dragMovesFor={dragMovesFor}
-                      getPointerHandlers={
-                        phone ? undefined : getPointerHandlers
-                      }
-                      previewId={
-                        column.id === previewColumn ? preview?.id : undefined
-                      }
-                    />
-                  </>
-                )}
-              </section>
-            );
-          })}
-        </div>
+        {phone ? (
+          <ViewSwitchTransition
+            viewKey={activeColumnId ?? ""}
+            className="register-board-panel"
+          >
+            {boardColumns}
+          </ViewSwitchTransition>
+        ) : (
+          boardColumns
+        )}
       </div>
       {preview &&
         previewRecord &&

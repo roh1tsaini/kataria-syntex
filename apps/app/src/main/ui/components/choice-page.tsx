@@ -398,8 +398,8 @@ const groups: {
 }[] = [
   { category: "orders", label: "Orders", icon: ShoppingBag },
   { category: "receipts", label: "Raw receipts", icon: Package },
-  { category: "sends", label: "Job work sends", icon: Send },
-  { category: "arrivals", label: "Worker arrivals", icon: Inbox },
+  { category: "sends", label: "Sent yarn", icon: Send },
+  { category: "arrivals", label: "Received yarn", icon: Inbox },
   { category: "packing", label: "Packing", icon: PackageCheck },
   { category: "challans", label: "Challans", icon: FileSpreadsheet },
   { category: "color_recipes", label: "Color recipes", icon: FlaskConical },

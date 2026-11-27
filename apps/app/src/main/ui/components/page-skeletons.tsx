@@ -133,17 +133,19 @@ function SettingsSkeleton() {
   return (
     <PageLayout width="compact" role="status" aria-label="Loading Settings">
       <PageHeaderSkeleton actions={0} />
-      <div className="settings-nav-list" aria-hidden>
-        {Array.from({ length: 3 }, (_, index) => (
-          <div key={index} className="settings-nav-item">
-            <Skeleton className="size-6 shrink-0 rounded-(--radius-control)" />
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-28" />
-              <Skeleton className="h-3 w-full max-w-56" />
+      <div className="settings-page-navigation" aria-hidden>
+        <div className="settings-nav-list">
+          {Array.from({ length: 3 }, (_, index) => (
+            <div key={index} className="settings-nav-item">
+              <Skeleton className="size-6 shrink-0 rounded-(--radius-inner)" />
+              <div className="min-w-0 flex-1 space-y-2">
+                <Skeleton className="h-4 w-28" />
+                <Skeleton className="h-3 w-full max-w-56" />
+              </div>
+              <Skeleton className="size-4 shrink-0" />
             </div>
-            <Skeleton className="size-4 shrink-0" />
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
     </PageLayout>
   );
@@ -290,9 +292,9 @@ const SHELL_ROUTES = [
   "/orders",
   "/raw-material",
   "/job-work",
-  "/job-work/receives",
-  "/job-work/colour-program",
-  "/job-work/hisab",
+  "/job-work/received",
+  "/job-work/color-program",
+  "/job-work/reconciliation",
   "/packing",
   "/challans",
   "/color-recipes",
@@ -310,9 +312,9 @@ const SHELL_SKELETONS: Record<ShellRoute, React.ReactNode> = {
   "/orders": <OrdersSkeleton />,
   "/raw-material": <RawMaterialSkeleton />,
   "/job-work": <JobWorkSkeleton />,
-  "/job-work/receives": <WorkerArrivalsSkeleton />,
-  "/job-work/colour-program": <ColourProgramSkeleton />,
-  "/job-work/hisab": <ColourProgramSkeleton />,
+  "/job-work/received": <WorkerArrivalsSkeleton />,
+  "/job-work/color-program": <ColourProgramSkeleton />,
+  "/job-work/reconciliation": <ColourProgramSkeleton />,
   "/packing": <PackingSkeleton />,
   "/challans": <ChallansSkeleton />,
   "/color-recipes": <ColorRecipesSkeleton />,
@@ -364,9 +366,9 @@ function JobWorkSkeleton() {
             label: "Recorded pending",
             value: undefined,
             unit: "kg",
-            detail: "From actual returns and explicit settlements",
+            detail: "From returns and settlements",
           },
-          { label: "Open send-outs", value: undefined },
+          { label: "Open sends", value: undefined },
           { label: "Workers with yarn", value: undefined },
         ]}
       />
@@ -377,7 +379,7 @@ function JobWorkSkeleton() {
             kind="sends"
             view={view}
             rows={3}
-            label="Loading send-outs"
+            label="Loading sent yarn"
           />
         </RegisterCard>
       </section>
@@ -389,7 +391,7 @@ function JobWorkSkeleton() {
 function WorkerArrivalsSkeleton() {
   const { view } = useRegisterView();
   return (
-    <PageLayout role="status" aria-label="Loading worker arrivals">
+    <PageLayout role="status" aria-label="Loading received yarn">
       <PageHeaderSkeleton actions={1} />
       <Skeleton className="h-(--control-h) w-40 rounded-full" />
       <section className="register-section">
@@ -399,7 +401,7 @@ function WorkerArrivalsSkeleton() {
             kind="arrivals"
             view={view}
             rows={3}
-            label="Loading worker arrivals"
+            label="Loading received yarn"
           />
         </RegisterCard>
       </section>
@@ -520,12 +522,12 @@ function PvcTubesSkeleton() {
 
 function ColourProgramSkeleton() {
   return (
-    <PageLayout role="status" aria-label="Loading colour program">
+    <PageLayout role="status" aria-label="Loading color program">
       <PageHeaderSkeleton actions={1} />
       <Skeleton className="h-(--control-h) w-64 rounded-full" />
       <MetricStrip
         className="register-summary"
-        label="Colour program summary"
+        label="Color program summary"
         metrics={[
           { label: "Planned", value: undefined, unit: "kg" },
           { label: "Delivered", value: undefined, unit: "kg" },
@@ -538,7 +540,7 @@ function ColourProgramSkeleton() {
           <RegisterRowsSkeleton
             kind="masters"
             rows={3}
-            label="Loading colour program"
+            label="Loading color program"
           />
         </RegisterCard>
       </section>

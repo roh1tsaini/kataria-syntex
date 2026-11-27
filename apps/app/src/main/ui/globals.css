@@ -315,6 +315,7 @@
   --ease-morph: var(--ease-out);
   --ease-theme: cubic-bezier(0.4, 0, 0.2, 1);
   --ease-linear: linear;
+  --ease-pulse: cubic-bezier(0.4, 0, 0.6, 1);
 
   --safe-area-inset-top: env(safe-area-inset-top, 0px);
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
@@ -790,8 +791,7 @@
   --font-heading: "Geist Variable", sans-serif;
   --font-mono: var(--font-code);
   --animate-spin: spin var(--duration-loading) var(--ease-linear) infinite;
-  --animate-pulse: pulse var(--duration-skeleton) cubic-bezier(0.4, 0, 0.6, 1)
-    infinite;
+  --animate-pulse: pulse var(--duration-skeleton) var(--ease-pulse) infinite;
   --radius-xs: var(--shape-xs);
   --radius-sm: var(--shape-sm);
   --radius-md: var(--shape-md);
@@ -1200,7 +1200,7 @@
   }
   [data-slot="spinner"],
   .animate-spin {
-    animation: reduced-spinner-pulse var(--duration-skeleton) ease-in-out
+    animation: reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite !important;
   }
 }

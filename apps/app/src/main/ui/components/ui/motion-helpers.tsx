@@ -303,9 +303,13 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
           { transform: "translate3d(0, 0, 0)" },
           { transform: "translate3d(-24%, 0, 0)" },
         ],
-        navTiming,
+        // Hold the outgoing page until the transition clears it.
+        { ...navTiming, fill: "forwards" },
       );
-      const dimAnim = dim.animate([{ opacity: 0 }, { opacity: 1 }], navTiming);
+      const dimAnim = dim.animate([{ opacity: 0 }, { opacity: 1 }], {
+        ...navTiming,
+        fill: "forwards",
+      });
       const frameAnim = frame.animate(
         [
           { transform: "translate3d(100%, 0, 0)" },
@@ -332,7 +336,7 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
         { transform: "translate3d(0, 0, 0)" },
         { transform: "translate3d(100%, 0, 0)" },
       ],
-      navTiming,
+      { ...navTiming, fill: "forwards" },
     );
     const frameAnim = frame.animate(
       [
@@ -376,26 +380,53 @@ type ViewSwitchProps = {
 type ViewSwitchSnapshot = {
   clone: HTMLElement;
   height: number;
+  scrollTop: number | null;
 };
 
 /**
  * Crossfades with a subtle scale when switching between sibling views such as
- * List and Board. Reduced motion swaps immediately.
+ * List and Board or phone board columns, smoothly animating host height from
+ * the outgoing view to the incoming view while preserving scroll position.
+ * Reduced motion swaps immediately.
  */
 export class ViewSwitchTransition extends Component<ViewSwitchProps> {
   private readonly hostRef = createRef<HTMLDivElement>();
   private readonly contentRef = createRef<HTMLDivElement>();
   private animations: Animation[] = [];
   private activeGhost: HTMLElement | null = null;
+  private transitionId = 0;
+  private reducedQuery: MediaQueryList | null = null;
+
+  private readonly handleReducedChange = () => {
+    if (this.reducedQuery?.matches) this.clearTransition();
+  };
+
+  override componentDidMount() {
+    if (typeof window !== "undefined" && window.matchMedia) {
+      this.reducedQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
+      this.reducedQuery.addEventListener("change", this.handleReducedChange);
+    }
+  }
 
   private clearTransition() {
+    this.transitionId += 1;
     for (const animation of this.animations) animation.cancel();
     this.animations = [];
     this.activeGhost?.remove();
     this.activeGhost = null;
+    const host = this.hostRef.current;
+    if (host) {
+      host.style.removeProperty("height");
+      delete host.dataset.switchingHeight;
+    }
+    const content = this.contentRef.current;
+    if (content) {
+      content.style.removeProperty("opacity");
+    }
   }
 
   override componentWillUnmount() {
+    this.reducedQuery?.removeEventListener("change", this.handleReducedChange);
     this.clearTransition();
   }
 
@@ -404,11 +435,14 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
   ): ViewSwitchSnapshot | null {
     if (prevProps.viewKey === this.props.viewKey) return null;
     if (prefersReducedMotion()) return null;
+    const host = this.hostRef.current;
     const content = this.contentRef.current;
-    if (!content || !content.getClientRects().length) return null;
+    if (!host || !content || !content.getClientRects().length) return null;
+    const scroll = host.closest<HTMLElement>(".shell-tab-pane, .shell-scroll");
     return {
       clone: prepareGhostClone(content),
-      height: content.getBoundingClientRect().height,
+      height: host.getBoundingClientRect().height,
+      scrollTop: scroll ? scroll.scrollTop : null,
     };
   }
 
@@ -419,6 +453,7 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
   ) {
     if (!snapshot) return;
     this.clearTransition();
+    const id = this.transitionId;
     const host = this.hostRef.current;
     const content = this.contentRef.current;
     if (!host || !content || typeof content.animate !== "function") return;
@@ -426,6 +461,12 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     const exitTiming = getMotionTiming("exit");
     const enterTiming = getMotionTiming("enter");
     if (exitTiming.duration <= 0 && enterTiming.duration <= 0) return;
+
+    // Hold the outgoing height and scroll offset until sibling layout effects
+    // (such as virtualized lists) settle before the first paint.
+    host.style.height = `${snapshot.height}px`;
+    host.dataset.switchingHeight = "true";
+    content.style.opacity = "0";
 
     const ghost = document.createElement("div");
     ghost.className = "ui-view-switch-ghost";
@@ -436,32 +477,78 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     this.activeGhost = ghost;
     host.appendChild(ghost);
 
-    const ghostAnim = ghost.animate(
-      [
-        { opacity: 1, transform: "scale(1)" },
-        { opacity: 0, transform: "scale(0.985)" },
-      ],
-      { ...exitTiming, fill: "forwards" },
-    );
-    const enterAnim = content.animate(
-      [
-        { opacity: 0, transform: "scale(0.985)" },
-        { opacity: 1, transform: "scale(1)" },
-      ],
-      enterTiming,
-    );
-    this.animations.push(ghostAnim, enterAnim);
-    ghostAnim.onfinish = () => {
-      if (this.activeGhost === ghost) {
-        ghost.remove();
-        this.activeGhost = null;
-      }
-    };
-    enterAnim.onfinish = () => {
-      if (this.animations.includes(enterAnim)) {
+    const scroll = host.closest<HTMLElement>(".shell-tab-pane, .shell-scroll");
+    if (scroll && snapshot.scrollTop !== null) {
+      scroll.scrollTop = snapshot.scrollTop;
+    }
+
+    queueMicrotask(() => {
+      if (this.transitionId !== id) return;
+      if (prefersReducedMotion()) {
         this.clearTransition();
+        return;
       }
-    };
+      const currentHost = this.hostRef.current;
+      const currentContent = this.contentRef.current;
+      if (!currentHost || !currentContent) return;
+
+      currentContent.style.removeProperty("opacity");
+      // Measure before starting scale so the natural height is untransformed.
+      const nextHeight = currentContent.getBoundingClientRect().height;
+      const heightChanged =
+        Math.abs(nextHeight - snapshot.height) > 0.5 &&
+        enterTiming.duration > 0 &&
+        typeof currentHost.animate === "function";
+
+      const ghostAnim = ghost.animate(
+        [
+          { opacity: 1, transform: "scale(1)" },
+          { opacity: 0, transform: "scale(0.985)" },
+        ],
+        { ...exitTiming, fill: "forwards" },
+      );
+      const enterAnim = currentContent.animate(
+        [
+          { opacity: 0, transform: "scale(0.985)" },
+          { opacity: 1, transform: "scale(1)" },
+        ],
+        enterTiming,
+      );
+      this.animations.push(ghostAnim, enterAnim);
+
+      if (heightChanged) {
+        const heightAnim = currentHost.animate(
+          [{ height: `${snapshot.height}px` }, { height: `${nextHeight}px` }],
+          enterTiming,
+        );
+        this.animations.push(heightAnim);
+        currentHost.style.removeProperty("height");
+        heightAnim.onfinish = () => {
+          if (this.transitionId === id) {
+            delete currentHost.dataset.switchingHeight;
+          }
+        };
+      } else {
+        currentHost.style.removeProperty("height");
+        delete currentHost.dataset.switchingHeight;
+      }
+
+      if (scroll && snapshot.scrollTop !== null) {
+        scroll.scrollTop = snapshot.scrollTop;
+      }
+
+      ghostAnim.onfinish = () => {
+        if (this.activeGhost === ghost) {
+          ghost.remove();
+          this.activeGhost = null;
+        }
+      };
+      enterAnim.onfinish = () => {
+        if (this.transitionId === id) {
+          this.clearTransition();
+        }
+      };
+    });
   }
 
   override render() {
@@ -482,7 +569,8 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
 /**
  * Smoothly expands and collapses a section by animating height (CSS grid row
  * track) and opacity using the shared enter and exit tokens. Sets `inert` and
- * `aria-hidden` while collapsed so focus and screen readers skip hidden items.
+ * `aria-hidden` while collapsed so focus and screen readers skip hidden items,
+ * and releases overflow once open so keyboard focus outlines stay unclipped.
  */
 export function ExpandCollapse({
   open,
@@ -500,19 +588,27 @@ export function ExpandCollapse({
   const reduced = useLiveReducedMotion();
   const [mounted, setMounted] = useState(open);
   const [renderedOpen, setRenderedOpen] = useState(open);
+  const [settled, setSettled] = useState(open);
   const rootRef = useRef<HTMLDivElement>(null);
 
   if (open && !mounted) {
     setMounted(true);
   }
+  if (!open && settled) {
+    setSettled(false);
+  }
 
   useLayoutEffect(() => {
     if (reduced) {
       setRenderedOpen(open);
+      setSettled(open);
       if (!open && unmountWhenClosed) setMounted(false);
       return;
     }
     if (open) {
+      // A section that has just mounted must be styled closed once, or it
+      // snaps open instead of growing.
+      rootRef.current?.getBoundingClientRect();
       const frame = requestAnimationFrame(() => setRenderedOpen(true));
       return () => cancelAnimationFrame(frame);
     }
@@ -520,14 +616,28 @@ export function ExpandCollapse({
   }, [open, reduced, unmountWhenClosed]);
 
   useEffect(() => {
-    if (open || !unmountWhenClosed || reduced) return;
+    if (!open || !renderedOpen || settled) return;
+    if (reduced) {
+      setSettled(true);
+      return;
+    }
+    const enter = getMotionTiming("enter");
+    const timer = window.setTimeout(
+      () => setSettled(true),
+      enter.duration + 30,
+    );
+    return () => window.clearTimeout(timer);
+  }, [open, renderedOpen, settled, reduced]);
+
+  useEffect(() => {
+    if (open || !unmountWhenClosed || reduced || !mounted) return;
     const exit = getMotionTiming("exit");
     const timer = window.setTimeout(
       () => setMounted(false),
       exit.duration + 30,
     );
     return () => window.clearTimeout(timer);
-  }, [open, unmountWhenClosed, reduced]);
+  }, [open, unmountWhenClosed, reduced, mounted]);
 
   if (unmountWhenClosed && !mounted && !open) return null;
 
@@ -537,15 +647,19 @@ export function ExpandCollapse({
       id={id}
       data-slot="expand-collapse"
       data-open={renderedOpen ? "true" : "false"}
+      data-settled={settled ? "true" : "false"}
       inert={!open}
       aria-hidden={!open || undefined}
       onTransitionEnd={(event) => {
         if (
-          !open &&
-          unmountWhenClosed &&
-          event.target === rootRef.current &&
-          event.propertyName === "grid-template-rows"
+          event.target !== rootRef.current ||
+          event.propertyName !== "grid-template-rows"
         ) {
+          return;
+        }
+        if (open) {
+          setSettled(true);
+        } else if (unmountWhenClosed) {
           setMounted(false);
         }
       }}

@@ -84,7 +84,7 @@ const INTERNAL_ERROR: WorkerSettlementSaveError = {
 const INVALID_RESPONSE: WorkerSettlementSaveError = {
   code: "invalid_response",
   message:
-    "The saved settlement could not be verified. Refresh the Job hisab before trying again.",
+    "The saved settlement could not be verified. Refresh the reconciliation before trying again.",
 };
 const UNKNOWN_SAVE_MESSAGE =
   "The settlement could not be confirmed yet. Check again before retrying.";
@@ -283,6 +283,14 @@ export class WorkerSettlementSaveController {
     this.retryBlocked = null;
     this.intent = { context, input, reference };
     return this.runPost();
+  }
+
+  /** Reads the original save's outcome without sending it again. */
+  check(): Promise<WorkerSettlementSaveState> {
+    if (this.disposed || !this.intent) return Promise.resolve(this.state);
+    if (this.active) return this.active;
+    if (this.state.status !== "uncertain") return Promise.resolve(this.state);
+    return this.runCheck(this.intent);
   }
 
   retry(): Promise<WorkerSettlementSaveState> {

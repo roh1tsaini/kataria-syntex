@@ -8,6 +8,11 @@
   min-width: 0;
 }
 
+.register-board-panel {
+  min-width: 0;
+  border-radius: var(--radius-surface);
+}
+
 /* Boards sit directly on the page background so columns avoid card-in-card chrome. */
 .ui-register:has(.register-board, .register-loading-board) {
   overflow: visible;
@@ -39,8 +44,8 @@
   --board-drop-tint-strong: color-mix(in srgb, var(--primary) 13%, transparent);
 }
 
-/* Phone column tabs use the shared section chips (screens.css); the board
- * container leaves overflow visible so outside focus rings are not clipped. */
+/* Phone column tabs use the shared scrolling section chips (screens.css);
+ * keep the visual gap below the tabs after focus-room padding. */
 .register-board-tabs {
   margin-bottom: var(--surface-padding);
 }
@@ -58,7 +63,7 @@
 
 .register-board-scroll:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: -2px;
+  outline-offset: calc(-1 * var(--focus-outline-w));
 }
 
 .register-board {
@@ -180,7 +185,7 @@
 
 .register-board-see-all:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-outline-offset);
 }
 
 /* An empty column is one calm centred line; dashes belong to the drag source. */
@@ -379,7 +384,7 @@
   max-width: 100%;
   overflow: hidden;
   border-radius: var(--shape-sm);
-  padding: 2px var(--space-1-5);
+  padding: var(--space-0-5) var(--space-1-5);
   font-size: var(--text-meta);
   font-weight: 500;
   text-overflow: ellipsis;
@@ -453,6 +458,10 @@
 }
 
 @media (width < 768px) {
+  .register-board-tabs {
+    margin-block-end: calc(var(--surface-padding) - var(--focus-room));
+  }
+
   .register-board-column {
     flex: 1 1 100%;
   }

@@ -212,7 +212,7 @@ export function demoSearchApi({
             title: `${r.arrival.challanNo || "Arrival"} · ${data.parties.find((p) => p.id === r.arrival.workerId)?.name ?? "Worker"}`,
             subtitle: r.arrival.date,
             badge: r.matchingStatus.replaceAll("_", " "),
-            href: `/job-work/receives?task=detail:${r.arrival.id}`,
+            href: `/job-work/received?task=detail:${r.arrival.id}`,
           }));
     }
     if (

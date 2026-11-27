@@ -49,6 +49,7 @@ import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { PageLayout } from "@/ui/components/page-layout";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 import { WorkPage } from "@/ui/components/work-page";
+import { useShellBackAction } from "@/ui/components/shell-back";
 import {
   RegisterServerEnd,
   RegisterServerStart,
@@ -78,6 +79,7 @@ import {
   type RegisterSortOption,
 } from "@/ui/components/register-controls";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -284,10 +286,24 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   );
 });
 
+function MasterLoadingLayer({
+  width,
+  active,
+  onBack,
+}: {
+  width: "form" | "standard";
+  active: boolean;
+  onBack: () => void;
+}) {
+  useShellBackAction(active ? { onBack, label: "Back" } : null);
+  return <WorkLayerSkeleton width={width} />;
+}
+
 export function MastersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const parsed = masterKindSchema.safeParse(searchParams.get("list"));
   const requestedKind = parsed.success ? parsed.data : "company";
+  const listNavRef = useSectionChipsScroll(requestedKind);
   const user = useAuth((state) => state.user);
   const canManage = canWork(user, "masters.manage");
   const account = registerAccountKey(user);
@@ -472,7 +488,8 @@ export function MastersPage() {
       className: "work-page-layer",
     };
     const detail = layer.id ? detailById.get(layer.id) : undefined;
-    const record = detail?.data?.record;
+    const detailRecord = detail?.data?.record;
+    const record = detailRecord?.kind === kind ? detailRecord : undefined;
     if (
       detail?.error &&
       !(detail.error instanceof ApiError && detail.error.status === 404)
@@ -504,19 +521,34 @@ export function MastersPage() {
     if ((layer.id && !record) || changingList)
       return (
         <div key={`${layer.kind}:${index}`} {...layerProps}>
-          <WorkLayerSkeleton
+          <MasterLoadingLayer
             width={layer.kind === "form" ? "form" : "standard"}
+            active={top}
+            onBack={() => closeLayers(index)}
           />
         </div>
       );
     if (layer.kind === "form") {
-      const editing = layer.id === null ? null : (record ?? null);
+      if (layer.id === null) {
+        return (
+          <div key={`form:new:${index}`} {...layerProps}>
+            <MasterFormPage
+              key={`${kind}:form:new`}
+              kind={kind}
+              editing={null}
+              onBack={() => closeLayers(index)}
+              onSaved={formSaved}
+            />
+          </div>
+        );
+      }
+      if (!record) return null;
       return (
-        <div key={`form:${layer.id ?? "new"}:${index}`} {...layerProps}>
+        <div key={`form:${record.id}:${index}`} {...layerProps}>
           <MasterFormPage
-            key={`${kind}:form:${layer.id ?? "new"}`}
+            key={`${kind}:form:${record.id}`}
             kind={kind}
-            editing={editing}
+            editing={record}
             onBack={() => closeLayers(index)}
             onSaved={formSaved}
           />
@@ -565,7 +597,7 @@ export function MastersPage() {
           />
           <div className="flex flex-col gap-2">
             <nav aria-label="Master lists">
-              <div className="section-chips master-list-nav">
+              <div ref={listNavRef} className="section-chips master-list-nav">
                 {MASTER_LISTS.map((item) => (
                   <Link
                     key={item.kind}

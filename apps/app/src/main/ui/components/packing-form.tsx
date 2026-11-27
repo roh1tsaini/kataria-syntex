@@ -35,6 +35,7 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
@@ -154,7 +155,7 @@ function validateBox(
     issues.cones = "Enter a whole number of cones.";
   }
   if (box.manualLess && (metrics.lessKg === null || metrics.lessKg < 0)) {
-    issues.less = "Enter the less weight, or stop entering it by hand.";
+    issues.less = "Enter the tare weight, or stop entering it by hand.";
   }
   if (metrics.netKg !== null && metrics.netKg <= 0) {
     issues.net = "Net weight must be above zero. Check the gross and tare.";
@@ -318,7 +319,7 @@ function PackingBoxInputs({
         <div className="grid content-start gap-(--space-inline)">
           <Field data-invalid={lessInvalid || undefined}>
             <FieldLabel htmlFor={box.manualLess ? lessId : undefined}>
-              Less weight
+              Tare weight
             </FieldLabel>
             {box.manualLess ? (
               <UnitSuffixInput
@@ -369,7 +370,7 @@ function PackingBoxInputs({
                 })
               }
             />
-            Enter less by hand
+            Enter tare manually
           </label>
         </div>
 
@@ -999,6 +1000,7 @@ export function PackingForm({
             inputRef={dateRef}
             label="Packing date"
             value={date}
+            description={`Financial year ${packingFy || "—"}`}
             error={headerErrors.date}
             onInvalidChange={setInvalidDate}
             onChange={(value) => {
@@ -1006,12 +1008,6 @@ export function PackingForm({
               setHeaderErrors((current) => ({ ...current, date: undefined }));
             }}
           />
-          <Field>
-            <FieldLabel>Financial year</FieldLabel>
-            <div className="draft-derived-value" data-code="">
-              <span>{packingFy || "—"}</span>
-            </div>
-          </Field>
           <PickerField
             label="Customer"
             value={customerId}
@@ -1035,7 +1031,7 @@ export function PackingForm({
               value={lotNo}
               readOnly={hasLockedBoxes}
               maxLength={40}
-              placeholder="KS-1048"
+              placeholder="e.g. KS-1048"
               className="font-mono tracking-(--tracking-code)"
               aria-invalid={Boolean(headerErrors.lotNo) || undefined}
               aria-describedby={
@@ -1179,7 +1175,7 @@ export function PackingForm({
               </span>
             </div>
             <div className="draft-total-cell">
-              <span className="draft-total-label">Less</span>
+              <span className="draft-total-label">Tare</span>
               <span className="draft-total-value">
                 {fmtKg(totals.totalLessKg)}{" "}
                 <span className="draft-total-unit">kg</span>
@@ -1198,7 +1194,7 @@ export function PackingForm({
             {totals.hasNegativeNet && (
               <p className="draft-totals-warning">
                 <TriangleAlert aria-hidden />A box has a net weight below zero.
-                Check its gross and less weight.
+                Check its gross and tare weight.
               </p>
             )}
           </div>
@@ -1245,7 +1241,7 @@ export function PackingForm({
                             metrics.grossKg !== null &&
                               `Gross ${fmtKg(metrics.grossKg)} kg`,
                             metrics.lessKg !== null &&
-                              `Less ${fmtKg(metrics.lessKg)} kg`,
+                              `Tare ${fmtKg(metrics.lessKg)} kg`,
                             metrics.cones !== null && `${metrics.cones} cones`,
                             box.isReject && box.rejectNote.trim(),
                           ]
@@ -1346,9 +1342,14 @@ export function PackingForm({
       <div className="work-page-actions">
         {canSave && <OperationSaveRecovery {...operationSave} />}
         {canSave && !recovery && (
-          <Button type="submit" form="packing-form-fields" disabled={locked}>
-            {operationSave.busy === "write" ? "Saving…" : "Save packing"}
-          </Button>
+          <LoadingButton
+            type="submit"
+            form="packing-form-fields"
+            loading={operationSave.busy === "write"}
+            disabled={locked}
+          >
+            Save packing
+          </LoadingButton>
         )}
       </div>
     </WorkPage>

@@ -518,7 +518,10 @@
 
 .date-picker-popover.ui-popover {
   width: var(--calendar-w);
-  max-height: min(var(--available-height, 100dvh), calc(100dvh - 24px));
+  max-height: min(
+    var(--available-height, 100dvh),
+    calc(100dvh - var(--space-6))
+  );
   overflow: auto;
   padding: var(--calendar-padding);
   scrollbar-width: thin;
@@ -1223,6 +1226,10 @@
   min-width: 0;
 }
 
+.ui-view-switch[data-switching-height="true"] {
+  overflow: hidden;
+}
+
 .ui-view-switch-content {
   min-width: 0;
   transform-origin: center top;
@@ -1273,4 +1280,8 @@
 .ui-expand-inner {
   min-height: 0;
   overflow: hidden;
+}
+
+.ui-expand[data-open="true"][data-settled="true"] > .ui-expand-inner {
+  overflow: visible;
 }

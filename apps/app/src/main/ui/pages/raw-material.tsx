@@ -18,7 +18,6 @@ import {
   ArrowUpFromLine,
   Building2,
   History,
-  Layers,
   PackageOpen,
   Plus,
   Scale,
@@ -64,6 +63,7 @@ const HistoryPage = lazy(() =>
     default: module.HistoryPage,
   })),
 );
+import { MoreMenu } from "@/ui/components/more-menu";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
@@ -124,6 +124,7 @@ import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import {
   Empty,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -722,7 +723,7 @@ export function RawMaterialPage() {
           setDeleting(true);
           try {
             await deleteRawEntry(entry.id);
-            toastSuccess("Entry deleted.");
+            toastSuccess("Entry deleted");
             closeLayers(0);
             void refreshEntries();
           } catch (err) {
@@ -1021,32 +1022,32 @@ export function RawMaterialPage() {
     ) : undefined
   ) : (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={openQualityStock}
-      >
-        <Layers aria-hidden className="size-4" />
-        Stock by quality
-      </Button>
+      <MoreMenu
+        label="More raw material actions"
+        items={[
+          {
+            id: "quality-stock",
+            label: "Stock by quality",
+            onSelect: openQualityStock,
+          },
+          ...(canManage
+            ? [
+                {
+                  id: "opening-stock",
+                  label: "Opening stock",
+                  onSelect: openOpening,
+                },
+              ]
+            : []),
+        ]}
+      />
       {canManage && (
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={openOpening}
-          >
-            Opening stock
-          </Button>
-          <PagePrimaryAction
-            onClick={openCreate}
-            icon={<Plus aria-hidden />}
-            label="New receipt"
-            title="New receipt"
-          />
-        </>
+        <PagePrimaryAction
+          onClick={openCreate}
+          icon={<Plus aria-hidden />}
+          label="New receipt"
+          title="New receipt"
+        />
       )}
     </div>
   );
@@ -1341,6 +1342,11 @@ export function RawMaterialPage() {
                           <Building2 aria-hidden />
                         </EmptyMedia>
                         <EmptyTitle>Add a company first</EmptyTitle>
+                        <EmptyDescription>
+                          {canAddCompany
+                            ? "Use Add company to set up the company that receives yarn."
+                            : "Ask the owner to add the company that receives yarn."}
+                        </EmptyDescription>
                       </EmptyHeader>
                     </Empty>
                   ) : !hasEntries ? (
@@ -1350,6 +1356,11 @@ export function RawMaterialPage() {
                           <PackageOpen aria-hidden />
                         </EmptyMedia>
                         <EmptyTitle>No yarn received yet</EmptyTitle>
+                        <EmptyDescription>
+                          {canManage
+                            ? "Use New receipt to record the first yarn delivery."
+                            : "Yarn deliveries appear here once they are recorded."}
+                        </EmptyDescription>
                       </EmptyHeader>
                     </Empty>
                   ) : filteredEntries.length === 0 ? (

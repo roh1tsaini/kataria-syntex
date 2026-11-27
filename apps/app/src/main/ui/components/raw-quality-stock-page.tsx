@@ -1,11 +1,14 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Layers } from "lucide-react";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared";
 import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import { registerAccountKey } from "@/lib/query";
 import { rawQualityStockQuery } from "@/lib/raw-register-queries";
 import { useMasters } from "@/store/masters";
 import { MetricStrip } from "@/ui/components/metric-strip";
+import { Skeleton } from "@/ui/components/motion";
+import { RegisterNoMatches } from "@/ui/components/register-controls";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { RawStockStatus } from "@/ui/components/raw-stock-facts";
 import { WorkPage } from "@/ui/components/work-page";
@@ -17,7 +20,15 @@ import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
 } from "@/ui/components/ui/sliding-choice";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
 import { WeightInput } from "@/ui/components/weight-input";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import "@/ui/styles/job-work.css";
 
 type ViewFilter = "active" | "all";
@@ -213,10 +224,58 @@ export function RawQualityStockPage({
           </SlidingChoiceGroup>
         </div>
 
-        {!query.isPending && visibleGroups.length === 0 && !query.error && (
-          <ScreenNotice>
-            No matching quality stock groups for this company.
-          </ScreenNotice>
+        {query.isPending && !query.error && (
+          <DelayedSkeleton>
+            <div
+              role="status"
+              aria-label="Loading quality stock"
+              className="flex flex-col gap-(--space-grid)"
+            >
+              {Array.from({ length: 3 }, (_, row) => (
+                <div
+                  key={row}
+                  aria-hidden
+                  className="ui-surface space-y-(--space-grid)"
+                >
+                  <div className="space-y-2">
+                    <Skeleton className="h-5 w-32 max-w-full" />
+                    <Skeleton className="h-3 w-48 max-w-full" />
+                  </div>
+                  <div className="grid grid-cols-2 gap-(--space-grid) md:grid-cols-3">
+                    {Array.from({ length: 3 }, (_, fact) => (
+                      <div key={fact} className="space-y-2">
+                        <Skeleton className="h-3 w-20" />
+                        <Skeleton className="h-4 w-24" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </DelayedSkeleton>
+        )}
+
+        {query.data && groups.length === 0 && (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Layers aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>No stock by quality yet</EmptyTitle>
+              <EmptyDescription>
+                Receipts appear here grouped by quality.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
+
+        {query.data && groups.length > 0 && visibleGroups.length === 0 && (
+          <RegisterNoMatches
+            onClear={() => {
+              setSearch("");
+              setFilter("all");
+            }}
+          />
         )}
 
         {visibleGroups.map((group) => {

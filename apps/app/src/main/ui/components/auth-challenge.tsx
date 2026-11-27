@@ -30,7 +30,7 @@ export function AuthChallenge({
     if (!isPlainBrowser()) return;
     callback.current(null);
     if (!siteKey) {
-      setError("Verification is unavailable. Please try again later.");
+      setError("Verification is unavailable. Try again later.");
       return;
     }
     let cancelled = false;
@@ -50,12 +50,12 @@ export function AuthChallenge({
           "expired-callback": () => callback.current(null),
           "error-callback": () => {
             callback.current(null);
-            setError("Verification failed. Please try again.");
+            setError("Verification failed. Try again.");
           },
         });
       } catch {
         callback.current(null);
-        setError("Verification could not start. Please try again.");
+        setError("Verification could not start. Try again.");
       }
     };
     if (window.turnstile) render();

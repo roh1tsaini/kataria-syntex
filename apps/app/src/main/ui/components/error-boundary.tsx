@@ -70,7 +70,11 @@ function ErrorFallback({
           <TriangleAlert aria-hidden />
         </EmptyMedia>
         <EmptyHeader>
-          <EmptyTitle role="heading" aria-level={1} className="text-2xl">
+          <EmptyTitle
+            role="heading"
+            aria-level={1}
+            className="text-(length:--text-page)"
+          >
             {stale ? "App needs a reload" : "This page could not open"}
           </EmptyTitle>
           <EmptyDescription>

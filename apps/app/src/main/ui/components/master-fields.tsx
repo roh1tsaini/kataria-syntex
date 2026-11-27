@@ -488,7 +488,7 @@ function QualityDetailFields({
           error={errors.hsnCode}
         />
         <TextField
-          label="Tube nose colour"
+          label="Tube nose color"
           value={value.tubeColor}
           onChange={(tubeColor) => onChange({ ...value, tubeColor })}
           maxLength={30}
@@ -1683,7 +1683,7 @@ export function MasterFields({
             onChange={(grams) => onChange({ ...value, grams })}
             hint={
               value.type === "tube"
-                ? "Packing works out Less = Cheese × this weight + the cover weight. Staff can still type Less by hand."
+                ? "Packing works out the tare as cones × this weight plus the cover weight. Staff can still enter the tare by hand."
                 : "Packing adds this cover weight once per box."
             }
             error={errors.grams}

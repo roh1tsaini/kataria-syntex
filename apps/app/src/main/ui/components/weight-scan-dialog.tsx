@@ -348,7 +348,7 @@ export function WeightScanDialog({
               {locked ? (
                 <CircleCheck aria-hidden />
               ) : engine.status === "loading" ? (
-                <Spinner className="size-4" />
+                <Spinner />
               ) : (
                 <ScanLine aria-hidden />
               )}

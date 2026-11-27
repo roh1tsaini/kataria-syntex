@@ -140,7 +140,7 @@ export const workerMonthlySettlementEvents = mysqlTable(
 );
 
 /** Optional quantity-only dyer report/invoice comparison figures per worker and month. */
-export const workerMonthlyHisab = mysqlTable(
+export const workerMonthlyStatement = mysqlTable(
   "worker_monthly_hisab",
   {
     id: varchar("id", { length: 36 }).primaryKey(),

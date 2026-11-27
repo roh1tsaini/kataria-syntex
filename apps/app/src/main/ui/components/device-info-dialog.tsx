@@ -109,9 +109,13 @@ export function DeviceInfoDialog({
                 <DialogDescription className="device-popup-subtitle">
                   <span>{devicePlatformLabel(device.platform)}</span>
                   {device.isCurrent ? (
-                    <Badge variant="secondary">This device</Badge>
+                    <Badge variant="secondary" className="status-badge">
+                      This device
+                    </Badge>
                   ) : (
-                    <Badge variant="outline">Signed in</Badge>
+                    <Badge variant="outline" className="status-badge">
+                      Signed in
+                    </Badge>
                   )}
                 </DialogDescription>
               </div>

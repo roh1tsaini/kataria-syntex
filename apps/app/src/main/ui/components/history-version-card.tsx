@@ -149,7 +149,7 @@ export function HistoryVersionCard({
           >
             <span>{open ? "Hide details" : "Show details"}</span>
             <ChevronDown
-              className="history-version-chevron size-4"
+              className="history-version-chevron size-(--icon-size)"
               data-open={open || undefined}
               aria-hidden
             />

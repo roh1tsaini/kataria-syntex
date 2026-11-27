@@ -117,8 +117,8 @@ const ColourProgramPage = lazyRoute(() =>
     default: m.ColourProgramPage,
   })),
 );
-const JobHisabPage = lazyRoute(() =>
-  import("@/ui/pages/job-hisab").then((m) => ({ default: m.default })),
+const JobReconciliationPage = lazyRoute(() =>
+  import("@/ui/pages/job-reconciliation").then((m) => ({ default: m.default })),
 );
 const PackingPage = lazyRoute(() =>
   import("@/ui/pages/packing").then((m) => ({ default: m.PackingPage })),
@@ -151,9 +151,9 @@ const routePreloaders: Record<string, () => Promise<unknown>> = {
   "/devices": DevicesPage.preload,
   "/raw-material": RawMaterialPage.preload,
   "/job-work": JobWorkPage.preload,
-  "/job-work/receives": WorkerArrivalsPage.preload,
-  "/job-work/colour-program": ColourProgramPage.preload,
-  "/job-work/hisab": JobHisabPage.preload,
+  "/job-work/received": WorkerArrivalsPage.preload,
+  "/job-work/color-program": ColourProgramPage.preload,
+  "/job-work/reconciliation": JobReconciliationPage.preload,
   "/packing": PackingPage.preload,
   "/challans": ChallansPage.preload,
   "/color-recipes": ColorRecipesPage.preload,
@@ -202,9 +202,9 @@ const SHELL_SCREENS: Record<ShellRoute, ReactNode> = {
   "/orders": <OrdersPage />,
   "/raw-material": <RawMaterialPage />,
   "/job-work": <JobWorkPage />,
-  "/job-work/receives": <WorkerArrivalsPage />,
-  "/job-work/colour-program": <ColourProgramPage />,
-  "/job-work/hisab": <JobHisabPage />,
+  "/job-work/received": <WorkerArrivalsPage />,
+  "/job-work/color-program": <ColourProgramPage />,
+  "/job-work/reconciliation": <JobReconciliationPage />,
   "/packing": <PackingPage />,
   "/challans": <ChallansPage />,
   "/color-recipes": <ColorRecipesPage />,
@@ -279,12 +279,13 @@ function legacyJobPath(pathname: string) {
     case "/send-to-job-worker":
       return "/job-work";
     case "/receive-from-job-worker":
-      return "/job-work/receives";
+      return "/job-work/received";
     case "/colour-program":
-      return "/job-work/colour-program";
+      return "/job-work/color-program";
+    case "/reconciliation":
     case "/job-hisab":
     case "/hisab":
-      return "/job-work/hisab";
+      return "/job-work/reconciliation";
     default:
       return null;
   }

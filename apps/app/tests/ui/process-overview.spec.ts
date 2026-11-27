@@ -307,8 +307,8 @@ test("a partial send uses the receipt's actual batch, survives reload and return
     .click();
   await form.getByLabel("Gross weight", { exact: true }).fill("40");
   await form.getByRole("button", { name: "Packaging tare and bags" }).click();
-  await form.getByLabel("Enter less manually").check();
-  await form.getByLabel("Less weight", { exact: true }).fill("0");
+  await form.getByLabel("Enter tare manually").check();
+  await form.getByLabel("Tare weight", { exact: true }).fill("0");
   await form
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();
@@ -562,7 +562,7 @@ test("an invalid stock response reports failure and retries without displaying z
   );
   await page.goto("/");
   await expect(
-    page.getByText(/Receipts and stock: Could not load/),
+    page.getByText("Could not load receipts and stock."),
   ).toBeVisible();
   if (isMobile) {
     await expect(

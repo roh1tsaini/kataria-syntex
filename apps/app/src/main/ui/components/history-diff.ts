@@ -116,7 +116,7 @@ export function rawFields(
       value: data.eachBagKg === null ? "Empty" : `${fmtKg(data.eachBagKg)} kg`,
       identity: String(data.eachBagKg),
     },
-    { key: "cones", label: "Cheese (cones)", value: display(data.cones) },
+    { key: "cones", label: "Cones", value: display(data.cones) },
     { key: "boxes", label: "Boxes", value: display(data.boxes) },
     { key: "doNo", label: "DO no", value: display(data.doNo) },
     {
@@ -197,7 +197,7 @@ export function packingFields(data: PackingRecord): DiffField[] {
         label: box.boxNo || `Box ${index + 1}`,
         value: [
           `Gross ${fmtKg(weights.grossKg)} kg`,
-          `Less ${fmtKg(weights.lessKg)} kg${box.manualLess ? " (manual)" : ""}`,
+          `Tare ${fmtKg(weights.lessKg)} kg${box.manualLess ? " (manual)" : ""}`,
           `Net ${fmtKg(weights.netKg)} kg`,
           `${weights.cones} cones`,
           box.isReject
@@ -310,7 +310,7 @@ export function challanFields(data: ChallanRecord): DiffField[] {
           row.bags ? `${row.bags} bags` : null,
           row.cones ? `${row.cones} cones` : null,
           `Gross ${fmtKg(weights.grossKg)} kg`,
-          `Less ${fmtKg(weights.lessKg)} kg`,
+          `Tare ${fmtKg(weights.lessKg)} kg`,
           `Net ${fmtKg(weights.netKg)} kg`,
         ]
           .filter(Boolean)
@@ -461,7 +461,7 @@ export function masterFields(
     add("ply", "Ply", data.ply);
     add("qualityName", "Quality word", data.qualityName);
     add("hsnCode", "HSN code", data.hsnCode);
-    add("tubeColor", "Tube nose colour", data.tubeColor);
+    add("tubeColor", "Tube nose color", data.tubeColor);
     for (const alias of data.aliases)
       add(`alias:${alias}`, "Other name", alias);
   }

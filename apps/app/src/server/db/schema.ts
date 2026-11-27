@@ -29,7 +29,7 @@ export { rawStockEvidence } from "./raw-stock-evidence";
 export { pvcTubeItems, pvcTubeLedger } from "./pvc-tubes";
 export {
   workerMissingCases,
-  workerMonthlyHisab,
+  workerMonthlyStatement,
   workerMonthlySettlementEvents,
   workerMonthlySettlements,
   workerResponsibilityEvents,

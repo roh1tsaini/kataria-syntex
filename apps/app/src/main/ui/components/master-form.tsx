@@ -23,6 +23,7 @@ import {
 import { WorkPage } from "@/ui/components/work-page";
 import { focusFirstInvalid } from "@/ui/components/ui/row-sheet";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/styles/masters.css";
 
@@ -48,10 +49,16 @@ export function MasterFormPage({
   const pending = useRef(false);
   // A pending save holds the browser-history trap and blocks in-app navigation.
   usePendingSaveGuard(saving);
+  const snapshot = JSON.stringify(draft);
+  const [baseline] = useState(snapshot);
+  const { requestBack: confirmBack, dialog } = useDiscardGuard(
+    canManage && snapshot !== baseline,
+    onBack,
+  );
   // The Back action leaves only when no save is in flight.
   const requestBack = () => {
     if (pending.current) return;
-    onBack();
+    confirmBack();
   };
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
@@ -109,6 +116,7 @@ export function MasterFormPage({
       onBack={requestBack}
       backDisabled={saving}
     >
+      {dialog}
       <div className="master-form-column">
         <form
           ref={formRef}

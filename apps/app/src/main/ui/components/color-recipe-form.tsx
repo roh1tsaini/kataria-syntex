@@ -39,6 +39,7 @@ import { DyeSuggestionField } from "@/ui/components/dye-suggestion-field";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import {
   Field,
@@ -758,7 +759,7 @@ export function ColorRecipeForm({
                 id={shadeNameId}
                 value={shadeName}
                 maxLength={120}
-                placeholder="Off white"
+                placeholder="e.g. Off white"
                 aria-invalid={Boolean(headerErrors.shadeName) || undefined}
                 aria-describedby={
                   headerErrors.shadeName ? `${shadeNameId}-error` : undefined
@@ -813,7 +814,7 @@ export function ColorRecipeForm({
                 id={yarnTypeId}
                 value={yarnType}
                 maxLength={60}
-                placeholder="Polyester"
+                placeholder="e.g. Polyester"
                 onChange={(event) => setYarnType(event.target.value)}
               />
             </Field>
@@ -1155,22 +1156,25 @@ export function ColorRecipeForm({
         {canSave && <OperationSaveRecovery {...operationSave} />}
         {canSave && !recovery && seededRecipe && (
           <Button
-            variant="destructive"
+            variant="destructive-outline"
             type="button"
             onClick={removeRecipe}
             disabled={locked}
+            className="md:mr-auto"
           >
-            Delete recipe
+            <Trash2 aria-hidden />
+            <span>Delete recipe</span>
           </Button>
         )}
         {canSave && !recovery && (
-          <Button
+          <LoadingButton
             type="submit"
             form="color-recipe-form-fields"
+            loading={operationSave.busy === "write"}
             disabled={locked}
           >
-            {operationSave.busy === "write" ? "Saving…" : "Save recipe"}
-          </Button>
+            Save recipe
+          </LoadingButton>
         )}
       </div>
     </WorkPage>

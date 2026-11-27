@@ -111,7 +111,7 @@ export function WorkerArrivalDetails({
         >
           <h3 className="job-detail-title">Portion {index + 1}</h3>
           <div className="flex flex-wrap gap-2">
-            <Badge variant="outline">
+            <Badge variant="outline" className="status-badge">
               {arrivalMatchingLabel(output.matchingStatus)}
             </Badge>
             <Badge
@@ -122,6 +122,7 @@ export function WorkerArrivalDetails({
                     ? "success"
                     : "secondary"
               }
+              className="status-badge"
             >
               {output.qcStatus === "failed"
                 ? "Failed / keep separate"

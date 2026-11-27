@@ -369,7 +369,7 @@ export async function searchWorkspaceData(
               [r.challan ? r.name : null, fmtDay(r.date)]
                 .filter(Boolean)
                 .join(" · ") || undefined,
-            href: `/job-work/receives?task=detail:${r.id}`,
+            href: `/job-work/received?task=detail:${r.id}`,
           }));
         })()
       : [],

@@ -88,7 +88,7 @@
 | `cleanup-artifacts` | All artifact consumers                                 | Delete temporary artifacts and retain the latest 5 Pipeline runs, including the current run |
 
 - `checks`, `tests`, all `browser` shards and `build` run concurrently after `prepare`. Any failed, cancelled or unexpectedly skipped lane fails `gate`. Keep `gate`'s check name unchanged for branch protection.
-- Each browser shard uses two workers and the local demo server. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and local commands: [spec.md](apps/app/spec.md#14-dev--test).
+- Each browser shard uses two workers and the local demo server. CI records screenshots on failure and traces on the first retry. A pass on retry still fails validation. Test scope and commands: [spec.md](apps/app/spec.md#14-dev--test).
 - Test artifacts retain for 1 day, including failed PRs. `ks-app-test-results-unit` contains coverage and JUnit results. Each `ks-app-test-results-browser-N` contains JUnit and JSON results with test timings. Failed shards also include an HTML report with available screenshots and retry traces. Artifact cleanup preserves the `ks-app-test-results` prefix until expiry or run-history cleanup.
 - `.github/actions/setup-workspace/action.yml` centralizes pinned Bun setup, frozen installs (`HUSKY=0`) and package download caching by OS, architecture, lockfile and workspace. `node_modules` is never cached.
 - Validation and build lanes restore separate Turbo caches. Desktop toolchain and Gradle caches remain enabled.

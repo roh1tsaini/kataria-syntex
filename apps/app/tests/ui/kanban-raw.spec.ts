@@ -359,8 +359,8 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
     .click();
   await send.getByLabel("Gross weight", { exact: true }).fill("40");
   await send.getByRole("button", { name: "Packaging tare and bags" }).click();
-  await send.getByLabel("Enter less manually").check();
-  await send.getByLabel("Less weight", { exact: true }).fill("0");
+  await send.getByLabel("Enter tare manually").check();
+  await send.getByLabel("Tare weight", { exact: true }).fill("0");
   await send
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();
@@ -516,8 +516,8 @@ test("an uncertain send stays on the guarded form without a second write", async
     .click();
   await send.getByLabel("Gross weight", { exact: true }).fill("1");
   await send.getByRole("button", { name: "Packaging tare and bags" }).click();
-  await send.getByLabel("Enter less manually").check();
-  await send.getByLabel("Less weight", { exact: true }).fill("0");
+  await send.getByLabel("Enter tare manually").check();
+  await send.getByLabel("Tare weight", { exact: true }).fill("0");
   await send
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();

@@ -37,6 +37,7 @@ import {
 } from "@/store/draft-workspaces";
 import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
   Field,
@@ -185,7 +186,7 @@ function validateChallanRow(
   }
   const rawLess = parseNumberField(row.lessKg);
   if (rawLess !== null && (Number.isNaN(rawLess) || rawLess < 0)) {
-    issues.lessKg = "Enter zero or a valid less weight.";
+    issues.lessKg = "Enter zero or a valid tare weight.";
   }
   // Uses the same whole-gram weights as the net shown beside it.
   if (metrics.netKg !== null && metrics.netKg <= 0) {
@@ -326,7 +327,7 @@ function ChallanRowInputs({
             value={row.lotNo}
             readOnly={isDelivery}
             maxLength={60}
-            placeholder="KS-1048"
+            placeholder="e.g. KS-1048"
             className="font-mono tracking-(--tracking-code)"
             aria-invalid={(!isDelivery && Boolean(errors.lotNo)) || undefined}
             aria-describedby={
@@ -434,7 +435,7 @@ function ChallanRowInputs({
           )}
         </Field>
         <Field data-invalid={lessInvalid || undefined}>
-          <FieldLabel htmlFor={lessId}>Less weight</FieldLabel>
+          <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
           <UnitSuffixInput
             id={lessId}
             suffix="kg"
@@ -1167,7 +1168,7 @@ export function ChallanForm({
                   value={customSeries}
                   readOnly={Boolean(initialDraft)}
                   maxLength={16}
-                  placeholder="SMP/26"
+                  placeholder="e.g. SMP/26"
                   className="font-mono tracking-(--tracking-code)"
                   aria-invalid={Boolean(headerErrors.customSeries) || undefined}
                   aria-describedby={
@@ -1303,7 +1304,7 @@ export function ChallanForm({
               </span>
             </div>
             <div className="draft-total-cell">
-              <span className="draft-total-label">Less</span>
+              <span className="draft-total-label">Tare</span>
               <span className="draft-total-value">
                 {fmtKg(totals.totalLessKg)}{" "}
                 <span className="draft-total-unit">kg</span>
@@ -1321,7 +1322,7 @@ export function ChallanForm({
             </div>
             {totals.hasNegativeNet && (
               <p className="draft-totals-warning">
-                <TriangleAlert aria-hidden />A row has more less weight than
+                <TriangleAlert aria-hidden />A row has more tare weight than
                 gross weight. Check its weights.
               </p>
             )}
@@ -1693,9 +1694,14 @@ export function ChallanForm({
       <div className="work-page-actions">
         {canSave && <OperationSaveRecovery {...operationSave} />}
         {canSave && !recovery && (
-          <Button type="submit" form="challan-form-fields" disabled={locked}>
-            {operationSave.busy === "write" ? "Saving…" : "Save challan"}
-          </Button>
+          <LoadingButton
+            type="submit"
+            form="challan-form-fields"
+            loading={operationSave.busy === "write"}
+            disabled={locked}
+          >
+            Save challan
+          </LoadingButton>
         )}
       </div>
     </WorkPage>

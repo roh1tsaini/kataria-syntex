@@ -25,7 +25,7 @@ async function fits(page: Page) {
   expect(overflow).toEqual([]);
 }
 
-test("send allowance, planned kg colour program delivery, optional QC and worker invoice, and negative closing quality ledger", async ({
+test("send allowance, planned kg color program delivery, optional QC and worker invoice, and negative closing quality ledger", async ({
   page,
   isMobile,
 }) => {
@@ -46,7 +46,7 @@ test("send allowance, planned kg colour program delivery, optional QC and worker
   await sendForm.getByRole("button", { name: "Planned color groups" }).click();
   await choose(page, "Planned color", "Maroon-8016");
   await sendForm
-    .getByLabel("Planned kg (colour program)", { exact: true })
+    .getByLabel("Planned kg (color program)", { exact: true })
     .fill("120");
   await choose(page, "Delivery party", "Shah Textiles");
   await choose(page, "Broker", "Navkar Yarn Agency");
@@ -127,7 +127,7 @@ test("send allowance, planned kg colour program delivery, optional QC and worker
   ).toBeVisible();
   await expect(details.getByText(/-90 kg/)).toBeVisible();
 
-  await page.goto("/job-work/colour-program");
+  await page.goto("/job-work/color-program");
   await expect(page.getByText("Maroon").first()).toBeVisible();
   await expect(page.getByText("Navkar Yarn Agency").first()).toBeVisible();
   await fits(page);

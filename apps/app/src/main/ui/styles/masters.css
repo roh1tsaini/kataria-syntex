@@ -112,8 +112,6 @@
   overflow-wrap: break-word;
 }
 
-/* Phone keeps every category on screen: the capsule tabs wrap instead of
-   scrolling sideways behind the screen edge. */
 @media (width < 768px) {
   .master-field-grid,
   .master-ingredient {

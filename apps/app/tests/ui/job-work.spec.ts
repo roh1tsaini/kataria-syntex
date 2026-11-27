@@ -109,7 +109,7 @@ for (const theme of ["light", "dark"] as const) {
     });
     await status.click();
     const statusOption = page.getByRole("option", {
-      name: "All send-outs",
+      name: "All sends",
       exact: true,
     });
     await expect(statusOption).toBeVisible();
@@ -176,8 +176,8 @@ for (const theme of ["light", "dark"] as const) {
     await choose(page, "Yarn source", /KS-1048/);
     await form.getByLabel("Gross weight", { exact: true }).fill("100");
     await form.getByRole("button", { name: "Packaging tare and bags" }).click();
-    await form.getByLabel("Enter less manually").check();
-    await form.getByLabel("Less weight", { exact: true }).fill("0");
+    await form.getByLabel("Enter tare manually").check();
+    await form.getByLabel("Tare weight", { exact: true }).fill("0");
     await fits(page);
     await form
       .getByRole("button", { name: "Review send-out", exact: true })

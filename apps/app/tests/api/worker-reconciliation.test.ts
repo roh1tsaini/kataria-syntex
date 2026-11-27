@@ -117,15 +117,15 @@ function installPermissionDb(permissions: readonly WorkPermission[]) {
         })),
         rowsAffected: 1,
       },
-      { headers: { "TiDB-Session": "hisab-perm-session" } },
+      { headers: { "TiDB-Session": "statement-perm-session" } },
     );
   }) as unknown as typeof fetch);
 }
 
 afterEach(() => mock.restore());
 
-describe("Job Hisab route permissions", () => {
-  test("job_work.manage without job_work.settle can read hisab and save comparison, but is forbidden from settling", async () => {
+describe("job work reconciliation route permissions", () => {
+  test("job_work.manage without job_work.settle can read statement and save comparison, but is forbidden from settling", async () => {
     installPermissionDb(["job_work.manage"]);
 
     const getRes = await app.request(
@@ -136,7 +136,7 @@ describe("Job Hisab route permissions", () => {
     expect(getRes.status).toBe(200);
 
     const putRes = await app.request(
-      "/api/job-work/reconciliation/hisab",
+      "/api/job-work/reconciliation/statement",
       {
         method: "PUT",
         headers: { ...headers, "Content-Type": "application/json" },
@@ -200,7 +200,7 @@ describe("Job Hisab route permissions", () => {
     expect(getRes.status).toBe(200);
 
     const putRes = await app.request(
-      "/api/job-work/reconciliation/hisab",
+      "/api/job-work/reconciliation/statement",
       {
         method: "PUT",
         headers: { ...headers, "Content-Type": "application/json" },

@@ -8,7 +8,6 @@ import {
 } from "react";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { Info, RotateCcw, Trash2 } from "lucide-react";
 import {
   canWork,
@@ -63,10 +62,9 @@ import {
 } from "@/ui/components/register-server-end";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { Button } from "@/ui/components/ui/button";
 import {
   Empty,
-  EmptyContent,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -283,7 +281,7 @@ export function RecycleBinPage() {
       if (item.entity === "packing" || item.entity === "challan") {
         void invalidateOperations().catch(() => undefined);
       }
-      toastSuccess("Restored.");
+      toastSuccess("Restored");
     } catch (err) {
       toastError("Could not restore", friendlyError(err));
     } finally {
@@ -445,16 +443,11 @@ export function RecycleBinPage() {
                         <Trash2 aria-hidden />
                       </EmptyMedia>
                       <EmptyTitle>Nothing in the bin</EmptyTitle>
+                      <EmptyDescription>
+                        Deleted records come here and can be restored. Most are
+                        removed for good after 30 days.
+                      </EmptyDescription>
                     </EmptyHeader>
-                    <EmptyContent>
-                      <Button
-                        render={<Link to="/raw-material" />}
-                        nativeButton={false}
-                        variant="outline"
-                      >
-                        Open raw material
-                      </Button>
-                    </EmptyContent>
                   </Empty>
                 ) : rows.length === 0 ? (
                   <RegisterNoMatches onClear={clearAll} />

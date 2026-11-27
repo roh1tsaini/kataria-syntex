@@ -5,6 +5,7 @@ import { StyledQrCode } from "@/ui/components/styled-qr";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { CodeInput } from "@/ui/components/code-input";
 import { AuthChallenge } from "@/ui/components/auth-challenge";
 import { isPlainBrowser } from "@/lib/platform";
 
@@ -107,11 +108,9 @@ export function OwnerEnrollmentForm({
           </Field>
           <Field>
             <FieldLabel htmlFor="setup-code">Telegram code</FieldLabel>
-            <Input
+            <CodeInput
               id="setup-code"
               value={code}
-              inputMode="numeric"
-              autoComplete="one-time-code"
               pattern="[0-9]{6}"
               maxLength={6}
               onChange={(e) => setCode(e.target.value)}
@@ -181,10 +180,8 @@ export function OwnerEnrollmentForm({
           )}
           <Field>
             <FieldLabel htmlFor="setup-totp">Authenticator code</FieldLabel>
-            <Input
+            <CodeInput
               id="setup-totp"
-              inputMode="numeric"
-              autoComplete="one-time-code"
               value={totp}
               pattern="[0-9]{6}"
               maxLength={6}

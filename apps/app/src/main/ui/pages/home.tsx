@@ -516,7 +516,7 @@ export function HomePage() {
                     </Button>
                   }
                 >
-                  Receipts and stock: Could not load receipts and stock.
+                  Could not load receipts and stock.
                 </ScreenNotice>
               )}
               {(overview?.summary.missingBalances ?? 0) > 0 && (

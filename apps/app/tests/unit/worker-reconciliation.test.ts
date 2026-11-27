@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
-  buildWorkerMonthlyHisab,
-  jobHisabHtml,
+  buildWorkerMonthlyStatement,
+  jobReconciliationHtml,
   requiresWorkerArrivalCorrectionReason,
   workerArrivalCreateSchema,
-  workerMonthlyHisabCsv,
+  workerMonthlyStatementCsv,
   workerReconciliationResponseSchema,
 } from "@kataria-syntex/shared";
 import { createDemoApi } from "../../scripts/demo/api";
@@ -65,7 +65,7 @@ function makeArrivalInput(
   });
 }
 
-describe("WP-4 Gain yarn & Monthly Job Hisab contracts", () => {
+describe("WP-4 Gain yarn & Monthly job work reconciliation contracts", () => {
   test("validates quantity-only gainKg against portion netKg and requires correction reason on change", () => {
     expect(() => makeArrivalInput({ netKg: null, gainKg: 5 })).toThrow(
       /Weigh the returned portion/,
@@ -87,7 +87,7 @@ describe("WP-4 Gain yarn & Monthly Job Hisab contracts", () => {
     );
   });
 
-  test("computes multi-month Job Hisab rollover, gain yarn, shortage settlement, A4 HTML, and CSV", () => {
+  test("computes multi-month job work reconciliation rollover, gain yarn, shortage settlement, A4 HTML, and CSV", () => {
     const octoberSettlement = {
       id: crypto.randomUUID(),
       companyId: "c1",
@@ -107,7 +107,7 @@ describe("WP-4 Gain yarn & Monthly Job Hisab contracts", () => {
       updatedAt: "2026-10-31T10:00:00.000Z",
     };
 
-    const novHisab = buildWorkerMonthlyHisab({
+    const novStatement = buildWorkerMonthlyStatement({
       companyId: "c1",
       workerId: "w1",
       workerName: "Surat Dye Works",
@@ -203,7 +203,7 @@ describe("WP-4 Gain yarn & Monthly Job Hisab contracts", () => {
 
     // Opening(Nov) = 20 + 100 - 95 - 5 = 20 kg
     // Closing(Nov) = 20 + 200 + 3 - 208 - 15 = 0 kg
-    expect(novHisab.qualities[0]).toMatchObject({
+    expect(novStatement.qualities[0]).toMatchObject({
       quality: "150/48",
       openingKg: 20,
       outKg: 200,
@@ -214,11 +214,11 @@ describe("WP-4 Gain yarn & Monthly Job Hisab contracts", () => {
       diffReturnedKg: -1,
       diffClosingKg: 0,
     });
-    expect(novHisab.detectedInvoices).toEqual(["25020722"]);
-    expect(novHisab.dyerComparison.differences.returnedKg).toBe(-1);
+    expect(novStatement.detectedInvoices).toEqual(["25020722"]);
+    expect(novStatement.dyerComparison.differences.returnedKg).toBe(-1);
 
-    const html = jobHisabHtml({
-      hisab: novHisab,
+    const html = jobReconciliationHtml({
+      statement: novStatement,
       firm: {
         name: "KATARIA SYNTEX",
         address: "Pandesara, Surat",
@@ -230,14 +230,14 @@ describe("WP-4 Gain yarn & Monthly Job Hisab contracts", () => {
       printedAt: "2026-11-26T12:00:00.000Z",
     });
     expect(html).toContain("@page { size: A4 portrait");
-    expect(html).toContain("PARTY WISE JOB REPORT");
+    expect(html).toContain("JOB WORK RECONCILIATION");
     expect(html).toContain("Surat Dye Works");
     expect(html).toContain("1152 COFFEE");
     expect(html).toContain("25020722");
     expect(html).toContain("Oil / chemical (kg): 4.500");
     expect(html).not.toMatch(/₹|Amount|Rate/i);
 
-    const csv = workerMonthlyHisabCsv(novHisab);
+    const csv = workerMonthlyStatementCsv(novStatement);
     expect(csv).toContain("Quality summary");
     expect(csv).toContain("150/48");
     expect(csv).toContain("KS-2627-010");
@@ -317,33 +317,36 @@ describe("WP-4 Gain yarn & Monthly Job Hisab contracts", () => {
     );
     expect(recRes.status).toBe(200);
     const rec = workerReconciliationResponseSchema.parse(await recRes.json());
-    expect(rec.hisab?.totals.gainKg).toBe(5);
-    expect(rec.hisab?.detectedInvoices).toContain("25020722");
+    expect(rec.statement?.totals.gainKg).toBe(5);
+    expect(rec.statement?.detectedInvoices).toContain("25020722");
 
     // Save dyer comparison
-    const putHisab = await demo.request("/api/job-work/reconciliation/hisab", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        companyId: "demo-company",
-        workerId: "demo-worker",
-        month,
-        dyerReportNo: "DYR-11",
-        dyerInvoiceNos: "25020722",
-        dyerOpeningKg: rec.hisab!.totals.openingKg,
-        dyerOutKg: rec.hisab!.totals.outKg,
-        dyerReturnedKg: rec.hisab!.totals.returnedKg - 1,
-        dyerOilKg: 2.5,
-        dyerGainKg: 5,
-        dyerShortageKg: 0,
-        dyerClosingKg: rec.hisab!.totals.closingKg + 1,
-        notes: "Checked against party wise job report",
-        qualityFigures: [],
-      }),
-    });
-    expect(putHisab.status).toBe(200);
-    const afterCmp = await putHisab.json();
-    expect(afterCmp.hisab.dyerComparison.differences.returnedKg).toBe(-1);
+    const putStatement = await demo.request(
+      "/api/job-work/reconciliation/statement",
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          companyId: "demo-company",
+          workerId: "demo-worker",
+          month,
+          dyerReportNo: "DYR-11",
+          dyerInvoiceNos: "25020722",
+          dyerOpeningKg: rec.statement!.totals.openingKg,
+          dyerOutKg: rec.statement!.totals.outKg,
+          dyerReturnedKg: rec.statement!.totals.returnedKg - 1,
+          dyerOilKg: 2.5,
+          dyerGainKg: 5,
+          dyerShortageKg: 0,
+          dyerClosingKg: rec.statement!.totals.closingKg + 1,
+          notes: "Checked against party wise job report",
+          qualityFigures: [],
+        }),
+      },
+    );
+    expect(putStatement.status).toBe(200);
+    const afterCmp = await putStatement.json();
+    expect(afterCmp.statement.dyerComparison.differences.returnedKg).toBe(-1);
 
     // Record monthly shortage settlement idempotently
     const opId = crypto.randomUUID();
@@ -429,9 +432,9 @@ describe("WP-4 Gain yarn & Monthly Job Hisab contracts", () => {
         )
       ).json(),
     );
-    expect(finalRec.hisab?.totals.shortageSettledKg).toBe(0);
-    expect(finalRec.hisab?.settlementEvents).toHaveLength(2);
-    expect(finalRec.hisab?.settlementEvents.map((e) => e.kind)).toEqual([
+    expect(finalRec.statement?.totals.shortageSettledKg).toBe(0);
+    expect(finalRec.statement?.settlementEvents).toHaveLength(2);
+    expect(finalRec.statement?.settlementEvents.map((e) => e.kind)).toEqual([
       "reverse",
       "settle",
     ]);

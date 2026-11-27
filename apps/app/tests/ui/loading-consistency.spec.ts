@@ -16,13 +16,13 @@ for (const { path, request, label, summary } of [
   {
     path: "/send-to-job-worker",
     request: "**/api/job-work/sends?**",
-    label: "Loading send-outs",
+    label: "Loading sent yarn",
     summary: true,
   },
   {
     path: "/receive-from-job-worker",
     request: "**/api/job-work/arrivals?**",
-    label: "Loading worker arrivals",
+    label: "Loading received yarn",
     summary: true,
   },
 ]) {

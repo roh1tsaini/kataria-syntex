@@ -6,10 +6,10 @@ import {
   printKg,
   printLongDate,
 } from "./print-format";
-import type { WorkerMonthlyHisab } from "./worker-reconciliation";
+import type { WorkerMonthlyStatement } from "./worker-reconciliation";
 
-export type JobHisabPrintView = {
-  hisab: WorkerMonthlyHisab;
+export type JobReconciliationPrintView = {
+  statement: WorkerMonthlyStatement;
   firm: PrintFirm;
   printedAt: string;
 };
@@ -53,22 +53,24 @@ const CSS = `
   .signatures span { border-top: 0.5pt solid CanvasText; min-width: 45mm; padding-top: 1.2mm; text-align: center; }
 `;
 
-export function jobHisabHtml(view: JobHisabPrintView): string {
-  const { hisab, firm, printedAt } = view;
-  const title = `Job Hisab — ${hisab.workerName} (${hisab.month})`;
+export function jobReconciliationHtml(
+  view: JobReconciliationPrintView,
+): string {
+  const { statement, firm, printedAt } = view;
+  const title = `Job work reconciliation — ${statement.workerName} (${statement.month})`;
   const partyMeta = joinFilled(
-    [hisab.workerShortCode, hisab.workerCity],
+    [statement.workerShortCode, statement.workerCity],
     " · ",
   );
   const invoicesLine =
-    hisab.dyerComparison.dyerInvoiceNos ||
-    (hisab.detectedInvoices.length > 0
-      ? hisab.detectedInvoices.join(", ")
+    statement.dyerComparison.dyerInvoiceNos ||
+    (statement.detectedInvoices.length > 0
+      ? statement.detectedInvoices.join(", ")
       : "—");
 
   const qualityRows =
-    hisab.qualities.length > 0
-      ? hisab.qualities
+    statement.qualities.length > 0
+      ? statement.qualities
           .map(
             (row) => `<tr>
               <td>${escapeHtml(row.quality)}</td>
@@ -84,9 +86,9 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
             </tr>`,
           )
           .join("")
-      : `<tr><td colspan="10">No quality activity recorded for ${escapeHtml(hisab.monthLabel)}.</td></tr>`;
+      : `<tr><td colspan="10">No quality activity recorded for ${escapeHtml(statement.monthLabel)}.</td></tr>`;
 
-  const comparison = hisab.dyerComparison;
+  const comparison = statement.dyerComparison;
   const hasComparison =
     comparison.dyerReportNo ||
     comparison.dyerInvoiceNos ||
@@ -101,24 +103,24 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
 
   const comparisonSection = hasComparison
     ? `<section class="comparison">
-        <strong>Dyer report comparison (quantity only)</strong>
+        <strong>Worker report comparison (weights only)</strong>
         <div class="comparison-grid">
-          <div>Report / bill ref: ${escapeHtml(comparison.dyerReportNo ?? "—")}</div>
-          <div>Dyer invoices: ${escapeHtml(comparison.dyerInvoiceNos ?? "—")}</div>
+          <div>Worker report No.: ${escapeHtml(comparison.dyerReportNo ?? "—")}</div>
+          <div>Worker invoice No.: ${escapeHtml(comparison.dyerInvoiceNos ?? "—")}</div>
           <div>Oil / chemical (kg): ${kgOrDash(comparison.dyerOilKg)}</div>
-          <div>Opening (dyer / diff): ${signedPrintKg(comparison.dyerOpeningKg)} / ${signedPrintKg(comparison.differences.openingKg)}</div>
-          <div>Out (dyer / diff): ${kgOrDash(comparison.dyerOutKg)} / ${signedPrintKg(comparison.differences.outKg)}</div>
-          <div>Returned (dyer / diff): ${kgOrDash(comparison.dyerReturnedKg)} / ${signedPrintKg(comparison.differences.returnedKg)}</div>
-          <div>Gain yarn (dyer / diff): ${kgOrDash(comparison.dyerGainKg)} / ${signedPrintKg(comparison.differences.gainKg)}</div>
-          <div>Shortage (dyer / diff): ${kgOrDash(comparison.dyerShortageKg)} / ${signedPrintKg(comparison.differences.shortageKg)}</div>
-          <div>Closing (dyer / diff): ${signedPrintKg(comparison.dyerClosingKg)} / ${signedPrintKg(comparison.differences.closingKg)}</div>
+          <div>Opening (worker / difference): ${signedPrintKg(comparison.dyerOpeningKg)} / ${signedPrintKg(comparison.differences.openingKg)}</div>
+          <div>Out (worker / difference): ${kgOrDash(comparison.dyerOutKg)} / ${signedPrintKg(comparison.differences.outKg)}</div>
+          <div>Returned (worker / difference): ${kgOrDash(comparison.dyerReturnedKg)} / ${signedPrintKg(comparison.differences.returnedKg)}</div>
+          <div>Gain yarn (worker / difference): ${kgOrDash(comparison.dyerGainKg)} / ${signedPrintKg(comparison.differences.gainKg)}</div>
+          <div>Shortage (worker / difference): ${kgOrDash(comparison.dyerShortageKg)} / ${signedPrintKg(comparison.differences.shortageKg)}</div>
+          <div>Closing (worker / difference): ${signedPrintKg(comparison.dyerClosingKg)} / ${signedPrintKg(comparison.differences.closingKg)}</div>
         </div>
         ${comparison.notes ? `<p class="note">Notes: ${escapeHtml(comparison.notes)}</p>` : ""}
       </section>`
     : "";
 
   const sendsSection = `
-    <h2>Our sends (${hisab.sends.length})</h2>
+    <h2>Sent to worker (${statement.sends.length})</h2>
     <table>
       <thead>
         <tr>
@@ -134,8 +136,8 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
       </thead>
       <tbody>
         ${
-          hisab.sends.length > 0
-            ? hisab.sends
+          statement.sends.length > 0
+            ? statement.sends
                 .map(
                   (send) => `<tr>
                     <td>${escapeHtml(printLongDate(send.date))}</td>
@@ -149,15 +151,15 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
                   </tr>`,
                 )
                 .join("")
-            : `<tr><td colspan="8">No sends in ${escapeHtml(hisab.monthLabel)}.</td></tr>`
+            : `<tr><td colspan="8">Nothing sent in ${escapeHtml(statement.monthLabel)}.</td></tr>`
         }
       </tbody>
       <tfoot>
         <tr>
-          <th colspan="4">Total sends</th>
-          <th class="num">${printKg(hisab.totals.outKg)}</th>
-          <th class="num">${printKg(hisab.totals.allowanceKg)}</th>
-          <th class="num">${printKg(hisab.totals.outKg + hisab.totals.allowanceKg)}</th>
+          <th colspan="4">Total sent</th>
+          <th class="num">${printKg(statement.totals.outKg)}</th>
+          <th class="num">${printKg(statement.totals.allowanceKg)}</th>
+          <th class="num">${printKg(statement.totals.outKg + statement.totals.allowanceKg)}</th>
           <th class="num"></th>
         </tr>
       </tfoot>
@@ -165,24 +167,24 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
   `;
 
   const returnsSection = `
-    <h2>Dyer returns (${hisab.returns.length})</h2>
+    <h2>Returned by worker (${statement.returns.length})</h2>
     <table>
       <thead>
         <tr>
           <th>Date</th>
-          <th>Dyer challan</th>
-          <th>Dyer invoice</th>
+          <th>Worker challan</th>
+          <th>Worker invoice</th>
           <th>Quality</th>
           <th>Shade / lot</th>
-          <th>Our sends</th>
+          <th>Our challans</th>
           <th class="num">Returned kg</th>
           <th class="num">Gain yarn kg</th>
         </tr>
       </thead>
       <tbody>
         ${
-          hisab.returns.length > 0
-            ? hisab.returns
+          statement.returns.length > 0
+            ? statement.returns
                 .map(
                   (ret) => `<tr>
                     <td>${escapeHtml(printLongDate(ret.date))}</td>
@@ -196,20 +198,20 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
                   </tr>`,
                 )
                 .join("")
-            : `<tr><td colspan="8">No returns in ${escapeHtml(hisab.monthLabel)}.</td></tr>`
+            : `<tr><td colspan="8">No returns in ${escapeHtml(statement.monthLabel)}.</td></tr>`
         }
       </tbody>
       <tfoot>
         <tr>
-          <th colspan="6">Total returns${hisab.totals.unweighedReturnCount > 0 ? ` (${hisab.totals.unweighedReturnCount} unweighed)` : ""}</th>
-          <th class="num">${printKg(hisab.totals.returnedKg)}</th>
-          <th class="num">${printKg(hisab.totals.gainKg)}</th>
+          <th colspan="6">Total returns${statement.totals.unweighedReturnCount > 0 ? ` (${statement.totals.unweighedReturnCount} unweighed)` : ""}</th>
+          <th class="num">${printKg(statement.totals.returnedKg)}</th>
+          <th class="num">${printKg(statement.totals.gainKg)}</th>
         </tr>
       </tfoot>
     </table>
   `;
 
-  const activeSettlements = hisab.settlements.filter(
+  const activeSettlements = statement.settlements.filter(
     (item) => item.status === "active",
   );
   const settlementsSection =
@@ -253,20 +255,20 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
         <p>${escapeHtml(joinFilled([firm.gstin ? `GSTIN: ${firm.gstin}` : "", firm.pan ? `PAN: ${firm.pan}` : "", firm.mobile ? `Mobile: ${firm.mobile}` : ""], " · "))}</p>
       </div>
       <div class="doc-meta">
-        <strong>PARTY WISE JOB REPORT</strong>
-        <div>Month: ${escapeHtml(hisab.monthLabel)} (${escapeHtml(hisab.month)})</div>
+        <strong>JOB WORK RECONCILIATION</strong>
+        <div>Month: ${escapeHtml(statement.monthLabel)} (${escapeHtml(statement.month)})</div>
         <div>Printed: ${escapeHtml(printLongDate(printedAt.slice(0, 10)))}</div>
       </div>
     </header>
 
     <section class="party-bar">
       <div>
-        <strong>${escapeHtml(hisab.workerName)}</strong>${partyMeta ? ` · ${escapeHtml(partyMeta)}` : ""}<br>
-        GSTIN: ${escapeHtml(hisab.workerGstin || "—")}
+        <strong>${escapeHtml(statement.workerName)}</strong>${partyMeta ? ` · ${escapeHtml(partyMeta)}` : ""}<br>
+        GSTIN: ${escapeHtml(statement.workerGstin || "—")}
       </div>
       <div style="text-align:right">
-        <div>Dyer challans: ${escapeHtml(hisab.detectedChallans.join(", ") || "—")}</div>
-        <div>Dyer invoices: ${escapeHtml(invoicesLine)}</div>
+        <div>Worker challans: ${escapeHtml(statement.detectedChallans.join(", ") || "—")}</div>
+        <div>Worker invoices: ${escapeHtml(invoicesLine)}</div>
       </div>
     </section>
 
@@ -282,7 +284,7 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
           <th class="num">Shortage</th>
           <th class="num">Surplus</th>
           <th class="num">Closing</th>
-          <th class="num">Dyer closing</th>
+          <th class="num">Worker closing</th>
           <th class="num">Diff</th>
         </tr>
       </thead>
@@ -290,19 +292,19 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
       <tfoot>
         <tr>
           <th>Total</th>
-          <th class="num">${signedPrintKg(hisab.totals.openingKg)}</th>
-          <th class="num">${printKg(hisab.totals.outKg)}</th>
-          <th class="num">${printKg(hisab.totals.returnedKg)}</th>
-          <th class="num">${printKg(hisab.totals.gainKg)}</th>
-          <th class="num">${printKg(hisab.totals.shortageSettledKg)}</th>
-          <th class="num">${printKg(hisab.totals.surplusSettledKg)}</th>
-          <th class="num">${signedPrintKg(hisab.totals.closingKg)}</th>
-          <th class="num">${kgOrDash(hisab.dyerComparison.dyerClosingKg)}</th>
-          <th class="num">${signedPrintKg(hisab.dyerComparison.differences.closingKg)}</th>
+          <th class="num">${signedPrintKg(statement.totals.openingKg)}</th>
+          <th class="num">${printKg(statement.totals.outKg)}</th>
+          <th class="num">${printKg(statement.totals.returnedKg)}</th>
+          <th class="num">${printKg(statement.totals.gainKg)}</th>
+          <th class="num">${printKg(statement.totals.shortageSettledKg)}</th>
+          <th class="num">${printKg(statement.totals.surplusSettledKg)}</th>
+          <th class="num">${signedPrintKg(statement.totals.closingKg)}</th>
+          <th class="num">${kgOrDash(statement.dyerComparison.dyerClosingKg)}</th>
+          <th class="num">${signedPrintKg(statement.dyerComparison.differences.closingKg)}</th>
         </tr>
       </tfoot>
     </table>
-    <p class="note">Balance identity: Closing = Opening + Out + Gain yarn + Surplus settled − Returned − Shortage settled (quantity only; positive Closing stays at worker).</p>
+    <p class="note">Closing = Opening + Out + Gain yarn + Surplus settled − Returned − Shortage settled. Weights only, no prices. A positive closing balance is yarn still with the worker.</p>
 
     ${comparisonSection}
     ${sendsSection}
@@ -312,7 +314,7 @@ export function jobHisabHtml(view: JobHisabPrintView): string {
     <footer class="signatures">
       <span>Prepared by</span>
       <span>Checked / Settled by</span>
-      <span>Dyer signature / stamp</span>
+      <span>Worker signature / stamp</span>
     </footer>
   </main>`;
 

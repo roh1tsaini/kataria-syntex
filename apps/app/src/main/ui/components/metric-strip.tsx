@@ -10,9 +10,10 @@ type Metric = {
 };
 
 /**
- * One summary layout on every width: label, value above its unit and the
- * tile's note beneath it. Only padding and value size tighten on phone, so
- * both layouts show the same figures at the same precision.
+ * Shared register summary markup (`<dl>` label/value pairs). Wide layouts
+ * render hairline-separated tiles with label, value, unit and optional note;
+ * phone layouts render the same figures as a compact value-first line
+ * separated by middle dots, hiding per-tile notes.
  */
 export function MetricStrip({
   metrics,
@@ -34,6 +35,7 @@ export function MetricStrip({
     <div
       className={cn("metric-strip", className)}
       data-filtered={filtered ? "" : undefined}
+      data-count={metrics.length}
     >
       {captionText && <p className="metric-strip-caption">{captionText}</p>}
       <dl aria-label={accessibleLabel} className="metric-strip-grid">

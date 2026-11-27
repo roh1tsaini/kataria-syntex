@@ -290,7 +290,7 @@ test("revoke from the popup keeps confirmation, cancel and session removal worki
   await expect(
     page
       .getByRole("list", { name: "Notifications" })
-      .getByText("Device session ended."),
+      .getByText("Device signed out"),
   ).toBeVisible();
   // The removed row is gone, so focus lands on the first remaining device.
   await expect(

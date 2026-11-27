@@ -240,17 +240,53 @@ export async function createColourProgramEntry(
       .for("update");
     if (!company) throw new JobWorkError("not_found");
 
+    const normalized = {
+      date: input.date,
+      workerId: input.workerId ?? null,
+      denier: input.denier?.trim() || null,
+      colorId: input.colorId ?? null,
+      deliveryPartyId: input.deliveryPartyId ?? null,
+      brokerId: input.brokerId ?? null,
+      plannedKg: roundJobKg(input.plannedKg),
+      notes: input.notes?.trim() || null,
+    };
+
     const [existing] = await tx
       .select({
         id: colourProgramEntries.id,
         companyId: colourProgramEntries.companyId,
+        date: colourProgramEntries.date,
+        sendId: colourProgramEntries.sendId,
+        sendRowId: colourProgramEntries.sendRowId,
+        workerId: colourProgramEntries.workerId,
+        denier: colourProgramEntries.denier,
+        colorId: colourProgramEntries.colorId,
+        deliveryPartyId: colourProgramEntries.deliveryPartyId,
+        brokerId: colourProgramEntries.brokerId,
+        plannedKg: colourProgramEntries.plannedKg,
+        notes: colourProgramEntries.notes,
+        createdBy: colourProgramEntries.createdBy,
         deletedAt: colourProgramEntries.deletedAt,
       })
       .from(colourProgramEntries)
       .where(eq(colourProgramEntries.id, input.id))
       .for("update");
     if (existing) {
-      if (existing.companyId !== input.companyId || existing.deletedAt !== null)
+      if (
+        existing.companyId !== input.companyId ||
+        existing.deletedAt !== null ||
+        existing.createdBy !== auth.userId ||
+        existing.sendId !== null ||
+        existing.sendRowId !== null ||
+        existing.date !== normalized.date ||
+        existing.workerId !== normalized.workerId ||
+        existing.denier !== normalized.denier ||
+        existing.colorId !== normalized.colorId ||
+        existing.deliveryPartyId !== normalized.deliveryPartyId ||
+        existing.brokerId !== normalized.brokerId ||
+        roundJobKg(existing.plannedKg) !== normalized.plannedKg ||
+        existing.notes !== normalized.notes
+      )
         throw new JobWorkError("job_work_conflict");
       const [found] = await loadColourProgramEntries(tx, input.companyId, {
         entryId: input.id,
@@ -259,14 +295,16 @@ export async function createColourProgramEntry(
       return found;
     }
 
-    if (input.workerId === IN_HOUSE_PARTY_ID)
+    if (normalized.workerId === IN_HOUSE_PARTY_ID)
       throw new JobWorkError("invalid_job_work");
 
     const partyIds = [
       ...new Set(
-        [input.workerId, input.deliveryPartyId, input.brokerId].filter(
-          (value): value is string => Boolean(value),
-        ),
+        [
+          normalized.workerId,
+          normalized.deliveryPartyId,
+          normalized.brokerId,
+        ].filter((value): value is string => Boolean(value)),
       ),
     ];
     if (partyIds.length) {
@@ -278,11 +316,13 @@ export async function createColourProgramEntry(
         throw new JobWorkError("invalid_job_work");
     }
 
-    if (input.colorId) {
+    if (normalized.colorId) {
       const [foundColor] = await tx
         .select({ id: colors.id })
         .from(colors)
-        .where(and(eq(colors.id, input.colorId), isNull(colors.deletedAt)));
+        .where(
+          and(eq(colors.id, normalized.colorId), isNull(colors.deletedAt)),
+        );
       if (!foundColor) throw new JobWorkError("invalid_job_work");
     }
 
@@ -290,16 +330,16 @@ export async function createColourProgramEntry(
     const entry = {
       id: input.id,
       companyId: input.companyId,
-      date: input.date,
+      date: normalized.date,
       sendId: null,
       sendRowId: null,
-      workerId: input.workerId ?? null,
-      denier: input.denier ?? null,
-      colorId: input.colorId ?? null,
-      deliveryPartyId: input.deliveryPartyId ?? null,
-      brokerId: input.brokerId ?? null,
-      plannedKg: roundJobKg(input.plannedKg),
-      notes: input.notes ?? null,
+      workerId: normalized.workerId,
+      denier: normalized.denier,
+      colorId: normalized.colorId,
+      deliveryPartyId: normalized.deliveryPartyId,
+      brokerId: normalized.brokerId,
+      plannedKg: normalized.plannedKg,
+      notes: normalized.notes,
       createdBy: auth.userId,
       createdAt: now,
       updatedAt: now,
@@ -307,12 +347,17 @@ export async function createColourProgramEntry(
     };
     await tx.insert(colourProgramEntries).values(entry);
 
-    if (input.workerId)
-      await tagPartyByUse(tx, input.workerId, "job worker", auth.userId);
-    if (input.deliveryPartyId)
-      await tagPartyByUse(tx, input.deliveryPartyId, "customer", auth.userId);
-    if (input.brokerId)
-      await tagPartyByUse(tx, input.brokerId, "broker", auth.userId);
+    if (normalized.workerId)
+      await tagPartyByUse(tx, normalized.workerId, "job worker", auth.userId);
+    if (normalized.deliveryPartyId)
+      await tagPartyByUse(
+        tx,
+        normalized.deliveryPartyId,
+        "customer",
+        auth.userId,
+      );
+    if (normalized.brokerId)
+      await tagPartyByUse(tx, normalized.brokerId, "broker", auth.userId);
 
     await appendVersion(tx, {
       entity: "colour_program",

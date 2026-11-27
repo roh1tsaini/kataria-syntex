@@ -306,11 +306,11 @@ export async function fetchWorkerReconciliation(
   );
 }
 
-export async function saveDyerHisabComparison(
+export async function saveDyerStatementComparison(
   input: DyerComparisonUpsertInput,
 ) {
   return dyerComparisonSaveResultSchema.parse(
-    await api<unknown>("/job-work/reconciliation/hisab", {
+    await api<unknown>("/job-work/reconciliation/statement", {
       method: "PUT",
       body: input,
     }),

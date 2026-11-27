@@ -10,7 +10,7 @@ import { createDemoApi } from "../../scripts/demo/api";
 // The sample stock is dated today, so a send cannot use a fixed past date.
 const today = new Date().toLocaleDateString("en-CA");
 
-test("WP-3 send allowance, colour program deliveries, optional QC & worker invoice, and negative closing ledger flow", async () => {
+test("WP-3 send allowance, color program deliveries, optional QC & worker invoice, and negative closing ledger flow", async () => {
   const demo = createDemoApi();
   const sendId = crypto.randomUUID();
   const sendRes = await demo.request("/api/job-work/send", {

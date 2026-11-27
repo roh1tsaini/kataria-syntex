@@ -632,34 +632,34 @@ test("a weight gain stays open until explicit completion, including recovery aft
   await fits(page);
 });
 
-test("the Receives summary keeps its figures on an empty register and counts recorded arrivals", async ({
+test("the Received summary keeps its figures on an empty register and counts recorded arrivals", async ({
   page,
   demoApi,
 }) => {
   await page.goto("/receive-from-job-worker");
-  const strip = page.getByLabel("Receives summary");
+  const strip = page.getByLabel("Received summary");
   await expect(strip).toBeVisible();
   await expect(strip).toContainText(/Received\s*0\s*kg/);
-  await expect(strip).toContainText(/Arrivals\s*0/);
+  await expect(strip).toContainText(/Entries\s*0/);
   await expect(strip).toContainText(/Still to match\s*0/);
 
   const issued = await send(demoApi);
   await record(demoApi, issued.id, { netKg: 101 });
   await record(demoApi, issued.id, { partial: true });
   await page.reload();
-  const filled = page.getByLabel("Receives summary");
+  const filled = page.getByLabel("Received summary");
   await expect(filled).toContainText(/Received\s*201\s*kg/);
-  await expect(filled).toContainText(/Arrivals\s*2/);
+  await expect(filled).toContainText(/Entries\s*2/);
   await expect(filled).toContainText(/Still to match\s*1/);
 
   // A search narrows every figure, and an unweighed receipt says so instead of
   // guessing its weight.
   const search = page.getByRole("searchbox", {
-    name: "Search worker arrivals",
+    name: "Search received yarn",
   });
   await search.fill("zzzz-no-arrival");
   const matching = page.getByLabel("Matching receives summary");
   await expect(matching).toContainText(/Received\s*0\s*kg/);
-  await expect(matching).toContainText(/Arrivals\s*0/);
+  await expect(matching).toContainText(/Entries\s*0/);
   await expect(matching).toContainText(/Still to match\s*0/);
 });

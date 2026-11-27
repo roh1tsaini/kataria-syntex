@@ -1,5 +1,6 @@
 import { type ReactNode } from "react";
-import { friendlyError } from "@kataria-syntex/app-core";
+import { FileQuestion } from "lucide-react";
+import { ApiError, friendlyError } from "@kataria-syntex/app-core";
 import {
   type OperationKind,
   type OperationRecords,
@@ -7,6 +8,14 @@ import {
 import { useOperationRecord } from "@/lib/operation-queries";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "./ui/empty";
+import { WorkLayerSkeleton } from "./work-layer-skeleton";
 import { WorkPage } from "./work-page";
 
 export function OperationRecordPage<K extends OperationKind>({
@@ -29,17 +38,42 @@ export function OperationRecordPage<K extends OperationKind>({
   if (query.data) {
     return children(query.data.record, query.data.lockedBoxIds ?? []);
   }
+  if (!query.isError) return <WorkLayerSkeleton width="form" onBack={onBack} />;
+  // A missing entry never loads on a second try, so it gets a calm empty
+  // state instead of a retry that fails every time.
+  const missing =
+    query.error instanceof ApiError && query.error.code === "not_found";
   return (
     <WorkPage
       id="operation-record"
       width="compact"
-      title={query.isPending ? "Loading entry…" : "Entry unavailable"}
+      title={missing ? "Entry not found" : "Entry unavailable"}
       onBack={onBack}
     >
-      {query.isError && (
+      {missing ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <FileQuestion aria-hidden />
+            </EmptyMedia>
+            <EmptyTitle>This entry is no longer here</EmptyTitle>
+            <EmptyDescription>
+              It may have been deleted or moved to the Recycle bin.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      ) : (
         <ScreenNotice
           tone="error"
-          action={<Button onClick={() => void query.refetch()}>Retry</Button>}
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void query.refetch()}
+            >
+              Try again
+            </Button>
+          }
         >
           {friendlyError(query.error)}
         </ScreenNotice>

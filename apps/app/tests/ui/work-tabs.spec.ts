@@ -1437,8 +1437,8 @@ async function issueSend(page: Page) {
   await choose(page, "Yarn source", /KS-1048/);
   await form.getByLabel("Gross weight", { exact: true }).fill("100");
   await form.getByRole("button", { name: "Packaging tare and bags" }).click();
-  await form.getByLabel("Enter less manually").check();
-  await form.getByLabel("Less weight", { exact: true }).fill("0");
+  await form.getByLabel("Enter tare manually").check();
+  await form.getByLabel("Tare weight", { exact: true }).fill("0");
   await form
     .getByRole("button", { name: "Review send-out", exact: true })
     .click();
@@ -1767,7 +1767,7 @@ test("desktop: switching, toolbar, overlays, F6 and closing drive the WhatsApp h
     toolbar.getByText("2 challans waiting on Dispatch Phone"),
   ).toHaveCount(0);
 
-  // Host paneState changes reflect on the canvas (loading / failed + Retry).
+  // Host paneState changes reflect on the canvas (loading / failed + Try again).
   await pushWhatsAppState(page, {
     accounts: [
       { id: "default", label: "Office Phone" },
@@ -1784,7 +1784,7 @@ test("desktop: switching, toolbar, overlays, F6 and closing drive the WhatsApp h
   await expect(
     pane.getByText("WhatsApp did not load", { exact: true }),
   ).toBeVisible();
-  await pane.getByRole("button", { name: "Retry", exact: true }).click();
+  await pane.getByRole("button", { name: "Try again", exact: true }).click();
   await expect
     .poll(
       async () =>

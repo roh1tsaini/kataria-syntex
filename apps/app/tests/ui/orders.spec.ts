@@ -451,11 +451,13 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
     .getByRole("alertdialog")
     .getByRole("button", { name: "Delete order", exact: true })
     .click();
-  // A deleted order says so and offers the way back; Retry would fail forever.
+  // A deleted order says so and offers the way back; Try again would fail forever.
   await page.goto(`/orders?task=detail:${order.id}`);
   const missing = page.locator('[data-work-page="order-not-available"]');
   await expect(missing).toContainText("Order not found");
-  await expect(missing.getByRole("button", { name: "Retry" })).toHaveCount(0);
+  await expect(missing.getByRole("button", { name: "Try again" })).toHaveCount(
+    0,
+  );
   await missing.getByRole("button", { name: "Back to orders" }).click();
   await expect(page).toHaveURL(/\/orders$/);
   await page.goto("/recycle-bin");
