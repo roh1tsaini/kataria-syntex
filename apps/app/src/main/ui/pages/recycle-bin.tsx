@@ -88,6 +88,15 @@ function restorePermission(entity: RecycleItem["entity"]) {
   if (entity === "raw_entry") return "receipts.manage";
   return operationPermissions[entity];
 }
+/**
+ * The bin spans companies, so every row names the company it came from.
+ * Records outside a company (shared masters) leave the company out.
+ */
+function rowMeta(item: RecycleItem) {
+  return item.companyName
+    ? `${entityLabels[item.entity]} · ${item.companyName} · ${item.description}`
+    : `${entityLabels[item.entity]} · ${item.description}`;
+}
 
 const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
   { label: "Newest deleted first", sort: DEFAULT_SORT },
@@ -141,7 +150,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
           <div className="min-w-0 flex-1">
             <p className="receipt-title">{item.title}</p>
             <p className="mt-1 text-(length:--text-meta) text-muted-foreground">
-              {entityLabels[item.entity]} · {item.description}
+              {rowMeta(item)}
             </p>
             <p className="mt-1 text-(length:--text-meta) tabular-nums text-muted-foreground">
               Deleted {deletedLabel}{" "}
@@ -176,9 +185,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
         <p className="record-owner-name font-semibold text-foreground">
           {item.title}
         </p>
-        <p className="record-owner-name table-secondary">
-          {entityLabels[item.entity]} · {item.description}
-        </p>
+        <p className="record-owner-name table-secondary">{rowMeta(item)}</p>
       </td>
       <td className="text-(length:--text-dense) whitespace-nowrap text-muted-foreground">
         {deletedLabel}

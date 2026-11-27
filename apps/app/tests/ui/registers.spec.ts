@@ -903,6 +903,7 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
       id: `bin-${String(index + 1).padStart(3, "0")}`,
       title: `Shreeji Yarns · Lot RB-${1000 + index}`,
       description: `100 kg · entered 26 Nov 2026`,
+      companyName: index % 2 === 0 ? "Kataria Syntex" : "Second demo company",
       deletedAt,
       purgeAt: new Date(Date.parse(deletedAt) + 30 * 86_400_000).toISOString(),
     };

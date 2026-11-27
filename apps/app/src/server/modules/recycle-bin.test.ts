@@ -175,6 +175,14 @@ describe("listRecycleBinPage", () => {
     );
     expect(purgeQuery).toContain("limit 51");
     expect(purgeQuery).toContain("exists");
+    // The bin is cross-company, so each batch carries its company name along.
+    expect(purgeQuery).toContain("left join `companies`");
+    expect(purgeQuery).toContain("`companies`.`name`");
+
+    const orderBatch = queries.find(
+      (q) => q.includes("from `orders`") && q.includes("limit 51"),
+    );
+    expect(orderBatch).toContain("left join `companies`");
 
     const back = await listRecycleBinPage(
       db,

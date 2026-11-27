@@ -8,6 +8,7 @@ import {
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { LoadingButton } from "./loading-button";
+import { WorkLayerSkeleton } from "./work-layer-skeleton";
 import { WorkPage } from "./work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -133,7 +134,7 @@ function RoleForm({
         {error && <FieldError>{error}</FieldError>}
         <div className="work-page-actions">
           <LoadingButton type="submit" loading={busy}>
-            {role ? "Save work role" : "Add work role"}
+            {role ? "Save changes" : "Add work role"}
           </LoadingButton>
         </div>
       </form>
@@ -166,16 +167,12 @@ export function WorkRolePage({
   usePendingSaveGuard(busy);
   if (loading) {
     return (
-      <WorkPage
-        id="work-role"
+      <WorkLayerSkeleton
         width="form"
-        title="Edit work role"
-        description="Choose business work this role can do. Account and security management stay owner-only."
-        onBack={onBack}
-        backDisabled={busy || loading}
-      >
-        <p role="status">Loading role…</p>
-      </WorkPage>
+        onBack={() => {
+          if (!busy) onBack();
+        }}
+      />
     );
   }
   return (

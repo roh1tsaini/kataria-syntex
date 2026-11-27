@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { BookOpen, History, ListFilter, Plus, Search } from "lucide-react";
+import { BookOpen, History, Plus } from "lucide-react";
 import {
   friendlyError,
   ApiError,
@@ -68,6 +68,7 @@ import {
   RegisterCard,
   RegisterCardActions,
   RegisterTable,
+  RegisterToolbarSkeleton,
 } from "@/ui/components/register-card";
 import {
   RegisterNoMatches,
@@ -83,11 +84,6 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@/ui/components/ui/input-group";
 import {
   Empty,
   EmptyDescription,
@@ -245,11 +241,11 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           <Button
             {...REGISTER_ACTION}
             className="master-card-history"
-            aria-label={`History for ${record.name}`}
+            aria-label={`Change history for ${record.name}`}
             onClick={() => history(record)}
           >
             <History aria-hidden />
-            History
+            Change history
           </Button>
         </RegisterCardActions>
       </li>
@@ -274,12 +270,12 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
         <div className="register-row-actions">
           <Button
             {...REGISTER_ACTION}
-            aria-label={`History for ${record.name}`}
-            title="History"
+            aria-label={`Change history for ${record.name}`}
+            title="Change history"
             onClick={() => history(record)}
           >
             <History aria-hidden />
-            <span>History</span>
+            <span>Change history</span>
           </Button>
         </div>
       </td>
@@ -652,46 +648,8 @@ export function MastersPage() {
               inert={changingList || records === null}
             >
               {records === null ? (
-                <div className="register-tools">
-                  <div className="register-heading">
-                    <h2>{list.label}</h2>
-                  </div>
-                  <div className="register-toolbar">
-                    <InputGroup className="register-search" role="search">
-                      <InputGroupAddon align="inline-start">
-                        <Search aria-hidden className="size-4" />
-                      </InputGroupAddon>
-                      <InputGroupInput
-                        type="search"
-                        aria-label={SEARCH_PLACEHOLDERS[kind]}
-                        placeholder={SEARCH_PLACEHOLDERS[kind]}
-                        value=""
-                        disabled
-                        readOnly
-                      />
-                    </InputGroup>
-                    {phone ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled
-                        className="register-filter-button"
-                      >
-                        <ListFilter aria-hidden />
-                        Filter and sort
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        disabled
-                        className="register-sort-picker"
-                      >
-                        {SORTS[0].label}
-                      </Button>
-                    )}
-                  </div>
-                </div>
+                // Masters has no filters, so only phone keeps a Filter button.
+                <RegisterToolbarSkeleton showFilters={false} />
               ) : (
                 <RegisterToolbar
                   title={list.label}

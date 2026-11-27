@@ -60,7 +60,7 @@ export function ManagementEventsPanel({
             disabled={events.isFetching}
             onClick={() => void events.refetch()}
           >
-            Retry loading management history
+            Try again
           </Button>
         </div>
       )}
@@ -105,7 +105,7 @@ export function ManagementEventsPanel({
             disabled={events.isFetchingNextPage}
             onClick={() => void events.fetchNextPage()}
           >
-            Retry loading management history
+            Try again
           </Button>
         </div>
       )}

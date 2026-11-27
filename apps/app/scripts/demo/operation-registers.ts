@@ -1244,6 +1244,10 @@ export function demoOperationRegisters(
               ? row.record.lotNo || "Packing entry"
               : `${row.record.challanNo} · ${row.record.partyName}`,
           description: `${fmtDay(row.record.date)} · ${fmtKg(row.record.totalNetKg)} kg`,
+          companyName:
+            data.companies.find(
+              (company) => company.id === row.record.companyId,
+            )?.name ?? null,
         });
       }
     }
@@ -1254,6 +1258,8 @@ export function demoOperationRegisters(
           id,
           title: `${row.shadeName} · ${row.recipe.yarnName}`,
           description: `Removed ${fmtDay(row.deletedAt)}`,
+          // Color recipes are shared masters, so they belong to no company.
+          companyName: null,
           deletedAt: row.deletedAt,
           purgeAt: deadline(row.deletedAt),
         });

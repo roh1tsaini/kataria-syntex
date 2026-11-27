@@ -1117,7 +1117,9 @@ export async function listOperationBin(db: Db) {
     .limit(50);
 }
 
-export function operationBinItem(row: Row): RecycleItem | null {
+export function operationBinItem(
+  row: Row & { companyName: string | null },
+): RecycleItem | null {
   if (!row.deletedAt || (row.kind !== "packing" && row.kind !== "challan")) {
     return null;
   }
@@ -1130,6 +1132,7 @@ export function operationBinItem(row: Row): RecycleItem | null {
         ? record.lotNo || "Packing entry"
         : `${record.challanNo} · ${record.partyName}`,
     description: `${fmtDay(record.date)} · ${fmtKg(record.totalNetKg)} kg`,
+    companyName: row.companyName,
     deletedAt: row.deletedAt,
     purgeAt: new Date(
       Date.parse(row.deletedAt) + (Date.now() - Date.parse(historyCutoff())),

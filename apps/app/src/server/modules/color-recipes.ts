@@ -199,6 +199,7 @@ export function recipeBinItem(row: {
   id: string;
   deletedAt: string | null;
   data: string;
+  companyName: string | null;
 }): RecycleItem | null {
   if (!row.deletedAt) return null;
   const { shadeName, recipe } = removedRecipeSchema.parse(JSON.parse(row.data));
@@ -207,6 +208,7 @@ export function recipeBinItem(row: {
     id: row.id,
     title: shadeName + " · " + recipe.yarnName,
     description: "Removed " + fmtDay(row.deletedAt),
+    companyName: row.companyName,
     deletedAt: row.deletedAt,
     purgeAt: new Date(
       Date.parse(row.deletedAt) + (Date.now() - Date.parse(historyCutoff())),

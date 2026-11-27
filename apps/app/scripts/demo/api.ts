@@ -1129,6 +1129,9 @@ export function createDemoApi() {
                     ? `${entry.supplierName ?? "No sender recorded"} · Lot ${entry.lotNo}`
                     : (entry.supplierName ?? "Raw material receipt"),
               description: `${entry.netKg === null ? "kg unknown" : `${fmtKg(entry.netKg)} kg`} · entered ${fmtDay(entry.date)}`,
+              companyName:
+                data.companies.find((company) => company.id === entry.companyId)
+                  ?.name ?? null,
               deletedAt: entry.deletedAt,
               purgeAt: retained(entry.id)
                 ? null
@@ -1198,6 +1201,7 @@ export function createDemoApi() {
           id: cursor.id,
           title: typeof cursor.value === "string" ? cursor.value : "",
           description: "",
+          companyName: null,
           deletedAt: cursor.deletedAt,
           purgeAt: criteria.sort === "purgeAt" ? (cursor.value ?? null) : null,
         }

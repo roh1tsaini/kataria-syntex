@@ -14,6 +14,7 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { useConfirm } from "./confirm-dialog";
+import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
 import type { ExecuteOwnerSecurityAction } from "./owner-security-action";
 
@@ -124,9 +125,9 @@ export function TelegramAdminsPanel({
             aria-describedby={error ? "telegram-admin-error" : undefined}
           />
         </Field>
-        <Button type="submit" disabled={busy || !primaryOwnerId}>
+        <LoadingButton type="submit" loading={busy} disabled={!primaryOwnerId}>
           Allow Telegram ID
-        </Button>
+        </LoadingButton>
       </form>
       {error && <FieldError id="telegram-admin-error">{error}</FieldError>}
       {admins.isPending && (
@@ -140,7 +141,7 @@ export function TelegramAdminsPanel({
             disabled={admins.isFetching}
             onClick={() => void admins.refetch()}
           >
-            Retry loading Telegram administrators
+            Try again
           </Button>
         </div>
       )}
@@ -198,7 +199,7 @@ export function TelegramAdminsPanel({
             disabled={admins.isFetchingNextPage}
             onClick={() => void admins.fetchNextPage()}
           >
-            Retry loading Telegram administrators
+            Try again
           </Button>
         </div>
       )}

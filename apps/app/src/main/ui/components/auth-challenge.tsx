@@ -113,7 +113,7 @@ export function AuthChallenge({
               size="sm"
               onClick={() => setAttempt((value) => value + 1)}
             >
-              Retry verification
+              Try again
             </Button>
           )}
         </div>

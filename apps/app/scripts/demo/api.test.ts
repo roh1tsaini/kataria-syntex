@@ -253,7 +253,11 @@ describe("local UI demo", () => {
     const bin = await api.request("/api/recycle-bin");
     expect(await bin.json()).toMatchObject({
       items: expect.arrayContaining([
-        expect.objectContaining({ id: entry.id }),
+        // The bin spans companies, so each deleted record names its company.
+        expect.objectContaining({
+          id: entry.id,
+          companyName: "Kataria Syntex",
+        }),
       ]),
     });
     const recovered = await api.request(

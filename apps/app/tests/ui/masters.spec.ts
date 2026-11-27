@@ -287,7 +287,7 @@ test("company details validate, survive a failed save, update the switcher and r
   await expectCompanySwitcher(page, "Kataria Syntex Trading");
   await page
     .getByRole("button", {
-      name: "History for Kataria Syntex Trading",
+      name: "Change history for Kataria Syntex Trading",
       exact: true,
     })
     .click();
@@ -496,7 +496,7 @@ test("color recipes retain revisions and party shades can share a name", async (
   await edit.getByRole("button", { name: "Save changes" }).click();
   await expect(edit).not.toBeVisible();
   await record
-    .getByRole("button", { name: "History for Maroon", exact: true })
+    .getByRole("button", { name: "Change history for Maroon", exact: true })
     .click();
   const history = page.locator('[data-work-page="master-history"]');
   const version2 = history.getByRole("listitem").filter({
@@ -663,7 +663,7 @@ async function expectActiveMasterTabVisible(page: Page, label: string) {
     });
 }
 
-test("narrow 320px dark 150% text keeps active master tab visible on direct load and Back and wraps card History cleanly", async ({
+test("narrow 320px dark 150% text keeps active master tab visible on direct load and Back and wraps card Change history cleanly", async ({
   page,
 }, testInfo) => {
   test.skip(
@@ -676,7 +676,7 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
     localStorage.setItem("kataria-text-size.v1", "150");
   });
 
-  // Direct load Color book: active tab is visible and Maroon's 8016 stays unbroken with History on the next row.
+  // Direct load Color book: active tab is visible and Maroon's 8016 stays unbroken with Change history on the next row.
   await page.goto("/masters?list=color");
   await expect(
     page.getByRole("button", { name: "Edit Maroon", exact: true }),
@@ -795,7 +795,7 @@ test("narrow 320px dark 150% text keeps active master tab visible on direct load
   await expectActiveMasterTabVisible(page, "Color book");
 });
 
-test("master tabs stay visible across viewports and keyboard navigation and keep phone History right-aligned in card footer", async ({
+test("master tabs stay visible across viewports and keyboard navigation and keep phone Change history right-aligned in card footer", async ({
   page,
 }, testInfo) => {
   await page.goto("/masters?list=color");

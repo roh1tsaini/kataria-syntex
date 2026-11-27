@@ -23,13 +23,16 @@ import {
   SelectValue,
 } from "./ui/select";
 import { WorkPage } from "./work-page";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { LoadingButton } from "./loading-button";
+import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { QueryMore } from "./query-more";
-import { RegisterCard } from "./register-card";
 import { ScreenNotice } from "./screen-notice";
 import { Skeleton } from "./motion";
+import { WorkLayerSkeleton } from "./work-layer-skeleton";
+import "@/ui/styles/job-work.css";
 
 export type StaffDraft = {
   name: string;
@@ -241,7 +244,7 @@ export function StaffSections({
               variant="outline"
               onClick={() => void staff.fetchNextPage()}
             >
-              Retry loading staff
+              Try again
             </Button>
           </div>
         )}
@@ -308,7 +311,7 @@ export function StaffSections({
 
 /**
  * The dedicated work page for one staff member: account facts and all
- * management actions (Edit, Devices, Disable/Activate, Reset access).
+ * management actions (Edit staff, Devices, Disable/Activate, Reset access).
  */
 export function StaffDetailPage({
   person,
@@ -329,7 +332,33 @@ export function StaffDetailPage({
   onDevices: (person: StaffAccount) => void;
   onReset: (person: StaffAccount) => void;
 }) {
+  const phone = useFormFactor();
   usePendingSaveGuard(busy);
+  const moreItems: MoreMenuItem[] = person
+    ? [
+        {
+          id: "devices",
+          label: "Devices",
+          disabled: busy,
+          onSelect: () => onDevices(person),
+        },
+        {
+          id: "toggle-status",
+          label: person.status === "active" ? "Disable" : "Activate",
+          destructive: person.status === "active",
+          disabled: busy,
+          onSelect: () => onToggleStatus(person),
+        },
+      ]
+    : [];
+  const actions = person ? (
+    <>
+      <MoreMenu items={moreItems} label="More staff actions" disabled={busy} />
+      <Button disabled={busy} onClick={() => onEdit(person)}>
+        Edit staff
+      </Button>
+    </>
+  ) : null;
   return (
     <WorkPage
       id="staff-detail"
@@ -358,83 +387,47 @@ export function StaffDetailPage({
           </div>
         </div>
       ) : (
-        <div className="flex w-full max-w-(--content-max-form) flex-col gap-(--space-group)">
-          <div className="ui-surface">
-            <div className="mb-(--space-grid) flex flex-wrap items-center gap-(--space-inline)">
-              <Badge
-                variant={person.status === "active" ? "success" : "outline"}
-                className="status-badge"
-              >
-                {staffStatusLabel(person.status)}
-              </Badge>
+        <>
+          {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+          <section
+            className="ui-surface job-summary"
+            aria-label="Staff summary"
+          >
+            <div className="job-summary-head">
+              <div className="job-summary-lead">
+                <span className="job-summary-label">Status</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge
+                    variant={person.status === "active" ? "success" : "outline"}
+                    className="status-badge"
+                  >
+                    {staffStatusLabel(person.status)}
+                  </Badge>
+                </div>
+              </div>
+              {!phone && <div className="job-summary-actions">{actions}</div>}
             </div>
-            <dl className="grid gap-(--space-grid) sm:grid-cols-2">
-              <div className="min-w-0">
-                <dt className="text-(length:--text-meta) text-muted-foreground">
-                  Username
-                </dt>
-                <dd className="mt-(--space-unit) text-(length:--text-body) wrap-anywhere text-foreground">
-                  {person.username}
-                </dd>
+            <dl className="job-facts">
+              <div>
+                <dt>Username</dt>
+                <dd>{person.username}</dd>
               </div>
-              <div className="min-w-0">
-                <dt className="text-(length:--text-meta) text-muted-foreground">
-                  Work role
-                </dt>
-                <dd className="mt-(--space-unit) text-(length:--text-body) wrap-anywhere text-foreground">
-                  {person.workRoleName ?? "No work role"}
-                </dd>
+              <div>
+                <dt>Work role</dt>
+                <dd>{person.workRoleName ?? "No work role"}</dd>
               </div>
-              <div className="min-w-0">
-                <dt className="text-(length:--text-meta) text-muted-foreground">
-                  Mobile number
-                </dt>
-                <dd className="mt-(--space-unit) text-(length:--text-body) tabular-nums wrap-anywhere text-foreground">
-                  {person.phone ?? "No mobile number"}
-                </dd>
+              <div>
+                <dt>Mobile number</dt>
+                <dd>{person.phone ?? "No mobile number"}</dd>
               </div>
-              <div className="min-w-0">
-                <dt className="text-(length:--text-meta) text-muted-foreground">
-                  Email
-                </dt>
-                <dd className="mt-(--space-unit) text-(length:--text-body) wrap-anywhere text-foreground">
-                  {person.email ?? "Not set"}
-                </dd>
+              <div>
+                <dt>Email</dt>
+                <dd>{person.email ?? "Not set"}</dd>
               </div>
             </dl>
-          </div>
-
-          {error && <FieldError>{error}</FieldError>}
-
-          <div className="flex flex-wrap items-center gap-(--space-inline)">
+          </section>
+          <div className="job-detail-danger">
             <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => onEdit(person)}
-            >
-              Edit
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => onDevices(person)}
-            >
-              Devices
-            </Button>
-            <Button
-              size="sm"
-              variant={
-                person.status === "active" ? "destructive-outline" : "outline"
-              }
-              disabled={busy}
-              onClick={() => onToggleStatus(person)}
-            >
-              {person.status === "active" ? "Disable" : "Activate"}
-            </Button>
-            <Button
-              size="sm"
               variant="destructive-outline"
               disabled={busy}
               onClick={() => onReset(person)}
@@ -442,7 +435,10 @@ export function StaffDetailPage({
               Reset access
             </Button>
           </div>
-        </div>
+          {phone && (
+            <div className="work-page-actions job-detail-footer">{actions}</div>
+          )}
+        </>
       )}
     </WorkPage>
   );
@@ -494,11 +490,8 @@ export function StaffFormPage({
     if (busy) return;
     confirmBack();
   };
-  const title = editing
-    ? `Edit ${editing.name}`
-    : loading
-      ? "Edit staff"
-      : "Add staff";
+  if (loading) return <WorkLayerSkeleton width="form" onBack={requestBack} />;
+  const title = editing ? `Edit ${editing.name}` : "Add staff";
   return (
     <WorkPage
       id="staff-form"
@@ -511,118 +504,103 @@ export function StaffFormPage({
       backDisabled={busy}
     >
       {dialog}
-      {loading ? (
-        <p role="status">Loading staff…</p>
-      ) : (
-        <form onSubmit={onSubmit} className="work-page-form w-full">
-          <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="staff-name">Name</FieldLabel>
-              <Input
-                id="staff-name"
-                value={draft.name}
-                onChange={(event) =>
-                  onDraftChange({ name: event.target.value })
-                }
-                maxLength={60}
-                required
-                disabled={busy}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="staff-username">Username</FieldLabel>
-              <Input
-                id="staff-username"
-                value={draft.username}
-                onChange={(event) =>
-                  onDraftChange({ username: event.target.value })
-                }
-                autoComplete="off"
-                autoCapitalize="none"
-                maxLength={32}
-                required
-                disabled={busy}
-              />
-            </Field>
-          </div>
-          <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="staff-email">Email</FieldLabel>
-              <Input
-                id="staff-email"
-                type="email"
-                value={draft.email}
-                onChange={(event) =>
-                  onDraftChange({ email: event.target.value })
-                }
-                autoComplete="off"
-                maxLength={200}
-                disabled={busy}
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="staff-phone">Mobile number</FieldLabel>
-              <Input
-                id="staff-phone"
-                type="tel"
-                value={draft.phone}
-                onChange={(event) =>
-                  onDraftChange({ phone: event.target.value })
-                }
-                required
-                disabled={busy}
-              />
-            </Field>
-          </div>
+      <form onSubmit={onSubmit} className="work-page-form w-full">
+        <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="staff-role">Role</FieldLabel>
-            <Select
-              value={draft.workRoleId || null}
-              disabled={busy || roles.isPending || roles.isError}
-              onValueChange={(value) => {
-                if (value) onPickRole(value);
-              }}
-              sheetTitle="Role"
-            >
-              <SelectTrigger id="staff-role" layout="field" required>
-                <SelectValue placeholder="Choose a work role">
-                  {
-                    roles.data?.roles.find(
-                      (role) => role.id === draft.workRoleId,
-                    )?.name
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {roles.data?.roles.map((role) => (
-                  <SelectItem key={role.id} value={role.id}>
-                    {role.name}
-                  </SelectItem>
-                ))}
-                {!roles.data?.roles.some(
-                  (role) =>
-                    role.allWorkPermissions &&
-                    role.name === "All work permissions",
-                ) && (
-                  <SelectItem value="__all_work">
-                    All work permissions
-                  </SelectItem>
-                )}
-                <SelectItem value="__add_role">Add work role…</SelectItem>
-              </SelectContent>
-            </Select>
+            <FieldLabel htmlFor="staff-name">Name</FieldLabel>
+            <Input
+              id="staff-name"
+              value={draft.name}
+              onChange={(event) => onDraftChange({ name: event.target.value })}
+              maxLength={60}
+              required
+              disabled={busy}
+            />
           </Field>
-          {roles.isError && (
-            <FieldError>{friendlyError(roles.error)}</FieldError>
-          )}
-          {error && <FieldError>{error}</FieldError>}
-          <div className="work-page-actions">
-            <LoadingButton type="submit" loading={busy}>
-              {editing ? "Save changes" : "Add staff"}
-            </LoadingButton>
-          </div>
-        </form>
-      )}
+          <Field>
+            <FieldLabel htmlFor="staff-username">Username</FieldLabel>
+            <Input
+              id="staff-username"
+              value={draft.username}
+              onChange={(event) =>
+                onDraftChange({ username: event.target.value })
+              }
+              autoComplete="off"
+              autoCapitalize="none"
+              maxLength={32}
+              required
+              disabled={busy}
+            />
+          </Field>
+        </div>
+        <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="staff-email">Email</FieldLabel>
+            <Input
+              id="staff-email"
+              type="email"
+              value={draft.email}
+              onChange={(event) => onDraftChange({ email: event.target.value })}
+              autoComplete="off"
+              maxLength={200}
+              disabled={busy}
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="staff-phone">Mobile number</FieldLabel>
+            <Input
+              id="staff-phone"
+              type="tel"
+              value={draft.phone}
+              onChange={(event) => onDraftChange({ phone: event.target.value })}
+              required
+              disabled={busy}
+            />
+          </Field>
+        </div>
+        <Field>
+          <FieldLabel htmlFor="staff-role">Work role</FieldLabel>
+          <Select
+            value={draft.workRoleId || null}
+            disabled={busy || roles.isPending || roles.isError}
+            onValueChange={(value) => {
+              if (value) onPickRole(value);
+            }}
+            sheetTitle="Work role"
+          >
+            <SelectTrigger id="staff-role" layout="field" required>
+              <SelectValue placeholder="Choose a work role">
+                {
+                  roles.data?.roles.find((role) => role.id === draft.workRoleId)
+                    ?.name
+                }
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {roles.data?.roles.map((role) => (
+                <SelectItem key={role.id} value={role.id}>
+                  {role.name}
+                </SelectItem>
+              ))}
+              {!roles.data?.roles.some(
+                (role) =>
+                  role.allWorkPermissions &&
+                  role.name === "All work permissions",
+              ) && (
+                <SelectItem value="__all_work">All work permissions</SelectItem>
+              )}
+              <SelectItem value="__add_role">Add work role…</SelectItem>
+            </SelectContent>
+          </Select>
+        </Field>
+        {roles.isError && <FieldError>{friendlyError(roles.error)}</FieldError>}
+        {error && <FieldError>{error}</FieldError>}
+        <div className="work-page-actions">
+          <LoadingButton type="submit" loading={busy}>
+            {editing ? "Save changes" : "Add staff"}
+          </LoadingButton>
+        </div>
+      </form>
     </WorkPage>
   );
 }
@@ -670,41 +648,36 @@ export function StaffDevicesPage({
         />
       )}
       {deviceRows.length > 0 && (
-        <RegisterCard>
-          <ul className="divide-y divide-border" aria-label="Staff devices">
-            {deviceRows.map((device) => (
-              <li
-                key={device.id}
-                className="flex flex-wrap items-center justify-between gap-2 p-4"
-              >
-                <div className="min-w-0 wrap-anywhere">
-                  <p className="font-medium">{device.label}</p>
-                  <p className="text-(length:--text-meta) text-muted-foreground">
-                    {devicePlatformLabel(device.platform)} · Last active{" "}
-                    <time dateTime={device.lastSeenAt}>
-                      {fmtDateTime(device.lastSeenAt)}
-                    </time>
-                    {device.revokedAt ? " · Revoked" : ""}
-                  </p>
-                </div>
-                {!device.revokedAt && person && (
-                  <Button
-                    size="sm"
-                    variant="destructive-outline"
-                    disabled={busy}
-                    onClick={() => onRevoke(person, device)}
-                  >
-                    Revoke
-                  </Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </RegisterCard>
+        <ul className="settings-list" aria-label="Staff devices">
+          {deviceRows.map((device) => (
+            <li key={device.id} className="settings-list-row">
+              <div className="settings-list-main">
+                <p className="settings-list-title">{device.label}</p>
+                <p className="settings-list-meta">
+                  {devicePlatformLabel(device.platform)} · Last active{" "}
+                  <time dateTime={device.lastSeenAt}>
+                    {fmtDateTime(device.lastSeenAt)}
+                  </time>
+                  {device.revokedAt ? " · Revoked" : ""}
+                </p>
+              </div>
+              {!device.revokedAt && person && (
+                <Button
+                  size="sm"
+                  variant="destructive-outline"
+                  disabled={busy}
+                  onClick={() => onRevoke(person, device)}
+                >
+                  Revoke
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
       {devices.data && deviceRows.length === 0 && (
         <div className="settings-list">
-          <p className="settings-list-empty">No signed-in devices yet.</p>
+          <p className="settings-list-empty">No devices yet</p>
         </div>
       )}
       {devices.hasNextPage && (
@@ -723,7 +696,7 @@ export function StaffDevicesPage({
             variant="outline"
             onClick={() => void devices.fetchNextPage()}
           >
-            Retry loading devices
+            Try again
           </Button>
         </div>
       )}

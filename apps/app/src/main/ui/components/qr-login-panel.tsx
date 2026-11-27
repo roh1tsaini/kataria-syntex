@@ -3,9 +3,9 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import { safeNextPath, type SignInRequest } from "@kataria-syntex/shared";
 import { StyledQrCode } from "@/ui/components/styled-qr";
+import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { Field, FieldError, FieldLabel } from "@/ui/components/ui/field";
-import { Input } from "@/ui/components/ui/input";
 import { CodeInput } from "@/ui/components/code-input";
 import {
   Select,
@@ -20,7 +20,13 @@ const approvalMethods = [
   { value: "device", label: "Existing owner device" },
 ] as const;
 
-export function QrLoginPanel({ request }: { request: SignInRequest }) {
+export function QrLoginPanel({
+  request,
+  onRestart,
+}: {
+  request: SignInRequest;
+  onRestart: () => void;
+}) {
   const poll = useAuth((s) => s.pollQrLogin);
   const prove = useAuth((s) => s.proveOwnerLogin);
   const navigate = useNavigate();
@@ -140,13 +146,20 @@ export function QrLoginPanel({ request }: { request: SignInRequest }) {
         <code className="qr-login-code">{request.code}</code>
       </div>
       {status !== "pending" && (
-        <p role="status">
-          {status === "not_found"
-            ? "Request no longer exists."
-            : status === "expired"
-              ? "Request expired. Start again."
-              : "Signed in."}
-        </p>
+        <div className="flex flex-col gap-3">
+          <p role="status">
+            {status === "not_found"
+              ? "Request no longer exists."
+              : status === "expired"
+                ? "Request expired. Start again."
+                : "Signed in."}
+          </p>
+          {(status === "expired" || status === "not_found") && (
+            <Button type="button" variant="outline" onClick={onRestart}>
+              Start a new sign-in
+            </Button>
+          )}
+        </div>
       )}
       {status === "pending" && !proved && (
         <form
@@ -220,10 +233,8 @@ export function QrLoginPanel({ request }: { request: SignInRequest }) {
           >
             <Field>
               <FieldLabel htmlFor="login-otp">Verification code</FieldLabel>
-              <Input
+              <CodeInput
                 id="login-otp"
-                inputMode="numeric"
-                autoComplete="one-time-code"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
                 required

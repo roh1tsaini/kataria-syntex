@@ -101,6 +101,8 @@ export type RecycleItem = {
   id: string;
   title: string;
   description: string;
+  /** Null for records that are not tied to one company, such as shared masters. */
+  companyName: string | null;
   deletedAt: string;
   /** Null when retained stock evidence protects the source from scheduled purge. */
   purgeAt: string | null;

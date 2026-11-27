@@ -1,7 +1,7 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Layers, PencilLine, Plus, Undo2 } from "lucide-react";
+import { FileQuestion, Layers, PencilLine, Plus, Undo2 } from "lucide-react";
 import {
   PVC_DIRECTION_LABELS,
   PVC_LEDGER_DIRECTIONS,
@@ -72,6 +72,7 @@ import { Button } from "@/ui/components/ui/button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -437,7 +438,7 @@ export function PvcTubesPage() {
               ) : itemsQuery.isPending ? (
                 <DelayedSkeleton>
                   <RegisterRowsSkeleton
-                    kind="masters"
+                    kind="pvc"
                     rows={3}
                     label="Loading PVC tube items"
                   />
@@ -721,14 +722,14 @@ function PvcItemLookupState({
   if (!isError && isPending) {
     return <WorkLayerSkeleton width="form" onBack={onBack} />;
   }
-  return (
-    <WorkPage
-      id="pvc-tube-item"
-      width="form"
-      title="Edit tube item"
-      onBack={onBack}
-    >
-      {isError ? (
+  if (isError) {
+    return (
+      <WorkPage
+        id="pvc-tube-item"
+        width="form"
+        title="Edit tube item"
+        onBack={onBack}
+      >
         <ScreenNotice
           tone="error"
           action={
@@ -739,11 +740,35 @@ function PvcItemLookupState({
         >
           Could not load this tube item. Check the connection and try again.
         </ScreenNotice>
-      ) : (
-        <ScreenNotice tone="error">
-          That tube item could not be found.
-        </ScreenNotice>
-      )}
+      </WorkPage>
+    );
+  }
+  // A missing item never loads on a second try, so it gets a calm empty
+  // state with the way back instead of a retry that fails every time.
+  return (
+    <WorkPage
+      id="pvc-tube-item"
+      width="compact"
+      title="Tube item"
+      onBack={onBack}
+    >
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FileQuestion aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>Tube item not found</EmptyTitle>
+          <EmptyDescription>
+            This item is no longer in the PVC tube list, so there is nothing to
+            edit here. Go back and pick another item.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent>
+          <Button variant="outline" onClick={onBack}>
+            Back to PVC tubes
+          </Button>
+        </EmptyContent>
+      </Empty>
     </WorkPage>
   );
 }
@@ -1180,14 +1205,14 @@ function PvcLedgerPage({
   }
 
   if (!ledger) {
-    return (
-      <WorkPage
-        id="pvc-ledger"
-        width="form"
-        title="Supplier ledger"
-        onBack={onBack}
-      >
-        {ledgerQuery.isError ? (
+    if (ledgerQuery.isError) {
+      return (
+        <WorkPage
+          id="pvc-ledger"
+          width="form"
+          title="Supplier ledger"
+          onBack={onBack}
+        >
           <ScreenNotice
             tone="error"
             action={
@@ -1202,17 +1227,11 @@ function PvcLedgerPage({
           >
             Could not load this tube ledger. Check the connection and try again.
           </ScreenNotice>
-        ) : (
-          <DelayedSkeleton>
-            <RegisterRowsSkeleton
-              kind="masters"
-              rows={3}
-              label="Loading tube ledger"
-            />
-          </DelayedSkeleton>
-        )}
-      </WorkPage>
-    );
+        </WorkPage>
+      );
+    }
+    // The ledger is a form-width work page, so it waits in that shape.
+    return <WorkLayerSkeleton width="form" onBack={onBack} />;
   }
 
   const item = ledger.item;

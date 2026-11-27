@@ -81,18 +81,18 @@ const entries: CatalogEntry[] = [
   {
     id: "updates",
     category: "settings",
-    title: "App updates",
+    title: "Updates",
     subtitle: "Check the app version",
     href: "/settings?section=updates",
-    keywords: "update version",
+    keywords: "app updates update version",
   },
   {
     id: "security",
     category: "settings",
-    title: "Account security",
+    title: "Security",
     subtitle: "Manage account access",
     href: "/settings?section=security",
-    keywords: "security account password",
+    keywords: "account security password",
   },
   {
     id: "devices",
@@ -113,7 +113,7 @@ const entries: CatalogEntry[] = [
   },
   ...[
     ["codes", "Staff sign-in codes", "otp code sign in"],
-    ["staff", "Staff accounts", "staff users"],
+    ["staff", "Staff", "staff accounts users"],
     ["roles", "Work roles", "roles permissions"],
     ["telegram", "Telegram administrators", "telegram admin"],
     ["history", "Management history", "audit history"],
@@ -284,12 +284,12 @@ export function workspaceSearchCatalog(
     },
     ...(
       [
-        ["send", "Send to job worker", "/job-work", "send to job worker"],
+        ["job-work", "Job work", "/job-work", "job work sent"],
         [
-          "receive",
-          "Receive from job worker",
+          "received-yarn",
+          "Received yarn",
           "/job-work/received",
-          "receive from job worker arrivals",
+          "received yarn arrivals",
         ],
         [
           "colour-program",

@@ -376,9 +376,9 @@ test("a failed administrator page keeps rows and offers an inline retry", async 
   await page
     .getByRole("heading", { name: "Management history" })
     .scrollIntoViewIfNeeded();
-  const retry = page.getByRole("button", {
-    name: "Retry loading Telegram administrators",
-  });
+  const retry = page
+    .getByRole("region", { name: "Telegram administrators" })
+    .getByRole("button", { name: "Try again", exact: true });
   await expect(retry).toBeVisible();
   await expect(
     page.getByText("734567890", { exact: true }).first(),

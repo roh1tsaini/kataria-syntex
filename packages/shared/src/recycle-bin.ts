@@ -14,6 +14,7 @@ export const recycleBinItemSchema = z.object({
   id: z.string().min(1).max(64),
   title: z.string(),
   description: z.string(),
+  companyName: z.string().nullable(),
   deletedAt: z.string(),
   purgeAt: z.string().nullable(),
 }) satisfies z.ZodType<RecycleItem>;

@@ -88,7 +88,7 @@ test("staff edit form resets baseline to loaded record and guards unsaved edits"
   const detail = page.locator('[data-work-page="staff-detail"]');
   await expect(detail).toBeVisible();
 
-  await detail.getByRole("button", { name: "Edit", exact: true }).click();
+  await detail.getByRole("button", { name: "Edit staff", exact: true }).click();
   const form = page.locator('[data-work-page="staff-form"]');
   await expect(form).toBeVisible();
   const nameInput = form.getByLabel("Name", { exact: true });
@@ -104,7 +104,7 @@ test("staff edit form resets baseline to loaded record and guards unsaved edits"
   await expect(detail).toBeVisible();
 
   // Editing Name triggers discard confirmation on Back.
-  await detail.getByRole("button", { name: "Edit", exact: true }).click();
+  await detail.getByRole("button", { name: "Edit staff", exact: true }).click();
   await expect(form).toBeVisible();
   await nameInput.fill("Packing lead");
   await page.getByRole("button", { name: "Back", exact: true }).click();

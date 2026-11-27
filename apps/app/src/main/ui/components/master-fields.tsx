@@ -1208,7 +1208,7 @@ export function MasterFields({
           </section>
           <section className="master-fields" aria-label="Delivery locations">
             <div className="master-section-heading">
-              <h3 className="font-medium">Delivery locations</h3>
+              <h3 className="form-section-title">Delivery locations</h3>
               <Button
                 type="button"
                 size="sm"
@@ -1508,7 +1508,7 @@ export function MasterFields({
           <section className="master-fields" aria-label="Recipes">
             <div className="master-section-heading items-start">
               <div className="min-w-0 flex-1 space-y-1">
-                <h3 className="font-medium">Dye recipes</h3>
+                <h3 className="form-section-title">Dye recipes</h3>
                 <p className="text-(length:--text-meta) text-muted-foreground">
                   Doses are % on weight of yarn. Saved recipe versions stay
                   readable in History.

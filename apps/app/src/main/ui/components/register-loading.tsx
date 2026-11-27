@@ -13,8 +13,15 @@ const RegisterBoardSkeleton = lazy(() =>
   })),
 );
 
-type RegisterKind =
-  "orders" | "overview" | "raw" | "sends" | "arrivals" | "masters" | "recycle";
+export type RegisterKind =
+  | "orders"
+  | "overview"
+  | "raw"
+  | "sends"
+  | "arrivals"
+  | "masters"
+  | "recycle"
+  | "pvc";
 
 const COLUMNS: Record<RegisterKind, readonly string[]> = {
   orders: ["Order / Party", "Items / Targets", "Dates", "Status", "Actions"],
@@ -37,15 +44,36 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
   ],
   masters: ["Name", "Details", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
+  pvc: [
+    "Supplier",
+    "Tube size",
+    "Pieces / bag",
+    "Weight / tube",
+    "Allowance",
+    "Balance",
+    "Actions",
+  ],
 };
 
-const NUMERIC_COLUMNS = new Set([
-  "Quantity",
-  "Net kg",
-  "Sent kg",
-  "Pending kg",
-  "Net received",
+/** Numeric columns right-align; `weight` ones also take the shared kg width. */
+const NUMERIC_COLUMNS = new Map<string, "weight" | "value">([
+  ["Quantity", "weight"],
+  ["Net kg", "weight"],
+  ["Sent kg", "weight"],
+  ["Pending kg", "weight"],
+  ["Net received", "weight"],
+  // PVC figures size to their own values; the loaded table sets no kg width.
+  ["Pieces / bag", "value"],
+  ["Weight / tube", "value"],
+  ["Allowance", "value"],
+  ["Balance", "value"],
 ]);
+
+function numericClass(column: string) {
+  const sizing = NUMERIC_COLUMNS.get(column);
+  if (!sizing) return undefined;
+  return sizing === "weight" ? "numeric register-col-weight" : "numeric";
+}
 
 /** Route and data loading share the same table, card and board geometry. */
 export function RegisterRowsSkeleton({
@@ -61,8 +89,10 @@ export function RegisterRowsSkeleton({
 }) {
   const phone = useFormFactor();
   const columns = COLUMNS[kind];
-  const actionCount = kind === "raw" ? 3 : kind === "sends" ? 2 : 1;
-  const hasWeight = kind === "raw" || kind === "sends" || kind === "arrivals";
+  const actionCount =
+    kind === "raw" ? 3 : kind === "sends" || kind === "pvc" ? 2 : 1;
+  const hasWeight =
+    kind === "raw" || kind === "sends" || kind === "arrivals" || kind === "pvc";
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>
@@ -133,8 +163,7 @@ export function RegisterRowsSkeleton({
                     className={cn(
                       column === "Owner" && "hidden xl:table-cell",
                       column === "Actions" && "register-col-actions text-right",
-                      NUMERIC_COLUMNS.has(column) &&
-                        "numeric register-col-weight",
+                      numericClass(column),
                     )}
                   >
                     {column}
@@ -151,8 +180,7 @@ export function RegisterRowsSkeleton({
                       className={cn(
                         column === "Owner" && "hidden xl:table-cell",
                         column === "Actions" && "register-col-actions",
-                        NUMERIC_COLUMNS.has(column) &&
-                          "numeric register-col-weight",
+                        numericClass(column),
                       )}
                     >
                       {column === "Actions" ? (

@@ -564,6 +564,9 @@ export function demoOrdersApi(data: Data) {
               id: order.id,
               title: `${formatOrderNumber(order.number)} · ${order.partyName}`,
               description: `${order.lines.length} ${order.lines.length === 1 ? "line" : "lines"} · ordered ${fmtDay(order.date)}`,
+              companyName:
+                data.companies.find((company) => company.id === order.companyId)
+                  ?.name ?? null,
               deletedAt,
               purgeAt: new Date(Date.parse(deletedAt) + 30 * day).toISOString(),
             },

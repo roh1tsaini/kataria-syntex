@@ -265,6 +265,7 @@ function binned(id: string, days: number): RecycleItem {
     entity: "raw_entry",
     title: "Shreeji · 120 kg",
     description: "Kataria Syntex · Lot KS-10",
+    companyName: "Kataria Syntex",
     deletedAt: now.toISOString(),
     purgeAt: purge.toISOString(),
   };

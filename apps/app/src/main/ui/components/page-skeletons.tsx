@@ -523,7 +523,7 @@ function PvcTubesSkeleton() {
         <RegisterToolbarSkeleton showFilters={false} />
         <RegisterCard>
           <RegisterRowsSkeleton
-            kind="masters"
+            kind="pvc"
             rows={3}
             label="Loading PVC tube items"
           />

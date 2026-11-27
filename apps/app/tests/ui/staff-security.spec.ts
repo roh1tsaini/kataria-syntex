@@ -1,5 +1,21 @@
 import { test, expect } from "./fixtures/app";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+
+/** Staff details keep secondary actions in one "More staff actions" menu. */
+async function openStaffAction(page: Page, detail: Locator, name: string) {
+  await detail
+    .getByRole("button", { name: "More staff actions", exact: true })
+    .click();
+  // Wide layouts open a menu; phone opens a sheet of buttons.
+  await page
+    .getByRole("menuitem", { name, exact: true })
+    .or(
+      page
+        .getByRole("dialog", { name: "More staff actions", exact: true })
+        .getByRole("button", { name, exact: true }),
+    )
+    .click();
+}
 
 const packing = "11111111-1111-4111-8111-111111111111";
 const viewerRole = "33333333-3333-4333-8333-333333333333";
@@ -324,7 +340,7 @@ test("disable confirmation names and patches the selected account", async ({
   await page.getByRole("button", { name: /Packing operator/ }).click();
   const detail = page.locator('[data-work-page="staff-detail"]');
   await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "Disable", exact: true }).click();
+  await openStaffAction(page, detail, "Disable");
   const dialog = page.getByRole("alertdialog", {
     name: "Disable Packing operator?",
   });
@@ -470,7 +486,7 @@ test("role change patches the selected staff without revoking devices", async ({
   await page.getByRole("button", { name: /Packing operator/ }).click();
   const detail = page.locator('[data-work-page="staff-detail"]');
   await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "Edit", exact: true }).click();
+  await detail.getByRole("button", { name: "Edit staff", exact: true }).click();
   const staffPage = page.locator('[data-work-page="staff-form"]');
   await expect(staffPage).toBeVisible();
   await expect(
@@ -528,7 +544,7 @@ test("device revoke identifies the selected person and device", async ({
   await page.getByRole("button", { name: /Packing operator/ }).click();
   const detail = page.locator('[data-work-page="staff-detail"]');
   await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "Devices", exact: true }).click();
+  await openStaffAction(page, detail, "Devices");
   const devicesPage = page.locator('[data-work-page="staff-devices"]');
   await expect(devicesPage).toBeVisible();
   await expect(
@@ -618,7 +634,7 @@ test("staff devices is a dedicated page and Back returns to the staff list", asy
   await page.getByRole("button", { name: /Packing operator/ }).click();
   const detail = page.locator('[data-work-page="staff-detail"]');
   await expect(detail).toBeVisible();
-  await detail.getByRole("button", { name: "Devices", exact: true }).click();
+  await openStaffAction(page, detail, "Devices");
   const devicesPage = page.locator('[data-work-page="staff-devices"]');
   await expect(devicesPage).toBeVisible();
   await expect(
@@ -627,7 +643,7 @@ test("staff devices is a dedicated page and Back returns to the staff list", asy
     }),
   ).toBeVisible();
   await expect(
-    devicesPage.getByText("No signed-in devices yet."),
+    devicesPage.getByText("No devices yet", { exact: false }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(devicesPage).toHaveCount(0);

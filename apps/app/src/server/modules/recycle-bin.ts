@@ -5,6 +5,7 @@ import {
   desc,
   eq,
   exists,
+  getTableColumns,
   gt,
   gte,
   inArray,
@@ -26,6 +27,7 @@ import {
 } from "@kataria-syntex/shared";
 import {
   batches,
+  companies,
   jobSends,
   operationRecords,
   orderLines,
@@ -370,10 +372,13 @@ export async function listRecycleBinPage(
           deletedAt: rawEntries.deletedAt,
           retained: retained.mapWith(Number),
           referenced: referenced.mapWith(Number),
+          // The firm whose register holds the batch; the bin spans companies.
+          companyName: companies.name,
         })
         .from(rawEntries)
         .innerJoin(batches, eq(batches.id, rawEntries.batchId))
         .leftJoin(parties, eq(parties.id, rawEntries.supplierId))
+        .leftJoin(companies, eq(companies.id, batches.companyId))
         .where(and(rawBase, rawCriteria, rawCursor))
         .orderBy(
           ...tableOrder(
@@ -408,9 +413,11 @@ export async function listRecycleBinPage(
           date: orders.date,
           deletedAt: orders.deletedAt,
           lineCount: orderLineCountExpr.mapWith(Number),
+          companyName: companies.name,
         })
         .from(orders)
         .innerJoin(parties, eq(parties.id, orders.partyId))
+        .leftJoin(companies, eq(companies.id, orders.companyId))
         .where(and(ordersBase, ordersCriteria, ordersCursor))
         .orderBy(
           ...tableOrder(
@@ -436,8 +443,12 @@ export async function listRecycleBinPage(
         .innerJoin(parties, eq(parties.id, orders.partyId))
         .where(ordersBase),
       db
-        .select()
+        .select({
+          ...getTableColumns(operationRecords),
+          companyName: companies.name,
+        })
         .from(operationRecords)
+        .leftJoin(companies, eq(companies.id, operationRecords.companyId))
         .where(and(opsBase, opsCriteria, opsCursor))
         .orderBy(
           ...tableOrder(
@@ -482,6 +493,7 @@ export async function listRecycleBinPage(
               ? `No sender recorded · Lot ${row.lotNo}`
               : "Raw material receipt",
       description: `${row.netKg === null ? "kg unknown" : `${fmtKg(row.netKg)} kg`} · entered ${fmtDay(row.date)}`,
+      companyName: row.companyName,
       deletedAt,
       purgeAt:
         row.retained > 0 || row.referenced > 0
@@ -496,6 +508,7 @@ export async function listRecycleBinPage(
       id: row.id,
       title: `${formatOrderNumber(row.number)} · ${row.partyName}`,
       description: `${row.lineCount} ${row.lineCount === 1 ? "line" : "lines"} · ordered ${fmtDay(row.date)}`,
+      companyName: row.companyName,
       deletedAt: row.deletedAt,
       purgeAt: toIso(
         new Date(Date.parse(row.deletedAt) + RECYCLE_RETENTION_MS),

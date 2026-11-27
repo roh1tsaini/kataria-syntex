@@ -138,7 +138,7 @@ export function AuthPage() {
                         variant="outline"
                         onClick={() => setAttempt((value) => value + 1)}
                       >
-                        Retry sign-in settings
+                        Try again
                       </Button>
                     </div>
                   ) : (
@@ -165,7 +165,10 @@ export function AuthPage() {
                     }
                   />
                 ) : request ? (
-                  <QrLoginPanel request={request} />
+                  <QrLoginPanel
+                    request={request}
+                    onRestart={() => changePage("owner")}
+                  />
                 ) : (
                   <>
                     <AuthChallenge

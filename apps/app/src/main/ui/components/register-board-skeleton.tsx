@@ -1,18 +1,12 @@
 import { Skeleton } from "@/ui/components/motion";
+import type { RegisterKind } from "@/ui/components/register-loading";
 import "./register-board.css";
 
 export function RegisterBoardSkeleton({
   kind,
   phone,
 }: {
-  kind:
-    | "orders"
-    | "overview"
-    | "raw"
-    | "sends"
-    | "arrivals"
-    | "masters"
-    | "recycle";
+  kind: RegisterKind;
   phone: boolean;
 }) {
   const columns =
