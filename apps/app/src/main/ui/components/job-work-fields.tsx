@@ -19,6 +19,7 @@ export function JobField({
   description,
   maxLength,
   readOnly = false,
+  required = false,
 }: {
   label: string;
   value: string;
@@ -30,6 +31,7 @@ export function JobField({
   description?: string;
   maxLength?: number;
   readOnly?: boolean;
+  required?: boolean;
 }) {
   const id = useId();
   const describedBy = error
@@ -50,6 +52,7 @@ export function JobField({
           onChange={onChange}
           maxLength={maxLength}
           readOnly={readOnly}
+          required={required}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
         />
@@ -62,6 +65,7 @@ export function JobField({
           inputMode={numeric ? "decimal" : undefined}
           maxLength={maxLength}
           readOnly={readOnly}
+          required={required}
           className={numeric ? "tabular-nums" : undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}

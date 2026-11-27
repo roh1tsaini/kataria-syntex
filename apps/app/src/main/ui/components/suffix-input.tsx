@@ -15,6 +15,8 @@ export function UnitSuffixInput({
   onChange,
   inputMode = "decimal",
   enterKeyHint = "next",
+  required,
+  "aria-required": ariaRequired,
   className,
   ...props
 }: Omit<ComponentProps<"input">, "value" | "onChange"> & {
@@ -22,6 +24,7 @@ export function UnitSuffixInput({
   value: string;
   onChange: (next: string) => void;
   inputMode?: "decimal" | "numeric";
+  required?: boolean;
 }) {
   return (
     <InputGroup>
@@ -31,6 +34,7 @@ export function UnitSuffixInput({
         inputMode={inputMode}
         enterKeyHint={enterKeyHint}
         autoComplete="off"
+        aria-required={ariaRequired ?? (required ? "true" : undefined)}
         className={cn("h-full tabular-nums", className)}
         {...props}
       />

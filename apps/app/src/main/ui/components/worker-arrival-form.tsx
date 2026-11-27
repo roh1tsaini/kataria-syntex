@@ -493,6 +493,7 @@ function PortionInputs({
         <PickerField
           label="Original send"
           optional={portion.links.length <= 1}
+          required={portion.links.length > 1}
           clearLabel="Original send not known"
           value={firstLink?.sendId ?? null}
           onChange={setFirstSend}
@@ -590,6 +591,7 @@ function PortionInputs({
                 options={sendOptions}
                 placeholder="Choose original send"
                 error={errors[`${path}.sourceLinks.${position}.sendId`]}
+                required
               />
             )}
             {portion.links.length > 1 && (
@@ -1247,6 +1249,7 @@ export function WorkerArrivalForm({
                 }}
                 error={errors.date}
                 onInvalidChange={setInvalidDate}
+                required
               />
               <fieldset disabled={Boolean(record)}>
                 <PickerField
@@ -1267,6 +1270,7 @@ export function WorkerArrivalForm({
                     );
                   }}
                   error={errors.workerId}
+                  required
                 />
               </fieldset>
             </div>

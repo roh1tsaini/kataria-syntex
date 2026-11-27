@@ -314,15 +314,20 @@
   line-clamp: 2;
 }
 
+/* Up to two lines before the ellipsis, so long details stay readable on
+ * touch screens where the hover title never shows. */
 .register-board-meta,
 .register-board-detail {
+  display: -webkit-box;
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 /* Quantity and detail share a row when they fit; when the detail line wraps

@@ -168,16 +168,20 @@ function SelectTrigger({
   size = "default",
   layout = "content",
   children,
+  required,
+  "aria-required": ariaRequired,
   ...props
 }: SelectPrimitive.Trigger.Props & {
   size?: "sm" | "default" | "icon";
   layout?: "content" | "field";
+  required?: boolean;
 }) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
       data-size={size}
       data-layout={layout}
+      aria-required={ariaRequired ?? (required ? "true" : undefined)}
       className={cn(
         SELECT_TRIGGER_CLASS,
         size === "icon"

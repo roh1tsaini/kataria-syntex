@@ -115,6 +115,7 @@ function TextField({
           rows={3}
           maxLength={props.maxLength}
           readOnly={props.readOnly}
+          required={props.required}
           aria-invalid={Boolean(error)}
           aria-describedby={error || hint ? `${id}-help` : undefined}
         />
@@ -146,6 +147,7 @@ function NumberField({
   max,
   hint,
   error,
+  required,
 }: {
   label: string;
   value: number | null;
@@ -154,6 +156,7 @@ function NumberField({
   max?: number;
   hint?: string;
   error?: string;
+  required?: boolean;
 }) {
   return (
     <TextField
@@ -167,6 +170,7 @@ function NumberField({
       step="any"
       hint={hint}
       error={error}
+      required={required}
     />
   );
 }
@@ -575,6 +579,7 @@ function RecipeInputs({
           onChange={(yarnName) => onChange({ ...recipe, yarnName })}
           maxLength={120}
           error={error("yarnName")}
+          required
         />
         <TextField
           label="Lab-dip reference"
@@ -643,6 +648,7 @@ function RecipeInputs({
                 })
               }
               error={error(`items.${itemIndex}.name`)}
+              required
             />
             <NumberField
               label="Dose (% on weight)"
@@ -672,6 +678,7 @@ function RecipeInputs({
                 })
               }
               error={error(`items.${itemIndex}.gramsPerKg`)}
+              required
             />
           </div>
         </section>
@@ -722,6 +729,7 @@ function LocationTextFields({
         onChange={(name) => onChange({ name })}
         maxLength={120}
         error={errors[`locations.${index}.name`]}
+        required
       />
       <TextField
         label="Delivery address"
@@ -730,6 +738,7 @@ function LocationTextFields({
         multiline
         maxLength={1000}
         error={errors[`locations.${index}.address`]}
+        required
       />
     </>
   );
@@ -935,6 +944,7 @@ export function MasterFields({
         readOnly={inHouse}
         maxLength={value.kind === "quality" ? 60 : 120}
         error={errors.name}
+        required
         hint={
           inHouse
             ? "Built-in worker for your own dyeing."

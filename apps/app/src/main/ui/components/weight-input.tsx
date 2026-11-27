@@ -256,8 +256,10 @@ export function WeightInput({
   showUnit = false,
   readOnly,
   disabled,
+  required,
   className,
   "aria-describedby": describedBy,
+  "aria-required": ariaRequired,
   onFocus,
   onBlur,
   onKeyDown,
@@ -270,6 +272,7 @@ export function WeightInput({
   unit?: WeightUnit;
   /** Show the unit inside the field when the label does not already say it. */
   showUnit?: boolean;
+  required?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const scanRef = useRef<HTMLButtonElement | null>(null);
@@ -428,6 +431,7 @@ export function WeightInput({
           autoComplete="off"
           className={cn("h-full tabular-nums", className)}
           aria-keyshortcuts={canScan ? "Alt+S" : undefined}
+          aria-required={ariaRequired ?? (required ? "true" : undefined)}
           aria-describedby={
             [describedBy, activeNote ? noteId : null]
               .filter(Boolean)

@@ -584,7 +584,7 @@ export function StaffFormPage({
               }}
               sheetTitle="Role"
             >
-              <SelectTrigger id="staff-role" layout="field">
+              <SelectTrigger id="staff-role" layout="field" required>
                 <SelectValue placeholder="Choose a work role">
                   {
                     roles.data?.roles.find(

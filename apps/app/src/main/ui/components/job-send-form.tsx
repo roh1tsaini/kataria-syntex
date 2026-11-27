@@ -79,6 +79,7 @@ const BatchColorPicker = memo(function BatchColorPicker({
   onAddDeliveryParty,
   onAddBroker,
   planError,
+  colorRequired = false,
 }: {
   index: number;
   value: string | null;
@@ -92,6 +93,7 @@ const BatchColorPicker = memo(function BatchColorPicker({
   onAddDeliveryParty?: (name: string) => Promise<string>;
   onAddBroker?: (name: string) => Promise<string>;
   planError?: string;
+  colorRequired?: boolean;
 }) {
   return (
     <div className="grid gap-3 border-t border-border pt-3">
@@ -102,6 +104,7 @@ const BatchColorPicker = memo(function BatchColorPicker({
         options={options}
         onAdd={onAdd}
         addLabel="Add color"
+        required={colorRequired}
       />
       <div className="job-field-grid">
         <JobField
@@ -777,6 +780,7 @@ export function JobSendForm({
                 onChange={setDate}
                 error={errors.date}
                 onInvalidChange={setInvalidDate}
+                required
               />
               <SendPicker
                 label="Worker"
@@ -791,6 +795,7 @@ export function JobSendForm({
                 onAdd={canManageMasters ? addWorker : undefined}
                 addLabel="Add job worker"
                 error={errors.workerId}
+                required
               />
               <SendPicker
                 label="Yarn source"
@@ -799,6 +804,7 @@ export function JobSendForm({
                 options={stockOptions}
                 placeholder="Choose available stock"
                 error={errors.sourceBatchId}
+                required
                 description={
                   !source && !errors.sourceBatchId
                     ? "Only unallocated yarn at your factory is listed."
@@ -829,6 +835,7 @@ export function JobSendForm({
                   value={gross}
                   onChange={setGross}
                   error={errors.grossKg}
+                  required
                 />
                 <div className="job-weight-summary" aria-live="polite">
                   <span>
@@ -886,6 +893,7 @@ export function JobSendForm({
                     value={cones}
                     onChange={setCones}
                     error={errors.cones}
+                    required
                   />
                 </DisclosureRow>
               )}
@@ -933,6 +941,7 @@ export function JobSendForm({
                       onChange={setTubeId}
                       options={tubeOptions}
                       optional
+                      required={!manualLess && material === "soft"}
                       placeholder="Choose tube weight"
                       error={errors.tubeTareId}
                       onAdd={canManageMasters ? addTube : undefined}
@@ -947,6 +956,7 @@ export function JobSendForm({
                     onChange={setBagId}
                     options={bagOptions}
                     optional
+                    required={!manualLess && bagCount > 0}
                     placeholder="Choose bag weight"
                     error={errors.bagTareId}
                     onAdd={canManageMasters ? addBag : undefined}
@@ -1009,6 +1019,7 @@ export function JobSendForm({
                   onChange={setColorId}
                   options={colorOptions}
                   optional={material === "raw"}
+                  required={material === "soft" && !individual}
                   placeholder="Choose or add a color"
                   onAdd={canManageMasters ? addColor : undefined}
                   addLabel="Add color"
@@ -1097,6 +1108,7 @@ export function JobSendForm({
                           }
                           onAddBroker={canManageMasters ? addBroker : undefined}
                           planError={errors[`plan.${index}.plannedKg`]}
+                          colorRequired={material === "soft" && !colorId}
                         />
                       ))}
                   </>

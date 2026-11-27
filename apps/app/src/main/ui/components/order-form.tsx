@@ -236,6 +236,7 @@ function OrderLineInputs({
         options={qualityOptions}
         placeholder="Choose denier"
         error={errors.denier}
+        required
         onChange={(denier) => onChange({ denier: denier ?? "" })}
         addLabel="Add quality"
         onAdd={onAddQuality}
@@ -801,6 +802,7 @@ export function OrderForm({
               }}
               error={errors.date}
               onInvalidChange={setInvalidDate}
+              required
             />
             <PickerField
               label="Party"
@@ -808,6 +810,7 @@ export function OrderForm({
               options={partyOptions}
               placeholder="Choose party"
               error={errors.partyId}
+              required
               onChange={(id) => {
                 setParty(id);
                 clearError("partyId");

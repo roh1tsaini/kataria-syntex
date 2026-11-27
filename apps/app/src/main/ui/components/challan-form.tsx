@@ -246,6 +246,7 @@ function ChallanRowInputs({
       {stock && (
         <PickerField
           label="Stock source"
+          required
           options={[
             ...stock
               .filter(
@@ -332,6 +333,7 @@ function ChallanRowInputs({
             id={lotNoId}
             value={row.lotNo}
             readOnly={isDelivery}
+            required={!isDelivery && !row.boxNo.trim()}
             enterKeyHint="next"
             maxLength={60}
             placeholder="e.g. KS-1048"
@@ -360,6 +362,7 @@ function ChallanRowInputs({
             options={qualityOptions}
             placeholder="Choose denier"
             error={errors.denier}
+            required
             onChange={(denier) => onChange({ denier: denier ?? "" })}
           />
         )}
@@ -431,6 +434,7 @@ function ChallanRowInputs({
             unit="kg"
             showUnit
             readOnly={isPackedRow}
+            required
             value={row.grossKg}
             placeholder="0.000"
             aria-invalid={Boolean(errors.grossKg) || undefined}
@@ -1092,6 +1096,7 @@ export function ChallanForm({
             value={date}
             error={headerErrors.date}
             onInvalidChange={setInvalidDate}
+            required
             onChange={(value) => {
               setDate(value);
               setHeaderErrors((current) => ({ ...current, date: undefined }));
@@ -1161,6 +1166,7 @@ export function ChallanForm({
                   value={customHeading}
                   enterKeyHint="next"
                   maxLength={80}
+                  required
                   placeholder="Sample dispatch challan"
                   aria-invalid={
                     Boolean(headerErrors.customHeading) || undefined
@@ -1192,6 +1198,7 @@ export function ChallanForm({
                   id={seriesId}
                   value={customSeries}
                   readOnly={Boolean(initialDraft)}
+                  required
                   enterKeyHint="next"
                   maxLength={16}
                   placeholder="e.g. SMP/26"
@@ -1227,6 +1234,7 @@ export function ChallanForm({
             options={partyOptions}
             placeholder="Choose party"
             error={headerErrors.partyId}
+            required
             onChange={(id) => {
               setPartyId(id);
               setHeaderErrors((current) => ({
@@ -1662,6 +1670,7 @@ export function ChallanForm({
                 value={reason}
                 enterKeyHint="next"
                 maxLength={1000}
+                required
                 placeholder="Explain what changed on this challan"
                 aria-invalid={Boolean(headerErrors.reason) || undefined}
                 aria-describedby={

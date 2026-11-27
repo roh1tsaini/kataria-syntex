@@ -161,6 +161,7 @@ export function DateField({
   onInvalidChange,
   inputRef,
   optional = false,
+  required = false,
   description,
   error,
 }: {
@@ -170,6 +171,7 @@ export function DateField({
   onInvalidChange?: (invalid: boolean) => void;
   inputRef?: Ref<HTMLInputElement>;
   optional?: boolean;
+  required?: boolean;
   description?: string;
   error?: string;
 }) {
@@ -392,6 +394,7 @@ export function DateField({
               handleKeyDown(event);
             }}
             enterKeyHint={smallScreen ? undefined : "next"}
+            aria-required={required ? "true" : undefined}
             aria-invalid={effectiveInvalid || undefined}
             aria-haspopup={smallScreen ? "dialog" : undefined}
             aria-expanded={smallScreen ? open : undefined}

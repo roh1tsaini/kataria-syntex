@@ -38,11 +38,13 @@ export function DyeSuggestionField({
   value,
   onChange,
   error,
+  required,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   error?: string;
+  required?: boolean;
 }) {
   const id = useId();
   const account = registerAccountKey(useAuth((state) => state.user));
@@ -134,6 +136,7 @@ export function DyeSuggestionField({
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? `${id}-options` : undefined}
+          aria-required={required ? "true" : undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-help` : undefined}
           data-layout="field"
@@ -239,6 +242,7 @@ export function DyeSuggestionField({
           id={id}
           maxLength={120}
           autoComplete="off"
+          aria-required={required ? "true" : undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${id}-help` : undefined}
         />

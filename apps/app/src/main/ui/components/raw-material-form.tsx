@@ -813,6 +813,7 @@ export function RawMaterialFormPage({
                 setDate(value);
               }}
               onInvalidChange={setDateInvalid}
+              required
             />
             {!isOpeningStock && (
               <PickerField
@@ -843,6 +844,7 @@ export function RawMaterialFormPage({
               }}
               placeholder="Choose or search owners"
               error={errors.owner}
+              required
             />
           </div>
 

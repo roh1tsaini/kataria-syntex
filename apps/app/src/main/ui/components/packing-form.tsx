@@ -299,6 +299,7 @@ function PackingBoxInputs({
             unit={box.unit}
             showUnit
             readOnly={locked}
+            required
             value={box.gross}
             placeholder={box.unit === "kg" ? "0.000" : "0"}
             aria-invalid={grossInvalid || undefined}
@@ -319,6 +320,7 @@ function PackingBoxInputs({
             suffix="cones"
             inputMode="numeric"
             readOnly={locked}
+            required
             value={box.cones}
             placeholder="0"
             aria-invalid={Boolean(errors.cones) || undefined}
@@ -343,6 +345,7 @@ function PackingBoxInputs({
                 suffix={box.unit}
                 inputMode="decimal"
                 readOnly={locked}
+                required
                 value={box.less}
                 placeholder="0"
                 aria-invalid={lessInvalid || undefined}
@@ -1062,6 +1065,7 @@ export function PackingForm({
             description={`Financial year ${packingFy || "—"}`}
             error={headerErrors.date}
             onInvalidChange={setInvalidDate}
+            required
             onChange={(value) => {
               setDate(value);
               setHeaderErrors((current) => ({ ...current, date: undefined }));
@@ -1080,6 +1084,7 @@ export function PackingForm({
               options={stockOptions}
               value={sourceBatchId}
               placeholder="Choose measured factory stock"
+              required
               description={
                 selectedStock
                   ? `${fmtKg(selectedStock.availableKg)} kg available`

@@ -913,6 +913,7 @@ function PvcItemForm({
                 : "Choose a supplier"
             }
             error={errors.supplierId}
+            required
           />
           <div className="pvc-field-grid">
             <Field data-invalid={Boolean(errors.size) || undefined}>
@@ -923,6 +924,7 @@ function PvcItemForm({
                 maxLength={40}
                 placeholder="57x170"
                 autoComplete="off"
+                required
                 aria-invalid={Boolean(errors.size) || undefined}
                 onChange={(event) => {
                   setSize(event.target.value);
@@ -945,6 +947,7 @@ function PvcItemForm({
                 inputMode="numeric"
                 value={pieces}
                 placeholder="350"
+                required
                 aria-invalid={Boolean(errors.piecesPerBag) || undefined}
                 onChange={(value) => {
                   setPieces(value);
@@ -963,6 +966,7 @@ function PvcItemForm({
                 inputMode="decimal"
                 value={loss}
                 placeholder="2"
+                required
                 aria-invalid={Boolean(errors.lossPercent) || undefined}
                 onChange={(value) => {
                   setLoss(value);
@@ -985,6 +989,7 @@ function PvcItemForm({
                 maxLength={9}
                 placeholder="2026-27"
                 autoComplete="off"
+                required
                 aria-invalid={Boolean(errors.openingYear) || undefined}
                 onChange={(event) => {
                   setYear(event.target.value);
@@ -1004,6 +1009,7 @@ function PvcItemForm({
                 unit="kg"
                 value={opening}
                 placeholder="0.000"
+                required
                 aria-invalid={Boolean(errors.openingKg) || undefined}
                 onChange={(value) => {
                   setOpening(value);
@@ -1439,6 +1445,7 @@ function PvcLedgerPage({
                     clearFieldError("date");
                   }}
                   error={errors.date}
+                  required
                 />
               </Field>
               <Field>
@@ -1480,6 +1487,7 @@ function PvcLedgerPage({
                   inputMode="numeric"
                   value={pieces}
                   placeholder={direction === "in" ? "7000" : undefined}
+                  required={direction === "in"}
                   aria-invalid={Boolean(errors.pieces) || undefined}
                   onChange={(value) => {
                     setPieces(value);
@@ -1497,6 +1505,7 @@ function PvcLedgerPage({
                   unit="kg"
                   value={kg}
                   placeholder="000.000"
+                  required
                   aria-invalid={Boolean(errors.kg) || undefined}
                   onChange={(value) => {
                     setKg(value);

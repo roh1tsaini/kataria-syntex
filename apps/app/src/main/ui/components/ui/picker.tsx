@@ -466,6 +466,7 @@ export function PickerField({
   addLabel,
   onAdd,
   optional,
+  required,
   clearLabel = "None",
   error,
 }: {
@@ -485,6 +486,7 @@ export function PickerField({
   onAdd?: (name: string) => Promise<string>;
   /** Optional fields offer a clear row at the top of the list. */
   optional?: boolean;
+  required?: boolean;
   clearLabel?: string;
   error?: string;
 }) {
@@ -680,6 +682,7 @@ export function PickerField({
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? `${fieldId}-options` : undefined}
+          aria-required={required ? "true" : undefined}
           aria-invalid={visibleError ? true : undefined}
           aria-describedby={describedBy}
           data-layout="field"
@@ -835,6 +838,7 @@ export function PickerField({
           anchorRef={anchorRef}
           id={fieldId}
           aria-label={accessibleLabel ?? label}
+          aria-required={required ? "true" : undefined}
           aria-invalid={visibleError ? true : undefined}
           aria-describedby={describedBy}
           placeholder={placeholder}
