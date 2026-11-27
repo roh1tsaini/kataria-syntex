@@ -47,6 +47,7 @@ import { RegisterFilterField } from "./register-controls";
 import { WorkPage } from "./work-page";
 import { LoadingButton } from "./loading-button";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import "@/ui/styles/job-work.css";
@@ -618,6 +619,8 @@ export function JobSendForm({
     await runSave((controller) => controller.submit(reviewInput ?? input.data));
   };
 
+  useEnterToNext(formRef);
+
   return (
     <WorkPage
       id="job-send"
@@ -746,6 +749,13 @@ export function JobSendForm({
             </div>
           ) : (
             <>
+              <DateField
+                label="Send date"
+                value={date}
+                onChange={setDate}
+                error={errors.date}
+                onInvalidChange={setInvalidDate}
+              />
               <SendPicker
                 label="Worker"
                 value={workerId}
@@ -834,24 +844,15 @@ export function JobSendForm({
                   </p>
                 </div>
               )}
-              <div className="job-field-grid">
-                <DateField
-                  label="Send date"
-                  value={date}
-                  onChange={setDate}
-                  error={errors.date}
-                  onInvalidChange={setInvalidDate}
-                />
-                <RegisterFilterField
-                  label="Yarn being sent"
-                  value={material}
-                  onChange={changeMaterial}
-                  options={[
-                    { value: "raw", label: "Raw yarn · kg only" },
-                    { value: "soft", label: "Soft yarn · known cones" },
-                  ]}
-                />
-              </div>
+              <RegisterFilterField
+                label="Yarn being sent"
+                value={material}
+                onChange={changeMaterial}
+                options={[
+                  { value: "raw", label: "Raw yarn · kg only" },
+                  { value: "soft", label: "Soft yarn · known cones" },
+                ]}
+              />
               {material === "soft" && (
                 <DisclosureRow
                   summary="Soft-cone count"
@@ -888,6 +889,7 @@ export function JobSendForm({
                       id={bagsId}
                       value={bags}
                       onChange={(event) => setBags(event.target.value)}
+                      enterKeyHint="next"
                       inputMode="numeric"
                       placeholder="0"
                       className="tabular-nums"

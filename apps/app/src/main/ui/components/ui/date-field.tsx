@@ -282,7 +282,7 @@ export function DateField({
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
+    if (event.nativeEvent.isComposing || event.key !== "Enter") return;
     event.preventDefault();
     commit();
   };
@@ -379,14 +379,19 @@ export function DateField({
             }}
             onKeyDown={(event) => {
               if (smallScreen) {
+                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                  return;
+                }
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
+                  event.stopPropagation();
                   handleOpenChange(true);
                 }
                 return;
               }
               handleKeyDown(event);
             }}
+            enterKeyHint={smallScreen ? undefined : "next"}
             aria-invalid={effectiveInvalid || undefined}
             aria-haspopup={smallScreen ? "dialog" : undefined}
             aria-expanded={smallScreen ? open : undefined}

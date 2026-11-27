@@ -58,6 +58,7 @@ export function JobField({
           id={id}
           value={value}
           onChange={(event) => onChange(event.target.value)}
+          enterKeyHint="next"
           inputMode={numeric ? "decimal" : undefined}
           maxLength={maxLength}
           readOnly={readOnly}

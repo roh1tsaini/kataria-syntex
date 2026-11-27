@@ -18,6 +18,7 @@ import {
 } from "@/lib/operation-queries";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { partyOptionsForRole } from "@/lib/party-options";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { registerAccountKey } from "@/lib/query";
@@ -235,6 +236,7 @@ function PackingBoxInputs({
             id={rejectNoteId}
             value={box.rejectNote}
             readOnly={locked}
+            enterKeyHint="next"
             maxLength={160}
             placeholder="Reason, such as an oil stain"
             aria-invalid={Boolean(errors.rejectNote) || undefined}
@@ -1016,6 +1018,7 @@ export function PackingForm({
     [parties],
   );
   const packingFy = initialDraft?.financialYear || financialYearLabel(date);
+  useEnterToNext(formRef);
 
   return (
     <WorkPage
@@ -1053,6 +1056,17 @@ export function PackingForm({
           </ScreenNotice>
         )}
         <div className="job-field-grid">
+          <DateField
+            label="Packing date"
+            value={date}
+            description={`Financial year ${packingFy || "—"}`}
+            error={headerErrors.date}
+            onInvalidChange={setInvalidDate}
+            onChange={(value) => {
+              setDate(value);
+              setHeaderErrors((current) => ({ ...current, date: undefined }));
+            }}
+          />
           {hasLockedBoxes ? (
             <Field>
               <FieldLabel>Stock source</FieldLabel>
@@ -1089,17 +1103,6 @@ export function PackingForm({
               }}
             />
           )}
-          <DateField
-            label="Packing date"
-            value={date}
-            description={`Financial year ${packingFy || "—"}`}
-            error={headerErrors.date}
-            onInvalidChange={setInvalidDate}
-            onChange={(value) => {
-              setDate(value);
-              setHeaderErrors((current) => ({ ...current, date: undefined }));
-            }}
-          />
           <PickerField
             label="Customer"
             value={customerId}
@@ -1122,6 +1125,7 @@ export function PackingForm({
               id={lotId}
               value={lotNo}
               readOnly={hasLockedBoxes}
+              enterKeyHint="next"
               maxLength={40}
               placeholder="e.g. KS-1048"
               className="font-mono tracking-(--tracking-code)"

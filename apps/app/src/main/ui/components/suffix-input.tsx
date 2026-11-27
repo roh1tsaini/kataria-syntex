@@ -14,6 +14,7 @@ export function UnitSuffixInput({
   value,
   onChange,
   inputMode = "decimal",
+  enterKeyHint = "next",
   className,
   ...props
 }: Omit<ComponentProps<"input">, "value" | "onChange"> & {
@@ -28,6 +29,7 @@ export function UnitSuffixInput({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         inputMode={inputMode}
+        enterKeyHint={enterKeyHint}
         autoComplete="off"
         className={cn("h-full tabular-nums", className)}
         {...props}

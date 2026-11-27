@@ -29,6 +29,7 @@ import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { Button } from "@/ui/components/ui/button";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -755,6 +756,7 @@ export function RawMaterialFormPage({
     if (formLocked || savingRef.current || createActionRef.current) return;
     confirmBack();
   };
+  useEnterToNext(formRef);
 
   return (
     <WorkPage

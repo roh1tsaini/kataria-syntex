@@ -58,6 +58,7 @@ import { ScreenNotice } from "@/ui/components/screen-notice";
 import { Button } from "@/ui/components/ui/button";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import {
   focusFirstInvalid,
   RowSheetDialog,
@@ -145,6 +146,7 @@ function OrderTextField({
       <Input
         id={id}
         value={value}
+        enterKeyHint="next"
         maxLength={maxLength}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
@@ -695,6 +697,7 @@ export function OrderForm({
         .finally(() => setBusy(false));
     } else void run((instance) => instance.submit(parsed.data));
   }
+  useEnterToNext(formRef);
   return (
     <WorkPage
       id="order-form"
@@ -788,6 +791,17 @@ export function OrderForm({
             {(save.status === "uncertain" || save.status === "rejected") && (
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
             )}
+            <DateField
+              key={`date:${currentOrder?.revision ?? "new"}`}
+              label="Order date"
+              value={date}
+              onChange={(value) => {
+                setDate(value);
+                clearError("date", "dueDate");
+              }}
+              error={errors.date}
+              onInvalidChange={setInvalidDate}
+            />
             <PickerField
               label="Party"
               value={party}
@@ -820,31 +834,18 @@ export function OrderForm({
                   : undefined
               }
             />
-            <div className="job-field-grid">
-              <DateField
-                key={`date:${currentOrder?.revision ?? "new"}`}
-                label="Order date"
-                value={date}
-                onChange={(value) => {
-                  setDate(value);
-                  clearError("date", "dueDate");
-                }}
-                error={errors.date}
-                onInvalidChange={setInvalidDate}
-              />
-              <DateField
-                key={`due:${currentOrder?.revision ?? "new"}`}
-                label="Due / Delivery date"
-                value={due}
-                onChange={(value) => {
-                  setDue(value);
-                  clearError("dueDate");
-                }}
-                optional
-                error={errors.dueDate}
-                onInvalidChange={setInvalidDue}
-              />
-            </div>
+            <DateField
+              key={`due:${currentOrder?.revision ?? "new"}`}
+              label="Due / Delivery date"
+              value={due}
+              onChange={(value) => {
+                setDue(value);
+                clearError("dueDate");
+              }}
+              optional
+              error={errors.dueDate}
+              onInvalidChange={setInvalidDue}
+            />
             {duplicates.length > 0 && (
               <ScreenNotice tone="warning">
                 Possible duplicate:{" "}

@@ -839,6 +839,7 @@ export function PickerField({
           placeholder={placeholder}
           triggerLabel={`Show ${label.toLowerCase()} options`}
           autoComplete="off"
+          enterKeyHint="next"
           maxLength={160}
           onFocus={(event) => event.currentTarget.select()}
           className="w-full"

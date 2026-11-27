@@ -43,6 +43,7 @@ import { WorkPage } from "./work-page";
 import { DisclosureRow } from "./disclosure-row";
 import { WeightInput } from "./weight-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { Checkbox } from "@/ui/components/ui/checkbox";
@@ -220,6 +221,7 @@ function ArrivalField({
           aria-label={accessibleLabel}
           value={value}
           onChange={(event) => onChange(event.target.value)}
+          enterKeyHint="next"
           inputMode={integer ? "numeric" : numeric ? "decimal" : undefined}
           maxLength={maxLength}
           readOnly={readOnly}
@@ -1166,6 +1168,7 @@ export function WorkerArrivalForm({
   const committed = save.status === "committed";
   const recovery =
     locked && (uncertain || committed || fresh || save.status === "checking");
+  useEnterToNext(formRef);
   return (
     <WorkPage
       id="worker-arrival"
@@ -1197,6 +1200,17 @@ export function WorkerArrivalForm({
               <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
             )}
             <div className="job-field-grid">
+              <DateField
+                label="Arrival date"
+                value={date}
+                onChange={(next) => {
+                  setErrors(NO_ERRORS);
+                  setError(null);
+                  setDate(next);
+                }}
+                error={errors.date}
+                onInvalidChange={setInvalidDate}
+              />
               <fieldset disabled={Boolean(record)}>
                 <PickerField
                   label="Worker"
@@ -1218,17 +1232,6 @@ export function WorkerArrivalForm({
                   error={errors.workerId}
                 />
               </fieldset>
-              <DateField
-                label="Arrival date"
-                value={date}
-                onChange={(next) => {
-                  setErrors(NO_ERRORS);
-                  setError(null);
-                  setDate(next);
-                }}
-                error={errors.date}
-                onInvalidChange={setInvalidDate}
-              />
             </div>
             {portions[0] && (
               <ArrivalPortionFields

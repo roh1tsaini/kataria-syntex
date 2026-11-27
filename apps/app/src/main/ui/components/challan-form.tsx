@@ -22,6 +22,7 @@ import {
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { partyOptionsForRole } from "@/lib/party-options";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useOperationSave } from "@/ui/hooks/use-operation-save";
 import { OperationSaveRecovery } from "@/ui/components/operation-save-recovery";
 import { ScreenNotice } from "@/ui/components/screen-notice";
@@ -316,6 +317,7 @@ function ChallanRowInputs({
             id={boxNoId}
             value={row.boxNo}
             readOnly={isDelivery}
+            enterKeyHint="next"
             maxLength={32}
             placeholder="Blank for loose lot"
             className="font-mono tracking-(--tracking-code)"
@@ -330,6 +332,7 @@ function ChallanRowInputs({
             id={lotNoId}
             value={row.lotNo}
             readOnly={isDelivery}
+            enterKeyHint="next"
             maxLength={60}
             placeholder="e.g. KS-1048"
             className="font-mono tracking-(--tracking-code)"
@@ -1057,6 +1060,8 @@ export function ChallanForm({
     );
   };
 
+  useEnterToNext(formRef);
+
   return (
     <WorkPage
       id="challan-form"
@@ -1082,6 +1087,17 @@ export function ChallanForm({
         }}
       >
         <div className="job-field-grid">
+          <DateField
+            label="Challan date"
+            value={date}
+            error={headerErrors.date}
+            onInvalidChange={setInvalidDate}
+            onChange={(value) => {
+              setDate(value);
+              setHeaderErrors((current) => ({ ...current, date: undefined }));
+            }}
+          />
+
           <Field>
             <FieldLabel id={typeLabelId}>Challan type</FieldLabel>
             <Select
@@ -1143,6 +1159,7 @@ export function ChallanForm({
                 <Input
                   id={headingId}
                   value={customHeading}
+                  enterKeyHint="next"
                   maxLength={80}
                   placeholder="Sample dispatch challan"
                   aria-invalid={
@@ -1175,6 +1192,7 @@ export function ChallanForm({
                   id={seriesId}
                   value={customSeries}
                   readOnly={Boolean(initialDraft)}
+                  enterKeyHint="next"
                   maxLength={16}
                   placeholder="e.g. SMP/26"
                   className="font-mono tracking-(--tracking-code)"
@@ -1202,17 +1220,6 @@ export function ChallanForm({
               </Field>
             </>
           )}
-
-          <DateField
-            label="Challan date"
-            value={date}
-            error={headerErrors.date}
-            onInvalidChange={setInvalidDate}
-            onChange={(value) => {
-              setDate(value);
-              setHeaderErrors((current) => ({ ...current, date: undefined }));
-            }}
-          />
 
           <PickerField
             label="Party"
@@ -1462,6 +1469,7 @@ export function ChallanForm({
                 <Input
                   id={ppRrMrId}
                   value={ppRrMrNo}
+                  enterKeyHint="next"
                   maxLength={60}
                   placeholder="Receipt or parcel no"
                   onChange={(event) => setPpRrMrNo(event.target.value)}
@@ -1472,6 +1480,7 @@ export function ChallanForm({
                 <Input
                   id={lrId}
                   value={lrNo}
+                  enterKeyHint="next"
                   maxLength={60}
                   placeholder="Lorry receipt no"
                   onChange={(event) => setLrNo(event.target.value)}
@@ -1482,6 +1491,7 @@ export function ChallanForm({
                 <Input
                   id={vehicleId}
                   value={vehicleNo}
+                  enterKeyHint="next"
                   maxLength={24}
                   placeholder="GJ-05-AB-1234"
                   className="font-mono tracking-(--tracking-code)"
@@ -1495,6 +1505,7 @@ export function ChallanForm({
                 <Input
                   id={driverId}
                   value={driver}
+                  enterKeyHint="next"
                   maxLength={80}
                   placeholder="Driver name or contact"
                   onChange={(event) => setDriver(event.target.value)}
@@ -1505,6 +1516,7 @@ export function ChallanForm({
                 <Input
                   id={ewayId}
                   value={ewayBillNo}
+                  enterKeyHint="next"
                   maxLength={32}
                   className="font-mono tracking-(--tracking-code)"
                   inputMode="numeric"
@@ -1600,6 +1612,7 @@ export function ChallanForm({
                 <Input
                   id={buyersOrderId}
                   value={buyersOrderNo}
+                  enterKeyHint="next"
                   maxLength={60}
                   placeholder="Purchase or order ref"
                   onChange={(event) => setBuyersOrderNo(event.target.value)}
@@ -1610,6 +1623,7 @@ export function ChallanForm({
                 <Input
                   id={invoiceId}
                   value={invoiceNo}
+                  enterKeyHint="next"
                   maxLength={60}
                   placeholder="Linked invoice no"
                   onChange={(event) => setInvoiceNo(event.target.value)}
@@ -1620,6 +1634,7 @@ export function ChallanForm({
                 <Input
                   id={hsnId}
                   value={hsnCode}
+                  enterKeyHint="next"
                   maxLength={16}
                   placeholder="5402"
                   className="font-mono tracking-(--tracking-code)"
@@ -1645,6 +1660,7 @@ export function ChallanForm({
               <Input
                 id={reasonId}
                 value={reason}
+                enterKeyHint="next"
                 maxLength={1000}
                 placeholder="Explain what changed on this challan"
                 aria-invalid={Boolean(headerErrors.reason) || undefined}
