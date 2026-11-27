@@ -51,6 +51,11 @@ import {
 } from "@/ui/components/ui/sliding-choice";
 import { cn } from "@/ui/lib/cn";
 import {
+  convertWeightText,
+  readFormWeightUnit,
+  rememberFormWeightUnit,
+} from "@/ui/lib/form-weight-unit";
+import {
   readRawReceiptPicks,
   rememberRawReceiptPicks,
 } from "@/ui/lib/raw-receipt-picks";
@@ -114,16 +119,6 @@ function toCount(text: string): number | null {
 
 function fromKg(value: number, unit: WeightUnit): string {
   return trimNumber(unit === "g" ? value * 1000 : value);
-}
-
-function convertText(text: string, from: WeightUnit, to: WeightUnit): string {
-  const raw = text.trim();
-  if (!raw) return text;
-  const value = Number(raw);
-  if (!Number.isFinite(value)) return text;
-  const kg = from === "g" ? value / 1000 : value;
-  const out = to === "g" ? kg * 1000 : kg;
-  return String(Number(out.toPrecision(15)));
 }
 
 /** Shared weight field reused by the receipt form and receipt weight correction. */
@@ -274,7 +269,9 @@ export function RawMaterialFormPage({
   );
   const [lotNo, setLotNo] = useState(editing?.lotNo ?? "");
   const [notes, setNotes] = useState(editing?.notes ?? "");
-  const [unit, setUnit] = useState<WeightUnit>(remembered?.unit ?? "kg");
+  const [unit, setUnit] = useState<WeightUnit>(() =>
+    editing ? "kg" : readFormWeightUnit(activeCompanyId, "receipt"),
+  );
   const [netText, setNetText] = useState(
     editing?.netKg != null ? trimNumber(editing.netKg) : "",
   );
@@ -467,10 +464,10 @@ export function RawMaterialFormPage({
 
   const switchUnit = (next: WeightUnit) => {
     if (next === unit) return;
-    setNetText(convertText(netText, unit, next));
-    setGrossText(convertText(grossText, unit, next));
-    setTareText(convertText(tareText, unit, next));
-    setEachBagText(convertText(eachBagText, unit, next));
+    setNetText(convertWeightText(netText, unit, next));
+    setGrossText(convertWeightText(grossText, unit, next));
+    setTareText(convertWeightText(tareText, unit, next));
+    setEachBagText(convertWeightText(eachBagText, unit, next));
     setUnit(next);
     clearError("net", "gross", "tare", "eachBagKg");
   };
@@ -516,11 +513,12 @@ export function RawMaterialFormPage({
     if (state.status === "committed") {
       if (commitHandledRef.current) return;
       commitHandledRef.current = true;
-      if (activeCompanyId && state.entry.entryKind === "receipt")
+      if (activeCompanyId && state.entry.entryKind === "receipt") {
         rememberRawReceiptPicks(activeCompanyId, {
           senderId: state.entry.supplierId,
-          unit,
         });
+        rememberFormWeightUnit(activeCompanyId, "receipt", unit);
+      }
       setCreateState(state);
       toastSuccess("Entry saved");
       onSaved();

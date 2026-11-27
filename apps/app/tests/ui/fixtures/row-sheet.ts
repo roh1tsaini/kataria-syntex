@@ -24,7 +24,9 @@ export async function saveRowSheet(sheet: Locator, action: string) {
 
 /**
  * Where a row's fields live: the phone island opened from `editName`
- * (such as "Edit item 1"), or the page form itself on wide layouts.
+ * (such as "Edit portion 2"), or the page form itself on wide layouts.
+ * Rows that stay inline on phone, such as an order's first item, are the
+ * page form on both layouts.
  */
 export async function rowFields(
   page: Page,

@@ -232,12 +232,6 @@
   min-width: 0;
 }
 
-/* The kg and g switch keeps its own width inside a full-width field. */
-.draft-unit-switch {
-  width: fit-content;
-  align-self: flex-start;
-}
-
 @media (width < 768px) {
   .draft-field-grid-3,
   .draft-calc-row,

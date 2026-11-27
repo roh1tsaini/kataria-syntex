@@ -1,7 +1,6 @@
 import { registerDataCache } from "@kataria-syntex/app-core";
-import type { WeightUnit } from "@/ui/lib/weight-scan";
 
-type ReceiptPicks = { senderId: string | null; unit: WeightUnit };
+type ReceiptPicks = { senderId: string | null };
 
 const picksByCompany = new Map<string, ReceiptPicks>();
 registerDataCache(() => picksByCompany.clear());

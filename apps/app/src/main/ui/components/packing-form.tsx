@@ -69,6 +69,12 @@ import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import {
+  convertWeightText,
+  readFormWeightUnit,
+  rememberFormWeightUnit,
+} from "@/ui/lib/form-weight-unit";
+import type { WeightUnit } from "@/ui/lib/weight-scan";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 
@@ -94,11 +100,11 @@ type BoxMetrics = {
 
 type TareChoice = { id: string; label: string; grams: number };
 
-function createBox(): PackingBoxDraft {
+function createBox(unit: WeightUnit): PackingBoxDraft {
   return {
     key: randomId(),
     boxNo: "",
-    unit: "kg",
+    unit,
     gross: "",
     cones: "",
     manualLess: false,
@@ -169,20 +175,21 @@ function validateBox(
   return issues;
 }
 
+/**
+ * One box's weights in the section's unit, or an empty change when it already
+ * uses it. A remembered hand-entered tare converts too, so turning it back on
+ * never reads grams as kilograms.
+ */
 function convertBoxUnit(
   box: PackingBoxDraft,
-  nextUnit: "kg" | "g",
+  nextUnit: WeightUnit,
 ): Partial<PackingBoxDraft> {
   if (box.unit === nextUnit) return {};
-  const scale = nextUnit === "g" ? 1000 : 0.001;
-  const convert = (raw: string) => {
-    const num = parseNumberField(raw);
-    if (num === null || Number.isNaN(num)) return raw;
-    return String(Math.round(num * scale * 1000) / 1000);
+  return {
+    unit: nextUnit,
+    gross: convertWeightText(box.gross, box.unit, nextUnit),
+    less: convertWeightText(box.less, box.unit, nextUnit),
   };
-  // A remembered hand-entered less converts too, so turning it back on never
-  // reads grams as kilograms.
-  return { unit: nextUnit, gross: convert(box.gross), less: convert(box.less) };
 }
 
 /** Shared box fields for both wide inline cards and the phone RowSheetDialog. */
@@ -206,7 +213,6 @@ function PackingBoxInputs({
   locked?: boolean;
 }) {
   const boxNoId = useId();
-  const unitLabelId = useId();
   const grossId = useId();
   const conesId = useId();
   const lessId = useId();
@@ -261,42 +267,16 @@ function PackingBoxInputs({
 
   return (
     <div className="grid gap-(--space-grid)">
-      <div className="draft-pair-grid">
-        <Field>
-          <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-          <output
-            id={boxNoId}
-            className="draft-derived-value"
-            data-placeholder={!box.boxNo ? "" : undefined}
-          >
-            <span>{box.boxNo || "Assigned when saved"}</span>
-          </output>
-        </Field>
-        <Field>
-          <FieldLabel id={unitLabelId}>Unit</FieldLabel>
-          <SlidingChoiceGroup
-            role="group"
-            aria-labelledby={unitLabelId}
-            className="receipt-unit-switch draft-unit-switch"
-          >
-            {(["kg", "g"] as const).map((unit) => (
-              <Button
-                key={unit}
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={locked}
-                aria-pressed={box.unit === unit}
-                data-choice-item=""
-                onClick={() => onChange(convertBoxUnit(box, unit))}
-              >
-                <SlidingChoiceIndicator active={box.unit === unit} />
-                {unit}
-              </Button>
-            ))}
-          </SlidingChoiceGroup>
-        </Field>
-      </div>
+      <Field>
+        <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
+        <output
+          id={boxNoId}
+          className="draft-derived-value"
+          data-placeholder={!box.boxNo ? "" : undefined}
+        >
+          <span>{box.boxNo || "Assigned when saved"}</span>
+        </output>
+      </Field>
 
       <div className="draft-pair-grid">
         <Field data-invalid={grossInvalid || undefined}>
@@ -661,8 +641,18 @@ export function PackingForm({
     initialDraft?.denier ? initialDraft.denier : null,
   );
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
+  // One unit for the whole Boxes section: every box's typed weights follow it.
+  const [unit, setUnit] = useState<WeightUnit>(
+    () =>
+      initialDraft?.boxes[0]?.unit ?? readFormWeightUnit(companyId, "packing"),
+  );
   const [boxes, setBoxes] = useState<PackingBoxDraft[]>(() =>
-    initialDraft?.boxes.length ? initialDraft.boxes : [createBox()],
+    initialDraft?.boxes.length
+      ? initialDraft.boxes.map((box) => ({
+          ...box,
+          ...convertBoxUnit(box, unit),
+        }))
+      : [createBox(unit)],
   );
   const [headerErrors, setHeaderErrors] = useState<{
     sourceBatchId?: string;
@@ -789,11 +779,21 @@ export function PackingForm({
     [isBoxLocked],
   );
 
+  // Typed weights convert in place, so every box keeps its magnitude.
+  const switchUnit = (next: WeightUnit) => {
+    if (next === unit) return;
+    setBoxes((current) =>
+      current.map((box) => ({ ...box, ...convertBoxUnit(box, next) })),
+    );
+    setUnit(next);
+    setBoxErrors({});
+  };
+
   const patchSheetDraft = useCallback((change: Partial<PackingBoxDraft>) => {
     setBoxSheet((current) => {
       if (!current) return current;
       const cleared = { ...current.errors };
-      if ("gross" in change || "unit" in change) {
+      if ("gross" in change) {
         cleared.gross = undefined;
         cleared.net = undefined;
       }
@@ -825,10 +825,11 @@ export function PackingForm({
       return false;
     }
     const { key, draft } = boxSheet;
+    const committed = { ...draft, unit };
     setBoxes((current) =>
       key === null
-        ? [...current, draft]
-        : current.map((row) => (row.key === key ? draft : row)),
+        ? [...current, committed]
+        : current.map((row) => (row.key === key ? committed : row)),
     );
     setBoxesError(null);
     if (key !== null) {
@@ -1007,6 +1008,7 @@ export function PackingForm({
         ),
       () => {
         onSaved();
+        rememberFormWeightUnit(companyId, "packing", unit);
         void invalidateOperations(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Packing updated" : "Packing saved", {
           description: `${lotNo.trim() || "Packing entry"} · ${totals.totalBoxes} ${totals.totalBoxes === 1 ? "box" : "boxes"} · ${fmtKg(totals.totalNetKg)} kg net`,
@@ -1263,7 +1265,32 @@ export function PackingForm({
         </div>
 
         <div className="job-section">
-          <h2 className="job-detail-title">Boxes</h2>
+          <div className="receipt-weights-head">
+            <h2 className="job-detail-title">Boxes</h2>
+            <SlidingChoiceGroup
+              role="group"
+              aria-label="Weight unit"
+              className="receipt-unit-switch"
+            >
+              {(["kg", "g"] as const).map((option) => {
+                const active = unit === option;
+                return (
+                  <Button
+                    key={option}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={active}
+                    data-choice-item=""
+                    onClick={() => switchUnit(option)}
+                  >
+                    <SlidingChoiceIndicator active={active} />
+                    {option}
+                  </Button>
+                );
+              })}
+            </SlidingChoiceGroup>
+          </div>
           <div
             className="draft-totals-bar"
             data-invalid={totals.hasNegativeNet ? "" : undefined}
@@ -1408,7 +1435,7 @@ export function PackingForm({
             aria-invalid={boxesError ? true : undefined}
             aria-describedby={boxesError ? boxesErrorId : undefined}
             onClick={() => {
-              const next = createBox();
+              const next = createBox(unit);
               if (phone) {
                 setBoxSheet({ key: null, draft: next, errors: {} });
               } else {

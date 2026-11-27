@@ -60,12 +60,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/ui/components/ui/select";
+import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { WeightInput } from "@/ui/components/weight-input";
 import { WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import {
+  convertWeightText,
+  readFormWeightUnit,
+  rememberFormWeightUnit,
+  weightTextFromKg,
+} from "@/ui/lib/form-weight-unit";
+import type { WeightUnit } from "@/ui/lib/weight-scan";
 import "@/ui/styles/job-work.css";
 import "@/ui/styles/draft-forms.css";
 
@@ -138,7 +149,18 @@ function createItemRow(): ChallanItemDraft {
   };
 }
 
-function computeRowMetrics(row: ChallanItemDraft): RowMetrics {
+/** A typed weight in kg, or null when blank or unreadable. */
+function typedKg(text: string, unit: WeightUnit): number | null {
+  const value = parseNumberField(text);
+  return value === null || Number.isNaN(value)
+    ? null
+    : roundKg3(unit === "g" ? value / 1000 : value);
+}
+
+function computeRowMetrics(
+  row: ChallanItemDraft,
+  unit: WeightUnit,
+): RowMetrics {
   const rawBags = parseNumberField(row.bags);
   const bags =
     rawBags !== null && Number.isInteger(rawBags) && rawBags >= 0 ? rawBags : 0;
@@ -147,12 +169,8 @@ function computeRowMetrics(row: ChallanItemDraft): RowMetrics {
     rawCones !== null && Number.isInteger(rawCones) && rawCones >= 0
       ? rawCones
       : 0;
-  const rawGross = parseNumberField(row.grossKg);
-  const grossKg =
-    rawGross === null || Number.isNaN(rawGross) ? null : roundKg3(rawGross);
-  const rawLess = parseNumberField(row.lessKg);
-  const lessKg =
-    rawLess === null || Number.isNaN(rawLess) ? 0 : roundKg3(rawLess);
+  const grossKg = typedKg(row.grossKg, unit);
+  const lessKg = typedKg(row.lessKg, unit) ?? 0;
   const netKg = grossKg !== null ? roundKg3(grossKg - lessKg) : null;
   return {
     bags,
@@ -167,9 +185,10 @@ function computeRowMetrics(row: ChallanItemDraft): RowMetrics {
 function validateChallanRow(
   row: ChallanItemDraft,
   delivery: boolean,
+  unit: WeightUnit,
 ): RowErrors {
   const issues: RowErrors = {};
-  const metrics = computeRowMetrics(row);
+  const metrics = computeRowMetrics(row, unit);
   if (delivery && !row.sourceBatchId)
     issues.lotNo = "Choose stock for this row.";
   if (!delivery && !row.lotNo.trim() && !row.boxNo.trim()) {
@@ -208,6 +227,7 @@ function ChallanRowInputs({
   qualityOptions,
   colorOptions,
   errors,
+  unit,
   onChange,
 }: {
   row: ChallanItemDraft;
@@ -216,6 +236,8 @@ function ChallanRowInputs({
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
+  /** The section's kg/g switch, which every weight field in the row uses. */
+  unit: WeightUnit;
   onChange: (change: Partial<ChallanItemDraft>) => void;
 }) {
   const boxNoId = useId();
@@ -228,7 +250,7 @@ function ChallanRowInputs({
   const lessId = useId();
   const netId = useId();
   const netErrorId = useId();
-  const metrics = computeRowMetrics(row);
+  const metrics = computeRowMetrics(row, unit);
   const pickedStock = stock?.find((item) => item.id === row.sourceBatchId);
   const isDelivery = Boolean(stock);
   const isPackedRow =
@@ -305,8 +327,8 @@ function ChallanRowInputs({
               boxNo: item.box?.boxNo ?? "",
               ...(item.box
                 ? {
-                    grossKg: String(item.box.grossKg),
-                    lessKg: String(item.box.lessKg),
+                    grossKg: weightTextFromKg(item.box.grossKg, unit),
+                    lessKg: weightTextFromKg(item.box.lessKg, unit),
                     cones: String(item.box.cones),
                   }
                 : {}),
@@ -467,13 +489,13 @@ function ChallanRowInputs({
           <WeightInput
             id={grossId}
             label="Gross weight"
-            unit="kg"
+            unit={unit}
             showUnit
             readOnly={isPackedRow}
             data-readonly={isPackedRow ? "" : undefined}
             required
             value={row.grossKg}
-            placeholder="0.000"
+            placeholder={unit === "kg" ? "0.000" : "0"}
             aria-invalid={Boolean(errors.grossKg) || undefined}
             aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
             onChange={(grossKg) => onChange({ grossKg })}
@@ -486,12 +508,12 @@ function ChallanRowInputs({
           <FieldLabel htmlFor={lessId}>Tare weight</FieldLabel>
           <UnitSuffixInput
             id={lessId}
-            suffix="kg"
+            suffix={unit}
             inputMode="decimal"
             readOnly={isPackedRow}
             data-readonly={isPackedRow ? "" : undefined}
             value={row.lessKg}
-            placeholder="0.000"
+            placeholder={unit === "kg" ? "0.000" : "0"}
             aria-invalid={lessInvalid || undefined}
             aria-describedby={lessDescribedBy}
             onChange={(lessKg) => onChange({ lessKg })}
@@ -530,6 +552,7 @@ const ChallanRowCard = memo(function ChallanRowCard({
   qualityOptions,
   colorOptions,
   errors,
+  unit,
   onPatch,
   onRemove,
 }: {
@@ -541,6 +564,7 @@ const ChallanRowCard = memo(function ChallanRowCard({
   qualityOptions: PickerOption[];
   colorOptions: PickerOption[];
   errors: RowErrors;
+  unit: WeightUnit;
   onPatch: (key: string, change: Partial<ChallanItemDraft>) => void;
   onRemove: (key: string) => void;
 }) {
@@ -568,6 +592,7 @@ const ChallanRowCard = memo(function ChallanRowCard({
         qualityOptions={qualityOptions}
         colorOptions={colorOptions}
         errors={errors}
+        unit={unit}
         onChange={(change) => onPatch(row.key, change)}
       />
     </section>
@@ -705,6 +730,11 @@ export function ChallanForm({
   const [invoiceNo, setInvoiceNo] = useState(initialDraft?.invoiceNo ?? "");
   const [hsnCode, setHsnCode] = useState(initialDraft?.hsnCode ?? "");
   const [remarks, setRemarks] = useState(initialDraft?.remarks ?? "");
+  // One unit for the whole items section: every row's weights follow it, and
+  // saved challans keep their weights in kg.
+  const [unit, setUnit] = useState<WeightUnit>(() =>
+    initialDraft ? "kg" : readFormWeightUnit(companyId, "challan"),
+  );
   const [rows, setRows] = useState<ChallanItemDraft[]>(() =>
     initialDraft?.rows.length ? initialDraft.rows : [createItemRow()],
   );
@@ -742,6 +772,7 @@ export function ChallanForm({
     hsnCode,
     remarks,
     rows,
+    unit,
     reason,
   ]);
   const [baseline] = useState(snapshot);
@@ -896,7 +927,7 @@ export function ChallanForm({
     let totalNetKg = 0;
     let hasNegativeNet = false;
     for (const row of rows) {
-      const m = computeRowMetrics(row);
+      const m = computeRowMetrics(row, unit);
       totalBags += m.bags;
       totalCones += m.cones;
       totalGrossKg += m.grossKg ?? 0;
@@ -913,7 +944,7 @@ export function ChallanForm({
       totalNetKg: roundKg3(totalNetKg),
       hasNegativeNet,
     };
-  }, [rows]);
+  }, [rows, unit]);
 
   const patchRow = useCallback(
     (key: string, change: Partial<ChallanItemDraft>) => {
@@ -939,6 +970,20 @@ export function ChallanForm({
       return next;
     });
   }, []);
+
+  // Typed weights convert in place, so every row keeps its magnitude.
+  const switchUnit = (next: WeightUnit) => {
+    if (next === unit) return;
+    setRows((current) =>
+      current.map((row) => ({
+        ...row,
+        grossKg: convertWeightText(row.grossKg, unit, next),
+        lessKg: convertWeightText(row.lessKg, unit, next),
+      })),
+    );
+    setUnit(next);
+    setRowErrors({});
+  };
 
   const patchSheetDraft = useCallback((change: Partial<ChallanItemDraft>) => {
     setRowSheet((current) => {
@@ -969,6 +1014,7 @@ export function ChallanForm({
     const issues = validateChallanRow(
       rowSheet.draft,
       challanType === "delivery",
+      unit,
     );
     if (Object.values(issues).some(Boolean)) {
       setRowSheet({ ...rowSheet, errors: issues });
@@ -1024,7 +1070,7 @@ export function ChallanForm({
     }
     const nextRows: Record<string, RowErrors> = {};
     for (const row of rows) {
-      const issues = validateChallanRow(row, challanType === "delivery");
+      const issues = validateChallanRow(row, challanType === "delivery", unit);
       if (Object.values(issues).some(Boolean)) nextRows[row.key] = issues;
     }
     setHeaderErrors(nextHeader);
@@ -1076,6 +1122,9 @@ export function ChallanForm({
       remarks: remarks.trim(),
       rows: rows.map((row) => ({
         ...row,
+        // Weights are saved in kg whatever unit staff typed them in.
+        grossKg: String(typedKg(row.grossKg, unit) ?? 0),
+        lessKg: String(typedKg(row.lessKg, unit) ?? 0),
         sourceBatchId: challanType === "delivery" ? row.sourceBatchId : null,
         colorLabel: row.colorId
           ? (colorNameById.get(row.colorId) ?? row.colorLabel)
@@ -1097,6 +1146,7 @@ export function ChallanForm({
         ),
       () => {
         onSaved();
+        rememberFormWeightUnit(companyId, "challan", unit);
         void invalidateOperations(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {
           description: `${partyName} · ${fmtKg(totals.totalNetKg)} kg net`,
@@ -1334,7 +1384,32 @@ export function ChallanForm({
         )}
 
         <div className="job-section">
-          <h2 className="job-detail-title">Challan items</h2>
+          <div className="receipt-weights-head">
+            <h2 className="job-detail-title">Challan items</h2>
+            <SlidingChoiceGroup
+              role="group"
+              aria-label="Weight unit"
+              className="receipt-unit-switch"
+            >
+              {(["kg", "g"] as const).map((option) => {
+                const active = unit === option;
+                return (
+                  <Button
+                    key={option}
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    aria-pressed={active}
+                    data-choice-item=""
+                    onClick={() => switchUnit(option)}
+                  >
+                    <SlidingChoiceIndicator active={active} />
+                    {option}
+                  </Button>
+                );
+              })}
+            </SlidingChoiceGroup>
+          </div>
           <div
             className="draft-totals-bar"
             data-invalid={totals.hasNegativeNet ? "" : undefined}
@@ -1393,7 +1468,7 @@ export function ChallanForm({
 
           {phone
             ? rows.map((row, index) => {
-                const metrics = computeRowMetrics(row);
+                const metrics = computeRowMetrics(row, unit);
                 const firstError = Object.values(rowErrors[row.key] ?? {}).find(
                   Boolean,
                 );
@@ -1455,6 +1530,7 @@ export function ChallanForm({
                   qualityOptions={qualityOptions}
                   colorOptions={colorOptions}
                   errors={rowErrors[row.key] ?? {}}
+                  unit={unit}
                   onPatch={patchRow}
                   onRemove={removeRow}
                 />
@@ -1756,6 +1832,7 @@ export function ChallanForm({
                 qualityOptions={qualityOptions}
                 colorOptions={colorOptions}
                 errors={rowSheet.errors}
+                unit={unit}
                 onChange={patchSheetDraft}
               />
             )}

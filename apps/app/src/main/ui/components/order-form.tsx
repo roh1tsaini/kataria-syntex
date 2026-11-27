@@ -869,6 +869,30 @@ export function OrderForm({
             <h2 className="job-detail-title">Items</h2>
             {phone
               ? lines.map((line, index) => {
+                  // Every order needs an item, so item 1 stays inline and the
+                  // rest are summary cards that open the phone island.
+                  if (index === 0) {
+                    return (
+                      <OrderLineFields
+                        key={line.key}
+                        line={line}
+                        index={index}
+                        canRemove={lines.length > 1}
+                        qualityOptions={qualityOptions}
+                        colorOptions={colorOptions}
+                        onAddQuality={
+                          canAddMasters ? addLineQuality : undefined
+                        }
+                        onAddColor={canAddMasters ? addLineColor : undefined}
+                        patch={patch}
+                        remove={removeLine}
+                        denierError={errors[`lines.${index}.denier`]}
+                        kgError={errors[`lines.${index}.targetKg`]}
+                        conesError={errors[`lines.${index}.targetCones`]}
+                        notesError={errors[`lines.${index}.notes`]}
+                      />
+                    );
+                  }
                   const lineError = Object.values(
                     lineErrors(errors, `lines.${index}.`),
                   ).find(Boolean);

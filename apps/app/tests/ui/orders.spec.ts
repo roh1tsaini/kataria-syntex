@@ -2,7 +2,7 @@ import { expect, registerRows, searchAndSettle, test } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
-import { openRowSheet, rowFields, saveRowSheet } from "./fixtures/row-sheet";
+import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 function orderActionItem(page: Page, name: string) {
   // Wide layouts open a menu; phone opens a sheet of buttons.
@@ -92,9 +92,20 @@ for (const theme of ["light", "dark"] as const) {
     await expect(form.locator(".page-title")).toBeFocused();
     await expect(form.getByRole("button", { name: "Add item" })).toBeVisible();
     if (isMobile) {
+      // Item 1 stays inline, because every order needs an item.
+      const firstItem = form.getByRole("region", {
+        name: "Item 1",
+        exact: true,
+      });
       await expect(
-        form.getByRole("region", { name: "Item 1", exact: true }),
-      ).toContainText("Not filled in yet");
+        firstItem.getByRole("combobox", {
+          name: "Denier / quality",
+          exact: true,
+        }),
+      ).toBeVisible();
+      await expect(
+        firstItem.getByLabel("Target weight (approx.)"),
+      ).toBeVisible();
       // Cancel discards a new item instead of leaving a blank one behind.
       let sheet = await openRowSheet(
         page,
@@ -251,7 +262,8 @@ test("creates an order with two lines in the entered order", async ({
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  const first = await rowFields(page, form, isMobile, "Edit item 1");
+  // Item 1 is inline on both layouts, so its fields sit in the page form.
+  const first = form;
   await first
     .getByRole("combobox", { name: "Denier / quality", exact: true })
     .first()
@@ -267,12 +279,9 @@ test("creates an order with two lines in the entered order", async ({
     .click();
   await first.getByLabel("Target weight (approx.)").first().fill("100");
   await first.getByLabel("Target cones").first().fill("60");
-  if (isMobile) {
-    await saveRowSheet(first, "Save changes");
-    await expect(
-      form.getByRole("region", { name: "Item 1", exact: true }),
-    ).toContainText("150/48");
-  }
+  await expect(first.getByLabel("Target weight (approx.)").first()).toHaveValue(
+    "100",
+  );
   const second = isMobile
     ? await openRowSheet(
         page,
@@ -301,17 +310,17 @@ test("creates an order with two lines in the entered order", async ({
 test("uncertain order save resolves without another post", async ({
   page,
   demoApi,
-  isMobile,
 }) => {
   await page.goto("/orders");
   await page.getByRole("button", { name: "New order", exact: true }).click();
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  const item = await rowFields(page, form, isMobile, "Edit item 1");
-  await item.getByRole("combobox", { name: "Denier / quality" }).click();
+  await form
+    .getByRole("combobox", { name: "Denier / quality" })
+    .first()
+    .click();
   await page.getByRole("option", { name: "150/48", exact: true }).click();
-  if (isMobile) await saveRowSheet(item, "Save changes");
   let posts = 0;
   let checks = 0;
   let order: unknown;
@@ -732,10 +741,8 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
   const form = page.locator('[data-work-page="order-form"]');
   await form.getByRole("combobox", { name: "Party", exact: true }).click();
   await page.getByRole("option", { name: /Shah Textiles/ }).click();
-  const item = await rowFields(page, form, isMobile, "Edit item 1");
-  await item.getByRole("combobox", { name: "Denier / quality" }).click();
+  await form.getByRole("combobox", { name: "Denier / quality" }).click();
   await page.getByRole("option", { name: "150/48", exact: true }).click();
-  await saveRowSheet(item, "Save changes");
   await form.getByRole("button", { name: /^Choose order date,/ }).click();
   await page
     .getByRole("dialog", { name: "Choose order date" })
@@ -772,7 +779,6 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
 test("party defaults and color choices follow the selected party", async ({
   page,
   demoApi,
-  isMobile,
 }) => {
   const parties = (await (
     await demoApi.request("/api/masters/party")
@@ -826,8 +832,7 @@ test("party defaults and color choices follow the selected party", async ({
   await expect(
     form.getByRole("combobox", { name: "Delivery location" }),
   ).toHaveValue("Default warehouse");
-  const item = await rowFields(page, form, isMobile, "Edit item 1");
-  const color = item.getByRole("combobox", { name: "Color", exact: true });
+  const color = form.getByRole("combobox", { name: "Color", exact: true });
   await color.click();
   const options = page.getByRole("option");
   const names = await options.allTextContents();
@@ -840,13 +845,10 @@ test("party defaults and color choices follow the selected party", async ({
   await expect(options.filter({ hasText: "Other test color" })).toContainText(
     String(other.name),
   );
-  // Phone pickers search inside the island; wide pickers type in the field.
-  await (
-    isMobile ? page.getByRole("combobox", { name: "Search color" }) : color
-  ).fill("New linked shade");
+  // Item 1 stays inline on phone, so its pickers type in the field like wide.
+  await color.fill("New linked shade");
   await page.getByRole("option", { name: /New linked shade/ }).click();
-  if (isMobile) await expect(color).toHaveText("New linked shade");
-  else await expect(color).toHaveValue("New linked shade");
+  await expect(color).toHaveValue("New linked shade");
   const colors = (await (
     await demoApi.request("/api/masters/color")
   ).json()) as { records: Array<{ name: string; partyId: string | null }> };
