@@ -45,14 +45,11 @@ function scrollActiveChipIntoView(container: HTMLElement, animate: boolean) {
   const visibleStart = containerRect.left + padStart;
   const visibleEnd = containerRect.right - padEnd;
 
-  let delta = 0;
-  if (activeRect.width > visibleEnd - visibleStart) {
-    delta = activeRect.left - visibleStart;
-  } else if (activeRect.left < visibleStart) {
-    delta = activeRect.left - visibleStart;
-  } else if (activeRect.right > visibleEnd) {
-    delta = activeRect.right - visibleEnd;
-  }
+  // Align a hidden chip's start with the row's start: chips snap to their
+  // start, so any other position would be pulled back by scroll snapping.
+  const hidden =
+    activeRect.left < visibleStart - 0.5 || activeRect.right > visibleEnd + 0.5;
+  const delta = hidden ? activeRect.left - visibleStart : 0;
 
   if (Math.abs(delta) <= 0.5) return;
 
@@ -99,28 +96,40 @@ export function useSectionChipsScroll(
     updateScrollFade(node);
     mountedForNode.current = true;
 
-    let wasHidden = node.clientWidth <= 0;
+    // Chip widths settle after fonts load and the page finishes laying out, so
+    // keep the selected chip in view until the person scrolls the row.
+    let touched = false;
+    const onTouch = () => {
+      touched = true;
+    };
     const onScroll = () => updateScrollFade(node);
     node.addEventListener("scroll", onScroll, { passive: true });
+    node.addEventListener("pointerdown", onTouch, { passive: true });
+    node.addEventListener("wheel", onTouch, { passive: true });
+    const frame = requestAnimationFrame(() => {
+      if (!touched) scrollActiveChipIntoView(node, false);
+      updateScrollFade(node);
+    });
+    const removeListeners = () => {
+      cancelAnimationFrame(frame);
+      node.removeEventListener("scroll", onScroll);
+      node.removeEventListener("pointerdown", onTouch);
+      node.removeEventListener("wheel", onTouch);
+    };
 
     if (typeof ResizeObserver === "undefined") {
-      cleanupRef.current = () => {
-        node.removeEventListener("scroll", onScroll);
-      };
+      cleanupRef.current = removeListeners;
       return;
     }
 
     const observer = new ResizeObserver(() => {
-      const hidden = node.clientWidth <= 0;
-      if (wasHidden && !hidden) {
-        scrollActiveChipIntoView(node, false);
-      }
-      wasHidden = hidden;
+      if (!touched) scrollActiveChipIntoView(node, false);
       updateScrollFade(node);
     });
     observer.observe(node);
+    for (const chip of node.children) observer.observe(chip);
     cleanupRef.current = () => {
-      node.removeEventListener("scroll", onScroll);
+      removeListeners();
       observer.disconnect();
     };
   }, []);

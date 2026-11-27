@@ -1167,24 +1167,22 @@ export function WorkerArrivalsPage() {
             )
           ) : (
             <section className="register-section">
-              {(companyTotal > 0 || search.length > 0) && (
-                <RegisterToolbar
-                  title="Received yarn"
-                  count={arrivalCount}
-                  total={companyTotal}
-                  search={search}
-                  onSearchChange={setSearch}
-                  searchLabel="Search received yarn"
-                  placeholder="Search received yarn"
-                  sort={sort}
-                  sortOptions={SORT_OPTIONS}
-                  onSortChange={setSort}
-                  filters={[]}
-                  onClearFilters={() => undefined}
-                  onClearAll={() => setSearch("")}
-                  viewControl={viewControl}
-                />
-              )}
+              <RegisterToolbar
+                title="Received yarn"
+                count={arrivalCount}
+                total={companyTotal}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel="Search received yarn"
+                placeholder="Search received yarn"
+                sort={sort}
+                sortOptions={SORT_OPTIONS}
+                onSortChange={setSort}
+                filters={[]}
+                onClearFilters={() => undefined}
+                onClearAll={() => setSearch("")}
+                viewControl={viewControl}
+              />
               <RegisterCard>
                 {!companyTotal && !search.trim() ? (
                   <Empty className="m-3 border-0 md:m-4">

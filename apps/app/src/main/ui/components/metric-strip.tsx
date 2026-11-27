@@ -7,13 +7,16 @@ type Metric = {
   unit?: string;
   /** Quiet note about the figure, for example "1 cancelled". */
   detail?: string;
+  /** The note only explains how the figure is worked out; phone leaves it out. */
+  explain?: boolean;
 };
 
 /**
  * Shared register summary markup (`<dl>` label/value pairs). Wide layouts
  * render hairline-separated tiles with label, value, unit and optional note;
  * phone layouts render the same figures as a compact value-first line
- * separated by middle dots, hiding per-tile notes.
+ * separated by middle dots, with the notes that report facts (such as
+ * "1 cancelled") gathered on one quiet line beneath it.
  */
 export function MetricStrip({
   metrics,
@@ -31,6 +34,11 @@ export function MetricStrip({
 }) {
   const accessibleLabel = filtered ? `Matching ${label.toLowerCase()}` : label;
   const captionText = filtered ? "Matching" : caption;
+  // Shown on phone only, where the per-tile notes are hidden, so each note is
+  // read once at every width.
+  const phoneNotes = metrics.flatMap(({ detail, explain }) =>
+    detail && !explain ? [detail] : [],
+  );
   return (
     <div
       className={cn("metric-strip", className)}
@@ -57,6 +65,9 @@ export function MetricStrip({
           </div>
         ))}
       </dl>
+      {phoneNotes.length > 0 && (
+        <p className="metric-strip-notes">{phoneNotes.join(" · ")}</p>
+      )}
     </div>
   );
 }

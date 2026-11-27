@@ -70,6 +70,7 @@ import {
   RegisterToolbar,
   RegisterVirtualSpacer,
   RegisterWindowRows,
+  SortableHeading,
   TABLE_ROW_ESTIMATE,
   useRegisterWindow,
   type RegisterSortOption,
@@ -953,11 +954,22 @@ export function OrdersPage() {
                           <table className="data-table">
                             <thead>
                               <tr>
-                                <th scope="col">Party / order</th>
+                                <SortableHeading
+                                  column="party"
+                                  sort={sort}
+                                  onSortChange={setSort}
+                                >
+                                  Party / order
+                                </SortableHeading>
                                 <th scope="col">Items / Targets</th>
-                                <th scope="col" className="register-col-date">
+                                <SortableHeading
+                                  column="date"
+                                  sort={sort}
+                                  onSortChange={setSort}
+                                  className="register-col-date"
+                                >
                                   Dates
-                                </th>
+                                </SortableHeading>
                                 <th scope="col">Status</th>
                                 <th
                                   scope="col"

@@ -392,7 +392,7 @@ Notifications are short, calm confirmations and problems. The app-owned stack li
 ### Home
 
 - Uses the Board and list views recipe for the active company. Search and List/Board share a toolbar. A quiet note explains the action-only scope. **See all** opens the owning register. Eligibility is owned by [spec.md](spec.md#kanban-lists-and-orders).
-- The summary strip is captioned **Raw material receipts**, because its received weight, receipt count and sender count cover receipts only and never the whole board. The primary action reuses the receipt form's own **New receipt** wording. **Stock by quality** and, for managers, **Opening stock** sit in the header's **More raw material actions** menu beside it.
+- The summary strip is captioned **Raw material receipts**, because its received weight, receipt count and sender count cover receipts only and never the whole board. The primary action reuses the receipt form's own **New receipt** wording.
 - Preserve received-weight, receipt and sender facts without summing quantities across different stages. Each record states its location and progress and any pending reason; worker cards name the worker. Company setup, empty, partial-loading and error states stay actionable.
 
 ### Orders and order form
@@ -403,6 +403,7 @@ Notifications are short, calm confirmations and problems. The app-owned stack li
 
 ### Raw material and receipt form
 
+- The header keeps **New receipt** as the primary action; **Stock by quality** and, for managers, **Opening stock** sit in its **More raw material actions** menu.
 - Uses shared Register chrome with removable wrapping filter chips and **Clear all** below the toolbar. Filters open anchored on wide layouts (dismissed with **Done**) and in a floating island on phone (dismissed with top-bar **Close**, keeping **Clear filters** at the end), applying immediately; nested choices return to filter controls. Search and totals cover all matching records, not just loaded rows.
 - **Wide columns:** supplier and challan, lot and denier, owner, date, receipt net weight (with current available stock beneath; Net kg sort uses receipt measurement) and actions. Sortable headers are real buttons with direction arrows, visible focus, `aria-sort` and accent styling when active. Below 1280px, owner moves beneath supplier. Reference, date and weight columns use text-relative widths, and the action column hugs its button group. Phone cards present the same facts without horizontal table scrolling; supplier and weight wrap on narrow screens.
 - **Single edit trigger:** The receipt (or master) name is the sole details and edit link (with accessible action name); do not add a separate Edit button. Keep **Stock** and **History** separate.

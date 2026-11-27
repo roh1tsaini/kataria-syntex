@@ -658,7 +658,7 @@ test("the Received summary keeps its figures on an empty register and counts rec
     name: "Search received yarn",
   });
   await search.fill("zzzz-no-arrival");
-  const matching = page.getByLabel("Matching receives summary");
+  const matching = page.getByLabel("Matching received summary");
   await expect(matching).toContainText(/Received\s*0\s*kg/);
   await expect(matching).toContainText(/Entries\s*0/);
   await expect(matching).toContainText(/Still to match\s*0/);

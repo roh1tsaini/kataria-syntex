@@ -610,6 +610,10 @@ test("open forms block tab changes and keep the entered draft", async ({
     "42",
   );
   await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page
+    .getByRole("alertdialog", { name: "Discard unsaved changes?" })
+    .getByRole("button", { name: "Discard", exact: true })
+    .click();
   await expect(form).toBeHidden();
   await strip.getByRole("tab", { name: "Masters", exact: true }).click();
   await expect(page).toHaveURL(/\/masters$/);

@@ -26,6 +26,11 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* Phone gathers factual notes here; wide shows them inside each tile. */
+.metric-strip-notes {
+  display: none;
+}
+
 .register-summary .metric-strip-caption {
   padding: var(--space-1-5) var(--space-4);
   border-bottom: var(--border-w) solid var(--border);
@@ -1605,6 +1610,12 @@ button.receipt-title:hover {
   }
   .register-summary .metric-detail {
     display: none;
+  }
+  .register-summary .metric-strip-notes {
+    display: block;
+    color: var(--muted-foreground);
+    font-size: var(--text-meta);
+    line-height: var(--leading-body);
   }
   :root[data-text-large] .register-summary .metric-label {
     white-space: normal;

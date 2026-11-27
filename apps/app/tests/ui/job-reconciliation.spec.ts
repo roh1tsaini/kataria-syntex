@@ -52,7 +52,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // 1. Record a worker arrival with explicit Gain yarn kg
     await page.getByRole("link", { name: "Received", exact: true }).click();
-    await expect(page).toHaveURL(/\/job-work\/receives/);
+    await expect(page).toHaveURL(/\/job-work\/received/);
     await page
       .getByRole("button", { name: "Receive yarn", exact: true })
       .click();

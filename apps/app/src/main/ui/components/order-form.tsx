@@ -963,7 +963,7 @@ export function OrderForm({
                 )}
               </RowSheetDialog>
             )}
-            <h2 className="job-detail-title">Optional context</h2>
+            <h2 className="job-detail-title">Order details</h2>
             <div className="job-field-grid">
               <Field>
                 <FieldLabel id={orderTypeLabelId}>Order type</FieldLabel>

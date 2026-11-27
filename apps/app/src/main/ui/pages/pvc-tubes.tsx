@@ -387,12 +387,14 @@ export function PvcTubesPage() {
                 value: loading ? undefined : fmtKg(totals.netOutKg),
                 unit: "kg",
                 detail: "After loss allowance",
+                explain: true,
               },
               {
                 label: "Balance",
                 value: loading ? undefined : fmtKg(totals.balanceKg),
                 unit: "kg",
                 detail: "Opening plus in and returned, minus out",
+                explain: true,
               },
             ]}
           />

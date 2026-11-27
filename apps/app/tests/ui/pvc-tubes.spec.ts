@@ -81,7 +81,7 @@ test("PVC tubes register, new item, ledger movement and correction work across w
   await expect(
     page.getByRole("heading", { name: "PVC tubes", level: 1 }),
   ).toBeVisible();
-  await expect(page.getByText("286.928 kg")).toBeVisible();
+  await expect(page.getByText(/286\.928\s*kg/)).toBeVisible();
 
   expect(errors).toEqual([]);
 });

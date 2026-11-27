@@ -367,6 +367,7 @@ function JobWorkSkeleton() {
             value: undefined,
             unit: "kg",
             detail: "From returns and settlements",
+            explain: true,
           },
           { label: "Open sends", value: undefined },
           { label: "Workers with yarn", value: undefined },

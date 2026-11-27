@@ -510,7 +510,7 @@ export function JobWorkPage() {
             </Badge>
           )}
           {isOverdue && (
-            <Badge variant="warning" className="status-badge">
+            <Badge variant="destructive" className="status-badge">
               Overdue
             </Badge>
           )}
@@ -831,6 +831,7 @@ export function JobWorkPage() {
                           unweighedPending || unknownBalanceCount
                             ? `${unweighedPending + unknownBalanceCount} sends have unknown pending kg or balance`
                             : "From returns and settlements",
+                        explain: !(unweighedPending || unknownBalanceCount),
                       },
                       {
                         label: unknownBalanceCount
