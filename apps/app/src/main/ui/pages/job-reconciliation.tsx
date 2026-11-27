@@ -2845,11 +2845,6 @@ export default function JobReconciliationPage() {
                   >
                     <section
                       className="register-section"
-                      aria-label={
-                        phone
-                          ? undefined
-                          : `Monthly summary for ${statement.workerName} (${statement.monthLabel})`
-                      }
                       aria-labelledby={
                         phone ? "job-reconciliation-summary-heading" : undefined
                       }

@@ -45,7 +45,10 @@ for (const theme of ["light", "dark"] as const) {
       page.getByText("Known received", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText("1 receipt has unknown weight.", { exact: true }),
+      page
+        .getByText("1 receipt has unknown weight.", { exact: true })
+        // Phone repeats summary notes on one line; the tile copy is hidden there.
+        .filter({ visible: true }),
     ).toBeVisible();
     await page.getByRole("searchbox").fill("UNWEIGHED-COUNTS");
     const row = receiptRows(page).filter({ hasText: "UNWEIGHED-COUNTS" });
@@ -57,7 +60,10 @@ for (const theme of ["light", "dark"] as const) {
       page.getByText("Known received", { exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByText("1 receipt has unknown weight.", { exact: true }),
+      page
+        .getByText("1 receipt has unknown weight.", { exact: true })
+        // Phone repeats summary notes on one line; the tile copy is hidden there.
+        .filter({ visible: true }),
     ).toBeVisible();
     if (isMobile) {
       await page.getByRole("tab", { name: /^Factory stock\b/ }).click();
