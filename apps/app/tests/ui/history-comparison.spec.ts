@@ -4,6 +4,7 @@ import {
   newReceipt,
   openReceiptHistory,
   receiptRows,
+  searchAndSettle,
 } from "./fixtures/app";
 
 for (const theme of ["light", "dark"] as const) {
@@ -13,9 +14,11 @@ for (const theme of ["light", "dark"] as const) {
     await form
       .getByRole("button", { name: "Save receipt", exact: true })
       .click();
-    await page
-      .getByRole("searchbox", { name: "Search raw material entries" })
-      .fill("<b>escaped</b>");
+    await searchAndSettle(
+      page.getByRole("searchbox", { name: "Search raw material entries" }),
+      receiptRows(page),
+      "<b>escaped</b>",
+    );
     const row = receiptRows(page).filter({ hasText: "<b>escaped</b>" });
     await row.getByRole("button", { name: /^Edit / }).click();
     const edit = page.locator(`[data-work-page="receipt"]`);
@@ -87,12 +90,10 @@ test("legacy changes disclose missing evidence while creation remains visible", 
   const form = await newReceipt(page);
   await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(form).toBeHidden();
-  await page
-    .getByRole("searchbox", { name: "Search raw material entries" })
-    .fill("E2E-LOT");
-  // Let the search finish narrowing the list so the row stops moving.
-  await expect(receiptRows(page).filter({ hasNotText: "E2E-LOT" })).toHaveCount(
-    0,
+  await searchAndSettle(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    receiptRows(page),
+    "E2E-LOT",
   );
   const row = receiptRows(page).filter({ hasText: "E2E-LOT" });
   await row.getByRole("button", { name: /^Edit / }).click();

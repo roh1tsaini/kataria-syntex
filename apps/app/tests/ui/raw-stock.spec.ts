@@ -5,7 +5,13 @@ import {
   jobSendSchema,
   type RawEntry,
 } from "@kataria-syntex/shared";
-import { test, expect, newReceipt, receiptRows } from "./fixtures/app";
+import {
+  test,
+  expect,
+  newReceipt,
+  receiptRows,
+  searchAndSettle,
+} from "./fixtures/app";
 import type { createDemoApi } from "../../scripts/demo/api";
 
 test.setTimeout(60_000);
@@ -54,12 +60,9 @@ async function measuredSend(api: DemoApi, entry: RawEntry, kg: number) {
   expect(response.status).toBe(201);
 }
 async function stockDialog(page: Page, lot: string) {
-  await page.getByRole("searchbox").fill(lot);
+  await searchAndSettle(page.getByRole("searchbox"), receiptRows(page), lot);
   const row = receiptRows(page).filter({ hasText: lot });
   const action = { name: `Stock for ${lot}`, exact: true };
-  // Let the search finish narrowing the list so the row stops moving.
-  await expect(row.first()).toBeVisible();
-  await expect(receiptRows(page).filter({ hasNotText: lot })).toHaveCount(0);
   if ((page.viewportSize()?.width ?? 0) < 768) {
     await row.getByRole("button", { name: /^More actions for / }).click();
     await page.getByRole("button", action).click();

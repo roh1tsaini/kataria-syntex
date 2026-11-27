@@ -82,7 +82,13 @@ function fulfillRawRegister(
     },
   });
 }
-import { test, expect, newReceipt } from "./fixtures/app";
+import {
+  test,
+  expect,
+  newReceipt,
+  receiptRows,
+  searchAndSettle,
+} from "./fixtures/app";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { cardDragOrigin, dragCard } from "./fixtures/pointer-drag";
 import type { Page } from "@playwright/test";
@@ -325,9 +331,11 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
       },
     });
   });
-  await page
-    .getByRole("searchbox", { name: "Search raw material entries" })
-    .fill("BOARD-SEND");
+  await searchAndSettle(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    receiptRows(page),
+    "BOARD-SEND",
+  );
   await switchView(page, isMobile, "Board");
   await expect(
     page.getByRole("region", { name: "Raw material board" }),

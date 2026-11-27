@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/app";
+import { expect, registerRows, searchAndSettle, test } from "./fixtures/app";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, rowFields, saveRowSheet } from "./fixtures/row-sheet";
@@ -461,14 +461,12 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await missing.getByRole("button", { name: "Back to orders" }).click();
   await expect(page).toHaveURL(/\/orders$/);
   await page.goto("/recycle-bin");
-  await page
-    .getByRole("searchbox", { name: "Search deleted records" })
-    .fill(`ORD-${order.number}`);
-  // The register search is a server batch, so the previous page clears once
-  // the filtered one arrives.
-  const row = page
-    .locator(".receipt-card:visible, .data-table tbody tr:visible")
-    .filter({ hasText: `ORD-${order.number}` });
+  await searchAndSettle(
+    page.getByRole("searchbox", { name: "Search deleted records" }),
+    registerRows(page),
+    `ORD-${order.number}`,
+  );
+  const row = registerRows(page).filter({ hasText: `ORD-${order.number}` });
   await expect(row).toHaveCount(1);
   await row.getByRole("button", { name: /^Restore / }).click();
   await expect(row).toHaveCount(0);

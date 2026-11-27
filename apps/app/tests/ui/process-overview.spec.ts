@@ -1,4 +1,10 @@
-import { expect, newReceipt, test } from "./fixtures/app";
+import {
+  boardCards,
+  expect,
+  newReceipt,
+  searchAndSettle,
+  test,
+} from "./fixtures/app";
 import {
   jobSendRecordSchema,
   jobSendRequestHash,
@@ -274,8 +280,8 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
-  await search.fill("OVERVIEW-SEND");
-  await openColumn(page, isMobile, "Factory stock");
+  const stockCol = await openColumn(page, isMobile, "Factory stock");
+  await searchAndSettle(search, boardCards(stockCol), "OVERVIEW-SEND");
   const card = page.locator(`[data-record-id="raw:${entry.id}"]`);
   await expect(card).toContainText("Available: 100 kg");
   await card.getByRole("button", { name: /^Send / }).click();
@@ -298,8 +304,8 @@ test("a partial send uses the receipt's actual batch, survives reload and return
   );
   await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(sends).toBe(0);
-  await search.fill("OVERVIEW-SEND");
   await openColumn(page, isMobile, "Factory stock");
+  await searchAndSettle(search, boardCards(stockCol), "OVERVIEW-SEND");
   await card.getByRole("button", { name: /^Send / }).click();
   await form.getByRole("combobox", { name: "Worker" }).click();
   await page
@@ -425,8 +431,8 @@ test("receiving from an open send opens the ordinary seeded form without a write
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
-  await search.fill(send.number);
   const jobCol = await openColumn(page, isMobile, "Job work");
+  await searchAndSettle(search, boardCards(jobCol), send.number);
   const card = jobCol.locator(`[data-record-id="send:${send.id}"]`);
   await card.getByRole("button", { name: /^Receive / }).click();
   const form = page.locator('[data-work-page="worker-arrival"]');
@@ -465,8 +471,8 @@ test("confirmed completion removes the closed send from Home while keeping it cl
   const search = page.getByRole("searchbox", {
     name: "Search process overview",
   });
-  await search.fill(send.number);
   const jobCol = await openColumn(page, isMobile, "Job work");
+  await searchAndSettle(search, boardCards(jobCol), send.number);
   const card = jobCol.locator(`[data-record-id="send:${send.id}"]`);
   await expect(card).toContainText("Pending: 60 kg");
   await card.getByRole("button", { name: /^More actions for / }).click();

@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { createDemoApi } from "../../scripts/demo/api";
+import { registerRows, searchAndSettle } from "./fixtures/app";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
 
 test.beforeEach(async ({ page }) => {
@@ -469,7 +470,11 @@ test("color recipes retain revisions and party shades can share a name", async (
   await fits(page);
   await form.getByRole("button", { name: "Add color", exact: true }).click();
   await expect(form).not.toBeVisible();
-  await page.getByRole("searchbox").fill("NEW-8016");
+  await searchAndSettle(
+    page.getByRole("searchbox"),
+    registerRows(page),
+    "NEW-8016",
+  );
   const record = page
     .getByRole((page.viewportSize()?.width ?? 0) < 768 ? "listitem" : "row")
     .filter({ hasText: "NEW-8016" });
@@ -1012,7 +1017,11 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
   await expect(
     page.getByRole("button", { name: "Edit RED", exact: true }),
   ).toBeVisible();
-  await page.getByRole("searchbox").fill("MEHNDI-1043");
+  await searchAndSettle(
+    page.getByRole("searchbox"),
+    registerRows(page),
+    "MEHNDI-1043",
+  );
   await expect(
     page.getByRole("button", { name: "Edit MEHNDI", exact: true }),
   ).toBeVisible();

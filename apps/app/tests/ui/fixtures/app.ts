@@ -1,4 +1,9 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import {
+  test as base,
+  expect,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { createDemoApi } from "../../../scripts/demo/api";
 
 export const test = base.extend<{
@@ -60,12 +65,36 @@ export const test = base.extend<{
 
 export { expect };
 
-export function receiptRows(page: Page) {
+/** Visible list rows across registers (cards on phone, table rows on wide). */
+export function registerRows(page: Page) {
   return page.locator(
     (page.viewportSize()?.width ?? 0) < 768
-      ? ".receipt-card:visible"
-      : ".data-table tbody tr:visible",
+      ? ".receipt-card:not(.register-loading-card):visible"
+      : ".data-table tbody tr:not(.register-virtual-spacer):visible",
   );
+}
+
+/** Visible kanban board cards within the page or a specific column. */
+export function boardCards(scope: Page | Locator) {
+  return scope.locator(".register-board-card:visible");
+}
+
+export function receiptRows(page: Page) {
+  return registerRows(page);
+}
+
+/**
+ * Fills a register search box and waits until the list settles onto matching
+ * rows so a subsequent tap or click does not land on a moving row.
+ */
+export async function searchAndSettle(
+  search: Locator,
+  rows: Locator,
+  text: string,
+) {
+  await search.fill(text);
+  await expect(rows.filter({ hasNotText: text })).toHaveCount(0);
+  await expect(rows.filter({ hasText: text }).first()).toBeVisible();
 }
 
 export async function openReceiptHistory(

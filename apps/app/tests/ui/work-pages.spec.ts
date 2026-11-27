@@ -4,6 +4,7 @@ import {
   newReceipt,
   openReceiptHistory,
   receiptRows,
+  searchAndSettle,
 } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 
@@ -187,11 +188,7 @@ test("nested stock page returns to the receipt draft", async ({ page }) => {
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
   });
-  await search.fill("NESTED-DRAFT-1");
-  // Let the search finish narrowing the list so the row stops moving.
-  await expect(
-    receiptRows(page).filter({ hasNotText: "NESTED-DRAFT-1" }),
-  ).toHaveCount(0);
+  await searchAndSettle(search, receiptRows(page), "NESTED-DRAFT-1");
   await receiptRows(page)
     .filter({ hasText: "NESTED-DRAFT-1" })
     .getByRole("button", { name: /^Edit / })

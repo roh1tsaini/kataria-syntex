@@ -4,6 +4,7 @@ import {
   newReceipt,
   openReceiptHistory,
   receiptRows,
+  searchAndSettle,
 } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 
@@ -36,7 +37,7 @@ for (const theme of ["light", "dark"] as const) {
     const search = page.getByRole("searchbox", {
       name: "Search raw material entries",
     });
-    await search.fill("E2E-LOT");
+    await searchAndSettle(search, receiptRows(page), "E2E-LOT");
     const row = receiptRows(page);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("12.345");
@@ -98,9 +99,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(edit).toBeHidden();
     await expect(row).toHaveCount(0);
     await page.goto("/recycle-bin");
-    await page
-      .getByRole("searchbox", { name: "Search deleted records" })
-      .fill("E2E-LOT");
+    await searchAndSettle(
+      page.getByRole("searchbox", { name: "Search deleted records" }),
+      receiptRows(page),
+      "E2E-LOT",
+    );
     await expect(receiptRows(page)).toHaveCount(1);
     await receiptRows(page)
       .getByRole("button", { name: /^Restore / })
@@ -239,9 +242,11 @@ test("senderless receipts keep notes through create, reload, edit and history re
   await expect(form).toBeHidden();
 
   await page.reload();
-  await page
-    .getByRole("searchbox", { name: "Search raw material entries" })
-    .fill("SENDERLESS-REF-7Q9");
+  await searchAndSettle(
+    page.getByRole("searchbox", { name: "Search raw material entries" }),
+    receiptRows(page),
+    "SENDERLESS-REF-7Q9",
+  );
   let row = receiptRows(page);
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("No sender recorded");
@@ -424,7 +429,7 @@ test("more details starts collapsed, opens for count errors or saved zero counts
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
   });
-  await search.fill("ZERO-COUNT-LOT");
+  await searchAndSettle(search, receiptRows(page), "ZERO-COUNT-LOT");
   await expect(receiptRows(page)).toHaveCount(1);
   await receiptRows(page)
     .getByRole("button", { name: /^Edit / })
@@ -449,7 +454,7 @@ test("more details starts collapsed, opens for count errors or saved zero counts
   await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(form).toBeHidden();
 
-  await search.fill("Arihant");
+  await searchAndSettle(search, receiptRows(page), "Arihant");
   const essentialRow = receiptRows(page).filter({ hasText: "14.25" });
   await expect(essentialRow).toHaveCount(1);
   await essentialRow.getByRole("button", { name: /^Edit / }).click();
@@ -548,7 +553,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   const search = page.getByRole("searchbox", {
     name: "Search raw material entries",
   });
-  await search.fill("DO-909");
+  await searchAndSettle(search, receiptRows(page), "DO-909");
   const row = receiptRows(page).filter({ hasText: "WP8-MERCHANT" });
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("DO DO-909");

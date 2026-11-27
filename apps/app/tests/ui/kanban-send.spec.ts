@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/app";
+import { expect, registerRows, searchAndSettle, test } from "./fixtures/app";
 import { jobSendRecordSchema } from "@kataria-syntex/shared";
 import type { createDemoApi } from "../../scripts/demo/api";
 import type { Page } from "@playwright/test";
@@ -115,10 +115,11 @@ for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     const send = await seed(demoApi);
     await page.goto("/send-to-job-worker");
-    await page
-      .getByRole("searchbox", { name: "Search job work" })
-      .fill(send.number);
-    await expect(page.getByText(send.number).first()).toBeVisible();
+    await searchAndSettle(
+      page.getByRole("searchbox", { name: "Search job work" }),
+      registerRows(page),
+      send.number,
+    );
     await switchView(page, isMobile, "Board");
     await expect(page).toHaveURL(/view=board/);
     const openCol = await openColumn(page, isMobile, "Open");

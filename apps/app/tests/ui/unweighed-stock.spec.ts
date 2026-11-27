@@ -4,6 +4,7 @@ import {
   newReceipt,
   openReceiptHistory,
   receiptRows,
+  searchAndSettle,
 } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import type { JobWorkData } from "@kataria-syntex/shared";
@@ -78,7 +79,11 @@ for (const theme of ["light", "dark"] as const) {
       stockCard.getByText("Available: Unknown", { exact: true }),
     ).toBeVisible();
     await page.goto("/raw-material");
-    await page.getByRole("searchbox").fill("UNWEIGHED-COUNTS");
+    await searchAndSettle(
+      page.getByRole("searchbox"),
+      receiptRows(page),
+      "UNWEIGHED-COUNTS",
+    );
     await row.getByRole("button", { name: /^Edit / }).click();
     const edit = page.locator(`[data-work-page="receipt"]`);
     await expect(edit.getByLabel("Net weight", { exact: false })).toHaveValue(
