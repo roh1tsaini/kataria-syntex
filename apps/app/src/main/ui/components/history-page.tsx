@@ -116,7 +116,7 @@ export function HistoryPage({
   return (
     <WorkPage
       id="receipt-history"
-      width="standard"
+      width="form"
       title="Change history"
       description={description}
       onBack={onBack}

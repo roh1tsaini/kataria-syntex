@@ -720,7 +720,7 @@ export function ColorRecipesPage() {
                 </ScreenNotice>
               </WorkPage>
             ) : layer.kind === "history" && seedColor ? (
-              <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+              <Suspense fallback={<WorkLayerSkeleton width="form" />}>
                 <MasterHistoryPage
                   record={seedColor}
                   onBack={back}

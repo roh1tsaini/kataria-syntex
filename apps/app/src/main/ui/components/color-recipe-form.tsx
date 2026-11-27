@@ -226,7 +226,11 @@ function IngredientInputs({
               ? `For ${batchKg.toLocaleString("en-IN")} kg batch`
               : "Batch amount"}
           </FieldLabel>
-          <div className="draft-derived-value" aria-live="polite">
+          <div
+            className="draft-derived-value"
+            data-placeholder={!scaled ? "" : undefined}
+            aria-live="polite"
+          >
             <span>{scaled?.value ?? "—"}</span>
             <span className="draft-derived-unit">
               {scaled?.unit ?? (batchKg === null ? "Set batch weight" : "")}
@@ -786,7 +790,7 @@ export function ColorRecipeForm({
                 id={shadeCodeId}
                 value={shadeCode}
                 maxLength={40}
-                className="font-mono tracking-(--tracking-code)"
+                className="tabular-nums"
                 onChange={(event) => setShadeCode(event.target.value)}
               />
             </Field>
@@ -806,7 +810,7 @@ export function ColorRecipeForm({
                 value={labDipRef}
                 maxLength={40}
                 placeholder="115/10"
-                className="font-mono tracking-(--tracking-code)"
+                className="tabular-nums"
                 onChange={(event) => setLabDipRef(event.target.value)}
               />
             </Field>

@@ -17,6 +17,7 @@ import {
   ClipboardList,
   History,
   Plus,
+  RotateCcw,
 } from "lucide-react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import {
@@ -665,12 +666,23 @@ export function OrdersPage() {
       const num = formatOrderNumber(row.number);
       const list: RegisterAction[] = [];
       if (canManage) {
-        list.push({
-          label: "Change status",
-          name: `Change status for ${num}`,
-          icon: ArrowRightLeft,
-          onSelect: () => setStatusPickerOrder(row),
-        });
+        if (row.status === "completed" || row.status === "cancelled") {
+          if (canTransitionOrder(row, "open")) {
+            list.push({
+              label: "Reopen",
+              name: `Reopen ${num}`,
+              icon: RotateCcw,
+              onSelect: () => requestStatusChange(row, "open"),
+            });
+          }
+        } else {
+          list.push({
+            label: "Change status",
+            name: `Change status for ${num}`,
+            icon: ArrowRightLeft,
+            onSelect: () => setStatusPickerOrder(row),
+          });
+        }
       }
       list.push({
         label: "History",
@@ -680,7 +692,7 @@ export function OrdersPage() {
       });
       return list;
     },
-    [canManage, history],
+    [canManage, history, requestStatusChange],
   );
   const renderBoardCard = useCallback(
     (row: OrderRecord) => ({
@@ -851,7 +863,7 @@ export function OrdersPage() {
               />
               <section ref={registerSectionRef} className="register-section">
                 <RegisterToolbar
-                  title="Order register"
+                  title="Orders"
                   count={firstPage?.summary.totalMatching}
                   total={
                     companyTotal ??
@@ -1271,7 +1283,7 @@ export function OrdersPage() {
                 onSaved={saved}
               />
             ) : (
-              <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+              <Suspense fallback={<WorkLayerSkeleton width="compact" />}>
                 <OrderHistoryPage
                   order={record}
                   canRestore={canManage && canWork(user, "history.restore")}

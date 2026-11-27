@@ -205,10 +205,13 @@ function PackingBoxInputs({
   /** True when the packed box is already used in a challan or job send. */
   locked?: boolean;
 }) {
+  const boxNoId = useId();
   const unitLabelId = useId();
   const grossId = useId();
   const conesId = useId();
   const lessId = useId();
+  const autoLessId = useId();
+  const netId = useId();
   const netErrorId = useId();
   const rejectNoteId = useId();
   const metrics = computeBoxMetrics(box, tubeGrams, boxGrams);
@@ -236,6 +239,7 @@ function PackingBoxInputs({
             id={rejectNoteId}
             value={box.rejectNote}
             readOnly={locked}
+            data-readonly={locked ? "" : undefined}
             enterKeyHint="next"
             maxLength={160}
             placeholder="Reason, such as an oil stain"
@@ -259,10 +263,14 @@ function PackingBoxInputs({
     <div className="grid gap-(--space-grid)">
       <div className="draft-pair-grid">
         <Field>
-          <FieldLabel>Box number</FieldLabel>
-          <div className="draft-derived-value">
-            {box.boxNo || "Assigned when saved"}
-          </div>
+          <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
+          <output
+            id={boxNoId}
+            className="draft-derived-value"
+            data-placeholder={!box.boxNo ? "" : undefined}
+          >
+            <span>{box.boxNo || "Assigned when saved"}</span>
+          </output>
         </Field>
         <Field>
           <FieldLabel id={unitLabelId}>Unit</FieldLabel>
@@ -299,6 +307,7 @@ function PackingBoxInputs({
             unit={box.unit}
             showUnit
             readOnly={locked}
+            data-readonly={locked ? "" : undefined}
             required
             value={box.gross}
             placeholder={box.unit === "kg" ? "0.000" : "0"}
@@ -320,6 +329,7 @@ function PackingBoxInputs({
             suffix="cones"
             inputMode="numeric"
             readOnly={locked}
+            data-readonly={locked ? "" : undefined}
             required
             value={box.cones}
             placeholder="0"
@@ -336,7 +346,7 @@ function PackingBoxInputs({
       <div className="draft-pair-grid">
         <div className="grid content-start gap-(--space-inline)">
           <Field data-invalid={lessInvalid || undefined}>
-            <FieldLabel htmlFor={box.manualLess ? lessId : undefined}>
+            <FieldLabel htmlFor={box.manualLess ? lessId : autoLessId}>
               Tare weight
             </FieldLabel>
             {box.manualLess ? (
@@ -345,6 +355,7 @@ function PackingBoxInputs({
                 suffix={box.unit}
                 inputMode="decimal"
                 readOnly={locked}
+                data-readonly={locked ? "" : undefined}
                 required
                 value={box.less}
                 placeholder="0"
@@ -356,10 +367,10 @@ function PackingBoxInputs({
                 onChange={(less) => onChange({ less })}
               />
             ) : (
-              <div className="draft-derived-value">
+              <output id={autoLessId} className="draft-derived-value">
                 <span>{fmtKg(metrics.autoLessKg)}</span>
                 <span className="draft-derived-unit">kg</span>
-              </div>
+              </output>
             )}
             {errors.less ? (
               <FieldError id={`${lessId}-error`}>{errors.less}</FieldError>
@@ -394,15 +405,17 @@ function PackingBoxInputs({
         </div>
 
         <Field data-invalid={netProblem || undefined}>
-          <FieldLabel>Net weight</FieldLabel>
-          <div
+          <FieldLabel htmlFor={netId}>Net weight</FieldLabel>
+          <output
+            id={netId}
             className="draft-derived-value"
             data-invalid={metrics.negativeNet || netProblem ? "" : undefined}
+            data-placeholder={metrics.netKg === null ? "" : undefined}
             aria-live="polite"
           >
             <span>{metrics.netKg === null ? "—" : fmtKg(metrics.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
-          </div>
+          </output>
           {errors.net && <FieldError id={netErrorId}>{errors.net}</FieldError>}
         </Field>
       </div>
@@ -704,7 +717,10 @@ export function PackingForm({
   );
 
   const phone = useFormFactor();
+  const sourceDisplayId = useId();
   const lotId = useId();
+  const colorDisplayId = useId();
+  const denierDisplayId = useId();
   const tubeLabelId = useId();
   const boxLabelId = useId();
   const remarksId = useId();
@@ -1072,10 +1088,10 @@ export function PackingForm({
           />
           {hasLockedBoxes ? (
             <Field>
-              <FieldLabel>Stock source</FieldLabel>
-              <div className="draft-derived-value">
+              <FieldLabel htmlFor={sourceDisplayId}>Stock source</FieldLabel>
+              <output id={sourceDisplayId} className="draft-derived-value">
                 <span>{selectedSourceName}</span>
-              </div>
+              </output>
             </Field>
           ) : (
             <PickerField
@@ -1129,10 +1145,11 @@ export function PackingForm({
               id={lotId}
               value={lotNo}
               readOnly={hasLockedBoxes}
+              data-readonly={hasLockedBoxes ? "" : undefined}
               enterKeyHint="next"
               maxLength={40}
               placeholder="e.g. KS-1048"
-              className="font-mono tracking-(--tracking-code)"
+              className="tabular-nums"
               aria-invalid={Boolean(headerErrors.lotNo) || undefined}
               aria-describedby={
                 headerErrors.lotNo ? `${lotId}-error` : undefined
@@ -1153,10 +1170,14 @@ export function PackingForm({
           </Field>
           {hasLockedBoxes ? (
             <Field>
-              <FieldLabel>Color</FieldLabel>
-              <div className="draft-derived-value">
+              <FieldLabel htmlFor={colorDisplayId}>Color</FieldLabel>
+              <output
+                id={colorDisplayId}
+                className="draft-derived-value"
+                data-placeholder={!colorId ? "" : undefined}
+              >
                 <span>{selectedColorName}</span>
-              </div>
+              </output>
             </Field>
           ) : (
             <PickerField
@@ -1171,10 +1192,16 @@ export function PackingForm({
           )}
           {hasLockedBoxes ? (
             <Field>
-              <FieldLabel>Denier / quality</FieldLabel>
-              <div className="draft-derived-value">
+              <FieldLabel htmlFor={denierDisplayId}>
+                Denier / quality
+              </FieldLabel>
+              <output
+                id={denierDisplayId}
+                className="draft-derived-value"
+                data-placeholder={!denier ? "" : undefined}
+              >
                 <span>{denier || "Not specified"}</span>
-              </div>
+              </output>
             </Field>
           ) : (
             <PickerField

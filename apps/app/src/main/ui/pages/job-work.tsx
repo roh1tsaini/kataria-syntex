@@ -723,7 +723,7 @@ export function JobWorkPage() {
     if (layer.kind === "history")
       return (
         <div key={key} {...layerProps}>
-          <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+          <Suspense fallback={<WorkLayerSkeleton width="compact" />}>
             <JobSendHistoryPage send={send} onBack={() => closeLayers(index)} />
           </Suspense>
         </div>
@@ -895,7 +895,7 @@ export function JobWorkPage() {
                   ) : (
                     <>
                       <RegisterToolbar
-                        title="Sent yarn"
+                        title="Sends"
                         count={summary?.count}
                         total={summary?.total}
                         search={search}

@@ -99,7 +99,7 @@ export function OrderHistoryPage({
   return (
     <WorkPage
       id="order-history"
-      width="standard"
+      width="compact"
       title="Change history"
       description={`${formatOrderNumber(order.number)} · ${order.partyName}`}
       onBack={() => {

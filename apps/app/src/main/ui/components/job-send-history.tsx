@@ -51,7 +51,7 @@ export function JobSendHistoryPage({
   return (
     <WorkPage
       id="job-send-history"
-      width="standard"
+      width="compact"
       title="Change history"
       description={`${send.number} · ${send.workerName}`}
       onBack={onBack}

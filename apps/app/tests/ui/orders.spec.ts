@@ -954,3 +954,90 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
     timeout: 10_000,
   });
 });
+
+test("completed and cancelled order cards show Reopen instead of Change status", async ({
+  page,
+  demoApi,
+}) => {
+  const created = await demoApi.request("/api/orders", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Operation-Id": crypto.randomUUID(),
+      "X-Operation-Created-At": new Date().toISOString(),
+    },
+    body: JSON.stringify({
+      companyId: "demo-company",
+      partyId: "demo-supplier-1",
+      date: "2026-08-15",
+      dueDate: null,
+      orderType: null,
+      deliveryLocationId: null,
+      partyReference: null,
+      notes: null,
+      lines: [
+        {
+          denier: "150/48",
+          colorId: null,
+          targetKg: 50,
+          targetCones: null,
+          notes: null,
+        },
+      ],
+    }),
+  });
+  expect(created.status).toBe(201);
+  const { order } = (await created.json()) as {
+    order: { number: number };
+  };
+
+  await page.goto("/orders");
+  await expect(
+    page.getByRole("heading", { name: "Orders", exact: true }).last(),
+  ).toBeVisible();
+  const num = `ORD-${order.number}`;
+  await searchAndSettle(
+    page.getByRole("searchbox", { name: "Search orders" }),
+    registerRows(page),
+    num,
+  );
+  const row = registerRows(page).filter({ hasText: num });
+  await expect(row).toHaveCount(1);
+
+  await row
+    .getByRole("button", { name: `Change status for ${num}`, exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Complete order", exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Complete", exact: true })
+    .click();
+  await expect(
+    row.getByRole("button", { name: `Change status for ${num}`, exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    row.getByRole("button", { name: `Reopen ${num}`, exact: true }),
+  ).toBeVisible();
+
+  await row.getByRole("button", { name: `Reopen ${num}`, exact: true }).click();
+  await expect(
+    row.getByRole("button", { name: `Change status for ${num}`, exact: true }),
+  ).toBeVisible();
+
+  await row
+    .getByRole("button", { name: `Change status for ${num}`, exact: true })
+    .click();
+  await page.getByRole("button", { name: "Cancel order", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Cancel order", exact: true })
+    .click();
+  await expect(
+    row.getByRole("button", { name: `Change status for ${num}`, exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    row.getByRole("button", { name: `Reopen ${num}`, exact: true }),
+  ).toBeVisible();
+});

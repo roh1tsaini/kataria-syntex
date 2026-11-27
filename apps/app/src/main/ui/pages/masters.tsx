@@ -523,7 +523,7 @@ export function MastersPage() {
       return (
         <div key={`${layer.kind}:${index}`} {...layerProps}>
           <MasterLoadingLayer
-            width={layer.kind === "form" ? "form" : "standard"}
+            width="form"
             active={top}
             onBack={() => closeLayers(index)}
           />
@@ -559,7 +559,7 @@ export function MastersPage() {
     if (!record) return null;
     return (
       <div key={`history:${record.id}:${index}`} {...layerProps}>
-        <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+        <Suspense fallback={<WorkLayerSkeleton width="form" />}>
           <MasterHistoryPage
             key={record.id}
             record={record}

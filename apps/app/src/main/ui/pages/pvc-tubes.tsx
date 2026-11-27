@@ -400,7 +400,7 @@ export function PvcTubesPage() {
 
           <section className="register-section">
             <RegisterToolbar
-              title="Tube suppliers"
+              title="Tube items"
               count={loading ? undefined : filtered.length}
               total={loading ? undefined : items.length}
               search={search}

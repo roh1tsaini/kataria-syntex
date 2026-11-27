@@ -1356,9 +1356,11 @@ function ColourProgramDetails({
   const [error, setError] = useState<string | null>(null);
   const [kgError, setKgError] = useState<string | null>(null);
   // The next step opens the delivery form, so the summary action is its way in.
-  const [deliveryRequest, setDeliveryRequest] = useState(() =>
-    initialDeliver || entry.deliveries.length === 0 ? 1 : 0,
+  const deliverySectionRef = useRef<HTMLElement>(null);
+  const [deliveryOpen, setDeliveryOpen] = useState(
+    () => initialDeliver || entry.deliveries.length === 0,
   );
+  const focusDeliveryPendingRef = useRef(false);
   const deliveryIdRef = useRef(randomId());
   const { confirm, dialog } = useConfirm();
   const busy = saving || deleting;
@@ -1449,8 +1451,39 @@ function ColourProgramDetails({
     });
   };
 
-  const requestDelivery = () =>
-    setDeliveryRequest((count) => (count > 0 ? count : 1));
+  const focusDeliveryField = useCallback(() => {
+    const section = deliverySectionRef.current;
+    if (!section) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    section.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "nearest",
+    });
+    section
+      .querySelector<HTMLElement>(
+        "input:not([disabled]), button:not(.disclosure-row-trigger):not([disabled]), select:not([disabled]), textarea:not([disabled])",
+      )
+      ?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (!deliveryOpen || !focusDeliveryPendingRef.current) return;
+    focusDeliveryPendingRef.current = false;
+    const raf = requestAnimationFrame(() => focusDeliveryField());
+    return () => cancelAnimationFrame(raf);
+  }, [deliveryOpen, focusDeliveryField]);
+
+  const requestDelivery = () => {
+    if (deliveryOpen) {
+      focusDeliveryField();
+      return;
+    }
+    focusDeliveryPendingRef.current = true;
+    setDeliveryOpen(true);
+  };
   const moreItems: MoreMenuItem[] = [
     ...(canManage && !entry.sendId
       ? [
@@ -1545,11 +1578,14 @@ function ColourProgramDetails({
       </section>
 
       {canManage && (
-        <section className="ui-surface job-detail-disclosures">
+        <section
+          ref={deliverySectionRef}
+          className="ui-surface job-detail-disclosures"
+        >
           <DisclosureRow
-            key={`deliver-${deliveryRequest}`}
-            summary="Record delivery"
-            openWhen={deliveryRequest > 0}
+            summary="New delivery"
+            open={deliveryOpen}
+            onOpenChange={setDeliveryOpen}
           >
             <form
               className="work-page-form"
@@ -2143,13 +2179,7 @@ export function ColourProgramPage() {
       return (
         <div key={key} {...layerProps}>
           <WorkLayerSkeleton
-            width={
-              layer.kind === "edit"
-                ? "form"
-                : layer.kind === "history"
-                  ? "standard"
-                  : "compact"
-            }
+            width={layer.kind === "edit" ? "form" : "compact"}
           />
         </div>
       );
@@ -2238,7 +2268,7 @@ export function ColourProgramPage() {
     if (layer.kind === "history") {
       return (
         <div key={key} {...layerProps}>
-          <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+          <Suspense fallback={<WorkLayerSkeleton width="compact" />}>
             <ColourProgramHistoryPage
               entryId={found.id}
               description={`${shadeDisplay(found)} · ${fmtDay(found.date)}`}
@@ -2370,7 +2400,7 @@ export function ColourProgramPage() {
                 </div>
                 <section ref={registerSectionRef} className="register-section">
                   <RegisterToolbar
-                    title="Color program"
+                    title="Entries"
                     count={items.length}
                     total={companyTotal}
                     search={search}

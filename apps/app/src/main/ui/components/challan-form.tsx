@@ -220,10 +220,13 @@ function ChallanRowInputs({
 }) {
   const boxNoId = useId();
   const lotNoId = useId();
+  const denierId = useId();
+  const colorId = useId();
   const bagsId = useId();
   const conesId = useId();
   const grossId = useId();
   const lessId = useId();
+  const netId = useId();
   const netErrorId = useId();
   const metrics = computeRowMetrics(row);
   const pickedStock = stock?.find((item) => item.id === row.sourceBatchId);
@@ -318,7 +321,7 @@ function ChallanRowInputs({
             <output
               id={boxNoId}
               className="draft-derived-value"
-              data-code={row.boxNo ? "" : undefined}
+              data-placeholder={!row.boxNo ? "" : undefined}
             >
               <span>
                 {row.boxNo || (row.sourceBatchId ? "Loose lot" : "—")}
@@ -334,7 +337,7 @@ function ChallanRowInputs({
               enterKeyHint="next"
               maxLength={32}
               placeholder="Blank for loose lot"
-              className="font-mono tracking-(--tracking-code)"
+              className="tabular-nums"
               onChange={(event) => onChange({ boxNo: event.target.value })}
             />
           </Field>
@@ -345,7 +348,7 @@ function ChallanRowInputs({
             <output
               id={lotNoId}
               className="draft-derived-value"
-              data-code={row.lotNo ? "" : undefined}
+              data-placeholder={!row.lotNo ? "" : undefined}
             >
               <span>{row.lotNo || "—"}</span>
             </output>
@@ -360,7 +363,7 @@ function ChallanRowInputs({
               enterKeyHint="next"
               maxLength={60}
               placeholder="e.g. KS-1048"
-              className="font-mono tracking-(--tracking-code)"
+              className="tabular-nums"
               aria-invalid={Boolean(errors.lotNo) || undefined}
               aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
               onChange={(event) => onChange({ lotNo: event.target.value })}
@@ -372,10 +375,14 @@ function ChallanRowInputs({
         )}
         {isDelivery ? (
           <Field>
-            <FieldLabel>Denier / quality</FieldLabel>
-            <div className="draft-derived-value">
+            <FieldLabel htmlFor={denierId}>Denier / quality</FieldLabel>
+            <output
+              id={denierId}
+              className="draft-derived-value"
+              data-placeholder={!row.denier ? "" : undefined}
+            >
               <span>{row.denier || "Not specified"}</span>
-            </div>
+            </output>
           </Field>
         ) : (
           <PickerField
@@ -390,10 +397,16 @@ function ChallanRowInputs({
         )}
         {isDelivery ? (
           <Field>
-            <FieldLabel>Color</FieldLabel>
-            <div className="draft-derived-value">
+            <FieldLabel htmlFor={colorId}>Color</FieldLabel>
+            <output
+              id={colorId}
+              className="draft-derived-value"
+              data-placeholder={
+                !row.colorId && !row.colorLabel ? "" : undefined
+              }
+            >
               <span>{selectedColorName}</span>
-            </div>
+            </output>
           </Field>
         ) : (
           <PickerField
@@ -436,6 +449,7 @@ function ChallanRowInputs({
             suffix="cones"
             inputMode="numeric"
             readOnly={isPackedRow}
+            data-readonly={isPackedRow ? "" : undefined}
             value={row.cones}
             aria-invalid={Boolean(errors.cones) || undefined}
             aria-describedby={errors.cones ? `${conesId}-error` : undefined}
@@ -456,6 +470,7 @@ function ChallanRowInputs({
             unit="kg"
             showUnit
             readOnly={isPackedRow}
+            data-readonly={isPackedRow ? "" : undefined}
             required
             value={row.grossKg}
             placeholder="0.000"
@@ -474,6 +489,7 @@ function ChallanRowInputs({
             suffix="kg"
             inputMode="decimal"
             readOnly={isPackedRow}
+            data-readonly={isPackedRow ? "" : undefined}
             value={row.lessKg}
             placeholder="0.000"
             aria-invalid={lessInvalid || undefined}
@@ -485,15 +501,17 @@ function ChallanRowInputs({
           )}
         </Field>
         <Field data-invalid={Boolean(errors.netKg) || undefined}>
-          <FieldLabel>Net weight</FieldLabel>
-          <div
+          <FieldLabel htmlFor={netId}>Net weight</FieldLabel>
+          <output
+            id={netId}
             className="draft-derived-value"
             data-invalid={metrics.negativeNet || errors.netKg ? "" : undefined}
+            data-placeholder={metrics.netKg === null ? "" : undefined}
             aria-live="polite"
           >
             <span>{metrics.netKg === null ? "—" : fmtKg(metrics.netKg)}</span>
             <span className="draft-derived-unit">kg</span>
-          </div>
+          </output>
           {errors.netKg && (
             <FieldError id={netErrorId}>{errors.netKg}</FieldError>
           )}
@@ -733,6 +751,7 @@ export function ChallanForm({
   );
 
   const phone = useFormFactor();
+  const challanNoId = useId();
   const typeLabelId = useId();
   const headingId = useId();
   const seriesId = useId();
@@ -1161,10 +1180,10 @@ export function ChallanForm({
           </Field>
 
           <Field>
-            <FieldLabel>Challan number</FieldLabel>
-            <div
+            <FieldLabel htmlFor={challanNoId}>Challan number</FieldLabel>
+            <output
+              id={challanNoId}
               className="draft-derived-value"
-              data-code=""
               aria-live="polite"
             >
               <span>{challanNoPreview}</span>
@@ -1173,7 +1192,7 @@ export function ChallanForm({
                   .filter(Boolean)
                   .join(" · ")}
               </span>
-            </div>
+            </output>
           </Field>
 
           {challanType === "custom" && (
@@ -1219,11 +1238,12 @@ export function ChallanForm({
                   id={seriesId}
                   value={customSeries}
                   readOnly={Boolean(initialDraft)}
+                  data-readonly={initialDraft ? "" : undefined}
                   required
                   enterKeyHint="next"
                   maxLength={16}
                   placeholder="e.g. SMP/26"
-                  className="font-mono tracking-(--tracking-code)"
+                  className="tabular-nums"
                   aria-invalid={Boolean(headerErrors.customSeries) || undefined}
                   aria-describedby={
                     headerErrors.customSeries ? `${seriesId}-error` : undefined
@@ -1523,7 +1543,7 @@ export function ChallanForm({
                   enterKeyHint="next"
                   maxLength={24}
                   placeholder="GJ-05-AB-1234"
-                  className="font-mono tracking-(--tracking-code)"
+                  className="tabular-nums"
                   onChange={(event) =>
                     setVehicleNo(event.target.value.toUpperCase())
                   }
@@ -1547,7 +1567,7 @@ export function ChallanForm({
                   value={ewayBillNo}
                   enterKeyHint="next"
                   maxLength={32}
-                  className="font-mono tracking-(--tracking-code)"
+                  className="tabular-nums"
                   inputMode="numeric"
                   onChange={(event) => setEwayBillNo(event.target.value)}
                 />
@@ -1666,7 +1686,7 @@ export function ChallanForm({
                   enterKeyHint="next"
                   maxLength={16}
                   placeholder="5402"
-                  className="font-mono tracking-(--tracking-code)"
+                  className="tabular-nums"
                   onChange={(event) => setHsnCode(event.target.value)}
                 />
               </Field>

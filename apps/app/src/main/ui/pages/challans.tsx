@@ -529,7 +529,7 @@ export function ChallansPage() {
 
           <section ref={registerSectionRef} className="register-section">
             <RegisterToolbar
-              title="Saved entries"
+              title="Challans"
               count={companyId && summary ? matchingCount : undefined}
               total={companyId && summary ? totalSaved : undefined}
               search={search}
@@ -861,7 +861,7 @@ export function ChallansPage() {
                 </ScreenNotice>
               </WorkPage>
             ) : layer.kind === "history" ? (
-              <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+              <Suspense fallback={<WorkLayerSkeleton width="form" />}>
                 <OperationHistoryPage
                   kind="challan"
                   company={companyId}

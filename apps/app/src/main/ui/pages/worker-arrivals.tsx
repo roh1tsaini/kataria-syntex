@@ -1170,7 +1170,7 @@ export function WorkerArrivalsPage() {
           ) : (
             <section className="register-section">
               <RegisterToolbar
-                title="Received yarn"
+                title="Received entries"
                 count={arrivalCount}
                 total={companyTotal}
                 search={search}

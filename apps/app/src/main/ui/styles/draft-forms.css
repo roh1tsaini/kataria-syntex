@@ -115,26 +115,42 @@
   justify-content: space-between;
   gap: var(--space-inline);
   padding: var(--space-1) var(--control-px);
-  border: var(--border-w) solid var(--input);
+  border: var(--border-w) solid transparent;
   border-radius: var(--radius-control);
   background: var(--muted);
   color: var(--foreground);
   font-size: var(--text-body);
-  font-weight: 600;
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   line-height: var(--leading-body);
 }
 
-.draft-derived-value[data-invalid] {
+.ui-input[data-readonly],
+.ui-input-group:has(> [data-readonly]) {
+  min-height: var(--control-h);
+  border-color: transparent;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-input[data-readonly]:hover,
+.ui-input-group:has(> [data-readonly]):hover {
+  border-color: transparent;
+}
+
+.draft-derived-value[data-placeholder] {
+  color: var(--muted-foreground);
+}
+
+.draft-derived-value[data-invalid],
+.ui-input[data-readonly][aria-invalid="true"],
+.ui-input-group:has(> [data-readonly][aria-invalid="true"]) {
   border-color: var(--destructive);
   background: var(--destructive-soft);
   color: var(--destructive);
-}
-
-.draft-derived-value[data-code] {
-  font-family: var(--font-code);
-  letter-spacing: var(--tracking-code);
-  font-weight: 500;
 }
 
 .draft-derived-unit {
@@ -257,6 +273,8 @@
 
 @media (forced-colors: active) {
   .draft-derived-value,
+  .ui-input[data-readonly],
+  .ui-input-group:has(> [data-readonly]),
   .draft-totals-bar {
     border-color: CanvasText;
   }

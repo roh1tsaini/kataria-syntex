@@ -14,21 +14,33 @@ export function DisclosureRow({
   children,
   defaultOpen = false,
   openWhen = false,
+  open: controlledOpen,
+  onOpenChange,
   className,
 }: {
   summary: ReactNode;
   children: ReactNode;
   defaultOpen?: boolean;
   openWhen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   className?: string;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(defaultOpen || openWhen);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(
+    defaultOpen || openWhen,
+  );
   const [wasOpenWhen, setWasOpenWhen] = useState(openWhen);
   if (openWhen !== wasOpenWhen) {
     setWasOpenWhen(openWhen);
-    if (openWhen) setOpen(true);
+    if (openWhen) setUncontrolledOpen(true);
   }
+  const open = controlledOpen ?? uncontrolledOpen;
+  const toggleOpen = () => {
+    const next = !open;
+    if (controlledOpen === undefined) setUncontrolledOpen(next);
+    onOpenChange?.(next);
+  };
 
   return (
     <div className={cn("disclosure-row", className)}>
@@ -37,7 +49,7 @@ export function DisclosureRow({
         className="disclosure-row-trigger"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
-        onClick={() => setOpen((current) => !current)}
+        onClick={toggleOpen}
       >
         <span className="disclosure-row-summary">{summary}</span>
         <ChevronDown

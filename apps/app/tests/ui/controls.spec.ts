@@ -455,7 +455,7 @@ test("long company lists stay complete across scrolling, navigation and phone/wi
     if (!phone)
       await expect(
         page.getByRole("heading", {
-          name: "Received entries",
+          name: "Receipts",
           exact: true,
           includeHidden: true,
         }),

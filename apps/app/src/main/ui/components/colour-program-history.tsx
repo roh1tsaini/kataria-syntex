@@ -55,7 +55,7 @@ export function ColourProgramHistoryPage({
   return (
     <WorkPage
       id="colour-program-history"
-      width="standard"
+      width="compact"
       title="Change history"
       description={description}
       onBack={onBack}

@@ -105,7 +105,7 @@ export function MasterHistoryPage({
   return (
     <WorkPage
       id="master-history"
-      width="standard"
+      width="form"
       title="Change history"
       description={versions?.[0]?.data.name ?? record.name}
       onBack={requestBack}

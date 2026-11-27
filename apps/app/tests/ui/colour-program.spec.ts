@@ -167,9 +167,23 @@ test("send allowance, planned kg color program delivery, optional QC and worker 
 
   // Recording a delivery is the next step; correcting one and its retained
   // changes sit behind More entry actions.
+  const recordDeliveryBtn = cpDetails.getByRole("button", {
+    name: "Record delivery",
+    exact: true,
+  });
+  await expect(recordDeliveryBtn).toBeVisible();
+  const newDeliveryTrigger = cpDetails.getByRole("button", {
+    name: "New delivery",
+    exact: true,
+  });
+  await expect(newDeliveryTrigger).toHaveAttribute("aria-expanded", "true");
+  await newDeliveryTrigger.click();
+  await expect(newDeliveryTrigger).toHaveAttribute("aria-expanded", "false");
+  await recordDeliveryBtn.click();
+  await expect(newDeliveryTrigger).toHaveAttribute("aria-expanded", "true");
   await expect(
-    cpDetails.getByRole("button", { name: "Record delivery", exact: true }),
-  ).toBeVisible();
+    cpDetails.getByLabel("Delivery date", { exact: true }),
+  ).toBeFocused();
   await openEntryAction(page, cpDetails, "Edit entry");
   const editEntry = page.locator('[data-work-page="colour-program-edit"]');
   await expect(editEntry).toBeVisible();

@@ -136,7 +136,7 @@ export function OperationHistoryPage({
   return (
     <WorkPage
       id="operation-history"
-      width="standard"
+      width="form"
       title="Change history"
       description={description}
       onBack={() => {

@@ -1206,7 +1206,7 @@ export function RawMaterialPage() {
     }
     return (
       <div key={key} {...layerProps}>
-        <Suspense fallback={<WorkLayerSkeleton width="standard" />}>
+        <Suspense fallback={<WorkLayerSkeleton width="form" />}>
           <HistoryPage
             entry={recordEntry}
             onBack={() => closeLayers(index)}
@@ -1288,7 +1288,7 @@ export function RawMaterialPage() {
                   <RegisterToolbarSkeleton showViewControl />
                 ) : (
                   <RegisterToolbar
-                    title="Received entries"
+                    title="Receipts"
                     count={summary?.count ?? 0}
                     total={summary?.total ?? 0}
                     search={search}
