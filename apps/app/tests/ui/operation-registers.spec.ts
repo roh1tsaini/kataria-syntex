@@ -584,7 +584,9 @@ test("packing customer defaults stickers, challan transport and references persi
     name: "Turn off link for DC1-1",
     exact: true,
   });
-  if (!(await turnOffLinkBtn.isVisible()) && (await challanMore.isVisible())) {
+  if ((page.viewportSize()?.width ?? 0) < 768) {
+    // Let the actions sheet from Copy link finish closing before reopening it.
+    await expect(copyLinkBtn).toBeHidden();
     await challanMore.click();
   }
   await turnOffLinkBtn.click();
