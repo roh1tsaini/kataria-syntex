@@ -803,6 +803,22 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   padding-top: var(--space-grid);
   border-top: var(--border-w) solid var(--border);
 }
+/* Wide work pages keep Save in view: the bar pins to the bottom of the
+   window while the form scrolls, and sits at the form's end when it fits. */
+@media (width >= 768px) {
+  .work-page-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    padding-bottom: var(--space-grid);
+    background: var(--background);
+  }
+  .shell-scroll:has(.work-page-actions) {
+    scroll-padding-bottom: calc(
+      var(--control-h) + var(--space-grid) * 3 + var(--border-w)
+    );
+  }
+}
 
 .history-page-body {
   display: flex;
