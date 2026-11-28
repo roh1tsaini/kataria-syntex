@@ -1436,7 +1436,8 @@ export function ChallanForm({
         void invalidateOperations(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {
           description: `${partyName} · ${fmtKg(totals.totalNetKg)} kg net`,
-          ...(savedId && onPrintSaved
+          // Save & print already prints, so only plain Save offers Print.
+          ...(savedId && onPrintSaved && !print
             ? {
                 action: {
                   label: "Print",

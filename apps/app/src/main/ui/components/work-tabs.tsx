@@ -151,6 +151,12 @@ export function hasOpenWorkDialog() {
   return anyVisible(WORK_DIALOG_SELECTOR);
 }
 
+/** True while any app overlay is open, including the floating calculator,
+ * menus, listboxes and popovers. */
+export function hasOpenOverlay() {
+  return appOverlayOpen();
+}
+
 function appOverlayOpen() {
   return anyVisible(APP_OVERLAY_SELECTOR);
 }

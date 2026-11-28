@@ -1468,17 +1468,25 @@ export function WorkerArrivalForm({
                     const soleOpenSend =
                       openWorkerSends.length === 1 ? openWorkerSends[0] : null;
                     setPortions((current) =>
-                      current.map((portion, index) => ({
-                        ...portion,
-                        ...(index === 0
-                          ? applySendDefaults(portion, soleOpenSend)
-                          : applySendDefaults(portion, null)),
-                        links:
-                          index === 0 && soleOpenSend
-                            ? [newLink(soleOpenSend.id)]
-                            : [],
-                        incomplete: false,
-                      })),
+                      current.map((portion, index) => {
+                        // Keep links to this worker's sends; drop only links
+                        // that belonged to the previous worker.
+                        const kept = portion.links.filter(
+                          (link) =>
+                            Boolean(worker) &&
+                            sendChoicesMap.get(link.sendId ?? "")?.workerId ===
+                              worker,
+                        );
+                        if (kept.length > 0)
+                          return { ...portion, links: kept, incomplete: false };
+                        const autoSend = index === 0 ? soleOpenSend : null;
+                        return {
+                          ...portion,
+                          ...applySendDefaults(portion, autoSend),
+                          links: autoSend ? [newLink(autoSend.id)] : [],
+                          incomplete: false,
+                        };
+                      }),
                     );
                   }}
                   error={errors.workerId}

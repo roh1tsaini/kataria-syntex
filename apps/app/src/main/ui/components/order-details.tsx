@@ -10,7 +10,7 @@ import {
   type OrderStatusAction,
   type OrderYarnType,
 } from "@kataria-syntex/shared";
-import { changeOrderStatus, deleteOrder } from "@/lib/business-api";
+import { changeOrderStatus, deleteOrder, fetchOrder } from "@/lib/business-api";
 import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -45,8 +45,12 @@ export type OrderCompletionReasonDraft = {
  */
 export async function undoOrderCompletion(
   previousOrder: OrderRecord,
-  completedOrder: OrderRecord,
+  savedOrder: OrderRecord,
 ): Promise<OrderRecord> {
+  // Undo from the newest copy: another edit or device may have moved the
+  // order on since the notice appeared, and an old revision would conflict.
+  const completedOrder = await fetchOrder(savedOrder.companyId, savedOrder.id);
+  if (completedOrder.status !== "completed") return completedOrder;
   const changedLines = previousOrder.lines.filter(
     (line) => line.status === "open" || line.status === "in_progress",
   );

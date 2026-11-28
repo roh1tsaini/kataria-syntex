@@ -719,7 +719,12 @@ test("Save & add another keeps date and worker with a fresh operation id, and ar
     form.getByRole("combobox", { name: "Original send", exact: true }),
   ).toHaveValue("");
 
+  // The form has changes, so Back asks before discarding them.
   await page.getByRole("button", { name: "Back", exact: true }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Discard", exact: true })
+    .click();
 
   // Give Surat Dye Works a second open send and verify multi-send + typed preservation.
   const secondSend = await send(demoApi);

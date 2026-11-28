@@ -1082,14 +1082,13 @@ test("packing remembers the tube tare picked last", async ({
     new RegExp(lotNo),
     isMobile,
   );
-  await pickOption(
-    page,
-    packingForm,
-    "Tube tare",
-    "Paper tube",
-    /Paper tube/,
-    isMobile,
-  );
+  // Tube tare is a plain select, not a searchable picker.
+  await packingForm
+    .getByRole("combobox", { name: "Tube tare", exact: true })
+    .click();
+  const paperTube = page.getByRole("option", { name: /Paper tube/ }).first();
+  await expect(paperTube).toBeVisible();
+  await (isMobile ? paperTube.tap() : paperTube.click());
   await packFirstBox(page, packingForm, isMobile, "10", "10");
   await page.getByRole("button", { name: "Save packing", exact: true }).click();
   await expect(packingForm).toBeHidden();

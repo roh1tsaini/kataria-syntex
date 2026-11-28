@@ -11,7 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/ui/components/ui/button";
-import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
+import { hasOpenOverlay, hasOpenWorkDialog } from "@/ui/components/work-tabs";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
@@ -142,7 +142,8 @@ export function PagePrimaryAction({
       ) {
         return;
       }
-      if (hasOpenWorkDialog()) return;
+      // The floating calculator and other overlays keep N for themselves.
+      if (hasOpenWorkDialog() || hasOpenOverlay()) return;
       const workPageOpen = Array.from(
         document.querySelectorAll<HTMLElement>("[data-work-page]"),
       ).some(
