@@ -105,6 +105,7 @@ function hasTextSelection(): boolean {
 /** History, display and keypad shared by the dialog and the floating panel. */
 export function CalculatorSurface(): ReactNode {
   const root = useRef<HTMLDivElement>(null);
+  const readout = useRef<HTMLOutputElement>(null);
   const state = useSyncExternalStore(subscribeCalculator, getCalculatorState);
   const [copyFeedback, setCopyFeedback] = useState<{
     source: CalculatorState;
@@ -179,7 +180,15 @@ export function CalculatorSurface(): ReactNode {
 
   return (
     <div ref={root} className="calculator-surface">
-      <CalculatorHistory history={state.history} />
+      <CalculatorHistory
+        history={state.history}
+        onClear={() => {
+          dispatchCalculator({ type: "clear-history" });
+          // The Clear button leaves with the last entry, so focus the result
+          // to keep keyboard entry inside the calculator.
+          readout.current?.focus({ preventScroll: true });
+        }}
+      />
 
       <div className="calculator-display">
         <div className="calculator-display-top">
@@ -204,8 +213,11 @@ export function CalculatorSurface(): ReactNode {
           </span>
         </div>
         <output
+          ref={readout}
           aria-label="Result"
           className="calculator-readout"
+          // Clearing the tape removes the Clear button that held focus.
+          tabIndex={-1}
           data-error={state.error ? "" : undefined}
           style={
             state.error
@@ -281,8 +293,10 @@ export function CalculatorSurface(): ReactNode {
 
 function CalculatorHistory({
   history,
+  onClear,
 }: {
   history: CalculatorState["history"];
+  onClear: () => void;
 }): ReactNode {
   const tape = useRef<HTMLOListElement>(null);
   const headingId = useId();
@@ -300,21 +314,21 @@ function CalculatorHistory({
     <section className="calculator-history" aria-labelledby={headingId}>
       <div className="calculator-history-heading">
         <h2 id={headingId}>History</h2>
-        <Button
-          variant="ghost"
-          size="xs"
-          shape="capsule"
-          aria-label="Clear history"
-          disabled={history.length === 0}
-          focusableWhenDisabled
-          onClick={() => dispatchCalculator({ type: "clear-history" })}
-        >
-          Clear
-        </Button>
+        {history.length > 0 && (
+          <Button
+            variant="ghost"
+            size="xs"
+            shape="capsule"
+            aria-label="Clear history"
+            onClick={onClear}
+          >
+            Clear
+          </Button>
+        )}
       </div>
       {history.length === 0 ? (
         <p className="calculator-history-empty">
-          Finished calculations appear here. Pick one to use its result again.
+          Finished calculations appear here.
         </p>
       ) : (
         <ol ref={tape} className="calculator-tape">

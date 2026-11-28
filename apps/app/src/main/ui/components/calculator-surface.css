@@ -91,13 +91,13 @@
   white-space: nowrap;
 }
 
-/* The shared flat surface recipe: `--card` fill and a hairline edge, matching
-   the in-page empty states instead of a dashed placeholder. */
+/* The shared flat surface recipe: `--card` fill and a hairline edge, one
+   compact line centred in the tape area entries will fill, matching the
+   in-page empty states instead of a dashed placeholder. */
 .calculator-history-empty {
-  display: grid;
-  place-items: center;
-  min-block-size: 0;
-  padding: var(--space-2) var(--space-4);
+  place-self: center;
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-3);
   overflow: hidden;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
@@ -105,7 +105,8 @@
   color: var(--muted-foreground);
   font-size: var(--text-dense);
   text-align: center;
-  text-wrap: balance;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .calculator-tape {
@@ -324,6 +325,54 @@
 .calculator-keypad > .ui-button[data-key-role="equals"] {
   --calc-key-pressed: var(--primary-active);
   font-weight: 600;
+}
+
+/* Dark keys sit on the `--popover` panel, where the plain `--accent` and
+   `--muted` fills read as panel background and blur together with the digits
+   beside them. A stronger tone plus a visible `--border` edge keeps operators
+   and utilities apart from the panel and from the digit keys. */
+.dark .calculator-keypad > .ui-button[data-key-role="utility"] {
+  border-color: var(--border);
+  background-color: color-mix(in srgb, var(--muted), var(--foreground) 6%);
+}
+
+.dark .calculator-keypad > .ui-button[data-key-role="utility"]:hover {
+  background-color: color-mix(in srgb, var(--muted), var(--foreground) 14%);
+}
+
+.dark .calculator-keypad > .ui-button[data-key-role="utility"]:active {
+  background-color: color-mix(in srgb, var(--muted), var(--foreground) 20%);
+}
+
+.dark .calculator-keypad > .ui-button[data-key-role="operator"] {
+  border-color: var(--border);
+  background-color: color-mix(in srgb, var(--accent), var(--foreground) 12%);
+}
+
+.dark .calculator-keypad > .ui-button[data-key-role="operator"]:hover {
+  background-color: color-mix(in srgb, var(--accent), var(--foreground) 20%);
+}
+
+.dark .calculator-keypad > .ui-button[data-key-role="operator"]:active {
+  background-color: color-mix(in srgb, var(--accent), var(--foreground) 26%);
+}
+
+.dark
+  .calculator-keypad
+  > .ui-button[data-key-role="operator"][aria-pressed="true"] {
+  background-color: color-mix(in srgb, var(--accent), var(--primary) 26%);
+}
+
+.dark
+  .calculator-keypad
+  > .ui-button[data-key-role="operator"][aria-pressed="true"]:hover {
+  background-color: color-mix(in srgb, var(--accent), var(--primary) 34%);
+}
+
+.dark
+  .calculator-keypad
+  > .ui-button[data-key-role="operator"][aria-pressed="true"]:active {
+  background-color: color-mix(in srgb, var(--accent), var(--primary) 40%);
 }
 
 /* A typed key echoes the press on its button. Two names restart the

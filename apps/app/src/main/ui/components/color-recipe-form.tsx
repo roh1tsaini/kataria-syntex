@@ -702,7 +702,6 @@ export function ColorRecipeForm({
       id="color-recipe-form"
       width="form"
       title={seedColor ? `Recipe for ${seedColor.name}` : "New color recipe"}
-      description="Set the shade, bath settings and each dye or chemical. Batch amounts update as you type."
       onBack={requestBack}
       backDisabled={locked}
     >
@@ -743,7 +742,7 @@ export function ColorRecipeForm({
               label="Color book shade"
               value={colorId}
               options={colorOptions}
-              placeholder="Choose a saved color or type a new shade below"
+              placeholder="Choose saved color"
               optional
               clearLabel="New / custom shade"
               onChange={(id) => {
@@ -809,13 +808,6 @@ export function ColorRecipeForm({
               />
             </Field>
           </div>
-          <label className="job-check">
-            <Checkbox
-              checked={isDark}
-              onChange={(event) => setIsDark(event.target.checked)}
-            />
-            Dark color
-          </label>
           <div className="job-field-grid">
             <Field>
               <FieldLabel htmlFor={labDipId}>Lab-dip reference</FieldLabel>
@@ -823,7 +815,7 @@ export function ColorRecipeForm({
                 id={labDipId}
                 value={labDipRef}
                 maxLength={40}
-                placeholder="115/10"
+                placeholder="e.g. 115/10"
                 className="tabular-nums"
                 onChange={(event) => setLabDipRef(event.target.value)}
               />
@@ -839,11 +831,18 @@ export function ColorRecipeForm({
               />
             </Field>
           </div>
+          <label className="job-check">
+            <Checkbox
+              checked={isDark}
+              onChange={(event) => setIsDark(event.target.checked)}
+            />
+            Dark color
+          </label>
         </div>
 
         <div className="job-section">
           <h2 className="job-detail-title">Bath settings</h2>
-          <div className="job-field-grid">
+          <div className="draft-pair-grid">
             <Field
               data-invalid={Boolean(headerErrors.timeMinutes) || undefined}
             >
@@ -853,7 +852,7 @@ export function ColorRecipeForm({
                 suffix="min"
                 inputMode="decimal"
                 value={timeMinutes}
-                placeholder="45"
+                placeholder="e.g. 45"
                 aria-invalid={Boolean(headerErrors.timeMinutes) || undefined}
                 aria-describedby={
                   headerErrors.timeMinutes ? `${timeId}-error` : undefined
@@ -881,7 +880,7 @@ export function ColorRecipeForm({
                 suffix="°C"
                 inputMode="decimal"
                 value={temperatureC}
-                placeholder="130"
+                placeholder="e.g. 130"
                 aria-invalid={Boolean(headerErrors.temperatureC) || undefined}
                 aria-describedby={
                   headerErrors.temperatureC ? `${tempId}-error` : undefined
@@ -906,7 +905,7 @@ export function ColorRecipeForm({
                 id={liquorId}
                 value={liquorRatio}
                 maxLength={32}
-                placeholder="1:10"
+                placeholder="e.g. 1:10"
                 onChange={(event) => setLiquorRatio(event.target.value)}
               />
             </Field>
@@ -916,7 +915,7 @@ export function ColorRecipeForm({
                 id={phId}
                 value={bathPh}
                 maxLength={16}
-                placeholder="4.5"
+                placeholder="e.g. 4.5"
                 inputMode="decimal"
                 className="tabular-nums"
                 onChange={(event) => setBathPh(event.target.value)}

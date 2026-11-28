@@ -24,6 +24,7 @@ async function keyMetrics(dialog: Locator) {
       accentForeground: token("--accent-foreground", "color"),
       foreground: token("--foreground", "color"),
       muted: token("--muted", "backgroundColor"),
+      popover: token("--popover", "backgroundColor"),
       ring: token("--ring", "color"),
     };
     probe.remove();
@@ -67,6 +68,7 @@ async function keyMetrics(dialog: Locator) {
             height: rect.height,
             radius: Number.parseFloat(style.borderTopLeftRadius),
             background: style.backgroundColor,
+            border: style.borderTopColor,
             color: style.color,
             glyph: glyph.map(bounds),
           };
@@ -239,8 +241,9 @@ test("keypad, keyboard, and tape keep exact values across reopening", async ({
   await expect(
     history.getByText("Finished calculations appear here.", { exact: false }),
   ).toBeVisible();
-  await expect(key("Clear history")).toBeDisabled();
-  await expect(key("Clear history")).toBeFocused();
+  // An empty tape hides Clear and returns focus to the result.
+  await expect(key("Clear history")).toHaveCount(0);
+  await expect(readout).toBeFocused();
   await expect(readout).toHaveText("0.5");
 });
 
@@ -284,6 +287,10 @@ test("history fills from the bottom without resizing the calculator", async ({
   await expect(
     history.getByText("Finished calculations appear here.", { exact: false }),
   ).toBeVisible();
+  // The empty tape is one quiet line and offers no Clear action yet.
+  await expect(
+    history.getByRole("button", { name: "Clear history", exact: true }),
+  ).toHaveCount(0);
   const before = await dialog.boundingBox();
 
   for (const sum of ["1+1=", "2+2=", "3+3=", "4+4="])
@@ -454,8 +461,25 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(utility.background).not.toBe(operator.background);
     expect(digit.background).not.toBe(operator.background);
     expect(digit.color).toBe(tokens.foreground);
-    expect(utility.background).toBe(tokens.muted);
-    expect(operator.background).toBe(tokens.accent);
+    // Light keys sit directly on the plain accent and muted fills. Dark keys
+    // take a stronger mix and a real edge so they stand off the panel and the
+    // digits beside them.
+    const layers = [...roles("utility"), ...roles("operator")];
+    if (colorScheme === "light") {
+      expect(utility.background).toBe(tokens.muted);
+      expect(operator.background).toBe(tokens.accent);
+    } else {
+      expect(utility.background).not.toBe(tokens.muted);
+      expect(operator.background).not.toBe(tokens.accent);
+      for (const key of layers) {
+        expect(key.background, `${key.role} stands off the panel`).not.toBe(
+          tokens.popover,
+        );
+        expect(key.border, `${key.role} keeps a visible edge`).not.toBe(
+          "rgba(0, 0, 0, 0)",
+        );
+      }
+    }
     expect(operator.color).toBe(tokens.accentForeground);
     expect(equals.background).toBe(tokens.primary);
     for (const key of roles("operator")) expect(key.color).toBe(operator.color);

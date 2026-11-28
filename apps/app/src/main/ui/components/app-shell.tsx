@@ -957,15 +957,24 @@ function Shell({
                           hidden={!settingsTask}
                           inert={!settingsTask}
                         >
-                          <Suspense
-                            fallback={
-                              <DelayedSkeleton>
-                                {routeSkeleton("/settings")}
-                              </DelayedSkeleton>
+                          {/* The page carries the gutter and the safe-area
+                              inset, so the sticky save bar docks flush against
+                              the scroll box like the wide work tabs. */}
+                          <div
+                            className={
+                              tabbed ? "settings-task-page" : undefined
                             }
                           >
-                            {children ?? outlet}
-                          </Suspense>
+                            <Suspense
+                              fallback={
+                                <DelayedSkeleton>
+                                  {routeSkeleton("/settings")}
+                                </DelayedSkeleton>
+                              }
+                            >
+                              {children ?? outlet}
+                            </Suspense>
+                          </div>
                         </div>
                       )}
                     </div>

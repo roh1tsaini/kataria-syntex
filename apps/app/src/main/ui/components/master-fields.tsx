@@ -115,7 +115,7 @@ function TextField({
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          rows={3}
+          rows={2}
           maxLength={props.maxLength}
           readOnly={props.readOnly}
           required={props.required}
@@ -999,7 +999,7 @@ export function MasterFields({
               error={errors.gstin}
             />
             <TextField
-              label="Mobile"
+              label="Mobile number"
               value={value.mobile}
               onChange={(mobile) => onChange({ ...value, mobile })}
               type="tel"

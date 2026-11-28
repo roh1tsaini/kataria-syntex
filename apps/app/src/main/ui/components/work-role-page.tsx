@@ -14,19 +14,66 @@ import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 
-const labels: Record<WorkPermission, string> = {
-  "stock.view": "View stock",
-  "orders.view": "View orders",
-  "orders.manage": "Add and edit orders",
-  "receipts.manage": "Add and edit receipts",
-  "job_work.manage": "Send and receive job work",
-  "job_work.settle": "Settle or reopen worker responsibility",
-  "masters.manage": "Manage reference lists",
-  "packing.manage": "Manage packing",
-  "challans.manage": "Manage challans",
-  "history.restore": "Restore history and deleted records",
-  "pvc.manage": "Manage PVC tubes",
+type PermissionGroup = "stock" | "orders" | "packing" | "masters";
+
+const permissionGroupOrder: readonly PermissionGroup[] = [
+  "stock",
+  "orders",
+  "packing",
+  "masters",
+];
+
+const permissionGroupTitles: Record<PermissionGroup, string> = {
+  stock: "Stock and job work",
+  orders: "Orders",
+  packing: "Packing, challans and PVC tubes",
+  masters: "Masters and recovery",
 };
+
+/**
+ * Every permission names one group and one plain label, so a new permission
+ * cannot ship without both. Labels follow the navigation and say what the
+ * permission allows beyond viewing.
+ */
+const permissionDetails: Record<
+  WorkPermission,
+  { group: PermissionGroup; label: string }
+> = {
+  "stock.view": { group: "stock", label: "View stock and registers" },
+  "receipts.manage": {
+    group: "stock",
+    label: "Add and edit raw material receipts",
+  },
+  "job_work.manage": { group: "stock", label: "Send and receive job work" },
+  "job_work.settle": {
+    group: "stock",
+    label: "Settle job-work shortages and extra yarn",
+  },
+  "orders.view": { group: "orders", label: "View orders" },
+  "orders.manage": { group: "orders", label: "Add and edit orders" },
+  "packing.manage": {
+    group: "packing",
+    label: "Add and edit packing entries",
+  },
+  "challans.manage": { group: "packing", label: "Add and edit challans" },
+  "pvc.manage": { group: "packing", label: "Add and edit PVC tube items" },
+  "masters.manage": {
+    group: "masters",
+    label: "Manage masters and color recipes",
+  },
+  "history.restore": {
+    group: "masters",
+    label: "Restore deleted records and older versions",
+  },
+};
+
+const permissionGroups = permissionGroupOrder.map((group) => ({
+  group,
+  title: permissionGroupTitles[group],
+  permissions: WORK_ROLE_PERMISSION_CATALOG.filter(
+    (permission) => permissionDetails[permission].group === group,
+  ),
+}));
 
 /**
  * The field area mounts once the edit target resolves, so its local draft
@@ -81,7 +128,6 @@ function RoleForm({
       id="work-role"
       width="form"
       title={role ? "Edit work role" : "Add work role"}
-      description="Choose business work this role can do. Account and security management stay owner-only."
       onBack={requestBack}
       backDisabled={busy}
     >
@@ -103,8 +149,12 @@ function RoleForm({
         <fieldset className="min-w-0">
           <legend className="mb-(--space-stack) text-(length:--text-body) leading-snug font-medium">
             Work permissions
+            <span className="ms-(--space-inline) text-(length:--text-dense) font-normal text-muted-foreground tabular-nums">
+              {selectedPermissions.length} of{" "}
+              {WORK_ROLE_PERMISSION_CATALOG.length} selected
+            </span>
           </legend>
-          <div className="ui-surface flex flex-col gap-1">
+          <div className="ui-surface flex flex-col gap-(--space-inline)">
             <label className="work-role-permission font-medium">
               <Checkbox
                 checked={all}
@@ -113,24 +163,29 @@ function RoleForm({
               />
               All work permissions
             </label>
-            <div className="flex flex-col gap-1 border-t border-border pt-1">
-              {WORK_ROLE_PERMISSION_CATALOG.map((permission) => (
-                <label key={permission} className="work-role-permission">
-                  <Checkbox
-                    checked={all || permissions.includes(permission)}
-                    disabled={busy || all}
-                    onChange={(event) =>
-                      setPermissions((current) =>
-                        event.target.checked
-                          ? [...current, permission]
-                          : current.filter((value) => value !== permission),
-                      )
-                    }
-                  />
-                  {labels[permission]}
-                </label>
-              ))}
-            </div>
+            {permissionGroups.map((group) => (
+              <fieldset key={group.group} className="work-role-group">
+                <legend className="work-role-group-title">{group.title}</legend>
+                <div className="flex flex-col gap-1">
+                  {group.permissions.map((permission) => (
+                    <label key={permission} className="work-role-permission">
+                      <Checkbox
+                        checked={all || permissions.includes(permission)}
+                        disabled={busy || all}
+                        onChange={(event) =>
+                          setPermissions((current) =>
+                            event.target.checked
+                              ? [...current, permission]
+                              : current.filter((value) => value !== permission),
+                          )
+                        }
+                      />
+                      {permissionDetails[permission].label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            ))}
           </div>
         </fieldset>
         {error && <FieldError>{error}</FieldError>}

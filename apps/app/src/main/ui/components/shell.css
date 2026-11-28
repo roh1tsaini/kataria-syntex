@@ -843,7 +843,9 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 .settings-retained-workspace {
   height: 100%;
 }
-.settings-task-workspace {
+/* The scroll box stays unpadded so the sticky save bar docks flush; its page
+   carries the gutter and the safe-area inset, like `.shell-tab-page`. */
+.settings-task-page {
   padding: var(--gutter) var(--gutter)
     max(var(--space-8), var(--safe-area-inset-bottom));
 }
@@ -1533,17 +1535,43 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 .work-role-permission {
   display: flex;
   min-height: var(--touch-min);
-  align-items: center;
+  align-items: flex-start;
   gap: var(--surface-padding);
   padding: var(--space-inline);
-  border-radius: var(--shape-xs);
+  border-radius: var(--radius-inner);
   overflow-wrap: anywhere;
+}
+/* A wrapped permission keeps its checkbox on the first text line. */
+.work-role-permission > [data-slot="checkbox"] {
+  margin-top: max(0px, calc((1lh - var(--check-size)) / 2));
 }
 .work-role-permission:has(input:enabled) {
   cursor: pointer;
 }
 .work-role-permission:has(input:enabled):hover {
   background: var(--surface-hover);
+}
+/* Permission groups divide the list without adding another card. */
+.work-role-group {
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-inline) 0 0;
+  border: 0;
+  border-top: var(--border-w) solid var(--border);
+}
+/* A floated legend still names its group but stays off the divider above,
+   like `.contrast-group-title`. */
+.work-role-group-title {
+  float: left;
+  width: 100%;
+  margin-bottom: var(--space-unit);
+  padding-inline: var(--space-inline);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  font-weight: 550;
+}
+.work-role-group-title + * {
+  clear: both;
 }
 
 @media (width < 768px) {

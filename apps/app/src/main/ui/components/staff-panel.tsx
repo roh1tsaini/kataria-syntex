@@ -505,7 +505,7 @@ export function StaffFormPage({
     >
       {dialog}
       <form onSubmit={onSubmit} className="work-page-form w-full">
-        <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
+        <div className="job-field-grid">
           <Field>
             <FieldLabel htmlFor="staff-name" required>
               Name
@@ -536,20 +536,6 @@ export function StaffFormPage({
               disabled={busy}
             />
           </Field>
-        </div>
-        <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor="staff-email">Email</FieldLabel>
-            <Input
-              id="staff-email"
-              type="email"
-              value={draft.email}
-              onChange={(event) => onDraftChange({ email: event.target.value })}
-              autoComplete="off"
-              maxLength={200}
-              disabled={busy}
-            />
-          </Field>
           <Field>
             <FieldLabel htmlFor="staff-phone" required>
               Mobile number
@@ -563,43 +549,58 @@ export function StaffFormPage({
               disabled={busy}
             />
           </Field>
+          <Field>
+            <FieldLabel htmlFor="staff-role" required>
+              Work role
+            </FieldLabel>
+            <Select
+              value={draft.workRoleId || null}
+              disabled={busy || roles.isPending || roles.isError}
+              onValueChange={(value) => {
+                if (value) onPickRole(value);
+              }}
+              sheetTitle="Work role"
+            >
+              <SelectTrigger id="staff-role" layout="field" required>
+                <SelectValue placeholder="Choose a work role">
+                  {
+                    roles.data?.roles.find(
+                      (role) => role.id === draft.workRoleId,
+                    )?.name
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {roles.data?.roles.map((role) => (
+                  <SelectItem key={role.id} value={role.id}>
+                    {role.name}
+                  </SelectItem>
+                ))}
+                {!roles.data?.roles.some(
+                  (role) =>
+                    role.allWorkPermissions &&
+                    role.name === "All work permissions",
+                ) && (
+                  <SelectItem value="__all_work">
+                    All work permissions
+                  </SelectItem>
+                )}
+                <SelectItem value="__add_role">Add work role…</SelectItem>
+              </SelectContent>
+            </Select>
+          </Field>
         </div>
         <Field>
-          <FieldLabel htmlFor="staff-role" required>
-            Work role
-          </FieldLabel>
-          <Select
-            value={draft.workRoleId || null}
-            disabled={busy || roles.isPending || roles.isError}
-            onValueChange={(value) => {
-              if (value) onPickRole(value);
-            }}
-            sheetTitle="Work role"
-          >
-            <SelectTrigger id="staff-role" layout="field" required>
-              <SelectValue placeholder="Choose a work role">
-                {
-                  roles.data?.roles.find((role) => role.id === draft.workRoleId)
-                    ?.name
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {roles.data?.roles.map((role) => (
-                <SelectItem key={role.id} value={role.id}>
-                  {role.name}
-                </SelectItem>
-              ))}
-              {!roles.data?.roles.some(
-                (role) =>
-                  role.allWorkPermissions &&
-                  role.name === "All work permissions",
-              ) && (
-                <SelectItem value="__all_work">All work permissions</SelectItem>
-              )}
-              <SelectItem value="__add_role">Add work role…</SelectItem>
-            </SelectContent>
-          </Select>
+          <FieldLabel htmlFor="staff-email">Email</FieldLabel>
+          <Input
+            id="staff-email"
+            type="email"
+            value={draft.email}
+            onChange={(event) => onDraftChange({ email: event.target.value })}
+            autoComplete="off"
+            maxLength={200}
+            disabled={busy}
+          />
         </Field>
         {roles.isError && <FieldError>{friendlyError(roles.error)}</FieldError>}
         {error && <FieldError>{error}</FieldError>}

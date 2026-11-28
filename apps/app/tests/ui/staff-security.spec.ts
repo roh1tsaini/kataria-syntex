@@ -112,7 +112,9 @@ test("a new role can be created from staff selection without losing the staff dr
   const rolePage = page.locator('[data-work-page="work-role"]');
   await expect(rolePage).toBeVisible();
   await rolePage.getByLabel("Role name").fill("Receipt team");
-  await rolePage.getByLabel("Add and edit receipts", { exact: true }).check();
+  await rolePage
+    .getByLabel("Add and edit raw material receipts", { exact: true })
+    .check();
   await rolePage
     .getByRole("button", { name: "Add work role", exact: true })
     .click();

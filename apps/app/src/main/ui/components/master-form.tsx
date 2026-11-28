@@ -106,13 +106,6 @@ export function MasterFormPage({
       id="master-form"
       width="form"
       title={`${canManage ? (editing ? "Edit" : "Add") : "View"} ${label}`}
-      description={
-        !canManage
-          ? undefined
-          : editing
-            ? "Changes are kept in this record's history."
-            : "Start with a name. Other details can be filled in later."
-      }
       onBack={requestBack}
       backDisabled={saving}
     >
