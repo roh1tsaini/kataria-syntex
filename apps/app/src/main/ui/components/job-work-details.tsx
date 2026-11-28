@@ -293,7 +293,7 @@ export function JobWorkDetails({
   ) : null;
   const actions = (
     <>
-      <MoreMenu items={moreItems} disabled={locked} />
+      <MoreMenu items={moreItems} label="More send actions" disabled={locked} />
       {primary}
     </>
   );
@@ -316,14 +316,19 @@ export function JobWorkDetails({
         <div className="job-summary-head">
           <div className="job-summary-lead">
             <span className="job-summary-label">Weight sent</span>
-            <span className="job-summary-value">{fmtKg(send.netKg)} kg</span>
+            <div className="job-summary-figure">
+              <span className="job-summary-value">
+                {fmtKg(send.netKg)}{" "}
+                <span className="receipt-weight-unit">kg</span>
+              </span>
+              <Badge
+                variant={quantities.closed ? "success" : "default"}
+                className="status-badge"
+              >
+                {quantities.closed ? "Closed" : "Open"}
+              </Badge>
+            </div>
           </div>
-          <Badge
-            variant={quantities.closed ? "success" : "default"}
-            className="status-badge"
-          >
-            {quantities.closed ? "Closed" : "Open"}
-          </Badge>
           {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
         <dl className="job-facts">
@@ -593,17 +598,17 @@ export function JobWorkDetails({
               <thead>
                 <tr>
                   <th scope="col">Quality</th>
-                  <th scope="col" className="text-right">
-                    Opening
+                  <th scope="col" className="numeric">
+                    Opening kg
                   </th>
-                  <th scope="col" className="text-right">
-                    Out
+                  <th scope="col" className="numeric">
+                    Out kg
                   </th>
-                  <th scope="col" className="text-right">
-                    Returned
+                  <th scope="col" className="numeric">
+                    Returned kg
                   </th>
-                  <th scope="col" className="text-right">
-                    Closing
+                  <th scope="col" className="numeric">
+                    Closing kg
                   </th>
                 </tr>
               </thead>
@@ -627,38 +632,34 @@ export function JobWorkDetails({
                         )}
                       </div>
                     </td>
-                    <td className="text-right tabular-nums">
-                      {fmtKg(row.openingKg)} kg
-                    </td>
-                    <td className="text-right tabular-nums">
-                      {fmtKg(row.outKg)} kg
-                    </td>
-                    <td className="text-right tabular-nums">
-                      {fmtKg(row.returnedKg)} kg
-                    </td>
-                    <td className="text-right font-semibold tabular-nums">
-                      {fmtKg(row.closingKg)} kg
+                    <td className="numeric">{fmtKg(row.openingKg)}</td>
+                    <td className="numeric">{fmtKg(row.outKg)}</td>
+                    <td className="numeric">{fmtKg(row.returnedKg)}</td>
+                    <td className="numeric font-semibold">
+                      {fmtKg(row.closingKg)}
                     </td>
                   </tr>
                 ))}
               </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row">Total</th>
-                  <td className="text-right font-medium tabular-nums">
-                    {fmtKg(ledgerQuery.data.totals.openingKg)} kg
-                  </td>
-                  <td className="text-right font-medium tabular-nums">
-                    {fmtKg(ledgerQuery.data.totals.outKg)} kg
-                  </td>
-                  <td className="text-right font-medium tabular-nums">
-                    {fmtKg(ledgerQuery.data.totals.returnedKg)} kg
-                  </td>
-                  <td className="text-right font-semibold tabular-nums">
-                    {fmtKg(ledgerQuery.data.totals.closingKg)} kg
-                  </td>
-                </tr>
-              </tfoot>
+              {ledgerQuery.data.rows.length > 1 && (
+                <tfoot>
+                  <tr>
+                    <th scope="row">Total</th>
+                    <td className="numeric">
+                      {fmtKg(ledgerQuery.data.totals.openingKg)}
+                    </td>
+                    <td className="numeric">
+                      {fmtKg(ledgerQuery.data.totals.outKg)}
+                    </td>
+                    <td className="numeric">
+                      {fmtKg(ledgerQuery.data.totals.returnedKg)}
+                    </td>
+                    <td className="numeric">
+                      {fmtKg(ledgerQuery.data.totals.closingKg)}
+                    </td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         )}

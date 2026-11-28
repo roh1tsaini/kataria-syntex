@@ -475,7 +475,9 @@ export function OrderDetailsPage({
           </div>
           <div>
             <dt>Due / Delivery date</dt>
-            <dd>{order.dueDate ? fmtDay(order.dueDate) : "No due date"}</dd>
+            <dd className={order.dueDate ? undefined : "text-muted-foreground"}>
+              {order.dueDate ? fmtDay(order.dueDate) : "No due date"}
+            </dd>
           </div>
           {order.orderType && (
             <div>
@@ -587,15 +589,25 @@ export function OrderDetailsPage({
               </div>
               <div>
                 <dt>Target weight</dt>
-                <dd>
+                <dd
+                  className={
+                    line.targetKg === null ? "text-muted-foreground" : undefined
+                  }
+                >
                   {line.targetKg === null
                     ? "Not set"
-                    : `~${fmtKg(line.targetKg)}\u00A0kg`}
+                    : `about ${fmtKg(line.targetKg)}\u00A0kg`}
                 </dd>
               </div>
               <div>
                 <dt>Target cones</dt>
-                <dd>
+                <dd
+                  className={
+                    line.targetCones === null
+                      ? "text-muted-foreground"
+                      : undefined
+                  }
+                >
                   {line.targetCones === null
                     ? "Not set"
                     : `${line.targetCones} cones`}

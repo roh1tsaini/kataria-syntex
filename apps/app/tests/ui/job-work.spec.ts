@@ -202,13 +202,13 @@ for (const theme of ["light", "dark"] as const) {
       details.getByRole("button", { name: "Share on WhatsApp" }),
     ).toHaveCount(0);
     await details
-      .getByRole("button", { name: "More actions", exact: true })
+      .getByRole("button", { name: "More send actions", exact: true })
       .click();
     const isPhone = (page.viewportSize()?.width ?? 1440) < 768;
     await (
       isPhone
         ? page
-            .getByRole("dialog", { name: "More actions" })
+            .getByRole("dialog", { name: "More send actions" })
             .getByRole("button", { name: "Change history", exact: true })
         : page.getByRole("menuitem", { name: "Change history", exact: true })
     ).click();

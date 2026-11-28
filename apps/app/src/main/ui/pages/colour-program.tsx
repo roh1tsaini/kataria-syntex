@@ -1529,9 +1529,11 @@ function ColourProgramDetails({
         <div className="job-summary-head">
           <div className="job-summary-lead">
             <span className="job-summary-label">{pendingLabel(entry)}</span>
-            <span className="job-summary-value">{pendingValue(entry)}</span>
+            <div className="job-summary-figure">
+              <span className="job-summary-value">{pendingValue(entry)}</span>
+              {pendingBadge(entry)}
+            </div>
           </div>
-          {pendingBadge(entry)}
           {!phone && <div className="job-summary-actions">{actions}</div>}
         </div>
         <dl className="job-facts">

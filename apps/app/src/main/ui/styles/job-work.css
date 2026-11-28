@@ -136,6 +136,8 @@
   align-items: center;
   gap: var(--space-inline) var(--space-grid);
 }
+/* The lead's trailing auto margin is what puts the actions at the row's end;
+ * the status badge stays on the lead's side of the head. */
 .job-summary-lead {
   display: flex;
   min-width: 0;
@@ -156,6 +158,18 @@
   line-height: 1.15;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
+}
+/* The loud figure, its quiet unit and the status badge share one lead line. */
+.job-summary-figure {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-unit) var(--space-inline);
+}
+/* The markup writes the space before the unit, so the quiet unit adds none. */
+.job-summary-value > .receipt-weight-unit {
+  margin-inline-start: 0;
 }
 .job-summary-actions {
   display: flex;
@@ -451,6 +465,27 @@
 }
 .job-ledger-table {
   min-width: 34rem;
+  /* A detail page sits outside the register card that defines this softer row
+   * divider, so the ledger sets the same quiet line itself. */
+  --register-divider: color-mix(
+    in srgb,
+    var(--border) var(--divider-mix),
+    transparent
+  );
+}
+/* The card already pads its content, so the outer columns drop that much
+ * again and their text lines up with the section heading. */
+.job-ledger-table :is(th, td):first-child {
+  padding-inline-start: 0;
+}
+.job-ledger-table :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+/* The ledger is wider than a compact page, so it scrolls inside its card
+ * instead of pushing the card wider. */
+.job-detail-section > .table-wrap {
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 .job-ledger-opening {
   display: grid;
@@ -615,12 +650,15 @@
 .job-reconciliation-card-facts {
   margin-top: var(--space-3);
 }
-/* The total row closes the quality table with foreground figures under one
- * full-strength rule, so the last body row drops its hairline. */
-.job-reconciliation-table tbody tr:last-child td {
+/* The total row closes a quality table with foreground figures under one
+ * full-strength rule, so the last body row drops its hairline while that row
+ * is there. The send details ledger keeps its own line when it shows no total. */
+.job-reconciliation-table tbody tr:last-child td,
+.job-ledger-table:has(tfoot) tbody tr:last-child td {
   border-bottom: 0;
 }
-.job-reconciliation-table tfoot :is(th, td) {
+.job-reconciliation-table tfoot :is(th, td),
+.job-ledger-table tfoot :is(th, td) {
   height: var(--row-h-data);
   padding: var(--table-row-padding) var(--table-px);
   border-top: var(--border-w) solid var(--border);

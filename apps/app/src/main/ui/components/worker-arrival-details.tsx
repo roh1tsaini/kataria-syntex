@@ -103,13 +103,27 @@ export function WorkerArrivalDetails({
         <div className="job-summary-head">
           <div className="job-summary-lead">
             <span className="job-summary-label">Net received</span>
-            <span className="job-summary-value">
-              {net === null ? "Unknown" : `${fmtKg(net)} kg`}
-            </span>
+            <div className="job-summary-figure">
+              <span
+                className={
+                  net === null
+                    ? "job-summary-value text-muted-foreground"
+                    : "job-summary-value"
+                }
+              >
+                {net === null ? (
+                  "Unknown"
+                ) : (
+                  <>
+                    {fmtKg(net)} <span className="receipt-weight-unit">kg</span>
+                  </>
+                )}
+              </span>
+              <Badge variant={matchingVariant} className="status-badge">
+                {arrivalMatchingLabel(record.matchingStatus)}
+              </Badge>
+            </div>
           </div>
-          <Badge variant={matchingVariant} className="status-badge">
-            {arrivalMatchingLabel(record.matchingStatus)}
-          </Badge>
           {!phone && primary && (
             <div className="job-summary-actions">{primary}</div>
           )}
@@ -121,7 +135,13 @@ export function WorkerArrivalDetails({
           </div>
           <div>
             <dt>Worker challan</dt>
-            <dd>{arrival.challanNo || "No challan"}</dd>
+            <dd
+              className={
+                arrival.challanNo ? undefined : "text-muted-foreground"
+              }
+            >
+              {arrival.challanNo || "No challan"}
+            </dd>
           </div>
           <div>
             <dt>Portions</dt>
@@ -172,7 +192,13 @@ export function WorkerArrivalDetails({
           <dl className="job-facts">
             <div>
               <dt>Actual portion net</dt>
-              <dd>
+              <dd
+                className={
+                  output.measurements.netKg === null
+                    ? "text-muted-foreground"
+                    : undefined
+                }
+              >
                 {output.measurements.netKg === null
                   ? "Unknown"
                   : `${fmtKg(output.measurements.netKg)} kg`}
@@ -180,11 +206,23 @@ export function WorkerArrivalDetails({
             </div>
             <div>
               <dt>Cones</dt>
-              <dd>{output.cones ?? "Unknown"}</dd>
+              <dd
+                className={
+                  output.cones === null ? "text-muted-foreground" : undefined
+                }
+              >
+                {output.cones === null ? "Unknown" : output.cones}
+              </dd>
             </div>
             <div>
               <dt>Bags</dt>
-              <dd>{output.bags ?? "Unknown"}</dd>
+              <dd
+                className={
+                  output.bags === null ? "text-muted-foreground" : undefined
+                }
+              >
+                {output.bags === null ? "Unknown" : output.bags}
+              </dd>
             </div>
             {output.measurements.grossKg !== null && (
               <div>
