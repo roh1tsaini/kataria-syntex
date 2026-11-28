@@ -1074,7 +1074,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 5 / 2;
+  /* A short mini workspace; keeping it this tall leaves Text size in view. */
+  height: 72px;
   overflow: hidden;
   border: var(--border-w) solid var(--border);
   border-radius: calc(var(--radius-surface) - var(--mode-option-padding));
@@ -1114,8 +1115,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 .mode-preview-topbar-action,
 .mode-preview-lines > span,
 .mode-preview-data-row > span,
-.mode-preview-popup > span,
-.mode-preview-phone-nav > span {
+.mode-preview-popup > span {
   display: block;
   flex-shrink: 0;
   border-radius: var(--radius-full);
@@ -1141,8 +1141,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 7px;
-  padding: 9px 10px 8px;
+  gap: 5px;
+  padding: 7px 9px 6px;
 }
 .mode-preview-topbar {
   display: flex;
@@ -1218,9 +1218,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   background: var(--primary);
   opacity: 0.6;
 }
-.mode-preview-phone-nav {
-  display: none;
-}
 .mode-option-caption {
   display: flex;
   min-height: 24px;
@@ -1237,7 +1234,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 }
 .skin-options {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* All five Theme tiles share one row on wide layouts. */
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--space-3);
 }
 .skin-option {
@@ -1262,7 +1260,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   color: var(--foreground);
 }
 .skin-preview {
-  --skin-preview-padding: var(--space-inline);
+  --skin-preview-padding: var(--space-1-5);
   --radius-skin-preview: max(
     0px,
     calc(var(--radius-surface) - var(--skin-padding))
@@ -1271,15 +1269,22 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     0px,
     calc(var(--radius-skin-preview) - var(--skin-preview-padding))
   );
+  position: relative;
   display: flex;
-  height: 76px;
-  gap: 7px;
+  /* Five tiles per row stay short; wide previews draw a desktop workspace. */
+  height: 64px;
+  gap: var(--space-1-5);
   padding: var(--skin-preview-padding);
   overflow: hidden;
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-skin-preview);
   background: var(--background);
   color: var(--foreground);
+}
+/* The floating action the phone app really shows; wide previews draw a
+   desktop workspace instead. */
+.skin-preview-action {
+  display: none;
 }
 .skin-preview-sidebar {
   display: flex;
@@ -1360,14 +1365,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   overflow-wrap: anywhere;
 }
 .settings-dialog-pane .skin-preview-content {
-  gap: 5px;
-  padding-top: 3px;
+  gap: 4px;
+  padding-top: 2px;
 }
 .settings-dialog-pane .skin-preview-metrics > span {
-  height: 15px;
+  height: 11px;
 }
 .settings-dialog-pane .skin-preview-table {
-  gap: 3px;
+  gap: 2px;
   padding: 4px;
 }
 .settings-dialog-pane .skin-option-copy {
@@ -1843,15 +1848,16 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   }
   .mode-preview {
     width: min(100%, 88px);
-    aspect-ratio: 9 / 16;
+    height: auto;
+    aspect-ratio: 3 / 4;
     margin-inline: auto;
   }
   .mode-preview-sidebar {
     display: none;
   }
   .mode-preview-main {
-    gap: 12px;
-    padding: 21px 7px 22px;
+    gap: 10px;
+    padding: 20px 8px 10px;
   }
   .mode-preview-main::before {
     position: absolute;
@@ -1892,36 +1898,79 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .mode-preview-popup > span {
     height: 3px;
   }
+  /* The phone primary action floats at the bottom right, so the preview draws
+     that capsule instead of a desktop list row. */
   .mode-preview-data-row {
-    min-height: 25px;
-    padding: 5px;
-  }
-  .mode-preview-phone-nav {
     position: absolute;
-    inset-inline: 0;
-    bottom: 0;
-    display: flex;
-    height: 16px;
-    align-items: center;
-    justify-content: space-evenly;
-    border-top: var(--border-w) solid var(--border);
-    background: var(--card);
-  }
-  .mode-preview-phone-nav > span {
-    width: var(--space-1-5);
-    height: var(--space-1-5);
-    background: var(--muted-foreground);
-    opacity: 0.55;
-  }
-  .mode-preview-phone-nav > span:first-child {
+    right: 7px;
+    bottom: 9px;
+    width: 45%;
+    height: 11px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-full);
     background: var(--primary);
-    opacity: 1;
+  }
+  .mode-preview-data-row > span {
+    display: none;
   }
   .skin-options {
+    /* Five tiles over three columns: the last two share a centered row. */
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: var(--space-inline);
   }
+  .skin-option {
+    grid-column: span 2;
+  }
+  .skin-option:nth-child(4) {
+    grid-column: 2 / span 2;
+  }
+  .skin-option:nth-child(5) {
+    grid-column: 4 / span 2;
+  }
   .skin-preview {
-    height: var(--space-16);
+    height: auto;
+    aspect-ratio: 4 / 3;
+    flex-direction: column;
+    gap: var(--space-1-5);
+  }
+  .skin-preview-sidebar,
+  .skin-preview-metrics {
+    display: none;
+  }
+  .skin-preview-content {
+    gap: var(--space-1-5);
+    padding-top: 0;
+  }
+  /* A small header bar, then the card lines a phone list really shows. */
+  .skin-preview-title {
+    width: 100%;
+    height: 6px;
+    border: var(--border-w) solid var(--border);
+    border-radius: var(--shape-xs);
+    background: var(--card);
+  }
+  .skin-preview-table {
+    gap: var(--space-unit);
+    padding: var(--space-1-5);
+  }
+  .skin-preview-table span {
+    width: 100%;
+    height: 3px;
+  }
+  .skin-preview-table span:last-child {
+    width: 62%;
+  }
+  .skin-preview-action {
+    position: absolute;
+    right: var(--space-1-5);
+    bottom: var(--space-1-5);
+    display: block;
+    width: 22px;
+    height: 9px;
+    border-radius: var(--radius-full);
+    background: var(--primary);
   }
   .settings-page-navigation .settings-nav-list {
     gap: 0;

@@ -197,11 +197,6 @@ function ModePreview({ mode, skin }: { mode: ThemePreference; skin: Skin }) {
               <span />
               <span />
             </span>
-            <span className="mode-preview-phone-nav">
-              <span />
-              <span />
-              <span />
-            </span>
           </span>
         </span>
       ))}
@@ -281,6 +276,7 @@ function AppearancePane() {
                     <span />
                   </span>
                 </span>
+                <span className="skin-preview-action" />
               </span>
               <span className="skin-option-copy">
                 <span>{option.label}</span>
