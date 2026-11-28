@@ -25,6 +25,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/ui/components/ui/popover";
+import { getMotionTiming } from "@/ui/lib/motion";
 
 /**
  * Month entry in the app's own style and the shared month grid. Values stay
@@ -141,6 +142,9 @@ export function MonthField({
   const pickerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const focusPending = useRef(false);
+  // Which way the grid travels on the next year change; 0 means stay still.
+  const yearDirection = useRef(0);
+  const gridNudge = useRef<Animation | null>(null);
 
   useEffect(() => {
     const next = parseMonth(value);
@@ -160,6 +164,37 @@ export function MonthField({
       ?.querySelector<HTMLElement>('[data-month-cell][tabindex="0"]')
       ?.focus();
   }, [focusMonth, viewYear]);
+
+  // A year step nudges the twelve months in from the side it travelled, so the
+  // new set reads as new. The first render and routine value changes carry no
+  // direction and stay still, and reduced motion skips the nudge.
+  useEffect(() => {
+    const direction = yearDirection.current;
+    yearDirection.current = 0;
+    if (direction === 0) return;
+    const grid =
+      pickerRef.current?.querySelector<HTMLElement>(".month-picker-grid");
+    if (!grid || typeof grid.animate !== "function") return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (reduced?.matches) return;
+    const { duration, easing } = getMotionTiming("enter");
+    if (duration === 0) return;
+    const shift =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--space-2")
+        .trim() || "0px";
+    gridNudge.current?.cancel();
+    gridNudge.current = grid.animate(
+      [
+        {
+          opacity: 0.4,
+          transform: `translateX(${direction > 0 ? shift : `-${shift}`})`,
+        },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration, easing },
+    );
+  }, [viewYear]);
 
   const focusActiveCell = () =>
     pickerRef.current?.querySelector<HTMLElement>(
@@ -251,7 +286,19 @@ export function MonthField({
     const nextYear = viewYear + years + carry;
     if (nextYear < FIRST_YEAR || nextYear > LAST_YEAR) return;
     focusPending.current = true;
+    yearDirection.current = Math.sign(nextYear - viewYear);
     setFocusMonth(nextMonth);
+    setViewYear(nextYear);
+  };
+
+  // The year steppers stop at the recorded edges and travel the grid with them.
+  const stepYear = (delta: number) => {
+    const nextYear = Math.min(
+      LAST_YEAR,
+      Math.max(FIRST_YEAR, viewYear + delta),
+    );
+    if (nextYear === viewYear) return;
+    yearDirection.current = Math.sign(nextYear - viewYear);
     setViewYear(nextYear);
   };
 
@@ -270,7 +317,7 @@ export function MonthField({
           className="month-picker-navigation"
           aria-label="Previous year"
           disabled={viewYear <= FIRST_YEAR}
-          onClick={() => setViewYear(Math.max(FIRST_YEAR, viewYear - 1))}
+          onClick={() => stepYear(-1)}
         >
           <ChevronLeft aria-hidden />
         </Button>
@@ -285,7 +332,7 @@ export function MonthField({
           className="month-picker-navigation"
           aria-label="Next year"
           disabled={viewYear >= LAST_YEAR}
-          onClick={() => setViewYear(Math.min(LAST_YEAR, viewYear + 1))}
+          onClick={() => stepYear(1)}
         >
           <ChevronRight aria-hidden />
         </Button>

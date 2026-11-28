@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type MouseEvent,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -63,6 +64,7 @@ import {
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import { cn } from "@/ui/lib/cn";
+import { getMotionTiming } from "@/ui/lib/motion";
 
 export const REGISTER_PERIOD_OPTIONS = [
   { value: "all", label: "Any date" },
@@ -358,18 +360,11 @@ export function RegisterToolbar<Key extends string>({
               aria-label="Active filters"
             >
               {filters.map((filter) => (
-                <Button
+                <RegisterFilterChip
                   key={filter.key}
-                  variant="secondary"
-                  size="sm"
-                  shape="capsule"
-                  className="register-filter-chip"
-                  aria-label={`Remove ${filter.label} filter`}
-                  onClick={filter.onRemove}
-                >
-                  <span>{filter.label}</span>
-                  <X aria-hidden />
-                </Button>
+                  label={filter.label}
+                  onRemove={filter.onRemove}
+                />
               ))}
               {count !== 0 && (
                 <Button variant="ghost" size="sm" onClick={onClearAll}>
@@ -381,6 +376,71 @@ export function RegisterToolbar<Key extends string>({
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * A chip fades and shrinks out before the removal drops it, so the chips
+ * beside it move once instead of jumping. Returns at once under reduced motion
+ * or when the exit timing is zero.
+ */
+async function animateFilterChipExit(element: HTMLElement): Promise<void> {
+  if (typeof element.animate !== "function") return;
+  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  if (reduced?.matches) return;
+  const { duration, easing } = getMotionTiming("exit");
+  if (duration === 0) return;
+  // The chip's enter animation owns the same properties; drop it so the exit
+  // is the one on screen.
+  for (const running of element.getAnimations()) running.cancel();
+  try {
+    await element.animate(
+      [
+        { opacity: 1, transform: "none" },
+        { opacity: 0, transform: "scale(0.95)" },
+      ],
+      // Hold the faded chip until the state update removes it.
+      { duration, easing, fill: "forwards" },
+    ).finished;
+  } catch {
+    // A cancelled animation means the chip already left; nothing to wait for.
+  }
+}
+
+/**
+ * Removes an applied filter chip after its exit motion, so the chip does not
+ * vanish while the chips beside it jump. Focus is left where the browser puts
+ * it today, and a second click during the exit is ignored.
+ */
+function RegisterFilterChip({
+  label,
+  onRemove,
+}: {
+  label: string;
+  onRemove: () => void;
+}) {
+  const leaving = useRef(false);
+  const handleRemove = (event: MouseEvent<HTMLButtonElement>) => {
+    if (leaving.current) return;
+    leaving.current = true;
+    const element = event.currentTarget;
+    void (async () => {
+      await animateFilterChipExit(element);
+      onRemove();
+    })();
+  };
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      shape="capsule"
+      className="register-filter-chip"
+      aria-label={`Remove ${label} filter`}
+      onClick={handleRemove}
+    >
+      <span>{label}</span>
+      <X aria-hidden />
+    </Button>
   );
 }
 

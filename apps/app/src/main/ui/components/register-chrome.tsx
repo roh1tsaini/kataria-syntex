@@ -1,7 +1,15 @@
-import { Fragment, type HTMLAttributes, type ReactNode } from "react";
+import {
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import { Skeleton } from "@/ui/components/motion";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { hasOnScreenSkeleton } from "@/ui/hooks/use-loading-delay";
 import { cn } from "@/ui/lib/cn";
+import { getMotionTiming } from "@/ui/lib/motion";
 
 export function RegisterCardHeader({
   children,
@@ -59,13 +67,49 @@ export function RegisterCardActions({
   );
 }
 
-/** Shared surface for table rows, cards, boards and empty states. */
+/**
+ * Shared surface for table rows, cards, boards and empty states. When a
+ * register skeleton that was actually on screen gives way to real content, the
+ * content fades in once so the swap does not snap. A fast load, where the
+ * skeleton never appeared, and later data refreshes keep still.
+ */
 export function RegisterCard({
   className,
   ...props
 }: HTMLAttributes<HTMLDivElement>) {
+  const ref = useRef<HTMLDivElement>(null);
+  const showedSkeleton = useRef(false);
+  const firstRender = useRef(true);
+  useLayoutEffect(() => {
+    const root = ref.current;
+    if (!root) return;
+    // Every register skeleton renders `.register-loading`, and the delays keep
+    // it out of the DOM until it is actually on screen.
+    if (root.querySelector(".register-loading")) {
+      showedSkeleton.current = true;
+      firstRender.current = false;
+      return;
+    }
+    // Some registers swap their whole section, so the skeleton they replaced
+    // is known only by the shared presence handoff.
+    const handoff = firstRender.current && hasOnScreenSkeleton();
+    firstRender.current = false;
+    // Nothing painted yet, such as the delay before the skeleton appears.
+    if (!root.children.length) return;
+    if (!showedSkeleton.current && !handoff) return;
+    showedSkeleton.current = false;
+    if (typeof root.animate !== "function") return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (reduced?.matches) return;
+    const { duration, easing } = getMotionTiming("enter");
+    if (duration === 0) return;
+    for (const child of root.children) {
+      child.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing });
+    }
+  });
   return (
     <div
+      ref={ref}
       className={cn(
         "ui-register min-w-0 overflow-clip rounded-(--radius-surface) border border-border bg-card",
         className,

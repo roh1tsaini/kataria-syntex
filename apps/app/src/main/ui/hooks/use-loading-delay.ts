@@ -10,7 +10,8 @@ let activeSkeletons = 0;
 let lastSkeletonHiddenAt = -Infinity;
 const HANDOFF_WINDOW_MS = 100;
 
-function hasOnScreenSkeleton(): boolean {
+/** True while a skeleton is on screen, or in the handoff window after one left. */
+export function hasOnScreenSkeleton(): boolean {
   if (activeSkeletons > 0) return true;
   if (typeof performance === "undefined") return false;
   return performance.now() - lastSkeletonHiddenAt < HANDOFF_WINDOW_MS;
