@@ -143,13 +143,9 @@ test("send allowance, planned kg color program delivery, optional QC and worker 
   await expect(
     details.getByText("Over-returned", { exact: true }),
   ).toBeVisible();
-  // The quality balance names kg in its headers, so cells hold plain figures.
-  await expect(
-    details
-      .locator(".job-ledger-table")
-      .getByText(/^[-−]90$/)
-      .first(),
-  ).toBeVisible();
+  // Wide ledger cells hold plain figures under "kg" headers; phone rows keep
+  // the unit beside the figure.
+  await expect(details.getByText(/^[-−]90( kg)?$/).first()).toBeVisible();
 
   await page.goto("/job-work/color-program");
   await expect(page.getByText("Maroon").first()).toBeVisible();

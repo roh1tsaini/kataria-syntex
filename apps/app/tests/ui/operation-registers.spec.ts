@@ -838,7 +838,8 @@ test("packing folds complete stock details into a summary disclosure and opens i
   );
 
   const summary = packingForm.getByRole("button", {
-    name: /^Lot KS-1048 · .+ · 150\/48$/,
+    // The summary follows the lot, so match any lot once it is edited.
+    name: /^Lot .+ · .+ · 150\/48$/,
   });
   await expect(summary).toHaveAttribute("aria-expanded", "false");
   await expect(
