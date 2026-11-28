@@ -378,7 +378,9 @@ function ChallanRowInputs({
           </Field>
         ) : (
           <Field data-invalid={Boolean(errors.lotNo) || undefined}>
-            <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
+            <FieldLabel htmlFor={lotNoId} required={!row.boxNo.trim()}>
+              Lot number
+            </FieldLabel>
             <Input
               id={lotNoId}
               value={row.lotNo}
@@ -454,7 +456,9 @@ function ChallanRowInputs({
 
       <div className="draft-field-grid-3">
         <Field data-invalid={Boolean(errors.grossKg) || undefined}>
-          <FieldLabel htmlFor={grossId}>Gross weight</FieldLabel>
+          <FieldLabel htmlFor={grossId} required>
+            Gross weight
+          </FieldLabel>
           <WeightInput
             id={grossId}
             label="Gross weight"
@@ -791,7 +795,6 @@ export function ChallanForm({
   );
 
   const phone = useFormFactor();
-  const challanNoId = useId();
   const typeLabelId = useId();
   const headingId = useId();
   const seriesId = useId();
@@ -954,6 +957,23 @@ export function ChallanForm({
       hasNegativeNet,
     };
   }, [rows, unit]);
+  const hasRowValues = useMemo(
+    () =>
+      rows.some((row) =>
+        Boolean(
+          row.sourceBatchId ||
+          row.boxNo.trim() ||
+          row.lotNo.trim() ||
+          row.denier.trim() ||
+          row.colorId ||
+          row.bags.trim() ||
+          row.cones.trim() ||
+          row.grossKg.trim() ||
+          row.lessKg.trim(),
+        ),
+      ),
+    [rows],
+  );
 
   const patchRow = useCallback(
     (key: string, change: Partial<ChallanItemDraft>) => {
@@ -1236,22 +1256,13 @@ export function ChallanForm({
                 ))}
               </SelectContent>
             </Select>
-          </Field>
-
-          <Field>
-            <FieldLabel htmlFor={challanNoId}>Challan number</FieldLabel>
-            <output
-              id={challanNoId}
-              className="draft-derived-value"
-              aria-live="polite"
-            >
-              <span>{challanNoPreview}</span>
-              <span className="draft-derived-unit">
-                {[financialYear, !initialDraft ? "Next number" : ""]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </span>
-            </output>
+            <FieldDescription aria-live="polite">
+              {initialDraft
+                ? `${initialDraft.challanNo} · ${financialYear}`
+                : numberQuery.data?.number
+                  ? `Next: ${numberQuery.data.number} · ${financialYear}`
+                  : `${challanNoPreview} · ${financialYear}`}
+            </FieldDescription>
           </Field>
 
           {challanType === "custom" && (
@@ -1259,7 +1270,9 @@ export function ChallanForm({
               <Field
                 data-invalid={Boolean(headerErrors.customHeading) || undefined}
               >
-                <FieldLabel htmlFor={headingId}>Custom heading</FieldLabel>
+                <FieldLabel htmlFor={headingId} required>
+                  Custom heading
+                </FieldLabel>
                 <Input
                   id={headingId}
                   value={customHeading}
@@ -1292,7 +1305,9 @@ export function ChallanForm({
               <Field
                 data-invalid={Boolean(headerErrors.customSeries) || undefined}
               >
-                <FieldLabel htmlFor={seriesId}>Series code</FieldLabel>
+                <FieldLabel htmlFor={seriesId} required>
+                  Series code
+                </FieldLabel>
                 <Input
                   id={seriesId}
                   value={customSeries}
@@ -1425,62 +1440,64 @@ export function ChallanForm({
               })}
             </SlidingChoiceGroup>
           </div>
-          <div
-            className="draft-totals-bar"
-            data-invalid={totals.hasNegativeNet ? "" : undefined}
-            aria-live="polite"
-            aria-label="Challan totals"
-          >
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Items</span>
-              <span className="draft-total-value">
-                {totals.totalRows.toLocaleString("en-IN")}
-              </span>
+          {hasRowValues && (
+            <div
+              className="draft-totals-bar"
+              data-invalid={totals.hasNegativeNet ? "" : undefined}
+              aria-live="polite"
+              aria-label="Challan totals"
+            >
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Items</span>
+                <span className="draft-total-value">
+                  {totals.totalRows.toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Bags</span>
+                <span className="draft-total-value">
+                  {totals.totalBags.toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Cones</span>
+                <span className="draft-total-value">
+                  {totals.totalCones.toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Gross</span>
+                <span className="draft-total-value">
+                  {fmtKg(totals.totalGrossKg)}{" "}
+                  <span className="draft-total-unit">kg</span>
+                </span>
+              </div>
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Tare</span>
+                <span className="draft-total-value">
+                  {fmtKg(totals.totalLessKg)}{" "}
+                  <span className="draft-total-unit">kg</span>
+                </span>
+              </div>
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Total net</span>
+                <span
+                  className="draft-total-value"
+                  data-invalid={totals.hasNegativeNet ? "" : undefined}
+                >
+                  {fmtKg(totals.totalNetKg)}{" "}
+                  <span className="draft-total-unit">kg</span>
+                </span>
+              </div>
+              {totals.hasNegativeNet && (
+                <p className="draft-totals-warning">
+                  <TriangleAlert aria-hidden />
+                  An item has more tare weight than gross weight. Check its
+                  weights.
+                </p>
+              )}
             </div>
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Bags</span>
-              <span className="draft-total-value">
-                {totals.totalBags.toLocaleString("en-IN")}
-              </span>
-            </div>
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Cones</span>
-              <span className="draft-total-value">
-                {totals.totalCones.toLocaleString("en-IN")}
-              </span>
-            </div>
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Gross</span>
-              <span className="draft-total-value">
-                {fmtKg(totals.totalGrossKg)}{" "}
-                <span className="draft-total-unit">kg</span>
-              </span>
-            </div>
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Tare</span>
-              <span className="draft-total-value">
-                {fmtKg(totals.totalLessKg)}{" "}
-                <span className="draft-total-unit">kg</span>
-              </span>
-            </div>
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Total net</span>
-              <span
-                className="draft-total-value"
-                data-invalid={totals.hasNegativeNet ? "" : undefined}
-              >
-                {fmtKg(totals.totalNetKg)}{" "}
-                <span className="draft-total-unit">kg</span>
-              </span>
-            </div>
-            {totals.hasNegativeNet && (
-              <p className="draft-totals-warning">
-                <TriangleAlert aria-hidden />
-                An item has more tare weight than gross weight. Check its
-                weights.
-              </p>
-            )}
-          </div>
+          )}
 
           {phone
             ? rows.map((row, index) => {
@@ -1797,7 +1814,9 @@ export function ChallanForm({
           </Field>
           {initialDraft && (
             <Field data-invalid={Boolean(headerErrors.reason) || undefined}>
-              <FieldLabel htmlFor={reasonId}>Reason for changes</FieldLabel>
+              <FieldLabel htmlFor={reasonId} required>
+                Reason for changes
+              </FieldLabel>
               <Input
                 id={reasonId}
                 value={reason}

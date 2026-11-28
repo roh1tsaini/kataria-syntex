@@ -32,7 +32,7 @@ import {
   type PackingBoxDraft,
   type PackingDraft,
 } from "@/store/draft-workspaces";
-import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { toast } from "@/ui/components/toast";
 import { Badge } from "@/ui/components/ui/badge";
@@ -213,7 +213,6 @@ function PackingBoxInputs({
   /** True when the packed box is already used in a challan or job send. */
   locked?: boolean;
 }) {
-  const boxNoId = useId();
   const grossId = useId();
   const conesId = useId();
   const lessId = useId();
@@ -268,20 +267,11 @@ function PackingBoxInputs({
 
   return (
     <div className="grid gap-(--space-grid)">
-      <Field>
-        <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-        <output
-          id={boxNoId}
-          className="draft-derived-value"
-          data-placeholder={!box.boxNo ? "" : undefined}
-        >
-          <span>{box.boxNo || "Assigned when saved"}</span>
-        </output>
-      </Field>
-
       <div className="draft-pair-grid">
         <Field data-invalid={grossInvalid || undefined}>
-          <FieldLabel htmlFor={grossId}>Gross weight</FieldLabel>
+          <FieldLabel htmlFor={grossId} required>
+            Gross weight
+          </FieldLabel>
           <WeightInput
             id={grossId}
             label="Gross weight"
@@ -304,7 +294,9 @@ function PackingBoxInputs({
           )}
         </Field>
         <Field data-invalid={Boolean(errors.cones) || undefined}>
-          <FieldLabel htmlFor={conesId}>Cones</FieldLabel>
+          <FieldLabel htmlFor={conesId} required>
+            Cones
+          </FieldLabel>
           <UnitSuffixInput
             id={conesId}
             suffix="cones"
@@ -327,7 +319,10 @@ function PackingBoxInputs({
       <div className="draft-pair-grid">
         <div className="grid content-start gap-(--space-inline)">
           <Field data-invalid={lessInvalid || undefined}>
-            <FieldLabel htmlFor={box.manualLess ? lessId : autoLessId}>
+            <FieldLabel
+              htmlFor={box.manualLess ? lessId : autoLessId}
+              required={box.manualLess}
+            >
               Tare weight
             </FieldLabel>
             {box.manualLess ? (
@@ -693,6 +688,44 @@ export function PackingForm({
     () => stockQuery.data?.stock.find((item) => item.id === sourceBatchId),
     [stockQuery.data, sourceBatchId],
   );
+  const [sourceSeed, setSourceSeed] = useState<{
+    lotNo: string;
+    colorId: string | null;
+    denier: string | null;
+  } | null>(null);
+  const [detailsEditedByHand, setDetailsEditedByHand] = useState(false);
+  const sourceDefaults =
+    sourceSeed ??
+    (selectedStock
+      ? {
+          lotNo: selectedStock.lotNo ?? "",
+          colorId: selectedStock.colorId ?? null,
+          denier: selectedStock.denier || null,
+        }
+      : null);
+  const detailsChanged =
+    detailsEditedByHand ||
+    (sourceDefaults !== null &&
+      (lotNo !== sourceDefaults.lotNo ||
+        colorId !== sourceDefaults.colorId ||
+        (denier || null) !== sourceDefaults.denier));
+  const anyDetailEmpty = !lotNo.trim() || !colorId || !denier;
+  const autoOpenDetails =
+    Boolean(sourceBatchId) &&
+    (anyDetailEmpty || detailsChanged || Boolean(headerErrors.lotNo));
+  const [detailsOpen, setDetailsOpen] = useState(() =>
+    Boolean(
+      initialDraft &&
+      (!initialDraft.lotNo.trim() ||
+        !initialDraft.colorId ||
+        !initialDraft.denier),
+    ),
+  );
+  const [wasAutoOpen, setWasAutoOpen] = useState(autoOpenDetails);
+  if (autoOpenDetails !== wasAutoOpen) {
+    setWasAutoOpen(autoOpenDetails);
+    if (autoOpenDetails) setDetailsOpen(true);
+  }
 
   const snapshot = JSON.stringify([
     sourceBatchId,
@@ -752,6 +785,20 @@ export function PackingForm({
       hasNegativeNet,
     };
   }, [boxes, tubeGrams, boxGrams]);
+  const hasBoxValues = useMemo(
+    () =>
+      boxes.some((box) =>
+        Boolean(
+          box.gross.trim() ||
+          box.cones.trim() ||
+          (box.manualLess && box.less.trim()) ||
+          box.isReject ||
+          box.rejectNote.trim() ||
+          box.boxNo.trim(),
+        ),
+      ),
+    [boxes],
+  );
 
   const patchBox = useCallback(
     (key: string, change: Partial<PackingBoxDraft>) => {
@@ -889,6 +936,16 @@ export function PackingForm({
         }
       }
     }
+    const focusInvalidAfterDisclosure = (needsOpen: boolean) => {
+      if (needsOpen) {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+        });
+      } else {
+        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      }
+    };
+    if (nextHeader.lotNo && sourceBatchId) setDetailsOpen(true);
     setHeaderErrors(nextHeader);
     setBoxErrors(nextBoxes);
     setBoxesError(nextBoxesError);
@@ -897,7 +954,9 @@ export function PackingForm({
       Object.keys(nextBoxes).length ||
       nextBoxesError
     ) {
-      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+      focusInvalidAfterDisclosure(
+        Boolean(sourceBatchId && nextHeader.lotNo && !detailsOpen),
+      );
       return;
     }
     if (!sourceBatchId) return;
@@ -988,11 +1047,17 @@ export function PackingForm({
         Object.keys(schemaHeader).length > 0 ||
         Object.keys(schemaBoxes).length > 0 ||
         Boolean(schemaBoxesError);
+      if (schemaHeader.lotNo && sourceBatchId) setDetailsOpen(true);
       setHeaderErrors(schemaHeader);
       setBoxErrors(schemaBoxes);
       setBoxesError(schemaBoxesError);
       if (hasFieldErrors) {
-        requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+        focusInvalidAfterDisclosure(
+          Boolean(
+            (sourceBatchId && schemaHeader.lotNo && !detailsOpen) ||
+            schemaHeader.remarks,
+          ),
+        );
       }
       if (hasUnmapped || !hasFieldErrors) {
         toast.error("Check the packing fields and box weights");
@@ -1036,6 +1101,11 @@ export function PackingForm({
     ? (colorOptions.find((option) => option.id === colorId)?.name ??
       (initialDraft?.colorLabel || "Selected shade"))
     : "Undyed / Raw";
+  const stockDetailsSummary = [
+    lotNo.trim() ? `Lot ${lotNo.trim()}` : "No lot",
+    selectedColorName,
+    denier || "No denier",
+  ].join(" · ");
 
   const parties = useMasters((state) => state.parties);
   const addParty = useMasters((state) => state.addParty);
@@ -1046,6 +1116,87 @@ export function PackingForm({
   );
   const packingFy = initialDraft?.financialYear || financialYearLabel(date);
   useEnterToNext(formRef);
+
+  const sourceDetailFields = (
+    <>
+      <Field data-invalid={Boolean(headerErrors.lotNo) || undefined}>
+        <FieldLabel htmlFor={lotId}>Lot number</FieldLabel>
+        <Input
+          id={lotId}
+          value={lotNo}
+          readOnly={hasLockedBoxes}
+          data-readonly={hasLockedBoxes ? "" : undefined}
+          enterKeyHint="next"
+          maxLength={40}
+          placeholder="e.g. KS-1048"
+          className="tabular-nums"
+          aria-invalid={Boolean(headerErrors.lotNo) || undefined}
+          aria-describedby={headerErrors.lotNo ? `${lotId}-error` : undefined}
+          onChange={(event) => {
+            setLotNo(event.target.value);
+            setDetailsEditedByHand(true);
+            setHeaderErrors((current) => ({
+              ...current,
+              lotNo: undefined,
+            }));
+          }}
+        />
+        {headerErrors.lotNo && (
+          <FieldError id={`${lotId}-error`}>{headerErrors.lotNo}</FieldError>
+        )}
+      </Field>
+      {hasLockedBoxes ? (
+        <Field>
+          <FieldLabel htmlFor={colorDisplayId}>Color</FieldLabel>
+          <output
+            id={colorDisplayId}
+            className="draft-derived-value"
+            data-placeholder={!colorId ? "" : undefined}
+          >
+            <span>{selectedColorName}</span>
+          </output>
+        </Field>
+      ) : (
+        <PickerField
+          label="Color"
+          value={colorId}
+          options={colorOptions}
+          placeholder="Undyed / Raw"
+          optional
+          clearLabel="Undyed / Raw"
+          onChange={(value) => {
+            setColorId(value);
+            setDetailsEditedByHand(true);
+          }}
+        />
+      )}
+      {hasLockedBoxes ? (
+        <Field>
+          <FieldLabel htmlFor={denierDisplayId}>Denier / quality</FieldLabel>
+          <output
+            id={denierDisplayId}
+            className="draft-derived-value"
+            data-placeholder={!denier ? "" : undefined}
+          >
+            <span>{denier || "Not specified"}</span>
+          </output>
+        </Field>
+      ) : (
+        <PickerField
+          label="Denier / quality"
+          value={denier}
+          options={qualityOptions}
+          placeholder="Choose denier"
+          optional
+          clearLabel="Not specified"
+          onChange={(value) => {
+            setDenier(value);
+            setDetailsEditedByHand(true);
+          }}
+        />
+      )}
+    </>
+  );
 
   return (
     <WorkPage
@@ -1124,10 +1275,26 @@ export function PackingForm({
                   sourceBatchId: undefined,
                   ...(row?.lotNo ? { lotNo: undefined } : {}),
                 }));
-                if (!row) return;
-                setLotNo(row.lotNo ?? "");
-                setDenier(row.denier);
-                setColorId(row.colorId);
+                if (!row) {
+                  setSourceSeed(null);
+                  setDetailsEditedByHand(false);
+                  return;
+                }
+                const nextLot = row.lotNo ?? "";
+                const nextColor = row.colorId;
+                const nextDenier = row.denier || null;
+                setLotNo(nextLot);
+                setDenier(nextDenier);
+                setColorId(nextColor);
+                setDetailsEditedByHand(false);
+                setSourceSeed({
+                  lotNo: nextLot,
+                  colorId: nextColor,
+                  denier: nextDenier,
+                });
+                const nextEmpty = !nextLot.trim() || !nextColor || !nextDenier;
+                setDetailsOpen(nextEmpty);
+                setWasAutoOpen(nextEmpty);
               }}
             />
           )}
@@ -1147,127 +1314,66 @@ export function PackingForm({
             }
             onChange={setCustomerId}
           />
-          <Field data-invalid={Boolean(headerErrors.lotNo) || undefined}>
-            <FieldLabel htmlFor={lotId}>Lot number</FieldLabel>
-            <Input
-              id={lotId}
-              value={lotNo}
-              readOnly={hasLockedBoxes}
-              data-readonly={hasLockedBoxes ? "" : undefined}
-              enterKeyHint="next"
-              maxLength={40}
-              placeholder="e.g. KS-1048"
-              className="tabular-nums"
-              aria-invalid={Boolean(headerErrors.lotNo) || undefined}
-              aria-describedby={
-                headerErrors.lotNo ? `${lotId}-error` : undefined
-              }
-              onChange={(event) => {
-                setLotNo(event.target.value);
-                setHeaderErrors((current) => ({
-                  ...current,
-                  lotNo: undefined,
-                }));
-              }}
-            />
-            {headerErrors.lotNo && (
-              <FieldError id={`${lotId}-error`}>
-                {headerErrors.lotNo}
-              </FieldError>
-            )}
-          </Field>
-          {hasLockedBoxes ? (
-            <Field>
-              <FieldLabel htmlFor={colorDisplayId}>Color</FieldLabel>
-              <output
-                id={colorDisplayId}
-                className="draft-derived-value"
-                data-placeholder={!colorId ? "" : undefined}
+          {!sourceBatchId && sourceDetailFields}
+          {sourceBatchId && (
+            <DisclosureGroup className="md:col-span-2">
+              <DisclosureRow
+                summary={stockDetailsSummary}
+                open={detailsOpen}
+                onOpenChange={setDetailsOpen}
               >
-                <span>{selectedColorName}</span>
-              </output>
-            </Field>
-          ) : (
-            <PickerField
-              label="Color"
-              value={colorId}
-              options={colorOptions}
-              placeholder="Undyed / Raw"
-              optional
-              clearLabel="Undyed / Raw"
-              onChange={setColorId}
-            />
+                <div className="job-field-grid">{sourceDetailFields}</div>
+              </DisclosureRow>
+            </DisclosureGroup>
           )}
-          {hasLockedBoxes ? (
+          <div className="draft-pair-grid md:col-span-2">
             <Field>
-              <FieldLabel htmlFor={denierDisplayId}>
-                Denier / quality
-              </FieldLabel>
-              <output
-                id={denierDisplayId}
-                className="draft-derived-value"
-                data-placeholder={!denier ? "" : undefined}
+              <FieldLabel id={tubeLabelId}>Tube tare</FieldLabel>
+              <Select
+                items={tube.items}
+                value={tube.id}
+                disabled={hasLockedAutoTare}
+                onValueChange={(value) => tube.pick(value ?? NONE_TARE)}
+                sheetTitle="Tube tare"
               >
-                <span>{denier || "Not specified"}</span>
-              </output>
+                <SelectTrigger aria-labelledby={tubeLabelId} layout="field">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {tube.items.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </Field>
-          ) : (
-            <PickerField
-              label="Denier / quality"
-              value={denier}
-              options={qualityOptions}
-              placeholder="Choose denier"
-              optional
-              clearLabel="Not specified"
-              onChange={setDenier}
-            />
-          )}
-          <Field>
-            <FieldLabel id={tubeLabelId}>Tube tare</FieldLabel>
-            <Select
-              items={tube.items}
-              value={tube.id}
-              disabled={hasLockedAutoTare}
-              onValueChange={(value) => tube.pick(value ?? NONE_TARE)}
-              sheetTitle="Tube tare"
-            >
-              <SelectTrigger aria-labelledby={tubeLabelId} layout="field">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {tube.items.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field>
-            <FieldLabel id={boxLabelId}>Box tare</FieldLabel>
-            <Select
-              items={boxTare.items}
-              value={boxTare.id}
-              disabled={hasLockedAutoTare}
-              onValueChange={(value) => {
-                const next = value ?? NONE_TARE;
-                boxTare.pick(next);
-                rememberBoxTare(next === NONE_TARE ? null : next);
-              }}
-              sheetTitle="Box tare"
-            >
-              <SelectTrigger aria-labelledby={boxLabelId} layout="field">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {boxTare.items.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+            <Field>
+              <FieldLabel id={boxLabelId}>Box tare</FieldLabel>
+              <Select
+                items={boxTare.items}
+                value={boxTare.id}
+                disabled={hasLockedAutoTare}
+                onValueChange={(value) => {
+                  const next = value ?? NONE_TARE;
+                  boxTare.pick(next);
+                  rememberBoxTare(next === NONE_TARE ? null : next);
+                }}
+                sheetTitle="Box tare"
+              >
+                <SelectTrigger aria-labelledby={boxLabelId} layout="field">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {boxTare.items.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
         </div>
 
         <div className="job-section">
@@ -1297,55 +1403,57 @@ export function PackingForm({
               })}
             </SlidingChoiceGroup>
           </div>
-          <div
-            className="draft-totals-bar"
-            data-invalid={totals.hasNegativeNet ? "" : undefined}
-            aria-live="polite"
-            aria-label="Packing totals"
-          >
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Boxes</span>
-              <span className="draft-total-value">
-                {totals.totalBoxes.toLocaleString("en-IN")}
-              </span>
+          {hasBoxValues && (
+            <div
+              className="draft-totals-bar"
+              data-invalid={totals.hasNegativeNet ? "" : undefined}
+              aria-live="polite"
+              aria-label="Packing totals"
+            >
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Boxes</span>
+                <span className="draft-total-value">
+                  {totals.totalBoxes.toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Cones</span>
+                <span className="draft-total-value">
+                  {totals.totalCones.toLocaleString("en-IN")}
+                </span>
+              </div>
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Gross</span>
+                <span className="draft-total-value">
+                  {fmtKg(totals.totalGrossKg)}{" "}
+                  <span className="draft-total-unit">kg</span>
+                </span>
+              </div>
+              <div className="draft-total-cell">
+                <span className="draft-total-label">Tare</span>
+                <span className="draft-total-value">
+                  {fmtKg(totals.totalLessKg)}{" "}
+                  <span className="draft-total-unit">kg</span>
+                </span>
+              </div>
+              <div className="draft-total-cell" data-total="net">
+                <span className="draft-total-label">Total net</span>
+                <span
+                  className="draft-total-value"
+                  data-invalid={totals.hasNegativeNet ? "" : undefined}
+                >
+                  {fmtKg(totals.totalNetKg)}{" "}
+                  <span className="draft-total-unit">kg</span>
+                </span>
+              </div>
+              {totals.hasNegativeNet && (
+                <p className="draft-totals-warning">
+                  <TriangleAlert aria-hidden />A box has a net weight below
+                  zero. Check its gross and tare weight.
+                </p>
+              )}
             </div>
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Cones</span>
-              <span className="draft-total-value">
-                {totals.totalCones.toLocaleString("en-IN")}
-              </span>
-            </div>
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Gross</span>
-              <span className="draft-total-value">
-                {fmtKg(totals.totalGrossKg)}{" "}
-                <span className="draft-total-unit">kg</span>
-              </span>
-            </div>
-            <div className="draft-total-cell">
-              <span className="draft-total-label">Tare</span>
-              <span className="draft-total-value">
-                {fmtKg(totals.totalLessKg)}{" "}
-                <span className="draft-total-unit">kg</span>
-              </span>
-            </div>
-            <div className="draft-total-cell" data-total="net">
-              <span className="draft-total-label">Total net</span>
-              <span
-                className="draft-total-value"
-                data-invalid={totals.hasNegativeNet ? "" : undefined}
-              >
-                {fmtKg(totals.totalNetKg)}{" "}
-                <span className="draft-total-unit">kg</span>
-              </span>
-            </div>
-            {totals.hasNegativeNet && (
-              <p className="draft-totals-warning">
-                <TriangleAlert aria-hidden />A box has a net weight below zero.
-                Check its gross and tare weight.
-              </p>
-            )}
-          </div>
+          )}
           {boxesError && (
             <FieldError id={boxesErrorId}>{boxesError}</FieldError>
           )}

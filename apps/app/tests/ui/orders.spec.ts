@@ -3,6 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { closeFilterSheet } from "./fixtures/filter-sheet";
 import { dragCard } from "./fixtures/pointer-drag";
 import { openRowSheet, saveRowSheet } from "./fixtures/row-sheet";
+import { openOrderDetails } from "./fixtures/order-form";
 
 function orderActionItem(page: Page, name: string) {
   // Wide layouts open a menu; phone opens a sheet of buttons.
@@ -427,6 +428,7 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   const detail = page.locator('[data-work-page="order-details"]');
   await openOrderAction(page, detail, "Edit order");
   const form = page.locator('[data-work-page="order-form"]');
+  await openOrderDetails(form);
   await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
   await page.route(
     `**/api/orders/${order.id}`,

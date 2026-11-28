@@ -107,7 +107,9 @@ function TextField({
   const id = useId();
   return (
     <Field data-invalid={Boolean(error)}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} required={props.required}>
+        {label}
+      </FieldLabel>
       {multiline ? (
         <Textarea
           id={id}

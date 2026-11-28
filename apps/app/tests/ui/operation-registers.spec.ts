@@ -134,6 +134,27 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
 
   const packingForm = page.locator('[data-work-page="packing-form"]');
   await expect(packingForm).toBeVisible();
+  await expect(
+    packingForm.getByLabel("Packing totals", { exact: true }),
+  ).toHaveCount(0);
+  await expect(packingForm.getByText("Assigned when saved")).toHaveCount(0);
+  await expect(packingForm.getByLabel("Box number")).toHaveCount(0);
+  await expect(
+    packingForm.getByLabel("Lot number", { exact: true }),
+  ).toBeVisible();
+  if (isMobile && (page.viewportSize()?.width ?? 0) >= 360) {
+    const [tubeBox, boxTareBox] = await Promise.all([
+      packingForm
+        .getByRole("combobox", { name: "Tube tare", exact: true })
+        .boundingBox(),
+      packingForm
+        .getByRole("combobox", { name: "Box tare", exact: true })
+        .boundingBox(),
+    ]);
+    if (!tubeBox || !boxTareBox)
+      throw new Error("Expected Tube tare and Box tare boxes");
+    expect(Math.abs(tubeBox.y - boxTareBox.y)).toBeLessThanOrEqual(2);
+  }
   await pickOption(
     page,
     packingForm,
@@ -142,6 +163,12 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     new RegExp(lotNo),
     isMobile,
   );
+  await expect(
+    packingForm.getByRole("button", {
+      name: `Lot ${lotNo} · Undyed / Raw · 150D/48`,
+      exact: true,
+    }),
+  ).toHaveAttribute("aria-expanded", "true");
 
   if (isMobile) {
     const box1 = await openRowSheet(
@@ -149,9 +176,18 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
       packingForm.getByRole("button", { name: "Edit box 1", exact: true }),
       "Edit box 1",
     );
+    await expect(box1.getByText("Assigned when saved")).toHaveCount(0);
     await box1.getByLabel("Gross weight", { exact: true }).fill("10");
     await box1.getByLabel("Cones", { exact: true }).fill("10");
     await saveRowSheet(box1, "Save changes");
+
+    const totalsBar = packingForm.getByLabel("Packing totals", { exact: true });
+    await expect(totalsBar).toBeVisible();
+    expect(
+      await totalsBar.evaluate(
+        (element) => getComputedStyle(element).borderTopWidth,
+      ),
+    ).toBe("0px");
 
     const box2 = await openRowSheet(
       page,
@@ -165,6 +201,9 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     const cards = packingForm.locator("section.job-batch");
     await cards.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
     await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
+    await expect(
+      packingForm.getByLabel("Packing totals", { exact: true }),
+    ).toBeVisible();
     await packingForm
       .getByRole("button", { name: "Add box", exact: true })
       .click();
@@ -186,6 +225,11 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await page.goto("/challans");
   await page.getByRole("button", { name: "New challan", exact: true }).click();
   const challanForm = page.locator('[data-work-page="challan-form"]');
+  await expect(challanForm.getByLabel("Challan number")).toHaveCount(0);
+  await expect(challanForm.getByText(/Next: DC1-1 · FY /)).toBeVisible();
+  await expect(
+    challanForm.getByLabel("Challan totals", { exact: true }),
+  ).toHaveCount(0);
   await pickOption(
     page,
     challanForm,
@@ -227,6 +271,9 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
       row1.getByLabel("Gross weight", { exact: true }),
     ).toHaveAttribute("readonly", "");
   }
+  await expect(
+    challanForm.getByLabel("Challan totals", { exact: true }),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Save challan", exact: true }).click();
   await expect(challanForm).toBeHidden();
@@ -738,4 +785,86 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
       ),
     )
     .toBe("");
+});
+
+test("packing folds complete stock details into a summary disclosure and opens it on manual change or invalid save", async ({
+  page,
+  isMobile,
+}) => {
+  await page.route("**/api/packing/stock*", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        stock: [
+          {
+            id: "colored-batch-1",
+            lotNo: "KS-1048",
+            denier: "150/48",
+            colorId: "demo-color",
+            availableKg: 60,
+            box: null,
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.goto("/packing?task=new");
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await expect(packingForm).toBeVisible();
+  await expect(
+    packingForm.getByLabel("Lot number", { exact: true }),
+  ).toBeVisible();
+
+  await pickOption(
+    page,
+    packingForm,
+    "Stock source",
+    "KS-1048",
+    /KS-1048/,
+    isMobile,
+  );
+
+  const summary = packingForm.getByRole("button", {
+    name: "Lot KS-1048 · Maroon · 150/48",
+    exact: true,
+  });
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
+  await expect(
+    packingForm.getByLabel("Lot number", { exact: true }),
+  ).toHaveCount(0);
+
+  if (isMobile) {
+    const box1 = await openRowSheet(
+      page,
+      packingForm.getByRole("button", { name: "Edit box 1", exact: true }),
+      "Edit box 1",
+    );
+    await box1.getByLabel("Gross weight", { exact: true }).fill("10");
+    await box1.getByLabel("Cones", { exact: true }).fill("10");
+    await saveRowSheet(box1, "Save changes");
+  } else {
+    const card = packingForm.locator("section.job-batch").first();
+    await card.getByLabel("Gross weight", { exact: true }).fill("10");
+    await card.getByLabel("Cones", { exact: true }).fill("10");
+  }
+
+  await summary.click();
+  await expect(summary).toHaveAttribute("aria-expanded", "true");
+  const lotInput = packingForm.getByLabel("Lot number", { exact: true });
+  await lotInput.evaluate((element) => element.removeAttribute("maxlength"));
+  await lotInput.fill("K".repeat(41));
+
+  // Collapse manually, then submit and confirm failed save opens the row and focuses Lot number.
+  await summary.click();
+  await expect(summary).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await expect(summary).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    packingForm.getByText("Lot number must be 40 characters or fewer."),
+  ).toBeVisible();
+  await expect(
+    packingForm.getByLabel("Lot number", { exact: true }),
+  ).toBeFocused();
 });

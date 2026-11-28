@@ -22,6 +22,17 @@
   }
 }
 
+/* A required field marks its label with one quiet mark. The mark comes from
+   CSS so it never joins the label's text or accessible name; the control keeps
+   `required` or `aria-required` for assistive technology. The label is a flex
+   row with an 8px gap, so the mark pulls back to a 4px gap. */
+[data-slot="field-label"][data-required="true"]::after {
+  content: "*";
+  content: "*" / "";
+  margin-inline-start: calc(var(--space-1) - var(--space-2));
+  color: var(--muted-foreground);
+}
+
 /* Shared feedback transition for every interactive control. Consumers share
    the fast category; reduced motion is handled by globals.css. */
 .ui-button {

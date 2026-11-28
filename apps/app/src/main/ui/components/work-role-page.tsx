@@ -88,7 +88,9 @@ function RoleForm({
       {dialog}
       <form onSubmit={submit} className="work-page-form w-full">
         <Field>
-          <FieldLabel htmlFor="work-role-name">Role name</FieldLabel>
+          <FieldLabel htmlFor="work-role-name" required>
+            Role name
+          </FieldLabel>
           <Input
             id="work-role-name"
             value={name}

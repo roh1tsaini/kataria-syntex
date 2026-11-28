@@ -239,17 +239,70 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Two totals a line on phone; an odd last one takes the whole line. */
+  /* Phone renders totals as one compact value-first line like MetricStrip,
+     keeping the soft destructive box only when a net weight is negative. */
   .draft-totals-bar {
-    --draft-total-basis: calc((100% - var(--space-grid)) / 2);
+    align-items: baseline;
+    row-gap: var(--space-1);
+    column-gap: var(--space-3);
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+  }
+
+  .draft-totals-bar[data-invalid] {
+    padding: var(--space-grid);
+    border: var(--border-w) solid
+      color-mix(
+        in srgb,
+        var(--destructive) var(--status-edge-mix),
+        var(--border)
+      );
+    border-radius: var(--radius-surface);
+    background: var(--destructive-soft);
+  }
+
+  .draft-total-cell {
+    display: inline-flex;
+    flex: 0 1 auto;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: baseline;
+    gap: var(--space-1);
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  .draft-total-value {
+    order: 1;
+    font-family: var(--font-sans);
+    font-size: var(--text-meta);
+    font-weight: 600;
+    letter-spacing: normal;
+    line-height: var(--leading-body);
+  }
+
+  .draft-total-label {
+    order: 2;
+    font-size: var(--text-meta);
+    font-weight: 400;
+    line-height: var(--leading-body);
+    text-transform: lowercase;
+  }
+
+  :root[data-text-large] .draft-total-cell {
+    flex-wrap: wrap;
+    white-space: normal;
+  }
+
+  :root[data-text-large] .draft-total-label {
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 }
 
 @media (width < 480px) {
-  :root[data-text-large] .draft-totals-bar {
-    --draft-total-basis: 100%;
-  }
-
   :root[data-text-large] .draft-pair-grid {
     grid-template-columns: minmax(0, 1fr);
   }

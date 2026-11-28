@@ -166,6 +166,7 @@ function IngredientInputs({
           label="Dye / chemical"
           value={item.name}
           error={errors.name}
+          required
           onChange={(name) => onChange({ name })}
         />
         <Field>
@@ -201,12 +202,15 @@ function IngredientInputs({
 
       <div className="job-field-grid">
         <Field data-invalid={Boolean(errors.dose) || undefined}>
-          <FieldLabel htmlFor={qtyId}>Dose</FieldLabel>
+          <FieldLabel htmlFor={qtyId} required>
+            Dose
+          </FieldLabel>
           <UnitSuffixInput
             id={qtyId}
             suffix={DOSE_UNIT_LABEL[unit]}
             inputMode="decimal"
             value={item.dose}
+            required
             placeholder={unit === "percent" ? "0.000" : "0.00"}
             aria-invalid={Boolean(errors.dose) || undefined}
             aria-describedby={errors.dose ? `${qtyId}-error` : undefined}
@@ -722,6 +726,7 @@ export function ColorRecipeForm({
             value={yarnName.trim() || null}
             options={qualityOptions}
             placeholder="Choose the quality"
+            required
             addLabel="Add quality"
             onAdd={async (name) => (await addQuality(name)).name}
             error={headerErrors.yarnName}
@@ -766,12 +771,15 @@ export function ColorRecipeForm({
           )}
           <div className="job-field-grid">
             <Field data-invalid={Boolean(headerErrors.shadeName) || undefined}>
-              <FieldLabel htmlFor={shadeNameId}>Shade name</FieldLabel>
+              <FieldLabel htmlFor={shadeNameId} required>
+                Shade name
+              </FieldLabel>
               <Input
                 id={shadeNameId}
                 value={shadeName}
                 maxLength={120}
                 placeholder="e.g. Off white"
+                required
                 aria-invalid={Boolean(headerErrors.shadeName) || undefined}
                 aria-describedby={
                   headerErrors.shadeName ? `${shadeNameId}-error` : undefined

@@ -65,6 +65,7 @@ import {
   RowSheetDialog,
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
+import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { WorkPage } from "@/ui/components/work-page";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -471,6 +472,9 @@ export function OrderForm({
   const locations =
     selectedParty?.kind === "party" ? selectedParty.locations : [];
   const selectedLocation = locations.find((item) => item.id === location);
+  // The optional order details stay folded until one of them holds something.
+  const orderDetailsFilled = Boolean(type || reference.trim() || notes.trim());
+  const orderDetailsInvalid = Boolean(errors.partyReference || errors.notes);
   const partyOptions = useMemo<PickerOption[]>(
     () =>
       [...parties]
@@ -860,6 +864,23 @@ export function OrderForm({
                 onInvalidChange={setInvalidDue}
               />
             </div>
+            {locations.length > 0 && (
+              <div className="grid gap-1">
+                <PickerField
+                  label="Delivery location"
+                  value={location}
+                  options={locations}
+                  placeholder="None"
+                  optional
+                  onChange={setLocation}
+                />
+                {selectedLocation && (
+                  <FieldDescription>
+                    {selectedLocation.address}
+                  </FieldDescription>
+                )}
+              </div>
+            )}
             {duplicates.length > 0 && (
               <ScreenNotice tone="warning">
                 Possible duplicate:{" "}
@@ -872,116 +893,119 @@ export function OrderForm({
                 . You can still save.
               </ScreenNotice>
             )}
-            <h2 className="job-detail-title">Items</h2>
-            {phone
-              ? lines.map((line, index) => {
-                  // Every order needs an item, so item 1 stays inline and the
-                  // rest are summary cards that open the phone island.
-                  if (index === 0) {
+            <div className="job-section">
+              <h2 className="job-detail-title">Items</h2>
+              {phone
+                ? lines.map((line, index) => {
+                    // Every order needs an item, so item 1 stays inline and the
+                    // rest are summary cards that open the phone island.
+                    if (index === 0) {
+                      return (
+                        <OrderLineFields
+                          key={line.key}
+                          line={line}
+                          index={index}
+                          canRemove={lines.length > 1}
+                          qualityOptions={qualityOptions}
+                          colorOptions={colorOptions}
+                          onAddQuality={
+                            canAddMasters ? addLineQuality : undefined
+                          }
+                          onAddColor={canAddMasters ? addLineColor : undefined}
+                          patch={patch}
+                          remove={removeLine}
+                          denierError={errors[`lines.${index}.denier`]}
+                          kgError={errors[`lines.${index}.targetKg`]}
+                          conesError={errors[`lines.${index}.targetCones`]}
+                          notesError={errors[`lines.${index}.notes`]}
+                        />
+                      );
+                    }
+                    const lineError = Object.values(
+                      lineErrors(errors, `lines.${index}.`),
+                    ).find(Boolean);
+                    const blank =
+                      !line.denier &&
+                      !line.colorId &&
+                      !line.kg.trim() &&
+                      !line.cones.trim() &&
+                      !line.notes.trim();
                     return (
-                      <OrderLineFields
+                      <RowSummaryCard
                         key={line.key}
-                        line={line}
-                        index={index}
-                        canRemove={lines.length > 1}
-                        qualityOptions={qualityOptions}
-                        colorOptions={colorOptions}
-                        onAddQuality={
-                          canAddMasters ? addLineQuality : undefined
+                        title={lineTitle(line, index)}
+                        label={`Item ${index + 1}`}
+                        quantity={
+                          line.kg.trim()
+                            ? { value: line.kg.trim(), unit: "kg" }
+                            : null
                         }
-                        onAddColor={canAddMasters ? addLineColor : undefined}
-                        patch={patch}
-                        remove={removeLine}
-                        denierError={errors[`lines.${index}.denier`]}
-                        kgError={errors[`lines.${index}.targetKg`]}
-                        conesError={errors[`lines.${index}.targetCones`]}
-                        notesError={errors[`lines.${index}.notes`]}
+                        facts={
+                          blank
+                            ? []
+                            : [
+                                line.denier || "No denier",
+                                line.colorId
+                                  ? (colorNames.get(line.colorId) ?? "Color")
+                                  : "Undyed / Raw",
+                                line.cones.trim() &&
+                                  `${line.cones.trim()} cones`,
+                                line.notes.trim(),
+                              ]
+                        }
+                        emptyText="Not filled in yet"
+                        error={lineError}
+                        editLabel={`Edit item ${index + 1}`}
+                        onEdit={() =>
+                          setLineSheet({
+                            key: line.key,
+                            draft: line,
+                            errors: lineErrors(errors, `lines.${index}.`),
+                          })
+                        }
+                        removeLabel={`Remove item ${index + 1}`}
+                        onRemove={
+                          lines.length > 1
+                            ? () => removeLine(line.key)
+                            : undefined
+                        }
                       />
                     );
-                  }
-                  const lineError = Object.values(
-                    lineErrors(errors, `lines.${index}.`),
-                  ).find(Boolean);
-                  const blank =
-                    !line.denier &&
-                    !line.colorId &&
-                    !line.kg.trim() &&
-                    !line.cones.trim() &&
-                    !line.notes.trim();
-                  return (
-                    <RowSummaryCard
+                  })
+                : lines.map((line, index) => (
+                    <OrderLineFields
                       key={line.key}
-                      title={lineTitle(line, index)}
-                      label={`Item ${index + 1}`}
-                      quantity={
-                        line.kg.trim()
-                          ? { value: line.kg.trim(), unit: "kg" }
-                          : null
-                      }
-                      facts={
-                        blank
-                          ? []
-                          : [
-                              line.denier || "No denier",
-                              line.colorId
-                                ? (colorNames.get(line.colorId) ?? "Color")
-                                : "Undyed / Raw",
-                              line.cones.trim() && `${line.cones.trim()} cones`,
-                              line.notes.trim(),
-                            ]
-                      }
-                      emptyText="Not filled in yet"
-                      error={lineError}
-                      editLabel={`Edit item ${index + 1}`}
-                      onEdit={() =>
-                        setLineSheet({
-                          key: line.key,
-                          draft: line,
-                          errors: lineErrors(errors, `lines.${index}.`),
-                        })
-                      }
-                      removeLabel={`Remove item ${index + 1}`}
-                      onRemove={
-                        lines.length > 1
-                          ? () => removeLine(line.key)
-                          : undefined
-                      }
+                      line={line}
+                      index={index}
+                      canRemove={lines.length > 1}
+                      qualityOptions={qualityOptions}
+                      colorOptions={colorOptions}
+                      onAddQuality={canAddMasters ? addLineQuality : undefined}
+                      onAddColor={canAddMasters ? addLineColor : undefined}
+                      patch={patch}
+                      remove={removeLine}
+                      denierError={errors[`lines.${index}.denier`]}
+                      kgError={errors[`lines.${index}.targetKg`]}
+                      conesError={errors[`lines.${index}.targetCones`]}
+                      notesError={errors[`lines.${index}.notes`]}
                     />
-                  );
-                })
-              : lines.map((line, index) => (
-                  <OrderLineFields
-                    key={line.key}
-                    line={line}
-                    index={index}
-                    canRemove={lines.length > 1}
-                    qualityOptions={qualityOptions}
-                    colorOptions={colorOptions}
-                    onAddQuality={canAddMasters ? addLineQuality : undefined}
-                    onAddColor={canAddMasters ? addLineColor : undefined}
-                    patch={patch}
-                    remove={removeLine}
-                    denierError={errors[`lines.${index}.denier`]}
-                    kgError={errors[`lines.${index}.targetKg`]}
-                    conesError={errors[`lines.${index}.targetCones`]}
-                    notesError={errors[`lines.${index}.notes`]}
-                  />
-                ))}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="self-start"
-              disabled={lines.length >= MAX_ORDER_LINES}
-              onClick={() =>
-                phone
-                  ? setLineSheet({ key: null, draft: newLine(), errors: {} })
-                  : setLines((current) => [...current, newLine()])
-              }
-            >
-              <Plus aria-hidden />
-              Add item
-            </Button>
+                  ))}
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="self-start"
+                disabled={lines.length >= MAX_ORDER_LINES}
+                onClick={() =>
+                  phone
+                    ? setLineSheet({ key: null, draft: newLine(), errors: {} })
+                    : setLines((current) => [...current, newLine()])
+                }
+              >
+                <Plus aria-hidden />
+                Add item
+              </Button>
+            </div>
             {phone && (
               <RowSheetDialog
                 open={lineSheet !== null}
@@ -1011,81 +1035,69 @@ export function OrderForm({
                 )}
               </RowSheetDialog>
             )}
-            <h2 className="job-detail-title">Order details</h2>
-            <div className="job-field-grid">
-              <Field>
-                <FieldLabel id={orderTypeLabelId}>Order type</FieldLabel>
-                <Select
-                  items={ORDER_TYPE_ITEMS}
-                  value={type || "unspecified"}
-                  onValueChange={(value) => {
-                    if (value === "unspecified") setType("");
-                    else if (value === "own_yarn" || value === "party_yarn")
-                      setType(value);
-                  }}
-                  sheetTitle="Order type"
-                >
-                  <SelectTrigger
-                    aria-labelledby={orderTypeLabelId}
-                    layout="field"
+            <DisclosureRow
+              summary="Order details"
+              defaultOpen={orderDetailsFilled}
+              openWhen={orderDetailsFilled || orderDetailsInvalid}
+            >
+              <div className="job-field-grid">
+                <Field>
+                  <FieldLabel id={orderTypeLabelId}>Order type</FieldLabel>
+                  <Select
+                    items={ORDER_TYPE_ITEMS}
+                    value={type || "unspecified"}
+                    onValueChange={(value) => {
+                      if (value === "unspecified") setType("");
+                      else if (value === "own_yarn" || value === "party_yarn")
+                        setType(value);
+                    }}
+                    sheetTitle="Order type"
                   >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ORDER_TYPE_ITEMS.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
-              {locations.length > 0 && (
-                <div className="grid gap-1">
-                  <PickerField
-                    label="Delivery location"
-                    value={location}
-                    options={locations}
-                    placeholder="None"
-                    optional
-                    onChange={setLocation}
-                  />
-                  {selectedLocation && (
-                    <FieldDescription>
-                      {selectedLocation.address}
-                    </FieldDescription>
-                  )}
-                </div>
-              )}
-              <OrderTextField
-                label="Party reference / PO"
-                value={reference}
-                onChange={setReference}
-                error={errors.partyReference}
-                maxLength={60}
-              />
-              <Field
-                className="md:col-span-2"
-                data-invalid={errors.notes ? true : undefined}
-              >
-                <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
-                <Textarea
-                  id={notesId}
-                  value={notes}
-                  maxLength={1000}
-                  aria-invalid={errors.notes ? true : undefined}
-                  aria-describedby={
-                    errors.notes ? `${notesId}-error` : undefined
-                  }
-                  onChange={(event) => setNotes(event.target.value)}
+                    <SelectTrigger
+                      aria-labelledby={orderTypeLabelId}
+                      layout="field"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ORDER_TYPE_ITEMS.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <OrderTextField
+                  label="Party reference / PO"
+                  value={reference}
+                  onChange={setReference}
+                  error={errors.partyReference}
+                  maxLength={60}
                 />
-                {errors.notes && (
-                  <FieldError id={`${notesId}-error`}>
-                    {errors.notes}
-                  </FieldError>
-                )}
-              </Field>
-            </div>
+                <Field
+                  className="md:col-span-2"
+                  data-invalid={errors.notes ? true : undefined}
+                >
+                  <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
+                  <Textarea
+                    id={notesId}
+                    value={notes}
+                    maxLength={1000}
+                    aria-invalid={errors.notes ? true : undefined}
+                    aria-describedby={
+                      errors.notes ? `${notesId}-error` : undefined
+                    }
+                    onChange={(event) => setNotes(event.target.value)}
+                  />
+                  {errors.notes && (
+                    <FieldError id={`${notesId}-error`}>
+                      {errors.notes}
+                    </FieldError>
+                  )}
+                </Field>
+              </div>
+            </DisclosureRow>
           </div>
         </fieldset>
       </form>

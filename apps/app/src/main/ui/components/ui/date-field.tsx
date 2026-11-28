@@ -348,7 +348,7 @@ export function DateField({
 
   return (
     <Field data-invalid={effectiveInvalid || undefined}>
-      <FieldLabel id={labelId} htmlFor={inputId}>
+      <FieldLabel id={labelId} htmlFor={inputId} required={required}>
         {label}
       </FieldLabel>
       <Popover open={open && !smallScreen} onOpenChange={handleOpenChange}>

@@ -672,7 +672,9 @@ export function PickerField({
   if (sheet) {
     return (
       <Field data-invalid={visibleError ? true : undefined}>
-        <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
+        <FieldLabel htmlFor={fieldId} required={required}>
+          {label}
+        </FieldLabel>
         <button
           ref={triggerRef}
           type="button"
@@ -789,7 +791,9 @@ export function PickerField({
 
   return (
     <Field data-invalid={visibleError ? true : undefined}>
-      <FieldLabel htmlFor={fieldId}>{label}</FieldLabel>
+      <FieldLabel htmlFor={fieldId} required={required}>
+        {label}
+      </FieldLabel>
       <Combobox
         items={groups ?? ids}
         filter={null}

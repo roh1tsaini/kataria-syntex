@@ -18,11 +18,16 @@ function Field({ className, ...props }: React.ComponentProps<"div">) {
 
 function FieldLabel({
   className,
+  required = false,
   ...props
-}: React.ComponentProps<typeof Label>) {
+}: React.ComponentProps<typeof Label> & {
+  /** Adds the quiet required mark beside the label text. */
+  required?: boolean;
+}) {
   return (
     <Label
       data-slot="field-label"
+      data-required={required ? "true" : undefined}
       className={cn(
         "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-45 has-data-checked:border-primary has-data-checked:bg-accent has-[>[data-slot=field]]:rounded-(--radius-control) has-[>[data-slot=field]]:border has-[>[data-slot=field]]:not-has-[:disabled,[data-disabled]]:hover:bg-muted has-[>[data-slot=field]]:has-[:focus-visible]:border-ring *:data-[slot=field]:p-4",
         "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col",

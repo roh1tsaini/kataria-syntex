@@ -511,7 +511,9 @@ export function StaffFormPage({
       <form onSubmit={onSubmit} className="work-page-form w-full">
         <div className="grid gap-x-(--space-grid) gap-y-(--space-group) md:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="staff-name">Name</FieldLabel>
+            <FieldLabel htmlFor="staff-name" required>
+              Name
+            </FieldLabel>
             <Input
               id="staff-name"
               value={draft.name}
@@ -522,7 +524,9 @@ export function StaffFormPage({
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="staff-username">Username</FieldLabel>
+            <FieldLabel htmlFor="staff-username" required>
+              Username
+            </FieldLabel>
             <Input
               id="staff-username"
               value={draft.username}
@@ -551,7 +555,9 @@ export function StaffFormPage({
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="staff-phone">Mobile number</FieldLabel>
+            <FieldLabel htmlFor="staff-phone" required>
+              Mobile number
+            </FieldLabel>
             <Input
               id="staff-phone"
               type="tel"
@@ -563,7 +569,9 @@ export function StaffFormPage({
           </Field>
         </div>
         <Field>
-          <FieldLabel htmlFor="staff-role">Work role</FieldLabel>
+          <FieldLabel htmlFor="staff-role" required>
+            Work role
+          </FieldLabel>
           <Select
             value={draft.workRoleId || null}
             disabled={busy || roles.isPending || roles.isError}

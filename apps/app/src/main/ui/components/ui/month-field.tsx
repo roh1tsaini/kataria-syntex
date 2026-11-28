@@ -334,7 +334,7 @@ export function MonthField({
 
   return (
     <Field data-invalid={effectiveInvalid || undefined} className={className}>
-      <FieldLabel id={labelId} htmlFor={inputId}>
+      <FieldLabel id={labelId} htmlFor={inputId} required={required}>
         {label}
       </FieldLabel>
       <Popover open={open && !smallScreen} onOpenChange={handleOpenChange}>

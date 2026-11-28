@@ -41,7 +41,9 @@ export function JobField({
       : undefined;
   return (
     <Field data-invalid={Boolean(error)}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} required={required}>
+        {label}
+      </FieldLabel>
       {weight ? (
         <WeightInput
           id={id}

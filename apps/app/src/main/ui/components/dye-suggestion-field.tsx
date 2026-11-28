@@ -126,7 +126,9 @@ export function DyeSuggestionField({
   if (sheet) {
     return (
       <Field data-invalid={Boolean(error)}>
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
+        <FieldLabel htmlFor={id} required={required}>
+          {label}
+        </FieldLabel>
         <button
           ref={triggerRef}
           type="button"
@@ -226,7 +228,9 @@ export function DyeSuggestionField({
 
   return (
     <Field data-invalid={Boolean(error)}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <FieldLabel htmlFor={id} required={required}>
+        {label}
+      </FieldLabel>
       <Autocomplete.Root
         items={items}
         filter={null}
