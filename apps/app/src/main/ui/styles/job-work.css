@@ -60,7 +60,7 @@
   min-width: 0;
   background: var(--muted);
   padding: var(--space-grid);
-  border-radius: var(--shape-xs);
+  border-radius: var(--radius-control);
 }
 .job-weight-summary span {
   display: grid;

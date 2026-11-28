@@ -308,7 +308,7 @@ function ChallanRowInputs({
             pickedStock
               ? `${fmtKg(pickedStock.availableKg)} kg available`
               : isPackedRow
-                ? "Packed box locked to this challan row"
+                ? "Packed box locked to this challan item"
                 : undefined
           }
           error={errors.lotNo}
@@ -450,38 +450,6 @@ function ChallanRowInputs({
             }
           />
         )}
-        <Field data-invalid={Boolean(errors.bags) || undefined}>
-          <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
-          <UnitSuffixInput
-            id={bagsId}
-            suffix="bags"
-            inputMode="numeric"
-            value={row.bags}
-            aria-invalid={Boolean(errors.bags) || undefined}
-            aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
-            onChange={(bags) => onChange({ bags })}
-          />
-          {errors.bags && (
-            <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
-          )}
-        </Field>
-        <Field data-invalid={Boolean(errors.cones) || undefined}>
-          <FieldLabel htmlFor={conesId}>Cones</FieldLabel>
-          <UnitSuffixInput
-            id={conesId}
-            suffix="cones"
-            inputMode="numeric"
-            readOnly={isPackedRow}
-            data-readonly={isPackedRow ? "" : undefined}
-            value={row.cones}
-            aria-invalid={Boolean(errors.cones) || undefined}
-            aria-describedby={errors.cones ? `${conesId}-error` : undefined}
-            onChange={(cones) => onChange({ cones })}
-          />
-          {errors.cones && (
-            <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
-          )}
-        </Field>
       </div>
 
       <div className="draft-field-grid-3">
@@ -540,6 +508,41 @@ function ChallanRowInputs({
           )}
         </Field>
       </div>
+
+      <div className="draft-pair-grid">
+        <Field data-invalid={Boolean(errors.bags) || undefined}>
+          <FieldLabel htmlFor={bagsId}>Bags</FieldLabel>
+          <UnitSuffixInput
+            id={bagsId}
+            suffix="bags"
+            inputMode="numeric"
+            value={row.bags}
+            aria-invalid={Boolean(errors.bags) || undefined}
+            aria-describedby={errors.bags ? `${bagsId}-error` : undefined}
+            onChange={(bags) => onChange({ bags })}
+          />
+          {errors.bags && (
+            <FieldError id={`${bagsId}-error`}>{errors.bags}</FieldError>
+          )}
+        </Field>
+        <Field data-invalid={Boolean(errors.cones) || undefined}>
+          <FieldLabel htmlFor={conesId}>Cones</FieldLabel>
+          <UnitSuffixInput
+            id={conesId}
+            suffix="cones"
+            inputMode="numeric"
+            readOnly={isPackedRow}
+            data-readonly={isPackedRow ? "" : undefined}
+            value={row.cones}
+            aria-invalid={Boolean(errors.cones) || undefined}
+            aria-describedby={errors.cones ? `${conesId}-error` : undefined}
+            onChange={(cones) => onChange({ cones })}
+          />
+          {errors.cones && (
+            <FieldError id={`${conesId}-error`}>{errors.cones}</FieldError>
+          )}
+        </Field>
+      </div>
     </div>
   );
 }
@@ -570,15 +573,15 @@ const ChallanRowCard = memo(function ChallanRowCard({
   onRemove: (key: string) => void;
 }) {
   return (
-    <section className="job-batch" aria-label={`Row ${index + 1}`}>
+    <section className="job-batch" aria-label={`Item ${index + 1}`}>
       <div className="draft-row-head">
-        <h3 className="form-section-title">Row {index + 1}</h3>
+        <h3 className="form-section-title">Item {index + 1}</h3>
         {canRemove && (
           <Button
             type="button"
             variant="destructive"
             size="sm"
-            aria-label={`Remove row ${index + 1}`}
+            aria-label={`Remove item ${index + 1}`}
             onClick={async (event) => {
               await animateRowRemoval(
                 event.currentTarget.closest<HTMLElement>(".job-batch"),
@@ -1138,7 +1141,7 @@ export function ChallanForm({
       })),
     });
     if (!parsed.success) {
-      toast.error("Check the challan series, stock and row weights");
+      toast.error("Check the challan series, stock and item weights");
       return;
     }
     save(
@@ -1332,6 +1335,12 @@ export function ChallanForm({
             placeholder="Choose party"
             error={headerErrors.partyId}
             required
+            addLabel={canCreateParty ? "Add party" : undefined}
+            onAdd={
+              canCreateParty
+                ? (name) => addParty(name, "customer").then((party) => party.id)
+                : undefined
+            }
             onChange={(id) => {
               setPartyId(id);
               setHeaderErrors((current) => ({
@@ -1466,8 +1475,9 @@ export function ChallanForm({
             </div>
             {totals.hasNegativeNet && (
               <p className="draft-totals-warning">
-                <TriangleAlert aria-hidden />A row has more tare weight than
-                gross weight. Check its weights.
+                <TriangleAlert aria-hidden />
+                An item has more tare weight than gross weight. Check its
+                weights.
               </p>
             )}
           </div>
@@ -1489,8 +1499,8 @@ export function ChallanForm({
                 return (
                   <RowSummaryCard
                     key={row.key}
-                    title={`Row ${index + 1}`}
-                    label={`Row ${index + 1}`}
+                    title={`Item ${index + 1}`}
+                    label={`Item ${index + 1}`}
                     quantity={
                       metrics.netKg !== null
                         ? { value: fmtKg(metrics.netKg), unit: "kg net" }
@@ -1510,7 +1520,7 @@ export function ChallanForm({
                     }
                     emptyText="Lot, denier and weight not entered yet"
                     error={firstError}
-                    editLabel={`Edit row ${index + 1}`}
+                    editLabel={`Edit item ${index + 1}`}
                     onEdit={() =>
                       setRowSheet({
                         key: row.key,
@@ -1518,7 +1528,7 @@ export function ChallanForm({
                         errors: rowErrors[row.key] ?? {},
                       })
                     }
-                    removeLabel={`Remove row ${index + 1}`}
+                    removeLabel={`Remove item ${index + 1}`}
                     onRemove={
                       rows.length > 1 ? () => removeRow(row.key) : undefined
                     }
@@ -1557,7 +1567,7 @@ export function ChallanForm({
             }}
           >
             <Plus aria-hidden />
-            Add row
+            Add item
           </Button>
         </div>
 
@@ -1681,7 +1691,7 @@ export function ChallanForm({
                 }}
               />
               <PickerField
-                label="Consignee / Delivery At"
+                label="Consignee / deliver at"
                 value={consigneePartyId}
                 options={consigneeOptions}
                 placeholder="Same as party"
@@ -1738,7 +1748,7 @@ export function ChallanForm({
               </Field>
               <Field>
                 <FieldLabel htmlFor={buyersOrderId}>
-                  Buyer&apos;s Order No.
+                  Buyer&apos;s order number
                 </FieldLabel>
                 <Input
                   id={buyersOrderId}
@@ -1750,7 +1760,7 @@ export function ChallanForm({
                 />
               </Field>
               <Field>
-                <FieldLabel htmlFor={invoiceId}>Invoice No.</FieldLabel>
+                <FieldLabel htmlFor={invoiceId}>Invoice number</FieldLabel>
                 <Input
                   id={invoiceId}
                   value={invoiceNo}
@@ -1824,10 +1834,10 @@ export function ChallanForm({
             }}
             title={
               rowSheet?.key == null
-                ? "Add row"
-                : `Edit row ${rows.findIndex((row) => row.key === rowSheet.key) + 1}`
+                ? "Add item"
+                : `Edit item ${rows.findIndex((row) => row.key === rowSheet.key) + 1}`
             }
-            submitLabel={rowSheet?.key == null ? "Add row" : "Save changes"}
+            submitLabel={rowSheet?.key == null ? "Add item" : "Save changes"}
             onSubmit={commitRowSheet}
           >
             {rowSheet && (
@@ -1856,7 +1866,7 @@ export function ChallanForm({
             loading={operationSave.busy === "write"}
             disabled={locked}
           >
-            Save challan
+            {initialDraft ? "Save changes" : "Save challan"}
           </LoadingButton>
         )}
       </div>

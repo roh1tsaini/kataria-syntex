@@ -1535,7 +1535,7 @@ export function PackingForm({
             loading={operationSave.busy === "write"}
             disabled={locked}
           >
-            Save packing
+            {initialDraft ? "Save changes" : "Save packing"}
           </LoadingButton>
         )}
       </div>

@@ -198,8 +198,8 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   if (isMobile) {
     const row1 = await openRowSheet(
       page,
-      challanForm.getByRole("button", { name: "Edit row 1", exact: true }),
-      "Edit row 1",
+      challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
+      "Edit item 1",
     );
     await pickOption(
       page,
@@ -238,7 +238,7 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   // Reopen the challan and verify edit reason validation & history.
   await page.getByRole("button", { name: /^DC1-1\b/ }).click();
   await expect(challanForm).toBeVisible();
-  await page.getByRole("button", { name: "Save challan", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(
     page.getByText("Enter a reason for these changes."),
   ).toBeVisible();
@@ -246,7 +246,7 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     .getByLabel("Reason for changes", { exact: true })
     .fill("Updated gate pass note");
   await challanForm.getByLabel("Remarks", { exact: true }).fill("Gate 2");
-  await page.getByRole("button", { name: "Save challan", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(challanForm).toBeHidden();
   await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
 
@@ -295,7 +295,7 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
     ).not.toHaveAttribute("readonly", "");
     await cards.nth(1).getByLabel("Gross weight", { exact: true }).fill("13");
   }
-  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.locator('[data-work-page="packing-form"]')).toBeHidden();
 });
 
@@ -536,8 +536,8 @@ test("packing customer defaults stickers, challan transport and references persi
   if (isMobile) {
     const row1 = await openRowSheet(
       page,
-      challanForm.getByRole("button", { name: "Edit row 1", exact: true }),
-      "Edit row 1",
+      challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
+      "Edit item 1",
     );
     await pickOption(
       page,
@@ -571,9 +571,9 @@ test("packing customer defaults stickers, challan transport and references persi
     .getByLabel("Vehicle number", { exact: true })
     .fill("GJ05CD5678");
   await challanForm
-    .getByLabel("Buyer's Order No.", { exact: true })
+    .getByLabel("Buyer's order number", { exact: true })
     .fill("PO-55");
-  await challanForm.getByLabel("Invoice No.", { exact: true }).fill("G-99");
+  await challanForm.getByLabel("Invoice number", { exact: true }).fill("G-99");
   await challanForm
     .getByLabel("Consignee / delivery address", { exact: true })
     .fill("Plot 12, Udhna");
@@ -619,10 +619,10 @@ test("packing customer defaults stickers, challan transport and references persi
     "LR-88",
   );
   await expect(
-    challanForm.getByLabel("Buyer's Order No.", { exact: true }),
+    challanForm.getByLabel("Buyer's order number", { exact: true }),
   ).toHaveValue("PO-55");
   await expect(
-    challanForm.getByLabel("Invoice No.", { exact: true }),
+    challanForm.getByLabel("Invoice number", { exact: true }),
   ).toHaveValue("G-99");
   await expect(
     challanForm.getByLabel("Consignee / delivery address", { exact: true }),

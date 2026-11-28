@@ -652,9 +652,7 @@ export function JobSendForm({
       width="form"
       title={reviewing ? "Review send-out" : "Send to job worker"}
       description={
-        reviewing
-          ? "Check the details before issuing the challan."
-          : "Select yarn at your factory. Its owner and denier carry forward."
+        reviewing ? "Check the details before issuing the challan." : undefined
       }
       onBack={requestBack}
       backDisabled={locked}
@@ -805,11 +803,15 @@ export function JobSendForm({
                 placeholder="Choose available stock"
                 error={errors.sourceBatchId}
                 required
-                description={
-                  !source && !errors.sourceBatchId
-                    ? "Only unallocated yarn at your factory is listed."
-                    : undefined
-                }
+              />
+              <RegisterFilterField
+                label="Yarn being sent"
+                value={material}
+                onChange={changeMaterial}
+                options={[
+                  { value: "raw", label: "Raw yarn · kg only" },
+                  { value: "soft", label: "Soft yarn · known cones" },
+                ]}
               />
               <section className="job-batch" aria-label="Weight sent">
                 <h2 className="form-section-title">Weight sent</h2>
@@ -873,15 +875,6 @@ export function JobSendForm({
                   </p>
                 </div>
               )}
-              <RegisterFilterField
-                label="Yarn being sent"
-                value={material}
-                onChange={changeMaterial}
-                options={[
-                  { value: "raw", label: "Raw yarn · kg only" },
-                  { value: "soft", label: "Soft yarn · known cones" },
-                ]}
-              />
               <DisclosureGroup>
                 {material === "soft" && (
                   <DisclosureRow
@@ -993,7 +986,7 @@ export function JobSendForm({
                     value={allowance}
                     onChange={setAllowance}
                     error={errors.allowanceKg}
-                    description="Optional expected excess (such as 20 kg) so return differences within allowance are not flagged as errors."
+                    description="Add expected excess, such as 20 kg, so return differences within the allowance are not flagged as errors."
                   />
                 </DisclosureRow>
                 <DisclosureRow

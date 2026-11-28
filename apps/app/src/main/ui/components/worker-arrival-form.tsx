@@ -10,6 +10,7 @@ import {
 import { Plus, Trash2 } from "lucide-react";
 import {
   canWork,
+  IN_HOUSE_PARTY_ID,
   workerArrivalCreateSchema,
   workerArrivalUpdateSchema,
   workerReturnMeasurementsSchema,
@@ -23,6 +24,7 @@ import {
   friendlyError,
   randomId,
   useAuth,
+  useJobWorkPicks,
 } from "@kataria-syntex/app-core";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
@@ -502,14 +504,14 @@ function PortionInputs({
           placeholder={
             hasWorker ? "Choose original send" : "Choose a worker first"
           }
+          description={
+            hasWorker && !firstLink
+              ? "This portion stays held until its original send is matched."
+              : undefined
+          }
           error={errors[`${path}.sourceLinks.0.sendId`]}
         />
       </fieldset>
-      {!firstLink && (
-        <p className="text-(length:--text-meta) text-muted-foreground">
-          This portion stays held until its original send is matched.
-        </p>
-      )}
       <DisclosureGroup>
         <DisclosureRow
           summary={`Quality check (QC) · ${QUALITY_OPTIONS.find((item) => item.value === portion.qc)?.label ?? "Not recorded"}`}
@@ -769,12 +771,7 @@ const ArrivalPortionFields = memo(function ArrivalPortionFields({
   return (
     <section className="job-batch" aria-label={`Arrival portion ${index + 1}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-baseline gap-2">
-          <h3 className="form-section-title">Portion {index + 1}</h3>
-          <span className="text-(length:--text-meta) text-muted-foreground">
-            All optional
-          </span>
-        </div>
+        <h3 className="form-section-title">Portion {index + 1}</h3>
         {canRemove && (
           <Button
             type="button"
@@ -876,6 +873,7 @@ export function WorkerArrivalForm({
   const [id] = useState(() => record?.arrival.id ?? randomId());
   const user = useAuth((state) => state.user);
   const canManageMasters = canWork(user, "masters.manage");
+  const recentWorkers = useJobWorkPicks((state) => state.recentWorkers);
   const qualities = useMasters((state) => state.qualities);
   const addQuality = useMasters((state) => state.addQuality);
   const [workerId, setWorkerId] = useState<string | null>(
@@ -956,13 +954,31 @@ export function WorkerArrivalForm({
   const workers = useMemo(() => {
     const options = new Map<string, PickerOption>();
     for (const master of masters) {
-      if (master.kind === "party")
+      if (master.kind === "party" && master.id !== IN_HOUSE_PARTY_ID)
         options.set(master.id, { id: master.id, name: master.name });
     }
     for (const send of sends)
       options.set(send.workerId, { id: send.workerId, name: send.workerName });
     return [...options.values()];
   }, [masters, sends]);
+  const recentWorkerIds = useMemo(
+    () => recentWorkers[companyId] ?? [],
+    [recentWorkers, companyId],
+  );
+  // Recent workers come first so a busy dye house is one tap away; the rest
+  // keep the masters order and nothing is picked in advance.
+  const recentWorkerOptions = useMemo(() => {
+    if (!recentWorkerIds.length) return workers;
+    const byId = new Map(workers.map((option) => [option.id, option]));
+    const recent = new Set(recentWorkerIds);
+    return [
+      ...recentWorkerIds.flatMap((id) => {
+        const option = byId.get(id);
+        return option ? [option] : [];
+      }),
+      ...workers.filter((option) => !recent.has(option.id)),
+    ];
+  }, [workers, recentWorkerIds]);
   // The form opens on one send, which may have closed since the list loaded,
   // so its picker keeps naming that send instead of showing an empty field.
   const sendChoices = useMemo(
@@ -1265,7 +1281,7 @@ export function WorkerArrivalForm({
                 <PickerField
                   label="Worker"
                   value={workerId}
-                  options={workers}
+                  options={recentWorkerOptions}
                   placeholder="Choose a worker"
                   onChange={(worker) => {
                     setErrors(NO_ERRORS);
