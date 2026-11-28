@@ -43,7 +43,12 @@
 
 .weight-scan-pill:active {
   background: var(--surface-active);
-  scale: 0.975;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .weight-scan-pill:active {
+    scale: 0.975;
+  }
 }
 
 .weight-scan-pill:focus-visible {

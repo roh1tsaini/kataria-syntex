@@ -139,6 +139,7 @@ export function MonthField({
   );
   const effectiveInvalid = invalid || Boolean(error);
   const pickerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const focusPending = useRef(false);
 
   useEffect(() => {
@@ -339,6 +340,7 @@ export function MonthField({
       <Popover open={open && !smallScreen} onOpenChange={handleOpenChange}>
         <InputGroup className="touch-44">
           <InputGroupInput
+            ref={inputRef}
             id={inputId}
             value={draft}
             readOnly={smallScreen}
@@ -420,6 +422,7 @@ export function MonthField({
           onOpenChange={handleOpenChange}
           title={`Choose ${label.toLowerCase()}`}
           initialFocus={focusActiveCell}
+          returnFocusRef={inputRef}
         >
           {pickerContent}
         </FieldActionSheet>

@@ -20,6 +20,10 @@
   font-weight: 500;
   line-height: inherit;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 
 .process-why-trigger::after {

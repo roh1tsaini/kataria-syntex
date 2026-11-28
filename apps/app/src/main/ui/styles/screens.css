@@ -858,7 +858,9 @@
  * scrolls sideways, and shows its vertical divider only while scrolled. */
 .data-table :is(th, td):first-child {
   border-inline-end: var(--border-w) solid transparent;
-  transition: border-color var(--duration-fast) var(--ease-out);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
 }
 
 .register-table-scroll[data-scrolled] .data-table :is(th, td):first-child {
@@ -972,7 +974,8 @@
   white-space: nowrap;
   transition:
     background-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 
 .table-sort-button svg {
@@ -1014,9 +1017,8 @@
   color: var(--muted-foreground);
   vertical-align: middle;
   overflow-wrap: anywhere;
-}
-
-.data-table tbody tr {
+  /* The row's hover highlight is painted on the cells, so the cells own the
+   * feedback transition. */
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
@@ -1103,6 +1105,10 @@
   color: var(--foreground);
   font-weight: 600;
   text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 
 .record-link::after {
@@ -1117,6 +1123,10 @@ button.receipt-title {
   max-width: 100%;
   border-radius: var(--shape-sm);
   text-align: left;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 
 .record-owner-name {
@@ -1525,11 +1535,19 @@ button.receipt-title:hover {
   border-radius: var(--radius-control);
   text-align: left;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 
 .device-open:hover,
 .device-open:focus-visible {
   background: var(--surface-hover);
+}
+
+.device-open:active {
+  background: var(--surface-active);
 }
 
 .device-open-chevron {

@@ -957,7 +957,13 @@ function Shell({
                           hidden={!settingsTask}
                           inert={!settingsTask}
                         >
-                          <Suspense fallback={routeSkeleton("/settings")}>
+                          <Suspense
+                            fallback={
+                              <DelayedSkeleton>
+                                {routeSkeleton("/settings")}
+                              </DelayedSkeleton>
+                            }
+                          >
                             {children ?? outlet}
                           </Suspense>
                         </div>

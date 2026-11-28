@@ -57,6 +57,7 @@ import {
   firstWorkPath,
 } from "./nav-config";
 import { routeSkeleton } from "./page-skeletons";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { dragStyle, noDragStyle } from "./title-bar";
 import { ErrorBoundary } from "./error-boundary";
 import { usePointerDrag } from "@/ui/hooks/use-pointer-drag";
@@ -1409,7 +1410,11 @@ const WorkTabPage = memo(function WorkTabPage({
     >
       <Activity mode={visible ? "visible" : "hidden"}>
         <div className="shell-tab-page">
-          <Suspense fallback={routeSkeleton(pathname)}>
+          <Suspense
+            fallback={
+              <DelayedSkeleton>{routeSkeleton(pathname)}</DelayedSkeleton>
+            }
+          >
             <PageTransitionStage
               href={deferredHref}
               phone={false}

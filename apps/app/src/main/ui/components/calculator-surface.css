@@ -329,12 +329,11 @@
 /* A typed key echoes the press on its button. Two names restart the
    animation when the same key is typed again. */
 .calculator-keypad > .calculator-key[data-flash="odd"] {
-  animation: calculator-key-flash-odd var(--duration-morph-open) var(--ease-out);
+  animation: calculator-key-flash-odd var(--duration-fast) var(--ease-out);
 }
 
 .calculator-keypad > .calculator-key[data-flash="even"] {
-  animation: calculator-key-flash-even var(--duration-morph-open)
-    var(--ease-out);
+  animation: calculator-key-flash-even var(--duration-fast) var(--ease-out);
 }
 
 @keyframes calculator-key-flash-odd {

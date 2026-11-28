@@ -692,6 +692,11 @@
   background: var(--primary-hover);
 }
 
+/* A pressed selected day must not stay on the hover color under the finger. */
+.ui-calendar .calendar-day[data-selected]:active {
+  background: var(--primary-active);
+}
+
 .ui-calendar [role="columnheader"] {
   display: grid;
   min-height: calc(var(--space-unit) * 7);
@@ -840,6 +845,11 @@
 
 .month-picker .month-picker-cell[data-selected]:hover {
   background: var(--primary-hover);
+}
+
+/* A pressed selected month must not stay on the hover color under the finger. */
+.month-picker .month-picker-cell[data-selected]:active {
+  background: var(--primary-active);
 }
 
 .picker-create-option {
