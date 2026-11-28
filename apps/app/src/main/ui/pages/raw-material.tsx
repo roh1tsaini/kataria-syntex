@@ -133,6 +133,7 @@ import {
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 import { cn } from "@/ui/lib/cn";
+import { referenceLabel } from "@/ui/lib/reference-label";
 
 const EMPTY_STOCK: Record<string, RawStockSummary> = {};
 const EMPTY_ENTRIES: RawEntry[] = [];
@@ -213,10 +214,13 @@ function rawDisplayTitle(entry: RawEntry, canManage: boolean) {
 }
 
 function rawReferenceFacts(entry: RawEntry) {
-  const refs: { prefix: string; value: string }[] = [];
-  if (entry.doNo) refs.push({ prefix: "DO", value: entry.doNo });
-  if (entry.challanNo) refs.push({ prefix: "Challan", value: entry.challanNo });
-  if (entry.invoiceNo) refs.push({ prefix: "Inv", value: entry.invoiceNo });
+  const refs: { prefix: string; value: string; text: string }[] = [];
+  const add = (label: string, value: string | null) => {
+    if (value) refs.push({ value, ...referenceLabel(label, value) });
+  };
+  add("DO", entry.doNo);
+  add("Challan", entry.challanNo);
+  add("Inv", entry.invoiceNo);
   return refs;
 }
 
@@ -324,7 +328,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
             entry.lotNo && `Lot ${entry.lotNo}`,
             fmtDay(entry.date),
             entry.denier,
-            ...refs.map((ref) => `${ref.prefix} ${ref.value}`),
+            ...refs.map((ref) => ref.text),
             entry.ownerName,
           ]}
         />
@@ -344,7 +348,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
                 <Badge className="status-badge">Credit note</Badge>
               )}
               {entry.ownerType === "party" && (
-                <Badge className="status-badge">Party</Badge>
+                <Badge className="status-badge">Party&apos;s yarn</Badge>
               )}
               {summary && <RawStockStatus stock={summary} />}
             </>
@@ -383,7 +387,8 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
               )}
               {refs.map((ref) => (
                 <span key={`${ref.prefix}:${ref.value}`}>
-                  {ref.prefix} <span className="record-id">{ref.value}</span>
+                  {ref.prefix && `${ref.prefix} `}
+                  <span className="record-id">{ref.value}</span>
                 </span>
               ))}
             </p>
@@ -394,7 +399,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
           <p className="table-owner table-owner-secondary table-secondary">
             <span className="record-owner-name">{entry.ownerName}</span>
             {entry.ownerType === "party" && (
-              <Badge className="status-badge">Party</Badge>
+              <Badge className="status-badge">Party&apos;s yarn</Badge>
             )}
           </p>
         </div>
@@ -414,13 +419,13 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
           </p>
         )}
       </td>
-      <td className="hidden xl:table-cell">
+      <td className="register-owner-cell">
         <div className="table-owner">
           <span className="record-owner-name text-(length:--text-body) text-muted-foreground">
             {entry.ownerName}
           </span>
           {entry.ownerType === "party" && (
-            <Badge className="status-badge">Party</Badge>
+            <Badge className="status-badge">Party&apos;s yarn</Badge>
           )}
         </div>
       </td>
@@ -995,7 +1000,7 @@ export function RawMaterialPage() {
         meta: [
           entry.lotNo && `Lot ${entry.lotNo}`,
           entry.denier,
-          ...refs.map((ref) => `${ref.prefix} ${ref.value}`),
+          ...refs.map((ref) => ref.text),
         ]
           .filter(Boolean)
           .join(" · "),
@@ -1452,7 +1457,7 @@ export function RawMaterialPage() {
                                   column="ownerName"
                                   sort={sort}
                                   onSortChange={setSort}
-                                  className="register-col-owner hidden xl:table-cell"
+                                  className="register-col-owner register-owner-cell"
                                 >
                                   Owner
                                 </SortableHeading>

@@ -72,4 +72,12 @@
   .process-toolbar .register-view-control {
     margin-inline-start: auto;
   }
+
+  /* Phone Board shows one column at a time, so a count of every company item
+   * under it would read as missing records. Loading and errors still show. */
+  .process-overview[data-view="board"]
+    .register-reveal-end
+    p[data-state="count"] {
+    display: none;
+  }
 }

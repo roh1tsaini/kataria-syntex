@@ -120,6 +120,12 @@ function DeviceRow({
 }) {
   const platform = devicePlatformLabel(device.platform);
 
+  const lastSeen = lastActive(device);
+  const activity = (
+    <time dateTime={device.lastSeenAt} title={lastSeen.exact}>
+      {lastSeen.text}
+    </time>
+  );
   const identity = (
     <button
       type="button"
@@ -143,18 +149,18 @@ function DeviceRow({
           )}
         </span>
         <span className="device-meta">{platform}</span>
+        {phone && (
+          <span className="device-last-active">
+            <span>Last active</span>
+            {activity}
+          </span>
+        )}
       </span>
       <ChevronRight
         className="device-open-chevron size-(--icon-size)"
         aria-hidden
       />
     </button>
-  );
-  const lastSeen = lastActive(device);
-  const activity = (
-    <time dateTime={device.lastSeenAt} title={lastSeen.exact}>
-      {lastSeen.text}
-    </time>
   );
   const action =
     !phone && !device.isCurrent ? (
@@ -172,15 +178,7 @@ function DeviceRow({
     ) : null;
 
   return phone ? (
-    <li className="device-session">
-      {identity}
-      <div className="device-session-footer">
-        <p className="device-last-active">
-          <span>Last active</span>
-          {activity}
-        </p>
-      </div>
-    </li>
+    <li className="device-session">{identity}</li>
   ) : (
     <tr>
       <td>{identity}</td>

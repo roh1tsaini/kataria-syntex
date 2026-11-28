@@ -323,14 +323,14 @@
   min-width: 0;
   padding-inline-end: var(--space-5);
   color: var(--foreground);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .register-board-name .record-link,
 .register-board-name-text {
   display: -webkit-box;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: 600;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -346,7 +346,7 @@
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
@@ -371,10 +371,14 @@
   color: var(--foreground);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+.register-board-quantity[data-text] {
+  font-weight: 500;
 }
 
 .register-board-detail {

@@ -918,7 +918,7 @@ export function RegisterRevealEnd({
       <p role="status" aria-atomic="true" aria-live="polite">
         {allShown
           ? total === 1
-            ? "1 record"
+            ? "Showing 1 record"
             : `Showing all ${number(total)} records`
           : `Showing ${number(shown)} of ${number(total)} records`}
       </p>

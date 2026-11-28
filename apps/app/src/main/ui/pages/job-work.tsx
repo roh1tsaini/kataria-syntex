@@ -895,7 +895,7 @@ export function JobWorkPage() {
                   ) : (
                     <>
                       <RegisterToolbar
-                        title="Sends"
+                        title="Sent yarn"
                         count={summary?.count}
                         total={summary?.total}
                         search={search}
@@ -1011,14 +1011,20 @@ export function JobWorkPage() {
                                       <RegisterCardHeader
                                         quantity={
                                           <div className="receipt-weight">
-                                            <span className="receipt-weight-value">
-                                              {pendingKg(send) === null
-                                                ? "Unknown"
-                                                : `${fmtKg(pendingKg(send) ?? 0)} kg`}
-                                            </span>
-                                            <span className="receipt-weight-unit">
-                                              pending
-                                            </span>
+                                            <p className="receipt-weight-value">
+                                              <span className="receipt-weight-number">
+                                                {pendingKg(send) === null
+                                                  ? "Unknown"
+                                                  : fmtKg(
+                                                      pendingKg(send) ?? 0,
+                                                    )}{" "}
+                                                <span className="receipt-weight-unit">
+                                                  {pendingKg(send) === null
+                                                    ? "pending"
+                                                    : "kg pending"}
+                                                </span>
+                                              </span>
+                                            </p>
                                             <p className="receipt-weight-stock">
                                               {fmtKg(send.netKg)} kg sent
                                             </p>
@@ -1083,7 +1089,7 @@ export function JobWorkPage() {
                                         onSortChange={setSort}
                                         className="register-col-date"
                                       >
-                                        Sent
+                                        Sent on
                                       </SortableHeading>
                                       <th
                                         scope="col"

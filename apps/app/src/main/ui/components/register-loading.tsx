@@ -24,7 +24,7 @@ export type RegisterKind =
   | "pvc";
 
 const COLUMNS: Record<RegisterKind, readonly string[]> = {
-  orders: ["Order / Party", "Items / Targets", "Dates", "Status", "Actions"],
+  orders: ["Order / party", "Items / targets", "Dates", "Status", "Actions"],
   overview: ["Source / record", "Quantity", "Stage / status", "Actions"],
   raw: ["Sender", "Lot / denier", "Owner", "Date", "Net kg", "Actions"],
   sends: [
@@ -161,7 +161,7 @@ export function RegisterRowsSkeleton({
                     key={column}
                     scope="col"
                     className={cn(
-                      column === "Owner" && "hidden xl:table-cell",
+                      column === "Owner" && "register-owner-cell",
                       column === "Actions" && "register-col-actions text-right",
                       numericClass(column),
                     )}
@@ -178,7 +178,7 @@ export function RegisterRowsSkeleton({
                     <td
                       key={column}
                       className={cn(
-                        column === "Owner" && "hidden xl:table-cell",
+                        column === "Owner" && "register-owner-cell",
                         column === "Actions" && "register-col-actions",
                         numericClass(column),
                       )}

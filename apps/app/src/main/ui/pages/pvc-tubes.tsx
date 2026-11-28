@@ -490,7 +490,7 @@ export function PvcTubesPage() {
                                     {fmtKg(item.totals.balanceKg)}
                                   </span>
                                   <span className="receipt-weight-unit">
-                                    kg
+                                    kg balance
                                   </span>
                                 </p>
                               </div>
@@ -517,7 +517,6 @@ export function PvcTubesPage() {
                                 ? "Tube weight not counted"
                                 : `${formatPvcPieceWeight(item.totals.weightPerPieceKg)} kg per tube`,
                               `${allowanceLabel(item.lossPercent)} allowance`,
-                              `Opening ${kgLabel(item.totals.openingKg)} · ${item.openingYear}`,
                             ]}
                           />
                           <RegisterCardActions>

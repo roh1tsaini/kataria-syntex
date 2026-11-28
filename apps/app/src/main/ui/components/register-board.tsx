@@ -118,6 +118,9 @@ export type BoardCardContent = {
   meta?: string;
   /** The recorded quantity or target. */
   quantity: string;
+  /** Set when the quantity is a written summary rather than a figure, so it
+   * reads at body weight instead of competing with the card title. */
+  quantityIsText?: boolean;
   /** Owner or other quieter facts. */
   detail?: string;
   /** Status chips. */
@@ -744,7 +747,11 @@ function BoardCardContents({
           </p>
         )}
         <div className="register-board-figures">
-          <p className="register-board-quantity" title={content.quantity}>
+          <p
+            className="register-board-quantity"
+            data-text={content.quantityIsText ? "" : undefined}
+            title={content.quantity}
+          >
             {content.quantity}
           </p>
           {content.detail && (

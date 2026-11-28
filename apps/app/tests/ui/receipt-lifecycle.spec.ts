@@ -556,8 +556,9 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   await searchAndSettle(search, receiptRows(page), "DO-909");
   const row = receiptRows(page).filter({ hasText: "WP8-MERCHANT" });
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("DO DO-909");
-  await expect(row).toContainText("Inv INV-909");
+  await expect(row).toContainText("DO-909");
+  await expect(row).toContainText("INV-909");
+  await expect(row).not.toContainText("DO DO-909");
   await expect(row).toContainText("Credit note");
   await expect(row).toContainText("10 bags × 42.85 kg · 120 cones · 6 boxes");
 

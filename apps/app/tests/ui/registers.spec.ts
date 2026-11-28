@@ -686,7 +686,7 @@ test("automatic reveal loads near the scroll end, keeps totals and resets with c
 
   await page.getByRole("searchbox").fill("LOT-115");
   await expect(visibleRows(page)).toHaveCount(1);
-  await expect(end).toHaveText("1 record");
+  await expect(end).toHaveText("Showing 1 record");
   await page.getByRole("button", { name: "Clear search", exact: true }).click();
   await expect(end).toHaveText("Showing 50 of 115 records");
   await scrollRegion.evaluate((element) => {

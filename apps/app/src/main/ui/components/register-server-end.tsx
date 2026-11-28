@@ -130,7 +130,10 @@ export function RegisterServerEnd({
   return (
     <div className="register-reveal-end">
       <div ref={sentinelRef} aria-hidden="true" />
-      <p role="status">
+      <p
+        role="status"
+        data-state={loading ? "loading" : error ? "error" : "count"}
+      >
         {loading && <Spinner aria-hidden />}
         {loading
           ? "Loading more records…"
@@ -138,7 +141,7 @@ export function RegisterServerEnd({
             ? friendlyError(error, "Could not load more records.")
             : !active && total > 0 && shown >= total
               ? total === 1
-                ? "1 record"
+                ? "Showing 1 record"
                 : `Showing all ${total.toLocaleString("en-IN")} records`
               : `Showing ${shown.toLocaleString("en-IN")} of ${total.toLocaleString("en-IN")} records`}
       </p>

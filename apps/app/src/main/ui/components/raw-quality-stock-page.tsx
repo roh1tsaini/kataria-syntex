@@ -30,6 +30,7 @@ import {
 import { WeightInput } from "@/ui/components/weight-input";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import "@/ui/styles/job-work.css";
+import { referenceLabel } from "@/ui/lib/reference-label";
 
 type ViewFilter = "active" | "all";
 
@@ -399,10 +400,12 @@ export function RawQualityStockPage({
                         ? "Opening stock"
                         : (source.supplierName ?? "No sender recorded");
                     const refs = [
-                      source.lotNo && `Lot ${source.lotNo}`,
-                      source.doNo && `DO ${source.doNo}`,
-                      source.challanNo && `Challan ${source.challanNo}`,
-                      source.invoiceNo && `Inv ${source.invoiceNo}`,
+                      source.lotNo && referenceLabel("Lot", source.lotNo).text,
+                      source.doNo && referenceLabel("DO", source.doNo).text,
+                      source.challanNo &&
+                        referenceLabel("Challan", source.challanNo).text,
+                      source.invoiceNo &&
+                        referenceLabel("Inv", source.invoiceNo).text,
                     ]
                       .filter(Boolean)
                       .join(" · ");

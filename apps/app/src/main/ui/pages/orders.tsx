@@ -189,17 +189,25 @@ function transitionActionLabel(target: OrderStatus): string {
 function lineSummary(order: OrderRecord) {
   const line = order.lines[0];
   if (!line) return "No items";
-  return [
-    line.denier,
-    line.colorName || "Undyed",
-    line.targetKg === null ? null : `Target ~${fmtKg(line.targetKg)}\u00A0kg`,
-    line.targetCones === null ? null : `Target ${line.targetCones}\u00A0cones`,
-    order.lines.length > 1
-      ? `+\u00A0${order.lines.length - 1}\u00A0more`
-      : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  return (
+    [
+      line.denier,
+      line.colorName || "Undyed",
+      line.targetKg === null
+        ? null
+        : `Target about ${fmtKg(line.targetKg)}\u00A0kg`,
+      line.targetCones === null
+        ? null
+        : `Target ${line.targetCones}\u00A0cones`,
+      order.lines.length > 1
+        ? `+\u00A0${order.lines.length - 1}\u00A0more`
+        : null,
+    ]
+      .filter(Boolean)
+      // The space after each dot cannot break, so a wrapped line starts with
+      // "· more" instead of ending on a dangling dot.
+      .join(" ·\u00A0")
+  );
 }
 
 function OrderStatusBadge({ status }: { status: OrderStatus }) {
@@ -992,7 +1000,7 @@ export function OrdersPage() {
                                 >
                                   Party / order
                                 </SortableHeading>
-                                <th scope="col">Items / Targets</th>
+                                <th scope="col">Items / targets</th>
                                 <SortableHeading
                                   column="date"
                                   sort={sort}

@@ -368,7 +368,7 @@ export function ColorRecipesPage() {
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search color recipes"
-              placeholder="Search shade, code, party or ingredient"
+              placeholder="Search shades, parties or dyes"
               sort={sort}
               sortOptions={SORT_OPTIONS}
               onSortChange={setSort}
@@ -537,7 +537,7 @@ export function ColorRecipesPage() {
                           sort={sort}
                           onSortChange={setSort}
                         >
-                          Color / Shade
+                          Color / shade
                         </SortableHeading>
                         <th scope="col">Party</th>
                         <SortableHeading

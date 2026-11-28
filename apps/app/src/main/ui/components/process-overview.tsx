@@ -151,7 +151,19 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     const order = row.order;
     const first = order.lines[0];
     const line = first
-      ? `${first.denier}${first.colorName ? ` · ${first.colorName}` : " · Undyed"}${first.targetKg !== null ? ` · Target ~${fmtKg(first.targetKg)}\u00A0kg` : ""}${first.targetCones !== null ? ` · Target ${first.targetCones}\u00A0cones` : ""}`
+      ? [
+          first.denier,
+          first.colorName || "Undyed",
+          first.targetKg !== null
+            ? `Target about ${fmtKg(first.targetKg)}\u00A0kg`
+            : null,
+          first.targetCones !== null
+            ? `Target ${first.targetCones}\u00A0cones`
+            : null,
+        ]
+          .filter(Boolean)
+          // A wrapped line starts with "· next fact", never ends on a dot.
+          .join(" ·\u00A0")
       : "No items";
     const statuses = {
       open: "Open",
@@ -171,9 +183,10 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
       sourceId: formatOrderNumber(order.number),
       source: `${formatOrderNumber(order.number)} · ${fmtDay(order.date)}${order.dueDate ? ` · Due ${fmtDay(order.dueDate)}` : ""}`,
       quantity:
-        order.lines.length > 1 ? `${order.lines.length} items · ${line}` : line,
+        order.lines.length > 1
+          ? `${order.lines.length}\u00A0items ·\u00A0${line}`
+          : line,
       detail: [
-        order.lines.length > 1 ? statuses[order.status] : null,
         order.orderType === "own_yarn"
           ? "Our yarn"
           : order.orderType === "party_yarn"
@@ -185,13 +198,18 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
         .join(" · "),
       chips: [
         {
-          label:
-            order.lines.length > 1
-              ? `${completed} of ${order.lines.length} done`
-              : statuses[order.status],
+          label: statuses[order.status],
           tone: orderStatusBadgeVariant(order.status),
           status: order.status,
         },
+        ...(order.lines.length > 1
+          ? [
+              {
+                label: `${completed} of ${order.lines.length} done`,
+                tone: "secondary" as const,
+              },
+            ]
+          : []),
         ...(overdue
           ? [{ label: "Overdue", tone: "destructive" as const }]
           : []),
@@ -699,6 +717,7 @@ export function ProcessOverview({
         titleText: item.name,
         meta: item.source,
         quantity: item.quantity,
+        quantityIsText: item.quantityKg === undefined,
         detail: item.detail || undefined,
         status: <StatusBadges chips={item.chips} />,
       };
@@ -714,7 +733,7 @@ export function ProcessOverview({
     totalCount === undefined ? rows.length === 0 : totalCount === 0;
 
   return (
-    <section className="register-section process-overview">
+    <section className="register-section process-overview" data-view={view}>
       <div className="register-toolbar process-toolbar">
         <InputGroup className="register-search" role="search">
           <InputGroupAddon align="inline-start">

@@ -1794,6 +1794,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   ) {
     display: contents;
   }
+  /* Pages with a header More button and pages without one keep the title on
+     the same line, so switching pages does not shift the heading. */
+  .page-header-main {
+    min-height: var(--touch-min);
+  }
   .shell-page-exit .page-primary-action {
     display: none;
   }

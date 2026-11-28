@@ -614,6 +614,10 @@
   border-radius: var(--radius-full);
 }
 
+.register-search input {
+  text-overflow: ellipsis;
+}
+
 .register-search input::-webkit-search-cancel-button {
   display: none;
 }
@@ -916,7 +920,7 @@
 
 .raw-material-table td:nth-child(2) {
   min-width: 7rem;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .raw-material-table td:nth-last-child(2) {
@@ -1063,9 +1067,18 @@
   gap: 2px var(--space-inline);
 }
 
-/* Owner gets its own column once the sidebar and the labelled row actions
- * leave enough room; narrower layouts show it beneath the sender. */
-@media (width >= 1280px) {
+/* Owner gets its own column once the table itself is wide enough for it
+ * beside the labelled row actions; narrower tables show it beneath the
+ * sender, so the lot counts keep their room. */
+.register-owner-cell {
+  display: none;
+}
+
+@container register-table (width >= 80rem) {
+  .register-owner-cell {
+    display: table-cell;
+  }
+
   .table-owner-secondary {
     display: none;
   }
@@ -1230,12 +1243,20 @@ button.receipt-title:hover {
   display: -webkit-box;
   margin-top: var(--space-unit);
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: 1.35;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.receipt-fact-nowrap {
+  white-space: nowrap;
+}
+
+:root[data-text-large] .receipt-fact-nowrap {
+  white-space: normal;
 }
 
 [data-text-large] .receipt-details {
@@ -1554,20 +1575,16 @@ button.receipt-title:hover {
   border-bottom: 0;
 }
 
-.device-session-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-inline);
-  margin-top: var(--space-inline);
+.device-session .device-name {
+  font-weight: 600;
 }
 
 .device-last-active {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: var(--space-unit) var(--space-inline);
-  margin: 0;
+  margin-top: var(--space-unit);
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
 }
@@ -1708,12 +1725,12 @@ button.receipt-title:hover {
   :where(.section-chips[data-fade-end]:not([data-fade-start])) {
     -webkit-mask-image: linear-gradient(
       to right,
-      var(--foreground) calc(100% - var(--space-8)),
+      var(--foreground) calc(100% - var(--space-5)),
       transparent
     );
     mask-image: linear-gradient(
       to right,
-      var(--foreground) calc(100% - var(--space-8)),
+      var(--foreground) calc(100% - var(--space-5)),
       transparent
     );
   }
@@ -1721,27 +1738,27 @@ button.receipt-title:hover {
     -webkit-mask-image: linear-gradient(
       to right,
       transparent,
-      var(--foreground) var(--space-8)
+      var(--foreground) var(--space-5)
     );
     mask-image: linear-gradient(
       to right,
       transparent,
-      var(--foreground) var(--space-8)
+      var(--foreground) var(--space-5)
     );
   }
   :where(.section-chips[data-fade-start][data-fade-end]) {
     -webkit-mask-image: linear-gradient(
       to right,
       transparent,
-      var(--foreground) var(--space-8),
-      var(--foreground) calc(100% - var(--space-8)),
+      var(--foreground) var(--space-5),
+      var(--foreground) calc(100% - var(--space-5)),
       transparent
     );
     mask-image: linear-gradient(
       to right,
       transparent,
-      var(--foreground) var(--space-8),
-      var(--foreground) calc(100% - var(--space-8)),
+      var(--foreground) var(--space-5),
+      var(--foreground) calc(100% - var(--space-5)),
       transparent
     );
   }
@@ -1796,6 +1813,9 @@ button.receipt-title:hover {
   }
   .receipt-card:last-child {
     border-bottom: 0;
+  }
+  .ui-register [data-slot="empty"] {
+    padding-block: var(--space-8);
   }
   /* The one phone page action floats over the shell column, outside the page
      frame, so a page transition transform never becomes its containing block.

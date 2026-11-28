@@ -245,7 +245,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
             onClick={() => history(record)}
           >
             <History aria-hidden />
-            Change history
+            History
           </Button>
         </RegisterCardActions>
       </li>
@@ -620,7 +620,7 @@ export function MastersPage() {
               </div>
             </nav>
             <div className="master-section-heading">
-              <p className="text-(length:--text-body) text-muted-foreground">
+              <p className="text-(length:--text-meta) text-muted-foreground">
                 {list.description}
               </p>
             </div>

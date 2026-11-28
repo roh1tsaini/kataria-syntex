@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from "react";
+import { Fragment, type HTMLAttributes, type ReactNode } from "react";
 import { Skeleton } from "@/ui/components/motion";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
@@ -25,12 +25,23 @@ export function RegisterCardFacts({
 }: {
   facts: readonly (string | null | undefined)[];
 }) {
-  const text = facts.filter(Boolean).join(" · ");
-  return text ? (
+  const items = facts.filter((fact): fact is string => Boolean(fact));
+  if (!items.length) return null;
+  const text = items.join(" · ");
+  return (
     <p className="receipt-details tabular-nums" title={text}>
-      {text}
+      {items.map((fact, index) => (
+        <Fragment key={`${index}-${fact}`}>
+          {index > 0 && " · "}
+          <span
+            className={fact.length <= 24 ? "receipt-fact-nowrap" : undefined}
+          >
+            {fact}
+          </span>
+        </Fragment>
+      ))}
     </p>
-  ) : null;
+  );
 }
 
 export function RegisterCardActions({
