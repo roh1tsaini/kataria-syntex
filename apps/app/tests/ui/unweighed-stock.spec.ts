@@ -6,6 +6,7 @@ import {
   openReceiptHistory,
   receiptRows,
   searchAndSettle,
+  receiptDetailPage,
 } from "./fixtures/app";
 import type { Page } from "@playwright/test";
 import type { JobWorkData } from "@kataria-syntex/shared";
@@ -102,7 +103,9 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     await expect(edit).toBeHidden();
     // The save returns to the detail page, so step back to the register.
+    await expect(receiptDetailPage(page)).toBeVisible();
     await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(receiptDetailPage(page)).toBeHidden();
     await expect(row).not.toContainText("Unknown");
     await openReceiptHistory(page, row);
     const history = page.locator(`[data-work-page="receipt-history"]`);

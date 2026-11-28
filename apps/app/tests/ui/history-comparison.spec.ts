@@ -4,6 +4,7 @@ import {
   newReceipt,
   openReceiptEdit,
   openReceiptHistory,
+  receiptDetailPage,
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
@@ -26,7 +27,10 @@ for (const theme of ["light", "dark"] as const) {
     await edit.getByLabel("Net weight", { exact: false }).fill("15");
     await edit.getByRole("button", { name: "Save changes" }).click();
     // The save returns to the detail page, so step back to the register.
+    await expect(edit).toBeHidden();
+    await expect(receiptDetailPage(page)).toBeVisible();
     await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(receiptDetailPage(page)).toBeHidden();
     await openReceiptHistory(page, row);
     const history = page.locator(`[data-work-page="receipt-history"]`);
 
@@ -104,7 +108,10 @@ test("legacy changes disclose missing evidence while creation remains visible", 
   await edit.getByLabel("Net weight", { exact: false }).fill("15");
   await edit.getByRole("button", { name: "Save changes" }).click();
   // The save returns to the detail page, so step back to the register.
+  await expect(edit).toBeHidden();
+  await expect(receiptDetailPage(page)).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(receiptDetailPage(page)).toBeHidden();
   await page.route("**/api/raw-material/*/history", async (route) => {
     const response = await demoApi.request(route.request().url());
     const payload = await response.json();
