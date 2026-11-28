@@ -614,8 +614,8 @@ export function SecurityPanel({
                   <div className="settings-list-main">
                     <p className="settings-list-title">Authenticator</p>
                     <p className="settings-list-meta">
-                      To replace it, use the private Telegram recovery flow with
-                      /recover.
+                      Set up a new authenticator app using a recovery code from
+                      your private Telegram chat.
                     </p>
                   </div>
                   <Button

@@ -1740,10 +1740,12 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
           quantity={
             <div className="receipt-weight">
               <span className="receipt-weight-value">
-                {pendingValue(entry)}
-              </span>
-              <span className="receipt-weight-unit">
-                {entry.pendingKg < 0 ? "over" : "pending"}
+                <span className="receipt-weight-number">
+                  {fmtKg(Math.abs(entry.pendingKg))}
+                </span>
+                <span className="receipt-weight-unit">
+                  kg {entry.pendingKg < 0 ? "over" : "pending"}
+                </span>
               </span>
               <p className="receipt-weight-stock">
                 {fmtKg(entry.deliveredKg)} of {fmtKg(entry.plannedKg)} kg
@@ -1767,6 +1769,7 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
             entry.deliveryPartyName ?? "No delivery party",
             ...(entry.brokerName ? [`Broker: ${entry.brokerName}`] : []),
             fmtDay(entry.date),
+            entry.sendNumber,
           ]}
         />
         <RegisterCardActions status={pendingBadge(entry)}>
@@ -1792,10 +1795,10 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
           >
             {shadeDisplay(entry)}
           </button>
-          <div className="table-secondary">
-            {entry.denier ?? "Quality not specified"}
+          <div className="table-secondary flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>{entry.denier ?? "Quality not specified"}</span>
+            {pendingBadge(entry)}
           </div>
-          <div className="mt-1">{pendingBadge(entry)}</div>
         </div>
       </td>
       <td>
@@ -1821,7 +1824,7 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
       </td>
       <td className="numeric">{fmtKg(entry.plannedKg)}</td>
       <td className="numeric">{fmtKg(entry.deliveredKg)}</td>
-      <td className="numeric font-medium text-foreground">
+      <td className="numeric font-semibold text-foreground">
         {fmtKg(entry.pendingKg)}
       </td>
       {canManage && (
@@ -2406,7 +2409,7 @@ export function ColourProgramPage() {
                     search={search}
                     onSearchChange={setSearch}
                     searchLabel="Search color program"
-                    placeholder="Search shade, denier, party, broker or worker"
+                    placeholder="Search entries"
                     sort={sort}
                     sortOptions={SORT_OPTIONS}
                     onSortChange={setSort}

@@ -1426,7 +1426,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   display: flex;
   min-width: 0;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3) var(--space-grid);
 }
@@ -1476,7 +1476,8 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   padding-block: var(--space-3);
   overflow-wrap: anywhere;
 }
-.settings-list-row + .settings-list-row {
+.settings-list-row + .settings-list-row,
+.settings-list-row + .settings-list-empty {
   border-top: var(--border-w) solid var(--border);
 }
 .settings-list-main {
@@ -1509,9 +1510,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   }
 }
 .settings-list-empty {
-  padding-block: var(--space-3);
+  padding-block: var(--space-grid);
   color: var(--muted-foreground);
-  font-size: var(--text-meta);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
 }
 .settings-section-form {
   display: flex;

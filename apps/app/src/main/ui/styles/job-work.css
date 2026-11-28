@@ -493,7 +493,8 @@
 }
 
 /* Job statement: the month stepper sizes to its content and the worker control
- * takes the rest of the row; phone stacks them. */
+ * takes the rest of the row; phone stacks them. The circles sit on the input's
+ * line, below the field's own label. */
 .job-reconciliation-controls {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -503,12 +504,41 @@
 .job-reconciliation-month {
   display: flex;
   min-width: 0;
-  align-items: center;
+  align-items: flex-end;
   gap: var(--space-inline);
 }
-.job-reconciliation-month > input {
+.job-reconciliation-month-field {
   min-width: 0;
   flex: 1 1 auto;
+}
+@media (width >= 768px) {
+  .job-reconciliation-month-field {
+    max-inline-size: 14rem;
+  }
+}
+/* Phone keeps Report actions beside the summary it acts on. */
+.job-reconciliation-report-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-inline);
+}
+/* Phone: the report menu sits in the summary's top-right corner instead of
+   taking a row of its own. */
+@media (width < 768px) {
+  .register-section:has(> .job-reconciliation-report-actions) {
+    position: relative;
+  }
+  .register-section > .job-reconciliation-report-actions {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+  }
+  .register-section:has(> .job-reconciliation-report-actions)
+    > .register-summary {
+    padding-inline-end: calc(var(--control-h) + var(--space-inline));
+  }
 }
 .job-reconciliation-content {
   display: flex;
@@ -563,13 +593,26 @@
 .job-reconciliation-empty {
   padding-inline: var(--space-unit);
 }
+/* An empty lower section keeps its note inside the same card the filled
+ * section uses, so the page stays one column of surfaces. */
+.ui-surface > .job-reconciliation-empty {
+  padding: 0;
+}
+.ui-register > .job-reconciliation-empty {
+  padding: var(--surface-padding) var(--space-grid);
+}
 .job-reconciliation-card-facts {
   margin-top: var(--space-3);
 }
-/* The total row closes the quality table with foreground figures. */
+/* The total row closes the quality table with foreground figures under one
+ * full-strength rule, so the last body row drops its hairline. */
+.job-reconciliation-table tbody tr:last-child td {
+  border-bottom: 0;
+}
 .job-reconciliation-table tfoot :is(th, td) {
   height: var(--row-h-data);
   padding: var(--table-row-padding) var(--table-px);
+  border-top: var(--border-w) solid var(--border);
   border-bottom: 0;
   background: var(--card);
   color: var(--foreground);

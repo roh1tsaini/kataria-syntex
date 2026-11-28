@@ -270,3 +270,49 @@ for (const theme of ["light", "dark"] as const) {
     );
   });
 }
+
+test("month field reads the chosen month and picks another from its grid", async ({
+  page,
+}) => {
+  await page.goto("/job-work");
+  await page.getByRole("link", { name: "Reconciliation", exact: true }).click();
+  await expect(page).toHaveURL(/\/job-work\/reconciliation/);
+
+  const field = page.getByLabel("Month", { exact: true });
+  await expect(field).toBeVisible();
+  // Read the clock after the page picks its month, so a month boundary cannot
+  // leave the expectation one month behind.
+  const base = new Date();
+  const monthLabel = (offset: number) =>
+    new Date(
+      Date.UTC(base.getFullYear(), base.getMonth() + offset, 1),
+    ).toLocaleDateString("en-IN", {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  await expect(field).toHaveValue(monthLabel(0));
+
+  await page.getByRole("button", { name: /^Choose month,/ }).click();
+  const grid = page.getByRole("grid");
+  await expect(grid.getByRole("button")).toHaveCount(12);
+
+  // Arrow keys move between months and Enter picks the focused one.
+  await grid.getByRole("button", { name: monthLabel(0), exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  const next = grid.getByRole("button", { name: monthLabel(1), exact: true });
+  await expect(next).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(grid).toHaveCount(0);
+  await expect(field).toHaveValue(monthLabel(1));
+
+  // The year stepper browses ahead; Escape leaves the month unchanged.
+  await page.getByRole("button", { name: /^Choose month,/ }).click();
+  await page.getByRole("button", { name: "Next year", exact: true }).click();
+  await expect(
+    grid.getByRole("button", { name: monthLabel(13), exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(grid).toHaveCount(0);
+  await expect(field).toHaveValue(monthLabel(1));
+});

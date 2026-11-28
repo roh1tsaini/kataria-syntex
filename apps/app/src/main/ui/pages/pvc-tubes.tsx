@@ -407,7 +407,7 @@ export function PvcTubesPage() {
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search PVC tubes"
-              placeholder="Search supplier, size or year"
+              placeholder="Search tubes"
               sort={sort}
               sortOptions={SORT_OPTIONS}
               onSortChange={setSort}
@@ -560,7 +560,7 @@ export function PvcTubesPage() {
                           Pieces / bag
                         </th>
                         <th scope="col" className="numeric">
-                          Weight / tube
+                          Weight / tube kg
                         </th>
                         <th scope="col" className="numeric">
                           Allowance
@@ -571,7 +571,7 @@ export function PvcTubesPage() {
                           sort={sort}
                           onSortChange={setSort}
                         >
-                          Balance
+                          Balance kg
                         </SortableHeading>
                         <th
                           scope="col"
@@ -625,15 +625,15 @@ export function PvcTubesPage() {
                               <td className="numeric">
                                 {item.totals.weightPerPieceKg === null
                                   ? "Not counted"
-                                  : `${formatPvcPieceWeight(
+                                  : formatPvcPieceWeight(
                                       item.totals.weightPerPieceKg,
-                                    )} kg`}
+                                    )}
                               </td>
                               <td className="numeric">
                                 {allowanceLabel(item.lossPercent)}
                               </td>
-                              <td className="numeric">
-                                {kgLabel(item.totals.balanceKg)}
+                              <td className="numeric font-semibold text-foreground">
+                                {fmtKg(item.totals.balanceKg)}
                               </td>
                               <td className="register-col-actions">
                                 <div className="register-row-actions">

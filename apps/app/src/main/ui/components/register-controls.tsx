@@ -175,9 +175,19 @@ export function RegisterToolbar<Key extends string>({
       {item.label}
     </SelectItem>
   ));
-  // Phone pairs search with one Filter button (accessible name Filter and sort) that holds sort and view.
-  const filterName = phone ? "Filter and sort" : "Filters";
-  const filterButtonLabel = phone ? "Filter" : "Filters";
+  // Phone pairs search with one button that holds sort and view, plus any
+  // filter fields. A register that only sorts names it Sort.
+  const hasFilters = Boolean(children);
+  const filterName = phone
+    ? hasFilters
+      ? "Filter and sort"
+      : "Sort"
+    : "Filters";
+  const filterButtonLabel = phone
+    ? hasFilters
+      ? "Filter"
+      : "Sort"
+    : "Filters";
   const filterButton = (
     <Button
       variant="outline"
@@ -190,7 +200,11 @@ export function RegisterToolbar<Key extends string>({
       aria-expanded={filtersOpen}
       onClick={phone ? () => setFiltersOpen(true) : undefined}
     >
-      <ListFilter aria-hidden />
+      {phone && !hasFilters ? (
+        <ArrowDownUp aria-hidden />
+      ) : (
+        <ListFilter aria-hidden />
+      )}
       {filterButtonLabel}
       {filters.length > 0 && <CountPill>{filters.length}</CountPill>}
     </Button>

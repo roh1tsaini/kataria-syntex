@@ -34,13 +34,15 @@ import { restoreRecycleItem } from "@/lib/business-api";
 import { recycleBinKeys, recycleBinPageQuery } from "@/lib/recycle-bin-queries";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
-import { LeadTile } from "@/ui/components/lead-tile";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
   REGISTER_ACTION,
   RegisterCard,
+  RegisterCardActions,
+  RegisterCardFacts,
+  RegisterCardHeader,
   RegisterTable,
   RegisterToolbarSkeleton,
 } from "@/ui/components/register-card";
@@ -117,6 +119,7 @@ const DEADLINE_OPTIONS = [
 const RecycleRegisterRow = memo(function RecycleRegisterRow({
   item,
   index,
+  isLast = false,
   start,
   measure,
   disabled,
@@ -126,6 +129,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
 }: {
   item: RecycleItem;
   index: number;
+  isLast?: boolean;
   start?: number;
   measure: (element: HTMLElement | null) => void;
   disabled: boolean;
@@ -137,52 +141,51 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
     return (
       <li
         data-index={index}
+        data-last={isLast ? "" : undefined}
         ref={measure}
         className="receipt-card"
         style={{
           transform: `translateY(${start}px)`,
         }}
       >
-        <div className="flex items-start gap-3">
-          <LeadTile ariaHidden>
-            <Trash2 aria-hidden />
-          </LeadTile>
-          <div className="min-w-0 flex-1">
-            <p className="receipt-title">{item.title}</p>
-            <p className="mt-1 text-(length:--text-meta) text-muted-foreground">
-              {rowMeta(item)}
-            </p>
-            <p className="mt-1 text-(length:--text-meta) tabular-nums text-muted-foreground">
-              Deleted {deletedLabel}{" "}
-            </p>
-          </div>
-        </div>
-        <div className="receipt-footer">
-          <span className="receipt-owner">
-            {item.purgeAt === null
-              ? "Retained for stock history"
-              : `Restore until ${fmtDay(item.purgeAt)}`}
-          </span>
-          <div className="receipt-actions">
-            <LoadingButton
-              {...REGISTER_ACTION}
-              disabled={disabled}
-              loading={loading}
-              aria-label={`Restore ${item.title}`}
-              onClick={() => void onRestore(item)}
-            >
-              <RotateCcw aria-hidden />
-              Restore
-            </LoadingButton>
-          </div>
-        </div>
+        <RegisterCardHeader>
+          <p className="receipt-title">{item.title}</p>
+        </RegisterCardHeader>
+        <RegisterCardFacts
+          facts={[
+            entityLabels[item.entity],
+            item.companyName,
+            item.description,
+            `Deleted ${deletedLabel}`,
+          ]}
+        />
+        <RegisterCardActions
+          status={
+            <span className="whitespace-nowrap tabular-nums text-(length:--text-meta) text-muted-foreground">
+              {item.purgeAt === null
+                ? "Retained for stock history"
+                : `Restore until ${fmtDay(item.purgeAt)}`}
+            </span>
+          }
+        >
+          <LoadingButton
+            {...REGISTER_ACTION}
+            disabled={disabled}
+            loading={loading}
+            aria-label={`Restore ${item.title}`}
+            onClick={() => void onRestore(item)}
+          >
+            <RotateCcw aria-hidden />
+            Restore
+          </LoadingButton>
+        </RegisterCardActions>
       </li>
     );
   }
   return (
     <tr data-index={index} ref={measure} className="group/deleted-record">
       <td className="w-full max-w-0">
-        <p className="record-owner-name font-semibold text-foreground">
+        <p className="record-owner-name font-medium text-foreground">
           {item.title}
         </p>
         <p className="record-owner-name table-secondary">{rowMeta(item)}</p>
@@ -377,15 +380,6 @@ export function RecycleBinPage() {
         description="Recover deleted records from any company."
       />
 
-      <div className="register-note" role="note">
-        <Info aria-hidden />
-        <p>
-          Ordinary records stay here for 30 days. Receipts linked to stock
-          checks or issued sends are retained. Restoring returns the entry to
-          its original company and keeps its stock history.
-        </p>
-      </div>
-
       {loadError && (
         <ScreenNotice
           tone="error"
@@ -451,6 +445,14 @@ export function RecycleBinPage() {
                   }
                 />
               </RegisterToolbar>
+              <div className="register-note" role="note">
+                <Info aria-hidden />
+                <p>
+                  Ordinary records stay here for 30 days. Receipts linked to
+                  stock checks or issued sends are retained. Restoring returns
+                  the entry to its original company and keeps its stock history.
+                </p>
+              </div>
               <RegisterCard>
                 {(summary?.total ?? 0) === 0 ? (
                   <Empty className="m-3 border-0 md:m-4">
@@ -555,6 +557,7 @@ export function RecycleBinPage() {
                               key={`${item.entity}:${item.id}`}
                               item={item}
                               index={virtualRow.index}
+                              isLast={virtualRow.index === rows.length - 1}
                               start={virtualRow.start}
                               measure={cardsWindow.measureElement}
                               disabled={

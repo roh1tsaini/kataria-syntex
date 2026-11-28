@@ -48,9 +48,9 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
     "Supplier",
     "Tube size",
     "Pieces / bag",
-    "Weight / tube",
+    "Weight / tube kg",
     "Allowance",
-    "Balance",
+    "Balance kg",
     "Actions",
   ],
 };
@@ -64,9 +64,9 @@ const NUMERIC_COLUMNS = new Map<string, "weight" | "value">([
   ["Net received", "weight"],
   // PVC figures size to their own values; the loaded table sets no kg width.
   ["Pieces / bag", "value"],
-  ["Weight / tube", "value"],
+  ["Weight / tube kg", "value"],
   ["Allowance", "value"],
-  ["Balance", "value"],
+  ["Balance kg", "value"],
 ]);
 
 function numericClass(column: string) {

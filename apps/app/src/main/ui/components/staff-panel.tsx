@@ -130,6 +130,9 @@ function StaffRow({
   disabled: boolean;
   onOpen: () => void;
 }) {
+  const meta = [person.workRoleName ?? "No work role", person.username]
+    .filter(Boolean)
+    .join(" · ");
   return (
     <button
       type="button"
@@ -139,6 +142,7 @@ function StaffRow({
     >
       <span className="settings-list-main">
         <span className="settings-list-title">{person.name}</span>
+        <span className="settings-list-meta">{meta}</span>
       </span>
       <span className="flex shrink-0 items-center gap-(--space-inline)">
         <Badge
@@ -157,9 +161,9 @@ function StaffRow({
 }
 
 /**
- * The staff and work-role index sections: staff rows show name and status,
- * opening the dedicated staff page on tap; section header actions sit top-aligned
- * at one shared size.
+ * The staff and work-role index sections: staff rows show name, role, username
+ * and status, opening the dedicated staff page on tap; section header actions
+ * sit top-aligned at one shared size.
  */
 export function StaffSections({
   roles,

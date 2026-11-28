@@ -1019,3 +1019,23 @@ test("recycle bin bounds cache to five pages and restores earlier rows on upward
   await prevResponse;
   await expect(end).toHaveText("Showing 250 of 264 records");
 });
+
+test("a register without filter fields names its phone toolbar button Sort", async ({
+  page,
+}) => {
+  test.skip(!isPhoneViewport(page), "Phone toolbar button");
+  for (const path of ["/pvc-tubes", "/masters"]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("button", { name: "Filter and sort", exact: true }),
+    ).toHaveCount(0);
+    await page.getByRole("button", { name: "Sort", exact: true }).click();
+    const sheet = page.getByRole("dialog", { name: "Sort", exact: true });
+    await expect(sheet).toBeVisible();
+    await expect(
+      sheet.getByRole("combobox", { name: "Sort by", exact: true }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+  }
+});

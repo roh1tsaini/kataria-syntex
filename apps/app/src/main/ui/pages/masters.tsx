@@ -648,7 +648,7 @@ export function MastersPage() {
               inert={changingList || records === null}
             >
               {records === null ? (
-                // Masters has no filters, so only phone keeps a Filter button.
+                // Masters has no filters, so only phone keeps a Sort button.
                 <RegisterToolbarSkeleton showFilters={false} />
               ) : (
                 <RegisterToolbar

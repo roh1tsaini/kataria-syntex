@@ -89,6 +89,7 @@ import {
   FieldLabel,
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
+import { MonthField } from "@/ui/components/ui/month-field";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
 import {
   SlidingChoiceGroup,
@@ -259,27 +260,25 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** A zero is a recorded figure, so it prints as 0 in both the body rows and the
+ * total row; only a worker figure that was never entered shows a dash. */
 function gainFigure(
   row: Pick<StatementQualityRow, "gainKg">,
   unit = "",
-  zeroAsNumber = false,
 ): string {
-  if (row.gainKg > 0 || zeroAsNumber) return `${fmtKg(row.gainKg)}${unit}`;
-  return "—";
+  return `${fmtKg(row.gainKg)}${unit}`;
 }
 
 function settlementFigure(
   row: Pick<StatementQualityRow, "shortageSettledKg" | "surplusSettledKg">,
   unit = "",
-  zeroAsNumber = false,
 ): string {
   const parts: string[] = [];
   if (row.shortageSettledKg > 0)
     parts.push(`${fmtKg(row.shortageSettledKg)}${unit}`);
   if (row.surplusSettledKg > 0)
     parts.push(`+${fmtKg(row.surplusSettledKg)}${unit} surplus`);
-  if (parts.length > 0) return parts.join(" · ");
-  return zeroAsNumber ? `${fmtKg(0)}${unit}` : "—";
+  return parts.length > 0 ? parts.join(" · ") : `${fmtKg(0)}${unit}`;
 }
 
 function ourFigureText(
@@ -564,7 +563,6 @@ function QualityCardFacts({
   surplusSettledKg,
   workerClosingKg,
   diffClosingKg,
-  zeroTotals = false,
 }: {
   openingKg: number;
   outKg: number;
@@ -574,7 +572,6 @@ function QualityCardFacts({
   surplusSettledKg: number;
   workerClosingKg: number | null;
   diffClosingKg: number | null;
-  zeroTotals?: boolean;
 }) {
   return (
     <dl className="job-facts job-reconciliation-card-facts">
@@ -592,16 +589,12 @@ function QualityCardFacts({
       </div>
       <div>
         <dt>Gain yarn</dt>
-        <dd>{gainFigure({ gainKg }, " kg", zeroTotals)}</dd>
+        <dd>{gainFigure({ gainKg }, " kg")}</dd>
       </div>
       <div>
         <dt>Shortage / surplus</dt>
         <dd>
-          {settlementFigure(
-            { shortageSettledKg, surplusSettledKg },
-            " kg",
-            zeroTotals,
-          )}
+          {settlementFigure({ shortageSettledKg, surplusSettledKg }, " kg")}
         </dd>
       </div>
       <div>
@@ -684,7 +677,10 @@ function QualityBalanceSection({
                   quantity={
                     <div className="receipt-weight">
                       <span className="receipt-weight-value">
-                        {signedKgText(row.closingKg)}
+                        <span className="receipt-weight-number">
+                          {signedFigure(row.closingKg)}
+                        </span>
+                        <span className="receipt-weight-unit">kg</span>
                       </span>
                       <p className="receipt-weight-stock">Closing</p>
                     </div>
@@ -712,7 +708,10 @@ function QualityBalanceSection({
                 quantity={
                   <div className="receipt-weight">
                     <span className="receipt-weight-value">
-                      {signedKgText(statement.totals.closingKg)}
+                      <span className="receipt-weight-number">
+                        {signedFigure(statement.totals.closingKg)}
+                      </span>
+                      <span className="receipt-weight-unit">kg</span>
                     </span>
                     <p className="receipt-weight-stock">Closing</p>
                   </div>
@@ -729,7 +728,6 @@ function QualityBalanceSection({
                 surplusSettledKg={statement.totals.surplusSettledKg}
                 workerClosingKg={comparison.dyerClosingKg}
                 diffClosingKg={comparison.differences.closingKg}
-                zeroTotals
               />
             </li>
           </ul>
@@ -811,11 +809,9 @@ function QualityBalanceSection({
                   <td className="numeric">
                     {fmtKg(statement.totals.returnedKg)}
                   </td>
+                  <td className="numeric">{gainFigure(statement.totals)}</td>
                   <td className="numeric">
-                    {gainFigure(statement.totals, "", true)}
-                  </td>
-                  <td className="numeric">
-                    {settlementFigure(statement.totals, "", true)}
+                    {settlementFigure(statement.totals)}
                   </td>
                   <td className="numeric">
                     {signedFigure(statement.totals.closingKg)}
@@ -1197,10 +1193,12 @@ function WorkerComparisonSection({
           )}
         </div>
       ) : (
-        <p className="job-reconciliation-empty">
-          No worker figures entered for {statement.monthLabel}. Enter the
-          worker&apos;s own report and invoice weights to spot differences.
-        </p>
+        <div className="ui-surface job-detail-section">
+          <p className="job-reconciliation-empty">
+            No worker figures entered for {statement.monthLabel}. Enter the
+            worker&apos;s own report and invoice weights to spot differences.
+          </p>
+        </div>
       )}
     </section>
   );
@@ -1261,10 +1259,12 @@ function SettlementsSection({
         </p>
       </div>
       {statement.settlements.length === 0 ? (
-        <p className="job-reconciliation-empty">
-          No shortage or surplus settlements recorded for {statement.monthLabel}
-          .
-        </p>
+        <RegisterCard>
+          <p className="job-reconciliation-empty">
+            No shortage or surplus settlements recorded for{" "}
+            {statement.monthLabel}.
+          </p>
+        </RegisterCard>
       ) : (
         <RegisterCard>
           {phone ? (
@@ -2426,7 +2426,6 @@ export default function JobReconciliationPage() {
         <Button
           type="button"
           variant="outline"
-          size="sm"
           disabled={refreshing}
           onClick={handleExportCsv}
         >
@@ -2436,7 +2435,6 @@ export default function JobReconciliationPage() {
         <Button
           type="button"
           variant="outline"
-          size="sm"
           disabled={refreshing}
           onClick={() => void handlePrintStatement()}
         >
@@ -2703,49 +2701,44 @@ export default function JobReconciliationPage() {
                   aria-label="Month and worker"
                 >
                   <div className="job-reconciliation-controls">
-                    <Field>
-                      <FieldLabel htmlFor="statement-month">Month</FieldLabel>
-                      <div className="job-reconciliation-month">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          shape="circle"
-                          aria-label="Previous month"
-                          title="Previous month"
-                          disabled={!previousMonth}
-                          onClick={() => {
-                            if (previousMonth) setMonth(previousMonth);
-                          }}
-                        >
-                          <ChevronLeft aria-hidden />
-                        </Button>
-                        <Input
-                          id="statement-month"
-                          type="month"
-                          className="tabular-nums"
-                          value={month}
-                          onChange={(event) => {
-                            if (event.target.value)
-                              setMonth(event.target.value);
-                          }}
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          shape="circle"
-                          aria-label="Next month"
-                          title="Next month"
-                          disabled={!nextMonth}
-                          onClick={() => {
-                            if (nextMonth) setMonth(nextMonth);
-                          }}
-                        >
-                          <ChevronRight aria-hidden />
-                        </Button>
-                      </div>
-                    </Field>
+                    <div className="job-reconciliation-month">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        shape="circle"
+                        aria-label="Previous month"
+                        title="Previous month"
+                        disabled={!previousMonth}
+                        onClick={() => {
+                          if (previousMonth) setMonth(previousMonth);
+                        }}
+                      >
+                        <ChevronLeft aria-hidden />
+                      </Button>
+                      <MonthField
+                        label="Month"
+                        value={month}
+                        onChange={(next) => {
+                          if (isYearMonth(next)) setMonth(next);
+                        }}
+                        className="job-reconciliation-month-field"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="icon"
+                        shape="circle"
+                        aria-label="Next month"
+                        title="Next month"
+                        disabled={!nextMonth}
+                        onClick={() => {
+                          if (nextMonth) setMonth(nextMonth);
+                        }}
+                      >
+                        <ChevronRight aria-hidden />
+                      </Button>
+                    </div>
                     {showWorkerPicker ? (
                       <PickerField
                         label="Worker"
@@ -2845,18 +2838,14 @@ export default function JobReconciliationPage() {
                   >
                     <section
                       className="register-section"
-                      aria-labelledby={
-                        phone ? "job-reconciliation-summary-heading" : undefined
+                      aria-label={
+                        phone
+                          ? `Summary for ${statement.workerName}, ${statement.monthLabel}`
+                          : undefined
                       }
                     >
                       {phone && (
-                        <RegisterBar
-                          title={
-                            <h2 id="job-reconciliation-summary-heading">
-                              {statement.workerName} · {statement.monthLabel}
-                            </h2>
-                          }
-                        >
+                        <div className="job-reconciliation-report-actions">
                           <MoreMenu
                             label="Report actions"
                             disabled={refreshing}
@@ -2875,7 +2864,7 @@ export default function JobReconciliationPage() {
                               },
                             ]}
                           />
-                        </RegisterBar>
+                        </div>
                       )}
                       <MetricStrip
                         className="register-summary job-reconciliation-summary"
