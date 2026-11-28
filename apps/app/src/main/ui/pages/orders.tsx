@@ -764,12 +764,9 @@ export function OrdersPage() {
             icon: ArrowRightLeft,
             onSelect: () => setStatusPickerOrder(row),
           };
-          if (row.status === "in_progress" && showCompleteDirectly) {
-            list.push(completeAction, changeStatusAction);
-          } else {
-            list.push(changeStatusAction);
-            if (showCompleteDirectly) list.push(completeAction);
-          }
+          // Complete leads wherever it shows, so every row reads the same.
+          if (showCompleteDirectly) list.push(completeAction);
+          list.push(changeStatusAction);
         }
       }
       list.push({
