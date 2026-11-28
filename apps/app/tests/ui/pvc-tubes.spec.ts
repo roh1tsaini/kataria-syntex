@@ -82,7 +82,9 @@ test("PVC tubes register, new item, ledger movement and correction work across w
     page.getByRole("heading", { name: "PVC tubes", level: 1 }),
   ).toBeVisible();
   await expect(
-    page.getByText(isMobile ? /286\.928\s*kg balance/ : /^286\.928$/),
+    page
+      .locator(isMobile ? ".receipt-card" : ".data-table tbody")
+      .getByText(isMobile ? /286\.928\s*kg balance/ : /^286\.928$/),
   ).toBeVisible();
 
   expect(errors).toEqual([]);

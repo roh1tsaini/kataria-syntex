@@ -260,8 +260,8 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-/** A zero is a recorded figure, so it prints as 0 in both the body rows and the
- * total row; only a worker figure that was never entered shows a dash. */
+/** Gain yarn always has a figure, so a zero prints as 0 in both the body rows
+ * and the total row. */
 function gainFigure(
   row: Pick<StatementQualityRow, "gainKg">,
   unit = "",

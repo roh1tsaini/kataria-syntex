@@ -314,6 +314,17 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await page.goto("/packing");
   await page.getByRole("button", { name: lotNo, exact: true }).click();
   await expect(page.getByText("Used in challan")).toBeVisible();
+  // Lot, shade and denier fold into one stock summary row once a source is
+  // picked; open it when it starts folded.
+  const stockRow = page.getByRole("button", {
+    name: new RegExp(`^Lot ${lotNo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`),
+  });
+  if (
+    (await stockRow.count()) &&
+    (await stockRow.getAttribute("aria-expanded")) === "false"
+  ) {
+    await stockRow.click();
+  }
   await expect(page.getByLabel("Lot number", { exact: true })).toHaveAttribute(
     "readonly",
     "",

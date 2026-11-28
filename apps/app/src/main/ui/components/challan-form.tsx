@@ -796,6 +796,7 @@ export function ChallanForm({
 
   const phone = useFormFactor();
   const typeLabelId = useId();
+  const typeNoteId = `${typeLabelId}-note`;
   const headingId = useId();
   const seriesId = useId();
   const locationLabelId = useId();
@@ -1245,7 +1246,11 @@ export function ChallanForm({
               }}
               sheetTitle="Challan type"
             >
-              <SelectTrigger aria-labelledby={typeLabelId} layout="field">
+              <SelectTrigger
+                aria-labelledby={typeLabelId}
+                aria-describedby={typeNoteId}
+                layout="field"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -1256,7 +1261,7 @@ export function ChallanForm({
                 ))}
               </SelectContent>
             </Select>
-            <FieldDescription aria-live="polite">
+            <FieldDescription id={typeNoteId} aria-live="polite">
               {initialDraft
                 ? `${initialDraft.challanNo} · ${financialYear}`
                 : numberQuery.data?.number

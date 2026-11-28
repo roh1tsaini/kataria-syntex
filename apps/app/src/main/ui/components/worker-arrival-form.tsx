@@ -476,7 +476,8 @@ function PortionInputs({
       portion.lot ||
       errors[`${path}.cones`] ||
       errors[`${path}.bags`] ||
-      errors[`${path}.denier`],
+      errors[`${path}.denier`] ||
+      errors[`${path}.lot`],
     ) || Boolean(portion.denier && portion.denier !== inheritedDenier);
   function setFirstSend(sendId: string | null) {
     if (firstLink) {
