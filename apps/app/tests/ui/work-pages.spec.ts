@@ -667,7 +667,7 @@ test("Ctrl or Cmd + comma opens Settings; a pending save blocks it", async ({
   expect(posts).toBe(1);
 });
 
-test("deep-link ?entry=<id> opens the edit page and consumes the parameter", async ({
+test("deep-link ?entry=<id> opens the receipt page and consumes the parameter", async ({
   page,
   demoApi,
 }) => {
@@ -682,11 +682,9 @@ test("deep-link ?entry=<id> opens the edit page and consumes the parameter", asy
   expect(entry).toBeTruthy();
 
   await page.goto(`/raw-material?entry=${entry?.id}`);
-  await expect(
-    page.getByRole("heading", { name: "Edit receipt", exact: true }),
-  ).toBeVisible();
+  await expect(page.locator('[data-work-page="receipt-detail"]')).toBeVisible();
   await expect(page).not.toHaveURL(/entry=/);
-  await expect(page).toHaveURL(/task=receipt./);
+  await expect(page).toHaveURL(/task=receipt-detail\./);
 });
 
 test("history opens as a normal page with restore behind a confirmation", async ({

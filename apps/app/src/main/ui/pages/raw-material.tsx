@@ -678,12 +678,17 @@ export function RawMaterialPage() {
           return next;
         }
         const stack = parseWorkTaskStack(next.get(WORK_TASK_PARAM));
-        const hasReceipt = stack.some((layer) => layer.kind === "receipt");
+        // A receipt link opens the read-first receipt page, like its name
+        // in the register does.
+        const hasReceipt = stack.some(
+          (layer) =>
+            layer.kind === "receipt" || layer.kind === "receipt-detail",
+        );
         return withWorkTaskStack(next, [
           ...stack,
           ...(hasReceipt
             ? []
-            : [{ kind: "receipt", mode: "edit", id: requested.id } as const]),
+            : [{ kind: "receipt-detail", id: requested.id } as const]),
         ]);
       },
       { replace: true },
