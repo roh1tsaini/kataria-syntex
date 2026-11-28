@@ -5,6 +5,15 @@ function calculator(page: Page) {
   return page.getByRole("dialog", { name: "Calculator", exact: true });
 }
 
+/** The wide panel names its own close button; the dialog uses the shared
+ *  Close label. */
+function closeButton(dialog: Locator, phone: boolean) {
+  return dialog.getByRole("button", {
+    name: phone ? "Close" : "Close Calculator",
+    exact: true,
+  });
+}
+
 // Every keypad key, with the circle geometry, role layer and glyph bounds
 // that the restyle promises. Geometry is read live, never assumed.
 async function keyMetrics(dialog: Locator) {
@@ -154,7 +163,19 @@ test("calculator opens from the sidebar over the current page", async ({
   const dialog = await openCalculator(page, isMobile);
   await expect(dialog.getByLabel("Result", { exact: true })).toHaveText("0");
   await expect(page).toHaveURL(url);
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  if (!isMobile) {
+    // Wide floats the panel with no backdrop or scrim, so the page behind it
+    // stays visible and keeps taking input while the calculator is open.
+    const search = page.getByRole("searchbox", {
+      name: "Search raw material entries",
+      exact: true,
+    });
+    await expect(search).toBeVisible();
+    await search.click();
+    await expect(search).toBeFocused();
+    await expect(dialog).toBeVisible();
+  }
+  await closeButton(dialog, isMobile).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(url);
   if (isMobile) {
@@ -176,7 +197,7 @@ test("calculator leaves an unsaved receipt draft intact", async ({
   const url = page.url();
   const dialog = await openCalculator(page, false);
   await dialog.getByRole("button", { name: "9", exact: true }).click();
-  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await closeButton(dialog, false).click();
   await expect(dialog).toBeHidden();
   await expect(page).toHaveURL(url);
   await expect(form.getByLabel("Lot number", { exact: false })).toHaveValue(
@@ -230,6 +251,7 @@ test("keypad, keyboard, and tape keep exact values across reopening", async ({
   const previous = history.getByRole("button", { name: "50% = 0.5" });
   await previous.click();
   await expect(readout).toHaveText("0.5");
+  // Both presentations close on Escape while the calculator holds focus.
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -256,7 +278,7 @@ test("keys typed while the header has focus reach the keypad and Ctrl+C copies",
   await page.goto("/raw-material");
   const dialog = await openCalculator(page, isMobile);
   const readout = dialog.getByLabel("Result", { exact: true });
-  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const close = closeButton(dialog, isMobile);
 
   await close.focus();
   await page.keyboard.type("7*6=");

@@ -98,9 +98,12 @@ export function desktopBridge(): DesktopBridge | null {
   return window.desktop ?? null;
 }
 
-/** Windows uses the floating in-app calculator panel. */
+/** Web and the desktop app float the calculator panel on wide layouts. The
+ *  Android shell keeps the in-app dialog at every width, because a dragged
+ *  panel inside the WebView is not wanted there. */
 export function supportsFloatingCalculator(): boolean {
-  return desktopBridge()?.platform === "win32";
+  const host = detectHost();
+  return host === "web" || host === "electron";
 }
 
 type AppAppearancePlugin = {

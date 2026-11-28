@@ -441,8 +441,8 @@ Notifications are short, calm confirmations and problems. The app-owned stack li
 
 ### Calculator
 
-- Desktop: On Windows in the wide layout, the [floating calculator panel](src/main/ui/components/calculator-panel.tsx) starts near the bottom-right edge of the workspace. Drag its header or focus the title button and use the arrow keys to reposition it. It uses the app's surface, focus and overlay motion tokens with no backdrop.
-- The in-app [calculator dialog](src/main/ui/components/calculator-dialog.tsx) uses the shared form dialog presentation on wide layouts and the shared bottom island on phone. Opening it from the phone drawer closes the drawer first.
+- On wide layouts, the web app and the desktop app on any operating system use the [floating calculator panel](src/main/ui/components/calculator-panel.tsx). It starts near the bottom-right edge of the workspace. Drag its header or focus the title button and use the arrow keys to reposition it. It uses the app's surface, focus and overlay motion tokens with no backdrop.
+- Phone and the Android app use the in-app [calculator dialog](src/main/ui/components/calculator-dialog.tsx) with the shared bottom island at every width. Opening it from the phone drawer closes the drawer first.
 - Use the same scrollable history tape, result display and keypad in each presentation. Put Copy alongside the result and keep the keypad below the display. The result has the strongest type hierarchy and Equals is the keypad's primary action.
 - Digit keys are the elevated surface. Operator keys keep the accent tint and utility keys the muted fill, and in dark mode both gain a hairline `--border` edge and a stronger `color-mix` tone, so they never read as panel background or blur into the digits beside them.
 - The empty history is one compact line (hairline `--border` on `--card`, `--radius-surface`) centred in the tape area, so it matches the app's other empty states without filling the space finished calculations need. **Clear** appears only once the tape holds an entry; clearing the last entry hides it and moves focus to the result so typing continues.

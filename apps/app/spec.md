@@ -83,13 +83,13 @@ flowchart TB
 - **Navigation:** every work page shows a clear heading and Back action. Browser and Android Back step back through the current task before leaving its register, preserving search, filters, and scroll while the register remains mounted. Stay in the same shell and wide tab without opening a new tab. A nested page returns to its immediate parent with its draft intact.
 - **Save safety:** Back from an entry form with unsaved changes asks **Discard unsaved changes?** before leaving; an unchanged form closes at once. Validation errors and failed requests keep the draft. Pending and uncertain stock saves keep their reconciliation controls and block Back, tab close, company change, and other navigation until resolved. Resizing reflows fields without unmounting the form or controller; a layout change never resubmits a write.
 - **Settings exception:** `/settings` opens a large floating window on wide layouts and a full-screen view on phone, sharing saved values and URL navigation. Closing the wide window returns to the retained workspace; direct visits fall back to a permitted page. Detailed staff and role management still opens dedicated work pages outside the window, with Back returning to the retained Settings section and full save-safety protection.
-- **Calculator:** open it from the sidebar while keeping the current page and any unsaved draft. Closing and reopening keeps the calculation and history until the account context or app session resets. Desktop: on Windows in the wide layout, Calculator opens one movable panel inside the app and the workspace stays interactive. Selecting Calculator again focuses the panel. Other presentations use an in-app dialog.
+- **Calculator:** open it from the sidebar while keeping the current page and any unsaved draft. Closing and reopening keeps the calculation and history until the account context or app session resets. On wide layouts, the web app and the desktop app on any operating system open one movable panel inside the app and the workspace stays interactive; selecting Calculator again focuses the panel. Phone and the Android app use an in-app dialog at every width.
 - **Presentation and status:** exact geometry, action placement, and motion live in [design.md](design.md); migration and verification live in [backlog.md](backlog.md).
 
 ```mermaid
 flowchart TD
   Start["Open an action"] --> Exception{"Calculator, Settings or date control?"}
-  Exception -->|Calculator| CalculatorHost{"Windows desktop app in the wide layout?"}
+  Exception -->|Calculator| CalculatorHost{"Wide layout on web or the desktop app?"}
   CalculatorHost -->|Yes| CalculatorWindow["Show or focus the movable panel inside the app; keep workspace interactive"]
   CalculatorHost -->|No| CalculatorDialog["Show calculator over the current page"]
   CalculatorWindow --> CalculatorState["Keep draft and session calculations when Calculator closes"]
