@@ -109,7 +109,10 @@ async function switchView(
   view: "Board" | "List",
 ) {
   if (isMobile) {
-    await page.getByRole("button", { name: /^Filter and sort/ }).click();
+    // Received has no filter fields, so its phone sheet button reads "Sort".
+    await page
+      .getByRole("button", { name: /^(Filter and sort|Sort)$/ })
+      .click();
     await page.getByRole("button", { name: view, exact: true }).click();
     await closeFilterSheet(page);
   } else {

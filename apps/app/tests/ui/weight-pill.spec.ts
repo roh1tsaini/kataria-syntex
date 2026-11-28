@@ -164,5 +164,12 @@ test("moving to the next weight field keeps the pill on screen", async ({
     frames.filter((top) => top === null),
     "The pill stays on screen while the next weight field takes over.",
   ).toEqual([]);
-  expect(await pill.boundingBox()).toEqual(before);
+  // Sub-pixel layout rounding may move the pill by one pixel; anything more
+  // would be a visible jump.
+  const after = await pill.boundingBox();
+  if (!before || !after) throw new Error("Missing pill geometry");
+  expect(Math.abs(after.x - before.x)).toBeLessThanOrEqual(1);
+  expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1);
+  expect(after.width).toBe(before.width);
+  expect(after.height).toBe(before.height);
 });
