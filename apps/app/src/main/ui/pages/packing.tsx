@@ -494,7 +494,7 @@ export function PackingPage() {
                     </EmptyMedia>
                     <EmptyTitle>
                       {companyId
-                        ? "No packing records yet"
+                        ? "No packing entries yet"
                         : "Choose a company first"}
                     </EmptyTitle>
                     <EmptyDescription>

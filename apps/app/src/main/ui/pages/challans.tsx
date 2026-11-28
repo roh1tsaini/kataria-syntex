@@ -622,9 +622,7 @@ export function ChallansPage() {
                       <FileSpreadsheet aria-hidden />
                     </EmptyMedia>
                     <EmptyTitle>
-                      {companyId
-                        ? "No challan records yet"
-                        : "Choose a company first"}
+                      {companyId ? "No challans yet" : "Choose a company first"}
                     </EmptyTitle>
                     <EmptyDescription>
                       {companyId

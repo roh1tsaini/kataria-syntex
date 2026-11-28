@@ -266,7 +266,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       <td className="text-(length:--text-dense) text-muted-foreground">
         {info}
       </td>
-      <td className="text-right">
+      <td className="register-col-actions text-right">
         <div className="register-row-actions">
           <Button
             {...REGISTER_ACTION}
@@ -275,7 +275,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
             onClick={() => history(record)}
           >
             <History aria-hidden />
-            <span>Change history</span>
+            <span>History</span>
           </Button>
         </div>
       </td>
@@ -713,7 +713,10 @@ export function MastersPage() {
                                 Name
                               </SortableHeading>
                               <th scope="col">Details</th>
-                              <th scope="col" className="text-right">
+                              <th
+                                scope="col"
+                                className="register-col-actions text-right"
+                              >
                                 Actions
                               </th>
                             </tr>

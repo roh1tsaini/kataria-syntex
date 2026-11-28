@@ -110,9 +110,9 @@ function deletedFact(label: string) {
 }
 
 const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
-  { label: "Newest deleted first", sort: DEFAULT_SORT },
+  { label: "Newest first", sort: DEFAULT_SORT },
   {
-    label: "Oldest deleted first",
+    label: "Oldest first",
     sort: { key: "deletedAt", direction: "asc" },
   },
   { label: "Record: A to Z", sort: { key: "title", direction: "asc" } },

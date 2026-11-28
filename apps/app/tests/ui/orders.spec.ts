@@ -944,8 +944,10 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
       .click();
     await page.getByRole("combobox", { name: "Sort by", exact: true }).click();
     await page
-      .getByRole("option", { name: "Order number", exact: true })
-      .or(page.getByRole("button", { name: "Order number", exact: true }))
+      .getByRole("option", { name: "Order number: A to Z", exact: true })
+      .or(
+        page.getByRole("button", { name: "Order number: A to Z", exact: true }),
+      )
       .click();
     await closeFilterSheet(page);
   } else {
@@ -953,7 +955,7 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
       .getByRole("combobox", { name: "Sort records", exact: true })
       .click();
     await page
-      .getByRole("option", { name: "Order number", exact: true })
+      .getByRole("option", { name: "Order number: A to Z", exact: true })
       .click();
   }
   await expect(

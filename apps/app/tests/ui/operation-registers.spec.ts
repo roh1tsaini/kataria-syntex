@@ -129,7 +129,7 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   const { lotNo, partyName } = await seedMeasuredRawLot("KS-LOCK-1");
 
   await page.goto("/packing");
-  await expect(page.getByText("No packing records yet")).toBeVisible();
+  await expect(page.getByText("No packing entries yet")).toBeVisible();
   await page.getByRole("button", { name: "New packing", exact: true }).click();
 
   const packingForm = page.locator('[data-work-page="packing-form"]');

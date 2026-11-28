@@ -16,7 +16,6 @@ import {
   ArrowUpFromLine,
   Building2,
   ClipboardCheck,
-  FileText,
   Truck,
 } from "lucide-react";
 import {
@@ -571,13 +570,6 @@ export function JobWorkPage() {
           });
         }
       }
-      list.push({
-        label: "Details",
-        name: `Details ${send.number}`,
-        icon: FileText,
-        title: "View send details",
-        onSelect: () => appendLayer({ kind: "detail", id: send.id }),
-      });
       return list;
     },
     [appendLayer, balances, canManage, columnFor, receive],

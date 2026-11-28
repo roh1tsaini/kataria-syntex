@@ -24,7 +24,6 @@ import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import {
   canWork,
   fmtDay,
-  fmtKg,
   formatOrderNumber,
   type OrderRecord,
   type OrderStatus,
@@ -40,7 +39,10 @@ import { appQueryClient, registerAccountKey } from "@/lib/query";
 import { changeOrderStatus } from "@/lib/business-api";
 import { orderDetailQuery, ordersPageQuery } from "@/lib/orders-queries";
 import { useMasters } from "@/store/masters";
-import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
+import {
+  orderLineSummary,
+  orderStatusBadgeVariant,
+} from "@/ui/lib/order-status";
 import { useConfirm } from "@/ui/components/confirm-dialog";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { PageLayout } from "@/ui/components/page-layout";
@@ -152,11 +154,14 @@ const orderName = (row: OrderRecord) => formatOrderNumber(row.number);
 
 type SortKey = "date" | "due" | "party" | "number";
 const sortOptions: RegisterSortOption<SortKey>[] = [
-  { label: "Order date (newest)", sort: { key: "date", direction: "desc" } },
-  { label: "Order date (oldest)", sort: { key: "date", direction: "asc" } },
-  { label: "Due date", sort: { key: "due", direction: "asc" } },
-  { label: "Party A–Z", sort: { key: "party", direction: "asc" } },
-  { label: "Order number", sort: { key: "number", direction: "asc" } },
+  { label: "Newest first", sort: { key: "date", direction: "desc" } },
+  { label: "Oldest first", sort: { key: "date", direction: "asc" } },
+  {
+    label: "Due date: earliest first",
+    sort: { key: "due", direction: "asc" },
+  },
+  { label: "Party: A to Z", sort: { key: "party", direction: "asc" } },
+  { label: "Order number: A to Z", sort: { key: "number", direction: "asc" } },
 ];
 
 /** Matches server order-level transition rules in spec.md Orders. */
@@ -188,30 +193,6 @@ function transitionActionLabel(target: OrderStatus): string {
   if (target === "completed") return "Complete order";
   if (target === "cancelled") return "Cancel order";
   return "Reopen order";
-}
-
-function lineSummary(order: OrderRecord) {
-  const line = order.lines[0];
-  if (!line) return "No items";
-  return (
-    [
-      line.denier,
-      line.colorName || "Undyed",
-      line.targetKg === null
-        ? null
-        : `Target about ${fmtKg(line.targetKg)}\u00A0kg`,
-      line.targetCones === null
-        ? null
-        : `Target ${line.targetCones}\u00A0cones`,
-      order.lines.length > 1
-        ? `+\u00A0${order.lines.length - 1}\u00A0more`
-        : null,
-    ]
-      .filter(Boolean)
-      // The space after each dot cannot break, so a wrapped line starts with
-      // "· more" instead of ending on a dangling dot.
-      .join(" ·\u00A0")
-  );
 }
 
 function OrderStatusBadge({ status }: { status: OrderStatus }) {
@@ -267,7 +248,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
               {row.orderType ? ` · ${orderTypeLabel(row.orderType)}` : ""}
             </p>
           </div>
-          <p className="tabular-nums">{lineSummary(row)}</p>
+          <p className="tabular-nums">{orderLineSummary(row)}</p>
         </div>
         <RegisterCardActions
           status={
@@ -298,7 +279,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
           <span className="record-id">{orderName(row)}</span>
         </p>
       </td>
-      <td>{lineSummary(row)}</td>
+      <td>{orderLineSummary(row)}</td>
       <td className="tabular-nums whitespace-nowrap">
         <p>{fmtDay(row.date)}</p>
         <p className="table-secondary">
@@ -786,7 +767,7 @@ export function OrdersPage() {
       meta: `${formatOrderNumber(row.number)} · ${fmtDay(row.date)} · ${
         row.dueDate ? `Due ${fmtDay(row.dueDate)}` : "No due date"
       }`,
-      quantity: lineSummary(row),
+      quantity: orderLineSummary(row),
       detail: row.orderType ? orderTypeLabel(row.orderType) : undefined,
       status: overdue(row) ? (
         <Badge variant="destructive" className="status-badge">

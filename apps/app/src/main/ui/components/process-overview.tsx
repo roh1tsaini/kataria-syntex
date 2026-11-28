@@ -24,7 +24,10 @@ import {
   type WorkerSendBalanceRecord,
 } from "@kataria-syntex/shared";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
-import { orderStatusBadgeVariant } from "@/ui/lib/order-status";
+import {
+  orderLineSummary,
+  orderStatusBadgeVariant,
+} from "@/ui/lib/order-status";
 import {
   RegisterBoard,
   RegisterViewControl,
@@ -149,22 +152,6 @@ function facts(row: RecordRow, today: string) {
 function recordFacts(row: RecordRow, today: string): RecordFacts {
   if (row.kind === "order") {
     const order = row.order;
-    const first = order.lines[0];
-    const line = first
-      ? [
-          first.denier,
-          first.colorName || "Undyed",
-          first.targetKg !== null
-            ? `Target about ${fmtKg(first.targetKg)}\u00A0kg`
-            : null,
-          first.targetCones !== null
-            ? `Target ${first.targetCones}\u00A0cones`
-            : null,
-        ]
-          .filter(Boolean)
-          // A wrapped line starts with "· next fact", never ends on a dot.
-          .join(" ·\u00A0")
-      : "No items";
     const statuses = {
       open: "Open",
       in_progress: "In progress",
@@ -181,11 +168,8 @@ function recordFacts(row: RecordRow, today: string): RecordFacts {
     return {
       name: order.partyName,
       sourceId: formatOrderNumber(order.number),
-      source: `${formatOrderNumber(order.number)} · ${fmtDay(order.date)}${order.dueDate ? ` · Due ${fmtDay(order.dueDate)}` : ""}`,
-      quantity:
-        order.lines.length > 1
-          ? `${order.lines.length}\u00A0items ·\u00A0${line}`
-          : line,
+      source: `${formatOrderNumber(order.number)} · ${fmtDay(order.date)}${order.dueDate ? ` · Due ${fmtDay(order.dueDate)}` : " · No due date"}`,
+      quantity: orderLineSummary(order),
       detail: [
         order.orderType === "own_yarn"
           ? "Our yarn"

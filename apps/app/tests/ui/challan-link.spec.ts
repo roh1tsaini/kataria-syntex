@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/app";
+import { expect, openJobSend, test } from "./fixtures/app";
 import { SHARED_LINK_CODE_PATTERN } from "@kataria-syntex/shared";
 import type { Page } from "@playwright/test";
 
@@ -7,26 +7,8 @@ const SEND_NUMBER = "JW1-1";
 
 async function openDetails(page: Page) {
   await page.goto("/send-to-job-worker");
-  const more = page
-    .getByRole("button", {
-      name: new RegExp(`^More actions for ${SEND_NUMBER}\\b`),
-    })
-    .filter({ visible: true });
-  const inlineDetails = page
-    .getByRole("button", { name: `Details ${SEND_NUMBER}`, exact: true })
-    .filter({ visible: true });
-  await expect(more.or(inlineDetails).first()).toBeVisible();
-  if ((await inlineDetails.count()) === 0) {
-    await more.first().click();
-  }
-  await page
-    .getByRole("button", { name: `Details ${SEND_NUMBER}`, exact: true })
-    .filter({ visible: true })
-    .first()
-    .click();
-  const details = page.locator('[data-work-page="job-send-details"]');
-  await expect(details).toBeVisible();
-  return details;
+  await openJobSend(page, SEND_NUMBER);
+  return page.locator('[data-work-page="job-send-details"]');
 }
 
 function notice(page: Page, text: string) {

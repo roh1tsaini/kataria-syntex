@@ -1,4 +1,8 @@
-import type { OrderStatus } from "@kataria-syntex/shared";
+import {
+  fmtKg,
+  type OrderRecord,
+  type OrderStatus,
+} from "@kataria-syntex/shared";
 
 /** One badge tone per order status so lists, details and the process overview match. */
 export function orderStatusBadgeVariant(
@@ -14,4 +18,29 @@ export function orderStatusBadgeVariant(
     default:
       return "default";
   }
+}
+
+/**
+ * Reads an order's items in one line: the item count when there is more than
+ * one line, then the first line's denier, color and targets. Orders and the
+ * Home process list show the same words.
+ */
+export function orderLineSummary(order: OrderRecord): string {
+  const line = order.lines[0];
+  if (!line) return "No items";
+  const facts = [
+    line.denier,
+    line.colorName || "Undyed",
+    line.targetKg === null
+      ? null
+      : `Target about ${fmtKg(line.targetKg)}\u00A0kg`,
+    line.targetCones === null ? null : `Target ${line.targetCones}\u00A0cones`,
+  ]
+    .filter(Boolean)
+    // The space after each dot cannot break, so a wrapped line starts with
+    // "· next fact" instead of ending on a dangling dot.
+    .join(" ·\u00A0");
+  return order.lines.length > 1
+    ? `${order.lines.length}\u00A0items ·\u00A0${facts}`
+    : facts;
 }

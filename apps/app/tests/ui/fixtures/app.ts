@@ -97,6 +97,22 @@ export async function searchAndSettle(
   await expect(rows.filter({ hasText: text }).first()).toBeVisible();
 }
 
+/**
+ * A job-work send opens from the worker name, which is the first button in its
+ * row or phone card, so the send number finds that record first.
+ */
+export async function openJobSend(page: Page, number: string) {
+  await registerRows(page)
+    .filter({ hasText: new RegExp(`\\b${number}\\b`) })
+    .first()
+    .getByRole("button")
+    .first()
+    .click();
+  await expect(
+    page.locator('[data-work-page="job-send-details"]'),
+  ).toBeVisible();
+}
+
 export async function openReceiptHistory(
   page: Page,
   row: ReturnType<typeof receiptRows>,

@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures/app";
+import { test, expect, openJobSend } from "./fixtures/app";
 import {
   jobSendRecordSchema,
   workerResponsibilityPageSchema,
@@ -78,16 +78,7 @@ async function seed(api: Demo) {
 }
 async function open(page: Page, number: string) {
   await page.goto("/send-to-job-worker");
-  if ((page.viewportSize()?.width ?? 1440) < 768) {
-    await page
-      .locator(".receipt-card")
-      .filter({ hasText: number })
-      .getByRole("button", { name: /^More actions for / })
-      .click();
-  }
-  await page
-    .getByRole("button", { name: "Details " + number, exact: true })
-    .click();
+  await openJobSend(page, number);
   const details = page.locator('[data-work-page="job-send-details"]');
   const panel = details.getByRole("region", {
     name: "Close or report missing",
@@ -386,9 +377,7 @@ test("a settle-only role sees settlement controls without send or physical-compl
     }),
   );
   await page.goto("/send-to-job-worker");
-  await page
-    .getByRole("button", { name: "Details " + send.number, exact: true })
-    .click();
+  await openJobSend(page, send.number);
   const panel = page.getByRole("region", {
     name: "Close or report missing",
     exact: true,

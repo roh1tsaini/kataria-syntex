@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures/app";
+import { test, expect, openJobSend } from "./fixtures/app";
 import {
   jobSendRecordSchema,
   workerArrivalCreateSchema,
@@ -166,20 +166,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(response.status).toBe(200);
     }
     await page.goto("/send-to-job-worker");
-    const detailsButton = page.getByRole("button", {
-      name: "Details " + issued.number,
-      exact: true,
-    });
-    if ((page.viewportSize()?.width ?? 1440) < 768) {
-      const card = page
-        .locator(".receipt-card")
-        .filter({ hasText: issued.number });
-      await card.waitFor();
-      if (!(await detailsButton.isVisible())) {
-        await card.getByRole("button", { name: /^More actions for / }).click();
-      }
-    }
-    await detailsButton.click();
+    await openJobSend(page, issued.number);
     await page
       .getByRole("button", { name: "Receive yarn", exact: true })
       .click();
@@ -491,16 +478,7 @@ test("a measured partial return and an unweighed final arrival keep unknown tota
   const issued = await send(demoApi);
   await record(demoApi, issued.id, { netKg: 40 });
   await page.goto("/send-to-job-worker");
-  if ((page.viewportSize()?.width ?? 1440) < 768) {
-    await page
-      .locator(".receipt-card")
-      .filter({ hasText: issued.number })
-      .getByRole("button", { name: /^More actions for / })
-      .click();
-  }
-  await page
-    .getByRole("button", { name: "Details " + issued.number, exact: true })
-    .click();
+  await openJobSend(page, issued.number);
   const details = page.locator('[data-work-page="job-send-details"]');
   await expect(
     details.getByText("Pending at worker", { exact: true }).locator(".."),
@@ -523,16 +501,7 @@ test("a measured partial return and an unweighed final arrival keep unknown tota
   ).toContainText("Unknown");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.goto("/send-to-job-worker");
-  if ((page.viewportSize()?.width ?? 1440) < 768) {
-    await page
-      .locator(".receipt-card")
-      .filter({ hasText: issued.number })
-      .getByRole("button", { name: /^More actions for / })
-      .click();
-  }
-  await page
-    .getByRole("button", { name: "Details " + issued.number, exact: true })
-    .click();
+  await openJobSend(page, issued.number);
   await expect(
     details.getByText("Pending at worker", { exact: true }).locator(".."),
   ).toContainText("Unknown");
@@ -566,16 +535,7 @@ test("a weight gain stays open until explicit completion, including recovery aft
   const issued = await send(demoApi);
   await record(demoApi, issued.id, { netKg: 101 });
   await page.goto("/send-to-job-worker");
-  if ((page.viewportSize()?.width ?? 1440) < 768) {
-    await page
-      .locator(".receipt-card")
-      .filter({ hasText: issued.number })
-      .getByRole("button", { name: /^More actions for / })
-      .click();
-  }
-  await page
-    .getByRole("button", { name: "Details " + issued.number, exact: true })
-    .click();
+  await openJobSend(page, issued.number);
   const details = page.locator('[data-work-page="job-send-details"]');
   const received = details
     .getByRole("region", { name: "Send summary" })

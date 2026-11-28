@@ -393,8 +393,8 @@ test("empty registers keep their one create action outside the empty state", asy
   );
 
   const registers = [
-    { path: "/packing", title: "Packing", empty: "No packing records yet" },
-    { path: "/challans", title: "Challans", empty: "No challan records yet" },
+    { path: "/packing", title: "Packing", empty: "No packing entries yet" },
+    { path: "/challans", title: "Challans", empty: "No challans yet" },
     {
       path: "/raw-material",
       title: "Raw material",
@@ -452,7 +452,7 @@ test.describe("phone floating primary action", () => {
     const packing = await sampleThrough(page, async () => {
       await openDrawerLink(page, "Packing");
       await expect(
-        page.getByText("No packing records yet", { exact: true }),
+        page.getByText("No packing entries yet", { exact: true }),
       ).toBeVisible();
     });
     assertAnchored(packing, resting.bottom);
@@ -607,7 +607,7 @@ test.describe("phone floating primary action", () => {
     test.skip(!phoneLayout(page), "Phone layout only");
     await page.goto("/packing");
     await expect(
-      page.getByText("No packing records yet", { exact: true }),
+      page.getByText("No packing entries yet", { exact: true }),
     ).toBeVisible();
     const resting = await settledFloatingState(page);
     expect(resting.visible).toBe(true);

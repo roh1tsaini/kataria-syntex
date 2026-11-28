@@ -368,7 +368,7 @@ export function ColorRecipesPage() {
               search={search}
               onSearchChange={setSearch}
               searchLabel="Search color recipes"
-              placeholder="Search shades, parties or dyes"
+              placeholder="Search shades"
               sort={sort}
               sortOptions={SORT_OPTIONS}
               onSortChange={setSort}
@@ -591,11 +591,16 @@ export function ColorRecipesPage() {
                                   >
                                     {colorDisplayName(color)}
                                   </button>
-                                  <div className="table-secondary">
-                                    {[color.isDark ? "Dark color" : null]
-                                      .filter(Boolean)
-                                      .join(" · ") || "Standard shade"}
-                                  </div>
+                                  {color.isDark && (
+                                    <div className="mt-1">
+                                      <Badge
+                                        variant="info"
+                                        className="status-badge"
+                                      >
+                                        Dark
+                                      </Badge>
+                                    </div>
+                                  )}
                                 </div>
                               </td>
                               <td className="text-muted-foreground">

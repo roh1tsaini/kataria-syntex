@@ -1236,7 +1236,7 @@ export function WorkerArrivalsPage() {
                       </EmptyMedia>
                       <EmptyTitle>No yarn received yet</EmptyTitle>
                       <EmptyDescription>
-                        Record yarn returned by a job worker.
+                        Yarn returned by job workers appears here.
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>

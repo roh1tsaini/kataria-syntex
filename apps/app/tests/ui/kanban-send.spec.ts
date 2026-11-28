@@ -208,8 +208,9 @@ test("settlement-only staff cannot move or receive a send", async ({
     card.getByRole("button", { name: /Move|Receive|Review/ }),
   ).toHaveCount(0);
   await expect(card.locator("[data-pointer-draggable]")).toHaveCount(0);
+  // The worker name in the card title stays the one way into the send.
   await expect(
-    card.getByRole("button", { name: `Details ${send.number}` }),
+    card.getByRole("button", { name: send.workerName, exact: true }),
   ).toBeVisible();
 });
 

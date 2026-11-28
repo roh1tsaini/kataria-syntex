@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures/app";
+import { expect, openJobSend, test } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
 
 async function choose(page: Page, field: string, option: string | RegExp) {
@@ -45,7 +45,6 @@ async function fits(page: Page) {
 
 test("send allowance, planned kg color program delivery, optional QC and worker invoice, and negative closing quality ledger", async ({
   page,
-  isMobile,
 }) => {
   await page.goto("/job-work");
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
@@ -129,19 +128,7 @@ test("send allowance, planned kg color program delivery, optional QC and worker 
   ).toBeVisible();
 
   await page.goto("/job-work");
-  if (isMobile) {
-    const card = page.locator(".receipt-card").filter({ hasText: "JW1-2" });
-    await expect(card).toBeVisible();
-    await card.getByRole("button", { name: /^More actions for / }).click();
-  } else {
-    await expect(
-      page.getByRole("button", { name: /JW1-2/ }).first(),
-    ).toBeVisible();
-  }
-  await page
-    .getByRole("button", { name: "Details JW1-2", exact: true })
-    .click();
-  await expect(details).toBeVisible();
+  await openJobSend(page, "JW1-2");
   await expect(
     details.getByText("Over-returned", { exact: true }),
   ).toBeVisible();
