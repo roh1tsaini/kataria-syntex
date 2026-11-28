@@ -600,14 +600,6 @@ export function SecurityPanel({
                     Your access: {roleLabel}
                   </p>
                 </div>
-                <Button
-                  render={<Link to="/devices" />}
-                  nativeButton={false}
-                  variant="outline"
-                  size="sm"
-                >
-                  Devices
-                </Button>
               </div>
               {user.role === "super_admin" && (
                 <div className="settings-list-row">
@@ -630,6 +622,17 @@ export function SecurityPanel({
               )}
             </div>
           </section>
+          <div className="settings-sign-out">
+            <LoadingButton
+              variant="outline"
+              loading={signingOut}
+              disabled={busy || signingOut}
+              onClick={() => void signOut()}
+            >
+              <LogOut aria-hidden />
+              Sign out
+            </LoadingButton>
+          </div>
           {error && <FieldError>{error}</FieldError>}
           {user.role === "super_admin" && (
             <>
@@ -666,17 +669,6 @@ export function SecurityPanel({
               />
             </>
           )}
-          <div className="settings-sign-out">
-            <LoadingButton
-              variant="outline"
-              loading={signingOut}
-              disabled={busy || signingOut}
-              onClick={() => void signOut()}
-            >
-              <LogOut aria-hidden />
-              Sign out
-            </LoadingButton>
-          </div>
         </div>,
       )}
       {layers.map((layer, index) => {

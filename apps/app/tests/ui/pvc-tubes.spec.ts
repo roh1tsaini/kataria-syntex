@@ -46,9 +46,7 @@ test("PVC tubes register, new item, ledger movement and correction work across w
     page.getByRole("heading", { name: "Shreeji Yarns · 57x170", level: 1 }),
   ).toBeVisible();
   await expect(
-    page
-      .getByRole("region", { name: "Tube item details" })
-      .getByText("0.0809 kg"),
+    page.getByRole("region", { name: "Tube item details" }).getByText("80.9 g"),
   ).toBeVisible();
 
   const directionSelect = page.getByRole("combobox", { name: "Movement" });
@@ -63,7 +61,9 @@ test("PVC tubes register, new item, ledger movement and correction work across w
 
   await page.getByRole("button", { name: "Add movement" }).click();
   await expect(page.getByText("Challan JW-105")).toBeVisible();
-  await expect(page.getByText("2% less 2 kg")).toBeVisible();
+  await expect(
+    page.getByText("Net 98 kg · 2% allowance (−2 kg)"),
+  ).toBeVisible();
 
   await page
     .getByRole("button", { name: /Correct the Outward of/ })
@@ -75,7 +75,9 @@ test("PVC tubes register, new item, ledger movement and correction work across w
   await page.getByLabel("Weight").fill("150");
   await expect(page.getByText("2% allowance takes off 3 kg.")).toBeVisible();
   await page.getByRole("button", { name: "Save correction" }).click();
-  await expect(page.getByText("2% less 3 kg")).toBeVisible();
+  await expect(
+    page.getByText("Net 147 kg · 2% allowance (−3 kg)"),
+  ).toBeVisible();
 
   await page.getByRole("button", { name: "Back" }).first().click();
   await expect(

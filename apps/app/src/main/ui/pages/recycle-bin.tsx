@@ -100,6 +100,15 @@ function rowMeta(item: RecycleItem) {
     : `${entityLabels[item.entity]} · ${item.description}`;
 }
 
+/**
+ * The phone card's facts line reads as one sentence, so a relative word keeps
+ * its lowercase after "Deleted" ("Deleted yesterday") while a date is
+ * unchanged ("Deleted 19 Nov 2026").
+ */
+function deletedFact(label: string) {
+  return `Deleted ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+}
+
 const SORT_OPTIONS: RegisterSortOption<RecycleSortKey>[] = [
   { label: "Newest deleted first", sort: DEFAULT_SORT },
   {
@@ -156,7 +165,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
             entityLabels[item.entity],
             item.companyName,
             item.description,
-            `Deleted ${deletedLabel}`,
+            deletedFact(deletedLabel),
           ]}
         />
         <RegisterCardActions
@@ -375,10 +384,7 @@ export function RecycleBinPage() {
 
   return (
     <PageLayout>
-      <PageHeader
-        title="Recycle bin"
-        description="Recover deleted records from any company."
-      />
+      <PageHeader title="Recycle bin" />
 
       {loadError && (
         <ScreenNotice
@@ -448,9 +454,9 @@ export function RecycleBinPage() {
               <div className="register-note" role="note">
                 <Info aria-hidden />
                 <p>
-                  Ordinary records stay here for 30 days. Receipts linked to
-                  stock checks or issued sends are retained. Restoring returns
-                  the entry to its original company and keeps its stock history.
+                  Deleted records stay here for 30 days. Receipts used in a
+                  stock check or job-work send stay until that stock check or
+                  send is removed.
                 </p>
               </div>
               <RegisterCard>

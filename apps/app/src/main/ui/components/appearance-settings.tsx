@@ -57,8 +57,7 @@ export function TextSizeControl() {
     <fieldset className="appearance-section">
       <legend className="appearance-legend">Text size</legend>
       <p id={hintId} className="appearance-hint">
-        Drag the slider, tap a quick size or use minus and plus. Double-click
-        the slider handle or the size to go back to 100%.
+        Drag the slider or tap a quick size.
       </p>
       <div
         className="text-size-control"

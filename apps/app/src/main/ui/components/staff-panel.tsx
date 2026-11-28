@@ -196,8 +196,7 @@ export function StaffSections({
               Staff
             </h3>
             <p className="settings-section-hint">
-              Only the owner creates staff accounts. Role changes apply
-              immediately without signing active staff out.
+              Role changes apply immediately without signing active staff out.
             </p>
           </div>
           <Button
@@ -501,9 +500,6 @@ export function StaffFormPage({
       id="staff-form"
       width="form"
       title={title}
-      description={
-        editing ? undefined : "Only the owner creates staff accounts."
-      }
       onBack={requestBack}
       backDisabled={busy}
     >

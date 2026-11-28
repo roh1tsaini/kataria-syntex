@@ -952,11 +952,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   letter-spacing: var(--tracking-heading);
   outline: none;
 }
-.settings-dialog-pane-heading p {
-  margin-top: var(--space-unit);
-  color: var(--muted-foreground);
-  font-size: var(--text-body);
-}
 .settings-page-heading,
 .work-page-heading {
   display: flex;

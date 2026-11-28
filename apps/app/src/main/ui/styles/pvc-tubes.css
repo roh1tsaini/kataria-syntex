@@ -122,8 +122,53 @@
   letter-spacing: var(--tracking-heading);
 }
 
+/* This ledger's form is short and sits under the movement list, so its action
+ * closes the form instead of pinning to the window and covering the fields. */
+.work-page-actions.pvc-ledger-actions {
+  position: static;
+  margin: 0;
+  padding: var(--space-grid) 0;
+  border-top: var(--border-w) solid var(--border);
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 @media (min-width: 768px) {
   .pvc-field-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* A wide ledger row's action rests quietly and strengthens with its row,
+   * like a register row action. Phone keeps its full-size button. */
+  .pvc-movement-actions > .ui-button {
+    min-height: var(--touch-min);
+    padding-inline: var(--space-2);
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    color: var(--muted-foreground);
+    font-size: var(--text-dense);
+    white-space: nowrap;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
+  }
+
+  .pvc-movement:hover .pvc-movement-actions > .ui-button,
+  .pvc-movement:focus-within .pvc-movement-actions > .ui-button {
+    color: var(--foreground);
+  }
+
+  .pvc-movement-actions > .ui-button:hover,
+  .pvc-movement-actions > .ui-button:focus-visible {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+
+  .pvc-movement-actions > .ui-button:active {
+    background: var(--secondary-hover);
+    color: var(--foreground);
   }
 }

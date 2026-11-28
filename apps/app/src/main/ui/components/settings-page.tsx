@@ -214,7 +214,7 @@ function AppearancePane() {
   return (
     <div>
       <fieldset className="appearance-section">
-        <legend className="appearance-legend">Color scheme</legend>
+        <legend className="appearance-legend">Color mode</legend>
         <p className="appearance-hint">
           Follows this device, or stays light or dark.
         </p>
@@ -385,7 +385,7 @@ function UpdateRow() {
             : (result ?? undefined)
         }
       >
-        <div className="flex w-full flex-col gap-2 md:w-auto md:flex-row md:items-center md:gap-3">
+        <div className="flex w-full flex-col items-start gap-2 md:w-auto md:flex-row md:items-center md:gap-3">
           {downloading && progress ? (
             <ProgressBar
               percent={progress.percent}
@@ -398,19 +398,13 @@ function UpdateRow() {
             </span>
           ) : null}
           {showAction ? (
-            <LoadingButton
-              size="sm"
-              className="w-full shrink-0 md:w-auto"
-              onClick={install}
-              loading={busy}
-            >
+            <LoadingButton size="sm" onClick={install} loading={busy}>
               {UPDATE_ACTION_COPY[action].cta}
             </LoadingButton>
           ) : (
             <LoadingButton
               size="sm"
               variant="outline"
-              className="w-full shrink-0 md:w-auto"
               onClick={() => void (retrying ? retry() : check())}
               loading={checking || retryInFlight}
             >
@@ -455,7 +449,6 @@ function InstallAccessRow({ status }: { status: "prompt" | "denied" }) {
       <LoadingButton
         size="sm"
         variant="outline"
-        className="w-full shrink-0 md:w-auto"
         loading={permissions.busy.install_packages === true}
         onClick={() =>
           void permissions.openPermissionSettings("install_packages")
@@ -664,7 +657,6 @@ function SettingsWindow() {
                 <h1 id="settings-section-title" ref={titleRef} tabIndex={-1}>
                   {SECTION_META[selected].label}
                 </h1>
-                <p>{SECTION_META[selected].description}</p>
               </div>
               {selected === "security" ? (
                 <div ref={setSecurityHost} />

@@ -70,9 +70,9 @@ type UpdateFailure =
 
 export const UPDATE_FAILURE_COPY: Record<UpdateFailure, string> = {
   manifest_unavailable:
-    "Could not check for updates. Check your connection, then retry.",
+    "Could not check for updates. Check your connection, then try again.",
   check_failed:
-    "Could not check for updates. Check your connection, then retry.",
+    "Could not check for updates. Check your connection, then try again.",
   publish_pending:
     "The required update is still publishing. Try again shortly.",
   download_failed: "The update download failed. Try again.",

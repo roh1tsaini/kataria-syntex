@@ -9,6 +9,8 @@ import {
   fmtDay,
   fmtKg,
   formatPvcPieceWeight,
+  gramsToKg,
+  kgToGrams,
   pvcAllowanceKg,
   pvcDefaultOpeningYear,
   pvcTubeEntryInputSchema,
@@ -159,6 +161,20 @@ function kgLabel(kg: number) {
 
 function allowanceLabel(percent: number) {
   return `${fmtKg(percent)}%`;
+}
+
+/** One tube's weight reads in grams until it reaches a kilogram. */
+function pieceWeightLabel(kg: number | null) {
+  if (kg === null) return "Not counted";
+  if (kg < 1)
+    return `${(Math.round(kg * 10000) / 10).toLocaleString("en-IN")} g`;
+  return `${formatPvcPieceWeight(kg)} kg`;
+}
+
+/** What really left the shop for one outward row: weight less its allowance. */
+function outwardNote(entry: PvcTubeEntry) {
+  const net = gramsToKg(kgToGrams(entry.kg) - kgToGrams(entry.allowanceKg));
+  return `Net ${fmtKg(net)} kg · ${allowanceLabel(entry.lossPercent)} allowance (−${fmtKg(entry.allowanceKg)} kg)`;
 }
 
 /** Typed text becomes a number, or null for a blank optional field. */
@@ -1263,7 +1279,6 @@ function PvcLedgerPage({
       id="pvc-ledger"
       width="form"
       title={`${item.supplierName} · ${item.size}`}
-      description={`Tube ledger for ${item.openingYear}. PVC stock stays separate from yarn weights.`}
       onBack={() => {
         if (!pending.current) requestBack();
       }}
@@ -1272,18 +1287,13 @@ function PvcLedgerPage({
       {dialog}
       <PvcFacts
         facts={[
-          { label: "Supplier", value: item.supplierName },
-          { label: "Tube size", value: item.size },
           {
             label: "Pieces per bag",
             value: item.piecesPerBag.toLocaleString("en-IN"),
           },
           {
             label: "Weight per tube",
-            value:
-              item.totals.weightPerPieceKg === null
-                ? "Not counted"
-                : `${formatPvcPieceWeight(item.totals.weightPerPieceKg)} kg`,
+            value: pieceWeightLabel(item.totals.weightPerPieceKg),
           },
           {
             label: "Outward allowance",
@@ -1316,7 +1326,10 @@ function PvcLedgerPage({
             label: "Balance",
             value: fmtKg(item.totals.balanceKg),
             unit: "kg",
-            detail: `Includes ${fmtKg(item.totals.returnKg)} kg returned`,
+            detail:
+              item.totals.returnKg > 0
+                ? `Includes ${fmtKg(item.totals.returnKg)} kg returned`
+                : undefined,
           },
         ]}
       />
@@ -1359,10 +1372,7 @@ function PvcLedgerPage({
                 <div className="pvc-movement-figures">
                   {kgLabel(row.kg)}
                   {row.direction === "out" && row.allowanceKg > 0 && (
-                    <div className="pvc-movement-note">
-                      {allowanceLabel(row.lossPercent)} less{" "}
-                      {fmtKg(row.allowanceKg)} kg
-                    </div>
+                    <div className="pvc-movement-note">{outwardNote(row)}</div>
                   )}
                   <div className="pvc-movement-note">
                     Balance {fmtKg(row.balanceKg)} kg
@@ -1423,7 +1433,9 @@ function PvcLedgerPage({
             </div>
             <div className="pvc-field-grid">
               <Field data-invalid={Boolean(errors.direction) || undefined}>
-                <FieldLabel id="pvc-direction-label">Movement</FieldLabel>
+                <FieldLabel id="pvc-direction-label" required>
+                  Movement
+                </FieldLabel>
                 <Select
                   value={direction}
                   items={PVC_LEDGER_DIRECTIONS.map((value) => ({
@@ -1442,6 +1454,7 @@ function PvcLedgerPage({
                   <SelectTrigger
                     aria-labelledby="pvc-direction-label"
                     layout="field"
+                    required
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -1548,7 +1561,7 @@ function PvcLedgerPage({
       )}
 
       {canManage && (
-        <div className="work-page-actions">
+        <div className="work-page-actions pvc-ledger-actions">
           <LoadingButton
             type="submit"
             form={formId}

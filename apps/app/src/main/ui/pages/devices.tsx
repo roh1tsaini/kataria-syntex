@@ -20,7 +20,6 @@ export function DevicesPage() {
       <PageLayout>
         <PageHeader
           title="Devices"
-          description="Review your signed-in devices."
           action={
             isOwner ? (
               <PagePrimaryAction
