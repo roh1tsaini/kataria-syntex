@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileQuestion } from "lucide-react";
 import { ApiError, fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
@@ -18,6 +18,7 @@ import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { ScreenNotice } from "./screen-notice";
+import { toast } from "./toast";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import {
@@ -33,6 +34,110 @@ import { Textarea } from "./ui/textarea";
 import { WorkPage } from "./work-page";
 import "@/ui/styles/job-work.css";
 
+export type OrderCompletionReasonDraft = {
+  orderId: string;
+  previousOrder: OrderRecord;
+};
+
+/**
+ * Reopens an order completed in one step back to its pre-completion line
+ * statuses while keeping existing revision checks intact.
+ */
+export async function undoOrderCompletion(
+  previousOrder: OrderRecord,
+  completedOrder: OrderRecord,
+): Promise<OrderRecord> {
+  const changedLines = previousOrder.lines.filter(
+    (line) => line.status === "open" || line.status === "in_progress",
+  );
+  if (previousOrder.status === "open") {
+    return changeOrderStatus(completedOrder.id, {
+      target: "order",
+      status: "open",
+      revision: completedOrder.revision,
+      reason: null,
+    });
+  }
+  const [firstChanged] = changedLines;
+  if (
+    changedLines.length === previousOrder.lines.length &&
+    changedLines.every((line) => line.status === "in_progress")
+  ) {
+    if (changedLines.length === 1 && firstChanged) {
+      return changeOrderStatus(completedOrder.id, {
+        target: "line",
+        lineId: firstChanged.id,
+        status: "in_progress",
+        revision: completedOrder.revision,
+        reason: null,
+      });
+    }
+    const reopened = await changeOrderStatus(completedOrder.id, {
+      target: "order",
+      status: "open",
+      revision: completedOrder.revision,
+      reason: null,
+    });
+    return changeOrderStatus(reopened.id, {
+      target: "order",
+      status: "in_progress",
+      revision: reopened.revision,
+      reason: null,
+    });
+  }
+  let current = completedOrder;
+  for (const line of changedLines) {
+    current = await changeOrderStatus(current.id, {
+      target: "line",
+      lineId: line.id,
+      status: line.status,
+      revision: current.revision,
+      reason: null,
+    });
+  }
+  return current;
+}
+
+/**
+ * Attaches a completion reason to an already-completed order using the
+ * existing revision-checked status endpoint.
+ */
+export async function saveOrderCompletionReason(
+  previousOrder: OrderRecord,
+  completedOrder: OrderRecord,
+  reasonText: string | null,
+): Promise<OrderRecord> {
+  const changedLines = previousOrder.lines.filter(
+    (line) => line.status === "open" || line.status === "in_progress",
+  );
+  if (changedLines.length === 0) return completedOrder;
+  let current = completedOrder;
+  if (changedLines.length === previousOrder.lines.length) {
+    current = await changeOrderStatus(current.id, {
+      target: "order",
+      status: "open",
+      revision: current.revision,
+      reason: null,
+    });
+  } else {
+    for (const line of changedLines) {
+      current = await changeOrderStatus(current.id, {
+        target: "line",
+        lineId: line.id,
+        status: "open",
+        revision: current.revision,
+        reason: null,
+      });
+    }
+  }
+  return changeOrderStatus(current.id, {
+    target: "order",
+    status: "completed",
+    revision: current.revision,
+    reason: reasonText,
+  });
+}
+
 type OrderDetailsPageProps = {
   order: OrderRecord;
   canManage: boolean;
@@ -42,6 +147,16 @@ type OrderDetailsPageProps = {
   onUpdated: (order: OrderRecord) => void;
   onDeleted: () => void;
   onReload: () => Promise<void>;
+  initialReasonDraft?: OrderCompletionReasonDraft | null;
+  onConsumeReasonDraft?: () => void;
+  onUndoCompleted?: (
+    previousOrder: OrderRecord,
+    completedOrder: OrderRecord,
+  ) => Promise<void>;
+  onOpenReason?: (
+    previousOrder: OrderRecord,
+    completedOrder: OrderRecord,
+  ) => void;
 };
 
 export function orderStatusLabel(status: OrderStatus): string {
@@ -108,6 +223,11 @@ type PendingAction =
       target: "line";
       lineId: string;
       status: "completed" | "cancelled";
+    }
+  | {
+      label: string;
+      target: "reason";
+      previousOrder: OrderRecord;
     };
 function Status({
   status,
@@ -145,16 +265,63 @@ export function OrderDetailsPage({
   onUpdated,
   onDeleted,
   onReload,
+  initialReasonDraft = null,
+  onConsumeReasonDraft,
+  onUndoCompleted,
+  onOpenReason,
 }: OrderDetailsPageProps) {
   const phone = useFormFactor();
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  const mountedRef = useRef(true);
+  const reasonRef = useRef<HTMLTextAreaElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [pending, setPending] = useState<PendingAction | null>(null);
   const [reason, setReason] = useState("");
   const { confirm, dialog } = useConfirm();
   usePendingSaveGuard(busy);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (!initialReasonDraft || initialReasonDraft.orderId !== order.id) return;
+    if (order.status === "completed") {
+      setReason(order.statusReason ?? "");
+      setPending({
+        label: "Add completion reason",
+        target: "reason",
+        previousOrder: initialReasonDraft.previousOrder,
+      });
+    }
+    onConsumeReasonDraft?.();
+  }, [
+    initialReasonDraft,
+    onConsumeReasonDraft,
+    order.id,
+    order.status,
+    order.statusReason,
+  ]);
+  useEffect(() => {
+    if (pending?.target !== "reason") return;
+    const frame = requestAnimationFrame(() => {
+      reasonRef.current?.focus({ preventScroll: true });
+      reasonRef.current?.scrollIntoView({
+        block: "nearest",
+        behavior: "instant",
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [pending]);
+  useEffect(() => {
+    if (order.status !== "completed" && pending?.target === "reason") {
+      setPending(null);
+      setReason("");
+    }
+  }, [order.status, pending]);
   const report = (cause: unknown) => {
     if (cause instanceof ApiError && cause.code === "order_revision_conflict") {
       setConflict(true);
@@ -180,12 +347,112 @@ export function OrderDetailsPage({
       setBusy(false);
     }
   };
+  const undoNow = async (
+    previousOrder: OrderRecord,
+    completedOrder: OrderRecord,
+  ) => {
+    if (!mountedRef.current) {
+      await onUndoCompleted?.(previousOrder, completedOrder);
+      return;
+    }
+    if (!canManage || busyRef.current || conflict) return;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const reverted = await undoOrderCompletion(previousOrder, completedOrder);
+      setPending(null);
+      setReason("");
+      onUpdated(reverted);
+      toast.success(
+        `${formatOrderNumber(reverted.number)} marked ${orderStatusLabel(reverted.status).toLowerCase()}.`,
+      );
+    } catch (cause) {
+      report(cause);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+  const completeOrderNow = async () => {
+    if (!canManage || busyRef.current || conflict) return;
+    const previousOrder = order;
+    busyRef.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await changeOrderStatus(order.id, {
+        target: "order",
+        status: "completed",
+        reason: null,
+        revision: order.revision,
+      });
+      setPending(null);
+      setReason("");
+      onUpdated(updated);
+      toast.success(`${formatOrderNumber(updated.number)} marked completed.`, {
+        action: {
+          label: "Undo",
+          onClick: () => {
+            void undoNow(previousOrder, updated);
+          },
+        },
+        secondaryAction: {
+          label: "Add reason",
+          onClick: () => {
+            if (mountedRef.current) {
+              setReason(updated.statusReason ?? "");
+              setPending({
+                label: "Add completion reason",
+                target: "reason",
+                previousOrder,
+              });
+            } else {
+              onOpenReason?.(previousOrder, updated);
+            }
+          },
+        },
+      });
+    } catch (cause) {
+      report(cause);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
   const start = (action: PendingAction) => {
     setReason("");
     setPending(action);
   };
   const submit = () => {
     if (!pending) return;
+    if (pending.target === "reason") {
+      const trimmed = reason.trim() || null;
+      if (!trimmed && !order.statusReason) {
+        setPending(null);
+        setReason("");
+        return;
+      }
+      if (!canManage || busyRef.current || conflict) return;
+      busyRef.current = true;
+      setBusy(true);
+      setError(null);
+      void saveOrderCompletionReason(pending.previousOrder, order, trimmed)
+        .then((updated) => {
+          setPending(null);
+          setReason("");
+          onUpdated(updated);
+          toast.success("Completion reason saved.");
+        })
+        .catch((cause) => {
+          report(cause);
+        })
+        .finally(() => {
+          busyRef.current = false;
+          setBusy(false);
+        });
+      return;
+    }
     const common = {
       status: pending.status,
       reason: reason.trim() || null,
@@ -309,16 +576,7 @@ export function OrderDetailsPage({
         Mark in progress
       </Button>
     ) : primaryAction === "completed" ? (
-      <Button
-        disabled={disabled}
-        onClick={() =>
-          start({
-            label: "Complete order",
-            target: "order",
-            status: "completed",
-          })
-        }
-      >
+      <Button disabled={disabled} onClick={() => void completeOrderNow()}>
         Complete order
       </Button>
     ) : primaryAction === "reopen" ? (
@@ -348,12 +606,9 @@ export function OrderDetailsPage({
             id: "complete-order",
             label: "Complete order",
             disabled,
-            onSelect: () =>
-              start({
-                label: "Complete order",
-                target: "order",
-                status: "completed",
-              }),
+            onSelect: () => {
+              void completeOrderNow();
+            },
           },
         ]
       : []),
@@ -565,6 +820,7 @@ export function OrderDetailsPage({
           <Field>
             <FieldLabel htmlFor="order-status-reason">Reason</FieldLabel>
             <Textarea
+              ref={reasonRef}
               id="order-status-reason"
               maxLength={1000}
               value={reason}
@@ -582,7 +838,7 @@ export function OrderDetailsPage({
               Cancel
             </Button>
             <LoadingButton loading={busy} disabled={conflict} onClick={submit}>
-              {pending.label}
+              {pending.target === "reason" ? "Save reason" : pending.label}
             </LoadingButton>
           </div>
         </section>

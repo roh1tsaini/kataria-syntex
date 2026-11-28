@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { ArrowDownToLine, Building2, FileText, Link2 } from "lucide-react";
 import {
@@ -85,6 +85,7 @@ import {
   RegisterServerStart,
 } from "@/ui/components/register-server-end";
 import { WorkerArrivalForm } from "@/ui/components/worker-arrival-form";
+import { toast } from "@/ui/components/toast";
 import {
   WorkerArrivalDetails,
   arrivalMatchingLabel,
@@ -167,6 +168,7 @@ function SeededArrival({
   recovered,
   onBack,
   onSaved,
+  onAddAnotherSaved,
   onReload,
 }: {
   account: string | null;
@@ -175,6 +177,7 @@ function SeededArrival({
   recovered: boolean;
   onBack: () => void;
   onSaved: (id: string) => void;
+  onAddAnotherSaved: (id: string) => void;
   onReload: (id: string) => void;
 }) {
   const sendQuery = useQuery({
@@ -261,6 +264,7 @@ function SeededArrival({
       record={null}
       onBack={onBack}
       onSaved={onSaved}
+      onAddAnotherSaved={onAddAnotherSaved}
       onReload={onReload}
     />
   );
@@ -273,6 +277,7 @@ function ArrivalFormLayer({
   formKey,
   onBack,
   onSaved,
+  onAddAnotherSaved,
   onReload,
 }: {
   account: string | null;
@@ -281,6 +286,7 @@ function ArrivalFormLayer({
   formKey: string;
   onBack: () => void;
   onSaved: (id: string) => void;
+  onAddAnotherSaved?: (id: string) => void;
   onReload: (id: string) => void;
 }) {
   const depsQuery = useQuery({
@@ -322,6 +328,7 @@ function ArrivalFormLayer({
       record={record}
       onBack={onBack}
       onSaved={onSaved}
+      onAddAnotherSaved={onAddAnotherSaved}
       onReload={onReload}
     />
   );
@@ -528,6 +535,14 @@ export function WorkerArrivalsPage() {
   const scope = `${account ?? ""}:${companyId ?? ""}`;
   const [params, setParams] = useLiveSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const taskNavigation = useRef({ setParams, state: location.state });
   taskNavigation.current = { setParams, state: location.state };
   const setTaskParams = useCallback(
@@ -721,9 +736,7 @@ export function WorkerArrivalsPage() {
     toastError("This arrival action is not available with your role.");
     closeLayers(firstEdit);
   }, [canManage, layers, closeLayers]);
-  const saved = (id: string) => {
-    // The save landed; land on its details page. Back returns to the register.
-    replaceLayers([{ kind: "detail", id }]);
+  const invalidateArrivalQueries = (id: string) => {
     if (account && companyId) {
       void appQueryClient.invalidateQueries({
         queryKey: ["worker-arrivals", account, companyId],
@@ -731,7 +744,40 @@ export function WorkerArrivalsPage() {
       void appQueryClient.invalidateQueries({
         queryKey: workerArrivalDetailQuery(account, companyId, id).queryKey,
       });
+      void appQueryClient.invalidateQueries({
+        queryKey: arrivalFormDependenciesQuery(account, companyId).queryKey,
+      });
     }
+  };
+  const savedNew = (id: string, layerIndex: number) => {
+    // A newly saved arrival returns to the Received register with a View action.
+    closeLayers(layerIndex);
+    invalidateArrivalQueries(id);
+    const activeCompany = companyId;
+    toast.success("Arrival saved", {
+      action: {
+        label: "View",
+        onClick: () => {
+          if (useMasters.getState().activeCompanyId !== activeCompany) return;
+          if (mountedRef.current) {
+            appendLayer({ kind: "detail", id });
+          } else {
+            void navigate(
+              `/job-work/received?${WORK_LAYER_PARAM}=${encodeURIComponent(`detail:${id}`)}`,
+            );
+          }
+        },
+      },
+    });
+  };
+  const addedAnother = (id: string) => {
+    invalidateArrivalQueries(id);
+    toast.success("Arrival saved");
+  };
+  const savedEdit = (id: string) => {
+    // An edited arrival returns to its details page. Back returns to the register.
+    replaceLayers([{ kind: "detail", id }]);
+    invalidateArrivalQueries(id);
   };
   const workerNameById = useMemo(
     () => new Map(parties.map((party) => [party.id, party.name])),
@@ -879,9 +925,8 @@ export function WorkerArrivalsPage() {
               sendId={layer.sendId}
               recovered={layer.recovered}
               onBack={() => closeLayers(index)}
-              onSaved={(id) => {
-                void saved(id);
-              }}
+              onSaved={(id) => savedNew(id, index)}
+              onAddAnotherSaved={addedAnother}
               onReload={(id) => {
                 void loadRecord(id);
               }}
@@ -893,9 +938,8 @@ export function WorkerArrivalsPage() {
               formKey={`${scope}:new`}
               record={null}
               onBack={() => closeLayers(index)}
-              onSaved={(id) => {
-                void saved(id);
-              }}
+              onSaved={(id) => savedNew(id, index)}
+              onAddAnotherSaved={addedAnother}
               onReload={(id) => {
                 void loadRecord(id);
               }}
@@ -987,9 +1031,7 @@ export function WorkerArrivalsPage() {
             formKey={`${scope}:edit:${record.arrival.id}:${record.revision}`}
             record={record}
             onBack={() => closeLayers(index)}
-            onSaved={(id) => {
-              void saved(id);
-            }}
+            onSaved={savedEdit}
             onReload={(id) => {
               void loadRecord(id);
             }}

@@ -1,6 +1,6 @@
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2, TriangleAlert } from "lucide-react";
+import { Boxes, Plus, Printer, Trash2, TriangleAlert } from "lucide-react";
 import {
   canWork,
   CHALLAN_SERIES,
@@ -40,7 +40,13 @@ import {
 import { toast } from "@/ui/components/toast";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
+import { Checkbox } from "@/ui/components/ui/checkbox";
 import { DateField, todayIso } from "@/ui/components/ui/date-field";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+} from "@/ui/components/ui/dialog";
 import {
   Field,
   FieldDescription,
@@ -49,6 +55,12 @@ import {
 } from "@/ui/components/ui/field";
 import { Input } from "@/ui/components/ui/input";
 import { PickerField, type PickerOption } from "@/ui/components/ui/picker";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/ui/components/ui/popover";
 import {
   focusFirstInvalid,
   RowSheetDialog,
@@ -61,6 +73,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/ui/components/ui/select";
+import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -618,16 +631,211 @@ type RowSheetState = {
   errors: RowErrors;
 };
 
+/** A row that sends one whole packed box, filled from its stock batch. */
+function createPackedBoxRow(
+  item: StockChoice,
+  unit: WeightUnit,
+  colorLabel: string,
+): ChallanItemDraft {
+  const box = item.box;
+  return {
+    ...createItemRow(),
+    sourceBatchId: item.id,
+    boxNo: box?.boxNo ?? "",
+    lotNo: item.lotNo ?? "",
+    denier: item.denier ?? "",
+    colorId: item.colorId,
+    colorLabel,
+    cones: box ? String(box.cones) : "",
+    grossKg: box ? weightTextFromKg(box.grossKg, unit) : "",
+    lessKg: box ? weightTextFromKg(box.lessKg, unit) : "",
+  };
+}
+
+/** True while a row still holds nothing staff typed or picked. */
+function isBlankRow(row: ChallanItemDraft): boolean {
+  return !(
+    row.sourceBatchId ||
+    row.boxNo.trim() ||
+    row.lotNo.trim() ||
+    row.denier.trim() ||
+    row.colorId ||
+    row.bags.trim() ||
+    row.cones.trim() ||
+    row.grossKg.trim() ||
+    row.lessKg.trim()
+  );
+}
+
+/**
+ * Picks several unused packed boxes at once, one checklist for the whole
+ * challan. Wide keeps it in a popover beside Add item; phone opens the same
+ * checklist as a bottom island.
+ */
+function PackedBoxPicker({
+  boxes,
+  colorNameById,
+  onPick,
+  disabled,
+}: {
+  boxes: readonly StockChoice[];
+  colorNameById: ReadonlyMap<string, string>;
+  onPick: (ids: readonly string[]) => void;
+  disabled?: boolean;
+}) {
+  const phone = useFormFactor();
+  const [open, setOpen] = useState(false);
+  const [checked, setChecked] = useState<readonly string[]>([]);
+  const count = checked.length;
+  const change = (next: boolean) => {
+    if (!next) setChecked([]);
+    setOpen(next);
+  };
+  const toggle = (id: string) =>
+    setChecked((current) =>
+      current.includes(id)
+        ? current.filter((item) => item !== id)
+        : [...current, id],
+    );
+  const confirm = () => {
+    if (!checked.length) return;
+    onPick(checked);
+    change(false);
+  };
+  const confirmLabel = count
+    ? `Add ${count} ${count === 1 ? "box" : "boxes"}`
+    : "Add boxes";
+  const trigger = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={disabled}
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      onClick={phone ? () => setOpen(true) : undefined}
+    >
+      <Boxes aria-hidden />
+      Pick packed boxes
+    </Button>
+  );
+  const list = (
+    <ul className="draft-pick-list">
+      {boxes.map((item) => {
+        const box = item.box;
+        if (!box) return null;
+        const facts = [
+          item.lotNo || "No lot",
+          item.denier,
+          box.cones > 0 && `${box.cones} cones`,
+          `${fmtKg(box.grossKg)} kg gross`,
+          item.colorId
+            ? (colorNameById.get(item.colorId) ?? "Selected shade")
+            : "Undyed / Raw",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+        return (
+          <li key={item.id}>
+            <label className="draft-pick-row">
+              <Checkbox
+                checked={checked.includes(item.id)}
+                onChange={() => toggle(item.id)}
+              />
+              <span className="draft-pick-text">
+                <span className="draft-pick-name">{box.boxNo}</span>
+                <span className="draft-pick-facts">{facts}</span>
+              </span>
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
+  if (phone) {
+    return (
+      <>
+        {trigger}
+        <Dialog open={open} onOpenChange={change}>
+          <DialogContent
+            presentation="form"
+            showCloseButton={false}
+            className="row-sheet"
+          >
+            <SheetTopBar
+              title="Pick packed boxes"
+              back={{ label: "Close", onClick: () => change(false) }}
+              action={{
+                label: confirmLabel,
+                onClick: confirm,
+                disabled: count === 0,
+              }}
+            />
+            <div className="row-sheet-body">
+              <DialogDescription className="row-sheet-intro">
+                Boxes already on this challan are not listed.
+              </DialogDescription>
+              <div className="row-sheet-fields ring-room">{list}</div>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </>
+    );
+  }
+
+  return (
+    <Popover open={open} onOpenChange={change}>
+      <PopoverTrigger render={trigger} />
+      <PopoverContent
+        align="start"
+        collisionPadding={12}
+        className="draft-pick-popover"
+      >
+        <PopoverTitle>Pick packed boxes</PopoverTitle>
+        <p className="draft-pick-hint">
+          Boxes already on this challan are not listed.
+        </p>
+        {list}
+        <div className="draft-pick-actions">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => change(false)}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={count === 0}
+            onClick={confirm}
+          >
+            {confirmLabel}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function ChallanForm({
   companyId,
   initialDraft,
   onBack,
   onSaved,
+  onPrintSaved,
+  onCopySavedLink,
 }: {
   companyId: string;
   initialDraft: ChallanDraft | null;
   onBack: () => void;
   onSaved: () => void;
+  /** Prints the challan a save just confirmed, by its saved id. */
+  onPrintSaved?: (id: string) => void;
+  /** Copies the saved challan's shared link, by its saved id. */
+  onCopySavedLink?: (id: string) => void;
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
@@ -812,6 +1020,10 @@ export function ChallanForm({
   const remarksId = useId();
   const reasonId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  // The save keeps its own protocol; these two only remember what staff asked
+  // for: the record the server confirmed and whether to print it afterwards.
+  const createdIdRef = useRef<string | null>(null);
+  const printAfterSave = useRef(false);
 
   const defaultAddressForParty = useCallback(
     (id: string | null) => {
@@ -863,6 +1075,12 @@ export function ChallanForm({
     },
     [challanType, rows, stockById],
   );
+  // Packed boxes this challan does not already send, ready to add in one go.
+  const unusedPackedBoxes = useMemo(() => {
+    const used = usedBatchIdsForRow(null);
+    if (!used) return [];
+    return (stock ?? []).filter((item) => item.box && !used.has(item.id));
+  }, [stock, usedBatchIdsForRow]);
 
   const selectedPartyRecord = useMemo(
     () =>
@@ -1067,7 +1285,41 @@ export function ChallanForm({
     return true;
   };
 
+  // Several packed boxes land as one whole-box row each. The challan's one
+  // untouched starting row makes way for them instead of leaving a blank item.
+  const addPackedBoxRows = (ids: readonly string[]) => {
+    const picked: ChallanItemDraft[] = [];
+    for (const id of ids) {
+      const item = stockById.get(id);
+      if (!item?.box) continue;
+      picked.push(
+        createPackedBoxRow(
+          item,
+          unit,
+          item.colorId ? (colorNameById.get(item.colorId) ?? "") : "",
+        ),
+      );
+    }
+    if (!picked.length) return;
+    const blankKey =
+      rows.length === 1 && rows[0] && isBlankRow(rows[0]) ? rows[0].key : null;
+    setRows((current) => [
+      ...(blankKey ? current.filter((row) => row.key !== blankKey) : current),
+      ...picked,
+    ]);
+    if (blankKey) {
+      setRowErrors((current) => {
+        if (!current[blankKey]) return current;
+        const next = { ...current };
+        delete next[blankKey];
+        return next;
+      });
+    }
+  };
+
   const handleSubmit = () => {
+    const print = printAfterSave.current;
+    printAfterSave.current = false;
     if (!canSave || locked) return;
     const nextHeader: {
       date?: string;
@@ -1167,20 +1419,41 @@ export function ChallanForm({
     }
     save(
       { fields: parsed.data, revision: initialDraft?.revision ?? null, reason },
-      (body, reference) =>
-        saveOperationEntry(
+      async (body, reference) => {
+        const written = await saveOperationEntry(
           "challan",
           body,
           initialDraft?.id ?? null,
           reference,
-        ),
+        );
+        createdIdRef.current = written.id;
+        return written;
+      },
       () => {
+        const savedId = createdIdRef.current;
         onSaved();
         rememberFormWeightUnit(companyId, "challan", unit);
         void invalidateOperations(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Challan updated" : "Challan saved", {
           description: `${partyName} · ${fmtKg(totals.totalNetKg)} kg net`,
+          ...(savedId && onPrintSaved
+            ? {
+                action: {
+                  label: "Print",
+                  onClick: () => onPrintSaved(savedId),
+                },
+              }
+            : {}),
+          ...(savedId && onCopySavedLink
+            ? {
+                secondaryAction: {
+                  label: "Copy link",
+                  onClick: () => onCopySavedLink(savedId),
+                },
+              }
+            : {}),
         });
+        if (print && savedId) onPrintSaved?.(savedId);
       },
     );
   };
@@ -1574,23 +1847,31 @@ export function ChallanForm({
                 />
               ))}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="self-start"
-            onClick={() => {
-              const next = createItemRow();
-              if (phone) {
-                setRowSheet({ key: null, draft: next, errors: {} });
-              } else {
-                setRows((current) => [...current, next]);
-              }
-            }}
-          >
-            <Plus aria-hidden />
-            Add item
-          </Button>
+          <div className="flex flex-wrap items-center gap-(--space-inline) self-start">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const next = createItemRow();
+                if (phone) {
+                  setRowSheet({ key: null, draft: next, errors: {} });
+                } else {
+                  setRows((current) => [...current, next]);
+                }
+              }}
+            >
+              <Plus aria-hidden />
+              Add item
+            </Button>
+            {unusedPackedBoxes.length > 0 && (
+              <PackedBoxPicker
+                boxes={unusedPackedBoxes}
+                colorNameById={colorNameById}
+                onPick={addPackedBoxRows}
+              />
+            )}
+          </div>
         </div>
 
         <div className="job-section">
@@ -1884,14 +2165,28 @@ export function ChallanForm({
       <div className="work-page-actions">
         {canSave && <OperationSaveRecovery {...operationSave} />}
         {canSave && !recovery && (
-          <LoadingButton
-            type="submit"
-            form="challan-form-fields"
-            loading={operationSave.busy === "write"}
-            disabled={locked}
-          >
-            {initialDraft ? "Save changes" : "Save challan"}
-          </LoadingButton>
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={locked}
+              onClick={() => {
+                printAfterSave.current = true;
+                formRef.current?.requestSubmit();
+              }}
+            >
+              <Printer aria-hidden />
+              Save &amp; print
+            </Button>
+            <LoadingButton
+              type="submit"
+              form="challan-form-fields"
+              loading={operationSave.busy === "write"}
+              disabled={locked}
+            >
+              {initialDraft ? "Save changes" : "Save challan"}
+            </LoadingButton>
+          </>
         )}
       </div>
     </WorkPage>

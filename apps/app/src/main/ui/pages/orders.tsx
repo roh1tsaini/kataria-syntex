@@ -14,6 +14,7 @@ import { Link } from "react-router-dom";
 import {
   ArrowRightLeft,
   Building2,
+  Check,
   ClipboardList,
   History,
   Plus,
@@ -45,6 +46,7 @@ import { LoadingButton } from "@/ui/components/loading-button";
 import { PageLayout } from "@/ui/components/page-layout";
 import { PageHeader } from "@/ui/components/page-header";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { toast } from "@/ui/components/toast";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { OrderForm } from "@/ui/components/order-form";
 import {
@@ -53,6 +55,8 @@ import {
   orderLoadFailure,
   orderStatusLabel,
   orderTypeLabel,
+  undoOrderCompletion,
+  type OrderCompletionReasonDraft,
 } from "@/ui/components/order-details";
 const OrderHistoryPage = lazy(() =>
   import("@/ui/components/order-history").then((module) => ({
@@ -384,6 +388,9 @@ export function OrdersPage() {
   const [cancelBusy, setCancelBusy] = useState<"remaining" | "all" | null>(
     null,
   );
+  const [reasonDraft, setReasonDraft] =
+    useState<OrderCompletionReasonDraft | null>(null);
+  const consumeReasonDraft = useCallback(() => setReasonDraft(null), []);
   const statusBusyRef = useRef(false);
   useEffect(() => {
     void useMasters
@@ -493,6 +500,42 @@ export function OrdersPage() {
   // Rows are known only further down; the status handler reaches the row
   // focus helper through this ref.
   const recoverRowFocusRef = useRef<(id: string) => void>(() => undefined);
+  const undoCompletedOrder = useCallback(
+    async (previousOrder: OrderRecord, completedOrder: OrderRecord) => {
+      if (!canManage || statusBusyRef.current) return;
+      statusBusyRef.current = true;
+      try {
+        const reverted = await undoOrderCompletion(
+          previousOrder,
+          completedOrder,
+        );
+        cacheOrder(reverted);
+        if (status && reverted.status !== status)
+          recoverRowFocusRef.current(reverted.id);
+        toastSuccess(
+          `${formatOrderNumber(reverted.number)} marked ${orderStatusLabel(reverted.status).toLowerCase()}.`,
+        );
+        refresh();
+      } catch (failure) {
+        toastError(friendlyError(failure, "Could not reopen order."));
+        refresh();
+      } finally {
+        statusBusyRef.current = false;
+      }
+    },
+    [cacheOrder, canManage, refresh, status],
+  );
+  const openCompletionReason = useCallback(
+    (previousOrder: OrderRecord, completedOrder: OrderRecord) => {
+      cacheOrder(completedOrder);
+      setReasonDraft({ orderId: completedOrder.id, previousOrder });
+      const top = layers[layers.length - 1];
+      if (top?.kind !== "detail" || top.id !== completedOrder.id) {
+        appendLayer({ kind: "detail", id: completedOrder.id });
+      }
+    },
+    [appendLayer, cacheOrder, layers],
+  );
   const applyOrderStatus = useCallback(
     async (
       order: OrderRecord,
@@ -511,9 +554,29 @@ export function OrdersPage() {
         });
         cacheOrder(updated);
         if (status && target !== status) recoverRowFocusRef.current(order.id);
-        toastSuccess(
-          `${formatOrderNumber(updated.number)} marked ${orderStatusLabel(updated.status).toLowerCase()}.`,
-        );
+        if (target === "completed") {
+          toast.success(
+            `${formatOrderNumber(updated.number)} marked completed.`,
+            {
+              action: {
+                label: "Undo",
+                onClick: () => {
+                  void undoCompletedOrder(order, updated);
+                },
+              },
+              secondaryAction: {
+                label: "Add reason",
+                onClick: () => {
+                  openCompletionReason(order, updated);
+                },
+              },
+            },
+          );
+        } else {
+          toastSuccess(
+            `${formatOrderNumber(updated.number)} marked ${orderStatusLabel(updated.status).toLowerCase()}.`,
+          );
+        }
         refresh();
       } catch (failure) {
         toastError(friendlyError(failure, "Could not update order status."));
@@ -523,7 +586,14 @@ export function OrdersPage() {
         statusBusyRef.current = false;
       }
     },
-    [cacheOrder, canManage, refresh, status],
+    [
+      cacheOrder,
+      canManage,
+      openCompletionReason,
+      refresh,
+      status,
+      undoCompletedOrder,
+    ],
   );
   const requestStatusChange = useCallback(
     (order: OrderRecord, target: OrderStatus) => {
@@ -535,20 +605,15 @@ export function OrdersPage() {
         toastError(unsupportedOrderDropReason(target));
         return;
       }
-      if (target === "in_progress" || target === "open") {
+      if (
+        target === "in_progress" ||
+        target === "open" ||
+        target === "completed"
+      ) {
         void applyOrderStatus(order, target).catch(() => undefined);
         return;
       }
       const orderNo = formatOrderNumber(order.number);
-      if (target === "completed") {
-        void confirm({
-          title: `Complete ${orderNo}?`,
-          description: `Open and in-progress lines for ${order.partyName} will be marked completed.`,
-          confirmLabel: "Complete",
-          onConfirm: () => applyOrderStatus(order, "completed"),
-        });
-        return;
-      }
       const hasCompleted = order.lines.some(
         (line) => line.status === "completed",
       );
@@ -684,12 +749,27 @@ export function OrdersPage() {
             });
           }
         } else {
-          list.push({
+          const showCompleteDirectly =
+            (row.status === "in_progress" || !phone) &&
+            canTransitionOrder(row, "completed");
+          const completeAction: RegisterAction = {
+            label: "Complete",
+            name: `Complete ${num}`,
+            icon: Check,
+            onSelect: () => requestStatusChange(row, "completed"),
+          };
+          const changeStatusAction: RegisterAction = {
             label: "Change status",
             name: `Change status for ${num}`,
             icon: ArrowRightLeft,
             onSelect: () => setStatusPickerOrder(row),
-          });
+          };
+          if (row.status === "in_progress" && showCompleteDirectly) {
+            list.push(completeAction, changeStatusAction);
+          } else {
+            list.push(changeStatusAction);
+            if (showCompleteDirectly) list.push(completeAction);
+          }
         }
       }
       list.push({
@@ -700,7 +780,7 @@ export function OrdersPage() {
       });
       return list;
     },
-    [canManage, history, requestStatusChange],
+    [canManage, history, phone, requestStatusChange],
   );
   const renderBoardCard = useCallback(
     (row: OrderRecord) => ({
@@ -1263,6 +1343,12 @@ export function OrdersPage() {
                   cacheOrder(order);
                   refresh();
                 }}
+                initialReasonDraft={
+                  reasonDraft?.orderId === record.id ? reasonDraft : null
+                }
+                onConsumeReasonDraft={consumeReasonDraft}
+                onUndoCompleted={undoCompletedOrder}
+                onOpenReason={openCompletionReason}
                 onDeleted={() => {
                   recoverRowFocus(layer.id);
                   appQueryClient.removeQueries({

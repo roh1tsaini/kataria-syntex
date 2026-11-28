@@ -376,9 +376,18 @@ test("a receipt resolves its distinct source, cancel writes nothing, and a parti
     .getByRole("button", { name: "Issue challan and send", exact: true })
     .click();
   await expect(send).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: "Print challan", exact: true }),
+  ).toBeVisible();
+  const openSend = page.getByRole("button", { name: "Open send", exact: true });
+  await expect(openSend).toBeVisible();
   await expect(await openColumn(page, isMobile, "Available")).toContainText(
     "Available: 60 kg",
   );
+  await openSend.click();
+  await expect(
+    page.locator('[data-work-page="job-send-details"]'),
+  ).toBeVisible();
   expect(sends).toBe(1);
   expect(submittedSource).toBe(batchId);
 });

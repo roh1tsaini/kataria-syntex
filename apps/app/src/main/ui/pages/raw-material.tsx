@@ -1,4 +1,5 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
+import { useNavigate } from "react-router-dom";
 import {
   lazy,
   memo,
@@ -28,6 +29,7 @@ import {
   fmtKg,
   type RawEntry,
   type RawStockSummary,
+  type JobSend,
   type JobSource,
   type MasterRecord,
 } from "@kataria-syntex/shared";
@@ -132,6 +134,7 @@ import {
   EmptyTitle,
 } from "@/ui/components/ui/empty";
 import { PagePrimaryAction } from "@/ui/components/page-primary-action";
+import { toast } from "@/ui/components/toast";
 import { ThinCreateDialog } from "@/ui/components/ui/picker";
 import { cn } from "@/ui/lib/cn";
 import { referenceLabel } from "@/ui/lib/reference-label";
@@ -455,6 +458,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
 });
 
 export function RawMaterialPage() {
+  const navigate = useNavigate();
   const user = useAuth((state) => state.user);
   const canManage = canWork(user, "receipts.manage");
   const canSend = canWork(user, "job_work.manage");
@@ -1193,9 +1197,43 @@ export function RawMaterialPage() {
             accountId={user?.id}
             allowed={canSend}
             onBack={() => closeLayers(index)}
-            onSaved={() => {
+            onSaved={(send) => {
               void refreshEntries();
               closeLayers(index);
+              toast.success(
+                `${send.number} issued. Yarn moved to ${send.workerName}.`,
+                {
+                  action: {
+                    label: "Print challan",
+                    onClick: () => {
+                      void import("@/lib/job-challan")
+                        .then(({ printJobChallan }) =>
+                          printJobChallan(send, false),
+                        )
+                        .then(({ withQr }) => {
+                          if (!withQr) {
+                            toast.warning("Challan printed without QR code", {
+                              description: "Print again to add the QR code.",
+                            });
+                          }
+                        })
+                        .catch((failure: unknown) => {
+                          toast.error("Could not print the challan", {
+                            description: friendlyError(failure),
+                          });
+                        });
+                    },
+                  },
+                  secondaryAction: {
+                    label: "Open send",
+                    onClick: () => {
+                      navigate(
+                        `/job-work?task=detail:${encodeURIComponent(send.id)}`,
+                      );
+                    },
+                  },
+                },
+              );
             }}
           />
         </div>
@@ -1590,7 +1628,7 @@ function RawSendTask({
   accountId: string | undefined;
   allowed: boolean;
   onBack: () => void;
-  onSaved: () => void;
+  onSaved: (send: JobSend) => void;
 }) {
   const [result, setResult] = useState<{
     source: JobSource;
@@ -1684,13 +1722,14 @@ function RawSendTask({
       stock={result.stock}
       masters={result.masters}
       initialSourceId={result.source.id}
+      suppressSavedToast
       onBack={onBack}
-      onSaved={() => {
+      onSaved={(send) => {
         if (
           useMasters.getState().activeCompanyId === companyId &&
           useAuth.getState().user?.id === accountId
         )
-          onSaved();
+          onSaved(send);
       }}
       onMaster={(record) =>
         setResult(

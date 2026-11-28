@@ -15,6 +15,7 @@ import {
 } from "@/ui/components/ui/dialog";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
+import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
@@ -102,6 +103,10 @@ export function RowSheetDialog({
     },
     [],
   );
+
+  // Enter walks the row's fields in page order, so staff type a box's gross
+  // weight and land on its cones without reaching for the next field.
+  useEnterToNext(formRef);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

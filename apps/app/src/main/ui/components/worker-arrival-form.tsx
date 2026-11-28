@@ -23,9 +23,11 @@ import {
   WorkerArrivalSaveController,
   friendlyError,
   randomId,
+  toastSuccess,
   useAuth,
   useJobWorkPicks,
 } from "@kataria-syntex/app-core";
+import { appQueryClient } from "@/lib/query";
 import { readWorkerSaveContext } from "@/lib/worker-save-context";
 import { colorPickerOptions, qualityPickerOptions } from "@/lib/master-options";
 import { useMasters } from "@/store/masters";
@@ -44,7 +46,7 @@ import {
 } from "./ui/select";
 import { ScreenNotice } from "./screen-notice";
 import { LoadingButton } from "./loading-button";
-import { WorkPage } from "./work-page";
+import { nearestScrollContainer, WorkPage } from "./work-page";
 import { DisclosureGroup, DisclosureRow } from "./disclosure-row";
 import { WeightInput } from "./weight-input";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
@@ -60,6 +62,12 @@ import {
 } from "@/ui/components/ui/row-sheet";
 import "@/ui/styles/job-work.css";
 
+type SaveMode = "close" | "addAnother";
+type InheritedSendFields = {
+  denier: string;
+  lot: string;
+  colorId: string | null;
+};
 type Measurements = { gross: string; tare: string; net: string };
 type Link = {
   sendId: string | null;
@@ -80,6 +88,12 @@ type Portion = {
   colorId: string | null;
   bags: string;
   cones: string;
+  inherited: InheritedSendFields;
+};
+const NO_INHERITED: InheritedSendFields = {
+  denier: "",
+  lot: "",
+  colorId: null,
 };
 const QUALITY_OPTIONS = [
   { value: "unchecked", label: "Not recorded" },
@@ -102,20 +116,82 @@ const newLink = (sendId: string | null = null): Link => ({
   cones: "",
   relation: "unknown",
 });
-const newPortion = (send: JobSend | null = null): Portion => ({
-  id: randomId(),
-  recovered: false,
-  measurements: weights(),
-  gainKg: "",
-  links: send ? [newLink(send.id)] : [],
-  incomplete: false,
-  qc: "unchecked",
-  lot: "",
-  denier: send?.denier ?? "",
-  colorId: null,
-  bags: "",
-  cones: "",
-});
+function singleSendColorId(send: JobSend): string | null {
+  const colorIds = new Set(send.rows.map((row) => row.colorId));
+  if (colorIds.size !== 1) return null;
+  return send.rows[0]?.colorId ?? null;
+}
+function sendDefaults(send: JobSend | null | undefined): InheritedSendFields {
+  if (!send) return NO_INHERITED;
+  return {
+    denier: send.denier ?? "",
+    lot: send.lotNo ?? "",
+    colorId: singleSendColorId(send),
+  };
+}
+function applySendDefaults(
+  portion: Portion,
+  nextSend: JobSend | null,
+): Pick<Portion, "denier" | "lot" | "colorId" | "inherited"> {
+  const next = sendDefaults(nextSend);
+  const prev = portion.inherited;
+  const canFillDenier =
+    !portion.denier || (prev.denier !== "" && portion.denier === prev.denier);
+  const canFillLot =
+    !portion.lot || (prev.lot !== "" && portion.lot === prev.lot);
+  const canFillColor =
+    portion.colorId === null ||
+    (prev.colorId !== null && portion.colorId === prev.colorId);
+  return {
+    denier: canFillDenier ? next.denier : portion.denier,
+    lot: canFillLot ? next.lot : portion.lot,
+    colorId: canFillColor ? next.colorId : portion.colorId,
+    inherited: {
+      denier: canFillDenier ? next.denier : "",
+      lot: canFillLot ? next.lot : "",
+      colorId: canFillColor ? next.colorId : null,
+    },
+  };
+}
+function buildArrivalSnapshot(values: {
+  workerId: string | null;
+  date: string;
+  challan: string;
+  workerInvoiceNo: string;
+  notes: string;
+  overall: Measurements;
+  portions: Portion[];
+  reason: string;
+}) {
+  return JSON.stringify([
+    values.workerId,
+    values.date,
+    values.challan,
+    values.workerInvoiceNo,
+    values.notes,
+    values.overall,
+    values.portions.map(({ inherited: _inherited, ...rest }) => rest),
+    values.reason,
+  ]);
+}
+const newPortion = (send: JobSend | null = null): Portion => {
+  const defaults = sendDefaults(send);
+  return {
+    id: randomId(),
+    recovered: false,
+    measurements: weights(),
+    gainKg: "",
+    links: send ? [newLink(send.id)] : [],
+    incomplete: false,
+    qc: "unchecked",
+    lot: defaults.lot,
+    denier: defaults.denier,
+    colorId: defaults.colorId,
+    bags: "",
+    cones: "",
+    inherited: defaults,
+  };
+};
 function portionFromRecord(
   output: WorkerArrivalInput["outputs"][number],
 ): Portion {
@@ -137,6 +213,7 @@ function portionFromRecord(
       cones: link.cones?.toString() ?? "",
       relation: link.coneRelation,
     })),
+    inherited: NO_INHERITED,
   };
 }
 function arrivalIssueMessage(issue: {
@@ -184,6 +261,7 @@ function ArrivalField({
   description,
   maxLength,
   readOnly = false,
+  dataArrivalNet = false,
 }: {
   label: string;
   accessibleLabel: string;
@@ -196,6 +274,7 @@ function ArrivalField({
   description?: string;
   maxLength?: number;
   readOnly?: boolean;
+  dataArrivalNet?: boolean;
 }) {
   const id = useId();
   const visibleDescription = !error ? description : undefined;
@@ -218,6 +297,7 @@ function ArrivalField({
           onChange={onChange}
           maxLength={maxLength}
           readOnly={readOnly}
+          data-arrival-net={dataArrivalNet ? "true" : undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
         />
@@ -329,7 +409,8 @@ function ArrivalNetField({
   setValue,
   path,
   errors,
-}: MeasurementProps) {
+  focusOnReset = false,
+}: MeasurementProps & { focusOnReset?: boolean }) {
   const derived = Boolean(value.gross.trim() && value.tare.trim());
   return (
     <ArrivalField
@@ -338,6 +419,7 @@ function ArrivalNetField({
       weight
       value={derived ? measuredNet(value) : value.net}
       readOnly={derived}
+      dataArrivalNet={focusOnReset}
       onChange={(net) => setValue({ ...value, net })}
       error={errors[`${path}.netKg`]}
       description={
@@ -370,8 +452,10 @@ type PortionFieldProps = {
   denierOptions: PickerOption[];
   addDenier?: (name: string) => Promise<string>;
   sendOptions: PickerOption[];
-  sendDeniers: ReadonlyMap<string, string>;
+  sendChoicesMap: ReadonlyMap<string, JobSend>;
   errors: Record<string, string>;
+  focusOnReset?: boolean;
+  disclosureResetKey?: number;
 };
 
 /** A carried denier keeps showing when its master was renamed after the send. */
@@ -435,8 +519,10 @@ function PortionInputs({
   denierOptions,
   addDenier,
   sendOptions,
-  sendDeniers,
+  sendChoicesMap,
   errors,
+  focusOnReset = false,
+  disclosureResetKey,
   patch,
   patchLink,
 }: PortionFieldProps & {
@@ -459,7 +545,7 @@ function PortionInputs({
   };
   const firstLink = portion.links[0];
   const inheritedDenier = firstLink?.sendId
-    ? (sendDeniers.get(firstLink.sendId) ?? "")
+    ? (sendChoicesMap.get(firstLink.sendId)?.denier ?? "")
     : "";
   const showSendDetails =
     portion.links.length > 1 ||
@@ -480,16 +566,27 @@ function PortionInputs({
       errors[`${path}.lot`],
     ) || Boolean(portion.denier && portion.denier !== inheritedDenier);
   function setFirstSend(sendId: string | null) {
-    if (firstLink) {
-      if (sendId) patchLink(0, { sendId });
-      else
-        patch({
-          links: portion.links.slice(1),
-          incomplete: portion.links.length > 1 && portion.incomplete,
-        });
-    } else if (sendId) {
-      patch({ links: [newLink(sendId)] });
-    }
+    const nextSend = sendId ? (sendChoicesMap.get(sendId) ?? null) : null;
+    patch((current) => {
+      const currentFirst = current.links[0];
+      const defaults = applySendDefaults(current, nextSend);
+      if (currentFirst) {
+        if (sendId) {
+          return {
+            ...defaults,
+            links: current.links.map((link, position) =>
+              position === 0 ? { ...link, sendId } : link,
+            ),
+          };
+        }
+        return {
+          ...defaults,
+          links: current.links.slice(1),
+          incomplete: current.links.length > 1 && current.incomplete,
+        };
+      }
+      return sendId ? { ...defaults, links: [newLink(sendId)] } : {};
+    });
   }
 
   return (
@@ -499,7 +596,7 @@ function PortionInputs({
           {unshown.join(" ")}
         </FieldError>
       )}
-      <ArrivalNetField {...measurementProps} />
+      <ArrivalNetField {...measurementProps} focusOnReset={focusOnReset} />
       <fieldset
         disabled={!hasWorker || (!firstLink && linkLimitReached)}
         className="min-w-0"
@@ -523,7 +620,7 @@ function PortionInputs({
           error={errors[`${path}.sourceLinks.0.sendId`]}
         />
       </fieldset>
-      <DisclosureGroup>
+      <DisclosureGroup key={disclosureResetKey}>
         <DisclosureRow
           summary={`Quality check (QC) · ${QUALITY_OPTIONS.find((item) => item.value === portion.qc)?.label ?? "Not recorded"}`}
           openWhen={portion.qc !== "unchecked"}
@@ -864,6 +961,7 @@ export function WorkerArrivalForm({
   record = null,
   onBack,
   onSaved,
+  onAddAnotherSaved,
   onReload,
 }: {
   companyId: string;
@@ -874,9 +972,10 @@ export function WorkerArrivalForm({
   record?: WorkerArrivalRecord | null;
   onBack: () => void;
   onSaved: (id: string) => void;
+  onAddAnotherSaved?: (id: string) => void;
   onReload: (id: string) => void;
 }) {
-  const [id] = useState(() => record?.arrival.id ?? randomId());
+  const [id, setId] = useState(() => record?.arrival.id ?? randomId());
   const user = useAuth((state) => state.user);
   const canManageMasters = canWork(user, "masters.manage");
   const recentWorkers = useJobWorkPicks((state) => state.recentWorkers);
@@ -909,6 +1008,10 @@ export function WorkerArrivalForm({
   const [reason, setReason] = useState("");
   const [errors, setErrors] = useState(NO_ERRORS);
   const [error, setError] = useState<string | null>(null);
+  const [resetCount, setResetCount] = useState(0);
+  const [saveMode, setSaveMode] = useState<SaveMode>("close");
+  const saveIntentRef = useRef<SaveMode>("close");
+  const pendingFocusRef = useRef(false);
   const controllerRef = useRef<WorkerArrivalSaveController | null>(null);
   const getController = () => {
     if (!controllerRef.current)
@@ -930,6 +1033,16 @@ export function WorkerArrivalForm({
     },
     [],
   );
+  useEffect(() => {
+    if (!pendingFocusRef.current) return;
+    pendingFocusRef.current = false;
+    const form = formRef.current;
+    if (!form) return;
+    nearestScrollContainer(form)?.scrollTo({ top: 0, behavior: "instant" });
+    form
+      .querySelector<HTMLElement>('[data-arrival-net="true"]')
+      ?.focus({ preventScroll: true });
+  }, [resetCount]);
   const fresh = save.status === "rejected" && save.freshInputRequired;
   const locked =
     save.status === "saving" ||
@@ -938,7 +1051,7 @@ export function WorkerArrivalForm({
     save.status === "committed" ||
     Boolean(fresh);
   usePendingSaveGuard(locked);
-  const snapshot = JSON.stringify([
+  const snapshot = buildArrivalSnapshot({
     workerId,
     date,
     challan,
@@ -947,8 +1060,8 @@ export function WorkerArrivalForm({
     overall,
     portions,
     reason,
-  ]);
-  const [baseline] = useState(snapshot);
+  });
+  const [baseline, setBaseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
     snapshot !== baseline,
     onBack,
@@ -994,8 +1107,8 @@ export function WorkerArrivalForm({
         : sends,
     [sends, initialSend],
   );
-  const sendDeniers = useMemo(
-    () => new Map(sendChoices.map((send) => [send.id, send.denier ?? ""])),
+  const sendChoicesMap = useMemo(
+    () => new Map(sendChoices.map((send) => [send.id, send])),
     [sendChoices],
   );
   const sendOptions = useMemo(
@@ -1087,7 +1200,60 @@ export function WorkerArrivalForm({
     setSave(current);
     if (current.status === "committed" && !finished.current) {
       finished.current = true;
-      onSaved(current.result.record.arrival.id);
+      useJobWorkPicks
+        .getState()
+        .rememberWorker(companyId, current.result.record.arrival.workerId);
+      const savedId = current.result.record.arrival.id;
+      if (!record && saveIntentRef.current === "addAnother") {
+        // Dispose the committed controller so the next arrival gets a fresh
+        // id and operation reference while keeping arrival date and worker.
+        controllerRef.current?.dispose();
+        controllerRef.current = null;
+        finished.current = false;
+        saveIntentRef.current = "close";
+        setSaveMode("close");
+        setSave({ status: "idle" });
+        const freshPortions = [newPortion()];
+        const emptyOverall = weights();
+        setId(randomId());
+        setInvalidDate(false);
+        setChallan("");
+        setWorkerInvoiceNo("");
+        setNotes("");
+        setOverall(emptyOverall);
+        setPortions(freshPortions);
+        setPortionSheet(null);
+        setReason("");
+        setErrors(NO_ERRORS);
+        setError(null);
+        setResetCount((count) => count + 1);
+        setBaseline(
+          buildArrivalSnapshot({
+            workerId,
+            date,
+            challan: "",
+            workerInvoiceNo: "",
+            notes: "",
+            overall: emptyOverall,
+            portions: freshPortions,
+            reason: "",
+          }),
+        );
+        pendingFocusRef.current = true;
+        if (onAddAnotherSaved) {
+          onAddAnotherSaved(savedId);
+        } else {
+          toastSuccess("Arrival saved");
+          void appQueryClient.invalidateQueries({
+            queryKey: ["process-overview"],
+          });
+          void appQueryClient.invalidateQueries({
+            queryKey: ["worker-arrivals"],
+          });
+        }
+        return;
+      }
+      onSaved(savedId);
     }
   };
   const run = async (
@@ -1167,7 +1333,7 @@ export function WorkerArrivalForm({
     setPortions(next);
     return true;
   };
-  const submit = () => {
+  const submit = (mode: SaveMode = "close") => {
     if (locked) return;
     const parsed = parseArrival(portions);
     const nextErrors: Record<string, string> = {};
@@ -1191,6 +1357,9 @@ export function WorkerArrivalForm({
       });
       return;
     }
+    const effectiveMode = record ? "close" : mode;
+    saveIntentRef.current = effectiveMode;
+    setSaveMode(effectiveMode);
     if (record) {
       const updated = workerArrivalUpdateSchema.safeParse({
         arrival: parsed.data,
@@ -1293,10 +1462,21 @@ export function WorkerArrivalForm({
                     setErrors(NO_ERRORS);
                     setError(null);
                     setWorkerId(worker);
+                    const openWorkerSends = worker
+                      ? sends.filter((send) => send.workerId === worker)
+                      : [];
+                    const soleOpenSend =
+                      openWorkerSends.length === 1 ? openWorkerSends[0] : null;
                     setPortions((current) =>
-                      current.map((portion) => ({
+                      current.map((portion, index) => ({
                         ...portion,
-                        links: [],
+                        ...(index === 0
+                          ? applySendDefaults(portion, soleOpenSend)
+                          : applySendDefaults(portion, null)),
+                        links:
+                          index === 0 && soleOpenSend
+                            ? [newLink(soleOpenSend.id)]
+                            : [],
                         incomplete: false,
                       })),
                     );
@@ -1318,8 +1498,10 @@ export function WorkerArrivalForm({
                 denierOptions={denierOptions}
                 addDenier={canManageMasters ? addDenier : undefined}
                 sendOptions={sendOptions}
-                sendDeniers={sendDeniers}
+                sendChoicesMap={sendChoicesMap}
                 errors={errors}
+                focusOnReset
+                disclosureResetKey={resetCount}
                 patch={patch}
                 patchLink={patchLink}
                 remove={removePortion}
@@ -1327,7 +1509,7 @@ export function WorkerArrivalForm({
             )}
             {/* Sits between the groups so job-work.css keeps them apart. */}
             <h2 className="form-section-title">This arrival</h2>
-            <DisclosureGroup>
+            <DisclosureGroup key={resetCount}>
               <DisclosureRow
                 summary="Extra portions and combined weight"
                 openWhen={
@@ -1392,7 +1574,7 @@ export function WorkerArrivalForm({
                           denierOptions={denierOptions}
                           addDenier={canManageMasters ? addDenier : undefined}
                           sendOptions={sendOptions}
-                          sendDeniers={sendDeniers}
+                          sendChoicesMap={sendChoicesMap}
                           errors={errors}
                           patch={patch}
                           patchLink={patchLink}
@@ -1407,17 +1589,24 @@ export function WorkerArrivalForm({
                     className="self-start"
                     disabled={portions.length >= 200}
                     onClick={() => {
+                      const inheritedSend =
+                        totalLinks < 200
+                          ? (sendChoicesMap.get(
+                              portions[0]?.links[0]?.sendId ?? "",
+                            ) ?? null)
+                          : null;
+                      const nextPortion = newPortion(inheritedSend);
                       if (phone) {
                         setPortionSheet({
                           id: null,
-                          draft: newPortion(),
+                          draft: nextPortion,
                           errors: NO_ERRORS,
                         });
                         return;
                       }
                       setErrors(NO_ERRORS);
                       setError(null);
-                      setPortions((current) => [...current, newPortion()]);
+                      setPortions((current) => [...current, nextPortion]);
                     }}
                   >
                     <Plus className="size-4" aria-hidden />
@@ -1516,7 +1705,7 @@ export function WorkerArrivalForm({
                     denierOptions={denierOptions}
                     addDenier={canManageMasters ? addDenier : undefined}
                     sendOptions={sendOptions}
-                    sendDeniers={sendDeniers}
+                    sendChoicesMap={sendChoicesMap}
                     errors={portionSheet.errors}
                     patch={patchDraft}
                     patchLink={patchDraftLink}
@@ -1575,13 +1764,27 @@ export function WorkerArrivalForm({
           <Button onClick={() => onReload(id)}>Reload current arrival</Button>
         )}
         {!recovery && (
-          <LoadingButton
-            type="submit"
-            form="worker-arrival-form"
-            loading={save.status === "saving"}
-          >
-            {record ? "Save changes" : "Save arrival"}
-          </LoadingButton>
+          <>
+            {!record && (
+              <LoadingButton
+                type="button"
+                variant="outline"
+                loading={save.status === "saving" && saveMode === "addAnother"}
+                disabled={locked}
+                onClick={() => submit("addAnother")}
+              >
+                Save &amp; add another
+              </LoadingButton>
+            )}
+            <LoadingButton
+              type="submit"
+              form="worker-arrival-form"
+              loading={save.status === "saving" && saveMode === "close"}
+              disabled={locked}
+            >
+              {record ? "Save changes" : "Save arrival"}
+            </LoadingButton>
+          </>
         )}
       </div>
     </WorkPage>

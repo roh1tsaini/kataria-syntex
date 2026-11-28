@@ -114,6 +114,8 @@ test("send allowance, planned kg color program delivery, optional QC and worker 
   await arrivalForm
     .getByRole("button", { name: "Save arrival", exact: true })
     .click();
+  await expect(arrivalForm).toBeHidden();
+  await page.getByRole("button", { name: "View", exact: true }).click();
 
   const arrivalDetails = page.locator(
     '[data-work-page="worker-arrival-details"]',

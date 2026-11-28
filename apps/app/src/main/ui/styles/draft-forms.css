@@ -183,6 +183,81 @@
   gap: var(--space-inline);
 }
 
+/* Pick packed boxes: one checklist of whole boxes for a delivery challan. The
+   same list fills the wide popover and the phone island. */
+.draft-pick-list {
+  display: grid;
+  gap: var(--space-unit);
+  max-height: min(45dvh, 22rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.draft-pick-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-inline);
+  padding: var(--space-inline);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-inner);
+  cursor: pointer;
+}
+
+.draft-pick-row:hover {
+  border-color: var(--ring);
+}
+
+.draft-pick-text {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-unit);
+}
+
+.draft-pick-name {
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.draft-pick-facts {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+/* Room for a box's facts, and it outranks the popover's own utility width. */
+.draft-pick-popover.ui-popover {
+  width: min(24rem, calc(100vw - 2 * var(--gutter)));
+}
+
+/* The phone island already scrolls its whole body; the list rides with it. */
+.row-sheet-fields .draft-pick-list {
+  max-height: none;
+}
+
+.draft-pick-hint {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+}
+
+.draft-pick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-inline);
+}
+
+@media (forced-colors: active) {
+  .draft-pick-row {
+    border-color: CanvasText;
+  }
+}
+
 .draft-calc-card {
   display: grid;
   gap: var(--surface-padding);

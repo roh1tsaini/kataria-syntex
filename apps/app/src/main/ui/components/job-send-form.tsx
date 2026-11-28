@@ -146,6 +146,7 @@ export function JobSendForm({
   stock,
   masters,
   initialSourceId,
+  suppressSavedToast = false,
   onBack,
   onSaved,
   onMaster,
@@ -154,6 +155,7 @@ export function JobSendForm({
   stock: JobStock[];
   masters: MasterRecord[];
   initialSourceId?: string;
+  suppressSavedToast?: boolean;
   onBack: () => void;
   onSaved: (send: JobSend) => void;
   onMaster: (record: MasterRecord) => void;
@@ -190,6 +192,10 @@ export function JobSendForm({
     openedTares?.tubeId ?? null,
   );
   const [bagId, setBagId] = useState<string | null>(openedTares?.bagId ?? null);
+  const [tareOpen, setTareOpen] = useState(() =>
+    Boolean(openedTares?.tubeId || openedTares?.bagId),
+  );
+  const [colorOpen, setColorOpen] = useState(false);
   const [allowance, setAllowance] = useState("");
   const [colorId, setColorId] = useState<string | null>(null);
   const [plannedKg, setPlannedKg] = useState("");
@@ -426,6 +432,7 @@ export function JobSendForm({
       const remembered = useJobWorkPicks.getState().tares[denier];
       setTubeId(remembered?.tubeId ?? null);
       setBagId(remembered?.bagId ?? null);
+      if (remembered?.tubeId || remembered?.bagId) setTareOpen(true);
     },
     [stock],
   );
@@ -455,6 +462,10 @@ export function JobSendForm({
       if (less.trim() && Number.isFinite(Number(less)))
         setLess(String(Number(less) * 0.001));
       setUnit("kg");
+    }
+    if (next === "soft" && material !== "soft") {
+      if (!tubeId && !manualLess) setTareOpen(true);
+      setColorOpen(true);
     }
     setMaterial(next);
   };
@@ -487,9 +498,11 @@ export function JobSendForm({
         useJobWorkPicks
           .getState()
           .rememberWorker(companyId, result.send.workerId);
-        toastSuccess(
-          `${result.send.number} issued. Yarn moved to ${result.send.workerName}.`,
-        );
+        if (!suppressSavedToast) {
+          toastSuccess(
+            `${result.send.number} issued. Yarn moved to ${result.send.workerName}.`,
+          );
+        }
         onSaved(result.send);
       } else if (result.status === "rejected") {
         current.dispose();
@@ -631,6 +644,21 @@ export function JobSendForm({
     setErrors(fieldErrors);
     setError(null);
     if (!input.success || Object.keys(fieldErrors).length) {
+      if (
+        fieldErrors.bags ||
+        fieldErrors.tubeTareId ||
+        fieldErrors.bagTareId ||
+        fieldErrors.manualLessKg ||
+        fieldErrors.allowanceKg
+      )
+        setTareOpen(true);
+      if (
+        fieldErrors.colorIds ||
+        fieldErrors.plannedKg ||
+        fieldErrors.colorPlans ||
+        Object.keys(fieldErrors).some((key) => key.startsWith("plan."))
+      )
+        setColorOpen(true);
       setReviewing(false);
       // The errors render in the next frame; reveal and focus the first one.
       requestAnimationFrame(() => focusFirstInvalid(formRef.current));
@@ -879,6 +907,7 @@ export function JobSendForm({
                 {material === "soft" && (
                   <DisclosureRow
                     summary="Soft-cone count"
+                    defaultOpen
                     openWhen={Boolean(cones || errors.cones)}
                   >
                     <JobField
@@ -893,18 +922,8 @@ export function JobSendForm({
                 )}
                 <DisclosureRow
                   summary="Packaging tare and bags"
-                  openWhen={Boolean(
-                    bags ||
-                    tubeId ||
-                    bagId ||
-                    manualLess ||
-                    allowance.trim() ||
-                    errors.bags ||
-                    errors.tubeTareId ||
-                    errors.bagTareId ||
-                    errors.manualLessKg ||
-                    errors.allowanceKg,
-                  )}
+                  open={tareOpen}
+                  onOpenChange={setTareOpen}
                 >
                   <div className="job-field-grid">
                     <Field data-invalid={Boolean(errors.bags)}>
@@ -991,23 +1010,8 @@ export function JobSendForm({
                 </DisclosureRow>
                 <DisclosureRow
                   summary="Planned color groups"
-                  openWhen={Boolean(
-                    colorId ||
-                    plannedKg.trim() ||
-                    deliveryPartyId ||
-                    brokerId ||
-                    individual ||
-                    batchPlans.some(
-                      (plan) =>
-                        plan.plannedKg.trim() ||
-                        plan.deliveryPartyId ||
-                        plan.brokerId,
-                    ) ||
-                    errors.colorIds ||
-                    errors.plannedKg ||
-                    errors.colorPlans ||
-                    Object.keys(errors).some((k) => k.startsWith("plan.")),
-                  )}
+                  open={colorOpen}
+                  onOpenChange={setColorOpen}
                 >
                   <SendPicker
                     label="Planned color"

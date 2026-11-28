@@ -27,7 +27,7 @@ import {
 import { useMasters } from "@/store/masters";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { WorkPage } from "@/ui/components/work-page";
+import { nearestScrollContainer, WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { useEnterToNext } from "@/ui/hooks/use-enter-to-next";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
@@ -132,6 +132,7 @@ export function ReceiptWeightField({
   emphasis = false,
   readOnly = false,
   disabled = false,
+  dataReceiptNet = false,
 }: {
   label: string;
   value: string;
@@ -142,6 +143,7 @@ export function ReceiptWeightField({
   emphasis?: boolean;
   readOnly?: boolean;
   disabled?: boolean;
+  dataReceiptNet?: boolean;
 }) {
   const fieldId = useId();
   const visibleHint = !error ? hint : undefined;
@@ -160,6 +162,7 @@ export function ReceiptWeightField({
         readOnly={readOnly}
         disabled={disabled}
         onChange={onChange}
+        data-receipt-net={dataReceiptNet ? "true" : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={
           error
@@ -222,6 +225,50 @@ type FormErrors = {
   boxes?: string;
 };
 
+type SaveMode = "close" | "addAnother";
+
+function buildReceiptSnapshot(values: {
+  date: string;
+  supplierId: string | null;
+  ownerId: string | null;
+  lotNo: string;
+  notes: string;
+  unit: WeightUnit;
+  netText: string;
+  grossText: string;
+  tareText: string;
+  bagsText: string;
+  eachBagText: string;
+  conesText: string;
+  boxesText: string;
+  denier: string | null;
+  doNo: string;
+  challanNo: string;
+  invoiceNo: string;
+  creditNoteWithStock: boolean;
+}) {
+  return JSON.stringify([
+    values.date,
+    values.supplierId,
+    values.ownerId,
+    values.lotNo,
+    values.notes,
+    values.unit,
+    values.netText,
+    values.grossText,
+    values.tareText,
+    values.bagsText,
+    values.eachBagText,
+    values.conesText,
+    values.boxesText,
+    values.denier,
+    values.doNo,
+    values.challanNo,
+    values.invoiceNo,
+    values.creditNoteWithStock,
+  ]);
+}
+
 export function RawMaterialFormPage({
   editing,
   initialKind = "receipt",
@@ -256,8 +303,9 @@ export function RawMaterialFormPage({
   const addQuality = useMasters((s) => s.addQuality);
   const formId = useId();
 
-  const [remembered] = useState(() =>
-    editing ? undefined : readRawReceiptPicks(activeCompanyId),
+  const [rememberedSenderId, setRememberedSenderId] = useState<string | null>(
+    () =>
+      editing ? null : (readRawReceiptPicks(activeCompanyId)?.senderId ?? null),
   );
   const [date, setDate] = useState(() => editing?.date ?? todayIso());
   const [dateInvalid, setDateInvalid] = useState(false);
@@ -301,9 +349,13 @@ export function RawMaterialFormPage({
     editing?.creditNoteWithStock ?? false,
   );
   const [detailsReset, setDetailsReset] = useState(0);
+  const [resetFocusTick, setResetFocusTick] = useState(0);
   const [errors, setErrors] = useState<FormErrors>({});
   const [saving, setSaving] = useState(false);
+  const [saveMode, setSaveMode] = useState<SaveMode>("close");
   const savingRef = useRef(false);
+  const saveIntentRef = useRef<SaveMode>("close");
+  const pendingFocusRef = useRef<string | null>(null);
   const [dupDate, setDupDate] = useState<string | null>(null);
   const [createState, setCreateState] = useState<RawCreateSaveState>({
     status: "idle",
@@ -386,6 +438,8 @@ export function RawMaterialFormPage({
     controllerRef.current = null;
     createActionRef.current = false;
     commitHandledRef.current = false;
+    saveIntentRef.current = "close";
+    setSaveMode("close");
     sessionRef.current += 1;
     wasLockedRef.current = false;
     setCreateState({ status: "idle" });
@@ -401,6 +455,17 @@ export function RawMaterialFormPage({
       controllerRef.current = null;
     };
   }, []);
+
+  useEffect(() => {
+    if (resetFocusTick === 0) return;
+    const selector = pendingFocusRef.current;
+    pendingFocusRef.current = null;
+    if (!selector) return;
+    const form = formRef.current;
+    if (!form) return;
+    nearestScrollContainer(form)?.scrollTo({ top: 0, behavior: "instant" });
+    form.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true });
+  }, [resetFocusTick]);
 
   useEffect(() => {
     if (createBlocked && !wasLockedRef.current)
@@ -435,11 +500,11 @@ export function RawMaterialFormPage({
 
   const supplierOptions = useMemo<PickerOption[]>(() => {
     const options = parties.map(({ id, name, tags }) => ({ id, name, tags }));
-    const recent = options.find((option) => option.id === remembered?.senderId);
+    const recent = options.find((option) => option.id === rememberedSenderId);
     return recent
       ? [recent, ...options.filter((option) => option !== recent)]
       : options;
-  }, [parties, remembered]);
+  }, [parties, rememberedSenderId]);
 
   const ownerOptions = useMemo<PickerOption[]>(
     () => [
@@ -517,11 +582,74 @@ export function RawMaterialFormPage({
         rememberRawReceiptPicks(activeCompanyId, {
           senderId: state.entry.supplierId,
         });
+        setRememberedSenderId(state.entry.supplierId);
         rememberFormWeightUnit(activeCompanyId, "receipt", unit);
       }
-      setCreateState(state);
       toastSuccess("Entry saved");
       onSaved();
+      if (saveIntentRef.current === "addAnother") {
+        // Dispose the committed controller so the next entry starts with a
+        // fresh save reference and operation id while keeping date and sender.
+        controllerRef.current?.dispose();
+        controllerRef.current = null;
+        commitHandledRef.current = false;
+        createActionRef.current = false;
+        wasLockedRef.current = false;
+        sessionRef.current += 1;
+        saveIntentRef.current = "close";
+        setSaveMode("close");
+        setCreateState({ status: "idle" });
+        const nextSupplierId = isOpeningStock ? null : supplierId;
+        const nextOwnerId = activeCompanyId;
+        setDateInvalid(false);
+        setOwnerId(nextOwnerId);
+        setLotNo("");
+        setNotes("");
+        setNetText("");
+        setGrossText("");
+        setTareText("");
+        setBagsText("");
+        setEachBagText("");
+        setConesText("");
+        setBoxesText("");
+        setDenier(null);
+        setDoNo("");
+        setChallanNo("");
+        setInvoiceNo("");
+        setCreditNoteWithStock(false);
+        setDupDate(null);
+        setErrors({});
+        setDetailsReset((current) => current + 1);
+        setBaseline(
+          buildReceiptSnapshot({
+            date,
+            supplierId: nextSupplierId,
+            ownerId: nextOwnerId,
+            lotNo: "",
+            notes: "",
+            unit,
+            netText: "",
+            grossText: "",
+            tareText: "",
+            bagsText: "",
+            eachBagText: "",
+            conesText: "",
+            boxesText: "",
+            denier: null,
+            doNo: "",
+            challanNo: "",
+            invoiceNo: "",
+            creditNoteWithStock: false,
+          }),
+        );
+        pendingFocusRef.current =
+          !isOpeningStock && !nextSupplierId
+            ? '[aria-label="Sender"]'
+            : '[data-receipt-net="true"]';
+        setResetFocusTick((current) => current + 1);
+        return;
+      }
+      setCreateState(state);
       onBackRef.current();
       return;
     }
@@ -587,7 +715,7 @@ export function RawMaterialFormPage({
     }
   };
 
-  const submit = async () => {
+  const submit = async (mode: SaveMode = "close") => {
     if (
       !canWork(useAuth.getState().user, "receipts.manage") ||
       savingRef.current ||
@@ -685,6 +813,8 @@ export function RawMaterialFormPage({
     };
 
     if (editing) {
+      saveIntentRef.current = "close";
+      setSaveMode("close");
       savingRef.current = true;
       setSaving(true);
       try {
@@ -701,6 +831,8 @@ export function RawMaterialFormPage({
       return;
     }
 
+    saveIntentRef.current = mode;
+    setSaveMode(mode);
     const controller =
       controllerRef.current ??
       new RawCreateSaveController({
@@ -719,13 +851,15 @@ export function RawMaterialFormPage({
       toastError("Could not save entry", friendlyError(err));
       controller.dispose();
       controllerRef.current = null;
+      saveIntentRef.current = "close";
+      setSaveMode("close");
       setCreateState({ status: "idle" });
     } finally {
       createActionRef.current = false;
     }
   };
 
-  const snapshot = JSON.stringify([
+  const snapshot = buildReceiptSnapshot({
     date,
     supplierId,
     ownerId,
@@ -744,8 +878,8 @@ export function RawMaterialFormPage({
     challanNo,
     invoiceNo,
     creditNoteWithStock,
-  ]);
-  const [baseline] = useState(snapshot);
+  });
+  const [baseline, setBaseline] = useState(snapshot);
   const { requestBack: confirmBack, dialog } = useDiscardGuard(
     canManage && snapshot !== baseline,
     onBack,
@@ -893,6 +1027,7 @@ export function RawMaterialFormPage({
                   : "Calculated from gross minus tare."
               }
               emphasis
+              dataReceiptNet
               readOnly={calculatedNetKg !== null}
               disabled={fieldsDisabled}
             />
@@ -1172,18 +1307,31 @@ export function RawMaterialFormPage({
           </Button>
         )}
         {canManage && !createRecovery && createState.status !== "committed" && (
-          <LoadingButton
-            type="submit"
-            form={formId}
-            loading={saving}
-            disabled={deleting}
-          >
-            {editing
-              ? "Save changes"
-              : isOpeningStock
-                ? "Save opening stock"
-                : "Save receipt"}
-          </LoadingButton>
+          <>
+            {!editing && (
+              <LoadingButton
+                type="button"
+                variant="outline"
+                loading={saving && saveMode === "addAnother"}
+                disabled={deleting || formLocked}
+                onClick={() => void submit("addAnother")}
+              >
+                Save &amp; add another
+              </LoadingButton>
+            )}
+            <LoadingButton
+              type="submit"
+              form={formId}
+              loading={saving && saveMode === "close"}
+              disabled={deleting || formLocked}
+            >
+              {editing
+                ? "Save changes"
+                : isOpeningStock
+                  ? "Save opening stock"
+                  : "Save receipt"}
+            </LoadingButton>
+          </>
         )}
       </div>
     </WorkPage>

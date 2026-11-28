@@ -20,6 +20,7 @@ import {
 import {
   deleteOperationEntry,
   friendlyError,
+  readOperationRecord,
   registerPeriodBounds,
   useAuth,
   type RegisterSort,
@@ -268,6 +269,30 @@ export function PackingPage() {
   const packingTitle = (row: PackingDraft) => row.lotNo || "Packing entry";
 
   const [stickerRecord, setStickerRecord] = useState<PackingDraft | null>(null);
+
+  /**
+   * Save & print stickers closes the form and opens the sticker popup for the
+   * entry the server just confirmed, so the printed box numbers are the real
+   * ones. The owner's rule: this always shows the popup, it never prints on
+   * its own.
+   */
+  const openSavedStickers = (id: string) => {
+    if (!companyId) return;
+    void readOperationRecord("packing", companyId, id)
+      .then(({ record }) => setStickerRecord(record))
+      .catch((error: unknown) =>
+        toast.error("Could not open the stickers", {
+          description: friendlyError(error),
+        }),
+      );
+  };
+  const closeSavedForm = (saved: {
+    id: string | null;
+    printStickers: boolean;
+  }) => {
+    closeLayers(0);
+    if (saved.printStickers && saved.id) openSavedStickers(saved.id);
+  };
 
   const actionsFor = (row: PackingDraft): RegisterAction[] => [
     ...(row.boxes.some((box) => !box.isReject)
@@ -743,7 +768,7 @@ export function PackingPage() {
                     initialDraft={record}
                     lockedBoxIds={lockedBoxIds}
                     onBack={back}
-                    onSaved={() => closeLayers(0)}
+                    onSaved={closeSavedForm}
                   />
                 )}
               </OperationRecordPage>
@@ -752,7 +777,7 @@ export function PackingPage() {
                 companyId={companyId}
                 initialDraft={null}
                 onBack={back}
-                onSaved={() => closeLayers(0)}
+                onSaved={closeSavedForm}
               />
             )}
           </div>

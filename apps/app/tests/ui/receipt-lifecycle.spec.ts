@@ -625,3 +625,53 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(qualityPage).toBeHidden();
 });
+
+test("Save & add another keeps date and sender, clears the rest, focuses net weight, and uses a fresh operation id", async ({
+  page,
+}) => {
+  const posts: { opId: string | undefined; lot: string | null }[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      new URL(request.url()).pathname === "/api/raw-material"
+    ) {
+      const payload = request.postDataJSON() as { lotNo?: string | null };
+      posts.push({
+        opId: request.headers()["x-operation-id"],
+        lot: payload.lotNo ?? null,
+      });
+    }
+  });
+
+  const form = await newReceipt(page, "ADD-ANOTHER-1");
+  await form
+    .getByRole("button", { name: "Save & add another", exact: true })
+    .click();
+
+  await expect(form).toBeVisible();
+  await expect(
+    form.getByRole("combobox", { name: "Sender", exact: true }),
+  ).toHaveValue(/Shreeji Yarns/);
+  await expect(form.getByLabel("Net weight", { exact: false })).toBeFocused();
+  await expect(form.getByLabel("Net weight", { exact: false })).toHaveValue("");
+  await expect(
+    form.getByRole("button", { name: "More details", exact: true }),
+  ).toHaveAttribute("aria-expanded", "false");
+
+  await form.getByLabel("Net weight", { exact: false }).fill("19.5");
+  await form.getByRole("button", { name: "More details", exact: true }).click();
+  await form.getByLabel("Lot number", { exact: false }).fill("ADD-ANOTHER-2");
+  await form.getByRole("button", { name: "Save receipt", exact: true }).click();
+  await expect(form).toBeHidden();
+
+  expect(posts).toHaveLength(2);
+  expect(posts[0]?.opId).toBeTruthy();
+  expect(posts[1]?.opId).toBeTruthy();
+  expect(posts[1]?.opId).not.toBe(posts[0]?.opId);
+
+  const search = page.getByRole("searchbox", {
+    name: "Search raw material entries",
+  });
+  await searchAndSettle(search, receiptRows(page), "ADD-ANOTHER-");
+  await expect(receiptRows(page)).toHaveCount(2);
+});

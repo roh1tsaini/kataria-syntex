@@ -88,6 +88,10 @@ for (const theme of ["light", "dark"] as const) {
     await page
       .getByRole("button", { name: "Save arrival", exact: true })
       .click();
+    await expect(
+      page.locator('[data-work-page="worker-arrival"]'),
+    ).toBeHidden();
+    await page.getByRole("button", { name: "View", exact: true }).click();
 
     await expect(
       page.getByText("Gain yarn: 5 kg (quantity only)").first(),

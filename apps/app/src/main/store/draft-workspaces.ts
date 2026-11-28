@@ -24,6 +24,7 @@ export type RecipeIngredientDraft = {
 };
 
 const LAST_BOX_TARE_KEY = "ks-packing-box-tare.v1";
+const LAST_TUBE_TARE_KEY = "ks-packing-tube-tare.v1";
 const RECIPE_DOSE_UNIT_KEY = "ks-recipe-dose-unit.v1";
 
 function readRecipeDoseUnit(): DoseUnit {
@@ -52,36 +53,48 @@ export const useRecipeDoseUnit = create<{
   },
 }));
 
-function readRememberedBoxTare(): string | null {
+function readRememberedTare(key: string): string | null {
   try {
-    return localStorage.getItem(LAST_BOX_TARE_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function writeRememberedBoxTare(id: string | null): void {
+function writeRememberedTare(key: string, id: string | null): void {
   try {
-    if (id) localStorage.setItem(LAST_BOX_TARE_KEY, id);
-    else localStorage.removeItem(LAST_BOX_TARE_KEY);
+    if (id) localStorage.setItem(key, id);
+    else localStorage.removeItem(key);
   } catch {
     // Storage unavailable; keep in-memory choice for this session.
   }
 }
 
+/**
+ * The tare this device picked last, kept for the next packing entry so staff
+ * do not re-pick the same tube and box cover on every batch.
+ */
 export const useDraftWorkspaces = create<{
   lastBoxTareId: string | null;
+  lastTubeTareId: string | null;
   rememberBoxTare: (id: string | null) => void;
+  rememberTubeTare: (id: string | null) => void;
 }>()((set) => ({
-  lastBoxTareId: readRememberedBoxTare(),
+  lastBoxTareId: readRememberedTare(LAST_BOX_TARE_KEY),
+  lastTubeTareId: readRememberedTare(LAST_TUBE_TARE_KEY),
   rememberBoxTare: (id) => {
-    writeRememberedBoxTare(id);
+    writeRememberedTare(LAST_BOX_TARE_KEY, id);
     set({ lastBoxTareId: id });
+  },
+  rememberTubeTare: (id) => {
+    writeRememberedTare(LAST_TUBE_TARE_KEY, id);
+    set({ lastTubeTareId: id });
   },
 }));
 registerDataCache(() => {
-  writeRememberedBoxTare(null);
-  useDraftWorkspaces.setState({ lastBoxTareId: null });
+  writeRememberedTare(LAST_BOX_TARE_KEY, null);
+  writeRememberedTare(LAST_TUBE_TARE_KEY, null);
+  useDraftWorkspaces.setState({ lastBoxTareId: null, lastTubeTareId: null });
 });
 
 /** Parse a finite number from a numeric text field, or null when blank. */

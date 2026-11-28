@@ -879,3 +879,267 @@ test("packing folds complete stock details into a summary disclosure and opens i
     packingForm.getByLabel("Lot number", { exact: true }),
   ).toBeFocused();
 });
+
+/** Prints by writing an iframe's srcdoc, so a test can read every page printed. */
+async function capturePrints(page: Page) {
+  await page.addInitScript(() => {
+    const captured: string[] = [];
+    (window as unknown as { __capturedPrints?: string[] }).__capturedPrints =
+      captured;
+    const descriptor = Object.getOwnPropertyDescriptor(
+      HTMLIFrameElement.prototype,
+      "srcdoc",
+    );
+    if (descriptor?.set) {
+      Object.defineProperty(HTMLIFrameElement.prototype, "srcdoc", {
+        configurable: true,
+        get() {
+          return descriptor.get?.call(this) ?? "";
+        },
+        set(value: string) {
+          captured.push(value);
+          descriptor.set?.call(this, value);
+        },
+      });
+    }
+    window.print = () => undefined;
+  });
+}
+
+/** Packs one box of `cones` cones, on the wide card or in the phone island. */
+async function packFirstBox(
+  page: Page,
+  form: ReturnType<Page["locator"]>,
+  isMobile: boolean,
+  gross: string,
+  cones: string,
+) {
+  if (isMobile) {
+    const box = await openRowSheet(
+      page,
+      form.getByRole("button", { name: "Edit box 1", exact: true }),
+      "Edit box 1",
+    );
+    await box.getByLabel("Gross weight", { exact: true }).fill(gross);
+    await box.getByLabel("Cones", { exact: true }).fill(cones);
+    await saveRowSheet(box, "Save changes");
+    return;
+  }
+  const card = form.locator("section.job-batch").first();
+  await card.getByLabel("Gross weight", { exact: true }).fill(gross);
+  await card.getByLabel("Cones", { exact: true }).fill(cones);
+}
+
+test("a delivery challan takes several packed boxes in one pick", async ({
+  page,
+  isMobile,
+}) => {
+  const { lotNo } = await seedMeasuredRawLot("KS-PICK-1");
+
+  // Two packed boxes in one entry, both still free for a challan.
+  await page.goto("/packing?task=new");
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await expect(packingForm).toBeVisible();
+  await pickOption(
+    page,
+    packingForm,
+    "Stock source",
+    lotNo,
+    new RegExp(lotNo),
+    isMobile,
+  );
+  if (isMobile) {
+    const box1 = await openRowSheet(
+      page,
+      packingForm.getByRole("button", { name: "Edit box 1", exact: true }),
+      "Edit box 1",
+    );
+    await box1.getByLabel("Gross weight", { exact: true }).fill("10");
+    await box1.getByLabel("Cones", { exact: true }).fill("10");
+    await saveRowSheet(box1, "Save changes");
+    const box2 = await openRowSheet(
+      page,
+      packingForm.getByRole("button", { name: "Add box", exact: true }),
+      "Add box",
+    );
+    // A new box repeats the cones of the box before it.
+    await expect(box2.getByLabel("Cones", { exact: true })).toHaveValue("10");
+    await box2.getByLabel("Gross weight", { exact: true }).fill("12");
+    await saveRowSheet(box2, "Add box");
+  } else {
+    const cards = packingForm.locator("section.job-batch");
+    await cards.nth(0).getByLabel("Gross weight", { exact: true }).fill("10");
+    await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
+    await packingForm
+      .getByRole("button", { name: "Add box", exact: true })
+      .click();
+    // A new box repeats the cones of the box before it.
+    await expect(cards.nth(1).getByLabel("Cones", { exact: true })).toHaveValue(
+      "10",
+    );
+    await cards.nth(1).getByLabel("Gross weight", { exact: true }).fill("12");
+  }
+  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await expect(packingForm).toBeHidden();
+
+  await page.goto("/challans?task=new");
+  const challanForm = page.locator('[data-work-page="challan-form"]');
+  await expect(challanForm).toBeVisible();
+  // Loose stock keeps its own action beside the packed-box pick.
+  await expect(
+    challanForm.getByRole("button", { name: "Add item", exact: true }),
+  ).toBeVisible();
+  await challanForm
+    .getByRole("button", { name: "Pick packed boxes", exact: true })
+    .click();
+  const checklist = isMobile
+    ? page.getByRole("dialog", { name: "Pick packed boxes", exact: true })
+    : page.locator('[data-slot="popover-content"]:visible');
+  const boxes = checklist.getByRole("checkbox");
+  await expect(boxes).toHaveCount(2);
+  await boxes.nth(0).click();
+  await boxes.nth(1).click();
+  await checklist
+    .getByRole("button", { name: "Add 2 boxes", exact: true })
+    .click();
+
+  // One whole-box row each, and the untouched starting row made way.
+  await expect(
+    challanForm.getByRole("region", { name: "Item 1", exact: true }),
+  ).toContainText("BOX-");
+  await expect(
+    challanForm.getByRole("region", { name: "Item 2", exact: true }),
+  ).toContainText("BOX-");
+  await expect(
+    challanForm.getByRole("region", { name: "Item 3", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("Save & print stickers opens the sticker popup and never prints by itself", async ({
+  page,
+  isMobile,
+}) => {
+  await capturePrints(page);
+  const { lotNo } = await seedMeasuredRawLot("KS-STICK-1");
+
+  await page.goto("/packing?task=new");
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await expect(packingForm).toBeVisible();
+  await pickOption(
+    page,
+    packingForm,
+    "Stock source",
+    lotNo,
+    new RegExp(lotNo),
+    isMobile,
+  );
+  await packFirstBox(page, packingForm, isMobile, "10", "10");
+
+  await page
+    .getByRole("button", { name: "Save & print stickers", exact: true })
+    .click();
+  await expect(packingForm).toBeHidden();
+
+  // The owner's rule: the popup always opens and never prints on its own.
+  const stickerDialog = page.getByRole("dialog", {
+    name: "Print stickers",
+    exact: true,
+  });
+  await expect(stickerDialog).toBeVisible();
+  await expect(
+    stickerDialog.getByRole("combobox", {
+      name: "Party on stickers",
+      exact: true,
+    }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        (window as unknown as { __capturedPrints?: string[] }).__capturedPrints
+          ?.length ?? 0,
+    ),
+  ).toBe(0);
+  await stickerDialog
+    .getByRole("button", { name: isMobile ? "Close" : "Cancel", exact: true })
+    .click();
+  await expect(stickerDialog).toBeHidden();
+});
+
+test("packing remembers the tube tare picked last", async ({
+  page,
+  isMobile,
+}) => {
+  const { lotNo } = await seedMeasuredRawLot("KS-TUBE-1");
+
+  await page.goto("/packing?task=new");
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  await expect(packingForm).toBeVisible();
+  await pickOption(
+    page,
+    packingForm,
+    "Stock source",
+    lotNo,
+    new RegExp(lotNo),
+    isMobile,
+  );
+  await pickOption(
+    page,
+    packingForm,
+    "Tube tare",
+    "Paper tube",
+    /Paper tube/,
+    isMobile,
+  );
+  await packFirstBox(page, packingForm, isMobile, "10", "10");
+  await page.getByRole("button", { name: "Save packing", exact: true }).click();
+  await expect(packingForm).toBeHidden();
+
+  // The next entry starts on the same tube tare without picking it again.
+  await page.getByRole("button", { name: "New packing", exact: true }).click();
+  const nextForm = page.locator('[data-work-page="packing-form"]');
+  await expect(
+    nextForm.getByRole("combobox", { name: "Tube tare", exact: true }),
+  ).toContainText("Paper tube");
+});
+
+test("the phone box island walks Enter from gross weight to cones and Add & next repeats the box", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The row island is a phone control.");
+  await page.goto("/packing?task=new");
+  await page.getByRole("button", { name: "Add box", exact: true }).tap();
+  const sheet = page.getByRole("dialog", { name: "Add box", exact: true });
+  const gross = sheet.getByLabel("Gross weight", { exact: true });
+  const cones = sheet.getByLabel("Cones", { exact: true });
+  await gross.fill("10");
+  await gross.press("Enter");
+  await expect(cones).toBeFocused();
+  await cones.fill("8");
+
+  await sheet.getByRole("button", { name: "Add & next", exact: true }).click();
+  // The island stays open on the next box, with its cones carried.
+  await expect(sheet).toBeVisible();
+  await expect(sheet.getByLabel("Cones", { exact: true })).toHaveValue("8");
+  await expect(sheet.getByLabel("Gross weight", { exact: true })).toBeFocused();
+});
+
+test("wide Add box puts the cursor on the new box's gross weight", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "Wide layouts keep box cards inline.");
+  await page.goto("/packing?task=new");
+  const packingForm = page.locator('[data-work-page="packing-form"]');
+  const cards = packingForm.locator("section.job-batch");
+  await cards.nth(0).getByLabel("Cones", { exact: true }).fill("10");
+  await packingForm
+    .getByRole("button", { name: "Add box", exact: true })
+    .click();
+  await expect(cards.nth(1).getByLabel("Cones", { exact: true })).toHaveValue(
+    "10",
+  );
+  await expect(
+    cards.nth(1).getByLabel("Gross weight", { exact: true }),
+  ).toBeFocused();
+});

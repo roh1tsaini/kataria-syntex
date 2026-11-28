@@ -657,7 +657,7 @@ test.describe("phone floating primary action", () => {
     });
   });
 
-  test("wide layouts keep the action inline beside the heading", async ({
+  test("wide layouts keep the action inline beside the heading and support N", async ({
     page,
   }) => {
     test.skip(phoneLayout(page), "Wide layout only");
@@ -667,6 +667,7 @@ test.describe("phone floating primary action", () => {
       exact: true,
     });
     await expect(create).toBeVisible();
+    await expect(create).toHaveAttribute("title", "New packing (N)");
     const placed = await placement(page);
     expect(placed?.inPageHeader).toBe(true);
     expect(placed?.insideEmpty).toBe(false);
@@ -686,5 +687,29 @@ test.describe("phone floating primary action", () => {
       Math.abs(action.y + action.height / 2 - title.y - title.height / 2),
     ).toBeLessThan(2);
     expect(action.x).toBeGreaterThan(title.x + title.width);
+
+    // N is ignored while an input has focus or modifiers are held.
+    const search = page.getByRole("searchbox", {
+      name: "Search packing entries",
+    });
+    await search.focus();
+    await page.keyboard.press("n");
+    await expect(page.locator('[data-work-page="packing-form"]')).toHaveCount(
+      0,
+    );
+    await search.blur();
+    await page.keyboard.press("Shift+N");
+    await expect(page.locator('[data-work-page="packing-form"]')).toHaveCount(
+      0,
+    );
+
+    // Unmodified N triggers the primary action and does not re-trigger on a work page.
+    await page.keyboard.press("n");
+    const form = page.locator('[data-work-page="packing-form"]');
+    await expect(form).toBeVisible();
+    await page.keyboard.press("n");
+    await expect(form).toBeVisible();
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(form).toBeHidden();
   });
 });

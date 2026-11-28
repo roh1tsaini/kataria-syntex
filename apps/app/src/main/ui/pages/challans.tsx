@@ -29,6 +29,7 @@ import {
 import {
   deleteOperationEntry,
   friendlyError,
+  readOperationRecord,
   registerPeriodBounds,
   useAuth,
   type RegisterSort,
@@ -318,8 +319,8 @@ export function ChallansPage() {
         }),
       );
   };
-  const copyChallanLink = (row: ChallanDraft) => {
-    void createOperationChallanLink(row.id)
+  const copyChallanLink = (id: string) => {
+    void createOperationChallanLink(id)
       .then(async (url) => {
         await copyText(url);
         toast.success("Link copied");
@@ -327,6 +328,17 @@ export function ChallansPage() {
       .catch((error: unknown) =>
         toast.error("Could not copy the link", {
           description: friendlyError(error, "Try again in a moment."),
+        }),
+      );
+  };
+  /** Print the challan a save just confirmed, before the register lists it. */
+  const printSavedChallan = (id: string) => {
+    if (!companyId) return;
+    void readOperationRecord("challan", companyId, id)
+      .then(({ record }) => printChallan(record, false))
+      .catch((error: unknown) =>
+        toast.error("Could not print the challan", {
+          description: friendlyError(error),
         }),
       );
   };
@@ -392,7 +404,7 @@ export function ChallansPage() {
             label: "Copy link",
             name: "Copy link for " + row.challanNo,
             icon: Copy,
-            onSelect: () => copyChallanLink(row),
+            onSelect: () => copyChallanLink(row.id),
           },
           {
             label: "Turn off link",
@@ -882,6 +894,8 @@ export function ChallansPage() {
                     initialDraft={record}
                     onBack={back}
                     onSaved={() => closeLayers(0)}
+                    onPrintSaved={printSavedChallan}
+                    onCopySavedLink={copyChallanLink}
                   />
                 )}
               </OperationRecordPage>
@@ -891,6 +905,8 @@ export function ChallansPage() {
                 initialDraft={null}
                 onBack={back}
                 onSaved={() => closeLayers(0)}
+                onPrintSaved={printSavedChallan}
+                onCopySavedLink={copyChallanLink}
               />
             )}
           </div>

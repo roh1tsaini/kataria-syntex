@@ -653,7 +653,7 @@ test("Home Change status confirms an order status change", async ({
   await expect(card("ORD-1")).toContainText("In progress");
 });
 
-test("Orders board drag-and-drop applies direct transitions, confirms completions, and rejects invalid drops", async ({
+test("Orders board drag-and-drop applies direct transitions including completion, and rejects invalid drops", async ({
   page,
   demoApi,
   isMobile,
@@ -680,16 +680,20 @@ test("Orders board drag-and-drop applies direct transitions, confirms completion
   // Open -> In progress applies directly without confirmation.
   await dragCard(page, ord1, progressCol.getByRole("heading"));
   await expect(progressCol).toContainText("ORD-1");
-  // In progress -> Completed asks for short confirmation.
+  // In progress -> Completed applies directly without confirmation and offers Undo / Add reason.
   const moved = progressCol
     .locator("[data-pointer-draggable]")
     .filter({ hasText: "ORD-1" })
     .first();
   await dragCard(page, moved, completedCol.getByRole("heading"));
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("button", { name: "Complete", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(completedCol).toContainText("ORD-1");
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Add reason", exact: true }),
+  ).toBeVisible();
   // Completed -> In progress is disallowed and explains why.
   const doneCard = completedCol
     .locator("[data-pointer-draggable]")
@@ -993,9 +997,10 @@ test("server sorting shows no partial warning banner and bounds loaded batches w
   });
 });
 
-test("completed and cancelled order cards show Reopen instead of Change status", async ({
+test("orders support direct completion with Undo and Add reason, while cancel confirms", async ({
   page,
   demoApi,
+  isMobile,
 }) => {
   const created = await demoApi.request("/api/orders", {
     method: "POST",
@@ -1026,7 +1031,7 @@ test("completed and cancelled order cards show Reopen instead of Change status",
   });
   expect(created.status).toBe(201);
   const { order } = (await created.json()) as {
-    order: { number: number };
+    order: { id: string; number: number };
   };
 
   await page.goto("/orders");
@@ -1042,22 +1047,71 @@ test("completed and cancelled order cards show Reopen instead of Change status",
   const row = registerRows(page).filter({ hasText: num });
   await expect(row).toHaveCount(1);
 
+  if (!isMobile) {
+    await expect(
+      row.getByRole("button", { name: `Complete ${num}`, exact: true }),
+    ).toBeVisible();
+  }
   await row
     .getByRole("button", { name: `Change status for ${num}`, exact: true })
     .click();
   await page
-    .getByRole("button", { name: "Complete order", exact: true })
+    .getByRole("button", { name: "Mark in progress", exact: true })
     .click();
-  await page
-    .getByRole("alertdialog")
-    .getByRole("button", { name: "Complete", exact: true })
+  await expect(
+    row.getByRole("button", { name: `Complete ${num}`, exact: true }),
+  ).toBeVisible();
+
+  await row
+    .getByRole("button", { name: `Complete ${num}`, exact: true })
     .click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(
     row.getByRole("button", { name: `Change status for ${num}`, exact: true }),
   ).toHaveCount(0);
   await expect(
     row.getByRole("button", { name: `Reopen ${num}`, exact: true }),
   ).toBeVisible();
+
+  // Undo restores the previous in-progress status.
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(row).toContainText("In progress");
+  await expect(
+    row.getByRole("button", { name: `Complete ${num}`, exact: true }),
+  ).toBeVisible();
+
+  // Complete again and attach a reason from the toast.
+  await row
+    .getByRole("button", { name: `Complete ${num}`, exact: true })
+    .click();
+  await page.getByRole("button", { name: "Add reason", exact: true }).click();
+  const detail = page.locator('[data-work-page="order-details"]');
+  await expect(detail).toBeVisible();
+  const reasonRegion = detail.getByRole("region", {
+    name: "Add completion reason",
+  });
+  await expect(reasonRegion).toBeVisible();
+  await reasonRegion
+    .getByLabel("Reason", { exact: true })
+    .fill("Delivered 48 kg, closed short");
+  await reasonRegion
+    .getByRole("button", { name: "Save reason", exact: true })
+    .click();
+  await expect(detail.getByLabel("Order summary")).toContainText(
+    "Delivered 48 kg, closed short",
+  );
+
+  // Reopen on detail page and test Complete order without confirmation.
+  await detail
+    .getByRole("button", { name: "Reopen order", exact: true })
+    .click();
+  await openOrderAction(page, detail, "Complete order");
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await expect(detail.getByLabel("Order summary")).toContainText("Completed");
+  await expect(
+    page.getByRole("button", { name: "Undo", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
 
   await row.getByRole("button", { name: `Reopen ${num}`, exact: true }).click();
   await expect(

@@ -254,7 +254,10 @@ for (const theme of ["light", "dark"] as const) {
     await form
       .getByRole("button", { name: "Check save status", exact: true })
       .click();
+    await expect(form).toBeHidden();
+    await page.getByRole("button", { name: "View", exact: true }).click();
     const detail = page.locator('[data-work-page="worker-arrival-details"]');
+    await expect(detail).toBeVisible();
     await expect(
       detail.getByText("Recovered missing yarn.", { exact: true }),
     ).toBeVisible();
@@ -305,12 +308,16 @@ for (const theme of ["light", "dark"] as const) {
       .click();
     const form = page.locator('[data-work-page="worker-arrival"]');
     await choose(page, "Worker", "Surat Dye Works");
+    // Surat Dye Works starts with one open send pre-selected; clear it for an unmatched arrival.
+    await choose(page, "Original send", "Original send not known");
     await form.getByRole("button", { name: "Challan and notes" }).click();
     await form
       .getByLabel("Worker challan no", { exact: true })
       .fill("UNMATCHED-ARRIVAL");
     const portion = form;
-    await portion.getByRole("button", { name: "Yarn details" }).click();
+    const yarnDetails = portion.getByRole("button", { name: "Yarn details" });
+    if ((await yarnDetails.getAttribute("aria-expanded")) !== "true")
+      await yarnDetails.click();
     await portion.getByLabel("Portion 1 cones", { exact: true }).fill("12");
     await portion.getByLabel("Portion 1 bags", { exact: true }).fill("-1");
     await form
@@ -357,6 +364,8 @@ for (const theme of ["light", "dark"] as const) {
       recovered: false,
       qcStatus: "failed",
     });
+    await expect(form).toBeHidden();
+    await page.getByRole("button", { name: "View", exact: true }).click();
     const details = page.locator('[data-work-page="worker-arrival-details"]');
     await expect(details).toBeVisible();
     await expect(
@@ -505,6 +514,8 @@ test("a measured partial return and an unweighed final arrival keep unknown tota
   const form = page.locator('[data-work-page="worker-arrival"]');
   await expect(form).toBeVisible();
   await form.getByRole("button", { name: "Save arrival", exact: true }).click();
+  await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "View", exact: true }).click();
   const arrival = page.locator('[data-work-page="worker-arrival-details"]');
   await expect(arrival).toBeVisible();
   await expect(
@@ -672,4 +683,169 @@ test("the Received summary keeps its figures on an empty register and counts rec
   await expect(matching).toContainText(/Received\s*0\s*kg/);
   await expect(matching).toContainText(/Entries\s*0/);
   await expect(matching).toContainText(/Still to match\s*0/);
+});
+
+test("Save & add another keeps date and worker with a fresh operation id, and arrival defaults fill without overwriting typed values", async ({
+  page,
+  demoApi,
+  isMobile,
+}) => {
+  await page.goto("/receive-from-job-worker");
+  await page
+    .getByRole("button", { name: "Receive yarn", exact: true })
+    .first()
+    .click();
+  const form = page.locator('[data-work-page="worker-arrival"]');
+  await expect(form).toBeVisible();
+
+  // Picking a worker with one open send pre-selects it with lot, denier and color.
+  await choose(page, "Worker", "Surat Dye Works");
+  await expect(
+    form.getByRole("combobox", { name: "Original send", exact: true }),
+  ).toHaveValue(/JW1-1/);
+  await expect(
+    form.getByLabel("Portion 1 lot number", { exact: true }),
+  ).toHaveValue("KS-1044");
+  await expect(
+    form.getByRole("combobox", { name: "Color", exact: true }),
+  ).toHaveValue(/Maroon/);
+  await expect(
+    form.getByRole("combobox", { name: "Portion 1 denier", exact: true }),
+  ).toHaveValue("75/36");
+
+  // It stays clearable through "Original send not known".
+  await choose(page, "Original send", "Original send not known");
+  await expect(
+    form.getByRole("combobox", { name: "Original send", exact: true }),
+  ).toHaveValue("");
+
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+
+  // Give Surat Dye Works a second open send and verify multi-send + typed preservation.
+  const secondSend = await send(demoApi);
+  const posts: {
+    opId: string | undefined;
+    body: ReturnType<typeof workerArrivalCreateSchema.parse>;
+  }[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST" &&
+      /\/api\/job-work\/arrivals$/.test(request.url())
+    ) {
+      posts.push({
+        opId: request.headers()["x-operation-id"],
+        body: workerArrivalCreateSchema.parse(request.postDataJSON()),
+      });
+    }
+  });
+
+  await page
+    .getByRole("button", { name: "Receive yarn", exact: true })
+    .first()
+    .click();
+  await expect(form).toBeVisible();
+
+  // Picking a worker with multiple open sends leaves Original send empty.
+  await choose(page, "Worker", "Surat Dye Works");
+  await expect(
+    form.getByRole("combobox", { name: "Original send", exact: true }),
+  ).toHaveValue("");
+
+  // User types a custom lot before picking a send; switching sends preserves it.
+  await form.getByRole("button", { name: "Yarn details", exact: true }).click();
+  await form
+    .getByLabel("Portion 1 lot number", { exact: true })
+    .fill("USER-LOT");
+  await choose(page, "Original send", /JW1-1/);
+  await expect(
+    form.getByLabel("Portion 1 lot number", { exact: true }),
+  ).toHaveValue("USER-LOT");
+  await expect(
+    form.getByRole("combobox", { name: "Color", exact: true }),
+  ).toHaveValue(/Maroon/);
+
+  // Switch to second send: inherited color clears (multi/none), typed lot stays.
+  await choose(page, "Original send", new RegExp(secondSend.number));
+  await expect(
+    form.getByLabel("Portion 1 lot number", { exact: true }),
+  ).toHaveValue("USER-LOT");
+  await expect(
+    form.getByRole("combobox", { name: "Color", exact: true }),
+  ).toHaveValue("");
+
+  // Extra portion inherits Portion 1's first send.
+  await form
+    .getByRole("button", { name: "Extra portions and combined weight" })
+    .click();
+  await form
+    .getByRole("button", { name: "Add separate portion", exact: true })
+    .click();
+  if (isMobile) {
+    const sheet = page.getByRole("dialog", { name: "Add separate portion" });
+    await expect(
+      sheet.getByRole("combobox", { name: "Original send", exact: true }),
+    ).toContainText(new RegExp(secondSend.number));
+    await sheet.getByRole("button", { name: "Cancel", exact: true }).click();
+  } else {
+    const secondPortion = form.getByRole("region", {
+      name: "Arrival portion 2",
+      exact: true,
+    });
+    await expect(
+      secondPortion.getByRole("combobox", {
+        name: "Original send",
+        exact: true,
+      }),
+    ).toHaveValue(new RegExp(secondSend.number));
+    await secondPortion
+      .getByRole("button", { name: "Remove portion 2", exact: true })
+      .click();
+  }
+
+  await form.getByLabel("Portion 1 net kg", { exact: true }).fill("25");
+  await form.getByRole("button", { name: "Challan and notes" }).click();
+  await form.getByLabel("Worker challan no", { exact: true }).fill("ADD-1");
+
+  await form
+    .getByRole("button", { name: "Save & add another", exact: true })
+    .click();
+  await expect(form).toBeVisible();
+  await expect(
+    form.getByRole("combobox", { name: "Worker", exact: true }),
+  ).toHaveValue("Surat Dye Works");
+  await expect(
+    form.getByLabel("Portion 1 net kg", { exact: true }),
+  ).toBeFocused();
+  await expect(
+    form.getByLabel("Portion 1 net kg", { exact: true }),
+  ).toHaveValue("");
+  await expect(
+    form.getByRole("combobox", { name: "Original send", exact: true }),
+  ).toHaveValue("");
+  await expect(
+    form.getByRole("button", { name: "Challan and notes" }),
+  ).toHaveAttribute("aria-expanded", "false");
+
+  // Second arrival uses a fresh arrival id and operation id.
+  await form.getByLabel("Portion 1 net kg", { exact: true }).fill("30");
+  await form.getByRole("button", { name: "Save arrival", exact: true }).click();
+  await expect(form).toBeHidden();
+  expect(posts).toHaveLength(2);
+  expect(posts[0]?.opId).toBeTruthy();
+  expect(posts[1]?.opId).toBeTruthy();
+  expect(posts[1]?.opId).not.toBe(posts[0]?.opId);
+  expect(posts[1]?.body.id).not.toBe(posts[0]?.body.id);
+  expect(posts[1]?.body.workerId).toBe("demo-worker");
+
+  // Remembered worker stays first in the Worker picker on the next arrival.
+  await page
+    .getByRole("button", { name: "Receive yarn", exact: true })
+    .first()
+    .click();
+  await form
+    .getByRole("button", { name: "Show worker options", exact: true })
+    .click();
+  await expect(page.getByRole("option").first()).toContainText(
+    "Surat Dye Works",
+  );
 });

@@ -186,9 +186,11 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       review.getByText(`${fmtKg(100)} kg`, { exact: true }),
     ).toBeVisible();
-    await review
-      .getByRole("button", { name: "Issue challan and send" })
-      .click();
+    const issueButton = review.getByRole("button", {
+      name: "Issue challan and send",
+    });
+    await issueButton.focus();
+    await page.keyboard.press("ControlOrMeta+Enter");
     const details = page.locator('[data-work-page="job-send-details"]');
     await expect(details).toBeVisible();
     await expect(
@@ -270,11 +272,17 @@ test("soft send validates availability, plans cone groups and preserves a failed
   await choose(page, "Yarn source", /KS-1048/);
   await choose(page, "Yarn being sent", "Soft yarn · known cones");
   const form = page.locator('[data-work-page="job-send"]');
-  await form.getByRole("button", { name: "Soft-cone count" }).click();
+  await expect(
+    form.getByRole("button", { name: "Soft-cone count" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    form.getByRole("button", { name: "Packaging tare and bags" }),
+  ).toHaveAttribute("aria-expanded", "true");
+  await expect(
+    form.getByRole("button", { name: "Planned color groups" }),
+  ).toHaveAttribute("aria-expanded", "true");
   await form.getByLabel("Soft cones", { exact: true }).fill("100");
-  await form.getByRole("button", { name: "Packaging tare and bags" }).click();
   await choose(page, "Tube tare", "Paper tube · 25 g");
-  await form.getByRole("button", { name: "Planned color groups" }).click();
   await choose(page, "Planned color", "Maroon-8016");
   await form.getByLabel("Gross weight", { exact: true }).fill("99999");
   await form

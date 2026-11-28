@@ -1,6 +1,14 @@
-import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2, TriangleAlert } from "lucide-react";
+import { Plus, Printer, Trash2, TriangleAlert } from "lucide-react";
 import {
   canWork,
   financialYearLabel,
@@ -101,13 +109,17 @@ type BoxMetrics = {
 
 type TareChoice = { id: string; label: string; grams: number };
 
-function createBox(unit: WeightUnit): PackingBoxDraft {
+/**
+ * A new box, carrying the cones of the box before it: one batch usually packs
+ * the same count again, and staff only change it when it differs.
+ */
+function createBox(unit: WeightUnit, cones = ""): PackingBoxDraft {
   return {
     key: randomId(),
     boxNo: "",
     unit,
     gross: "",
-    cones: "",
+    cones,
     manualLess: false,
     less: "",
     isReject: false,
@@ -202,6 +214,7 @@ function PackingBoxInputs({
   onChange,
   compact = false,
   locked = false,
+  autoFocusGross = false,
 }: {
   box: PackingBoxDraft;
   tubeGrams: number;
@@ -212,6 +225,8 @@ function PackingBoxInputs({
   compact?: boolean;
   /** True when the packed box is already used in a challan or job send. */
   locked?: boolean;
+  /** Puts the cursor on gross weight for a box staff just added. */
+  autoFocusGross?: boolean;
 }) {
   const grossId = useId();
   const conesId = useId();
@@ -227,6 +242,14 @@ function PackingBoxInputs({
   const lessInvalid = Boolean(errors.less) || (netProblem && box.manualLess);
   const describe = (...ids: (string | false)[]) =>
     ids.filter(Boolean).join(" ") || undefined;
+
+  // A freshly added box starts on its gross weight: it is the first thing the
+  // scale reads. The key in the deps makes Add & next focus again per box.
+  useEffect(() => {
+    if (!autoFocusGross) return;
+    const field = document.getElementById(grossId);
+    if (field instanceof HTMLInputElement) field.focus();
+  }, [autoFocusGross, grossId, box.key]);
 
   const reject = (
     <div className="grid gap-(--space-inline)">
@@ -415,6 +438,7 @@ const PackingBoxCard = memo(function PackingBoxCard({
   index,
   canRemove,
   locked = false,
+  autoFocusGross = false,
   tubeGrams,
   boxGrams,
   errors,
@@ -425,6 +449,7 @@ const PackingBoxCard = memo(function PackingBoxCard({
   index: number;
   canRemove: boolean;
   locked?: boolean;
+  autoFocusGross?: boolean;
   tubeGrams: number;
   boxGrams: number;
   errors: BoxErrors;
@@ -473,6 +498,7 @@ const PackingBoxCard = memo(function PackingBoxCard({
         boxGrams={boxGrams}
         errors={errors}
         locked={locked}
+        autoFocusGross={autoFocusGross}
         onChange={(change) => onPatch(box.key, change)}
       />
     </section>
@@ -488,6 +514,8 @@ type BoxSheetState = {
 /**
  * The tare a draft uses. A reopened draft keeps its saved tare weight until
  * staff pick again, so a changed or deleted tare master never moves its net.
+ * `picked` says staff chose the tare by hand; until they do, the entry may take
+ * the device's remembered tare on its own.
  */
 function useTareChoice(
   choices: readonly TareChoice[],
@@ -496,6 +524,7 @@ function useTareChoice(
 ) {
   const [id, setId] = useState(initialId);
   const [picked, setPicked] = useState(saved === null);
+  const [handPicked, setHandPicked] = useState(false);
   const keepSaved = !picked && saved !== null;
   const items = useMemo(() => {
     const listed = choices.map((item) => ({
@@ -522,8 +551,14 @@ function useTareChoice(
   const pick = (next: string) => {
     setId(next);
     setPicked(true);
+    setHandPicked(true);
   };
-  return { id: effectiveId, choice, items, pick };
+  // A default set by the form, not by staff: it never counts as a choice.
+  const apply = (next: string) => {
+    setId(next);
+    setPicked(true);
+  };
+  return { id: effectiveId, choice, items, pick, apply, handPicked };
 }
 
 export function PackingForm({
@@ -537,7 +572,11 @@ export function PackingForm({
   initialDraft: PackingDraft | null;
   lockedBoxIds?: readonly string[];
   onBack: () => void;
-  onSaved: () => void;
+  /**
+   * Called once the save is confirmed. `printStickers` says staff asked for
+   * the sticker popup with it; `id` is null only if the server gave none.
+   */
+  onSaved: (saved: { id: string | null; printStickers: boolean }) => void;
 }) {
   const user = useAuth((state) => state.user);
   const account = registerAccountKey(user);
@@ -565,7 +604,11 @@ export function PackingForm({
   }
   const qualities = useMasters((state) => state.qualities);
   const lastBoxTareId = useDraftWorkspaces((state) => state.lastBoxTareId);
+  const lastTubeTareId = useDraftWorkspaces((state) => state.lastTubeTareId);
   const rememberBoxTare = useDraftWorkspaces((state) => state.rememberBoxTare);
+  const rememberTubeTare = useDraftWorkspaces(
+    (state) => state.rememberTubeTare,
+  );
 
   const colorsQuery = useQuery({
     ...masterListQuery(account, "color"),
@@ -622,7 +665,11 @@ export function PackingForm({
         }
       : null,
   );
-  const tube = useTareChoice(tubeTares, savedTube, savedTube?.id ?? NONE_TARE);
+  const tube = useTareChoice(
+    tubeTares,
+    savedTube,
+    savedTube?.id ?? lastTubeTareId ?? NONE_TARE,
+  );
   const boxTare = useTareChoice(
     boxTares,
     savedBox,
@@ -664,6 +711,8 @@ export function PackingForm({
   const [boxErrors, setBoxErrors] = useState<Record<string, BoxErrors>>({});
   const [boxesError, setBoxesError] = useState<string | null>(null);
   const [boxSheet, setBoxSheet] = useState<BoxSheetState | null>(null);
+  // The box whose gross weight takes the cursor after Add box or Add & next.
+  const [grossFocusKey, setGrossFocusKey] = useState<string | null>(null);
 
   const lockedSet = useMemo(() => new Set(lockedBoxIds), [lockedBoxIds]);
   const isBoxLocked = useCallback(
@@ -755,6 +804,10 @@ export function PackingForm({
   const remarksId = useId();
   const boxesErrorId = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  // The save keeps its own protocol; these only carry the confirmed record and
+  // whether staff asked for the sticker popup with this save.
+  const createdIdRef = useRef<string | null>(null);
+  const printStickersAfterSave = useRef(false);
 
   const tubeGrams = tube.choice.grams;
   const boxGrams = boxTare.choice.grams;
@@ -896,7 +949,25 @@ export function PackingForm({
     return true;
   };
 
+  /**
+   * Add & next commits the box and leaves the island open on an empty one that
+   * repeats its cones, with the cursor on gross weight, so a batch of boxes is
+   * typed without closing and reopening the island.
+   */
+  const commitBoxAndNext = () => {
+    if (!boxSheet) return;
+    const cones = boxSheet.draft.cones;
+    // A rejected draft keeps the island and its errors; a locked box cannot
+    // reach this button.
+    if (!commitBoxSheet()) return;
+    const next = createBox(unit, cones);
+    setGrossFocusKey(next.key);
+    setBoxSheet({ key: null, draft: next, errors: {} });
+  };
+
   const handleSubmit = () => {
+    const printStickers = printStickersAfterSave.current;
+    printStickersAfterSave.current = false;
     if (!canSave || locked) return;
     const nextHeader: {
       sourceBatchId?: string;
@@ -963,6 +1034,7 @@ export function PackingForm({
 
     const chosenBoxId = boxTare.id === NONE_TARE ? null : boxTare.id;
     if (!initialDraft) rememberBoxTare(chosenBoxId);
+    if (!initialDraft) rememberTubeTare(tube.id === NONE_TARE ? null : tube.id);
 
     const colorLabel = colorId
       ? (colorOptions.find((option) => option.id === colorId)?.name ??
@@ -1070,15 +1142,19 @@ export function PackingForm({
         revision: initialDraft?.revision ?? null,
         reason: "",
       },
-      (body, reference) =>
-        saveOperationEntry(
+      async (body, reference) => {
+        const written = await saveOperationEntry(
           "packing",
           body,
           initialDraft?.id ?? null,
           reference,
-        ),
+        );
+        createdIdRef.current = written.id;
+        return written;
+      },
       () => {
-        onSaved();
+        const savedId = createdIdRef.current;
+        onSaved({ id: savedId, printStickers });
         rememberFormWeightUnit(companyId, "packing", unit);
         void invalidateOperations(companyId).catch(() => undefined);
         toast.success(initialDraft ? "Packing updated" : "Packing saved", {
@@ -1270,6 +1346,11 @@ export function PackingForm({
                   (item) => item.id === id,
                 );
                 setSourceBatchId(id);
+                // A batch picked without a tube tare by hand takes this
+                // device's remembered one, so the batch default is never
+                // silently the no-tare choice.
+                if (!initialDraft && !tube.handPicked)
+                  tube.apply(lastTubeTareId ?? NONE_TARE);
                 setHeaderErrors((current) => ({
                   ...current,
                   sourceBatchId: undefined,
@@ -1333,7 +1414,11 @@ export function PackingForm({
                 items={tube.items}
                 value={tube.id}
                 disabled={hasLockedAutoTare}
-                onValueChange={(value) => tube.pick(value ?? NONE_TARE)}
+                onValueChange={(value) => {
+                  const next = value ?? NONE_TARE;
+                  tube.pick(next);
+                  rememberTubeTare(next === NONE_TARE ? null : next);
+                }}
                 sheetTitle="Tube tare"
               >
                 <SelectTrigger aria-labelledby={tubeLabelId} layout="field">
@@ -1533,6 +1618,7 @@ export function PackingForm({
                   index={index}
                   canRemove={boxes.length > 1}
                   locked={isBoxLocked(box)}
+                  autoFocusGross={grossFocusKey === box.key}
                   tubeGrams={tubeGrams}
                   boxGrams={boxGrams}
                   errors={boxErrors[box.key] ?? {}}
@@ -1549,12 +1635,13 @@ export function PackingForm({
             aria-invalid={boxesError ? true : undefined}
             aria-describedby={boxesError ? boxesErrorId : undefined}
             onClick={() => {
-              const next = createBox(unit);
+              const next = createBox(unit, boxes.at(-1)?.cones ?? "");
               if (phone) {
                 setBoxSheet({ key: null, draft: next, errors: {} });
               } else {
                 setBoxes((current) => [...current, next]);
                 setBoxesError(null);
+                setGrossFocusKey(next.key);
               }
             }}
           >
@@ -1625,9 +1712,23 @@ export function PackingForm({
                 boxGrams={boxGrams}
                 errors={boxSheet.errors}
                 locked={boxSheetLocked}
+                autoFocusGross={
+                  boxSheet.key === null && grossFocusKey === boxSheet.draft.key
+                }
                 onChange={patchSheetDraft}
                 compact
               />
+            )}
+            {boxSheet?.key === null && !boxSheetLocked && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={commitBoxAndNext}
+              >
+                <Plus aria-hidden />
+                Add &amp; next
+              </Button>
             )}
           </RowSheetDialog>
         )}
@@ -1637,14 +1738,30 @@ export function PackingForm({
       <div className="work-page-actions">
         {canSave && <OperationSaveRecovery {...operationSave} />}
         {canSave && !recovery && (
-          <LoadingButton
-            type="submit"
-            form="packing-form-fields"
-            loading={operationSave.busy === "write"}
-            disabled={locked}
-          >
-            {initialDraft ? "Save changes" : "Save packing"}
-          </LoadingButton>
+          <>
+            {boxes.some((box) => !box.isReject) && (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={locked}
+                onClick={() => {
+                  printStickersAfterSave.current = true;
+                  formRef.current?.requestSubmit();
+                }}
+              >
+                <Printer aria-hidden />
+                Save &amp; print stickers
+              </Button>
+            )}
+            <LoadingButton
+              type="submit"
+              form="packing-form-fields"
+              loading={operationSave.busy === "write"}
+              disabled={locked}
+            >
+              {initialDraft ? "Save changes" : "Save packing"}
+            </LoadingButton>
+          </>
         )}
       </div>
     </WorkPage>

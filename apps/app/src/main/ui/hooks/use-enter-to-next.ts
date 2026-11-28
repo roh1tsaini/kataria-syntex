@@ -48,14 +48,41 @@ export function useEnterToNext(formRef: RefObject<HTMLFormElement | null>) {
       const form = formRef.current;
       const target = event.target;
       if (!form || !(target instanceof HTMLElement)) return;
-      // Nested modal or sheet forms stay isolated inside their own form element.
-      if (target.closest("form") !== form) return;
 
       if (event.ctrlKey || event.metaKey) {
+        if (
+          form.closest("[hidden], [inert]") ||
+          form.getClientRects().length === 0
+        ) {
+          return;
+        }
+        const inForm = target.closest("form") === form;
+        const submitControl = target.closest(
+          'button[type="submit"][form], input[type="submit"][form]',
+        );
+        const isLinkedSubmit =
+          (submitControl instanceof HTMLButtonElement ||
+            submitControl instanceof HTMLInputElement) &&
+          (submitControl.form === form ||
+            (!submitControl.closest("form") &&
+              Boolean(form.id) &&
+              submitControl.getAttribute("form") === form.id));
+        const workPage = form.closest("[data-work-page]");
+        const heading = target.closest(".work-page-heading h1");
+        const isWorkPageHeading =
+          Boolean(workPage) &&
+          Boolean(heading) &&
+          heading?.closest("[data-work-page]") === workPage;
+        if (!inForm && !isLinkedSubmit && !isWorkPageHeading) return;
+        if (isLinkedSubmit && submitControl.disabled) return;
         event.preventDefault();
-        form.requestSubmit();
+        if (isLinkedSubmit) form.requestSubmit(submitControl);
+        else form.requestSubmit();
         return;
       }
+
+      // Nested modal or sheet forms stay isolated inside their own form element.
+      if (target.closest("form") !== form) return;
 
       if (event.altKey || event.shiftKey) return;
 

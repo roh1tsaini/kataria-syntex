@@ -1,6 +1,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -10,6 +11,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/ui/components/ui/button";
+import { hasOpenWorkDialog } from "@/ui/components/work-tabs";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
 
@@ -102,6 +104,7 @@ export function PagePrimaryAction({
   label,
   className,
   ref,
+  title,
   "aria-label": ariaLabel,
   ...props
 }: PagePrimaryActionProps) {
@@ -112,6 +115,58 @@ export function PagePrimaryAction({
   const labelRef = useRef<HTMLSpanElement | null>(null);
   const portaled = phone && host !== null;
   const visible = useAnchorVisible(anchorRef, portaled);
+
+  useEffect(() => {
+    if (phone) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "n"
+      ) {
+        return;
+      }
+      const focusTarget =
+        event.target instanceof Element ? event.target : document.activeElement;
+      if (
+        focusTarget instanceof HTMLElement &&
+        (focusTarget.isContentEditable ||
+          focusTarget.closest(
+            'input, textarea, select, [contenteditable="true"], [contenteditable=""], [role="combobox"], [role="menu"], [role="listbox"]',
+          ))
+      ) {
+        return;
+      }
+      if (hasOpenWorkDialog()) return;
+      const workPageOpen = Array.from(
+        document.querySelectorAll<HTMLElement>("[data-work-page]"),
+      ).some(
+        (element) =>
+          element.getClientRects().length > 0 &&
+          !element.closest("[hidden], [inert], .shell-page-exit"),
+      );
+      if (workPageOpen) return;
+      const buttonEl = buttonRef.current;
+      if (
+        !buttonEl ||
+        buttonEl.disabled ||
+        buttonEl.getAttribute("aria-disabled") === "true" ||
+        buttonEl.getClientRects().length === 0 ||
+        !isAnchorVisible(buttonEl)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      buttonEl.click();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [phone]);
 
   // Measure the single-line label width before first paint so the phone capsule
   // can animate an explicit pixel width smoothly between expanded and folded.
@@ -164,12 +219,21 @@ export function PagePrimaryAction({
     else if (ref) ref.current = node;
   };
 
+  const resolvedTitle = phone
+    ? title
+    : title
+      ? title.includes("(N)")
+        ? title
+        : `${title} (N)`
+      : `${label} (N)`;
+
   const button = (
     <Button
       ref={assignButtonRef}
       shape="capsule"
       className={cn("page-primary-action", className)}
       aria-label={ariaLabel ?? label}
+      title={resolvedTitle}
       {...props}
     >
       {icon}
