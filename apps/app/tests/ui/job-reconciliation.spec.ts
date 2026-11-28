@@ -69,10 +69,19 @@ for (const theme of ["light", "dark"] as const) {
       .getByLabel("Worker invoice no", { exact: true })
       .fill("25020722");
 
-    await page
-      .getByRole("button", { name: "Original sends and yarn", exact: true })
-      .click();
+    const moreSends = page.getByRole("button", {
+      name: "More sends and recovery",
+      exact: true,
+    });
+    if ((await moreSends.getAttribute("aria-expanded")) !== "true")
+      await moreSends.click();
     await page.getByLabel("Portion 1 gain yarn kg", { exact: true }).fill("5");
+    const yarnDetails = page.getByRole("button", {
+      name: "Yarn details",
+      exact: true,
+    });
+    if ((await yarnDetails.getAttribute("aria-expanded")) !== "true")
+      await yarnDetails.click();
     await pickOption(page, "Portion 1 denier", /^150\/48$/);
 
     await fits(page);

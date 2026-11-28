@@ -468,6 +468,16 @@ function PortionInputs({
       (link) => link.net || link.cones || link.relation !== "unknown",
     ) ||
     Object.keys(errors).some((key) => key.startsWith(`${path}.sourceLinks`));
+  const showYarnDetails =
+    Boolean(
+      portion.cones ||
+      portion.bags ||
+      portion.colorId ||
+      portion.lot ||
+      errors[`${path}.cones`] ||
+      errors[`${path}.bags`] ||
+      errors[`${path}.denier`],
+    ) || Boolean(portion.denier && portion.denier !== inheritedDenier);
   function setFirstSend(sendId: string | null) {
     if (firstLink) {
       if (sendId) patchLink(0, { sendId });
@@ -544,22 +554,62 @@ function PortionInputs({
             <GrossAndTareFields {...measurementProps} />
           </div>
         </DisclosureRow>
+        <DisclosureRow summary="Yarn details" openWhen={showYarnDetails}>
+          <div className="job-field-grid">
+            <ArrivalField
+              label="Cones"
+              accessibleLabel={`${prefix} cones`}
+              integer
+              value={portion.cones}
+              onChange={(cones) => patch({ cones })}
+              error={errors[`${path}.cones`]}
+            />
+            <ArrivalField
+              label="Bags"
+              accessibleLabel={`${prefix} bags`}
+              integer
+              value={portion.bags}
+              onChange={(bags) => patch({ bags })}
+              error={errors[`${path}.bags`]}
+            />
+            <PickerField
+              label="Color"
+              optional
+              clearLabel="Color not recorded"
+              value={portion.colorId}
+              options={colors}
+              onChange={(colorId) => patch({ colorId })}
+              placeholder="Color not recorded"
+            />
+            <ArrivalField
+              label="Lot number"
+              accessibleLabel={`${prefix} lot number`}
+              value={portion.lot}
+              onChange={(lot) => patch({ lot })}
+              maxLength={40}
+            />
+            <PickerField
+              label="Denier / quality"
+              accessibleLabel={`${prefix} denier`}
+              optional
+              clearLabel="No denier"
+              value={portion.denier || null}
+              options={denierChoices}
+              onChange={(denier) => patch({ denier: denier ?? "" })}
+              placeholder="Choose denier"
+              addLabel="Add denier"
+              onAdd={addDenier}
+              error={errors[`${path}.denier`]}
+            />
+          </div>
+        </DisclosureRow>
         <DisclosureRow
-          summary="Original sends and yarn"
+          summary="More sends and recovery"
           openWhen={
             showSendDetails ||
             Boolean(errors[`${path}.gainKg`]) ||
             portion.recovered ||
-            Boolean(
-              portion.gainKg.trim() ||
-              portion.cones ||
-              portion.bags ||
-              portion.colorId ||
-              portion.lot ||
-              (portion.denier && portion.denier !== inheritedDenier) ||
-              errors[`${path}.cones`] ||
-              errors[`${path}.bags`],
-            )
+            Boolean(portion.gainKg.trim())
           }
         >
           {portion.links.map((link, position) => (
@@ -693,51 +743,6 @@ function PortionInputs({
               value={portion.gainKg}
               onChange={(gainKg) => patch({ gainKg })}
               error={errors[`${path}.gainKg`]}
-            />
-            <ArrivalField
-              label="Cones"
-              accessibleLabel={`${prefix} cones`}
-              integer
-              value={portion.cones}
-              onChange={(cones) => patch({ cones })}
-              error={errors[`${path}.cones`]}
-            />
-            <ArrivalField
-              label="Bags"
-              accessibleLabel={`${prefix} bags`}
-              integer
-              value={portion.bags}
-              onChange={(bags) => patch({ bags })}
-              error={errors[`${path}.bags`]}
-            />
-            <PickerField
-              label="Color"
-              optional
-              clearLabel="Color not recorded"
-              value={portion.colorId}
-              options={colors}
-              onChange={(colorId) => patch({ colorId })}
-              placeholder="Color not recorded"
-            />
-            <ArrivalField
-              label="Lot number"
-              accessibleLabel={`${prefix} lot number`}
-              value={portion.lot}
-              onChange={(lot) => patch({ lot })}
-              maxLength={40}
-            />
-            <PickerField
-              label="Denier / quality"
-              accessibleLabel={`${prefix} denier`}
-              optional
-              clearLabel="No denier"
-              value={portion.denier || null}
-              options={denierChoices}
-              onChange={(denier) => patch({ denier: denier ?? "" })}
-              placeholder="Choose denier"
-              addLabel="Add denier"
-              onAdd={addDenier}
-              error={errors[`${path}.denier`]}
             />
           </div>
         </DisclosureRow>
@@ -1319,6 +1324,8 @@ export function WorkerArrivalForm({
                 remove={removePortion}
               />
             )}
+            {/* Sits between the groups so job-work.css keeps them apart. */}
+            <h2 className="form-section-title">This arrival</h2>
             <DisclosureGroup>
               <DisclosureRow
                 summary="Extra portions and combined weight"

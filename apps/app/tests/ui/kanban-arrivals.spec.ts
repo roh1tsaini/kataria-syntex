@@ -427,10 +427,13 @@ test("seed survives reload and Back/Forward; an invalid or stale seed has an inl
       form.getByLabel("Portion 1 is recovered missing yarn"),
     ).toBeChecked();
     const sendDetails = form.getByRole("button", {
-      name: "Original sends and yarn",
+      name: "More sends and recovery",
     });
     if ((await sendDetails.getAttribute("aria-expanded")) !== "true")
       await sendDetails.click();
+    const yarnDetails = form.getByRole("button", { name: "Yarn details" });
+    if ((await yarnDetails.getAttribute("aria-expanded")) !== "true")
+      await yarnDetails.click();
     for (const name of [
       "Portion 1 net kg",
       "Portion 1 cones",

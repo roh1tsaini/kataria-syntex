@@ -202,13 +202,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       portion.getByLabel("Portion 1 net kg", { exact: true }),
     ).toHaveValue("");
-    // A recovered portion opens its yarn details already, so only expand a
+    // A recovered portion opens its recovery row already, so only expand a
     // collapsed row.
-    const sendDetails = portion.getByRole("button", {
-      name: "Original sends and yarn",
-    });
-    if ((await sendDetails.getAttribute("aria-expanded")) !== "true")
-      await sendDetails.click();
+    await expect(
+      portion.getByRole("button", { name: "More sends and recovery" }),
+    ).toHaveAttribute("aria-expanded", "true");
+    const yarnDetails = portion.getByRole("button", { name: "Yarn details" });
+    if ((await yarnDetails.getAttribute("aria-expanded")) !== "true")
+      await yarnDetails.click();
     await expect(
       portion.getByLabel("Portion 1 cones", { exact: true }),
     ).toHaveValue("");
@@ -309,9 +310,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByLabel("Worker challan no", { exact: true })
       .fill("UNMATCHED-ARRIVAL");
     const portion = form;
-    await portion
-      .getByRole("button", { name: "Original sends and yarn" })
-      .click();
+    await portion.getByRole("button", { name: "Yarn details" }).click();
     await portion.getByLabel("Portion 1 cones", { exact: true }).fill("12");
     await portion.getByLabel("Portion 1 bags", { exact: true }).fill("-1");
     await form

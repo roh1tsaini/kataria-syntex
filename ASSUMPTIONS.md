@@ -185,6 +185,7 @@ Keep one short plain-English entry per decision under the right heading, newest 
 - **Decision:** the Receive from job worker form keeps four clearly named optional rows—**Gross and tare**, **Original sends and yarn**, **Extra portions and combined weight**, and **Challan and notes**—instead of six rows all starting with `Add details`. See [Job work](apps/app/design.md#job-work-send-receive-and-pending-stock).
   - **Why:** six identical prefixes hid the fields staff usually want, and each name now says what it opens.
   - **Undo:** restore the six separate rows and their `Add details:` prefix.
+  - **Changed by Rohit:** he chose to split **Original sends and yarn** into **Yarn details** and **More sends and recovery**, under a **This arrival** heading for the arrival rows; the current rule is in [Job work](apps/app/design.md#job-work-send-receive-and-pending-stock).
 - **Decision:** every weight field names the measurement in its label (`Net weight`, `Gross weight`, `Tare weight`) and shows its unit inside the box. See [Weight scan](apps/app/design.md#weight-scan).
   - **Why:** different forms placed the unit in different places, making the same weight box look inconsistent.
   - **Undo:** move units back into field labels such as `Gross (kg)`.

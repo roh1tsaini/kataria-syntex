@@ -96,6 +96,18 @@
   overflow-wrap: anywhere;
 }
 
+/* Wide strips keep one note line even when no tile has a note, so every
+ * register starts its heading at the same height. The placeholder is blank
+ * and has empty alternative text, so nothing is read aloud. */
+@media (width >= 768px) {
+  .register-summary .metric:not(:has(.metric-detail))::after {
+    content: "\00a0" / "";
+    margin-top: var(--space-unit);
+    font-size: var(--text-meta);
+    line-height: var(--leading-body);
+  }
+}
+
 .screen-notice {
   display: flex;
   flex-wrap: wrap;
