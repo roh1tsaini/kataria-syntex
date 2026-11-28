@@ -2,6 +2,7 @@ import {
   test,
   expect,
   newReceipt,
+  openReceiptEdit,
   openReceiptHistory,
   receiptRows,
   searchAndSettle,
@@ -84,7 +85,7 @@ for (const theme of ["light", "dark"] as const) {
       receiptRows(page),
       "UNWEIGHED-COUNTS",
     );
-    await row.getByRole("button", { name: /^Edit / }).click();
+    await openReceiptEdit(page, row);
     const edit = page.locator(`[data-work-page="receipt"]`);
     await expect(edit.getByLabel("Net weight", { exact: false })).toHaveValue(
       "",
@@ -100,6 +101,8 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(edit).toBeHidden();
+    // The save returns to the detail page, so step back to the register.
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(row).not.toContainText("Unknown");
     await openReceiptHistory(page, row);
     const history = page.locator(`[data-work-page="receipt-history"]`);

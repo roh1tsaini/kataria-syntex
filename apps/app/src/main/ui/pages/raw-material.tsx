@@ -69,6 +69,7 @@ import { PageLayout } from "@/ui/components/page-layout";
 import { MetricStrip } from "@/ui/components/metric-strip";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { RawMaterialFormPage } from "@/ui/components/raw-material-form";
+import { RawMaterialDetailsPage } from "@/ui/components/raw-material-details";
 import { nearestScrollContainer, WorkPage } from "@/ui/components/work-page";
 import { JobSendForm } from "@/ui/components/job-send-form";
 import {
@@ -198,18 +199,19 @@ function rawName(entry: RawEntry) {
   return entry.lotNo ? `Lot ${entry.lotNo}` : (entry.supplierName ?? "receipt");
 }
 
-function rawDisplayTitle(entry: RawEntry, canManage: boolean) {
+/** The name is the one link into a receipt, and it opens the read-first page. */
+function rawDisplayTitle(entry: RawEntry) {
   if (entry.entryKind === "opening_stock") {
     return {
       text: "Opening stock",
       muted: false,
-      ariaLabel: `${canManage ? "Edit" : "Details for"} opening stock`,
+      ariaLabel: "Details for opening stock",
     };
   }
   return {
     text: entry.supplierName ?? "No sender recorded",
     muted: !entry.supplierName,
-    ariaLabel: `${canManage ? "Edit" : "Details for"} ${entry.supplierName ?? "receipt"}`,
+    ariaLabel: `Details for ${entry.supplierName ?? "receipt"}`,
   };
 }
 
@@ -279,8 +281,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
   start,
   measure,
   summary,
-  canManage,
-  openEdit,
+  openDetail,
   rawActions,
 }: {
   entry: RawEntry;
@@ -289,13 +290,12 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
   start?: number;
   measure: (element: HTMLElement | null) => void;
   summary: RawStockSummary | undefined;
-  canManage: boolean;
-  openEdit: (entry: RawEntry) => void;
+  openDetail: (entry: RawEntry) => void;
   rawActions: (entry: RawEntry) => readonly RegisterAction[];
 }) {
   const counts = formatReceiptCounts(entry);
   const actions = rawActions(entry);
-  const title = rawDisplayTitle(entry, canManage);
+  const title = rawDisplayTitle(entry);
   const refs = rawReferenceFacts(entry);
   if (start !== undefined) {
     return (
@@ -314,7 +314,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
           <button
             type="button"
             aria-label={title.ariaLabel}
-            onClick={() => openEdit(entry)}
+            onClick={() => openDetail(entry)}
             className={cn(
               "receipt-title text-left",
               title.muted && "record-link-muted",
@@ -370,7 +370,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
           <button
             type="button"
             aria-label={title.ariaLabel}
-            onClick={() => openEdit(entry)}
+            onClick={() => openDetail(entry)}
             className={cn("record-link", title.muted && "record-link-muted")}
           >
             {title.text}
@@ -716,6 +716,14 @@ export function RawMaterialPage() {
     [appendLayer],
   );
 
+  /** The register name opens the read-first page, not the edit form. */
+  const openDetail = useCallback(
+    (entry: RawEntry) => {
+      appendLayer({ kind: "receipt-detail", id: entry.id });
+    },
+    [appendLayer],
+  );
+
   const onDelete = async (entry: RawEntry) => {
     if (deletingRef.current) return;
     deletingRef.current = true;
@@ -969,7 +977,7 @@ export function RawMaterialPage() {
   const renderBoardCard = useCallback(
     (entry: RawEntry) => {
       const summary = stock[entry.id];
-      const title = rawDisplayTitle(entry, canManage);
+      const title = rawDisplayTitle(entry);
       const refs = rawReferenceFacts(entry);
       const statusBadges = (
         <>
@@ -991,7 +999,7 @@ export function RawMaterialPage() {
             type="button"
             className={cn("record-link", title.muted && "record-link-muted")}
             aria-label={title.ariaLabel}
-            onClick={() => openEdit(entry)}
+            onClick={() => openDetail(entry)}
           >
             {title.text}
           </button>
@@ -1023,7 +1031,7 @@ export function RawMaterialPage() {
             : undefined,
       };
     },
-    [stock, canManage, openEdit],
+    [stock, openDetail],
   );
   const canAddCompany = noCompany && canWork(user, "masters.manage");
   const action = !loaded ? undefined : noCompany ? (
@@ -1195,6 +1203,28 @@ export function RawMaterialPage() {
           <WorkLayerSkeleton />
         </div>
       );
+    if (layer.kind === "receipt-detail") {
+      const summary = stock[recordEntry.id] ?? detail?.data?.stock;
+      return (
+        <div key={key} {...layerProps}>
+          <RawMaterialDetailsPage
+            entry={recordEntry}
+            stock={summary}
+            canManage={canManage}
+            sendable={canSend && rawColumn(summary) === "available"}
+            onBack={() => closeLayers(index)}
+            onEdit={() => openEdit(recordEntry)}
+            onSend={() => appendLayer({ kind: "send", id: recordEntry.id })}
+            onStock={() => appendLayer({ kind: "stock", id: recordEntry.id })}
+            onHistory={() =>
+              appendLayer({ kind: "history", id: recordEntry.id })
+            }
+            onDelete={(entry) => void onDelete(entry)}
+            deleting={deleting}
+          />
+        </div>
+      );
+    }
     if (layer.kind === "stock" || layer.kind === "check") {
       const stockKey = `${recordEntry.id}:${activeCompanyId}:${user?.id}:${user?.permissionVersion}:${user?.workRole?.version}`;
       return (
@@ -1414,8 +1444,7 @@ export function RawMaterialPage() {
                                 start={virtualRow.start}
                                 measure={cardsWindow.measureElement}
                                 summary={stock[entry.id]}
-                                canManage={canManage}
-                                openEdit={openEdit}
+                                openDetail={openDetail}
                                 rawActions={rawActions}
                               />
                             );
@@ -1502,8 +1531,7 @@ export function RawMaterialPage() {
                                       }
                                       measure={tableWindow.measureElement}
                                       summary={stock[entry.id]}
-                                      canManage={canManage}
-                                      openEdit={openEdit}
+                                      openDetail={openDetail}
                                       rawActions={rawActions}
                                     />
                                   );

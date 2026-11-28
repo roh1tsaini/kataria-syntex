@@ -2,7 +2,9 @@ import {
   test,
   expect,
   newReceipt,
+  openReceiptEdit,
   openReceiptHistory,
+  receiptDetailPage,
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
@@ -115,13 +117,13 @@ test("work pages are normal pages: heading, Back, no dialog and no scrim", async
   await expect(
     receiptRows(page)
       .first()
-      .getByRole("button", { name: /^Edit / }),
+      .getByRole("button", { name: /^Details for / }),
   ).toHaveCount(1);
   await expect(
     receiptRows(page)
       .first()
       .locator(".receipt-footer, td:last-child")
-      .getByRole("button", { name: /^Edit / }),
+      .getByRole("button", { name: /^Details for / }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "New receipt", exact: true }).click();
 
@@ -189,10 +191,10 @@ test("nested stock page returns to the receipt draft", async ({ page }) => {
     name: "Search raw material entries",
   });
   await searchAndSettle(search, receiptRows(page), "NESTED-DRAFT-1");
-  await receiptRows(page)
-    .filter({ hasText: "NESTED-DRAFT-1" })
-    .getByRole("button", { name: /^Edit / })
-    .click();
+  await openReceiptEdit(
+    page,
+    receiptRows(page).filter({ hasText: "NESTED-DRAFT-1" }),
+  );
   const edit = page.locator('[data-work-page="receipt"]');
   await expect(edit).toBeVisible();
   await edit.getByLabel("Lot number", { exact: false }).fill("NESTED-DRAFT-99");
@@ -244,26 +246,26 @@ test("browser Back returns through the task and Forward reopens it", async ({
   // header action would first scroll it into view, legitimately saving zero.
   await receiptRows(page)
     .nth(wide ? 3 : 0)
-    .getByRole("button", { name: /^Edit / })
+    .getByRole("button", { name: /^Details for / })
     .click();
-  const form = page.locator('[data-work-page="receipt"]');
-  await expect(form).toBeVisible();
+  const detail = receiptDetailPage(page);
+  await expect(detail).toBeVisible();
   const taskHref = page.url();
   await expect(scroll).toHaveJSProperty("scrollTop", 0);
 
   await page.goBack();
-  await expect(form).toBeHidden();
+  await expect(detail).toBeHidden();
   await expect(receiptRows(page).first()).toBeVisible();
   await expect
     .poll(() => scroll.evaluate((element) => element.scrollTop))
     .toBeGreaterThanOrEqual(100);
 
   await page.goForward();
-  await expect(form).toBeVisible();
+  await expect(detail).toBeVisible();
   await expect(page).toHaveURL(taskHref);
 
   await page.goBack();
-  await expect(form).toBeHidden();
+  await expect(detail).toBeHidden();
 });
 
 test("an uncertain save blocks browser Back, sidebar, tabs, company and settings", async ({

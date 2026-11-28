@@ -115,6 +115,48 @@ export function receiptPage(page: Page) {
   return page.locator('[data-work-page="receipt"]');
 }
 
+/** The read-first receipt page a register name opens. */
+export function receiptDetailPage(page: Page) {
+  return page.locator('[data-work-page="receipt-detail"]');
+}
+
+/** Picks one action from the receipt detail page's More menu or phone sheet. */
+export async function openReceiptAction(page: Page, name: string) {
+  await page
+    .getByRole("button", { name: "More receipt actions", exact: true })
+    .click();
+  await page
+    .getByRole("menuitem", { name, exact: true })
+    .or(
+      page
+        .getByRole("dialog", {
+          name: "More receipt actions",
+          exact: true,
+        })
+        .getByRole("button", { name, exact: true }),
+    )
+    .click();
+}
+
+/** The receipt name is the only link into the record, and it reads first. */
+export async function openReceiptDetail(
+  page: Page,
+  row: ReturnType<typeof receiptRows>,
+) {
+  await row.getByRole("button", { name: /^Details for / }).click();
+  await expect(receiptDetailPage(page)).toBeVisible();
+}
+
+/** The detail page's menu carries the receipt form. */
+export async function openReceiptEdit(
+  page: Page,
+  row: ReturnType<typeof receiptRows>,
+) {
+  await openReceiptDetail(page, row);
+  await openReceiptAction(page, "Edit receipt");
+  await expect(receiptPage(page)).toBeVisible();
+}
+
 export async function newReceipt(page: Page, lot = "E2E-LOT") {
   await page.goto("/raw-material");
   await expect(receiptRows(page)).toHaveCount(8);

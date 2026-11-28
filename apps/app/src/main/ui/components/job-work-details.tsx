@@ -315,12 +315,33 @@ export function JobWorkDetails({
       <section className="ui-surface job-summary" aria-label="Send summary">
         <div className="job-summary-head">
           <div className="job-summary-lead">
-            <span className="job-summary-label">Weight sent</span>
+            <span className="job-summary-label">
+              {quantities.closed ? "Weight sent" : "Pending at worker"}
+            </span>
             <div className="job-summary-figure">
-              <span className="job-summary-value">
-                {fmtKg(send.netKg)}{" "}
-                <span className="receipt-weight-unit">kg</span>
-              </span>
+              {quantities.closed ? (
+                <span className="job-summary-value">
+                  {fmtKg(send.netKg)}{" "}
+                  <span className="receipt-weight-unit">kg</span>
+                </span>
+              ) : (
+                <span
+                  className={
+                    quantities.pendingKg === null
+                      ? "job-summary-value text-muted-foreground"
+                      : "job-summary-value"
+                  }
+                >
+                  {quantities.pendingKg === null ? (
+                    "Unknown"
+                  ) : (
+                    <>
+                      {fmtKg(quantities.pendingKg)}{" "}
+                      <span className="receipt-weight-unit">kg</span>
+                    </>
+                  )}
+                </span>
+              )}
               <Badge
                 variant={quantities.closed ? "success" : "default"}
                 className="status-badge"
@@ -333,14 +354,12 @@ export function JobWorkDetails({
         </div>
         <dl className="job-facts">
           <div>
-            <dt>Yarn source</dt>
+            <dt>{quantities.closed ? "Pending at worker" : "Weight sent"}</dt>
             <dd>
-              {send.lotNo ?? "No lot"} · {send.denier ?? "No denier"}
+              {quantities.closed
+                ? kgOrUnknown(quantities.pendingKg)
+                : `${fmtKg(send.netKg)} kg`}
             </dd>
-          </div>
-          <div>
-            <dt>Pending at worker</dt>
-            <dd>{kgOrUnknown(quantities.pendingKg)}</dd>
           </div>
           <div>
             <dt>Received net</dt>
@@ -351,6 +370,12 @@ export function JobWorkDetails({
                 {quantities.unknownReturnCount} not weighed
               </p>
             )}
+          </div>
+          <div>
+            <dt>Yarn source</dt>
+            <dd>
+              {send.lotNo ?? "No lot"} · {send.denier ?? "No denier"}
+            </dd>
           </div>
           {send.allowanceKg != null && send.allowanceKg > 0 && (
             <div>
@@ -455,14 +480,114 @@ export function JobWorkDetails({
         </DisclosureRow>
       </section>
 
+      <section className="ui-surface job-detail-section">
+        <div className="job-detail-head">
+          <h2 className="job-detail-title">Arrivals</h2>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={locked}
+            nativeButton={false}
+            render={<Link to="/job-work/received" />}
+          >
+            View arrivals
+          </Button>
+        </div>
+        <p className="job-detail-line">
+          {quantities.receivedKg === null
+            ? "Received weight unknown"
+            : `${fmtKg(quantities.receivedKg)} kg received`}
+        </p>
+      </section>
+
+      <WorkerResponsibilityPanel
+        key={send.id + ":" + balance.revision}
+        send={send}
+        onChanged={onRefresh}
+        onPendingChange={setResponsibilityPending}
+        onOpenCasesChange={setHasOpenCases}
+        completionReview={showCompletion && completionReview}
+        completion={
+          showCompletion ? (
+            <WorkerSendCompletePanel
+              companyId={send.companyId}
+              sendId={send.id}
+              balance={balance}
+              onComplete={onRefresh}
+              onPendingChange={setCompletionPending}
+              review={completionReview}
+              onReviewChange={setCompletionReview}
+            />
+          ) : null
+        }
+        initialCompletionReview={initialCompletionReview}
+      />
+
+      <section className="ui-surface job-detail-section">
+        <h2 className="job-detail-title">Challan</h2>
+        <RegisterFilterField
+          label="Challan rows"
+          value={printRows}
+          onChange={setPrintRows}
+          options={[
+            { value: "summary", label: "One summary row" },
+            { value: "batches", label: "Planned cone groups" },
+          ]}
+        />
+        <div className="job-challan-actions">
+          <LoadingButton
+            loading={printing}
+            variant="outline"
+            onClick={() => {
+              void print();
+            }}
+          >
+            <Printer aria-hidden />
+            Print challan
+          </LoadingButton>
+          {shareOnWhatsApp && (
+            <LoadingButton
+              loading={sharing}
+              variant="outline"
+              onClick={() => {
+                void share();
+              }}
+            >
+              Share on WhatsApp
+            </LoadingButton>
+          )}
+          {canManage && (
+            <LoadingButton
+              loading={copyingLink}
+              variant="outline"
+              onClick={() => {
+                void copyLink();
+              }}
+            >
+              Copy link
+            </LoadingButton>
+          )}
+          {canManage && (
+            <Button
+              variant="destructive-outline"
+              disabled={confirmingLink}
+              onClick={() => {
+                void turnOffLink();
+              }}
+            >
+              Turn off link
+            </Button>
+          )}
+        </div>
+        {printError && <ScreenNotice tone="error">{printError}</ScreenNotice>}
+      </section>
+
       <section
         className="ui-surface job-detail-section"
         aria-label="Worker quality balance"
       >
         <div className="job-detail-head">
-          <h2 className="job-detail-title">
-            Quality balance · {send.workerName}
-          </h2>
+          <h2 className="job-detail-title">Quality balance</h2>
           {canManage && !openingEditQuality && (
             <Button
               type="button"
@@ -663,108 +788,6 @@ export function JobWorkDetails({
             </table>
           </div>
         )}
-      </section>
-
-      <section className="ui-surface job-detail-section">
-        <div className="job-detail-head">
-          <h2 className="job-detail-title">Arrivals</h2>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={locked}
-            nativeButton={false}
-            render={<Link to="/job-work/received" />}
-          >
-            View arrivals
-          </Button>
-        </div>
-        <p className="job-detail-line">
-          {quantities.receivedKg === null
-            ? "Received weight unknown"
-            : `${fmtKg(quantities.receivedKg)} kg received`}
-        </p>
-      </section>
-
-      <WorkerResponsibilityPanel
-        key={send.id + ":" + balance.revision}
-        send={send}
-        onChanged={onRefresh}
-        onPendingChange={setResponsibilityPending}
-        onOpenCasesChange={setHasOpenCases}
-        completionReview={showCompletion && completionReview}
-        completion={
-          showCompletion ? (
-            <WorkerSendCompletePanel
-              companyId={send.companyId}
-              sendId={send.id}
-              balance={balance}
-              onComplete={onRefresh}
-              onPendingChange={setCompletionPending}
-              review={completionReview}
-              onReviewChange={setCompletionReview}
-            />
-          ) : null
-        }
-        initialCompletionReview={initialCompletionReview}
-      />
-
-      <section className="ui-surface job-detail-section">
-        <h2 className="job-detail-title">Challan</h2>
-        <RegisterFilterField
-          label="Challan rows"
-          value={printRows}
-          onChange={setPrintRows}
-          options={[
-            { value: "summary", label: "One summary row" },
-            { value: "batches", label: "Planned cone groups" },
-          ]}
-        />
-        <div className="job-challan-actions">
-          <LoadingButton
-            loading={printing}
-            variant="outline"
-            onClick={() => {
-              void print();
-            }}
-          >
-            <Printer aria-hidden />
-            Print challan
-          </LoadingButton>
-          {shareOnWhatsApp && (
-            <LoadingButton
-              loading={sharing}
-              variant="outline"
-              onClick={() => {
-                void share();
-              }}
-            >
-              Share on WhatsApp
-            </LoadingButton>
-          )}
-          {canManage && (
-            <LoadingButton
-              loading={copyingLink}
-              variant="outline"
-              onClick={() => {
-                void copyLink();
-              }}
-            >
-              Copy link
-            </LoadingButton>
-          )}
-          {canManage && (
-            <Button
-              variant="destructive-outline"
-              disabled={confirmingLink}
-              onClick={() => {
-                void turnOffLink();
-              }}
-            >
-              Turn off link
-            </Button>
-          )}
-        </div>
-        {printError && <ScreenNotice tone="error">{printError}</ScreenNotice>}
       </section>
 
       {phone && (primary || moreItems.length > 0) && (

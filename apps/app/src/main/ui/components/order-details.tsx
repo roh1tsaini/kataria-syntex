@@ -244,6 +244,31 @@ export function OrderDetailsPage({
     }
   };
   const lines = [...order.lines].sort((a, b) => a.position - b.position);
+  const targetLines = lines.filter((line) => line.targetKg !== null);
+  const totalTargetKg =
+    targetLines.reduce(
+      (sum, line) => sum + Math.round((line.targetKg ?? 0) * 1000),
+      0,
+    ) / 1000;
+  const itemCountText = `${lines.length} ${lines.length === 1 ? "item" : "items"}`;
+  const targetSummary =
+    targetLines.length > 0
+      ? `${fmtKg(totalTargetKg)} kg · ${itemCountText}`
+      : itemCountText;
+  const latestLineChange = lines.reduce<{
+    at: string;
+    reason: string | null;
+  } | null>((latest, line) => {
+    if (!line.statusChangedAt) return latest;
+    if (!latest) return { at: line.statusChangedAt, reason: line.statusReason };
+    return Date.parse(line.statusChangedAt) > Date.parse(latest.at)
+      ? { at: line.statusChangedAt, reason: line.statusReason }
+      : latest;
+  }, null);
+  const statusChangedAt = order.statusChangedAt ?? latestLineChange?.at ?? null;
+  const statusChangeReason =
+    order.statusReason ??
+    (order.statusChangedAt ? null : (latestLineChange?.reason ?? null));
   const hasOpen = lines.some((line) => line.status === "open");
   const active = lines.some(
     (line) => line.status === "open" || line.status === "in_progress",
@@ -462,7 +487,19 @@ export function OrderDetailsPage({
                   Overdue
                 </Badge>
               )}
+              <span className="text-(length:--text-body) font-medium tabular-nums">
+                {targetSummary}
+              </span>
             </div>
+            {statusChangedAt && (
+              <p className="text-(length:--text-meta) text-muted-foreground wrap-anywhere">
+                {orderStatusLabel(order.status)}{" "}
+                <time dateTime={statusChangedAt}>
+                  {fmtDateTime(statusChangedAt)}
+                </time>
+                {statusChangeReason ? ` · ${statusChangeReason}` : null}
+              </p>
+            )}
           </div>
           {!phone && (primary || moreItems.length > 0) && (
             <div className="job-summary-actions">{actions}</div>
@@ -501,33 +538,23 @@ export function OrderDetailsPage({
               <dd>{order.partyReference}</dd>
             </div>
           )}
-          {order.statusChangedAt && (
-            <div>
-              <dt>Status changed</dt>
-              <dd>
-                <time dateTime={order.statusChangedAt}>
-                  {fmtDateTime(order.statusChangedAt)}
-                </time>
-              </dd>
-            </div>
-          )}
-          {order.statusReason && (
-            <div>
-              <dt>Status reason</dt>
-              <dd className="whitespace-pre-wrap wrap-anywhere">
-                {order.statusReason}
-              </dd>
-            </div>
-          )}
-          {order.notes && (
-            <div>
-              <dt>Notes</dt>
-              <dd className="whitespace-pre-wrap wrap-anywhere">
-                {order.notes}
-              </dd>
-            </div>
-          )}
         </dl>
+        {(order.statusReason || order.notes) && (
+          <div className="job-remarks">
+            {order.statusReason && (
+              <div>
+                <h3 className="job-fact-label">Status reason</h3>
+                <p>{order.statusReason}</p>
+              </div>
+            )}
+            {order.notes && (
+              <div>
+                <h3 className="job-fact-label">Notes</h3>
+                <p>{order.notes}</p>
+              </div>
+            )}
+          </div>
+        )}
       </section>
       {pending && canManage && (
         <section
@@ -621,16 +648,18 @@ export function OrderDetailsPage({
                   </dd>
                 </div>
               )}
-              <div>
-                <dt>Status</dt>
-                <dd>
-                  <Status
-                    status={line.status}
-                    reason={line.statusReason}
-                    at={line.statusChangedAt}
-                  />
-                </dd>
-              </div>
+              {line.status !== order.status && (
+                <div>
+                  <dt>Status</dt>
+                  <dd>
+                    <Status
+                      status={line.status}
+                      reason={line.statusReason}
+                      at={line.statusChangedAt}
+                    />
+                  </dd>
+                </div>
+              )}
             </dl>
             {canManage && multiLine && (
               <div className="flex flex-wrap gap-2">

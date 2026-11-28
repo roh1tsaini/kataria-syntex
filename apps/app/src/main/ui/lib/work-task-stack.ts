@@ -13,6 +13,7 @@ export type WorkTaskLayer =
   | { kind: "receipt"; mode: "new" }
   | { kind: "receipt"; mode: "opening" }
   | { kind: "receipt"; mode: "edit"; id: string }
+  | { kind: "receipt-detail"; id: string }
   | { kind: "quality-stock" }
   | { kind: "stock"; id: string }
   | { kind: "check"; id: string }
@@ -38,6 +39,10 @@ function parseLayer(part: string): WorkTaskLayer | null {
       if (ID_PATTERN.test(payload))
         return { kind: "receipt", mode: "edit", id: payload };
       return null;
+    case "receipt-detail":
+      return ID_PATTERN.test(payload)
+        ? { kind: "receipt-detail", id: payload }
+        : null;
     case "stock":
       return ID_PATTERN.test(payload) ? { kind: "stock", id: payload } : null;
     case "check":
@@ -74,6 +79,8 @@ export function serializeWorkTaskStack(
             : layer.mode === "opening"
               ? "receipt.opening"
               : `receipt.${layer.id}`;
+        case "receipt-detail":
+          return `receipt-detail.${layer.id}`;
         case "quality-stock":
           return "quality-stock";
         case "stock":

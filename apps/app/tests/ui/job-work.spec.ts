@@ -192,6 +192,24 @@ for (const theme of ["light", "dark"] as const) {
     const details = page.locator('[data-work-page="job-send-details"]');
     await expect(details).toBeVisible();
     await expect(
+      details.getByText("Pending at worker", { exact: true }).locator(".."),
+    ).toContainText("100 kg");
+    await expect(
+      details.getByText("Weight sent", { exact: true }).locator(".."),
+    ).toContainText("100 kg");
+    const sectionTitles = await details
+      .locator(".job-detail-title")
+      .allTextContents();
+    expect(sectionTitles).toContain("Arrivals");
+    expect(sectionTitles).toContain("Challan");
+    expect(sectionTitles).toContain("Quality balance");
+    expect(sectionTitles.indexOf("Arrivals")).toBeLessThan(
+      sectionTitles.indexOf("Challan"),
+    );
+    expect(sectionTitles.indexOf("Challan")).toBeLessThan(
+      sectionTitles.indexOf("Quality balance"),
+    );
+    await expect(
       details.getByRole("button", { name: "Receive yarn", exact: true }),
     ).toBeEnabled();
     // WhatsApp sharing is Desktop only; the web build offers printing alone.

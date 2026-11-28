@@ -1,4 +1,4 @@
-import { test, expect } from "./fixtures/app";
+import { test, expect, openReceiptAction } from "./fixtures/app";
 import type { Locator, Page } from "@playwright/test";
 
 /** Staff details keep secondary actions in one "More staff actions" menu. */
@@ -194,6 +194,13 @@ test("stock viewers can inspect receipts, masters and worker stock without write
     .getByRole("button", { name: /^Details for / })
     .first()
     .click();
+  // Read-only roles keep the read-first page and get no destructive action.
+  const receiptDetail = page.locator('[data-work-page="receipt-detail"]');
+  await expect(receiptDetail).toBeVisible();
+  await expect(
+    receiptDetail.getByRole("button", { name: /Delete receipt/ }),
+  ).toHaveCount(0);
+  await openReceiptAction(page, "Edit receipt");
   const receipt = page.locator('[data-work-page="receipt"]');
   await expect(receipt).toBeVisible();
   await expect(

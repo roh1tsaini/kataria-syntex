@@ -86,7 +86,7 @@ test("send allowance, planned kg color program delivery, optional QC and worker 
     details.getByText("Expected return (+20 kg allowance)"),
   ).toBeVisible();
   await expect(
-    details.getByText("Quality balance · Surat Dye Works"),
+    details.getByRole("heading", { name: "Quality balance", exact: true }),
   ).toBeVisible();
   await fits(page);
 

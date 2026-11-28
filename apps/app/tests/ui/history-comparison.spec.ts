@@ -2,6 +2,7 @@ import {
   test,
   expect,
   newReceipt,
+  openReceiptEdit,
   openReceiptHistory,
   receiptRows,
   searchAndSettle,
@@ -20,10 +21,12 @@ for (const theme of ["light", "dark"] as const) {
       "<b>escaped</b>",
     );
     const row = receiptRows(page).filter({ hasText: "<b>escaped</b>" });
-    await row.getByRole("button", { name: /^Edit / }).click();
+    await openReceiptEdit(page, row);
     const edit = page.locator(`[data-work-page="receipt"]`);
     await edit.getByLabel("Net weight", { exact: false }).fill("15");
     await edit.getByRole("button", { name: "Save changes" }).click();
+    // The save returns to the detail page, so step back to the register.
+    await page.getByRole("button", { name: "Back", exact: true }).click();
     await openReceiptHistory(page, row);
     const history = page.locator(`[data-work-page="receipt-history"]`);
 
@@ -96,10 +99,12 @@ test("legacy changes disclose missing evidence while creation remains visible", 
     "E2E-LOT",
   );
   const row = receiptRows(page).filter({ hasText: "E2E-LOT" });
-  await row.getByRole("button", { name: /^Edit / }).click();
+  await openReceiptEdit(page, row);
   const edit = page.locator(`[data-work-page="receipt"]`);
   await edit.getByLabel("Net weight", { exact: false }).fill("15");
   await edit.getByRole("button", { name: "Save changes" }).click();
+  // The save returns to the detail page, so step back to the register.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await page.route("**/api/raw-material/*/history", async (route) => {
     const response = await demoApi.request(route.request().url());
     const payload = await response.json();

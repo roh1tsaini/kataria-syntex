@@ -496,6 +496,9 @@ test("a measured partial return and an unweighed final arrival keep unknown tota
   await expect(
     details.getByText("Pending at worker", { exact: true }).locator(".."),
   ).toContainText("60 kg");
+  await expect(
+    details.getByText("Weight sent", { exact: true }).locator(".."),
+  ).toContainText("100 kg");
   await details
     .getByRole("button", { name: "Receive yarn", exact: true })
     .click();
@@ -533,6 +536,9 @@ test("a measured partial return and an unweighed final arrival keep unknown tota
     .getByRole("button", { name: "Mark fully returned", exact: true })
     .click();
   await expect(details.getByText("Closed", { exact: true })).toBeVisible();
+  await expect(
+    details.getByText("Weight sent", { exact: true }).locator(".."),
+  ).toContainText("100 kg");
   await expect(
     details.getByText("Pending at worker", { exact: true }).locator(".."),
   ).toContainText("0 kg");

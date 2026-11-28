@@ -15,6 +15,7 @@ const EDIT_RECEIPT: WorkTaskLayer = {
 };
 const STOCK: WorkTaskLayer = { kind: "stock", id: "stock-2" };
 const HISTORY: WorkTaskLayer = { kind: "history", id: "history-3" };
+const RECEIPT_DETAIL: WorkTaskLayer = { kind: "receipt-detail", id: "stock-2" };
 
 describe("parseWorkTaskStack", () => {
   test("missing or empty parameter means no layers", () => {
@@ -34,6 +35,16 @@ describe("parseWorkTaskStack", () => {
     ]);
     expect(parseWorkTaskStack("history.h-1")).toEqual([
       { kind: "history", id: "h-1" },
+    ]);
+    expect(parseWorkTaskStack("receipt-detail.abc-123")).toEqual([
+      { kind: "receipt-detail", id: "abc-123" },
+    ]);
+    // The detail page stays under the edit form it opens.
+    expect(
+      parseWorkTaskStack("receipt-detail.abc-123,receipt.abc-123"),
+    ).toEqual([
+      { kind: "receipt-detail", id: "abc-123" },
+      { kind: "receipt", mode: "edit", id: "abc-123" },
     ]);
     expect(parseWorkTaskStack("receipt.new,stock.s-1,history.h-1")).toEqual([
       NEW_RECEIPT,
@@ -86,6 +97,9 @@ describe("serializeWorkTaskStack", () => {
     expect(parseWorkTaskStack(serializeWorkTaskStack(stack))).toEqual(stack);
     expect(serializeWorkTaskStack([EDIT_RECEIPT])).toBe("receipt.receipt-1");
     expect(serializeWorkTaskStack([NEW_RECEIPT])).toBe("receipt.new");
+    expect(serializeWorkTaskStack([RECEIPT_DETAIL])).toBe(
+      "receipt-detail.stock-2",
+    );
     const send: WorkTaskLayer = { kind: "send", id: "receipt-1" };
     const check: WorkTaskLayer = { kind: "check", id: "receipt-2" };
     expect(serializeWorkTaskStack([send, check])).toBe(

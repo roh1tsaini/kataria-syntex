@@ -158,15 +158,29 @@ test("partially completed order retains both cancellation choices", async ({
   await expect(orderActionItem(page, "Cancel remaining lines")).toBeVisible();
   await expect(orderActionItem(page, "Cancel entire order")).toBeVisible();
   await orderActionItem(page, "Cancel remaining lines").click();
-  await detail
-    .getByRole("region", { name: "Cancel remaining lines" })
+  const cancelRegion = detail.getByRole("region", {
+    name: "Cancel remaining lines",
+  });
+  await cancelRegion
+    .getByLabel("Reason", { exact: true })
+    .fill("Party cancelled remaining");
+  await cancelRegion
     .getByRole("button", { name: "Cancel remaining lines" })
     .click();
   await expect(
     detail.getByRole("button", { name: "Reopen order" }),
   ).toBeVisible();
-  await expect(detail).toContainText("Completed");
-  await expect(detail).toContainText("Cancelled");
+  const summary = detail.getByLabel("Order summary");
+  await expect(summary).toContainText("Completed");
+  await expect(summary.locator(".job-summary-lead")).toContainText(
+    /Completed .+ · Party cancelled remaining/,
+  );
+  await expect(summary.locator(".job-remarks")).toContainText("Status reason");
+  await expect(summary.locator(".job-remarks")).toContainText(
+    "Party cancelled remaining",
+  );
+  await expect(detail.locator(".job-batch").nth(0)).not.toContainText("Status");
+  await expect(detail.locator(".job-batch").nth(1)).toContainText("Cancelled");
 });
 
 test("order viewers can inspect details and history without mutation controls", async ({
@@ -300,12 +314,17 @@ test("creates an order with two lines in the entered order", async ({
   await form.getByRole("button", { name: "Save order", exact: true }).click();
   await expect(form).toHaveCount(0);
   const detail = page.locator('[data-work-page="order-details"]');
+  await expect(detail.getByLabel("Order summary")).toContainText(
+    "100 kg · 2 items",
+  );
   await expect(detail.locator(".job-batch").nth(0)).toContainText("150/48");
   await expect(detail.locator(".job-batch").nth(0)).toContainText("60 cones");
+  await expect(detail.locator(".job-batch").nth(0)).not.toContainText("Status");
   await expect(detail.locator(".job-batch").nth(1)).toContainText("75/36");
   await expect(detail.locator(".job-batch").nth(1)).toContainText(
     "Undyed / Raw",
   );
+  await expect(detail.locator(".job-batch").nth(1)).not.toContainText("Status");
 });
 
 test("uncertain order save resolves without another post", async ({
@@ -447,6 +466,7 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await form.getByLabel("Notes", { exact: true }).fill("Changed in test");
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(detail).toBeVisible();
+  await expect(detail.locator(".job-remarks")).toContainText("Changed in test");
   await openOrderAction(page, detail, "History");
   const history = page.locator('[data-work-page="order-history"]');
   const edited = history.getByRole("listitem").filter({
@@ -730,7 +750,14 @@ test("due date validation focuses the field and duplicate warning is shown", asy
     form.getByText("Delivery date cannot be earlier than the order date."),
   ).toHaveCount(0);
   await form.getByRole("button", { name: "Save order" }).click();
-  await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
+  const createdDetail = page.locator('[data-work-page="order-details"]');
+  await expect(createdDetail).toBeVisible();
+  await expect(createdDetail.getByLabel("Order summary")).toContainText(
+    "1 item",
+  );
+  await expect(createdDetail.getByLabel("Order summary")).not.toContainText(
+    "kg · 1 item",
+  );
 });
 
 test("clearing an invalid delivery date from the phone calendar permits saving", async ({
@@ -775,7 +802,14 @@ test("clearing an invalid delivery date from the phone calendar permits saving",
     form.getByText("Delivery date cannot be earlier than the order date."),
   ).toHaveCount(0);
   await form.getByRole("button", { name: "Save order" }).click();
-  await expect(page.locator('[data-work-page="order-details"]')).toBeVisible();
+  const createdDetail = page.locator('[data-work-page="order-details"]');
+  await expect(createdDetail).toBeVisible();
+  await expect(createdDetail.getByLabel("Order summary")).toContainText(
+    "1 item",
+  );
+  await expect(createdDetail.getByLabel("Order summary")).not.toContainText(
+    "kg · 1 item",
+  );
 });
 
 test("party defaults and color choices follow the selected party", async ({

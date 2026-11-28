@@ -2,7 +2,11 @@ import {
   test,
   expect,
   newReceipt,
+  openReceiptAction,
+  openReceiptDetail,
+  openReceiptEdit,
   openReceiptHistory,
+  receiptDetailPage,
   receiptRows,
   searchAndSettle,
 } from "./fixtures/app";
@@ -41,8 +45,9 @@ for (const theme of ["light", "dark"] as const) {
     const row = receiptRows(page);
     await expect(row).toHaveCount(1);
     await expect(row).toContainText("12.345");
-    await row.getByRole("button", { name: /^Edit / }).click();
+    await openReceiptEdit(page, row);
     const edit = page.locator(`[data-work-page="receipt"]`);
+    const detail = receiptDetailPage(page);
     await expect(edit.getByLabel("Net weight", { exact: false })).toHaveValue(
       "12.345",
     );
@@ -51,6 +56,11 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
     await expect(edit).toBeHidden();
+    // A saved edit returns to the detail page it was opened from.
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText("15.125");
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(detail).toBeHidden();
     await expect(row).toContainText("15.125");
     await openReceiptHistory(page, row);
     const history = page.locator(`[data-work-page="receipt-history"]`);
@@ -85,18 +95,27 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     await page.getByRole("button", { name: "Back", exact: true }).click();
     await expect(row).toContainText("12.345");
-    await row.getByRole("button", { name: /^Edit / }).click();
+    await openReceiptDetail(page, row);
+    await openReceiptAction(page, "Edit receipt");
     await edit
       .getByRole("button", { name: "Delete entry", exact: true })
       .click();
     const confirm = page.getByRole("alertdialog");
     await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(edit).toBeVisible();
-    await edit
-      .getByRole("button", { name: "Delete entry", exact: true })
+    // The detail page carries the same confirmed delete on its own.
+    await page.getByRole("button", { name: "Back", exact: true }).click();
+    await expect(detail).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Delete receipt", exact: true })
+      .click();
+    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(detail).toBeVisible();
+    await detail
+      .getByRole("button", { name: "Delete receipt", exact: true })
       .click();
     await confirm.getByRole("button", { name: "Delete", exact: true }).click();
-    await expect(edit).toBeHidden();
+    await expect(detail).toBeHidden();
     await expect(row).toHaveCount(0);
     await page.goto("/recycle-bin");
     await searchAndSettle(
@@ -251,7 +270,7 @@ test("senderless receipts keep notes through create, reload, edit and history re
   await expect(row).toHaveCount(1);
   await expect(row).toContainText("No sender recorded");
   await expect(row).toContainText("SENDERLESS-REF-7Q9");
-  await row.getByRole("button", { name: "Edit receipt", exact: true }).click();
+  await openReceiptEdit(page, row);
 
   const edit = page.locator(`[data-work-page="receipt"]`);
   await expect(edit.getByLabel("Notes", { exact: true })).toHaveValue(
@@ -262,6 +281,8 @@ test("senderless receipts keep notes through create, reload, edit and history re
     .fill("Manual reference SENDERLESS-REF-7Q9");
   await edit.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(edit).toBeHidden();
+  await expect(receiptDetailPage(page)).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(row).toContainText("Manual reference SENDERLESS-REF-7Q9");
   await openReceiptHistory(page, row);
 
@@ -431,9 +452,7 @@ test("more details starts collapsed, opens for count errors or saved zero counts
   });
   await searchAndSettle(search, receiptRows(page), "ZERO-COUNT-LOT");
   await expect(receiptRows(page)).toHaveCount(1);
-  await receiptRows(page)
-    .getByRole("button", { name: /^Edit / })
-    .click();
+  await openReceiptEdit(page, receiptRows(page));
   await expect(
     form.getByRole("button", { name: "More details", exact: true }),
   ).toHaveAttribute("aria-expanded", "true");
@@ -441,6 +460,9 @@ test("more details starts collapsed, opens for count errors or saved zero counts
   await expect(form.getByLabel("Cones", { exact: true })).toHaveValue("0");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(form).toBeHidden();
+  // Back from the form returns to the receipt detail page, then the register.
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(receiptDetailPage(page)).toBeHidden();
 
   await search.fill("");
   await expect(receiptRows(page).first()).toBeVisible();
@@ -457,7 +479,7 @@ test("more details starts collapsed, opens for count errors or saved zero counts
   await searchAndSettle(search, receiptRows(page), "Arihant");
   const essentialRow = receiptRows(page).filter({ hasText: "14.25" });
   await expect(essentialRow).toHaveCount(1);
-  await essentialRow.getByRole("button", { name: /^Edit / }).click();
+  await openReceiptEdit(page, essentialRow);
   await expect(
     form.getByRole("button", { name: "More details", exact: true }),
   ).toHaveAttribute("aria-expanded", "false");
@@ -562,7 +584,7 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   await expect(row).toContainText("Credit note");
   await expect(row).toContainText("10 bags × 42.85 kg · 120 cones · 6 boxes");
 
-  await row.getByRole("button", { name: /^Edit / }).click();
+  await openReceiptEdit(page, row);
   await expect(
     form.getByRole("button", { name: "More details", exact: true }),
   ).toHaveAttribute("aria-expanded", "true");
@@ -572,6 +594,8 @@ test("purchase references, bags x each weight, opening stock and quality stock f
   await expect(form.getByLabel("Boxes", { exact: true })).toHaveValue("6");
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(receiptDetailPage(page)).toBeHidden();
 
   await search.fill("");
   await openRawAction(page, "Opening stock");

@@ -168,7 +168,7 @@
   gap: var(--space-unit) var(--space-inline);
 }
 /* The markup writes the space before the unit, so the quiet unit adds none. */
-.job-summary-value > .receipt-weight-unit {
+.job-summary-lead .receipt-weight-unit {
   margin-inline-start: 0;
 }
 .job-summary-actions {
@@ -205,6 +205,13 @@
   font-size: var(--text-body);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+.job-remarks:has(> div + div) {
+  gap: var(--surface-padding);
+}
+.job-remarks > div {
+  display: grid;
+  gap: var(--space-unit);
 }
 .job-detail-section {
   display: grid;
