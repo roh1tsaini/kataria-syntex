@@ -110,6 +110,13 @@ export const SECTIONS: NavSection[] = [
         permissions: ["stock.view", "masters.manage"],
       },
       {
+        to: "/recycle-bin",
+        label: "Recycle bin",
+        icon: Trash2,
+        description: "Find and restore deleted records",
+        permissions: ["history.restore"],
+      },
+      {
         to: "/settings",
         label: "Settings",
         icon: Settings,
