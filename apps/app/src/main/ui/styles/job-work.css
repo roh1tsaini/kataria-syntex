@@ -516,6 +516,17 @@
     max-inline-size: 14rem;
   }
 }
+/* The smallest phones leave the month only just enough room between the
+ * step buttons; a tighter gap keeps "November 2026" whole, and very large
+ * text ends in an ellipsis rather than a cut-off digit. */
+@media (width < 360px) {
+  .job-reconciliation-month {
+    gap: var(--space-unit);
+  }
+}
+.job-reconciliation-month-field input {
+  text-overflow: ellipsis;
+}
 /* Phone keeps Report actions beside the summary it acts on. */
 .job-reconciliation-report-actions {
   display: flex;
