@@ -474,7 +474,7 @@ export function PackingPage() {
                     </EmptyTitle>
                     <EmptyDescription>
                       {companyId
-                        ? "Use New packing to enter the lot, tare weights and packed boxes."
+                        ? "Saved packing entries with lot, tare weights and packed boxes appear here."
                         : "Packing entries belong to one company. Choose it from the company switcher."}
                     </EmptyDescription>
                   </EmptyHeader>

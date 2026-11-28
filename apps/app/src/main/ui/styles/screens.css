@@ -1337,6 +1337,12 @@ button.receipt-title:hover {
   margin-top: var(--space-3);
 }
 
+/* Without a status badge beside them the actions have no second line to sit
+   level with, so they close up under the facts instead of hanging low. */
+.receipt-footer:not(:has(.receipt-status)) {
+  margin-top: var(--space-2);
+}
+
 .receipt-status {
   display: flex;
   min-width: 0;
@@ -1529,6 +1535,18 @@ button.receipt-title:hover {
 .device-open-chevron {
   flex-shrink: 0;
   color: var(--muted-foreground);
+}
+
+/* Wide rows are much wider than the identity, so a growing copy would strand
+   the chevron beside the Last active column and read as part of it. Keep the
+   chevron trailing the name and meta; phone keeps it at the row's right edge. */
+@media (width >= 768px) {
+  .device-identity-copy {
+    flex: 0 1 auto;
+  }
+  .device-open-chevron {
+    margin-inline-end: auto;
+  }
 }
 
 .device-activity-column {

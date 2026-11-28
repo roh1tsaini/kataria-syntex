@@ -444,8 +444,8 @@ export function ColorRecipesPage() {
                     </EmptyMedia>
                     <EmptyTitle>No saved shades yet</EmptyTitle>
                     <EmptyDescription>
-                      Use New recipe to save a shade recipe and scale it to a
-                      batch, or add colors to the Color book in Masters.
+                      Saved shade recipes appear here, ready to scale to a
+                      batch. Colors come from the Color book in Masters.
                     </EmptyDescription>
                   </EmptyHeader>
                 </Empty>
@@ -498,7 +498,7 @@ export function ColorRecipesPage() {
                               party ?? "Shared shade",
                               color.recipes.length
                                 ? `${color.recipes.length} ${color.recipes.length === 1 ? "recipe" : "recipes"}`
-                                : "No recipe saved",
+                                : "No recipe yet",
                               first ? first.yarnName : null,
                             ]}
                           />
@@ -629,7 +629,10 @@ export function ColorRecipesPage() {
                                   </>
                                 ) : (
                                   <span className="text-muted-foreground">
-                                    No recipe saved
+                                    <span aria-hidden>—</span>
+                                    <span className="sr-only">
+                                      No recipe saved
+                                    </span>
                                   </span>
                                 )}
                               </td>

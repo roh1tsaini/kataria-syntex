@@ -616,7 +616,7 @@ export function ChallansPage() {
                     </EmptyTitle>
                     <EmptyDescription>
                       {companyId
-                        ? "Use New challan to fill in the party, transport and item rows. Totals add up for you."
+                        ? "Saved challans with their party, item rows and transport details appear here."
                         : "Challan records and their numbers belong to one company. Choose it from the company switcher."}
                     </EmptyDescription>
                   </EmptyHeader>

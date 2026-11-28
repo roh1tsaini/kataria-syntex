@@ -6,7 +6,7 @@ function Empty({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="empty"
       className={cn(
-        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-(--space-5) rounded-(--radius-surface) px-(--space-6) py-(--space-12) text-center text-balance",
+        "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-(--space-5) rounded-(--radius-surface) px-(--space-6) py-(--space-12) text-center",
         className,
       )}
       {...props}
@@ -80,7 +80,7 @@ function EmptyDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="empty-description"
       className={cn(
-        "max-w-sm text-(length:--text-body) leading-relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
+        "max-w-[46ch] text-(length:--text-body) leading-relaxed text-muted-foreground [&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className,
       )}
       {...props}

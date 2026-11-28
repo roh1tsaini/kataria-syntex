@@ -1374,9 +1374,7 @@ export function RawMaterialPage() {
                         </EmptyMedia>
                         <EmptyTitle>No yarn received yet</EmptyTitle>
                         <EmptyDescription>
-                          {canManage
-                            ? "Use New receipt to record the first yarn delivery."
-                            : "Yarn deliveries appear here once they are recorded."}
+                          Yarn deliveries appear here once they are recorded.
                         </EmptyDescription>
                       </EmptyHeader>
                     </Empty>
