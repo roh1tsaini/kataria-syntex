@@ -21,7 +21,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/ui/components/ui/button";
-import { getMotionTiming, useLiveReducedMotion } from "@/ui/lib/motion";
+import {
+  getCrossfadeTiming,
+  getMotionTiming,
+  useLiveReducedMotion,
+} from "@/ui/lib/motion";
 import {
   dismissNewestToast,
   finishToastExit,
@@ -379,9 +383,12 @@ export const Toaster = memo(function Toaster() {
       tiers.current.clear();
       return;
     }
-    const enter = getMotionTiming("enter");
-    const slide = getMotionTiming("navigation");
-    const leave = getMotionTiming("exit");
+    // A notice's in-place crossfade is the one motion reduced motion keeps, so
+    // these read the crossfade timing; every slide and flip beside it stays
+    // behind the `reduced` checks below.
+    const enter = getCrossfadeTiming("enter");
+    const slide = getCrossfadeTiming("navigation");
+    const leave = getCrossfadeTiming("exit");
     const offscreen = docked ? DOCKED_OFFSET : OFFSCREEN;
     // Leaving notices first: they stop taking space before anything is measured.
     slots.current.forEach((element, id) => {

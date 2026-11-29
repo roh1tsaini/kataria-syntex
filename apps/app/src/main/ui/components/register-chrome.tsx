@@ -71,7 +71,9 @@ export function RegisterCardActions({
  * Shared surface for table rows, cards, boards and empty states. When a
  * register skeleton that was actually on screen gives way to real content, the
  * content fades in once so the swap does not snap. A fast load, where the
- * skeleton never appeared, and later data refreshes keep still.
+ * skeleton never appeared, and later data refreshes keep still. Rows and the
+ * empty state that replace each other, such as deleting the last record or
+ * clearing a filter, fade the same way.
  */
 export function RegisterCard({
   className,
@@ -80,6 +82,9 @@ export function RegisterCard({
   const ref = useRef<HTMLDivElement>(null);
   const showedSkeleton = useRef(false);
   const firstRender = useRef(true);
+  // Which of the two contents the card holds, so replacing one with the other
+  // reads as a change rather than a first paint.
+  const contentMode = useRef<"rows" | "empty" | null>(null);
   useLayoutEffect(() => {
     const root = ref.current;
     if (!root) return;
@@ -95,14 +100,27 @@ export function RegisterCard({
     const handoff = firstRender.current && hasOnScreenSkeleton();
     firstRender.current = false;
     // Nothing painted yet, such as the delay before the skeleton appears.
-    if (!root.children.length) return;
-    if (!showedSkeleton.current && !handoff) return;
+    if (!root.children.length) {
+      contentMode.current = null;
+      return;
+    }
+    const mode: "rows" | "empty" = Array.from(root.children).some((child) =>
+      child.matches('[data-slot="empty"]'),
+    )
+      ? "empty"
+      : "rows";
+    const swapped =
+      contentMode.current !== null && contentMode.current !== mode;
+    contentMode.current = mode;
+    if (!showedSkeleton.current && !handoff && !swapped) return;
     showedSkeleton.current = false;
     if (typeof root.animate !== "function") return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     if (reduced?.matches) return;
     const { duration, easing } = getMotionTiming("enter");
     if (duration === 0) return;
+    // Opacity only: a transform would make the card a containing block and
+    // break the sticky header's scroll-driven timeline.
     for (const child of root.children) {
       child.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing });
     }

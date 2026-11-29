@@ -60,7 +60,17 @@ interface MotionTiming {
   easing: string;
 }
 
-export function getMotionTiming(kind: MotionKind): MotionTiming {
+function prefersReducedMotion(): boolean {
+  if (
+    typeof window === "undefined" ||
+    typeof window.matchMedia !== "function"
+  ) {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function readTiming(kind: MotionKind): MotionTiming {
   const tokens = MOTION_TOKENS[kind];
   const duration = parseDurationMs(token(tokens.duration));
   const easing = token(tokens.easing);
@@ -69,6 +79,23 @@ export function getMotionTiming(kind: MotionKind): MotionTiming {
     return { duration: 0, easing: "linear" };
   }
   return { duration, easing };
+}
+
+export function getMotionTiming(kind: MotionKind): MotionTiming {
+  // Reduced motion removes motion at its source, so a consumer that forgets
+  // its own check still cannot start a decorative animation.
+  return prefersReducedMotion()
+    ? { duration: 0, easing: "linear" }
+    : readTiming(kind);
+}
+
+/**
+ * Token timing for the one motion reduced motion keeps: a notice's in-place
+ * opacity crossfade, which has no travel to remove and still has to say that a
+ * message arrived.
+ */
+export function getCrossfadeTiming(kind: MotionKind): MotionTiming {
+  return readTiming(kind);
 }
 
 export function getLoadingSkeletonDelay(): number {
