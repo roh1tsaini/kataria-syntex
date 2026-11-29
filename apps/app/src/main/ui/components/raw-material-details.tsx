@@ -98,7 +98,9 @@ export function RawMaterialDetailsPage({
         <span className="flex flex-wrap items-center gap-2">
           {entry.ownerName}
           {entry.ownerType === "party" && (
-            <Badge className="status-badge">Party&apos;s yarn</Badge>
+            <Badge variant="secondary" className="status-badge">
+              Party&apos;s yarn
+            </Badge>
           )}
         </span>
       ),
@@ -186,7 +188,9 @@ export function RawMaterialDetailsPage({
                 )}
               </span>
               {entry.creditNoteWithStock && (
-                <Badge className="status-badge">Credit note</Badge>
+                <Badge variant="secondary" className="status-badge">
+                  Credit note
+                </Badge>
               )}
               {stock && !stock.requiresCheck && (
                 <RawStockStatus stock={stock} />

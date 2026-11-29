@@ -219,6 +219,9 @@
   );
   --radius-full: 9999px;
   --icon-size: calc(16px * var(--text-scale));
+  /* The quieter icon step for dense pills whose labels must stay on one line;
+   * it keeps the same width on phone and wide layouts. */
+  --icon-size-sm: calc(16px * var(--text-scale));
   --icon-stroke: 1.75px;
   --app-bar-h: 60px;
   --work-tab-bar-h: 52px;
@@ -500,6 +503,11 @@
   --shadow-float:
     0 2px 4px rgb(20 24 44 / 4%), 0 12px 28px -6px rgb(20 24 44 / 12%),
     0 36px 80px -16px rgb(20 24 44 / 24%);
+  /* The floating primary action reads as pressed against the page: a tight
+     contact layer and a short ambient spread instead of the wide halo. */
+  --shadow-fab:
+    0 2px 6px rgb(20 24 44 / 14%), 0 8px 16px -4px rgb(20 24 44 / 18%),
+    inset 0 1px 0 rgb(255 255 255 / 14%);
   --shadow-drag:
     0 8px 16px -4px rgb(20 24 44 / 22%), 0 26px 56px -10px rgb(20 24 44 / 36%);
   --wc-icon: var(--foreground);
@@ -518,6 +526,12 @@
   --warning: #efc278;
   --info: #8cc2f0;
   --update: #c3a8f5;
+  /* Dark soft fills carry more of the status ink than light ones so a badge
+     reads as tinted on the darker cards; each keeps its ink readable on the
+     fill. */
+  --destructive-soft: color-mix(in srgb, var(--card), var(--destructive) 15%);
+  --success-soft: color-mix(in srgb, var(--card), var(--success) 14%);
+  --warning-soft: color-mix(in srgb, var(--card), var(--warning) 15%);
   --sliding-thumb: color-mix(in srgb, var(--muted), var(--foreground) 12%);
   --phone-bar-surface: color-mix(in srgb, var(--background) 92%, transparent);
   --scrim: rgb(4 6 12 / 65%);
@@ -552,6 +566,9 @@
   --shadow-float:
     inset 0 1px 0 rgb(255 255 255 / 5%), 0 2px 6px rgb(0 0 0 / 24%),
     0 16px 36px -8px rgb(0 0 0 / 40%), 0 44px 88px -18px rgb(0 0 0 / 52%);
+  --shadow-fab:
+    inset 0 1px 0 rgb(255 255 255 / 10%), 0 2px 6px rgb(0 0 0 / 32%),
+    0 10px 20px -6px rgb(0 0 0 / 44%);
   --shadow-drag:
     0 8px 20px -4px rgb(0 0 0 / 48%), 0 28px 60px -10px rgb(0 0 0 / 68%);
 }

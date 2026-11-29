@@ -248,7 +248,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
               {row.orderType ? ` · ${orderTypeLabel(row.orderType)}` : ""}
             </p>
           </div>
-          <p className="tabular-nums">{orderLineSummary(row)}</p>
+          <p className="register-record-summary">{orderLineSummary(row)}</p>
         </div>
         <RegisterCardActions
           status={

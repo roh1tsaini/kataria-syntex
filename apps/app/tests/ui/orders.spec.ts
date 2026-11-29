@@ -1115,6 +1115,11 @@ test("orders support direct completion with Undo and Add reason, while cancel co
   ).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
 
+  // On a 320px phone the stacked notifications cover the card, so clear them
+  // the way staff would before working the row again.
+  const dismiss = page.getByRole("button", { name: "Dismiss notification" });
+  while ((await dismiss.count()) > 0) await dismiss.first().click();
+
   await row.getByRole("button", { name: `Reopen ${num}`, exact: true }).click();
   await expect(
     row.getByRole("button", { name: `Change status for ${num}`, exact: true }),

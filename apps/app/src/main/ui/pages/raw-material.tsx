@@ -1,6 +1,7 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useNavigate } from "react-router-dom";
 import {
+  Fragment,
   lazy,
   memo,
   Suspense,
@@ -300,6 +301,15 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
   const actions = rawActions(entry);
   const title = rawDisplayTitle(entry);
   const refs = rawReferenceFacts(entry);
+  // The footer carries a status line only when one of these tags renders:
+  // opening stock, a credit note, party yarn or a real stock problem.
+  const hasStatusTags =
+    entry.entryKind === "opening_stock" ||
+    entry.creditNoteWithStock ||
+    entry.ownerType === "party" ||
+    (summary !== undefined &&
+      (summary.requiresCheck ||
+        (summary.differenceKg !== null && summary.differenceKg !== 0)));
   if (start !== undefined) {
     return (
       <li
@@ -343,18 +353,26 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
         )}
         <RegisterCardActions
           status={
-            <>
-              {entry.entryKind === "opening_stock" && (
-                <Badge className="status-badge">Opening stock</Badge>
-              )}
-              {entry.creditNoteWithStock && (
-                <Badge className="status-badge">Credit note</Badge>
-              )}
-              {entry.ownerType === "party" && (
-                <Badge className="status-badge">Party&apos;s yarn</Badge>
-              )}
-              {summary && <RawStockStatus stock={summary} />}
-            </>
+            hasStatusTags ? (
+              <>
+                {entry.entryKind === "opening_stock" && (
+                  <Badge variant="secondary" className="status-badge">
+                    Opening stock
+                  </Badge>
+                )}
+                {entry.creditNoteWithStock && (
+                  <Badge variant="secondary" className="status-badge">
+                    Credit note
+                  </Badge>
+                )}
+                {entry.ownerType === "party" && (
+                  <Badge variant="secondary" className="status-badge">
+                    Party&apos;s yarn
+                  </Badge>
+                )}
+                {summary && <RawStockStatus stock={summary} />}
+              </>
+            ) : undefined
           }
         >
           <RegisterActions
@@ -383,16 +401,25 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
             entry.creditNoteWithStock) && (
             <p className="table-secondary flex flex-wrap items-center gap-x-2 gap-y-1">
               {entry.entryKind === "opening_stock" && (
-                <Badge className="status-badge">Opening stock</Badge>
+                <Badge variant="secondary" className="status-badge">
+                  Opening stock
+                </Badge>
               )}
               {entry.creditNoteWithStock && (
-                <Badge className="status-badge">Credit note</Badge>
+                <Badge variant="secondary" className="status-badge">
+                  Credit note
+                </Badge>
               )}
-              {refs.map((ref) => (
-                <span key={`${ref.prefix}:${ref.value}`}>
-                  {ref.prefix && `${ref.prefix} `}
-                  <span className="record-id">{ref.value}</span>
-                </span>
+              {/* References run as one list separated by middle dots, the
+                  same reading order the phone card gives them. */}
+              {refs.map((ref, index) => (
+                <Fragment key={`${ref.prefix}:${ref.value}`}>
+                  {index > 0 && "·"}
+                  <span>
+                    {ref.prefix && `${ref.prefix} `}
+                    <span className="record-id">{ref.value}</span>
+                  </span>
+                </Fragment>
               ))}
             </p>
           )}
@@ -402,7 +429,9 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
           <p className="table-owner table-owner-secondary table-secondary">
             <span className="record-owner-name">{entry.ownerName}</span>
             {entry.ownerType === "party" && (
-              <Badge className="status-badge">Party&apos;s yarn</Badge>
+              <Badge variant="secondary" className="status-badge">
+                Party&apos;s yarn
+              </Badge>
             )}
           </p>
         </div>
@@ -428,7 +457,9 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
             {entry.ownerName}
           </span>
           {entry.ownerType === "party" && (
-            <Badge className="status-badge">Party&apos;s yarn</Badge>
+            <Badge variant="secondary" className="status-badge">
+              Party&apos;s yarn
+            </Badge>
           )}
         </div>
       </td>
@@ -991,10 +1022,14 @@ export function RawMaterialPage() {
       const statusBadges = (
         <>
           {entry.entryKind === "opening_stock" && (
-            <Badge className="status-badge">Opening stock</Badge>
+            <Badge variant="secondary" className="status-badge">
+              Opening stock
+            </Badge>
           )}
           {entry.creditNoteWithStock && (
-            <Badge className="status-badge">Credit note</Badge>
+            <Badge variant="secondary" className="status-badge">
+              Credit note
+            </Badge>
           )}
           {summary &&
             !summary.requiresCheck &&

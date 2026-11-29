@@ -228,6 +228,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A line summary under the identity is the card's second level, not a second
+ * title: dense size in the muted colour keeps the name the one full-strength
+ * line. */
+.register-record-summary {
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  line-height: var(--leading-body);
+  font-variant-numeric: tabular-nums;
+}
+
 .register-badges {
   display: flex;
   min-width: 0;
@@ -237,10 +247,13 @@
 }
 
 /* Status badges are smaller and squarer than pill actions, and never drop below
- * --text-meta. Cancelled stays muted. */
+ * --text-meta. A hairline edge in the badge's own ink keeps a soft fill crisp
+ * on white. Cancelled stays muted. */
 .status-badge,
 .register-badges [data-slot="badge"],
 .receipt-status [data-slot="badge"] {
+  border: var(--border-w) solid
+    color-mix(in srgb, currentColor 16%, transparent);
   border-radius: var(--shape-sm);
   padding: 2px var(--space-1-5);
   font-size: var(--text-meta);
@@ -792,6 +805,10 @@
 
 .data-table {
   --table-px: var(--table-cell-padding);
+  /* One faint tint marks the header band apart from the rows below it. The
+   * value is opaque, so the sticky header and the sticky identity column
+   * still paint over rows that scroll beneath them. */
+  --table-head-surface: color-mix(in srgb, var(--muted) 42%, var(--card));
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
@@ -867,16 +884,17 @@
   }
 }
 
-/* Header labels are quiet and regular weight; the divider beneath is the one
- * full-strength line in the table. */
+/* Header labels sit on a faint tint one weight step above the body, so the
+ * header band reads as a band instead of sharing the rows' fill; the divider
+ * beneath stays the one full-strength line in the table. */
 .data-table th {
   height: var(--table-head-h);
   padding: 0 var(--table-px);
   border-bottom: var(--border-w) solid var(--border);
-  background: var(--card);
+  background: var(--table-head-surface);
   color: var(--muted-foreground);
   font-size: var(--text-dense);
-  font-weight: 400;
+  font-weight: 500;
   letter-spacing: normal;
   text-transform: none;
   white-space: nowrap;
@@ -931,6 +949,12 @@
 
 .register-table-scroll th:first-child {
   z-index: 4;
+}
+
+/* The pinned identity header carries the header tint too, so the first cell
+ * is not a lighter notch in the band while it still paints over the rows. */
+.register-table-scroll .data-table th:first-child {
+  background: var(--table-head-surface);
 }
 
 .raw-material-table {
@@ -1041,24 +1065,37 @@
   justify-content: flex-end;
 }
 
+/* The sorted column states its case: a bolder label and its full-strength
+ * chevron in the action colour, in place of the faint idle one. */
 .table-sort-button[data-active] {
   color: var(--foreground);
+  font-weight: 600;
 }
 
+.table-sort-button[data-active] .sort-icon {
+  color: var(--primary);
+  opacity: 1;
+}
+
+/* The header sits on its own tint now, so hover steps to the muted fill
+ * instead of the card-based surface hover, which would read as no change. */
 .table-sort-button:hover {
-  background: var(--surface-hover);
+  background: var(--muted);
   color: var(--foreground);
 }
 
 /* Only the sorted column shows its chevron. The others reveal a faint one on
- * hover and keyboard focus so sorting stays discoverable without noise. */
+ * hover and keyboard focus so sorting stays discoverable without noise. The
+ * chevron fades and changes tone with the label when a new column sorts. */
 .table-sort-button .sort-icon {
   opacity: 0.55;
+  transition:
+    opacity var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
 }
 
 .table-sort-button .sort-icon[data-idle] {
   opacity: 0;
-  transition: opacity var(--duration-fast) var(--ease-out);
 }
 
 .table-sort-button:is(:hover, :focus-visible) .sort-icon[data-idle] {
@@ -1106,9 +1143,11 @@
 /* Action buttons carry their own 8px padding, so the last cell gives up that
  * much and the labels line up with the column's text edge. The heading gives
  * up the same edge, so Actions ends over the last button instead of 8px
- * inside it. */
+ * inside it. A clear gap before the group keeps a column of figures from
+ * crowding the first action. */
 .data-table td:has(> .register-row-actions),
 .data-table th.register-col-actions {
+  padding-inline-start: var(--space-6);
   padding-inline-end: calc(var(--table-px) - var(--space-2));
 }
 
@@ -1142,12 +1181,15 @@
 
 /* Owner gets its own column once the table itself is wide enough for it
  * beside the labelled row actions; narrower tables show it beneath the
- * sender, so the lot counts keep their room. */
+ * sender, so the lot counts keep their room. The page caps content at
+ * --content-max (70rem), so 62rem is the widest step a normal wide page
+ * can reach; a column and its fallback swap in the same range, so owner
+ * never shows twice. */
 .register-owner-cell {
   display: none;
 }
 
-@container register-table (width >= 80rem) {
+@container register-table (width >= 62rem) {
   .register-owner-cell {
     display: table-cell;
   }
@@ -1427,8 +1469,9 @@ button.receipt-title:hover {
 }
 
 /* Without a status badge beside them the actions have no second line to sit
-   level with, so they close up under the facts instead of hanging low. */
-.receipt-footer:not(:has(.receipt-status)) {
+   level with, so they close up under the facts instead of hanging low. An
+   empty wrapper still counts as nothing to sit level with. */
+.receipt-footer:not(:has(.receipt-status:not(:empty))) {
   margin-top: var(--space-2);
 }
 
@@ -1475,11 +1518,20 @@ button.receipt-title:hover {
   :is(.receipt-actions > [data-slot="button"], .master-card-history) {
   min-width: var(--touch-min);
   min-height: var(--touch-min);
-  gap: var(--space-1-5);
+  gap: var(--space-1);
   padding: var(--space-1-5) var(--space-3);
   font-size: var(--text-meta);
   line-height: 1.2;
   overflow-wrap: anywhere;
+}
+
+/* Card action pills carry a quieter glyph step than the phone icons around
+   them, so a label such as Change status stays on one line. */
+.receipt-card
+  :is(.receipt-actions > [data-slot="button"], .master-card-history)
+  > svg {
+  width: var(--icon-size-sm);
+  height: var(--icon-size-sm);
 }
 
 .receipt-card .receipt-actions > .register-more-button {
@@ -1914,6 +1966,12 @@ button.receipt-title:hover {
   .register-reveal-end {
     padding: var(--space-grid);
   }
+  /* The phone cards sit inside the view panel wrapper, so the sibling rule
+     above never reaches them. A virtual card list keeps the divider under its
+     last card, so the footer line closes the list with one hairline only. */
+  .ui-register:has(.register-virtual-list) .register-reveal-end {
+    border-top: 0;
+  }
   .data-table,
   .register-table-scroll {
     display: none;
@@ -2047,7 +2105,7 @@ button.receipt-title:hover {
     border-color: transparent;
     background: var(--primary);
     color: var(--primary-foreground);
-    box-shadow: var(--shadow-float);
+    box-shadow: var(--shadow-fab);
   }
   @media (hover: hover) {
     .page-primary-action[data-slot="button"]:hover {

@@ -386,8 +386,12 @@
   line-clamp: 2;
 }
 
+/* A summary line reads as the card's second level: regular weight in the
+ * quieter text colour, so the name, the summary and the meta line make three
+ * clear steps instead of two competing headings. */
 .register-board-quantity[data-text] {
-  font-weight: 500;
+  color: var(--muted-foreground);
+  font-weight: 400;
 }
 
 .register-board-detail {
@@ -395,6 +399,9 @@
   max-width: 100%;
 }
 
+/* The card's last row is its own band: a hairline in the register divider
+ * tone closes the facts above the status chips and actions, so the foot never
+ * reads as one more line of the record. */
 .register-board-foot {
   display: flex;
   min-width: 0;
@@ -402,7 +409,9 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-unit) var(--space-inline);
-  margin-block-start: var(--space-unit);
+  margin-block-start: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-top: var(--border-w) solid var(--register-divider);
 }
 
 .register-board-status {
@@ -423,6 +432,8 @@
   display: inline-flex;
   max-width: 100%;
   overflow: hidden;
+  border: var(--border-w) solid
+    color-mix(in srgb, currentColor 16%, transparent);
   border-radius: var(--shape-sm);
   padding: var(--space-0-5) var(--space-1-5);
   font-size: var(--text-meta);
@@ -529,10 +540,18 @@
   .register-board-card .register-board-actions > .ui-button {
     min-height: var(--touch-min);
     height: auto;
+    gap: var(--space-1);
     padding: var(--space-1-5) var(--space-2-5);
     background: var(--secondary);
     color: var(--foreground);
     font-size: var(--text-meta);
+  }
+
+  /* The pill carries the quieter glyph step so its label stays on one line
+     beside the card's status chips. */
+  .register-board-card .register-board-actions > .ui-button > svg {
+    width: var(--icon-size-sm);
+    height: var(--icon-size-sm);
   }
 
   /* Same soft capsule feedback as REGISTER_ACTION (Button secondary). */
