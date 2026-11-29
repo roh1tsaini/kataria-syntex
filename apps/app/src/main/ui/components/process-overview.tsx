@@ -1,12 +1,20 @@
-import { useCallback, useMemo, type ReactNode, type RefObject } from "react";
+import {
+  useCallback,
+  useId,
+  useMemo,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowDownToLine,
   ArrowRightLeft,
   ArrowUpFromLine,
+  CircleCheck,
   ClipboardCheck,
   Info,
   Link2,
+  LockKeyhole,
   Scale,
   Search,
   X,
@@ -37,7 +45,6 @@ import {
   type RegisterMove,
 } from "./register-board";
 import { Badge } from "./ui/badge";
-import { Button } from "./ui/button";
 import { todayIso } from "./ui/date-field";
 import {
   RegisterActions,
@@ -49,6 +56,9 @@ import {
 import { RegisterRowsSkeleton } from "./register-loading";
 import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import {
+  REGISTER_NO_MATCH_SEARCH,
+  RegisterHeading,
+  RegisterNoMatches,
   RegisterVirtualSpacer,
   RegisterWindowRows,
   useRegisterWindow,
@@ -67,7 +77,13 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "./ui/popover";
-import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "./ui/empty";
 import "./process-overview.css";
 
 type Arrival = WorkerArrivalPage["arrivals"][number];
@@ -433,6 +449,7 @@ export function ProcessOverview({
   loading?: boolean;
 }) {
   const phone = useFormFactor();
+  const headingId = useId();
   const workerNames = useMemo(() => {
     const names = new Map<string, string>(
       Object.entries(providedWorkerNames ?? {}),
@@ -715,282 +732,345 @@ export function ProcessOverview({
   const anyReady = ordersReady || rawReady || !loading;
   const emptyTotal =
     totalCount === undefined ? rows.length === 0 : totalCount === 0;
+  // A work role can cover none of the four sources, so Home says so once
+  // instead of showing an empty border with nothing to search or read.
+  const noneAllowed = !ordersAllowed && !rawAllowed && !jobAllowed;
+  // A search that matches nothing replaces the board or list, so the person
+  // never reads an empty column grid beside a second message saying so.
+  const noMatches = searching && filtered.length === 0;
+  const showCount = !loading && totalCount !== undefined;
 
   return (
-    <section className="register-section process-overview" data-view={view}>
-      <div className="register-toolbar process-toolbar">
-        <InputGroup className="register-search" role="search">
-          <InputGroupAddon align="inline-start">
-            <Search aria-hidden />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label="Search process overview"
-            placeholder="Search overview"
-            value={search}
-            onChange={(event) => onSearch(event.target.value)}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          {search.length > 0 && (
-            <InputGroupButton
-              size="icon-sm"
-              shape="circle"
-              aria-label="Clear search"
-              onClick={() => onSearch("")}
-            >
-              <X aria-hidden />
-            </InputGroupButton>
-          )}
-        </InputGroup>
-        <RegisterViewControl value={view} onChange={onView} />
-      </div>
-      <div className="register-note" role="note">
-        <Info aria-hidden />
-        <div className="process-note-line">
-          <span>
-            Showing items needing action
-            {rawReady && !(rawHasReceipts ?? (raw?.entries.length ?? 0) > 0)
-              ? " · No receipts yet"
-              : ""}
-            .
-          </span>
-          <Popover>
-            <PopoverTrigger
-              render={
-                // An inline link: its ::after keeps the touch target, so the
-                // global coarse-pointer height must not push the line down.
-                <button
-                  type="button"
-                  className="process-why-trigger"
-                  data-variant="link"
-                >
-                  Why?
-                </button>
-              }
-            />
-            <PopoverContent
-              align="start"
-              collisionPadding={12}
-              className="process-why-popover"
-            >
-              <PopoverTitle>What appears here</PopoverTitle>
-              <p>
-                Finished records stay in their registers under See all. Sales
-                and dispatch are not recorded yet, and orders do not reserve or
-                deduct stock yet.
-              </p>
-              <p className="mt-2" role="status">
-                Counts include all matching active records
-                {moreActive ? "; more items load as you scroll" : ""}.
-                Quantities refer to each source, not a combined stock total.
-              </p>
-            </PopoverContent>
-          </Popover>
-        </div>
-      </div>
-      <RegisterCard>
-        {columns.length > 0 && (
-          <RegisterViewPanel view={view}>
-            {view === "board" ? (
-              <RegisterBoard
-                label="Company process board"
-                columns={columns}
-                records={filtered}
-                counts={counts}
-                columnFor={column}
-                recordName={recordName}
-                actionsFor={actionsFor}
-                dragMovesFor={dragMoves}
-                renderCard={boardCard}
+    <section
+      className="register-section process-overview"
+      data-view={view}
+      aria-labelledby={headingId}
+    >
+      <div className="register-tools">
+        <RegisterHeading
+          id={headingId}
+          title="Needs action"
+          count={showCount ? totalCount : undefined}
+          countLabel="records need action"
+        />
+        {/* A role that reads none of the four sources gets no search box and no
+         * scope note, so Home never offers a control that cannot find anything. */}
+        {!noneAllowed && (
+          <div className="register-toolbar process-toolbar">
+            <InputGroup className="register-search" role="search">
+              <InputGroupAddon align="inline-start">
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label="Search process overview"
+                placeholder="Search overview"
+                value={search}
+                onChange={(event) => onSearch(event.target.value)}
+                autoComplete="off"
+                spellCheck={false}
               />
-            ) : listLoading ? (
-              <DelayedSkeleton>
-                <RegisterRowsSkeleton
-                  kind="overview"
-                  view="list"
-                  label="Loading process records"
+              {search.length > 0 && (
+                <InputGroupButton
+                  size="icon-sm"
+                  shape="circle"
+                  className="ui-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => onSearch("")}
+                >
+                  <X aria-hidden />
+                </InputGroupButton>
+              )}
+            </InputGroup>
+            <RegisterViewControl value={view} onChange={onView} />
+          </div>
+        )}
+      </div>
+      {!noneAllowed && (
+        <div className="register-note" role="note">
+          <Info aria-hidden />
+          <div className="process-note-line">
+            <span>
+              Only records that still need action appear here
+              {rawReady && !(rawHasReceipts ?? (raw?.entries.length ?? 0) > 0)
+                ? " · No receipts yet"
+                : ""}
+              .
+            </span>
+            <Popover>
+              <PopoverTrigger
+                render={
+                  // An inline link: its ::after keeps the touch target, so the
+                  // global coarse-pointer height must not push the line down.
+                  <button
+                    type="button"
+                    className="process-why-trigger"
+                    data-variant="link"
+                  >
+                    Why?
+                  </button>
+                }
+              />
+              <PopoverContent
+                align="start"
+                collisionPadding={12}
+                className="process-why-popover"
+              >
+                <PopoverTitle>What appears here</PopoverTitle>
+                <p>
+                  Finished records stay in their registers under See all. Sales
+                  and dispatch are not recorded yet, and orders do not reserve
+                  or deduct stock yet.
+                </p>
+                <p className="mt-2" role="status">
+                  Counts include all matching active records
+                  {moreActive ? "; more items load as you scroll" : ""}.
+                  Quantities refer to each source, not a combined stock total.
+                </p>
+              </PopoverContent>
+            </Popover>
+          </div>
+        </div>
+      )}
+      {(columns.length > 0 || noMatches || noneAllowed) && (
+        <RegisterCard>
+          {noneAllowed ? (
+            <Empty className="m-3 border-0 md:m-4">
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  <LockKeyhole aria-hidden />
+                </EmptyMedia>
+                <EmptyTitle>Nothing to show with your access</EmptyTitle>
+                <EmptyDescription>
+                  Orders, receipts, job work and returns are not part of your
+                  work role. Ask the owner for access.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          ) : noMatches ? (
+            <RegisterNoMatches
+              description={REGISTER_NO_MATCH_SEARCH}
+              onClear={() => onSearch("")}
+            />
+          ) : (
+            <RegisterViewPanel view={view}>
+              {view === "board" ? (
+                <RegisterBoard
+                  label="Company process board"
+                  columns={columns}
+                  records={filtered}
+                  counts={counts}
+                  columnFor={column}
+                  recordName={recordName}
+                  actionsFor={actionsFor}
+                  dragMovesFor={dragMoves}
+                  renderCard={boardCard}
                 />
-              </DelayedSkeleton>
-            ) : emptyTotal && !searching && anyReady ? (
-              <Empty className="m-3 border-0 md:m-4">
-                <EmptyHeader>
-                  <EmptyTitle>All caught up</EmptyTitle>
-                  <EmptyDescription>
-                    No open orders, factory stock, open job work or unmatched
-                    returns right now.
-                  </EmptyDescription>
-                </EmptyHeader>
-              </Empty>
-            ) : phone ? (
-              <>
-                {revealStart}
-                <div
-                  className="process-list register-virtual-list"
-                  style={{ height: cards.getTotalSize() }}
-                  role="region"
-                  aria-label="Company process list"
-                >
-                  {cards.getVirtualItems().map((item) => {
-                    const row = filtered[item.index];
-                    const itemFacts = factsFor(row);
-                    const rowActions = actionsFor(row);
-                    return (
-                      <article
-                        className="receipt-card"
-                        key={row.id}
-                        data-index={item.index}
-                        data-last={
-                          item.index === filtered.length - 1 ? "" : undefined
-                        }
-                        ref={cards.measureElement}
-                        style={{ transform: `translateY(${item.start}px)` }}
-                      >
-                        <div className="register-record">
-                          <div className="register-record-identity">
-                            <Link className="record-link" to={itemFacts.link}>
-                              {itemFacts.name}
-                            </Link>
-                            <p className="register-record-secondary">
-                              {itemFacts.source}
-                            </p>
-                          </div>
-                          <div className="register-record-identity">
-                            <p className="register-record-quantity">
-                              {itemFacts.quantity}
-                            </p>
-                            {itemFacts.detail && <p>{itemFacts.detail}</p>}
-                          </div>
-                        </div>
-                        <RegisterCardActions
-                          status={<StatusBadges chips={itemFacts.chips} />}
+              ) : listLoading ? (
+                <DelayedSkeleton>
+                  <RegisterRowsSkeleton
+                    kind="overview"
+                    view="list"
+                    label="Loading process records"
+                  />
+                </DelayedSkeleton>
+              ) : emptyTotal && !searching && anyReady ? (
+                <Empty className="m-3 border-0 md:m-4">
+                  <EmptyHeader>
+                    <EmptyMedia variant="icon">
+                      <CircleCheck aria-hidden />
+                    </EmptyMedia>
+                    <EmptyTitle>All caught up</EmptyTitle>
+                    <EmptyDescription>
+                      No open orders, factory stock, open job work or unmatched
+                      returns right now.
+                    </EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              ) : phone ? (
+                <>
+                  {revealStart}
+                  <div
+                    className="process-list register-virtual-list"
+                    style={{ height: cards.getTotalSize() }}
+                    role="region"
+                    aria-label="Company process list"
+                  >
+                    {cards.getVirtualItems().map((item) => {
+                      const row = filtered[item.index];
+                      const itemFacts = factsFor(row);
+                      const rowActions = actionsFor(row);
+                      return (
+                        <article
+                          className="receipt-card"
+                          key={row.id}
+                          data-index={item.index}
+                          data-last={
+                            item.index === filtered.length - 1 ? "" : undefined
+                          }
+                          ref={cards.measureElement}
+                          style={{ transform: `translateY(${item.start}px)` }}
                         >
-                          <RegisterActions
-                            record={recordName(row)}
-                            actions={rowActions}
-                            layout="card"
-                          />
-                        </RegisterCardActions>
-                      </article>
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              <>
-                {revealStart}
-                <RegisterTable
-                  label="Company process list"
-                  criteriaKey={criteriaKey}
-                  footer={scrollFooter}
-                >
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Source / record</th>
-                        <th scope="col">Quantity</th>
-                        <th scope="col">Stage / status</th>
-                        <th
-                          scope="col"
-                          className="register-col-actions text-right"
-                        >
-                          Actions
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <RegisterWindowRows
-                        items={tableItems}
-                        colSpan={4}
-                        renderRow={(item) => {
-                          const row = filtered[item.index];
-                          const itemFacts = factsFor(row);
-                          const isKg = itemFacts.quantityKg !== undefined;
-                          return (
-                            <tr
-                              key={row.id}
-                              data-index={item.index}
-                              data-opens-record=""
-                              ref={table.measureElement}
-                            >
-                              <td>
+                          <div className="register-record">
+                            <div className="register-record-identity">
+                              <div className="receipt-identity">
                                 <Link
                                   className="record-link"
                                   to={itemFacts.link}
                                 >
                                   {itemFacts.name}
                                 </Link>
-                                <p className="table-secondary">
-                                  {itemFacts.source}
-                                </p>
-                                {itemFacts.detail && (
-                                  <p className="table-secondary">
-                                    {itemFacts.detail}
-                                  </p>
-                                )}
-                              </td>
-                              <td
+                              </div>
+                              <p className="register-record-secondary">
+                                {itemFacts.source}
+                              </p>
+                            </div>
+                            <div className="register-record-identity">
+                              {/* A summary line such as an order's targets is
+                               * the card's second level, so only a recorded kg
+                               * figure takes the full-strength quantity line. */}
+                              <p
                                 className={
-                                  isKg
-                                    ? "numeric process-quantity"
-                                    : "process-quantity process-quantity-text"
+                                  itemFacts.quantityKg === undefined
+                                    ? "register-record-summary"
+                                    : "register-record-quantity"
                                 }
                               >
-                                {isKg ? (
-                                  <>
-                                    <p>{itemFacts.quantityKg}</p>
-                                    {itemFacts.quantitySub && (
-                                      <p className="table-secondary">
-                                        {itemFacts.quantitySub}
-                                      </p>
-                                    )}
-                                  </>
-                                ) : (
-                                  itemFacts.quantity
-                                )}
-                              </td>
-                              <td>
-                                <p className="mb-1 text-foreground">
-                                  {COLUMN_LABELS.get(column(row))}
+                                {itemFacts.quantity}
+                              </p>
+                              {itemFacts.detail && (
+                                <p className="register-record-secondary">
+                                  {itemFacts.detail}
                                 </p>
-                                <StatusBadges chips={itemFacts.chips} />
-                              </td>
-                              <td
-                                className="register-col-actions"
-                                data-actions=""
+                              )}
+                            </div>
+                          </div>
+                          <RegisterCardActions
+                            status={<StatusBadges chips={itemFacts.chips} />}
+                          >
+                            <RegisterActions
+                              record={recordName(row)}
+                              actions={rowActions}
+                              layout="card"
+                            />
+                          </RegisterCardActions>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </>
+              ) : (
+                <>
+                  {revealStart}
+                  <RegisterTable
+                    label="Company process list"
+                    criteriaKey={criteriaKey}
+                    footer={scrollFooter}
+                  >
+                    <table className="data-table">
+                      <thead>
+                        <tr>
+                          <th scope="col">Source / record</th>
+                          <th scope="col">Quantity</th>
+                          <th scope="col">Stage / status</th>
+                          <th
+                            scope="col"
+                            className="register-col-actions text-right"
+                          >
+                            Actions
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <RegisterWindowRows
+                          items={tableItems}
+                          colSpan={4}
+                          renderRow={(item) => {
+                            const row = filtered[item.index];
+                            const itemFacts = factsFor(row);
+                            const isKg = itemFacts.quantityKg !== undefined;
+                            return (
+                              <tr
+                                key={row.id}
+                                data-index={item.index}
+                                data-opens-record=""
+                                ref={table.measureElement}
                               >
-                                <div className="register-row-actions">
-                                  <RegisterActions
-                                    record={recordName(row)}
-                                    actions={actionsFor(row)}
-                                    layout="row"
-                                  />
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        }}
-                      />
-                      <RegisterVirtualSpacer height={tableBottom} colSpan={4} />
-                    </tbody>
-                  </table>
-                </RegisterTable>
-              </>
-            )}
-          </RegisterViewPanel>
-        )}
-        {searching && filtered.length === 0 && (
-          <Empty className="m-3 border-0 md:m-4">
-            <EmptyHeader>
-              <EmptyTitle>No matching records</EmptyTitle>
-            </EmptyHeader>
-            <Button variant="outline" size="sm" onClick={() => onSearch("")}>
-              Clear search
-            </Button>
-          </Empty>
-        )}
-        {(view !== "list" || phone || columns.length === 0) && scrollFooter}
-      </RegisterCard>
+                                <td>
+                                  <Link
+                                    className="record-link"
+                                    to={itemFacts.link}
+                                  >
+                                    {itemFacts.name}
+                                  </Link>
+                                  <p className="table-secondary">
+                                    {itemFacts.source}
+                                  </p>
+                                  {itemFacts.detail && (
+                                    <p className="table-secondary">
+                                      {itemFacts.detail}
+                                    </p>
+                                  )}
+                                </td>
+                                <td
+                                  className={
+                                    isKg
+                                      ? "numeric process-quantity"
+                                      : "process-quantity process-quantity-text"
+                                  }
+                                >
+                                  {isKg ? (
+                                    <>
+                                      <p>{itemFacts.quantityKg}</p>
+                                      {itemFacts.quantitySub && (
+                                        <p className="table-secondary">
+                                          {itemFacts.quantitySub}
+                                        </p>
+                                      )}
+                                    </>
+                                  ) : (
+                                    itemFacts.quantity
+                                  )}
+                                </td>
+                                <td>
+                                  <p className="mb-1 text-foreground">
+                                    {COLUMN_LABELS.get(column(row))}
+                                  </p>
+                                  <StatusBadges chips={itemFacts.chips} />
+                                </td>
+                                <td
+                                  className="register-col-actions"
+                                  data-actions=""
+                                >
+                                  <div className="register-row-actions">
+                                    <RegisterActions
+                                      record={recordName(row)}
+                                      actions={actionsFor(row)}
+                                      layout="row"
+                                    />
+                                  </div>
+                                </td>
+                              </tr>
+                            );
+                          }}
+                        />
+                        <RegisterVirtualSpacer
+                          height={tableBottom}
+                          colSpan={4}
+                        />
+                      </tbody>
+                    </table>
+                  </RegisterTable>
+                </>
+              )}
+            </RegisterViewPanel>
+          )}
+          {columns.length > 0 &&
+            !noMatches &&
+            (view !== "list" || phone) &&
+            scrollFooter}
+        </RegisterCard>
+      )}
     </section>
   );
 }

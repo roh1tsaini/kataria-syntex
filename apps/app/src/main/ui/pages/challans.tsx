@@ -11,11 +11,12 @@ import {
 import {
   Copy,
   FileSpreadsheet,
-  History,
   Link2Off,
   Plus,
   Printer,
-  Trash2,
+  RotateCcwClock,
+  Settings,
+  Trash,
 } from "lucide-react";
 import {
   canWork,
@@ -52,6 +53,7 @@ import {
   useOperationRegister,
 } from "@/lib/operation-queries";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
+import { ChallanDetailsPage } from "@/ui/components/challan-details";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 
 const OperationHistoryPage = lazy(() =>
@@ -113,15 +115,17 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 
-type ChallanLayer = { kind: "new" } | { kind: "edit" | "history"; id: string };
+type ChallanLayer =
+  { kind: "new" } | { kind: "view" | "edit" | "history"; id: string };
 
 const challanLayers = createWorkLayers<ChallanLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
-    const match = /^(edit|history):(.+)$/.exec(part);
-    return match && isWorkLayerId(match[2])
-      ? { kind: match[1] === "history" ? "history" : "edit", id: match[2] }
-      : null;
+    const match = /^(view|edit|history):(.+)$/.exec(part);
+    if (!match || !isWorkLayerId(match[2])) return null;
+    const [, kind, id] = match;
+    if (kind !== "view" && kind !== "edit" && kind !== "history") return null;
+    return { kind, id };
   },
   (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
 );
@@ -352,7 +356,7 @@ export function ChallansPage() {
       onConfirm: async () => {
         try {
           await revokeOperationChallanLink(row.id);
-          toast.success("Shared link turned off");
+          toast.success("Link turned off");
         } catch (error) {
           toast.error("Could not turn off the link", {
             description: friendlyError(error),
@@ -381,6 +385,40 @@ export function ChallansPage() {
         }),
       )
       .finally(() => setReportPrinting(false));
+  };
+
+  // Deletion is asked for here so the register row and the detail page share
+  // one confirmation, one toast and one focus restore.
+  const deleteChallan = (row: ChallanDraft) => {
+    if (!companyId) return;
+    void confirm({
+      title: "Delete this challan entry?",
+      description:
+        "The entry moves to the Recycle bin and its stock movement is reversed.",
+      confirmLabel: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteOperationEntry(
+            "challan",
+            companyId,
+            row.id,
+            row.revision,
+          );
+          recoverRowFocus(row.id);
+          void invalidateOperations(companyId).catch(() => undefined);
+          toast.success("Moved to the Recycle bin");
+          // A deleted record never reads back, so the register takes over
+          // whether the delete came from a row or from the record's page.
+          closeLayers(0);
+        } catch (error) {
+          toast.error("Could not delete the entry", {
+            description: friendlyError(error),
+          });
+          throw error;
+        }
+      },
+    });
   };
 
   const actionsFor = (row: ChallanDraft): RegisterAction[] => [
@@ -417,7 +455,7 @@ export function ChallansPage() {
     {
       label: "History",
       name: "History for " + row.challanNo,
-      icon: History,
+      icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: row.id }),
     },
     ...(companyId && canSave
@@ -425,34 +463,8 @@ export function ChallansPage() {
           {
             label: "Delete",
             name: "Delete " + row.challanNo,
-            icon: Trash2,
-            onSelect: () => {
-              void confirm({
-                title: "Delete this challan entry?",
-                description:
-                  "The entry moves to the Recycle bin and its stock movement is reversed.",
-                confirmLabel: "Delete",
-                destructive: true,
-                onConfirm: async () => {
-                  try {
-                    await deleteOperationEntry(
-                      "challan",
-                      companyId,
-                      row.id,
-                      row.revision,
-                    );
-                    recoverRowFocus(row.id);
-                    void invalidateOperations(companyId).catch(() => undefined);
-                    toast.success("Moved to the Recycle bin");
-                  } catch (error) {
-                    toast.error("Could not delete the entry", {
-                      description: friendlyError(error),
-                    });
-                    throw error;
-                  }
-                },
-              });
-            },
+            icon: Trash,
+            onSelect: () => deleteChallan(row),
           },
         ]
       : []),
@@ -480,6 +492,7 @@ export function ChallansPage() {
                           {
                             id: "series-settings",
                             label: "Series settings",
+                            icon: Settings,
                             disabled: !companyId,
                             onSelect: () => setSeriesDialogOpen(true),
                           },
@@ -488,6 +501,7 @@ export function ChallansPage() {
                     {
                       id: "sales-report",
                       label: "Sales report",
+                      icon: Printer,
                       disabled:
                         !companyId || totalSaved === 0 || reportPrinting,
                       onSelect: printReport,
@@ -509,6 +523,7 @@ export function ChallansPage() {
           <MetricStrip
             className="register-summary"
             label="Challan summary"
+            filtered={Boolean(search.trim() || activeFilters.length)}
             pending={recordsQuery.isPlaceholderData}
             metrics={[
               {
@@ -611,7 +626,7 @@ export function ChallansPage() {
               ) : companyId && recordsQuery.isPending ? (
                 <DelayedSkeleton>
                   <RegisterRowsSkeleton
-                    kind="orders"
+                    kind="challan"
                     rows={3}
                     label="Loading challans"
                   />
@@ -661,7 +676,10 @@ export function ChallansPage() {
                             quantity={
                               <div className="receipt-weight">
                                 <span className="receipt-weight-value">
-                                  {fmtKg(row.totalNetKg)} kg
+                                  {fmtKg(row.totalNetKg)}
+                                  <span className="receipt-weight-unit">
+                                    kg
+                                  </span>
                                 </span>
                                 <p className="receipt-weight-stock">
                                   {row.totalRows}{" "}
@@ -674,7 +692,7 @@ export function ChallansPage() {
                               type="button"
                               className="receipt-title text-left"
                               onClick={() =>
-                                appendLayer({ kind: "edit", id: row.id })
+                                appendLayer({ kind: "view", id: row.id })
                               }
                             >
                               <span className="record-id">{row.challanNo}</span>{" "}
@@ -770,7 +788,7 @@ export function ChallansPage() {
                                     type="button"
                                     className="record-link"
                                     onClick={() =>
-                                      appendLayer({ kind: "edit", id: row.id })
+                                      appendLayer({ kind: "view", id: row.id })
                                     }
                                   >
                                     <span className="record-id">
@@ -820,7 +838,7 @@ export function ChallansPage() {
                                 )}
                               </td>
                               <td className="text-right font-semibold tabular-nums text-foreground">
-                                {fmtKg(row.totalNetKg)} kg
+                                {fmtKg(row.totalNetKg)}
                                 <div className="table-secondary font-normal">
                                   Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
                                   {fmtKg(row.totalLessKg)}
@@ -884,6 +902,31 @@ export function ChallansPage() {
                   onBack={back}
                 />
               </Suspense>
+            ) : layer.kind === "view" ? (
+              <OperationRecordPage
+                kind="challan"
+                company={companyId}
+                id={layer.id}
+                onBack={back}
+              >
+                {(record) => (
+                  <ChallanDetailsPage
+                    record={record}
+                    typeTitle={challanTypeTitle(record)}
+                    canManage={canSave}
+                    onBack={back}
+                    onEdit={() => appendLayer({ kind: "edit", id: record.id })}
+                    onPrint={() => printChallan(record, false)}
+                    onPrintTriplicate={() => printChallan(record, true)}
+                    onCopyLink={() => copyChallanLink(record.id)}
+                    onTurnOffLink={() => turnOffChallanLink(record)}
+                    onHistory={() =>
+                      appendLayer({ kind: "history", id: record.id })
+                    }
+                    onDelete={deleteChallan}
+                  />
+                )}
+              </OperationRecordPage>
             ) : layer.kind === "edit" ? (
               <OperationRecordPage
                 kind="challan"
@@ -896,7 +939,7 @@ export function ChallansPage() {
                     companyId={companyId}
                     initialDraft={record}
                     onBack={back}
-                    onSaved={() => closeLayers(0)}
+                    onSaved={() => closeLayers(index)}
                     onPrintSaved={printSavedChallan}
                     onCopySavedLink={copyChallanLink}
                   />
@@ -907,7 +950,7 @@ export function ChallansPage() {
                 companyId={companyId}
                 initialDraft={null}
                 onBack={back}
-                onSaved={() => closeLayers(0)}
+                onSaved={() => closeLayers(index)}
                 onPrintSaved={printSavedChallan}
                 onCopySavedLink={copyChallanLink}
               />

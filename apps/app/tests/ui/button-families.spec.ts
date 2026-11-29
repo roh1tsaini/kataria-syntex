@@ -82,6 +82,15 @@ test.describe("wide coarse pointer", () => {
     expect(
       await page.evaluate(() => matchMedia("(pointer: coarse)").matches),
     ).toBe(true);
+    // The small control token takes the touch minimum on a touch screen, so
+    // the dense 32px size never reaches a tablet (design.md Section 2.2).
+    expect(
+      await page.evaluate(() =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue("--control-h-sm")
+          .trim(),
+      ),
+    ).toBe("44px");
     for (const circle of Object.values(circles(page))) {
       const rect = await expectCircle(circle);
       expect(rect.height).toBeGreaterThanOrEqual(44);
@@ -92,6 +101,13 @@ test.describe("wide coarse pointer", () => {
       .locator('[data-slot="select-trigger"]');
     const rect = await expectCircle(theme);
     expect(rect.height).toBeGreaterThanOrEqual(44);
+    // Small labelled controls follow the touch minimum on a coarse tablet,
+    // where the dense 32px size would sit under the target.
+    const small = page.getByRole("region", { name: "Small controls" });
+    for (const name of ["Sort records", "Clear"]) {
+      const control = await box(small.getByRole("button", { name }));
+      expect(control.height).toBeGreaterThanOrEqual(44);
+    }
   });
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { History } from "lucide-react";
+import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core";
 import type { JobSend, JobVersion } from "@kataria-syntex/shared";
 import { fetchJobHistory } from "@/lib/business-api";
@@ -98,7 +98,7 @@ export function JobSendHistoryPage({
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <History aria-hidden />
+                <RotateCcwClock aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No saved changes yet</EmptyTitle>
             </EmptyHeader>

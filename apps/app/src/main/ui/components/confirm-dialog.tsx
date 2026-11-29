@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { AlertTriangle } from "lucide-react";
+import { TriangleAlert } from "lucide-react";
 
 import { LoadingButton } from "@/ui/components/loading-button";
 import {
@@ -129,7 +129,7 @@ function ConfirmDialog({
                 : "bg-accent text-accent-foreground"
             }
           >
-            <AlertTriangle aria-hidden />
+            <TriangleAlert aria-hidden />
           </AlertDialogMedia>
           <AlertDialogTitle>{options.title}</AlertDialogTitle>
           {options.description && (

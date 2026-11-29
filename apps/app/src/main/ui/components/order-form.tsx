@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash } from "lucide-react";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import { colorPickerOption, qualityPickerOptions } from "@/lib/master-options";
 import {
@@ -323,7 +323,7 @@ const OrderLineFields = memo(function OrderLineFields({
               remove(line.key);
             }}
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             Remove
           </Button>
         )}

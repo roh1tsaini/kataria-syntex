@@ -1,5 +1,5 @@
 import { useId, useState, type ComponentProps, type ReactNode } from "react";
-import { Check, Plus, Trash2, X } from "lucide-react";
+import { Check, Plus, X } from "lucide-react";
 import {
   IN_HOUSE_PARTY_ID,
   doseTextFromGramsPerKg,
@@ -35,13 +35,16 @@ import { Input } from "@/ui/components/ui/input";
 import { Textarea } from "@/ui/components/ui/textarea";
 import { PickerField } from "@/ui/components/ui/picker";
 import { RegisterFilterField } from "@/ui/components/register-controls";
-import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
 import { DyeSuggestionField } from "@/ui/components/dye-suggestion-field";
 import { WeightInput } from "@/ui/components/weight-input";
-import { cn } from "@/ui/lib/cn";
 import { removeIndexedErrors } from "@/ui/lib/indexed-errors";
 import { Checkbox } from "@/ui/components/ui/checkbox";
 import { Badge } from "@/ui/components/ui/badge";
+import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "@/ui/components/ui/sliding-choice";
 import { RowSheetDialog, RowSummaryCard } from "@/ui/components/ui/row-sheet";
 import { animateRowRemoval } from "@/ui/hooks/use-added-row-motion";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
@@ -86,6 +89,13 @@ function firstRowError(errors: Errors, prefix: string) {
   return Object.entries(errors).find(([key]) =>
     key.startsWith(`${prefix}.`),
   )?.[1];
+}
+
+/** Whether any listed field, or a row inside it, has a problem to show. */
+function hasError(errors: Errors, ...fields: string[]) {
+  return Object.keys(errors).some((key) =>
+    fields.some((field) => key === field || key.startsWith(`${field}.`)),
+  );
 }
 
 function TextField({
@@ -281,9 +291,12 @@ function Toggle({
 function RemovePartButton({
   label,
   onClick,
+  row = ".master-subsection",
 }: {
   label: string;
   onClick: () => void;
+  /** The row that fades out before it is removed. */
+  row?: string;
 }) {
   return (
     <Button
@@ -294,9 +307,7 @@ function RemovePartButton({
       className="shrink-0 text-muted-foreground hover:bg-(--destructive-soft) hover:text-destructive"
       aria-label={label}
       onClick={async (event) => {
-        await animateRowRemoval(
-          event.currentTarget.closest<HTMLElement>(".master-subsection"),
-        );
+        await animateRowRemoval(event.currentTarget.closest<HTMLElement>(row));
         onClick();
       }}
     >
@@ -305,49 +316,27 @@ function RemovePartButton({
   );
 }
 
-function TagsField({
+const PRESET_TAGS: ReadonlySet<string> = new Set(PARTY_ROLE_TAGS);
+
+/**
+ * The preset roles as one row of toggle chips. A role that brings its own
+ * details (customer, transporter, job worker) reveals them right below.
+ */
+function PartyRolesField({
   value,
-  onChange,
-  error,
+  onToggle,
+  locked,
 }: {
-  value: string[];
-  onChange: (value: string[]) => void;
-  error?: string;
+  value: readonly string[];
+  onToggle: (tag: string, selected: boolean) => void;
+  /** A role that cannot be removed, such as the In-house worker's. */
+  locked?: string;
 }) {
-  const signature = value.join(", ");
-  const [draft, setDraft] = useState({ signature, text: signature });
-  if (draft.signature !== signature) setDraft({ signature, text: signature });
-  const text = draft.signature === signature ? draft.text : signature;
-  const setText = (next: string) =>
-    setDraft({
-      signature: next
-        .split(",")
-        .map((tag) => tag.trim().toLowerCase())
-        .filter(Boolean)
-        .filter((tag, index, rows) => rows.indexOf(tag) === index)
-        .join(", "),
-      text: next,
-    });
+  const id = useId();
   return (
-    <div className="space-y-2">
-      <TextField
-        label="Tags"
-        value={text}
-        onChange={(next) => {
-          setText(next);
-          onChange([
-            ...new Set(
-              next
-                .split(",")
-                .map((tag) => tag.trim().toLowerCase())
-                .filter(Boolean),
-            ),
-          ]);
-        }}
-        hint="Separate tags with commas. You can add your own."
-        error={error}
-      />
-      <div className="flex flex-wrap gap-2">
+    <Field>
+      <FieldLabel id={id}>Roles</FieldLabel>
+      <div role="group" aria-labelledby={id} className="master-role-chips">
         {PARTY_ROLE_TAGS.map((tag) => {
           const selected = value.includes(tag);
           return (
@@ -357,25 +346,17 @@ function TagsField({
               size="sm"
               variant="outline"
               aria-pressed={selected}
-              className={cn(
-                selected &&
-                  "border-primary bg-accent text-primary hover:border-primary hover:bg-accent hover:text-primary",
-              )}
-              onClick={() => {
-                const next = selected
-                  ? value.filter((item) => item !== tag)
-                  : [...value, tag];
-                setText(next.join(", "));
-                onChange(next);
-              }}
+              className="master-role-chip"
+              disabled={tag === locked}
+              onClick={() => onToggle(tag, !selected)}
             >
-              {selected && <Check className="size-3.5" aria-hidden />}
+              {selected && <Check aria-hidden />}
               {tag}
             </Button>
           );
         })}
       </div>
-    </div>
+    </Field>
   );
 }
 
@@ -386,12 +367,15 @@ function ListTextField({
   onChange,
   hint,
   error,
+  normalize = (item) => item,
 }: {
   label: string;
   value: readonly string[];
   onChange: (value: string[]) => void;
   hint: string;
   error?: string;
+  /** Applied to each item, so the saved spelling matches what stays typed. */
+  normalize?: (item: string) => string;
 }) {
   const signature = value.join(", ");
   const [draft, setDraft] = useState({ signature, text: signature });
@@ -405,7 +389,7 @@ function ListTextField({
           ...new Set(
             next
               .split(",")
-              .map((item) => item.trim())
+              .map((item) => normalize(item.trim()))
               .filter(Boolean),
           ),
         ];
@@ -447,7 +431,7 @@ function QualityDetailFields({
           label="Family"
           value={value.family ?? NO_CHOICE}
           options={[
-            { value: NO_CHOICE, label: "Not set" },
+            { value: NO_CHOICE, label: "Not specified" },
             ...QUALITY_FAMILIES.map((family) => ({
               value: family,
               label: QUALITY_FAMILY_LABELS[family],
@@ -467,7 +451,9 @@ function QualityDetailFields({
             change({ qualityName: qualityName.toUpperCase() })
           }
           maxLength={40}
-          hint="Such as LICHI, NEPS or SPUN"
+          placeholder="e.g. LICHI"
+          autoCapitalize="characters"
+          spellCheck={false}
           error={errors.qualityName}
         />
       </div>
@@ -490,31 +476,42 @@ function QualityDetailFields({
           />
         )}
       </div>
-      <div className="master-field-grid">
-        <TextField
-          label="HSN code"
-          value={value.hsnCode}
-          onChange={(hsnCode) => onChange({ ...value, hsnCode })}
-          inputMode="numeric"
-          maxLength={8}
-          error={errors.hsnCode}
-        />
-        <TextField
-          label="Tube nose color"
-          value={value.tubeColor}
-          onChange={(tubeColor) => onChange({ ...value, tubeColor })}
-          maxLength={30}
-          hint="The ring or dot that marks this quality in the shed"
-          error={errors.tubeColor}
-        />
-      </div>
-      <ListTextField
-        label="Other names"
-        value={value.aliases}
-        onChange={(aliases) => onChange({ ...value, aliases })}
-        hint="Separate with commas. 2-40, 40s and 300D already find 2/40, 40/1 and 300."
-        error={errors.aliases}
-      />
+      <DisclosureGroup>
+        <DisclosureRow
+          summary="More details"
+          defaultOpen={Boolean(
+            value.hsnCode || value.tubeColor || value.aliases.length,
+          )}
+          openWhen={hasError(errors, "hsnCode", "tubeColor", "aliases")}
+        >
+          <div className="master-field-grid">
+            <TextField
+              label="HSN code"
+              value={value.hsnCode}
+              onChange={(hsnCode) => onChange({ ...value, hsnCode })}
+              inputMode="numeric"
+              maxLength={8}
+              placeholder="e.g. 54023300"
+              error={errors.hsnCode}
+            />
+            <TextField
+              label="Tube nose color"
+              value={value.tubeColor}
+              onChange={(tubeColor) => onChange({ ...value, tubeColor })}
+              maxLength={30}
+              hint="The ring or dot that marks this quality in the shed."
+              error={errors.tubeColor}
+            />
+          </div>
+          <ListTextField
+            label="Other names"
+            value={value.aliases}
+            onChange={(aliases) => onChange({ ...value, aliases })}
+            hint="Separate with commas. 2-40, 40s and 300D already find 2/40, 40/1 and 300."
+            error={errors.aliases ?? firstRowError(errors, "aliases")}
+          />
+        </DisclosureRow>
+      </DisclosureGroup>
     </>
   );
 }
@@ -601,7 +598,7 @@ function RecipeInputs({
           value={recipe.yarnType}
           onChange={(yarnType) => onChange({ ...recipe, yarnType })}
           maxLength={60}
-          hint="For example, polyester or viscose."
+          placeholder="e.g. Polyester"
           error={error("yarnType")}
         />
         <NumberField
@@ -626,27 +623,17 @@ function RecipeInputs({
         >
           <div className="master-section-heading">
             <h4 className="form-section-title">Chemical {itemIndex + 1}</h4>
-            <Button
-              type="button"
-              variant="destructive"
-              size="sm"
-              aria-label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
-              onClick={async (event) => {
-                await animateRowRemoval(
-                  event.currentTarget.closest<HTMLElement>(
-                    ".master-ingredient-row",
-                  ),
-                );
+            <RemovePartButton
+              label={`Remove chemical ${itemIndex + 1} from recipe ${index + 1}`}
+              row=".master-ingredient-row"
+              onClick={() => {
                 onChange({
                   ...recipe,
                   items: recipe.items.filter((_, i) => i !== itemIndex),
                 });
                 onRemoveItem?.(itemIndex);
               }}
-            >
-              <Trash2 aria-hidden />
-              Remove
-            </Button>
+            />
           </div>
           <div className="master-ingredient">
             <DyeSuggestionField
@@ -741,6 +728,7 @@ function LocationTextFields({
         value={location.name}
         onChange={(name) => onChange({ name })}
         maxLength={120}
+        placeholder="e.g. Factory"
         error={errors[`locations.${index}.name`]}
         required
       />
@@ -772,8 +760,39 @@ function TareWeightFields({
   const [pieces, setPieces] = useState<number | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const factor = unit === "kg" ? 1000 : 1;
+  const switchUnit = (next: "kg" | "g") => {
+    if (next === unit) return;
+    if (total !== null) setTotal((total * factor) / (next === "kg" ? 1000 : 1));
+    setUnit(next);
+  };
   return (
     <>
+      <div className="receipt-weights-head">
+        <h3 className="form-section-title">Weight</h3>
+        <SlidingChoiceGroup
+          role="group"
+          aria-label="Weight unit"
+          className="receipt-unit-switch"
+        >
+          {(["kg", "g"] as const).map((option) => {
+            const active = unit === option;
+            return (
+              <Button
+                key={option}
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-pressed={active}
+                data-choice-item=""
+                onClick={() => switchUnit(option)}
+              >
+                <SlidingChoiceIndicator active={active} />
+                {option}
+              </Button>
+            );
+          })}
+        </SlidingChoiceGroup>
+      </div>
       <div className="master-field-grid">
         <WeightNumberField
           label={`Weight per piece (${unit})`}
@@ -789,55 +808,44 @@ function TareWeightFields({
           }
           error={error}
         />
-        <RegisterFilterField
-          label="Weight unit"
-          value={unit}
-          options={[
-            { value: "kg", label: "kg" },
-            { value: "g", label: "g" },
-          ]}
-          onChange={(next) => {
-            if (total !== null)
-              setTotal((total * factor) / (next === "kg" ? 1000 : 1));
-            setUnit(next);
-          }}
-        />
       </div>
-      <DisclosureRow summary="Calculate from several pieces">
-        <div className="master-field-grid">
-          <NumberField
-            label="Number of pieces"
-            value={pieces}
-            onChange={setPieces}
-            min={1}
-          />
-          <WeightNumberField
-            label={`Total measured weight (${unit})`}
-            unit={unit}
-            value={total}
-            onChange={setTotal}
-          />
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="justify-self-start"
-          disabled={
-            pieces === null ||
-            !Number.isInteger(pieces) ||
-            pieces <= 0 ||
-            total === null ||
-            total <= 0 ||
-            !Number.isFinite(total)
-          }
-          onClick={() => {
-            if (pieces && total) onChange((total * factor) / pieces);
-          }}
-        >
-          Use average weight
-        </Button>
-      </DisclosureRow>
+      <DisclosureGroup>
+        <DisclosureRow summary="Calculate from several pieces">
+          <div className="master-field-grid">
+            <NumberField
+              label="Number of pieces"
+              value={pieces}
+              onChange={setPieces}
+              min={1}
+            />
+            <WeightNumberField
+              label={`Total measured weight (${unit})`}
+              unit={unit}
+              value={total}
+              onChange={setTotal}
+            />
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="justify-self-start"
+            disabled={
+              pieces === null ||
+              !Number.isInteger(pieces) ||
+              pieces <= 0 ||
+              total === null ||
+              total <= 0 ||
+              !Number.isFinite(total)
+            }
+            onClick={() => {
+              if (pieces && total) onChange((total * factor) / pieces);
+            }}
+          >
+            Use average weight
+          </Button>
+        </DisclosureRow>
+      </DisclosureGroup>
     </>
   );
 }
@@ -941,6 +949,26 @@ export function MasterFields({
     markFixed(draft.id);
     return true;
   };
+  const sectionId = useId();
+  const nameField = (
+    <TextField
+      label="Name"
+      value={value.name}
+      onChange={(name) => onChange({ ...value, name })}
+      readOnly={inHouse}
+      data-readonly={inHouse || undefined}
+      maxLength={value.kind === "quality" ? 60 : 120}
+      error={errors.name}
+      required
+      hint={
+        inHouse
+          ? "Built-in worker for your own dyeing."
+          : value.kind === "quality"
+            ? "The name staff pick, such as 300 LICHI or 2/40 SPUN."
+            : undefined
+      }
+    />
+  );
   const sheetIndex = <Row extends { id: string }>(
     rows: readonly Row[],
     sheet: RowSheet<Row>,
@@ -950,22 +978,25 @@ export function MasterFields({
       : rows.findIndex((row) => row.id === sheet.id);
   return (
     <div className="master-fields">
-      <TextField
-        label="Name"
-        value={value.name}
-        onChange={(name) => onChange({ ...value, name })}
-        readOnly={inHouse}
-        maxLength={value.kind === "quality" ? 60 : 120}
-        error={errors.name}
-        required
-        hint={
-          inHouse
-            ? "Built-in worker for your own dyeing."
-            : value.kind === "quality"
-              ? "The name staff pick, such as 300 LICHI or 2/40 SPUN."
-              : undefined
-        }
-      />
+      {value.kind === "party" ? (
+        <div className="master-field-grid">
+          {nameField}
+          <TextField
+            label="Short code"
+            value={value.shortCode}
+            onChange={(shortCode) =>
+              onChange({ ...value, shortCode: shortCode.toUpperCase() })
+            }
+            maxLength={12}
+            autoCapitalize="characters"
+            spellCheck={false}
+            hint="Printed on reports and job-work papers."
+            error={errors.shortCode}
+          />
+        </div>
+      ) : (
+        nameField
+      )}
       {value.kind === "quality" && (
         <QualityDetailFields
           value={value}
@@ -973,7 +1004,7 @@ export function MasterFields({
           errors={errors}
         />
       )}
-      {(value.kind === "company" || value.kind === "party") && (
+      {value.kind === "company" && (
         <>
           <TextField
             label="Address"
@@ -983,12 +1014,7 @@ export function MasterFields({
             maxLength={1000}
             error={errors.address}
           />
-          <div
-            className={cn(
-              "master-field-grid",
-              value.kind === "company" && "master-field-grid-3",
-            )}
-          >
+          <div className="master-field-grid master-field-grid-3">
             <TextField
               label="GSTIN"
               value={value.gstin}
@@ -996,6 +1022,8 @@ export function MasterFields({
                 onChange({ ...value, gstin: gstin.toUpperCase() })
               }
               maxLength={15}
+              autoCapitalize="characters"
+              spellCheck={false}
               error={errors.gstin}
             />
             <TextField
@@ -1006,22 +1034,16 @@ export function MasterFields({
               maxLength={24}
               error={errors.mobile}
             />
-            {value.kind === "company" && (
-              <TextField
-                label="PAN"
-                value={value.pan}
-                onChange={(pan) =>
-                  onChange({ ...value, pan: pan.toUpperCase() })
-                }
-                maxLength={10}
-                error={errors.pan}
-              />
-            )}
+            <TextField
+              label="PAN"
+              value={value.pan}
+              onChange={(pan) => onChange({ ...value, pan: pan.toUpperCase() })}
+              maxLength={10}
+              autoCapitalize="characters"
+              spellCheck={false}
+              error={errors.pan}
+            />
           </div>
-        </>
-      )}
-      {value.kind === "company" && (
-        <>
           <TextField
             label="Challan terms"
             value={value.terms}
@@ -1034,54 +1056,29 @@ export function MasterFields({
       )}
       {value.kind === "party" && (
         <>
-          <div className="master-field-grid master-field-grid-3">
-            <TextField
-              label="Short code"
-              value={value.shortCode}
-              onChange={(shortCode) =>
-                onChange({ ...value, shortCode: shortCode.toUpperCase() })
-              }
-              maxLength={12}
-              error={errors.shortCode}
-            />
-            <TextField
-              label="City"
-              value={value.city}
-              onChange={(city) => onChange({ ...value, city })}
-              maxLength={60}
-              error={errors.city}
-            />
-            <TextField
-              label="State"
-              value={value.state}
-              onChange={(state) => onChange({ ...value, state })}
-              maxLength={60}
-              error={errors.state}
-            />
-          </div>
-          <TagsField
+          <PartyRolesField
             value={value.tags}
-            onChange={(tags) =>
+            locked={inHouse ? "job worker" : undefined}
+            onToggle={(tag, selected) => {
+              const dropped = !selected;
               onChange({
                 ...value,
-                tags: inHouse ? [...new Set([...tags, "job worker"])] : tags,
-              })
-            }
-            error={errors.tags}
+                tags: selected
+                  ? [...value.tags, tag]
+                  : value.tags.filter((item) => item !== tag),
+                // A role's details belong to the role, so dropping the role
+                // drops them too; the server stores them only while tagged.
+                jobWorker:
+                  tag === "job worker" && dropped ? null : value.jobWorker,
+                bookingStation:
+                  tag === "transporter" && dropped ? "" : value.bookingStation,
+                distanceKm:
+                  tag === "transporter" && dropped ? null : value.distanceKm,
+                godownAddress:
+                  tag === "transporter" && dropped ? "" : value.godownAddress,
+              });
+            }}
           />
-          <Toggle
-            checked={value.printNameOnDocument}
-            onChange={(printNameOnDocument) =>
-              onChange({ ...value, printNameOnDocument })
-            }
-            hint={
-              value.printNameOnDocument
-                ? undefined
-                : "Challans and carton stickers leave the party name blank."
-            }
-          >
-            Print name on challans and stickers
-          </Toggle>
           {(value.tags.includes("customer") || value.defaultBrokerId) && (
             <PickerField
               label="Default broker"
@@ -1101,16 +1098,21 @@ export function MasterFields({
               onAdd={async (name) =>
                 (await useMasters.getState().addParty(name, "broker")).id
               }
-              placeholder="Choose or add a broker"
+              placeholder="Choose broker"
               error={errors.defaultBrokerId}
             />
           )}
           {value.tags.includes("transporter") && (
             <section
-              className="master-subsection"
-              aria-label="Transporter details"
+              className="master-role-section"
+              aria-labelledby={`${sectionId}-transporter`}
             >
-              <h3 className="form-section-title">Transporter details</h3>
+              <h3
+                id={`${sectionId}-transporter`}
+                className="form-section-title"
+              >
+                Transporter details
+              </h3>
               <div className="master-field-grid">
                 <TextField
                   label="Booking station"
@@ -1141,105 +1143,114 @@ export function MasterFields({
               />
             </section>
           )}
-          <section
-            className="master-subsection"
-            aria-label="Job worker details"
-          >
-            {!inHouse && (
-              <Toggle
-                checked={value.jobWorker !== null}
-                onChange={(enabled) =>
-                  onChange({
-                    ...value,
-                    tags: enabled
-                      ? [...new Set([...value.tags, "job worker"])]
-                      : value.tags,
-                    jobWorker: enabled
-                      ? {
-                          capacityCones: null,
-                          alertDays: null,
-                        }
-                      : null,
-                  })
-                }
-              >
+          {(inHouse ||
+            value.tags.includes("job worker") ||
+            value.jobWorker !== null) && (
+            <section
+              className="master-role-section"
+              aria-labelledby={`${sectionId}-job-worker`}
+            >
+              <h3 id={`${sectionId}-job-worker`} className="form-section-title">
                 Job worker details
-              </Toggle>
-            )}
-            {inHouse && (
-              <h3 className="form-section-title">Job worker details</h3>
-            )}
-            {value.jobWorker && (
-              <div className="master-fields">
-                <div className="master-field-grid">
-                  <NumberField
-                    label="Dye batch capacity (cones)"
-                    value={value.jobWorker.capacityCones}
-                    onChange={(capacityCones) =>
-                      onChange({
-                        ...value,
-                        jobWorker: {
-                          ...value.jobWorker,
-                          capacityCones,
-                          alertDays: value.jobWorker?.alertDays ?? null,
-                        },
-                      })
-                    }
-                    min={1}
-                    error={errors["jobWorker.capacityCones"]}
-                  />
-                  <NumberField
-                    label="Pending alert after (days)"
-                    value={value.jobWorker.alertDays}
-                    onChange={(alertDays) =>
-                      onChange({
-                        ...value,
-                        jobWorker: {
-                          ...value.jobWorker,
-                          alertDays,
-                          capacityCones: value.jobWorker?.capacityCones ?? null,
-                        },
-                      })
-                    }
-                    min={1}
-                    error={errors["jobWorker.alertDays"]}
-                  />
-                </div>
-              </div>
-            )}
-          </section>
-          <section className="master-fields" aria-label="Delivery locations">
-            <div className="master-section-heading">
-              <h3 className="form-section-title">Delivery locations</h3>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  const location = {
-                    id: randomId(),
-                    name: "",
-                    address: "",
-                    isDefault: value.locations.length === 0,
-                  };
-                  if (phone)
-                    setLocationSheet({ id: null, draft: location, errors: {} });
-                  else
+              </h3>
+              <div className="master-field-grid">
+                <NumberField
+                  label="Dye batch capacity (cones)"
+                  value={value.jobWorker?.capacityCones ?? null}
+                  onChange={(capacityCones) =>
                     onChange({
                       ...value,
-                      locations: [...value.locations, location],
-                    });
-                }}
-              >
-                <Plus aria-hidden />
-                Add location
-              </Button>
-            </div>
-            {value.locations.length === 0 && (
-              <p className="text-(length:--text-meta) text-muted-foreground">
-                No delivery locations added.
-              </p>
-            )}
+                      jobWorker: {
+                        alertDays: value.jobWorker?.alertDays ?? null,
+                        capacityCones,
+                      },
+                    })
+                  }
+                  min={1}
+                  error={errors["jobWorker.capacityCones"]}
+                />
+                <NumberField
+                  label="Pending alert after (days)"
+                  value={value.jobWorker?.alertDays ?? null}
+                  onChange={(alertDays) =>
+                    onChange({
+                      ...value,
+                      jobWorker: {
+                        capacityCones: value.jobWorker?.capacityCones ?? null,
+                        alertDays,
+                      },
+                    })
+                  }
+                  min={1}
+                  hint="Sends still pending after this many days show as Overdue."
+                  error={errors["jobWorker.alertDays"]}
+                />
+              </div>
+            </section>
+          )}
+          <TextField
+            label="Address"
+            value={value.address}
+            onChange={(address) => onChange({ ...value, address })}
+            multiline
+            maxLength={1000}
+            error={errors.address}
+          />
+          <div className="master-field-grid">
+            <TextField
+              label="City"
+              value={value.city}
+              onChange={(city) => onChange({ ...value, city })}
+              maxLength={60}
+              error={errors.city}
+            />
+            <TextField
+              label="State"
+              value={value.state}
+              onChange={(state) => onChange({ ...value, state })}
+              maxLength={60}
+              error={errors.state}
+            />
+            <TextField
+              label="GSTIN"
+              value={value.gstin}
+              onChange={(gstin) =>
+                onChange({ ...value, gstin: gstin.toUpperCase() })
+              }
+              maxLength={15}
+              autoCapitalize="characters"
+              spellCheck={false}
+              error={errors.gstin}
+            />
+            <TextField
+              label="Mobile number"
+              value={value.mobile}
+              onChange={(mobile) => onChange({ ...value, mobile })}
+              type="tel"
+              maxLength={24}
+              error={errors.mobile}
+            />
+          </div>
+          <Toggle
+            checked={value.printNameOnDocument}
+            onChange={(printNameOnDocument) =>
+              onChange({ ...value, printNameOnDocument })
+            }
+            hint={
+              value.printNameOnDocument
+                ? undefined
+                : "Challans and carton stickers leave the party name blank."
+            }
+          >
+            Print name on challans and stickers
+          </Toggle>
+          <section
+            className="master-fields"
+            aria-labelledby={`${sectionId}-locations`}
+          >
+            <h3 id={`${sectionId}-locations`} className="form-section-title">
+              Delivery locations
+            </h3>
             {phone &&
               value.locations.map((location, index) => (
                 <RowSummaryCard
@@ -1315,6 +1326,30 @@ export function MasterFields({
                 </div>
               ))}
             {errors.locations && <FieldError>{errors.locations}</FieldError>}
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="self-start"
+              onClick={() => {
+                const location = {
+                  id: randomId(),
+                  name: "",
+                  address: "",
+                  isDefault: value.locations.length === 0,
+                };
+                if (phone)
+                  setLocationSheet({ id: null, draft: location, errors: {} });
+                else
+                  onChange({
+                    ...value,
+                    locations: [...value.locations, location],
+                  });
+              }}
+            >
+              <Plus aria-hidden />
+              Add location
+            </Button>
             {phone && (
               <RowSheetDialog
                 open={locationSheet !== null}
@@ -1383,6 +1418,32 @@ export function MasterFields({
               </RowSheetDialog>
             )}
           </section>
+          <DisclosureGroup>
+            <DisclosureRow
+              summary="More details"
+              defaultOpen={value.tags.some((tag) => !PRESET_TAGS.has(tag))}
+              openWhen={hasError(errors, "tags")}
+            >
+              <ListTextField
+                label="Other tags"
+                value={value.tags.filter((tag) => !PRESET_TAGS.has(tag))}
+                onChange={(custom) =>
+                  onChange({
+                    ...value,
+                    tags: [
+                      ...new Set([
+                        ...value.tags.filter((tag) => PRESET_TAGS.has(tag)),
+                        ...custom,
+                      ]),
+                    ],
+                  })
+                }
+                normalize={(tag) => tag.toLowerCase()}
+                hint="Your own labels for finding this party, separated by commas."
+                error={errors.tags ?? firstRowError(errors, "tags")}
+              />
+            </DisclosureRow>
+          </DisclosureGroup>
         </>
       )}
       {value.kind === "color" && (
@@ -1407,6 +1468,9 @@ export function MasterFields({
                 onChange({ ...value, code, shadeSystem, depth });
               }}
               maxLength={40}
+              autoCapitalize="characters"
+              spellCheck={false}
+              placeholder="e.g. 1152 or SRE-101"
               hint={
                 value.name.trim() && value.code.trim()
                   ? `Shows as ${colorDisplayName(value)}`
@@ -1436,24 +1500,32 @@ export function MasterFields({
             />
           </div>
           {value.shadeSystem === "raj_card" && (
-            <RegisterFilterField
-              label="Depth"
-              value={value.depth ?? NO_CHOICE}
-              options={[
-                { value: NO_CHOICE, label: "Not set" },
-                ...SHADE_DEPTHS.map((depth) => ({
-                  value: depth,
-                  label: SHADE_DEPTH_LABELS[depth],
-                })),
-              ]}
-              onChange={(depth) =>
-                onChange({
-                  ...value,
-                  depth: depth === NO_CHOICE ? null : depth,
-                })
-              }
-            />
+            <div className="master-field-grid">
+              <RegisterFilterField
+                label="Depth"
+                value={value.depth ?? NO_CHOICE}
+                options={[
+                  { value: NO_CHOICE, label: "Not specified" },
+                  ...SHADE_DEPTHS.map((depth) => ({
+                    value: depth,
+                    label: SHADE_DEPTH_LABELS[depth],
+                  })),
+                ]}
+                onChange={(depth) =>
+                  onChange({
+                    ...value,
+                    depth: depth === NO_CHOICE ? null : depth,
+                  })
+                }
+              />
+            </div>
           )}
+          <Toggle
+            checked={value.isDark}
+            onChange={(isDark) => onChange({ ...value, isDark })}
+          >
+            Dark color
+          </Toggle>
           <div className="master-field-grid">
             <PickerField
               label="Party"
@@ -1466,7 +1538,7 @@ export function MasterFields({
               onAdd={async (name) =>
                 (await useMasters.getState().addParty(name)).id
               }
-              placeholder="Choose or add a party"
+              placeholder="Choose party"
               error={errors.partyId}
             />
             <PickerField
@@ -1482,71 +1554,23 @@ export function MasterFields({
               onAdd={async (name) =>
                 (await useMasters.getState().addQuality(name)).id
               }
-              placeholder="Choose or add a quality"
+              placeholder="Choose quality"
               error={errors.defaultQualityId}
             />
           </div>
-          <ListTextField
-            label="Other names"
-            value={value.aliases}
-            onChange={(aliases) => onChange({ ...value, aliases })}
-            hint="Hindi names and other spellings, separated by commas (लाल, MEHANDI)."
-            error={errors.aliases}
-          />
-          <Toggle
-            checked={value.isDark}
-            onChange={(isDark) => onChange({ ...value, isDark })}
+          <section
+            className="master-fields"
+            aria-labelledby={`${sectionId}-recipes`}
           >
-            Dark color
-          </Toggle>
-          <TextField
-            label="Notes"
-            value={value.notes}
-            onChange={(notes) => onChange({ ...value, notes })}
-            multiline
-            maxLength={4000}
-            error={errors.notes}
-          />
-          <section className="master-fields" aria-label="Recipes">
-            <div className="master-section-heading items-start">
-              <div className="min-w-0 flex-1 space-y-1">
-                <h3 className="form-section-title">Dye recipes</h3>
-                <p className="text-(length:--text-meta) text-muted-foreground">
-                  Doses are % on weight of yarn. Saved recipe versions stay
-                  readable in History.
-                </p>
-              </div>
-              <Button
-                size="sm"
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  const recipe = {
-                    id: randomId(),
-                    version: 1,
-                    yarnName: "",
-                    yarnType: "",
-                    labDipRef: "",
-                    timeMinutes: null,
-                    temperatureC: null,
-                    steps: "",
-                    items: [{ name: "", gramsPerKg: Number.NaN }],
-                  };
-                  if (phone)
-                    setRecipeSheet({ id: null, draft: recipe, errors: {} });
-                  else
-                    onChange({ ...value, recipes: [...value.recipes, recipe] });
-                }}
-              >
-                <Plus aria-hidden />
-                Add recipe
-              </Button>
-            </div>
-            {value.recipes.length === 0 && (
+            <div className="grid gap-(--space-1)">
+              <h3 id={`${sectionId}-recipes`} className="form-section-title">
+                Dye recipes
+              </h3>
               <p className="text-(length:--text-meta) text-muted-foreground">
-                No recipes added.
+                Doses are % on weight of yarn. Saved recipe versions stay
+                readable in History.
               </p>
-            )}
+            </div>
             {phone &&
               value.recipes.map((recipe, index) => (
                 <RowSummaryCard
@@ -1631,6 +1655,32 @@ export function MasterFields({
                   }}
                 />
               ))}
+            <Button
+              size="sm"
+              type="button"
+              variant="outline"
+              className="self-start"
+              onClick={() => {
+                const recipe = {
+                  id: randomId(),
+                  version: 1,
+                  yarnName: "",
+                  yarnType: "",
+                  labDipRef: "",
+                  timeMinutes: null,
+                  temperatureC: null,
+                  steps: "",
+                  items: [{ name: "", gramsPerKg: Number.NaN }],
+                };
+                if (phone)
+                  setRecipeSheet({ id: null, draft: recipe, errors: {} });
+                else
+                  onChange({ ...value, recipes: [...value.recipes, recipe] });
+              }}
+            >
+              <Plus aria-hidden />
+              Add recipe
+            </Button>
             {phone && (
               <RowSheetDialog
                 open={recipeSheet !== null}
@@ -1661,6 +1711,29 @@ export function MasterFields({
               </RowSheetDialog>
             )}
           </section>
+          <DisclosureGroup>
+            <DisclosureRow
+              summary="More details"
+              defaultOpen={Boolean(value.aliases.length || value.notes)}
+              openWhen={hasError(errors, "aliases", "notes")}
+            >
+              <ListTextField
+                label="Other names"
+                value={value.aliases}
+                onChange={(aliases) => onChange({ ...value, aliases })}
+                hint="Hindi names and other spellings, separated by commas (लाल, MEHANDI)."
+                error={errors.aliases ?? firstRowError(errors, "aliases")}
+              />
+              <TextField
+                label="Notes"
+                value={value.notes}
+                onChange={(notes) => onChange({ ...value, notes })}
+                multiline
+                maxLength={4000}
+                error={errors.notes}
+              />
+            </DisclosureRow>
+          </DisclosureGroup>
         </>
       )}
       {value.kind === "tare_item" && (
@@ -1686,7 +1759,7 @@ export function MasterFields({
                 label="Tube material"
                 value={value.material ?? NO_CHOICE}
                 options={[
-                  { value: NO_CHOICE, label: "Not set" },
+                  { value: NO_CHOICE, label: "Not specified" },
                   ...TUBE_MATERIALS.map((material) => ({
                     value: material,
                     label: TUBE_MATERIAL_LABELS[material],
@@ -1701,6 +1774,17 @@ export function MasterFields({
               />
             )}
           </div>
+          <Toggle
+            checked={value.active}
+            onChange={(active) => onChange({ ...value, active })}
+            hint={
+              value.active
+                ? undefined
+                : "Inactive items never fill in automatic tare."
+            }
+          >
+            Active for use in forms
+          </Toggle>
           <TareWeightFields
             value={value.grams}
             onChange={(grams) => onChange({ ...value, grams })}
@@ -1711,12 +1795,6 @@ export function MasterFields({
             }
             error={errors.grams}
           />
-          <Toggle
-            checked={value.active}
-            onChange={(active) => onChange({ ...value, active })}
-          >
-            Active for use in forms
-          </Toggle>
         </>
       )}
     </div>

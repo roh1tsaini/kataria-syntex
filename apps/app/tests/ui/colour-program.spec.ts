@@ -154,6 +154,14 @@ test("send allowance, planned kg color program delivery, optional QC and worker 
     .getByRole("button", { name: "Save delivery", exact: true })
     .click();
   await expect(cpDetails.getByText("40 kg").first()).toBeVisible();
+  // The lead figure keeps its unit one step quieter, as the planned and
+  // delivered weights do inside the facts grid.
+  await expect(
+    cpDetails.locator(".job-summary-value .receipt-weight-unit"),
+  ).toHaveText("kg");
+  await expect(
+    cpDetails.locator(".job-facts .receipt-weight-unit").first(),
+  ).toHaveText("kg");
   await fits(page);
 
   // Recording a delivery is the next step; correcting one and its retained

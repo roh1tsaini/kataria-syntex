@@ -5,7 +5,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { CircleAlert, Pencil, Trash2 } from "lucide-react";
+import { CircleAlert, PencilLine, Trash } from "lucide-react";
 
 import { Button } from "@/ui/components/ui/button";
 import {
@@ -228,7 +228,7 @@ export function RowSummaryCard({
           aria-describedby={error ? errorId : undefined}
           onClick={onEdit}
         >
-          <Pencil aria-hidden />
+          <PencilLine aria-hidden />
           Edit
         </Button>
         {onRemove && (
@@ -244,7 +244,7 @@ export function RowSummaryCard({
               onRemove();
             }}
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             Remove
           </Button>
         )}

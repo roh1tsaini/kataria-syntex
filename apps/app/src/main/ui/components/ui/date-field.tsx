@@ -7,7 +7,7 @@ import {
   type Ref,
 } from "react";
 
-import { CalendarIcon, X } from "lucide-react";
+import { Calendar as CalendarGlyph, X } from "lucide-react";
 
 import { fmtDay } from "@kataria-syntex/shared";
 
@@ -433,7 +433,7 @@ export function DateField({
               aria-expanded={smallScreen ? open : undefined}
               render={<InputGroupButton size="icon-sm" className="shrink-0" />}
             >
-              <CalendarIcon aria-hidden="true" />
+              <CalendarGlyph aria-hidden="true" />
             </PopoverTrigger>
           </InputGroupAddon>
         </InputGroup>

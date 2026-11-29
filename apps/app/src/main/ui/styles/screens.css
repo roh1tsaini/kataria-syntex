@@ -190,6 +190,15 @@
   gap: var(--surface-padding);
 }
 
+/* The register heading and toolbar measure their own room: with the sidebar
+   open at 768px, four toolbar controls cannot share one line. Wide only, so
+   the phone toolbar keeps its search-and-Filters row. */
+@media (width >= 768px) {
+  .register-tools {
+    container: register-tools / inline-size;
+  }
+}
+
 .register-section {
   display: grid;
   min-width: 0;
@@ -274,7 +283,7 @@
 
 /* Status badges are smaller and squarer than pill actions, and never drop below
  * --text-meta. A hairline edge in the badge's own ink keeps a soft fill crisp
- * on white. Cancelled stays muted. */
+ * on white. */
 .status-badge,
 .register-badges [data-slot="badge"],
 .receipt-status [data-slot="badge"] {
@@ -290,7 +299,13 @@
   white-space: nowrap;
 }
 
-.status-badge[data-status="cancelled"] {
+/* A cancelled status and a passive metadata tag (`secondary`: Party's yarn,
+ * Opening stock, Balance unknown) read in the muted ink, so neither competes
+ * with a live status beside it or with the secondary action pill on the same
+ * row. The hairline edge mixes that quieter ink, so it steps back with it. */
+.status-badge:is([data-status="cancelled"], [data-variant="secondary"]),
+.register-badges [data-slot="badge"][data-variant="secondary"],
+.receipt-status [data-slot="badge"][data-variant="secondary"] {
   color: var(--muted-foreground);
 }
 
@@ -698,6 +713,17 @@
   }
 }
 
+/* Narrower than four controls' worth of room, the search takes a line of its
+ * own, so Filters, sort and List/Board stay together on the next line instead
+ * of leaving one of them alone under a crowded row. Toolbars without a sort
+ * choice, such as Home's, keep their single row. */
+@container register-tools (width < 34rem) {
+  .register-toolbar:has(> .register-sort-picker) > .register-search {
+    flex-basis: 100%;
+    max-inline-size: none;
+  }
+}
+
 .register-search,
 .register-sort-picker {
   border-radius: var(--radius-full);
@@ -847,6 +873,15 @@
   .register-virtual-list
   > :is(li, article).receipt-card[data-last] {
   border-bottom: 0;
+}
+
+/* With a count row beneath, the last card's divider is the line that closes the
+ * list, so it takes the light divider a wide table closes on instead of the
+ * stronger edge that separates two records. */
+.ui-register:has(.register-reveal-end)
+  .register-virtual-list
+  > :is(li, article).receipt-card[data-last] {
+  border-bottom-color: var(--register-divider);
 }
 
 /* Spacer cells must beat the shared table cell padding and minimum height. */
@@ -1469,7 +1504,11 @@ button.receipt-title:hover {
   justify-content: flex-start;
 }
 
-.receipt-title {
+/* A card title is one recipe whether the page names it `.receipt-title` or
+ * opens the record with `.record-link`: the section size on the tighter card
+ * leading, so every phone register reads its record names the same way. */
+.receipt-title,
+.receipt-identity .record-link {
   max-width: 100%;
   overflow-wrap: anywhere;
   font-size: var(--text-section);
@@ -1478,7 +1517,7 @@ button.receipt-title:hover {
 }
 
 /* Card titles may wrap to two lines instead of clipping on the first line. */
-.receipt-identity .receipt-title {
+.receipt-identity :is(.receipt-title, .record-link) {
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
@@ -1742,6 +1781,19 @@ button.receipt-title:hover {
   margin-top: var(--space-grid);
 }
 
+/* A form body narrower than three comfortable fields takes two, so the sender,
+   party or challan-type field is never squeezed to a sliver between the fixed
+   date columns and a weight field keeps room for its unit and scan action. A
+   third field starts the next row at its own half width. */
+@container work-page (inline-size < 36rem) {
+  .receipt-details-grid,
+  .receipt-details-grid-opening,
+  .receipt-reference-grid,
+  .receipt-weight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .device-identity {
   display: flex;
   align-items: flex-start;
@@ -1906,7 +1958,7 @@ button.receipt-title:hover {
     gap: var(--space-0-5);
     overflow: visible;
     border: 0;
-    border-radius: 0;
+    border-radius: var(--radius-none);
     background: transparent;
     /* No card here, so no card edge either. */
     box-shadow: none;
@@ -1968,8 +2020,11 @@ button.receipt-title:hover {
   .register-summary .metric-detail {
     display: none;
   }
+  /* Notes gather the facts the tiles keep quiet. A short step below the figures
+     keeps the line a caption rather than a fourth metric wrapped behind them. */
   .register-summary .metric-strip-notes {
     display: block;
+    margin-top: var(--space-1);
     color: var(--muted-foreground);
     font-size: var(--text-meta);
     line-height: var(--leading-body);

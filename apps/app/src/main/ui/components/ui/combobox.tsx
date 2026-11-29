@@ -8,7 +8,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
-import { ChevronDownIcon, CheckIcon } from "lucide-react";
+import { ChevronDown, Check } from "lucide-react";
 import "./primitives.css";
 
 const Combobox = ComboboxPrimitive.Root;
@@ -28,7 +28,7 @@ function ComboboxTrigger({
       {...props}
     >
       {children}
-      <ChevronDownIcon className="ui-trigger-chevron pointer-events-none size-(--icon-size) text-muted-foreground" />
+      <ChevronDown className="ui-trigger-chevron pointer-events-none size-(--icon-size) text-muted-foreground" />
     </ComboboxPrimitive.Trigger>
   );
 }
@@ -135,7 +135,7 @@ function ComboboxItem({
           <span className="pointer-events-none absolute right-3 flex size-(--icon-size) items-center justify-center text-primary" />
         }
       >
-        <CheckIcon className="pointer-events-none size-(--icon-size)" />
+        <Check className="pointer-events-none" />
       </ComboboxPrimitive.ItemIndicator>
     </ComboboxPrimitive.Item>
   );

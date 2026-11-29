@@ -13,7 +13,7 @@ export function AuthSkeleton() {
         <Skeleton className="size-11 rounded-full" />
       </header>
       <div className="auth-body" aria-hidden>
-        <div className="auth-frame" data-step="signin">
+        <div className="auth-frame">
           <Card className="auth-card">
             <CardHeader>
               <Skeleton className="h-9 w-36 max-w-full" />

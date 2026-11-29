@@ -173,3 +173,34 @@ test("moving to the next weight field keeps the pill on screen", async ({
   expect(after.width).toBe(before.width);
   expect(after.height).toBe(before.height);
 });
+
+test("the pill echoes a press while keeping the keyboard on the field", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The pill is a phone control.");
+  await setUp(page);
+  const sheet = await openBoxSheet(page);
+  const gross = sheet.getByLabel("Gross weight", { exact: true });
+  await gross.tap();
+  await gross.fill("13");
+  const pill = page.locator(".weight-scan-pill");
+  await expect(pill).toBeVisible();
+  await expect(pill).not.toHaveAttribute("data-pressed", "");
+
+  // A tap cancels the pointerdown default to keep the keyboard on the field,
+  // which also suppresses `:active`; the press echo comes from state.
+  await pill.dispatchEvent("pointerdown", { isPrimary: true });
+  await expect(pill).toHaveAttribute("data-pressed", "");
+  await page.evaluate(() =>
+    window.dispatchEvent(new PointerEvent("pointerup")),
+  );
+  await expect(pill).not.toHaveAttribute("data-pressed", "");
+
+  // Pressing the pill never filled the field or opened the scanner by itself.
+  await expect(gross).toHaveValue("13");
+  await expect(
+    page.getByRole("dialog", { name: "Scan weight", exact: true }),
+  ).toHaveCount(0);
+  await expect(pill).toBeVisible();
+});

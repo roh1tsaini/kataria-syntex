@@ -14,8 +14,8 @@ import {
   LogOut,
   PencilLine,
   Plus,
-  RotateCw,
-  Trash2,
+  RefreshCw,
+  Trash,
 } from "lucide-react";
 import {
   whatsAppAccounts,
@@ -358,7 +358,7 @@ export function WhatsAppToolbar({
                   </>
                 ) : (
                   <>
-                    <Trash2 aria-hidden="true" />
+                    <Trash aria-hidden="true" />
                     Remove account
                   </>
                 )}
@@ -399,7 +399,7 @@ export function WhatsAppToolbar({
         data-spinning={(reloading && loading) || undefined}
         onClick={reload}
       >
-        <RotateCw aria-hidden="true" />
+        <RefreshCw aria-hidden="true" />
       </button>
 
       {active && (

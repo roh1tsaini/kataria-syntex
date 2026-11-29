@@ -191,6 +191,39 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("Home names its queue, states the count and swaps in one no-match state", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Needs action", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.locator(".process-overview .register-heading .register-result-count"),
+  ).toBeVisible();
+  const board = page.getByRole("region", { name: "Company process board" });
+  await expect(board).toBeVisible();
+  const search = page.getByRole("searchbox", {
+    name: "Search process overview",
+  });
+  await search.fill("NO-SUCH-PROCESS-RECORD");
+  // The shared no-match state stands in for the board, so columns never read
+  // "No records here" beside a second message saying the search found nothing.
+  await expect(
+    page.getByText("No matching records", { exact: true }),
+  ).toBeVisible();
+  // Home has no filter fields, so the wording never offers to remove a filter.
+  await expect(
+    page.getByText("Try a different search to see more records.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(board).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear all", exact: true }).click();
+  await expect(board).toBeVisible();
+  await expect(search).toHaveValue("");
+});
+
 test("an actionable return awaiting QC keeps its independent pending reason while matched returns stay under See all", async ({
   page,
   demoApi,

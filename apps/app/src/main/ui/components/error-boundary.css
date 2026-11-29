@@ -1,13 +1,44 @@
-/* Crash fallback: same centered compact layout as the unknown-route page. */
+/* One centred stage shared by the unknown-route page and the crash fallback,
+   so both rescue screens read as the same moment. */
+.page-empty-stage,
+.error-fallback {
+  min-height: min(40rem, 72dvh);
+  justify-content: center;
+}
+
 .error-fallback {
   display: flex;
   width: 100%;
   max-width: var(--content-max-compact);
-  min-height: min(40rem, 72dvh);
   margin-inline: auto;
   align-items: center;
-  justify-content: center;
   padding: var(--space-6) var(--space-4);
+}
+
+/* Focus lands on the rescue heading for screen readers; the heading is not a
+   control, so it draws no ring. */
+:where(.page-empty-stage, .error-fallback) h1:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-empty-stage,
+  .error-fallback {
+    animation: page-empty-enter var(--duration-morph-open) var(--ease-morph)
+      both;
+  }
+}
+
+@keyframes page-empty-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-1-5));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 /* Phone: full-width stacked actions within thumb reach. Wide: side by side. */

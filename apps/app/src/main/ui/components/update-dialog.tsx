@@ -27,29 +27,40 @@ import {
   useDevicePermissions,
 } from "@/lib/device-permissions";
 import { LoadingButton } from "@/ui/components/loading-button";
-import { LeadTile } from "@/ui/components/lead-tile";
 import { ProgressBar } from "@/ui/components/progress-bar";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
+import { SystemNoticeHeader } from "@/ui/components/system-notice-header";
+import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";
+import { Spinner } from "@/ui/components/ui/spinner";
 import { RefreshCw } from "lucide-react";
 
 export { UPDATE_ACTION_COPY };
+
+/** What the in-flight status line says, one line per step it can be in. */
+const STATUS_COPY = {
+  checking: "Checking for the update",
+  downloading: "Downloading the update",
+  installing: "Installing the update",
+} as const;
 
 export function UpdateDialog() {
   const requiredMinVersion = useUpdates((s) => s.requiredMinVersion);
   const installUpdate = useUpdates((s) => s.installUpdate);
   const status = useUpdates((s) => s.status);
+  const checking = useUpdates((s) => s.checking);
   const progress = useUpdates((s) => s.progress);
   const failure = useUpdates((s) => s.failure);
   const action = updateAction();
   const copy = UPDATE_ACTION_COPY[action];
   const busy = status === "downloading" || status === "installing";
+  // The dialog states what it is doing instead of leaving a silent button.
+  const statusLine =
+    status === "downloading"
+      ? STATUS_COPY.downloading
+      : status === "installing"
+        ? STATUS_COPY.installing
+        : checking
+          ? STATUS_COPY.checking
+          : null;
   const permissions = useDevicePermissions();
   const installAccess = permissions.supported
     ? (permissions.statuses?.install_packages ?? null)
@@ -81,22 +92,28 @@ export function UpdateDialog() {
         className="ui-compact-dialog ui-compact-dialog-sm"
         showCloseButton={false}
       >
-        <div className="flex items-start gap-3">
-          <LeadTile>
-            <RefreshCw aria-hidden />
-          </LeadTile>
-          <DialogHeader className="gap-1">
-            <DialogTitle>Update required</DialogTitle>
-            <DialogDescription>{copy.description}</DialogDescription>
-          </DialogHeader>
-        </div>
+        <SystemNoticeHeader
+          icon={<RefreshCw aria-hidden />}
+          title="Update required"
+          description={copy.description}
+        />
+        {statusLine && (
+          <p
+            role="status"
+            className="flex items-center justify-center gap-(--space-2) text-(length:--text-meta) text-muted-foreground"
+          >
+            <Spinner aria-hidden />
+            <span className="min-w-0">{statusLine}</span>
+          </p>
+        )}
         {status === "downloading" && progress && (
           <ProgressBar
             percent={progress.percent}
             totalBytes={progress.totalBytes}
           />
         )}
-        {status === "error" && !staleInstallBlock && (
+        {/* One line at a time: what is running now, or what failed last. */}
+        {status === "error" && !staleInstallBlock && !statusLine && (
           <p
             role="status"
             aria-live="polite"

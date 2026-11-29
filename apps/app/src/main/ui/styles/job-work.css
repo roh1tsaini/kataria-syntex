@@ -22,6 +22,17 @@
 .job-facts > * {
   min-width: 0;
 }
+/* A detail page whose form body is narrower than three readable fact columns
+ * (a 768px window with the sidebar open leaves about 28rem) takes two, with an
+ * odd last fact spanning the row, the same shape phone uses. */
+@container work-page (inline-size < 36rem) {
+  .job-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .job-facts > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+}
 /* A record's main facts sit on one card surface below the page heading. */
 .work-page-body > .job-facts {
   padding: var(--space-grid);
@@ -585,8 +596,19 @@
 .job-table td {
   overflow-wrap: anywhere;
 }
+/* Worker and challan share the width with Lot / owner instead of taking every
+ * spare pixel, so the lot, denier and owner read inside a fitted column rather
+ * than at the far edge of a dead gap after a short worker name. */
+.job-table th:first-child {
+  width: 26%;
+  min-width: 11rem;
+}
 .job-table td:first-child {
   min-width: 9.5rem;
+}
+.job-table .register-col-lot {
+  width: auto;
+  min-width: 10rem;
 }
 .job-ledger-table {
   min-width: 34rem;
@@ -717,10 +739,6 @@
   min-width: 0;
   flex-direction: column;
   gap: var(--space-section);
-  transition: opacity var(--duration-fast) var(--ease-out);
-}
-.job-reconciliation-content[aria-busy="true"] {
-  opacity: 0.6;
 }
 /* Six reconciliation facts share one summary card in two hairline-separated
  * three-column rows on wide layouts, leading with Closing. */
@@ -796,12 +814,6 @@
 }
 .job-reconciliation-table tfoot .table-secondary {
   font-weight: 400;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .job-reconciliation-content {
-    transition: none;
-  }
 }
 
 @media (width < 768px) {

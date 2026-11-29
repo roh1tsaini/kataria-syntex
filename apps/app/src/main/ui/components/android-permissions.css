@@ -262,12 +262,6 @@
   color: var(--accent-foreground);
 }
 
-.perm-medallion[data-size="sm"] {
-  width: var(--space-12);
-  height: var(--space-12);
-  border-radius: var(--radius-overlay-inner);
-}
-
 .perm-medallion[data-granted] {
   border-color: color-mix(
     in srgb,
@@ -283,11 +277,6 @@
   width: min(calc(var(--icon-size) * 1.4), 32px);
   height: min(calc(var(--icon-size) * 1.4), 32px);
   stroke-width: var(--icon-stroke);
-}
-
-.perm-medallion[data-size="sm"] .perm-medallion-icon {
-  width: min(calc(var(--icon-size) * 1.2), 26px);
-  height: min(calc(var(--icon-size) * 1.2), 26px);
 }
 
 .perm-reasons {
@@ -468,39 +457,24 @@
   padding: 0;
 }
 
-/* Medallion, title and close share the top row; the description runs the
-   full width below so it never squeezes into a narrow column. */
+/* The shared system-notice header (primitives.css) with the island's own
+   inset; the title wraps at any length beside the corner close. */
 .perm-sheet-header {
-  display: grid;
   flex: 0 0 auto;
-  grid-template-areas:
-    "medallion title close"
-    "description description description";
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
   padding: var(--overlay-padding) var(--overlay-padding) 0;
-}
-
-.perm-sheet-header > .perm-medallion {
-  grid-area: medallion;
-}
-
-.perm-sheet-title {
-  grid-area: title;
-  overflow-wrap: anywhere;
-  outline: none;
 }
 
 .perm-sheet-close {
   position: static;
   flex-shrink: 0;
-  grid-area: close;
-  align-self: start;
 }
 
-.perm-sheet-description {
-  grid-area: description;
+/* The tightest island drops the lead tile at enlarged text, so the heading
+   and its corner close keep the row. */
+@media (width <= 360px) {
+  :root[data-text-large] .perm-sheet-header .system-notice-tile {
+    display: none;
+  }
 }
 
 .perm-sheet-body {
@@ -534,19 +508,6 @@
   flex: 0 0 auto;
   padding-inline: var(--overlay-padding);
   padding-bottom: var(--overlay-padding);
-}
-
-@media (width <= 360px) {
-  :root[data-text-large] .perm-sheet-header {
-    grid-template-areas:
-      "title close"
-      "description description";
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  :root[data-text-large] .perm-sheet-header > .perm-medallion {
-    display: none;
-  }
 }
 
 /* Short screens scroll the whole island instead of crushing its body. */

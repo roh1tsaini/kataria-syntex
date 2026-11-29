@@ -14,12 +14,12 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
-  FileQuestion,
-  History,
+  FileQuestionMark,
+  RotateCcwClock,
   Palette,
   PencilLine,
   Plus,
-  Trash2,
+  Trash,
   Truck,
 } from "lucide-react";
 import {
@@ -93,6 +93,7 @@ import {
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import { ColourProgramFields } from "@/ui/components/colour-program-fields";
+import { KgValue, MutedValue } from "@/ui/components/detail-values";
 import { MoreMenu, type MoreMenuItem } from "@/ui/components/more-menu";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
@@ -134,6 +135,10 @@ const SORT_OPTIONS: RegisterSortOption<ColourProgramSortKey>[] = [
   { label: "Oldest first", sort: { key: "date", direction: "asc" } },
   { label: "Most pending kg", sort: { key: "pendingKg", direction: "desc" } },
 ];
+
+/** The register's scope line, shared by its toolbar and its placeholder. */
+const REGISTER_SCOPE =
+  "Planned weight against deliveries per shade, delivery party and broker.";
 
 type ColourProgramLayer =
   | { kind: "new" }
@@ -204,10 +209,6 @@ function pendingBadge(entry: ColourProgramEntry) {
 /** Plain balance wording: what is still to deliver, or how much went over. */
 function pendingLabel(entry: Pick<ColourProgramEntry, "pendingKg">) {
   return entry.pendingKg < 0 ? "Over-delivered by" : "Pending to deliver";
-}
-
-function pendingValue(entry: Pick<ColourProgramEntry, "pendingKg">) {
-  return `${fmtKg(Math.abs(entry.pendingKg))} kg`;
 }
 
 /** Undefined figures render the strip's loading placeholders. */
@@ -1501,7 +1502,7 @@ function ColourProgramDetails({
     {
       id: "history",
       label: "Change history",
-      icon: History,
+      icon: RotateCcwClock,
       disabled: busy,
       onSelect: onHistory,
     },
@@ -1534,7 +1535,10 @@ function ColourProgramDetails({
           <div className="job-summary-lead">
             <span className="job-summary-label">{pendingLabel(entry)}</span>
             <div className="job-summary-figure">
-              <span className="job-summary-value">{pendingValue(entry)}</span>
+              <span className="job-summary-value">
+                {fmtKg(Math.abs(entry.pendingKg))}{" "}
+                <span className="receipt-weight-unit">kg</span>
+              </span>
               {pendingBadge(entry)}
             </div>
           </div>
@@ -1543,16 +1547,20 @@ function ColourProgramDetails({
         <dl className="job-facts">
           <div>
             <dt>Planned weight</dt>
-            <dd>{fmtKg(entry.plannedKg)} kg</dd>
+            <dd>
+              <KgValue kg={entry.plannedKg} />
+            </dd>
           </div>
           <div>
             <dt>Delivered so far</dt>
-            <dd>{fmtKg(entry.deliveredKg)} kg</dd>
+            <dd>
+              <KgValue kg={entry.deliveredKg} />
+            </dd>
           </div>
           <div>
             <dt>Worker</dt>
             <dd>
-              {entry.workerName ?? "Not assigned"}
+              {entry.workerName ?? <MutedValue>No worker</MutedValue>}
               {entry.sendNumber ? (
                 <>
                   {" · "}
@@ -1568,19 +1576,23 @@ function ColourProgramDetails({
           </div>
           <div>
             <dt>Delivery party</dt>
-            <dd>{entry.deliveryPartyName ?? "Not assigned"}</dd>
+            <dd>
+              {entry.deliveryPartyName ?? (
+                <MutedValue>No delivery party</MutedValue>
+              )}
+            </dd>
           </div>
           <div>
             <dt>Broker</dt>
-            <dd>{entry.brokerName ?? "Direct / None"}</dd>
+            <dd>{entry.brokerName ?? <MutedValue>No broker</MutedValue>}</dd>
           </div>
-          {entry.notes && (
-            <div>
-              <dt>Notes</dt>
-              <dd>{entry.notes}</dd>
-            </div>
-          )}
         </dl>
+        {entry.notes && (
+          <div className="job-remarks">
+            <h3 className="job-fact-label">Notes</h3>
+            <p>{entry.notes}</p>
+          </div>
+        )}
       </section>
 
       {canManage && (
@@ -1695,7 +1707,7 @@ function ColourProgramDetails({
             disabled={saving}
             onClick={() => void remove()}
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             Delete entry
           </LoadingButton>
         </div>
@@ -1815,7 +1827,9 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
       <td>
         <div className="min-w-0">
           <p className="font-normal text-foreground">
-            {entry.deliveryPartyName ?? "No delivery party"}
+            {entry.deliveryPartyName ?? (
+              <MutedValue>No delivery party</MutedValue>
+            )}
           </p>
           {entry.brokerName && (
             <p className="table-secondary">Broker: {entry.brokerName}</p>
@@ -1825,7 +1839,7 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
       <td>
         <div className="min-w-0">
           <p className="text-foreground">
-            {entry.workerName ?? "Not assigned"}
+            {entry.workerName ?? <MutedValue>No worker</MutedValue>}
           </p>
           <p className="table-secondary tabular-nums">
             {fmtDay(entry.date)}
@@ -2226,7 +2240,7 @@ export function ColourProgramPage() {
               <Empty>
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
-                    <FileQuestion aria-hidden />
+                    <FileQuestionMark aria-hidden />
                   </EmptyMedia>
                   <EmptyTitle>Entry not found</EmptyTitle>
                   <EmptyDescription>It may have been deleted.</EmptyDescription>
@@ -2387,10 +2401,13 @@ export function ColourProgramPage() {
                   metrics={summaryMetrics(undefined)}
                 />
                 <section className="register-section" aria-busy="true">
-                  <RegisterToolbarSkeleton showFilters />
+                  <RegisterToolbarSkeleton
+                    showFilters
+                    description={REGISTER_SCOPE}
+                  />
                   <RegisterCard>
                     <RegisterRowsSkeleton
-                      kind="masters"
+                      kind="sends"
                       rows={3}
                       label="Loading color program"
                     />
@@ -2401,10 +2418,7 @@ export function ColourProgramPage() {
           ) : (
             companyId && (
               <>
-                <div
-                  className="job-refresh"
-                  aria-busy={refreshing || undefined}
-                >
+                <div aria-busy={refreshing || undefined}>
                   <MetricStrip
                     className="register-summary"
                     label="Color program summary"
@@ -2416,6 +2430,7 @@ export function ColourProgramPage() {
                 <section ref={registerSectionRef} className="register-section">
                   <RegisterToolbar
                     title="Entries"
+                    description={REGISTER_SCOPE}
                     count={items.length}
                     total={companyTotal}
                     search={search}
@@ -2489,10 +2504,7 @@ export function ColourProgramPage() {
                       ]}
                     />
                   </RegisterToolbar>
-                  <RegisterCard
-                    className="job-refresh"
-                    aria-busy={refreshing || undefined}
-                  >
+                  <RegisterCard aria-busy={refreshing || undefined}>
                     {!items.length && !filtered ? (
                       <Empty className="m-3 border-0 md:m-4">
                         <EmptyHeader>
@@ -2502,7 +2514,7 @@ export function ColourProgramPage() {
                           <EmptyTitle>No color program entries</EmptyTitle>
                           <EmptyDescription>
                             {canManage
-                              ? "Plan shade quantities here or on a job send to track deliveries."
+                              ? "Planned shade weights and their deliveries appear here."
                               : "Shade quantities planned on job sends appear here."}
                           </EmptyDescription>
                         </EmptyHeader>

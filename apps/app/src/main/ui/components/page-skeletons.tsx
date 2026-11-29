@@ -430,9 +430,9 @@ function PackingSkeleton() {
         <RegisterBar title={<Skeleton className="h-4 w-32" />} />
         <RegisterCard>
           <RegisterRowsSkeleton
-            kind="masters"
+            kind="packing"
             rows={3}
-            label="Loading packing drafts"
+            label="Loading packing rows"
           />
         </RegisterCard>
       </section>
@@ -461,9 +461,9 @@ function ChallansSkeleton() {
         <RegisterBar title={<Skeleton className="h-4 w-32" />} />
         <RegisterCard>
           <RegisterRowsSkeleton
-            kind="masters"
+            kind="challan"
             rows={3}
-            label="Loading challan drafts"
+            label="Loading challan rows"
           />
         </RegisterCard>
       </section>

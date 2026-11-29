@@ -51,6 +51,7 @@ import {
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
+  REGISTER_NO_MATCH_SEARCH,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -1242,7 +1243,10 @@ export function WorkerArrivalsPage() {
                     </EmptyHeader>
                   </Empty>
                 ) : !arrivals.length ? (
-                  <RegisterNoMatches onClear={() => setSearch("")} />
+                  <RegisterNoMatches
+                    description={REGISTER_NO_MATCH_SEARCH}
+                    onClear={() => setSearch("")}
+                  />
                 ) : (
                   <RegisterViewPanel view={registerView}>
                     {listHeader}

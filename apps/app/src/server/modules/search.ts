@@ -424,9 +424,9 @@ export async function searchWorkspaceData(
                   .join(" \u00b7 ") || undefined,
               badge:
                 record.rejectBoxes > 0
-                  ? `${record.rejectBoxes} reject`
+                  ? `${record.rejectBoxes} ${record.rejectBoxes === 1 ? "reject" : "rejects"}`
                   : `${record.totalBoxes} ${record.totalBoxes === 1 ? "box" : "boxes"}`,
-              href: `/packing?task=edit:${row.id}`,
+              href: `/packing?task=view:${row.id}`,
             };
           });
         })()
@@ -491,7 +491,7 @@ export async function searchWorkspaceData(
                 record.challanType === "custom"
                   ? record.customHeading || CHALLAN_TYPE_LABELS.custom
                   : CHALLAN_TYPE_LABELS[record.challanType],
-              href: `/challans?task=edit:${row.id}`,
+              href: `/challans?task=view:${row.id}`,
             };
           });
         })()

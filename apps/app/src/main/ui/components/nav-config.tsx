@@ -1,5 +1,5 @@
 import {
-  Home,
+  House,
   ClipboardList,
   BookOpen,
   MonitorSmartphone,
@@ -9,7 +9,7 @@ import {
   FlaskConical,
   Cylinder,
   Settings,
-  Trash2,
+  Trash,
   ArrowUpFromLine,
   type LucideIcon,
 } from "lucide-react";
@@ -36,7 +36,7 @@ export const SECTIONS: NavSection[] = [
       {
         to: "/",
         label: "Home",
-        icon: Home,
+        icon: House,
         description: "Company process overview and pending work",
         end: true,
         permissions: [
@@ -112,7 +112,7 @@ export const SECTIONS: NavSection[] = [
       {
         to: "/recycle-bin",
         label: "Recycle bin",
-        icon: Trash2,
+        icon: Trash,
         description: "Find and restore deleted records",
         permissions: ["history.restore"],
       },
@@ -136,7 +136,7 @@ export const SETTINGS_LINKS: NavItem[] = [
   {
     to: "/recycle-bin",
     label: "Recycle bin",
-    icon: Trash2,
+    icon: Trash,
     description: "Find and restore deleted records",
     permissions: ["history.restore"],
   },

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowDownToLine } from "lucide-react";
+import { Download } from "lucide-react";
 import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import {
   safeNextPath,
@@ -21,11 +21,31 @@ import { Spinner } from "@/ui/components/ui/spinner";
 import {
   Card,
   CardContent,
+  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/ui/components/ui/card";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
 import "@/ui/styles/signed-out.css";
+
+type AuthStep = "staff" | "owner" | "setup";
+
+/** One line of context per step, so a first visit explains itself. */
+const STEP_COPY: Record<AuthStep, { title: string; description: string }> = {
+  staff: {
+    title: "Sign in",
+    description: "Use the account your owner set up for you.",
+  },
+  owner: {
+    title: "Owner sign in",
+    description: "Only the owner can approve a new device.",
+  },
+  setup: {
+    title: "Owner setup or recovery",
+    description:
+      "Set up or recover the owner account from the private Telegram chat.",
+  },
+};
 
 export function AuthPage() {
   const configLoader = useAuth((s) => s.loadAuthConfig);
@@ -36,7 +56,7 @@ export function AuthPage() {
   const [params] = useSearchParams();
   const [config, setConfig] = useState<AuthConfig | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [page, setPage] = useState<"staff" | "owner" | "setup">(() =>
+  const [page, setPage] = useState<AuthStep>(() =>
     params.get("mode") === "owner-setup" ? "setup" : "staff",
   );
   const [request, setRequest] = useState<SignInRequest | null>(null);
@@ -45,6 +65,8 @@ export function AuthPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
+  const titleRef = useRef<HTMLDivElement>(null);
+  const firstStep = useRef(true);
   useEffect(() => {
     let current = true;
     setError(null);
@@ -64,7 +86,18 @@ export function AuthPage() {
     if (authed && !(page === "setup" && user?.role === "super_admin"))
       navigate(safeNextPath(params.get("next")), { replace: true });
   }, [authed, page, user?.role, navigate, params]);
-  function changePage(next: typeof page) {
+  // Switching steps replaces the control the person just pressed, so the new
+  // heading takes focus and announces where they landed. The staff step opens
+  // on its own identifier field instead.
+  useEffect(() => {
+    if (firstStep.current) {
+      firstStep.current = false;
+      return;
+    }
+    if (page === "staff") return;
+    titleRef.current?.focus();
+  }, [page]);
+  function changePage(next: AuthStep) {
     if (busy) return;
     setPage(next);
     setRequest(null);
@@ -110,6 +143,7 @@ export function AuthPage() {
       setBusy(false);
     }
   }
+  const copy = STEP_COPY[page];
   return (
     <main className="auth-page">
       <header className="public-page-header">
@@ -117,75 +151,80 @@ export function AuthPage() {
         <ThemeSelect variant="icon" />
       </header>
       <div className="auth-body">
-        <div className="auth-frame" data-step="signin">
+        <div className="auth-frame">
           <Card className="auth-card">
             <CardHeader>
-              <CardTitle className="auth-title" role="heading" aria-level={1}>
-                {page === "setup"
-                  ? "Owner setup or recovery"
-                  : page === "owner"
-                    ? "Owner sign in"
-                    : "Sign in"}
+              <CardTitle
+                ref={titleRef}
+                tabIndex={-1}
+                className="auth-title"
+                role="heading"
+                aria-level={1}
+              >
+                {copy.title}
               </CardTitle>
+              <CardDescription>{copy.description}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-col gap-4">
-                {!config ? (
-                  error ? (
-                    <div className="flex flex-col gap-3">
-                      <FieldError>{error}</FieldError>
-                      <Button
-                        variant="outline"
-                        onClick={() => setAttempt((value) => value + 1)}
+                <div className="auth-step" key={page}>
+                  {!config ? (
+                    error ? (
+                      <div className="flex flex-col gap-3">
+                        <FieldError>{error}</FieldError>
+                        <Button
+                          variant="outline"
+                          onClick={() => setAttempt((value) => value + 1)}
+                        >
+                          Try again
+                        </Button>
+                      </div>
+                    ) : (
+                      <div
+                        className="flex flex-col items-center justify-center gap-3 py-6 text-center text-muted-foreground"
+                        role="status"
                       >
-                        Try again
-                      </Button>
-                    </div>
-                  ) : (
-                    <div
-                      className="flex flex-col items-center justify-center gap-3 py-6 text-center text-muted-foreground"
-                      role="status"
-                    >
-                      <Spinner className="size-5" />
-                      <p className="text-(length:--text-body)">
-                        Loading sign-in settings…
-                      </p>
-                    </div>
-                  )
-                ) : page === "staff" ? (
-                  <StaffSignIn siteKey={config.turnstileSiteKey} />
-                ) : page === "setup" ? (
-                  <OwnerEnrollmentForm
-                    siteKey={config.turnstileSiteKey}
-                    onBusyChange={setBusy}
-                    onConfirmed={() =>
-                      navigate(safeNextPath(params.get("next")), {
-                        replace: true,
-                      })
-                    }
-                  />
-                ) : request ? (
-                  <QrLoginPanel
-                    request={request}
-                    onRestart={() => changePage("owner")}
-                  />
-                ) : (
-                  <>
-                    <AuthChallenge
+                        <Spinner className="size-5" aria-hidden />
+                        <p className="text-(length:--text-body)">
+                          Loading sign-in settings…
+                        </p>
+                      </div>
+                    )
+                  ) : page === "staff" ? (
+                    <StaffSignIn siteKey={config.turnstileSiteKey} />
+                  ) : page === "setup" ? (
+                    <OwnerEnrollmentForm
                       siteKey={config.turnstileSiteKey}
-                      onToken={setToken}
-                      reset={reset}
+                      onBusyChange={setBusy}
+                      onConfirmed={() =>
+                        navigate(safeNextPath(params.get("next")), {
+                          replace: true,
+                        })
+                      }
                     />
-                    <LoadingButton
-                      size="lg"
-                      loading={busy}
-                      disabled={busy || (isPlainBrowser() && !token)}
-                      onClick={() => void beginOwner()}
-                    >
-                      Continue as owner
-                    </LoadingButton>
-                  </>
-                )}
+                  ) : request ? (
+                    <QrLoginPanel
+                      request={request}
+                      onRestart={() => changePage("owner")}
+                    />
+                  ) : (
+                    <>
+                      <AuthChallenge
+                        siteKey={config.turnstileSiteKey}
+                        onToken={setToken}
+                        reset={reset}
+                      />
+                      <LoadingButton
+                        size="lg"
+                        loading={busy}
+                        disabled={busy || (isPlainBrowser() && !token)}
+                        onClick={() => void beginOwner()}
+                      >
+                        Continue as owner
+                      </LoadingButton>
+                    </>
+                  )}
+                </div>
                 {config && <FieldError>{error}</FieldError>}
                 <div className="flex flex-col gap-2 border-t border-border pt-4">
                   {demo && (
@@ -254,7 +293,7 @@ export function AuthPage() {
             variant="ghost"
             size="sm"
           >
-            <ArrowDownToLine aria-hidden />
+            <Download aria-hidden />
             Get the desktop or Android app
           </Button>
         </footer>

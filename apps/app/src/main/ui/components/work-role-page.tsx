@@ -1,13 +1,14 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   WORK_ROLE_PERMISSION_CATALOG,
   type WorkPermission,
   type WorkRole,
   type WorkRoleInput,
 } from "@kataria-syntex/shared";
-import { Field, FieldError, FieldLabel } from "./ui/field";
+import { Field, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { LoadingButton } from "./loading-button";
+import { ScreenNotice } from "./screen-notice";
 import { WorkLayerSkeleton } from "./work-layer-skeleton";
 import { WorkPage } from "./work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -112,6 +113,15 @@ function RoleForm({
     if (busy) return;
     confirmBack();
   };
+  const noticeRef = useRef<HTMLDivElement>(null);
+  // Save sits in the pinned bar, so bring a new problem into view.
+  useEffect(() => {
+    if (error)
+      noticeRef.current?.scrollIntoView({
+        block: "nearest",
+        behavior: "instant",
+      });
+  }, [error]);
   function submit(event: FormEvent) {
     event.preventDefault();
     onSave(
@@ -133,6 +143,11 @@ function RoleForm({
     >
       {dialog}
       <form onSubmit={submit} className="work-page-form w-full">
+        {error && (
+          <div ref={noticeRef}>
+            <ScreenNotice tone="error">{error}</ScreenNotice>
+          </div>
+        )}
         <Field>
           <FieldLabel htmlFor="work-role-name" required>
             Role name
@@ -188,7 +203,6 @@ function RoleForm({
             ))}
           </div>
         </fieldset>
-        {error && <FieldError>{error}</FieldError>}
         <div className="work-page-actions">
           <LoadingButton type="submit" loading={busy}>
             {role ? "Save changes" : "Add work role"}

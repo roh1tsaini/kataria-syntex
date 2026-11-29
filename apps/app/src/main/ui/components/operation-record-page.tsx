@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import { FileQuestion } from "lucide-react";
+import { FileQuestionMark } from "lucide-react";
 import { ApiError, friendlyError } from "@kataria-syntex/app-core";
 import {
   type OperationKind,
@@ -56,7 +56,7 @@ export function OperationRecordPage<K extends OperationKind>({
         <Empty>
           <EmptyHeader>
             <EmptyMedia variant="icon">
-              <FileQuestion aria-hidden />
+              <FileQuestionMark aria-hidden />
             </EmptyMedia>
             <EmptyTitle>Entry not found</EmptyTitle>
             <EmptyDescription>

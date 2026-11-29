@@ -118,8 +118,8 @@ export function QrLoginPanel({
         setReason(result.reason);
         setError(
           result.reason === "otp_expired"
-            ? "Code expired."
-            : "Code was not accepted. Check it and try again.",
+            ? "That code has expired. Request a new one."
+            : "That code was not accepted. Check it and try again.",
         );
       } else {
         setStatus(result.status);
@@ -189,6 +189,7 @@ export function QrLoginPanel({
               id="owner-totp"
               value={totp}
               onChange={(e) => setTotp(e.target.value)}
+              enterKeyHint="next"
               required
             />
           </Field>
@@ -237,6 +238,7 @@ export function QrLoginPanel({
                 id="login-otp"
                 value={otp}
                 onChange={(e) => setOtp(e.target.value)}
+                enterKeyHint="go"
                 required
               />
             </Field>
@@ -244,6 +246,16 @@ export function QrLoginPanel({
               Verify code
             </LoadingButton>
           </form>
+        )}
+      {status === "pending" &&
+        (proved ||
+          reason === "otp_required" ||
+          reason === "otp_expired" ||
+          reason === "invalid_proof") && (
+          <p role="status" className="auth-waiting">
+            <span className="auth-waiting-dot" aria-hidden />
+            Waiting for approval. Keep this page open.
+          </p>
         )}
       {notice && <p role="status">{notice}</p>}
       <FieldError>{error}</FieldError>

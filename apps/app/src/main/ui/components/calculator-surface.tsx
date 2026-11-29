@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
 import { registerDataCache } from "@kataria-syntex/app-core";
@@ -168,6 +169,17 @@ export function CalculatorSurface(): ReactNode {
     return () => doc.removeEventListener("keydown", onKeyDown, true);
   }, [copyResult]);
 
+  // The floating panel leaves the workspace usable, so a click on the display
+  // or the blank part of the tape can land outside every control and drop
+  // focus out of the calculator; typed digits would then go nowhere. Moving
+  // focus to the surface keeps the keypad listening.
+  function keepKeypadFocus(event: ReactMouseEvent<HTMLDivElement>) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest("button, a, input, select, textarea")) return;
+    event.currentTarget.focus({ preventScroll: true });
+  }
+
   const glyphs: Partial<Record<CalculatorKey, string>> = {
     ...calculatorOperators,
     clear: state.phase === "typing" ? "C" : "AC",
@@ -179,7 +191,15 @@ export function CalculatorSurface(): ReactNode {
   };
 
   return (
-    <div ref={root} className="calculator-surface">
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- The handler only moves focus to this container; every action inside keeps its own keyboard support.
+    <div
+      ref={root}
+      className="calculator-surface"
+      // Programmatic focus only: it exists so a click on the display or the
+      // tape background keeps keystrokes on the keypad.
+      tabIndex={-1}
+      onClick={keepKeypadFocus}
+    >
       <CalculatorHistory
         history={state.history}
         onClear={() => {
@@ -197,13 +217,21 @@ export function CalculatorSurface(): ReactNode {
             size="xs"
             shape="capsule"
             className="calculator-copy"
+            data-copied={feedback?.copied ? "" : undefined}
             disabled={Boolean(state.error)}
             focusableWhenDisabled
             aria-keyshortcuts="Control+C Meta+C"
             onClick={() => void copyResult()}
           >
             {feedback?.copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-            {feedback?.copied ? "Copied" : "Copy"}
+            <span
+              // A new label node replays the settle motion on each change, so
+              // the confirmation is noticed where the result already is.
+              key={feedback?.copied ? "copied" : "copy"}
+              className="calculator-copy-label"
+            >
+              {feedback?.copied ? "Copied" : "Copy"}
+            </span>
           </Button>
           <span
             className="calculator-expression"
@@ -276,7 +304,15 @@ export function CalculatorSurface(): ReactNode {
                   ? key === state.pending?.operator
                   : undefined
               }
-              onClick={() => dispatchCalculator({ type: "key", key })}
+              onClick={() => {
+                dispatchCalculator({ type: "key", key });
+                // A tap is over in a moment, so the key echoes its press the
+                // same way a typed key does instead of relying on `:active`.
+                setFlash((previous) => ({
+                  key,
+                  count: (previous?.count ?? 0) + 1,
+                }));
+              }}
             >
               {key === "backspace" ? (
                 <Delete aria-hidden />
@@ -341,7 +377,9 @@ function CalculatorHistory({
                   size="xs"
                   shape="capsule"
                   className="calculator-tape-item"
-                  aria-label={`${expression} ${value}`}
+                  // Name what tapping does, not just what the row holds; the
+                  // tooltip alone never reaches a screen reader.
+                  aria-label={`${expression} ${value}. Use this result`}
                   title="Use this result"
                   onClick={() => dispatchCalculator({ type: "recall", id })}
                 >

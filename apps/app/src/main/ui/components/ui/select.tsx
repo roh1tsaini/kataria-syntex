@@ -1,7 +1,7 @@
 import * as React from "react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 import { cn } from "@/ui/lib/cn";
-import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react";
+import { ChevronDown, Check, ChevronUp } from "lucide-react";
 import {
   FieldActionSheet,
   useSmallScreen,
@@ -194,7 +194,7 @@ function SelectTrigger({
       {children}
       <SelectPrimitive.Icon
         render={
-          <ChevronDownIcon className="ui-trigger-chevron text-muted-foreground size-(--icon-size)" />
+          <ChevronDown className="ui-trigger-chevron text-muted-foreground size-(--icon-size)" />
         }
       />
     </SelectPrimitive.Trigger>
@@ -355,7 +355,7 @@ function SelectItem({
           <span className="pointer-events-none absolute right-3 flex size-(--icon-size) items-center justify-center text-primary" />
         }
       >
-        <CheckIcon className="pointer-events-none" />
+        <Check className="pointer-events-none" />
       </SelectPrimitive.ItemIndicator>
     </SelectPrimitive.Item>
   );
@@ -374,7 +374,7 @@ function SelectScrollUpButton({
       )}
       {...props}
     >
-      <ChevronUpIcon />
+      <ChevronUp />
     </SelectPrimitive.ScrollUpArrow>
   );
 }
@@ -392,7 +392,7 @@ function SelectScrollDownButton({
       )}
       {...props}
     >
-      <ChevronDownIcon />
+      <ChevronDown />
     </SelectPrimitive.ScrollDownArrow>
   );
 }

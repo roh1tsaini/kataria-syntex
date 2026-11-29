@@ -62,6 +62,12 @@ function ErrorFallback({
   const { pathname } = useLocation();
   const stale = isStaleBundle(error);
   const atHome = pathname === "/";
+  const titleRef = React.useRef<HTMLHeadingElement>(null);
+  // The crashed view is gone, so focus lands on the rescue heading and a
+  // screen reader hears what happened.
+  React.useEffect(() => {
+    titleRef.current?.focus();
+  }, []);
 
   return (
     <div className="error-fallback" role="alert">
@@ -70,13 +76,18 @@ function ErrorFallback({
           <TriangleAlert aria-hidden />
         </EmptyMedia>
         <EmptyHeader>
-          <EmptyTitle level={1} className="text-(length:--text-page)">
+          <EmptyTitle
+            ref={titleRef}
+            tabIndex={-1}
+            level={1}
+            className="text-(length:--text-page)"
+          >
             {stale ? "App needs a reload" : "This page could not open"}
           </EmptyTitle>
           <EmptyDescription>
             {stale
               ? "A newer version of the app is ready. Reload to continue."
-              : "Saved records are safe. Anything typed here that was not saved may need to be entered again."}
+              : "Saved records are safe. Anything you typed here that was not saved has to be entered again."}
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="error-fallback-actions">

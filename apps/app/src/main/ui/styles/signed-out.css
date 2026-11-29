@@ -25,22 +25,25 @@
   margin: 0 auto;
 }
 
+/* The mark and the appearance control sit on the form's own edges, so the
+   brand never floats away from the panel it introduces on a wide screen. */
+.auth-page .public-page-header,
+.approval-page .public-page-header {
+  max-width: var(--content-max-auth);
+}
+
 .auth-body {
   display: flex;
   width: 100%;
   flex: 1;
   align-items: center;
   justify-content: center;
-  padding: 56px 0;
+  padding: var(--space-12) 0;
 }
 
 .auth-frame {
   width: 100%;
-  max-width: 760px;
-}
-
-.auth-frame[data-step]:not([data-step="home"]) {
-  max-width: 448px;
+  max-width: var(--content-max-auth);
 }
 
 .auth-card {
@@ -53,6 +56,97 @@
   font-size: var(--text-page);
   font-weight: 600;
   letter-spacing: var(--tracking-heading);
+}
+
+/* A step change fades and rises once, so the next form reads as the next
+   step instead of a fresh page. Focus lands here for screen readers, and a
+   heading is not a control. */
+.auth-title:focus-visible {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-step {
+    animation: auth-step-enter var(--duration-morph-open) var(--ease-morph) both;
+  }
+}
+
+@keyframes auth-step-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-1-5));
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Waiting for the owner's code: what to ask for, then how long it lasts. */
+.auth-request {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.auth-request-lead {
+  color: var(--foreground);
+  font-weight: 500;
+  line-height: var(--leading-body);
+}
+
+.auth-request-meta {
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+}
+
+.auth-request-id {
+  padding: 0 var(--space-1);
+  border-radius: var(--shape-sm);
+  background: var(--muted);
+  color: var(--foreground);
+  font-weight: 600;
+  letter-spacing: var(--tracking-code);
+  overflow-wrap: anywhere;
+}
+
+/* The owner page keeps polling while the other device approves, so the wait
+   stays visible instead of looking frozen. */
+.auth-waiting {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--muted-foreground);
+  font-size: var(--text-dense);
+  line-height: var(--leading-body);
+}
+
+.auth-waiting-dot {
+  width: var(--space-2);
+  height: var(--space-2);
+  flex: none;
+  border-radius: var(--radius-full);
+  background: var(--primary);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .auth-waiting-dot {
+    animation: auth-waiting-pulse var(--duration-skeleton) var(--ease-pulse)
+      infinite;
+  }
+}
+
+@keyframes auth-waiting-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .public-page-footer {
@@ -75,7 +169,7 @@
   align-items: end;
   justify-content: space-between;
   gap: var(--space-6);
-  margin-bottom: 36px;
+  margin-bottom: var(--space-8);
 }
 
 .download-title {
@@ -151,16 +245,17 @@
 .qr-login-code {
   display: block;
   max-width: 100%;
-  padding: var(--space-inline) var(--surface-padding);
+  padding: var(--space-1-5) var(--space-grid);
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-control);
   background: var(--muted);
   color: var(--foreground);
   font-family: var(--font-code);
-  font-size: var(--text-meta);
+  font-size: var(--text-section);
   font-weight: 600;
   font-variant-numeric: tabular-nums slashed-zero;
   letter-spacing: var(--tracking-code);
+  line-height: var(--leading-body);
   white-space: normal;
   overflow-wrap: anywhere;
   word-break: break-all;
@@ -168,7 +263,7 @@
 
 .approval-frame {
   width: 100%;
-  max-width: 448px;
+  max-width: var(--content-max-auth);
 }
 
 .approval-details {
@@ -194,7 +289,7 @@
 @media (width < 768px) {
   .auth-body {
     align-items: flex-start;
-    padding: var(--space-12) 0 var(--space-8);
+    padding: var(--space-10) 0 var(--space-8);
   }
 
   .auth-card {
@@ -203,7 +298,7 @@
   }
 
   .download-content {
-    margin-top: 44px;
+    margin-top: var(--space-12);
   }
 
   .download-heading {

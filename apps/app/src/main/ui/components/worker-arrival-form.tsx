@@ -7,7 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash } from "lucide-react";
 import {
   canWork,
   IN_HOUSE_PARTY_ID,
@@ -734,7 +734,7 @@ function PortionInputs({
                       })
                     }
                   >
-                    <Trash2 aria-hidden />
+                    <Trash aria-hidden />
                     Remove
                   </Button>
                 </div>
@@ -892,7 +892,7 @@ const ArrivalPortionFields = memo(function ArrivalPortionFields({
               remove(portion.id);
             }}
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             Remove
           </Button>
         )}

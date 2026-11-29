@@ -1,6 +1,6 @@
 import { memo, useCallback, useId, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash } from "lucide-react";
 import {
   DOSE_UNIT_LABEL,
   canWork,
@@ -288,7 +288,7 @@ const IngredientCard = memo(function IngredientCard({
               onRemove(item.key);
             }}
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             Remove
           </Button>
         )}
@@ -1181,7 +1181,7 @@ export function ColorRecipeForm({
             disabled={locked}
             className="md:mr-auto"
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             <span>Delete recipe</span>
           </Button>
         )}

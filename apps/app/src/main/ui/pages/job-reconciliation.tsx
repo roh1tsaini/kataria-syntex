@@ -7,7 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Download,
-  FileQuestion,
+  FileQuestionMark,
   Info,
   Printer,
   Scale,
@@ -50,6 +50,7 @@ import { registerAccountKey } from "@/lib/query";
 import { readWorkerActionContext } from "@/lib/worker-save-context";
 import { useMasters } from "@/store/masters";
 import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { KgValue, MutedValue } from "@/ui/components/detail-values";
 import { JobWorkTabs } from "@/ui/components/job-work-tabs";
 import { useSectionChipsScroll } from "@/ui/hooks/use-section-chips-scroll";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -543,7 +544,7 @@ function StatementLoading() {
         <RegisterBar title={<Skeleton className="h-4 w-36" />} />
         <RegisterCard>
           <RegisterRowsSkeleton
-            kind="masters"
+            kind="sends"
             rows={3}
             label="Loading reconciliation"
           />
@@ -600,7 +601,11 @@ function QualityCardFacts({
       <div>
         <dt>Worker closing</dt>
         <dd>
-          {signedKgText(workerClosingKg)}
+          {workerClosingKg === null ? (
+            <MutedValue>—</MutedValue>
+          ) : (
+            signedKgText(workerClosingKg)
+          )}
           {diffClosingKg !== null && (
             <p className="job-fact-note">
               Difference {signedKgText(diffClosingKg)}
@@ -780,9 +785,11 @@ function QualityBalanceSection({
                       {signedFigure(row.closingKg)}
                     </td>
                     <td className="numeric">
-                      {row.dyerClosingKg === null
-                        ? "—"
-                        : signedFigure(row.dyerClosingKg)}
+                      {row.dyerClosingKg === null ? (
+                        <MutedValue>—</MutedValue>
+                      ) : (
+                        signedFigure(row.dyerClosingKg)
+                      )}
                       {row.diffClosingKg !== null && (
                         <div className="table-secondary">
                           Difference {signedFigure(row.diffClosingKg)}
@@ -820,9 +827,11 @@ function QualityBalanceSection({
                     {signedFigure(statement.totals.closingKg)}
                   </td>
                   <td className="numeric">
-                    {comparison.dyerClosingKg === null
-                      ? "—"
-                      : signedFigure(comparison.dyerClosingKg)}
+                    {comparison.dyerClosingKg === null ? (
+                      <MutedValue>—</MutedValue>
+                    ) : (
+                      signedFigure(comparison.dyerClosingKg)
+                    )}
                     {comparison.differences.closingKg !== null && (
                       <div className="table-secondary">
                         Difference{" "}
@@ -857,9 +866,11 @@ function LedgerSection({
         <CountPill>{statement.sends.length}</CountPill>
       </div>
       {statement.sends.length === 0 ? (
-        <p className="job-reconciliation-empty">
-          No challans sent in {statement.monthLabel}.
-        </p>
+        <RegisterCard>
+          <p className="job-reconciliation-empty">
+            No challans sent in {statement.monthLabel}.
+          </p>
+        </RegisterCard>
       ) : (
         <RegisterCard>
           {phone ? (
@@ -870,9 +881,11 @@ function LedgerSection({
                     quantity={
                       <div className="receipt-weight">
                         <span className="receipt-weight-value">
-                          {kgText(send.netKg)}
+                          <span className="receipt-weight-number">
+                            {fmtKg(send.netKg)}
+                          </span>{" "}
+                          <span className="receipt-weight-unit">kg sent</span>
                         </span>
-                        <span className="receipt-weight-unit">sent</span>
                         <p className="receipt-weight-stock">
                           {send.closed
                             ? "Closed"
@@ -922,7 +935,9 @@ function LedgerSection({
                         <div className="table-secondary">{send.quality}</div>
                       </td>
                       <td>
-                        <div className="tabular-nums">{fmtDay(send.date)}</div>
+                        <div className="tabular-nums text-muted-foreground">
+                          {fmtDay(send.date)}
+                        </div>
                         {(send.lotNo || send.allowanceKg) && (
                           <div className="table-secondary">
                             {[
@@ -960,9 +975,11 @@ function LedgerSection({
         <CountPill>{statement.returns.length}</CountPill>
       </div>
       {statement.returns.length === 0 ? (
-        <p className="job-reconciliation-empty">
-          No returns recorded in {statement.monthLabel}.
-        </p>
+        <RegisterCard>
+          <p className="job-reconciliation-empty">
+            No returns recorded in {statement.monthLabel}.
+          </p>
+        </RegisterCard>
       ) : (
         <RegisterCard>
           {phone ? (
@@ -973,7 +990,16 @@ function LedgerSection({
                     quantity={
                       <div className="receipt-weight">
                         <span className="receipt-weight-value">
-                          {ret.netKg === null ? "Unknown" : kgText(ret.netKg)}
+                          {ret.netKg === null ? (
+                            <MutedValue>Unknown</MutedValue>
+                          ) : (
+                            <>
+                              <span className="receipt-weight-number">
+                                {fmtKg(ret.netKg)}
+                              </span>{" "}
+                              <span className="receipt-weight-unit">kg</span>
+                            </>
+                          )}
                         </span>
                         <p className="receipt-weight-stock">
                           {ret.gainKg !== null
@@ -1039,7 +1065,9 @@ function LedgerSection({
                         )}
                       </td>
                       <td>
-                        <div className="tabular-nums">{fmtDay(ret.date)}</div>
+                        <div className="tabular-nums text-muted-foreground">
+                          {fmtDay(ret.date)}
+                        </div>
                         <div className="table-secondary">
                           {[
                             ret.lotNo ? `Lot ${ret.lotNo}` : null,
@@ -1052,7 +1080,11 @@ function LedgerSection({
                         </div>
                       </td>
                       <td className="numeric font-medium text-foreground">
-                        {ret.netKg === null ? "Unknown" : fmtKg(ret.netKg)}
+                        {ret.netKg === null ? (
+                          <MutedValue>Unknown</MutedValue>
+                        ) : (
+                          fmtKg(ret.netKg)
+                        )}
                       </td>
                       <td>
                         {ret.gainKg !== null
@@ -1151,18 +1183,28 @@ function WorkerComparisonSection({
           <dl className="job-facts">
             <div>
               <dt>Report or bill</dt>
-              <dd>{comparison.dyerReportNo ?? "Not entered"}</dd>
+              <dd>
+                {comparison.dyerReportNo ?? (
+                  <MutedValue>Not entered</MutedValue>
+                )}
+              </dd>
             </div>
             <div>
               <dt>Invoice numbers</dt>
-              <dd>{comparison.dyerInvoiceNos ?? "Not entered"}</dd>
+              <dd>
+                {comparison.dyerInvoiceNos ?? (
+                  <MutedValue>Not entered</MutedValue>
+                )}
+              </dd>
             </div>
             <div>
               <dt>Oil and chemical</dt>
               <dd>
-                {comparison.dyerOilKg === null
-                  ? "Not entered"
-                  : kgText(comparison.dyerOilKg)}
+                {comparison.dyerOilKg === null ? (
+                  <MutedValue>Not entered</MutedValue>
+                ) : (
+                  <KgValue kg={comparison.dyerOilKg} />
+                )}
               </dd>
             </div>
             {WORKER_TOTAL_FIELDS.map((field) => {
@@ -1172,11 +1214,13 @@ function WorkerComparisonSection({
                 <div key={field.id}>
                   <dt>{field.label}</dt>
                   <dd>
-                    {workerValue === null
-                      ? "Not entered"
-                      : field.signed
-                        ? signedKgText(workerValue)
-                        : kgText(workerValue)}
+                    {workerValue === null ? (
+                      <MutedValue>Not entered</MutedValue>
+                    ) : field.signed ? (
+                      signedKgText(workerValue)
+                    ) : (
+                      kgText(workerValue)
+                    )}
                     <p className="job-fact-note">
                       Ours {ourFigureText(field, statement)}
                       {difference !== null
@@ -1190,8 +1234,8 @@ function WorkerComparisonSection({
           </dl>
           {comparison.notes && (
             <div className="job-remarks">
-              <span className="job-fact-label">Notes</span>
-              {comparison.notes}
+              <h3 className="job-fact-label">Notes</h3>
+              <p>{comparison.notes}</p>
             </div>
           )}
         </div>
@@ -1278,7 +1322,10 @@ function SettlementsSection({
                     quantity={
                       <div className="receipt-weight">
                         <span className="receipt-weight-value">
-                          {kgText(item.kg)}
+                          <span className="receipt-weight-number">
+                            {fmtKg(item.kg)}
+                          </span>{" "}
+                          <span className="receipt-weight-unit">kg</span>
                         </span>
                       </div>
                     }
@@ -1346,7 +1393,7 @@ function SettlementsSection({
                         </div>
                       </td>
                       <td>
-                        <div className="tabular-nums">
+                        <div className="tabular-nums text-muted-foreground">
                           {fmtDateTime(item.updatedAt)}
                         </div>
                         {item.notes && (
@@ -1354,7 +1401,7 @@ function SettlementsSection({
                         )}
                       </td>
                       <td className="numeric font-medium text-foreground">
-                        {kgText(item.kg)}
+                        {fmtKg(item.kg)}
                       </td>
                       {canSettle && (
                         <td
@@ -2599,7 +2646,7 @@ export default function JobReconciliationPage() {
               <Empty>
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
-                    <FileQuestion aria-hidden />
+                    <FileQuestionMark aria-hidden />
                   </EmptyMedia>
                   <EmptyTitle>Settlement not found</EmptyTitle>
                   <EmptyDescription>

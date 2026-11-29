@@ -361,7 +361,15 @@ export function WeightScanDialog({
             className="weight-scan-reading"
             data-locked={locked ? "true" : undefined}
           >
-            <span className="weight-scan-value" aria-hidden={!locked}>
+            <span
+              className="weight-scan-value"
+              aria-hidden={!locked}
+              // A long reading shrinks to stay on one line instead of widening
+              // the footer; an ordinary six-digit reading keeps --text-page.
+              style={{
+                fontSize: `clamp(calc(var(--text-body) / var(--text-scale)), calc(100cqi / ${((shown?.text.length ?? 1) + 4) * 0.7}), var(--text-page))`,
+              }}
+            >
               {shown ? shown.text : "–"}
               <span className="weight-scan-unit">kg</span>
             </span>

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ChevronRight } from "lucide-react";
 import { fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
@@ -466,6 +466,15 @@ export function StaffFormPage({
     if (busy) return;
     confirmBack();
   };
+  const noticeRef = useRef<HTMLDivElement>(null);
+  // Save sits in the pinned bar, so bring a new problem into view.
+  useEffect(() => {
+    if (error)
+      noticeRef.current?.scrollIntoView({
+        block: "nearest",
+        behavior: "instant",
+      });
+  }, [error]);
   if (loading) return <WorkLayerSkeleton width="form" onBack={requestBack} />;
   const title = editing ? `Edit ${editing.name}` : "Add staff";
   return (
@@ -478,6 +487,11 @@ export function StaffFormPage({
     >
       {dialog}
       <form onSubmit={onSubmit} className="work-page-form w-full">
+        {error && (
+          <div ref={noticeRef}>
+            <ScreenNotice tone="error">{error}</ScreenNotice>
+          </div>
+        )}
         <div className="job-field-grid">
           <Field>
             <FieldLabel htmlFor="staff-name" required>
@@ -488,6 +502,8 @@ export function StaffFormPage({
               value={draft.name}
               onChange={(event) => onDraftChange({ name: event.target.value })}
               maxLength={60}
+              autoComplete="off"
+              autoCapitalize="words"
               required
               disabled={busy}
             />
@@ -504,6 +520,7 @@ export function StaffFormPage({
               }
               autoComplete="off"
               autoCapitalize="none"
+              spellCheck={false}
               maxLength={32}
               required
               disabled={busy}
@@ -518,6 +535,7 @@ export function StaffFormPage({
               type="tel"
               value={draft.phone}
               onChange={(event) => onDraftChange({ phone: event.target.value })}
+              autoComplete="off"
               required
               disabled={busy}
             />
@@ -535,7 +553,7 @@ export function StaffFormPage({
               sheetTitle="Work role"
             >
               <SelectTrigger id="staff-role" layout="field" required>
-                <SelectValue placeholder="Choose a work role">
+                <SelectValue placeholder="Choose work role">
                   {
                     roles.data?.roles.find(
                       (role) => role.id === draft.workRoleId,
@@ -561,6 +579,9 @@ export function StaffFormPage({
                 <SelectItem value="__add_role">Add work role…</SelectItem>
               </SelectContent>
             </Select>
+            {roles.isError && (
+              <FieldError>{friendlyError(roles.error)}</FieldError>
+            )}
           </Field>
         </div>
         <Field>
@@ -571,12 +592,12 @@ export function StaffFormPage({
             value={draft.email}
             onChange={(event) => onDraftChange({ email: event.target.value })}
             autoComplete="off"
+            autoCapitalize="none"
+            spellCheck={false}
             maxLength={200}
             disabled={busy}
           />
         </Field>
-        {roles.isError && <FieldError>{friendlyError(roles.error)}</FieldError>}
-        {error && <FieldError>{error}</FieldError>}
         <div className="work-page-actions">
           <LoadingButton type="submit" loading={busy}>
             {editing ? "Save changes" : "Add staff"}

@@ -117,6 +117,14 @@ for (const theme of ["light", "dark"] as const) {
     ).toBeVisible();
     await expect(page.getByText(/AM01307/).first()).toBeVisible();
     await expect(page.getByText("Invoice 25020722").first()).toBeVisible();
+    // A worker closing figure nobody entered yet stays a muted dash, so it
+    // never reads as a recorded zero.
+    await expect(
+      page
+        .locator("td .text-muted-foreground, dd .text-muted-foreground")
+        .filter({ hasText: "—" })
+        .first(),
+    ).toBeVisible();
     await fits(page);
 
     // 3. Fill worker invoice and weight figures & verify difference + save

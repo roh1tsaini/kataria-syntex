@@ -20,7 +20,7 @@ import {
 import {
   ChevronRight,
   KeyRound,
-  Palette,
+  SunMoon,
   RefreshCw,
   ShieldCheck,
   type LucideIcon,
@@ -109,7 +109,7 @@ const SECTION_META: Record<
 > = {
   appearance: {
     label: "Appearance",
-    icon: Palette,
+    icon: SunMoon,
     description: "Color mode, themes, text size and contrast",
   },
   updates: {
@@ -515,7 +515,7 @@ function SettingsLinks({ phone = false }: { phone?: boolean }) {
             </span>
           </span>
           <ChevronRight
-            className="size-4 shrink-0 text-muted-foreground"
+            className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
             aria-hidden
           />
         </>
@@ -524,7 +524,7 @@ function SettingsLinks({ phone = false }: { phone?: boolean }) {
           <span>{label}</span>
           {/* Leaves Settings for its own page, unlike a section row. */}
           <ChevronRight
-            className="settings-nav-leave size-4 shrink-0 text-muted-foreground"
+            className="settings-nav-leave size-(--icon-size-sm) shrink-0 text-muted-foreground"
             aria-hidden
           />
         </>
@@ -586,7 +586,7 @@ function SettingsWindow() {
       return opener;
     return (
       document.querySelector<HTMLElement>(
-        ".shell-sidebar-footer .shell-nav-link",
+        '.shell-sidebar-footer a.shell-nav-link[href="/settings"]',
       ) ??
       document.getElementById("main-content") ??
       false
@@ -797,7 +797,7 @@ function SettingsPage() {
                     </span>
                   )}
                   <ChevronRight
-                    className="size-4 shrink-0 text-muted-foreground"
+                    className="size-(--icon-size-sm) shrink-0 text-muted-foreground"
                     aria-hidden
                   />
                 </Link>

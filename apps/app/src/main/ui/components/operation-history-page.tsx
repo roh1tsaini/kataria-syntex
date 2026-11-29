@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { History } from "lucide-react";
+import { RotateCcwClock } from "lucide-react";
 import {
   friendlyError,
   readOperationHistory,
@@ -182,7 +182,7 @@ export function OperationHistoryPage({
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <History aria-hidden />
+                <RotateCcwClock aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No saved changes yet</EmptyTitle>
             </EmptyHeader>

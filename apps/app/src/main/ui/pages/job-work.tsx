@@ -16,7 +16,6 @@ import {
   ArrowUpFromLine,
   Building2,
   ClipboardCheck,
-  Truck,
 } from "lucide-react";
 import {
   canWork,
@@ -597,7 +596,7 @@ export function JobWorkPage() {
           pending === null
             ? "Pending kg unknown"
             : `${fmtKg(pending)} kg pending`,
-        detail: `${fmtKg(send.netKg)} kg sent · ${send.lotNo ?? "No lot"} · ${send.denier ?? "No denier"} · ${send.ownerName}`,
+        detail: `${fmtKg(send.netKg)} kg sent · ${send.lotNo ? `Lot ${send.lotNo}` : "No lot"} · ${send.denier ?? "No denier"} · ${send.ownerName}`,
         status: status(send, { board: true }),
       };
     },
@@ -939,7 +938,7 @@ export function JobWorkPage() {
                           <Empty className="m-3 border-0 md:m-4">
                             <EmptyHeader>
                               <EmptyMedia variant="icon">
-                                <Truck aria-hidden />
+                                <ArrowUpFromLine aria-hidden />
                               </EmptyMedia>
                               <EmptyTitle>No sends yet</EmptyTitle>
                               <EmptyDescription>
@@ -1036,7 +1035,9 @@ export function JobWorkPage() {
                                         facts={[
                                           send.number,
                                           fmtDay(send.date),
-                                          send.lotNo ?? "No lot",
+                                          send.lotNo
+                                            ? `Lot ${send.lotNo}`
+                                            : "No lot",
                                           send.denier ?? "No denier",
                                           send.ownerName,
                                         ]}
@@ -1193,11 +1194,9 @@ export function JobWorkPage() {
                                 </table>
                               </RegisterTable>
                             )}
+                            {presentation !== "table" && revealEnd}
                           </RegisterViewPanel>
                         )}
-                        {rows.length > 0 &&
-                          presentation !== "table" &&
-                          revealEnd}
                       </RegisterCard>
                     </>
                   )}

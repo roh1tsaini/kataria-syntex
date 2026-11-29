@@ -91,6 +91,16 @@
   white-space: nowrap;
 }
 
+/* Copy and Clear stay compact for a mouse, but a touch screen gets the same
+   reach as every other control even where the wide layout keeps the small
+   size token. */
+@media (pointer: coarse) {
+  .calculator-history-heading > .ui-button,
+  .calculator-display-top > .ui-button {
+    min-block-size: var(--touch-min);
+  }
+}
+
 /* The shared flat surface recipe: `--card` fill and a hairline edge, one
    compact line centred in the tape area entries will fill, matching the
    in-page empty states instead of a dashed placeholder. */
@@ -182,6 +192,34 @@
   border-radius: var(--radius-surface);
   background: var(--background);
   font-variant-numeric: tabular-nums;
+}
+
+/* The surface takes pointer focus so keystrokes keep reaching the keypad. It
+   is a container, not an action, so it draws no focus box. */
+.calculator-surface:focus {
+  outline: none;
+}
+
+/* Copy confirms itself beside the result, the same way the app's other
+   confirmations settle in once when they appear. Opening the calculator is
+   not a confirmation, so the first paint stays still. */
+@media (prefers-reduced-motion: no-preference) {
+  .calculator-copy[data-copied] > svg,
+  .calculator-copy[data-copied] .calculator-copy-label {
+    animation: calculator-copy-settle var(--duration-morph-open)
+      var(--ease-morph);
+  }
+}
+
+@keyframes calculator-copy-settle {
+  from {
+    opacity: 0;
+    translate: 0 var(--space-1);
+  }
+}
+
+.calculator-copy-label {
+  display: inline-block;
 }
 
 .calculator-display-top > .ui-button:not(:hover, :active) {

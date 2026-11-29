@@ -127,12 +127,15 @@
 .work-tab[data-shift="right"] {
   translate: var(--tab-drag-space) 0;
 }
-/* Inactive tabs are plain muted labels; hover adds only a quiet fill. */
-.work-tab:hover {
-  background: var(--muted);
-}
-.dark .work-tab:hover {
-  background: color-mix(in srgb, var(--card) 55%, var(--background));
+/* Inactive tabs are plain muted labels; hover adds only a quiet fill, and
+   only on pointers that can hover, so a tap never leaves a stuck fill. */
+@media (hover: hover) {
+  .work-tab:hover {
+    background: var(--muted);
+  }
+  .dark .work-tab:hover {
+    background: color-mix(in srgb, var(--card) 55%, var(--background));
+  }
 }
 .work-tab[data-active="true"],
 .work-tab[data-active="true"]:hover {
@@ -201,7 +204,20 @@
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out),
+    opacity var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
+}
+/* A calm strip: with a mouse, an inactive tab shows its close button only
+   while the pointer is over the tab or keyboard focus is in it. The button
+   keeps its room, so the label never shifts, and touch keeps it visible. */
+@media (hover: hover) and (pointer: fine) {
+  .work-tab:not([data-active="true"], [data-dragging="true"], :hover)
+    .work-tab-close:not(:focus-visible) {
+    opacity: 0;
+  }
+  .work-tab:has(.work-tab-select:focus-visible) .work-tab-close {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   :is(.work-tab-close, .work-tab-add):not(:disabled):active {
@@ -227,18 +243,20 @@
   opacity: 0.45;
   cursor: default;
 }
-.work-tab-add:not(:disabled):hover {
-  border-color: var(--input);
-  background: var(--surface-hover);
-  color: var(--foreground);
+@media (hover: hover) {
+  .work-tab-add:not(:disabled):hover {
+    border-color: var(--input);
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
+  .work-tab-close:hover {
+    background: var(--secondary-hover);
+    color: var(--foreground);
+  }
 }
 .work-tab-add[aria-expanded="true"] {
   border-color: var(--ring);
   color: var(--primary);
-}
-.work-tab-close:hover {
-  background: var(--secondary-hover);
-  color: var(--foreground);
 }
 .work-tab-close:active,
 .work-tab-add:active {

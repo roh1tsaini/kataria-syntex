@@ -61,6 +61,7 @@ export function MasterFormPage({
     confirmBack();
   };
   const formRef = useRef<HTMLFormElement>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
   const formId = useId();
   const label =
     MASTER_LISTS.find((list) => list.kind === kind)?.singular ?? "record";
@@ -94,7 +95,16 @@ export function MasterFormPage({
       if (cause instanceof ApiError && cause.code === "master_name_taken") {
         setErrors({ name: friendlyError(cause) });
         requestAnimationFrame(() => focusFirstInvalid(formRef.current));
-      } else setError(friendlyError(cause));
+      } else {
+        setError(friendlyError(cause));
+        // Save sits in the pinned bar, so bring the problem into view.
+        requestAnimationFrame(() =>
+          noticeRef.current?.scrollIntoView({
+            block: "nearest",
+            behavior: "instant",
+          }),
+        );
+      }
     } finally {
       pending.current = false;
       setSaving(false);
@@ -123,7 +133,11 @@ export function MasterFormPage({
           }}
         >
           <fieldset disabled={saving || !canManage} className="work-page-form">
-            {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
+            {error && (
+              <div ref={noticeRef}>
+                <ScreenNotice tone="error">{error}</ScreenNotice>
+              </div>
+            )}
             <MasterFields
               value={draft}
               onChange={setDraft}

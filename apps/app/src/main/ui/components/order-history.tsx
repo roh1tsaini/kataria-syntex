@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { History } from "lucide-react";
+import { RotateCcwClock } from "lucide-react";
 import { friendlyError, toastUpdate } from "@kataria-syntex/app-core";
 import {
   formatOrderNumber,
@@ -150,7 +150,7 @@ export function OrderHistoryPage({
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <History aria-hidden />
+                <RotateCcwClock aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No saved changes yet</EmptyTitle>
             </EmptyHeader>

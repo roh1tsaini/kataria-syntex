@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Printer, Trash2, TriangleAlert } from "lucide-react";
+import { Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
   canWork,
   financialYearLabel,
@@ -484,7 +484,7 @@ const PackingBoxCard = memo(function PackingBoxCard({
               onRemove(box.key);
             }}
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             Remove
           </Button>
         )}

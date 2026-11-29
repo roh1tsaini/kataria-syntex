@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import {
   Ban,
   Check,
-  FileQuestion,
-  History,
+  FileQuestionMark,
+  RotateCcwClock,
   PencilLine,
   RotateCcw,
-  Trash2,
+  Trash,
 } from "lucide-react";
 import { ApiError, fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
@@ -206,7 +206,7 @@ export function OrderNotAvailablePage({ onBack }: { onBack: () => void }) {
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <FileQuestion aria-hidden />
+            <FileQuestionMark aria-hidden />
           </EmptyMedia>
           <EmptyTitle>Order not found</EmptyTitle>
           <EmptyDescription>
@@ -655,7 +655,7 @@ export function OrderDetailsPage({
     {
       id: "history",
       label: "Change history",
-      icon: History,
+      icon: RotateCcwClock,
       disabled: busy,
       onSelect: onHistory,
     },
@@ -1030,7 +1030,7 @@ export function OrderDetailsPage({
             disabled={disabled}
             onClick={() => void remove()}
           >
-            <Trash2 aria-hidden="true" />
+            <Trash aria-hidden="true" />
             Delete order
           </Button>
         </div>

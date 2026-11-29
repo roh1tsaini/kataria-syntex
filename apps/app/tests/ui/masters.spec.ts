@@ -89,6 +89,13 @@ test("failed initial loading can retry into an actionable empty list and list li
   ).toHaveAttribute("aria-current", "page");
 });
 
+async function chooseUnit(page: Page, unit: "kg" | "g") {
+  await page
+    .getByRole("group", { name: "Weight unit", exact: true })
+    .getByRole("button", { name: unit, exact: true })
+    .click();
+}
+
 async function choose(page: Page, field: string, option: string) {
   await page.getByRole("combobox", { name: field, exact: true }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -326,9 +333,16 @@ test("party locations keep one default and job-worker details persist", async ({
   const form = page.locator('[data-work-page="master-form"]');
   await form.getByLabel("Name", { exact: true }).fill("Surat Dyeing Works");
   await form.getByRole("button", { name: "supplier", exact: true }).click();
-  await form
-    .getByRole("checkbox", { name: "Job worker details", exact: true })
-    .check();
+  // The job worker role reveals its own details; no second switch repeats it.
+  const jobWorkerRole = form.getByRole("button", {
+    name: "job worker",
+    exact: true,
+  });
+  await jobWorkerRole.click();
+  await expect(jobWorkerRole).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    form.getByRole("checkbox", { name: "Job worker details" }),
+  ).toHaveCount(0);
   await form
     .getByRole("spinbutton", { name: "Dye batch capacity (cones)" })
     .fill("80");
@@ -545,7 +559,7 @@ test("tare average converts kg and grams without changing saved weight", async (
   await expect(
     form.getByRole("textbox", { name: "Weight per piece (kg)" }),
   ).toHaveValue("0.025");
-  await choose(page, "Weight unit", "g");
+  await chooseUnit(page, "g");
   await expect(
     form.getByRole("textbox", { name: "Weight per piece (g)" }),
   ).toHaveValue("25");
@@ -978,6 +992,8 @@ test("quality parts build the fused name, spellings find it and duplicates are r
   await expect(form.getByLabel("Name", { exact: true })).toHaveValue(
     "3/30 SPUN",
   );
+  // HSN, tube nose and other names are optional extras under More details.
+  await form.getByRole("button", { name: "More details", exact: true }).click();
   await form.getByLabel("HSN code", { exact: true }).fill("55092100");
   await form.getByLabel("Tube nose color", { exact: true }).fill("Pink");
   await fits(page);
@@ -1049,6 +1065,24 @@ test("shades search by code pair and Hindi name, parties keep role details", asy
   ).toHaveValue("310");
   await page.goBack();
 
+  // The built-in In-house worker keeps its name and job-worker role fixed.
+  await page.getByRole("searchbox").fill("In-house");
+  await page
+    .getByRole("button", { name: "Edit In-house", exact: true })
+    .click();
+  const inHouse = page.locator('[data-work-page="master-form"]');
+  const inHouseName = inHouse.getByLabel("Name", { exact: true });
+  await expect(inHouseName).toHaveValue("In-house");
+  await expect(inHouseName).toHaveAttribute("readonly", "");
+  await expect(inHouseName).toHaveAttribute("data-readonly", /.*/);
+  const inHouseRole = inHouse.getByRole("button", {
+    name: "job worker",
+    exact: true,
+  });
+  await expect(inHouseRole).toHaveAttribute("aria-pressed", "true");
+  await expect(inHouseRole).toBeDisabled();
+  await page.goBack();
+
   await page.getByRole("button", { name: "Add party", exact: true }).click();
   const party = page.locator('[data-work-page="master-form"]');
   await party.getByLabel("Name", { exact: true }).fill("Quiet test buyer");
@@ -1103,7 +1137,7 @@ test("entry pickers find a quality by another spelling and tare material saves",
   await choose(page, "Item type", "Tube / cone");
   await choose(page, "Tube material", "PVC");
   await tare.getByLabel("Name", { exact: true }).fill("42g PVC test cone");
-  await choose(page, "Weight unit", "g");
+  await chooseUnit(page, "g");
   await tare
     .getByRole("textbox", { name: "Weight per piece (g)", exact: true })
     .fill("42");

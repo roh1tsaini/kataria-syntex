@@ -1,6 +1,6 @@
 import { memo, useCallback, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Boxes, Plus, Printer, Trash2, TriangleAlert } from "lucide-react";
+import { Boxes, Plus, Printer, Trash, TriangleAlert } from "lucide-react";
 import {
   canWork,
   CHALLAN_SERIES,
@@ -609,7 +609,7 @@ const ChallanRowCard = memo(function ChallanRowCard({
               onRemove(row.key);
             }}
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             Remove
           </Button>
         )}

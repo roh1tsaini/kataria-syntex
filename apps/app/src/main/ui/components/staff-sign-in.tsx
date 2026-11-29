@@ -69,17 +69,20 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
     >
       {request ? (
         <>
-          <div className="ui-surface text-(length:--text-meta) text-muted-foreground">
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <span className="font-medium text-foreground">
-                Sign-in request
-              </span>
-              <code className="rounded-(--shape-sm) bg-muted px-1.5 py-0.5 text-(length:--text-meta) font-semibold tracking-(--tracking-code) text-foreground break-all">
+          <div className="ui-surface auth-request">
+            <p className="auth-request-lead">
+              Ask the owner for your 8-digit sign-in code.
+            </p>
+            <p className="auth-request-meta">
+              It works once and stops working after 5 minutes.
+            </p>
+            {/* The owner's Settings list labels each code with this request,
+                so both sides can match the right device. */}
+            <p className="auth-request-meta">
+              Request{" "}
+              <code className="auth-request-id">
                 {request.requestId.slice(0, 8)}
               </code>
-            </div>
-            <p className="mt-1.5 leading-normal">
-              Ask the owner for your 8-digit sign-in code. Valid for 5 minutes.
             </p>
           </div>
           <Field data-invalid={Boolean(error)} data-disabled={busy}>
@@ -94,6 +97,7 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
               pattern="[0-9]{8}"
               placeholder="12345678"
               disabled={busy}
+              enterKeyHint="go"
               aria-invalid={Boolean(error)}
               aria-describedby={error ? "staff-login-error" : undefined}
               required
@@ -144,6 +148,7 @@ export function StaffSignIn({ siteKey }: { siteKey: string | null }) {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
+              enterKeyHint="go"
               maxLength={200}
               disabled={busy}
               aria-invalid={Boolean(error)}

@@ -81,6 +81,7 @@ export function SuffixInput({
       autoCorrect="off"
       autoComplete="off"
       spellCheck={false}
+      enterKeyHint="go"
       // eslint-disable-next-line jsx-a11y/no-autofocus -- The surrounding approval flow opens this field for immediate code entry.
       autoFocus
       aria-invalid={!!error}

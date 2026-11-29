@@ -80,6 +80,11 @@ for (const mode of ["light", "dark"]) {
     });
     await page.goto("/auth");
     await expect(
+      page.getByText("Use the account your owner set up for you.", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
       page.getByRole("button", {
         name: /create account|generate|approve device|SMS/i,
       }),

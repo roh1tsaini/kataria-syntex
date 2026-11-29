@@ -122,9 +122,9 @@ test("search finds a packed box and opens the packing record", async ({
   await expect(page).toHaveURL(
     (url) =>
       url.pathname === "/packing" &&
-      url.searchParams.get("task") === `edit:${packed.id}`,
+      url.searchParams.get("task") === `view:${packed.id}`,
   );
-  await expect(page.locator('[data-work-page="packing-form"]')).toBeVisible();
+  await expect(page.locator('[data-work-page="packing-detail"]')).toBeVisible();
 });
 
 test("search filters settings and opens the first typed result with Enter", async ({

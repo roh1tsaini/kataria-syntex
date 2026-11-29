@@ -331,7 +331,7 @@ describe("workspace search", () => {
         id: "pack-1",
         category: "packing",
         title: "YELLOW-LOT",
-        href: "/packing?task=edit:pack-1",
+        href: "/packing?task=view:pack-1",
         badge: "2 boxes",
       }),
     ]);
@@ -341,7 +341,7 @@ describe("workspace search", () => {
         id: "ch-1",
         category: "challans",
         title: "DC1-7",
-        href: "/challans?task=edit:ch-1",
+        href: "/challans?task=view:ch-1",
         badge: "Sample Pass",
       }),
     ]);

@@ -101,6 +101,12 @@
   }
 }
 
+@container work-page (inline-size < 36rem) {
+  .pvc-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Two-column field pairs on wide entry forms; one column on phone. */
 .pvc-field-grid {
   display: grid;

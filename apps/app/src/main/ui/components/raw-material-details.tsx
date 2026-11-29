@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { History, PencilLine, Scale, Trash2 } from "lucide-react";
+import { RotateCcwClock, PencilLine, Scale, Trash } from "lucide-react";
 import {
   fmtDay,
   fmtKg,
@@ -149,7 +149,7 @@ export function RawMaterialDetailsPage({
     {
       id: "change-history",
       label: "Change history",
-      icon: History,
+      icon: RotateCcwClock,
       disabled: deleting,
       onSelect: onHistory,
     },
@@ -235,7 +235,7 @@ export function RawMaterialDetailsPage({
             loading={deleting}
             onClick={() => onDelete(entry)}
           >
-            <Trash2 aria-hidden="true" />
+            <Trash aria-hidden="true" />
             {openingStock ? "Delete opening stock" : "Delete receipt"}
           </LoadingButton>
         </div>

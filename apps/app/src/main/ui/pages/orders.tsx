@@ -16,7 +16,7 @@ import {
   Building2,
   Check,
   ClipboardList,
-  History,
+  RotateCcwClock,
   Plus,
   RotateCcw,
 } from "lucide-react";
@@ -279,7 +279,12 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
           <span className="record-id">{orderName(row)}</span>
         </p>
       </td>
-      <td>{orderLineSummary(row)}</td>
+      <td>
+        <p className="text-foreground">{orderLineSummary(row)}</p>
+        {row.orderType && (
+          <p className="table-secondary">{orderTypeLabel(row.orderType)}</p>
+        )}
+      </td>
       <td className="tabular-nums whitespace-nowrap">
         <p>{fmtDay(row.date)}</p>
         <p className="table-secondary">
@@ -295,9 +300,6 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
             </Badge>
           )}
         </div>
-        {row.orderType && (
-          <p className="table-secondary">{orderTypeLabel(row.orderType)}</p>
-        )}
       </td>
       <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
@@ -579,7 +581,9 @@ export function OrdersPage() {
   const requestStatusChange = useCallback(
     (order: OrderRecord, target: OrderStatus) => {
       if (!canManage) {
-        toastError("You don't have permission to change order status.");
+        toastError(
+          "You don't have permission to change order status. Ask the owner for access.",
+        );
         return;
       }
       if (!canTransitionOrder(order, target)) {
@@ -753,7 +757,7 @@ export function OrdersPage() {
       list.push({
         label: "History",
         name: `History for ${num}`,
-        icon: History,
+        icon: RotateCcwClock,
         onSelect: () => history(row.id),
       });
       return list;
@@ -796,7 +800,9 @@ export function OrdersPage() {
   const onUnsupportedDrop = useCallback(
     (_row: OrderRecord, targetId: string) => {
       if (!canManage) {
-        toastError("You don't have permission to change order status.");
+        toastError(
+          "You don't have permission to change order status. Ask the owner for access.",
+        );
         return;
       }
       toastError(unsupportedOrderDropReason(targetId as OrderStatus));

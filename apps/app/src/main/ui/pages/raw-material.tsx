@@ -19,7 +19,7 @@ import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import {
   ArrowUpFromLine,
   Building2,
-  History,
+  RotateCcwClock,
   PackageOpen,
   Plus,
   Scale,
@@ -988,7 +988,7 @@ export function RawMaterialPage() {
         {
           label: "History",
           name: `History for ${entry.entryKind === "opening_stock" ? "opening stock" : (entry.supplierName ?? "receipt")}`,
-          icon: History,
+          icon: RotateCcwClock,
           title: "Entry history",
           onSelect: () => appendLayer({ kind: "history", id: entry.id }),
         },

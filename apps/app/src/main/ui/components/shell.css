@@ -78,16 +78,20 @@
   width: var(--sidebar-icon-size);
   height: var(--sidebar-icon-size);
 }
-.shell-sidebar-toggle[data-slot="button"]:hover {
-  background: var(--muted);
-  color: var(--foreground);
+/* Shell hover fills follow the shared buttons: only pointers that can really
+   hover get them, so a tap on a touch screen never leaves a stuck fill. */
+@media (hover: hover) {
+  .shell-sidebar-toggle[data-slot="button"]:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
+  .shell-sidebar .shell-sidebar-toggle[data-slot="button"]:hover {
+    background: var(--sidebar-hover);
+  }
 }
 .shell-sidebar-toggle[data-slot="button"]:active {
   background: var(--secondary-hover);
   color: var(--foreground);
-}
-.shell-sidebar .shell-sidebar-toggle[data-slot="button"]:hover {
-  background: var(--sidebar-hover);
 }
 .shell-sidebar .shell-sidebar-toggle[data-slot="button"]:active {
   background: var(--sidebar-pressed);
@@ -140,10 +144,12 @@
     transform: scale(0.975);
   }
 }
-.shell-search-trigger:hover {
-  border-color: var(--input);
-  background: var(--surface-hover);
-  color: var(--foreground);
+@media (hover: hover) {
+  .shell-search-trigger:hover {
+    border-color: var(--input);
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
 }
 .shell-search-trigger:active {
   border-color: var(--input-hover);
@@ -176,7 +182,7 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
-  gap: calc(var(--space-unit) * 5);
+  gap: var(--space-5);
   overflow-y: auto;
   padding: 0 var(--surface-padding) var(--space-grid);
   scrollbar-width: thin;
@@ -236,11 +242,22 @@
   text-overflow: clip;
   white-space: normal;
 }
-.shell-nav-link:hover {
+@media (hover: hover) {
+  .shell-nav-link:hover {
+    background: var(--sidebar-hover);
+    color: var(--foreground);
+  }
+  .shell-nav-link:hover svg {
+    color: var(--foreground);
+  }
+}
+/* Calculator keeps the hover fill while its panel or dialog is open, the same
+   open state the company picker shows, so the open tool is never unmarked. */
+.shell-nav-link[aria-expanded="true"] {
   background: var(--sidebar-hover);
   color: var(--foreground);
 }
-.shell-nav-link:hover svg {
+.shell-nav-link[aria-expanded="true"] svg {
   color: var(--foreground);
 }
 .shell-nav-link:active {
@@ -458,12 +475,18 @@
   gap: var(--space-inline);
   margin-inline-start: auto;
 }
+/* The skip link appears below the status bar, macOS traffic lights or window
+   caption, never underneath them, and hides fully above the window edge. */
 .shell-skip-link {
+  --skip-link-top: calc(
+    var(--space-3) +
+      max(var(--safe-area-inset-top), var(--tl-inset), var(--chrome-top-inset))
+  );
   position: fixed;
-  top: var(--space-3);
-  left: var(--space-3);
+  top: var(--skip-link-top);
+  left: max(var(--space-3), var(--safe-area-inset-left));
   z-index: 100;
-  transform: translateY(calc(-100% - var(--space-4)));
+  transform: translateY(calc(-100% - var(--skip-link-top) - var(--space-1)));
   padding: var(--space-2-5) var(--space-4);
   border-radius: var(--radius-control);
   background: var(--primary);
@@ -471,6 +494,7 @@
 }
 .shell-skip-link:focus {
   transform: none;
+  box-shadow: var(--shadow-popover);
 }
 .mobile-shell-header {
   display: none;
@@ -533,11 +557,13 @@
   border-radius: var(--radius-control);
 }
 .shell-sidebar
-  .company-switcher-sidebar[data-slot="button"]:is(
-    :hover,
-    [aria-expanded="true"]
-  ) {
+  .company-switcher-sidebar[data-slot="button"][aria-expanded="true"] {
   background: var(--sidebar-hover);
+}
+@media (hover: hover) {
+  .shell-sidebar .company-switcher-sidebar[data-slot="button"]:hover {
+    background: var(--sidebar-hover);
+  }
 }
 .shell-sidebar .company-switcher-sidebar[data-slot="button"]:active {
   background: var(--sidebar-pressed);
@@ -580,9 +606,11 @@
 .ui-button.company-switcher-drawer[data-slot="button"][data-shape="capsule"] {
   border-radius: calc(var(--company-pill-h) / 2);
 }
-.company-switcher-drawer[data-slot="button"]:hover {
-  border-color: var(--input-hover);
-  background-color: var(--surface-active);
+@media (hover: hover) {
+  .company-switcher-drawer[data-slot="button"]:hover {
+    border-color: var(--input-hover);
+    background-color: var(--surface-active);
+  }
 }
 .company-switcher-drawer[data-slot="button"]:is(
     :active,
@@ -720,8 +748,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   background: var(--sidebar-hover);
   background-clip: border-box;
 }
-.shell-drawer-header [data-slot="button"][data-variant="secondary"]:hover {
-  background: var(--sidebar-pressed);
+@media (hover: hover) {
+  .shell-drawer-header [data-slot="button"][data-variant="secondary"]:hover {
+    background: var(--sidebar-pressed);
+  }
 }
 .shell-drawer-header [data-slot="button"][data-variant="secondary"]:active {
   background: color-mix(in srgb, var(--sidebar), var(--foreground) 15%);
@@ -764,6 +794,15 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   min-width: 0;
   flex-direction: column;
   gap: var(--space-section);
+}
+/* The form body is the width a form really has, so its field grids reflow on
+   their own room rather than the window's: a wide window with the sidebar open
+   can leave a form barely wider than a phone. Container on wide layouts only,
+   so the phone presentation keeps its stacked fields unchanged. */
+@media (width >= 768px) {
+  .work-page-body {
+    container: work-page / inline-size;
+  }
 }
 .work-page-form {
   display: flex;
@@ -2327,7 +2366,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     transform: translate3d(0, 0, 0);
   }
   [data-phase="closed"] > .phone-search-results {
-    transform: translate3d(0, -8px, 0);
+    transform: translate3d(0, calc(-1 * var(--space-2)), 0);
   }
   [data-phase="open"] > .phone-search-exit {
     transform: scale(1);

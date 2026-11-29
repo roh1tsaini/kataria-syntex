@@ -8,7 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { History, PackageCheck, Plus, Printer, Trash2 } from "lucide-react";
+import {
+  PackageCheck,
+  Plus,
+  Printer,
+  RotateCcwClock,
+  Trash,
+} from "lucide-react";
 import {
   canWork,
   financialYearLabel,
@@ -37,6 +43,7 @@ import {
   useOperationRegister,
 } from "@/lib/operation-queries";
 import { OperationRecordPage } from "@/ui/components/operation-record-page";
+import { PackingDetailsPage } from "@/ui/components/packing-details";
 import { WorkLayerSkeleton } from "@/ui/components/work-layer-skeleton";
 
 const OperationHistoryPage = lazy(() =>
@@ -98,15 +105,17 @@ import {
   useWorkLayers,
 } from "@/ui/lib/work-layers";
 
-type PackingLayer = { kind: "new" } | { kind: "edit" | "history"; id: string };
+type PackingLayer =
+  { kind: "new" } | { kind: "view" | "edit" | "history"; id: string };
 
 const packingLayers = createWorkLayers<PackingLayer>(
   (part) => {
     if (part === "new") return { kind: "new" };
-    const match = /^(edit|history):(.+)$/.exec(part);
-    return match && isWorkLayerId(match[2])
-      ? { kind: match[1] === "history" ? "history" : "edit", id: match[2] }
-      : null;
+    const match = /^(view|edit|history):(.+)$/.exec(part);
+    if (!match || !isWorkLayerId(match[2])) return null;
+    const [, kind, id] = match;
+    if (kind !== "view" && kind !== "edit" && kind !== "history") return null;
+    return { kind, id };
   },
   (layer) => (layer.kind === "new" ? "new" : `${layer.kind}:${layer.id}`),
 );
@@ -286,12 +295,48 @@ export function PackingPage() {
         }),
       );
   };
-  const closeSavedForm = (saved: {
-    id: string | null;
-    printStickers: boolean;
-  }) => {
-    closeLayers(0);
+  const closeSavedForm = (
+    index: number,
+    saved: { id: string | null; printStickers: boolean },
+  ) => {
+    // Closing the form alone returns to the page it came from: the read-first
+    // detail after an edit, the register after a new entry.
+    closeLayers(index);
     if (saved.printStickers && saved.id) openSavedStickers(saved.id);
+  };
+
+  // Deletion is asked for here so the register row and the detail page share
+  // one confirmation, one toast and one focus restore.
+  const deletePacking = (row: PackingDraft) => {
+    if (!companyId) return;
+    void confirm({
+      title: "Delete this packing entry?",
+      description:
+        "The entry moves to the Recycle bin and its stock movement is reversed.",
+      confirmLabel: "Delete",
+      destructive: true,
+      onConfirm: async () => {
+        try {
+          await deleteOperationEntry(
+            "packing",
+            companyId,
+            row.id,
+            row.revision,
+          );
+          recoverRowFocus(row.id);
+          void invalidateOperations(companyId).catch(() => undefined);
+          toast.success("Moved to the Recycle bin");
+          // A deleted record never reads back, so the register takes over
+          // whether the delete came from a row or from the record's page.
+          closeLayers(0);
+        } catch (error) {
+          toast.error("Could not delete the entry", {
+            description: friendlyError(error),
+          });
+          throw error;
+        }
+      },
+    });
   };
 
   const actionsFor = (row: PackingDraft): RegisterAction[] => [
@@ -309,7 +354,7 @@ export function PackingPage() {
     {
       label: "History",
       name: "History for " + packingTitle(row),
-      icon: History,
+      icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: row.id }),
     },
     ...(companyId && canSave
@@ -317,34 +362,8 @@ export function PackingPage() {
           {
             label: "Delete",
             name: "Delete " + packingTitle(row),
-            icon: Trash2,
-            onSelect: () => {
-              void confirm({
-                title: "Delete this packing entry?",
-                description:
-                  "The entry moves to the Recycle bin and its stock movement is reversed.",
-                confirmLabel: "Delete",
-                destructive: true,
-                onConfirm: async () => {
-                  try {
-                    await deleteOperationEntry(
-                      "packing",
-                      companyId,
-                      row.id,
-                      row.revision,
-                    );
-                    recoverRowFocus(row.id);
-                    void invalidateOperations(companyId).catch(() => undefined);
-                    toast.success("Moved to the Recycle bin");
-                  } catch (error) {
-                    toast.error("Could not delete the entry", {
-                      description: friendlyError(error),
-                    });
-                    throw error;
-                  }
-                },
-              });
-            },
+            icon: Trash,
+            onSelect: () => deletePacking(row),
           },
         ]
       : []),
@@ -385,6 +404,7 @@ export function PackingPage() {
           <MetricStrip
             className="register-summary"
             label="Packing summary"
+            filtered={Boolean(search.trim() || activeFilters.length)}
             pending={recordsQuery.isPlaceholderData}
             metrics={[
               {
@@ -414,7 +434,9 @@ export function PackingPage() {
                   : "0",
                 detail:
                   companyId && summary && summary.rejectBoxes > 0
-                    ? `${summary.rejectBoxes.toLocaleString("en-IN")} reject`
+                    ? `${summary.rejectBoxes.toLocaleString("en-IN")} ${
+                        summary.rejectBoxes === 1 ? "reject" : "rejects"
+                      }`
                     : undefined,
               },
             ]}
@@ -482,7 +504,7 @@ export function PackingPage() {
               ) : companyId && recordsQuery.isPending ? (
                 <DelayedSkeleton>
                   <RegisterRowsSkeleton
-                    kind="orders"
+                    kind="packing"
                     rows={3}
                     label="Loading packing"
                   />
@@ -534,7 +556,10 @@ export function PackingPage() {
                             quantity={
                               <div className="receipt-weight">
                                 <span className="receipt-weight-value">
-                                  {fmtKg(row.totalNetKg)} kg
+                                  {fmtKg(row.totalNetKg)}
+                                  <span className="receipt-weight-unit">
+                                    kg
+                                  </span>
                                 </span>
                                 <p className="receipt-weight-stock">
                                   {row.totalBoxes}{" "}
@@ -547,7 +572,7 @@ export function PackingPage() {
                               type="button"
                               className="receipt-title text-left"
                               onClick={() =>
-                                appendLayer({ kind: "edit", id: row.id })
+                                appendLayer({ kind: "view", id: row.id })
                               }
                             >
                               {packingTitle(row)}
@@ -571,7 +596,10 @@ export function PackingPage() {
                                     variant="warning"
                                     className="status-badge"
                                   >
-                                    {row.rejectBoxes} reject
+                                    {row.rejectBoxes}{" "}
+                                    {row.rejectBoxes === 1
+                                      ? "reject"
+                                      : "rejects"}
                                   </Badge>
                                 </div>
                               ) : undefined
@@ -655,7 +683,7 @@ export function PackingPage() {
                                     type="button"
                                     className="record-link"
                                     onClick={() =>
-                                      appendLayer({ kind: "edit", id: row.id })
+                                      appendLayer({ kind: "view", id: row.id })
                                     }
                                   >
                                     {packingTitle(row)}
@@ -690,13 +718,16 @@ export function PackingPage() {
                                       variant="warning"
                                       className="status-badge"
                                     >
-                                      {row.rejectBoxes} reject
+                                      {row.rejectBoxes}{" "}
+                                      {row.rejectBoxes === 1
+                                        ? "reject"
+                                        : "rejects"}
                                     </Badge>
                                   </div>
                                 )}
                               </td>
                               <td className="text-right font-semibold tabular-nums text-foreground">
-                                {fmtKg(row.totalNetKg)} kg
+                                {fmtKg(row.totalNetKg)}
                                 <div className="table-secondary font-normal">
                                   Gross {fmtKg(row.totalGrossKg)} · Tare{" "}
                                   {fmtKg(row.totalLessKg)}
@@ -760,6 +791,28 @@ export function PackingPage() {
                   onBack={back}
                 />
               </Suspense>
+            ) : layer.kind === "view" ? (
+              <OperationRecordPage
+                kind="packing"
+                company={companyId}
+                id={layer.id}
+                onBack={back}
+              >
+                {(record, lockedBoxIds) => (
+                  <PackingDetailsPage
+                    record={record}
+                    lockedBoxIds={lockedBoxIds}
+                    canManage={canSave}
+                    onBack={back}
+                    onEdit={() => appendLayer({ kind: "edit", id: record.id })}
+                    onStickers={() => setStickerRecord(record)}
+                    onHistory={() =>
+                      appendLayer({ kind: "history", id: record.id })
+                    }
+                    onDelete={deletePacking}
+                  />
+                )}
+              </OperationRecordPage>
             ) : layer.kind === "edit" ? (
               <OperationRecordPage
                 kind="packing"
@@ -773,7 +826,7 @@ export function PackingPage() {
                     initialDraft={record}
                     lockedBoxIds={lockedBoxIds}
                     onBack={back}
-                    onSaved={closeSavedForm}
+                    onSaved={(saved) => closeSavedForm(index, saved)}
                   />
                 )}
               </OperationRecordPage>
@@ -782,7 +835,7 @@ export function PackingPage() {
                 companyId={companyId}
                 initialDraft={null}
                 onBack={back}
-                onSaved={closeSavedForm}
+                onSaved={(saved) => closeSavedForm(index, saved)}
               />
             )}
           </div>

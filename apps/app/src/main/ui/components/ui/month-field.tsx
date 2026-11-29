@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
-import { CalendarDays, ChevronLeft, ChevronRight } from "lucide-react";
+import { Calendar, ChevronLeft, ChevronRight } from "lucide-react";
 
 import {
   FieldActionSheet,
@@ -439,7 +439,7 @@ export function MonthField({
               aria-expanded={smallScreen ? open : undefined}
               render={<InputGroupButton size="icon-sm" className="shrink-0" />}
             >
-              <CalendarDays aria-hidden="true" />
+              <Calendar aria-hidden="true" />
             </PopoverTrigger>
           </InputGroupAddon>
         </InputGroup>

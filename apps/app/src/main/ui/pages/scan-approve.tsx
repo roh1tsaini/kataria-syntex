@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams, Navigate, Link } from "react-router-dom";
-import { CheckCircle2, RefreshCw, ShieldCheck } from "lucide-react";
+import { CircleCheck, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, useAuth, friendlyError } from "@kataria-syntex/app-core";
 import type { QrLoginInfo } from "@kataria-syntex/shared";
 import { BrandLockup } from "@/ui/components/brand";
@@ -132,7 +132,7 @@ export function ScanApprovePage() {
             <CardHeader>
               <LeadTile>
                 {approvedAs ? (
-                  <CheckCircle2 aria-hidden />
+                  <CircleCheck aria-hidden />
                 ) : (
                   <ShieldCheck aria-hidden />
                 )}

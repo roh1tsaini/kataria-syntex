@@ -67,6 +67,17 @@ function Buttons() {
         <Button variant="destructive-solid">Delete</Button>
       </section>
       <section
+        aria-label="Small controls"
+        style={{ display: "flex", flexWrap: "wrap", gap: 8 }}
+      >
+        <Button size="sm" variant="outline">
+          Sort records
+        </Button>
+        <Button size="xs" variant="ghost">
+          Clear
+        </Button>
+      </section>
+      <section
         aria-label="Footer"
         style={{
           padding: "var(--overlay-padding)",

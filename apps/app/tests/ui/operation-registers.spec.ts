@@ -296,6 +296,9 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
 
   // Reopen the challan and verify edit reason validation & history.
   await page.getByRole("button", { name: /^DC1-1\b/ }).click();
+  // A saved record opens its read-first page; editing is one step on.
+  await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
+  await page.getByRole("button", { name: "Edit challan", exact: true }).click();
   await expect(challanForm).toBeVisible();
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(
@@ -307,6 +310,9 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   await challanForm.getByLabel("Remarks", { exact: true }).fill("Gate 2");
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(challanForm).toBeHidden();
+  // A save returns to the page it came from: the challan's read-first page.
+  await expect(page.locator('[data-work-page="challan-detail"]')).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(page.getByRole("button", { name: /^DC1-1\b/ })).toBeVisible();
 
   const moreActions = page.getByRole("button", {
@@ -325,7 +331,12 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   // Verify packed-box lock on packing: box 1 locked, box 2 still editable!
   await page.goto("/packing");
   await page.getByRole("button", { name: lotNo, exact: true }).click();
+  // The read-first page names the boxes a challan already uses, and editing
+  // is one step on from it.
+  await expect(page.locator('[data-work-page="packing-detail"]')).toBeVisible();
   await expect(page.getByText("Used in challan")).toBeVisible();
+  await page.getByRole("button", { name: "Edit packing", exact: true }).click();
+  await expect(page.locator('[data-work-page="packing-form"]')).toBeVisible();
   // Lot, shade and denier fold into one stock summary row once a source is
   // picked; open it when it starts folded.
   const stockRow = page.getByRole("button", {
@@ -367,6 +378,8 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   }
   await page.getByRole("button", { name: "Save changes", exact: true }).click();
   await expect(page.locator('[data-work-page="packing-form"]')).toBeHidden();
+  // A save returns to the page it came from: the packing entry's read-first page.
+  await expect(page.locator('[data-work-page="packing-detail"]')).toBeVisible();
 });
 
 test("color recipes save, search, delete to recycle bin, and restore across reload", async ({
@@ -682,6 +695,7 @@ test("packing customer defaults stickers, challan transport and references persi
 
   // Reopen the challan and confirm Transport and references auto-opens with saved values.
   await page.getByRole("button", { name: /^DC1-1\b/ }).click();
+  await page.getByRole("button", { name: "Edit challan", exact: true }).click();
   await expect(
     challanForm.getByLabel("P/P / R.R / M.R. No.", { exact: true }),
   ).toHaveValue("PP-77");

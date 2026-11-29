@@ -13,7 +13,7 @@ const CLIENT_MESSAGES = {
   network_error:
     "Could not reach the server. Check your connection and try again.",
   http_500: SERVER_FAULT_MESSAGE,
-  http_502: "The server is temporarily unavailable. Try again in a moment.",
+  http_502: "The server is not responding right now. Try again in a moment.",
 } satisfies Record<ClientCode, string>;
 
 const SERVER_MESSAGES = {
@@ -21,15 +21,16 @@ const SERVER_MESSAGES = {
     "That quantity is no longer available. Refresh the stock and try again.",
   job_work_conflict:
     "This send-out changed. Reload it before receiving more yarn.",
-  invalid_job_work: "Check the quantities, dates, colors and tare selections.",
+  invalid_job_work:
+    "Check the quantities, dates and selections on this form, then save again.",
   return_correction_required:
-    "Give a reason to correct recorded return measurements, recovery status or an existing match.",
+    "Give a reason to change return weights, recovery status or an existing match.",
   worker_send_closed:
     "This send is closed. Mark the returned portion as recovered missing yarn if that is what arrived.",
   missing_quantity_required:
     "Enter a known missing quantity, or choose the whole remaining case.",
   missing_quantity_exceeds_balance:
-    "That quantity exceeds the selected missing responsibility. Reload and check the amount.",
+    "That quantity is more than the missing yarn you selected. Check the amount and try again.",
   missing_case_conflict:
     "This missing-yarn case changed or is already resolved. Reload it before continuing.",
   missing_responsibility_open:
@@ -41,7 +42,7 @@ const SERVER_MESSAGES = {
   colour_program_revision_conflict:
     "This color program entry changed. Reload it before saving your changes.",
   invalid_order_transition:
-    "This order status cannot be changed that way. Reload and check its lines.",
+    "This order cannot move to that status. Reload it and check each line's status.",
   stock_revision_conflict:
     "This stock changed. Reload it and check the remaining quantity again.",
   stock_check_required:
@@ -53,17 +54,19 @@ const SERVER_MESSAGES = {
   history_version_exhausted:
     "This record has reached its change limit. Ask the owner to check it.",
   operation_stock_unavailable:
-    "The stock is no longer available in that quantity.",
+    "That stock is no longer available in this quantity. Reload the entry and check the amount.",
   operation_stock_changed:
     "The stock details changed. Choose the source again.",
   operation_stock_in_use:
-    "A saved movement already uses one or more of these boxes.",
-  operation_number_unavailable: "This numbering series has reached its limit.",
+    "A saved movement already uses one or more of these boxes. Keep their source, lot, color, denier and weights.",
+  operation_number_unavailable:
+    "This numbering series has run out. Ask the owner to check the numbering settings.",
   operation_revision_changed:
-    "Someone changed this entry. Reopen it and try again.",
+    "This entry changed. Reopen it before saving your changes.",
   operation_challan_reason_required:
     "Enter a reason for the amendment. The challan type and number stay the same.",
-  operation_recipe_limit: "This shade has reached its recipe limit.",
+  operation_recipe_limit:
+    "This shade has reached its recipe limit. Remove one before adding another.",
   operation_conflict:
     "This entry was already saved with different details. Check the saved entry before saving again.",
   operation_expired:
@@ -72,23 +75,25 @@ const SERVER_MESSAGES = {
     "This name is already in the list. Open that record or use another name.",
   invalid_request: "Check the form fields and try again.",
   invalid_identifier: "Enter a valid username, mobile number or email address.",
-  not_found: "This record could not be found. It may have been deleted.",
-  forbidden: "You don't have permission to do this.",
+  not_found:
+    "This record could not be found. Refresh the list; it may have been deleted.",
+  forbidden: "You don't have permission to do this. Ask the owner for access.",
   unauthorized: "Your session expired. Sign in again.",
   // auth / otp
-  invalid_code: "Wrong code. Try again.",
-  otp_expired: "Code expired. Request a new one.",
-  rate_limited: "Too many requests. Wait a moment and try again.",
-  auth_not_ready: "Sign-in is not ready. Ask the owner to check setup.",
+  invalid_code: "That code was not accepted. Check it and try again.",
+  otp_expired: "That code has expired. Request a new one.",
+  rate_limited: "Too many attempts. Wait a moment and try again.",
+  auth_not_ready: "Sign-in is not ready. Ask the owner to set it up.",
   recent_totp_required: "Confirm with your authenticator code to continue.",
   turnstile_required: "Complete the browser security check.",
   turnstile_failed: "The browser security check expired. Try again.",
   // qr login
   qr_code_invalid: "That code is not valid or was already used.",
-  qr_code_expired: "That code has expired. Ask for a new one.",
+  qr_code_expired: "That code has expired. Request a new one.",
   qr_code_mismatch: "That code doesn't match. Check the other device's screen.",
-  qr_already_approved: "This code was already approved.",
-  qr_rate_limited: "Too many QR attempts. Wait a moment and try again.",
+  qr_already_approved:
+    "This code was already approved. Check the other device; it may be signed in now.",
+  qr_rate_limited: "Too many attempts. Wait a moment and try again.",
   internal_server_error: SERVER_FAULT_MESSAGE,
   // updates — the blocking update gate handles this code; the entry only
   // satisfies the exhaustive Record for toasts that never special-case it.

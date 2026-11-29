@@ -30,16 +30,11 @@ import type {
 } from "@/lib/platform";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
+import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";
 import { BackButton, DialogIconButton } from "@/ui/components/icon-button";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { SystemNoticeHeader } from "@/ui/components/system-notice-header";
 import { Skeleton } from "@/ui/components/motion";
 import "./android-permissions.css";
 
@@ -155,20 +150,18 @@ function permissionAction(
   return null;
 }
 
+/** The setup page's lead mark: 64px tile, granted state included. */
 function PermissionMedallion({
   permission,
   granted,
-  size = "lg",
 }: {
   permission: DevicePermissionKey;
   granted: boolean;
-  size?: "lg" | "sm";
 }) {
   const Icon = granted ? CircleCheck : PERMISSION_ICON[permission];
   return (
     <span
       className="perm-medallion"
-      data-size={size}
       data-granted={granted || undefined}
       aria-hidden
     >
@@ -720,6 +713,7 @@ export function PermissionPromptSheet({
   const entry = shown ? permissionEntry(shown) : null;
   const status = shown ? (permissions.statuses?.[shown] ?? null) : null;
   const action = entry ? permissionAction(entry, status, permissions) : null;
+  const HeaderIcon = entry ? PERMISSION_ICON[entry.key] : null;
   const busy = shown ? permissions.busy[shown] === true : false;
 
   const latest = useRef({ onGranted, onOpenChange });
@@ -757,24 +751,19 @@ export function PermissionPromptSheet({
       >
         {entry && (
           <>
-            <div className="perm-sheet-header">
-              <PermissionMedallion
-                permission={entry.key}
-                granted={status === "granted"}
-                size="sm"
-              />
-              <DialogTitle
-                ref={titleRef}
-                tabIndex={-1}
-                className="perm-sheet-title"
-              >
-                {entry.stepHeading}
-              </DialogTitle>
-              <DialogIconButton className="perm-sheet-close" disabled={busy} />
-              <DialogDescription className="perm-sheet-description">
-                {entry.summary}
-              </DialogDescription>
-            </div>
+            <SystemNoticeHeader
+              className="perm-sheet-header"
+              icon={HeaderIcon ? <HeaderIcon aria-hidden /> : null}
+              title={entry.stepHeading}
+              description={entry.summary}
+              titleRef={titleRef}
+              action={
+                <DialogIconButton
+                  className="perm-sheet-close"
+                  disabled={busy}
+                />
+              }
+            />
             <div className="perm-sheet-body" aria-live="polite">
               {status && status !== "prompt" && (
                 <div className="perm-setup-status">

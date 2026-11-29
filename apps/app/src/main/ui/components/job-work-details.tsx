@@ -1,7 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Copy, History, Link2Off, MessageCircle, Printer } from "lucide-react";
+import {
+  Copy,
+  RotateCcwClock,
+  Link2Off,
+  MessageCircle,
+  Printer,
+} from "lucide-react";
 import {
   canWork,
   fmtDay,
@@ -277,7 +283,7 @@ export function JobWorkDetails({
         {
           id: "change-history",
           label: "Change history",
-          icon: History,
+          icon: RotateCcwClock,
           onSelect: onHistory,
         },
       ]

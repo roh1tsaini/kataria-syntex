@@ -22,7 +22,9 @@ export type RegisterKind =
   | "masters"
   | "colorRecipes"
   | "recycle"
-  | "pvc";
+  | "pvc"
+  | "packing"
+  | "challan";
 
 const COLUMNS: Record<RegisterKind, readonly string[]> = {
   orders: ["Order / party", "Items / targets", "Dates", "Status", "Actions"],
@@ -53,6 +55,14 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
     "Weight / tube kg",
     "Allowance",
     "Balance kg",
+    "Actions",
+  ],
+  packing: ["Lot / shade", "Date", "Boxes / cones", "Net kg", "Actions"],
+  challan: [
+    "Challan / party",
+    "Type / date",
+    "Items / counts",
+    "Net kg",
     "Actions",
   ],
 };
@@ -96,9 +106,18 @@ export function RegisterRowsSkeleton({
       ? 3
       : kind === "sends" || kind === "pvc" || kind === "colorRecipes"
         ? 2
-        : 1;
+        : kind === "packing"
+          ? 3
+          : kind === "challan"
+            ? 6
+            : 1;
   const hasWeight =
-    kind === "raw" || kind === "sends" || kind === "arrivals" || kind === "pvc";
+    kind === "raw" ||
+    kind === "sends" ||
+    kind === "arrivals" ||
+    kind === "pvc" ||
+    kind === "packing" ||
+    kind === "challan";
   return (
     <div role="status" aria-label={label} className="register-loading">
       <span className="sr-only">{label}</span>

@@ -256,6 +256,7 @@
   --scale-guide-ratio: 3;
   --weight-scan-dialog-w: 560px;
   --weight-scan-stage-h: 300px;
+  --content-max-auth: 448px;
   --content-max-compact: 800px;
   --content-max-form: 720px;
   --content-max: 1120px;
@@ -797,6 +798,10 @@
 @media (pointer: coarse) {
   :root {
     --touch-min: 44px;
+    /* Small and extra-small controls follow the touch minimum on touch
+     * screens, including tablets wider than 768px: the 32px dense size stays
+     * a fine-pointer value only. */
+    --control-h-sm: var(--touch-min);
     --work-tab-bar-h: 56px;
     --wc-btn-w: 48px;
   }

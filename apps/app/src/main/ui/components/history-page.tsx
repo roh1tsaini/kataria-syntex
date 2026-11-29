@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { History } from "lucide-react";
+import { RotateCcwClock } from "lucide-react";
 import {
   canWork,
   type HistoryPayload,
@@ -161,7 +161,7 @@ export function HistoryPage({
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <History aria-hidden />
+                <RotateCcwClock aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No saved changes yet</EmptyTitle>
             </EmptyHeader>

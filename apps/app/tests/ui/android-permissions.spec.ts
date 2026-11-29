@@ -376,12 +376,20 @@ test("the in-app prompt keeps its primary action on top when stacked", async ({
   expect(primary && fallback).toBeTruthy();
   if (primary && fallback && primary.y !== fallback.y)
     expect(primary.y).toBeLessThan(fallback.y);
+  const title = await sheet
+    .getByRole("heading", { name: "Allow camera access" })
+    .boundingBox();
   const description = await sheet
     .getByText("Scan weighing-scale displays and device sign-in QR codes.")
     .boundingBox();
   const box = await sheet.boundingBox();
-  expect(description && box).toBeTruthy();
-  // The description runs the sheet's full width, not a column beside the icon.
-  if (description && box)
-    expect(description.width).toBeGreaterThan(box.width * 0.6);
+  expect(title && description && box).toBeTruthy();
+  // The shared system-notice header: one lead tile, then the title and its
+  // one plain sentence in the same column, so the copy starts beside the tile
+  // instead of spanning the sheet beneath it.
+  if (title && description && box) {
+    expect(Math.abs(description.x - title.x)).toBeLessThan(1);
+    expect(Math.abs(description.width - title.width)).toBeLessThan(1);
+    expect(title.x - box.x).toBeGreaterThan(0);
+  }
 });

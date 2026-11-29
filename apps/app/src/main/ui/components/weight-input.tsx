@@ -20,6 +20,7 @@ import {
   InputGroupInput,
 } from "@/ui/components/ui/input-group";
 import { FieldDescription } from "@/ui/components/ui/field";
+import { Spinner } from "@/ui/components/ui/spinner";
 import { toast } from "@/ui/components/toast";
 import { cn } from "@/ui/lib/cn";
 import type { FittedWeight, WeightUnit } from "@/ui/lib/weight-scan";
@@ -285,6 +286,9 @@ export function WeightInput({
   const cameraAvailable = cameraAvailability === true;
   const [scanner, setScanner] = useState<{ Dialog: ScanDialog } | null>(null);
   const [open, setOpen] = useState(false);
+  // True only while the scanner's code is still arriving, so a slow first
+  // Scan shows that the tap landed instead of doing nothing.
+  const [opening, setOpening] = useState(false);
   const [note, setNote] = useState<{ value: string; problem: string } | null>(
     null,
   );
@@ -346,17 +350,21 @@ export function WeightInput({
   };
 
   const startScan = () => {
-    loadScanDialog().then(
-      (component) => {
-        setScanner({ Dialog: component });
-        setOpen(true);
-      },
-      () =>
-        toast.error("Couldn’t open the scanner", {
-          description:
-            "Check the connection and try again, or type the weight.",
-        }),
-    );
+    if (opening) return;
+    setOpening(true);
+    loadScanDialog()
+      .then(
+        (component) => {
+          setScanner({ Dialog: component });
+          setOpen(true);
+        },
+        () =>
+          toast.error("Couldn't open the scanner", {
+            description:
+              "Check the connection and try again, or type the weight.",
+          }),
+      )
+      .finally(() => setOpening(false));
   };
 
   const askForCamera = () => {
@@ -389,7 +397,12 @@ export function WeightInput({
           onChange={(event) => onChange(event.target.value)}
           onFocus={(event) => {
             clearPendingBlur();
-            if (phone && canScan) flushPointerBlurs();
+            if (phone && canScan) {
+              flushPointerBlurs();
+              // The phone pill is the only Scan control here, so start its
+              // code while staff type instead of on the tap that needs it.
+              void loadScanDialog().catch(() => {});
+            }
             setFocused(true);
             onFocus?.(event);
           }}
@@ -457,12 +470,17 @@ export function WeightInput({
                 className="weight-scan-trigger"
                 aria-label="Scan from scale"
                 aria-describedby={scanForId}
-                title="Scan from scale"
+                aria-busy={opening || undefined}
+                title="Scan from scale (Alt+S)"
                 onPointerEnter={() => void loadScanDialog().catch(() => {})}
                 onFocus={() => void loadScanDialog().catch(() => {})}
                 onClick={needsCameraAccess ? askForCamera : startScan}
               >
-                <ScanLine className="weight-scan-icon" aria-hidden />
+                {opening ? (
+                  <Spinner className="weight-scan-icon" aria-hidden />
+                ) : (
+                  <ScanLine className="weight-scan-icon" aria-hidden />
+                )}
                 <span id={scanForId} hidden>
                   For {label}
                 </span>
@@ -476,6 +494,7 @@ export function WeightInput({
           buttonRef={scanRef}
           fieldRef={inputRef}
           label={label}
+          opening={opening}
           onScan={needsCameraAccess ? askForCamera : startScan}
           onEnter={() => {
             clearPendingBlur();
@@ -524,6 +543,7 @@ function ScanPill({
   buttonRef,
   fieldRef,
   label,
+  opening,
   onScan,
   onEnter,
   onLeave,
@@ -531,11 +551,27 @@ function ScanPill({
   buttonRef: RefObject<HTMLButtonElement | null>;
   fieldRef: RefObject<HTMLInputElement | null>;
   label: string;
+  /** The scanner's code is still arriving after a tap. */
+  opening: boolean;
   onScan: () => void;
   onEnter: () => void;
   onLeave: (relatedTarget: EventTarget | null) => void;
 }) {
   const pillId = useId();
+  // The pill cancels the pointerdown default to keep the keyboard up, which
+  // also suppresses `:active`, so its press echo is driven from state.
+  const [pressed, setPressed] = useState(false);
+
+  useEffect(() => {
+    if (!pressed) return;
+    const release = () => setPressed(false);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, [pressed]);
 
   useLayoutEffect(() => {
     const pill = buttonRef.current;
@@ -603,8 +639,14 @@ function ScanPill({
       type="button"
       className="weight-scan-pill"
       aria-describedby={pillId}
+      aria-busy={opening || undefined}
+      data-pressed={pressed ? "" : undefined}
       // Keep focus, and so the keyboard, on the field while tapping.
-      onPointerDown={(event) => event.preventDefault()}
+      onPointerDown={(event) => {
+        event.preventDefault();
+        if (event.button === 0) setPressed(true);
+      }}
+      onPointerLeave={() => setPressed(false)}
       onClick={onScan}
       onFocus={onEnter}
       onKeyDown={(event) => {
@@ -631,7 +673,7 @@ function ScanPill({
         }
       }}
     >
-      <ScanLine aria-hidden />
+      {opening ? <Spinner aria-hidden /> : <ScanLine aria-hidden />}
       Scan weight
       <span id={pillId} hidden>
         For {label}

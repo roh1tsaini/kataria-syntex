@@ -309,6 +309,31 @@ export function HomePage() {
   );
   const rawSummary = rawInvalid ? null : (overview?.summary.raw ?? null);
 
+  // One notice per topic: a role that misses one source reads one line group,
+  // and a bad load offers one Try again instead of one per failure.
+  const deniedSources = [
+    ...(ordersAllowed ? [] : ["Orders are unavailable with your access."]),
+    ...(rawAllowed
+      ? []
+      : ["Receipts and factory stock are unavailable with your access."]),
+    ...(jobAllowed
+      ? []
+      : ["Job work and returns are unavailable with your access."]),
+  ];
+  // A role covering no source at all reads the overview's own empty state
+  // instead, so the same fact never appears twice on one screen.
+  const accessNotes =
+    !ordersAllowed && !rawAllowed && !jobAllowed ? [] : deniedSources;
+  const overviewErrors = [
+    ...(overviewError ? [overviewError] : []),
+    ...(rawInvalid ? ["Could not load receipts and stock."] : []),
+    ...((overview?.summary.missingBalances ?? 0) > 0
+      ? [
+          "Some worker balances are unavailable. Their pending amounts and actions remain unavailable until refreshed.",
+        ]
+      : []),
+  ];
+
   const refresh = useCallback(() => {
     setTick((value) => value + 1);
     void appQueryClient.invalidateQueries({
@@ -482,17 +507,10 @@ export function HomePage() {
             )
           ) : (
             <>
-              {!rawAllowed && (
-                <ScreenNotice tone="info">
-                  Receipts and factory stock are unavailable with your access.
-                </ScreenNotice>
+              {accessNotes.length > 0 && (
+                <ScreenNotice tone="info">{accessNotes.join(" ")}</ScreenNotice>
               )}
-              {!jobAllowed && (
-                <ScreenNotice tone="info">
-                  Job work and returns are unavailable with your access.
-                </ScreenNotice>
-              )}
-              {overviewError && (
+              {overviewErrors.length > 0 && (
                 <ScreenNotice
                   tone="error"
                   action={
@@ -501,32 +519,7 @@ export function HomePage() {
                     </Button>
                   }
                 >
-                  {overviewError}
-                </ScreenNotice>
-              )}
-              {rawInvalid && (
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button variant="outline" size="sm" onClick={refresh}>
-                      Try again
-                    </Button>
-                  }
-                >
-                  Could not load receipts and stock.
-                </ScreenNotice>
-              )}
-              {(overview?.summary.missingBalances ?? 0) > 0 && (
-                <ScreenNotice
-                  tone="error"
-                  action={
-                    <Button variant="outline" size="sm" onClick={refresh}>
-                      Try again
-                    </Button>
-                  }
-                >
-                  Some worker balances are unavailable. Their pending amounts
-                  and actions remain unavailable until refreshed.
+                  {overviewErrors.join(" ")}
                 </ScreenNotice>
               )}
               {rawAllowed && !rawInvalid && !overviewError && (

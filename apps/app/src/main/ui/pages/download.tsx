@@ -10,6 +10,7 @@ import type { ReleaseManifest } from "@kataria-syntex/shared";
 import { detectDownloadTarget, type DownloadTarget } from "@/lib/platform";
 import { BrandLockup } from "@/ui/components/brand";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { LoadingButton } from "@/ui/components/loading-button";
 import { Button } from "@/ui/components/ui/button";
 import { Badge } from "@/ui/components/ui/badge";
 import { ThemeSelect } from "@/ui/components/ui/theme-select";
@@ -292,6 +293,9 @@ function PlatformSection({
 export function DownloadPage() {
   const [release, setRelease] = useState<ReleaseInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  /** True once release info was asked for, so a retry keeps the honest
+   *  unavailable notice instead of swapping in a second skeleton grid. */
+  const [checked, setChecked] = useState(false);
   const [target, setTarget] = useState<DownloadTargetKey | null>(null);
   const inFlight = useRef(false);
   const isMounted = useRef(false);
@@ -310,6 +314,7 @@ export function DownloadPage() {
     if (result.status === "ok") setRelease(result.release);
     else if (result.status === "absent") setRelease(null);
     if (initial) setLoading(false);
+    setChecked(true);
   }, []);
 
   useEffect(() => {
@@ -348,7 +353,9 @@ export function DownloadPage() {
       ]
     : PLATFORM_GROUPS;
 
-  const releaseMissing = !loading && !release;
+  // No release info after asking for it: the page tells the truth instead of
+  // listing empty platforms. A retry keeps that notice while it runs.
+  const releaseMissing = checked && !release;
 
   // An unpublished platform is left out rather than shown as an empty card, so
   // every row on screen is one the visitor can really download. While the
@@ -404,18 +411,19 @@ export function DownloadPage() {
         {releaseMissing && (
           <div className="mb-(--space-group)">
             <ScreenNotice
-              tone="info"
+              tone="warning"
               action={
-                <Button
+                <LoadingButton
                   variant="outline"
                   size="sm"
+                  loading={loading}
                   onClick={() => void loadRelease(true)}
                 >
                   Check again
-                </Button>
+                </LoadingButton>
               }
             >
-              Release info is unavailable right now.
+              Download links are unavailable right now.
             </ScreenNotice>
           </div>
         )}

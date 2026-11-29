@@ -8,7 +8,7 @@ import {
 } from "react";
 
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Info, RotateCcw, Trash2 } from "lucide-react";
+import { Info, RotateCcw, Trash } from "lucide-react";
 import {
   canWork,
   operationPermissions,
@@ -478,7 +478,7 @@ export function RecycleBinPage() {
                   <Empty className="m-3 border-0 md:m-4">
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
-                        <Trash2 aria-hidden />
+                        <Trash aria-hidden />
                       </EmptyMedia>
                       <EmptyTitle>Nothing in the bin</EmptyTitle>
                       <EmptyDescription>

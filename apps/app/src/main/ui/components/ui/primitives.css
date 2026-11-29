@@ -496,6 +496,22 @@
   border-radius: var(--radius-dialog-inner);
 }
 
+/* System notices (Connection lost, Update required, the Android permission
+   prompt) share one header: a quiet lead tile, the title and one plain
+   sentence, with an optional corner control. The column wraps long words
+   instead of pushing that control out of the island. */
+.system-notice-header {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.system-notice-header [data-slot="dialog-title"] {
+  overflow-wrap: anywhere;
+  /* The heading takes focus when a notice opens; it is not tabbable. */
+  outline: none;
+}
+
 .ui-fullscreen-dialog {
   inset: 0;
   width: 100%;

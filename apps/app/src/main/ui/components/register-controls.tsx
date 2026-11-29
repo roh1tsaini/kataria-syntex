@@ -120,6 +120,50 @@ export function RegisterFilterField<Value extends string>({
   );
 }
 
+/**
+ * The register heading: title, count pill and one optional scope line. Built
+ * once so Home's queue and every register read the same.
+ */
+export function RegisterHeading({
+  id,
+  title,
+  count,
+  total,
+  description,
+  countLabel = "matching records",
+}: {
+  /** Set when the section names itself through aria-labelledby. */
+  id?: string;
+  title: string;
+  count?: number;
+  total?: number;
+  /** One quiet scope line under the title, for a register that needs it. */
+  description?: string;
+  /** What the pill counts, read after it by screen readers. */
+  countLabel?: string;
+}) {
+  const label = registerCountLabel(count, total);
+  return (
+    <div className="register-heading">
+      <h2 id={id}>{title}</h2>
+      {label !== null && (
+        <span
+          className="register-result-count"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          <CountPill>{label}</CountPill>
+          <span className="sr-only">{countLabel}</span>
+        </span>
+      )}
+      {description && (
+        <p className="register-heading-description">{description}</p>
+      )}
+    </div>
+  );
+}
+
 export function RegisterToolbar<Key extends string>({
   title,
   description,
@@ -260,33 +304,20 @@ export function RegisterToolbar<Key extends string>({
       )}
     </div>
   );
-  const countLabel = registerCountLabel(count, total);
-
   return (
     <div className="register-tools">
-      <div className="register-heading">
-        <h2>{title}</h2>
-        {countLabel !== null && (
-          <span
-            className="register-result-count"
-            role="status"
-            aria-live="polite"
-            aria-atomic="true"
-          >
-            <CountPill>{countLabel}</CountPill>
-            <span className="sr-only">matching records</span>
-          </span>
-        )}
-        {description && (
-          <p className="register-heading-description">{description}</p>
-        )}
-      </div>
+      <RegisterHeading
+        title={title}
+        count={count}
+        total={total}
+        description={description}
+      />
       {enabled && (
         <>
           <div className="register-toolbar">
             <InputGroup className="register-search" role="search">
               <InputGroupAddon align="inline-start">
-                <Search aria-hidden className="size-(--icon-size)" />
+                <Search aria-hidden />
               </InputGroupAddon>
               <InputGroupInput
                 type="search"
@@ -547,7 +578,23 @@ export function SortableHeading<Key extends string>({
   );
 }
 
-export function RegisterNoMatches({ onClear }: { onClear: () => void }) {
+const NO_MATCH_FILTERED =
+  "Try another search or remove a filter to see more records.";
+
+/** Zero-match wording for a register that has search but no filter fields. */
+export const REGISTER_NO_MATCH_SEARCH =
+  "Try a different search to see more records.";
+
+/** One zero-match state for every register. The description names only the
+ * criteria the register has, so a register without filters never tells someone
+ * to remove a filter. */
+export function RegisterNoMatches({
+  onClear,
+  description = NO_MATCH_FILTERED,
+}: {
+  onClear: () => void;
+  description?: string;
+}) {
   return (
     <Empty className="m-3 border-0 md:m-4">
       <EmptyHeader>
@@ -555,9 +602,7 @@ export function RegisterNoMatches({ onClear }: { onClear: () => void }) {
           <SearchX aria-hidden />
         </EmptyMedia>
         <EmptyTitle>No matching records</EmptyTitle>
-        <EmptyDescription>
-          Try another search or remove a filter to see more records.
-        </EmptyDescription>
+        <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent>
         <Button variant="outline" onClick={onClear}>

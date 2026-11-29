@@ -91,6 +91,15 @@
   min-width: 0;
 }
 
+/* A draft row in a form body narrower than three comfortable fields keeps two
+   per row, so a weight or count field stays above ten rem and its unit still
+   fits. The third field starts the next row at its own half width. */
+@container work-page (inline-size < 36rem) {
+  .draft-field-grid-3 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Two related fields side by side, also inside the phone island, so a row
    form fits without scrolling at normal text sizes. */
 .draft-pair-grid {
@@ -318,7 +327,7 @@
     column-gap: var(--space-3);
     padding: 0;
     border: 0;
-    border-radius: 0;
+    border-radius: var(--radius-none);
     background: transparent;
   }
 

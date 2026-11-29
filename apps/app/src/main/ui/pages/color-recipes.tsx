@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Calculator, FlaskConical, History, Plus } from "lucide-react";
+import { Calculator, FlaskConical, RotateCcwClock, Plus } from "lucide-react";
 import {
   canWork,
   colorDisplayName,
@@ -308,7 +308,7 @@ export function ColorRecipesPage() {
     {
       label: "History",
       name: `History for ${color.name}`,
-      icon: History,
+      icon: RotateCcwClock,
       onSelect: () => appendLayer({ kind: "history", id: color.id }),
     },
   ];

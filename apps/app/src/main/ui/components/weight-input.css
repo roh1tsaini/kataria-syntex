@@ -41,12 +41,16 @@
   color: var(--primary);
 }
 
-.weight-scan-pill:active {
+/* The tap echo comes from state as well as `:active`, because the pill cancels
+   the pointerdown default that would otherwise start it. */
+.weight-scan-pill:active,
+.weight-scan-pill[data-pressed] {
   background: var(--surface-active);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .weight-scan-pill:active {
+  .weight-scan-pill:active,
+  .weight-scan-pill[data-pressed] {
     scale: 0.975;
   }
 }

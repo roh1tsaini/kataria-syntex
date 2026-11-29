@@ -2,7 +2,7 @@ import { readReceiptSaveContext } from "@/lib/receipt-save-context";
 import { qualityPickerOptions } from "@/lib/master-options";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
-import { CircleAlert, Trash2 } from "lucide-react";
+import { TriangleAlert, Trash } from "lucide-react";
 import {
   canWork,
   fmtDay,
@@ -1152,7 +1152,7 @@ export function RawMaterialFormPage({
                         role="status"
                         className="flex items-center gap-1.5 text-(length:--text-meta) text-warning"
                       >
-                        <CircleAlert
+                        <TriangleAlert
                           className="size-3.5 shrink-0"
                           aria-hidden
                         />
@@ -1299,7 +1299,7 @@ export function RawMaterialFormPage({
             aria-label="Delete entry"
             title="Delete entry"
           >
-            <Trash2 aria-hidden />
+            <Trash aria-hidden />
             <span>Delete</span>
           </LoadingButton>
         )}

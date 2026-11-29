@@ -236,7 +236,7 @@ test("finds a packed box, a challan number with its series and a colour recipe",
   expect(byLot.packing).toContainEqual(
     expect.objectContaining({
       id: packing.id,
-      href: `/packing?task=edit:${packing.id}`,
+      href: `/packing?task=view:${packing.id}`,
     }),
   );
   // Packing numbers its boxes, and a written number matches without its dash.
@@ -313,7 +313,7 @@ test("finds a packed box, a challan number with its series and a colour recipe",
       id: challan.id,
       title: challanNo,
       subtitle: expect.stringContaining(party.name),
-      href: `/challans?task=edit:${challan.id}`,
+      href: `/challans?task=view:${challan.id}`,
     }),
   );
   const bySeries = await search("ch9", "challans");

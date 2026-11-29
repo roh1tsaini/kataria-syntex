@@ -17,7 +17,7 @@
 .ui-register:has(.register-board, .register-loading-board) {
   overflow: visible;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-none);
   background: transparent;
   box-shadow: none;
 }

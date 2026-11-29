@@ -101,6 +101,7 @@ export function OwnerEnrollmentForm({
               id="setup-phone"
               type="tel"
               autoComplete="tel"
+              enterKeyHint="next"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               required
@@ -114,6 +115,7 @@ export function OwnerEnrollmentForm({
               pattern="[0-9]{6}"
               maxLength={6}
               onChange={(e) => setCode(e.target.value)}
+              enterKeyHint="next"
               required
             />
           </Field>
@@ -186,6 +188,7 @@ export function OwnerEnrollmentForm({
               pattern="[0-9]{6}"
               maxLength={6}
               onChange={(e) => setTotp(e.target.value)}
+              enterKeyHint="go"
               required
             />
           </Field>

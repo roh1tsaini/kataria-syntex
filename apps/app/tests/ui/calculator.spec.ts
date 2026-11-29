@@ -221,6 +221,8 @@ test("keypad, keyboard, and tape keep exact values across reopening", async ({
     dialog.getByRole("button", { name, exact: true });
 
   await key("1").click();
+  // A tap echoes its press on the key the same way a typed key does.
+  await expect(key("1")).toHaveAttribute("data-flash", /odd|even/);
   await key("2").click();
   await key("Decimal point").click();
   await key("5").click();
@@ -249,6 +251,11 @@ test("keypad, keyboard, and tape keep exact values across reopening", async ({
 
   const history = dialog.getByRole("region", { name: "History", exact: true });
   const previous = history.getByRole("button", { name: "50% = 0.5" });
+  // The tape says what tapping a row does; the tooltip alone is not enough.
+  await expect(previous).toHaveAttribute(
+    "aria-label",
+    /^50% = 0\.5\. Use this result$/,
+  );
   await previous.click();
   await expect(readout).toHaveText("0.5");
   // Both presentations close on Escape while the calculator holds focus.
@@ -293,7 +300,14 @@ test("keys typed while the header has focus reach the keypad and Ctrl+C copies",
   ).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("5.2");
 
+  // Clicking the display moves focus out of the workspace and back into the
+  // calculator, so the next digits still reach the keypad.
+  await readout.click();
+  await page.keyboard.type("+1=");
+  await expect(readout).toHaveText("6.2");
+
   // Enter still activates the focused Close instead of pressing equals.
+  await close.focus();
   await expect(close).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(dialog).toBeHidden();

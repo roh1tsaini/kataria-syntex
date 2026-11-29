@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Link } from "react-router-dom";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { BookOpen, History, Plus } from "lucide-react";
+import { BookOpen, RotateCcwClock, Plus } from "lucide-react";
 import {
   friendlyError,
   ApiError,
@@ -71,6 +71,7 @@ import {
   RegisterToolbarSkeleton,
 } from "@/ui/components/register-card";
 import {
+  REGISTER_NO_MATCH_SEARCH,
   RegisterNoMatches,
   RegisterToolbar,
   RegisterVirtualSpacer,
@@ -267,7 +268,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
             aria-label={`Change history for ${record.name}`}
             onClick={() => history(record)}
           >
-            <History aria-hidden />
+            <RotateCcwClock aria-hidden />
             History
           </Button>
         </RegisterCardActions>
@@ -300,7 +301,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
             title="Change history"
             onClick={() => history(record)}
           >
-            <History aria-hidden />
+            <RotateCcwClock aria-hidden />
             <span>History</span>
           </Button>
         </div>
@@ -718,7 +719,10 @@ export function MastersPage() {
                     </EmptyHeader>
                   </Empty>
                 ) : filtered.length === 0 ? (
-                  <RegisterNoMatches onClear={() => setSearch("")} />
+                  <RegisterNoMatches
+                    description={REGISTER_NO_MATCH_SEARCH}
+                    onClear={() => setSearch("")}
+                  />
                 ) : (
                   <>
                     {revealStart}

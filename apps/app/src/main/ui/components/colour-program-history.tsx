@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { History } from "lucide-react";
+import { RotateCcwClock } from "lucide-react";
 import { friendlyError } from "@kataria-syntex/app-core";
 import type { ColourProgramHistoryPayload } from "@kataria-syntex/shared";
 import { fetchColourProgramHistory } from "@/lib/business-api";
@@ -102,7 +102,7 @@ export function ColourProgramHistoryPage({
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <History aria-hidden />
+                <RotateCcwClock aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No saved changes yet</EmptyTitle>
             </EmptyHeader>

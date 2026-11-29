@@ -1,16 +1,15 @@
 import { useState } from "react";
-import { CloudOff } from "lucide-react";
+import { CloudOff, TriangleAlert } from "lucide-react";
 import { probeServer, useSync } from "@kataria-syntex/app-core";
 import { LoadingButton } from "@/ui/components/loading-button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/ui/components/ui/dialog";
+import { SystemNoticeHeader } from "@/ui/components/system-notice-header";
+import { Dialog, DialogContent, DialogFooter } from "@/ui/components/ui/dialog";
 
+/**
+ * Blocks work while the app cannot reach the server, so a save never fails
+ * silently. Cast in the same system-notice shape as the update dialog: quiet
+ * icon, one plain instruction and one retry.
+ */
 export function OfflineBanner() {
   const online = useSync((state) => state.online);
   const [checking, setChecking] = useState(false);
@@ -36,21 +35,21 @@ export function OfflineBanner() {
         className="ui-compact-dialog"
         showCloseButton={false}
       >
-        <DialogHeader>
-          <div className="inline-flex size-12 items-center justify-center rounded-(--radius-full) bg-muted text-muted-foreground">
-            <CloudOff className="size-6" aria-hidden />
-          </div>
-          <DialogTitle>Connection lost</DialogTitle>
-          <DialogDescription>
-            Go online to use the app. Your unsaved form stays here.
-          </DialogDescription>
-        </DialogHeader>
+        <SystemNoticeHeader
+          icon={<CloudOff aria-hidden />}
+          title="Connection lost"
+          description="Check Wi-Fi or mobile data, then try again. Your unsaved form stays here."
+        />
         {failed && (
           <p
             role="status"
-            className="text-(length:--text-body) text-muted-foreground"
+            className="flex items-start gap-2 text-(length:--text-body) text-warning"
           >
-            The server is still unavailable.
+            <TriangleAlert
+              className="mt-0.5 size-(--icon-size) shrink-0"
+              aria-hidden
+            />
+            <span>The server is still unavailable.</span>
           </p>
         )}
         <DialogFooter>

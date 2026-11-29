@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
-  CheckCircle2,
+  CircleCheck,
   Keyboard,
   MonitorSmartphone,
   RefreshCw,
@@ -176,7 +176,7 @@ export function CodeEntryForm({
     return (
       <div className="device-approval-success" role="status">
         <span className="device-approval-success-icon">
-          <CheckCircle2 aria-hidden />
+          <CircleCheck aria-hidden />
         </span>
         <h2 ref={successRef} tabIndex={-1}>
           Device approved
@@ -265,7 +265,7 @@ export function CodeEntryForm({
                 </div>
               ) : info === null ? (
                 <p className="device-approval-loading" role="status">
-                  <Spinner />
+                  <Spinner aria-hidden />
                   Checking the device…
                 </p>
               ) : info.status !== "pending" ? (
@@ -372,6 +372,7 @@ export function CodeEntryForm({
                 autoCorrect="off"
                 autoComplete="off"
                 spellCheck={false}
+                enterKeyHint="done"
                 aria-invalid={!!error}
                 aria-describedby={error ? `${id}-error` : `${id}-help`}
               />
@@ -395,7 +396,10 @@ export function CodeEntryForm({
                 </Button>
               </div>
             ) : !info ? (
-              <p role="status">Checking the device...</p>
+              <p className="device-approval-loading" role="status">
+                <Spinner aria-hidden />
+                Checking the device…
+              </p>
             ) : info.status !== "pending" ? (
               <p role="status">
                 This code is no longer valid. Ask for a new code.

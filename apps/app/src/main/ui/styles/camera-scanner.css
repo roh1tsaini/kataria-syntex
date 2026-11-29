@@ -279,6 +279,9 @@
 
 .weight-scan-reading {
   display: flex;
+  /* The reading's width, not the window's, decides how far a long number can
+     grow before it has to shrink. */
+  container-type: inline-size;
   justify-content: center;
 }
 
@@ -288,6 +291,8 @@
   gap: var(--space-1-5);
   color: var(--muted-foreground);
   font-family: var(--font-heading);
+  /* The dialog shrink-fits a long reading from the reading's own width, so a
+     misread never pushes the footer wider than the dialog. */
   font-size: var(--text-page);
   font-variant-numeric: tabular-nums;
   font-weight: 600;

@@ -261,9 +261,9 @@ export function demoSearchApi({
                 .join(" · ") || undefined,
             badge:
               r.rejectBoxes > 0
-                ? `${r.rejectBoxes} reject`
+                ? `${r.rejectBoxes} ${r.rejectBoxes === 1 ? "reject" : "rejects"}`
                 : `${r.totalBoxes} ${r.totalBoxes === 1 ? "box" : "boxes"}`,
-            href: `/packing?task=edit:${r.id}`,
+            href: `/packing?task=view:${r.id}`,
           };
         });
     }
@@ -320,7 +320,7 @@ export function demoSearchApi({
             r.challanType === "custom"
               ? r.customHeading || CHALLAN_TYPE_LABELS.custom
               : CHALLAN_TYPE_LABELS[r.challanType],
-          href: `/challans?task=edit:${r.id}`,
+          href: `/challans?task=view:${r.id}`,
         }));
     }
     const masterAccess =

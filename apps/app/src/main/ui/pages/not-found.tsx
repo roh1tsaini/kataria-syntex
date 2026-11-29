@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { FileQuestion } from "lucide-react";
+import { FileQuestionMark } from "lucide-react";
 import {
   Empty,
   EmptyContent,
@@ -10,6 +10,8 @@ import {
 } from "@/ui/components/ui/empty";
 import { Button } from "@/ui/components/ui/button";
 import { PageLayout } from "@/ui/components/page-layout";
+// Shares the crash fallback's centred stage and entrance.
+import "@/ui/components/error-boundary.css";
 
 /**
  * Unknown addresses inside the signed-in shell. The shell already shows the
@@ -18,21 +20,18 @@ import { PageLayout } from "@/ui/components/page-layout";
  */
 export function NotFoundPage() {
   return (
-    // The shell stage is a start-aligned grid, so vertical centring needs a
-    // minimum height; it matches the crash fallback in error-boundary.css.
-    <PageLayout
-      width="compact"
-      className="min-h-[min(40rem,72dvh)] justify-center"
-    >
+    <PageLayout width="compact" className="page-empty-stage">
       <Empty>
         <EmptyMedia variant="icon">
-          <FileQuestion aria-hidden />
+          <FileQuestionMark aria-hidden />
         </EmptyMedia>
         <EmptyHeader>
           <EmptyTitle level={1} className="text-(length:--text-page)">
             Page not found
           </EmptyTitle>
-          <EmptyDescription>Check the link and try again.</EmptyDescription>
+          <EmptyDescription>
+            This address does not match a page in the app.
+          </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
           <Button render={<Link to="/" />} nativeButton={false}>

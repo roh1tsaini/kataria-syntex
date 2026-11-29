@@ -22,7 +22,13 @@ import {
 import { Drawer } from "@base-ui/react/drawer";
 import { prefetchRoute } from "@/ui/App";
 import { NavLink, useLocation, useNavigate, useOutlet } from "react-router-dom";
-import { Calculator, Menu, PanelLeft, Search } from "lucide-react";
+import {
+  Calculator,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+} from "lucide-react";
 import { useAuth, useNetworkState, toastError } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
 import {
@@ -737,50 +743,59 @@ function Shell({
                 aria-label="Sidebar"
                 inert={!sidebarOpen}
               >
-                <div className="shell-sidebar-panel">
-                  <div className="shell-brand-row" style={dragStyle}>
-                    <div className="shell-company-control" style={noDragStyle}>
-                      <CompanySwitcher variant="sidebar" />
+                {/* Phone never shows the wide sidebar, so its links and
+                    company picker are not mounted there: the drawer has its
+                    own, and the hidden copies would re-render on every route
+                    change. */}
+                {!phone && (
+                  <div className="shell-sidebar-panel">
+                    <div className="shell-brand-row" style={dragStyle}>
+                      <div
+                        className="shell-company-control"
+                        style={noDragStyle}
+                      >
+                        <CompanySwitcher variant="sidebar" />
+                      </div>
+                      <Button
+                        ref={sidebarCloseRef}
+                        variant="ghost"
+                        size="icon"
+                        shape="circle"
+                        className="shell-sidebar-toggle"
+                        style={noDragStyle}
+                        aria-label="Close sidebar"
+                        title="Close sidebar (Ctrl or Cmd + B)"
+                        aria-expanded={true}
+                        aria-controls="desktop-sidebar"
+                        onClick={() => toggleWideSidebar(true)}
+                      >
+                        <PanelLeftClose aria-hidden />
+                      </Button>
                     </div>
-                    <Button
-                      ref={sidebarCloseRef}
-                      variant="ghost"
-                      size="icon"
-                      shape="circle"
-                      className="shell-sidebar-toggle"
-                      style={noDragStyle}
-                      aria-label="Close sidebar"
-                      title="Close sidebar (Ctrl or Cmd + B)"
-                      aria-expanded={true}
-                      aria-controls="desktop-sidebar"
-                      onClick={() => toggleWideSidebar(true)}
-                    >
-                      <PanelLeft aria-hidden />
-                    </Button>
+                    <div className="shell-search-trigger-wrap">
+                      <button
+                        type="button"
+                        onClick={(event) => openSearch(event.currentTarget)}
+                        aria-label="Search"
+                        title="Search (Ctrl or Cmd + K)"
+                        className="shell-search-trigger"
+                      >
+                        <Search aria-hidden />
+                        <span>Search</span>
+                        <kbd>Ctrl K</kbd>
+                      </button>
+                    </div>
+                    <Navigation id="desktop-navigation" />
+                    <div className="shell-sidebar-footer">
+                      <CalculatorSidebarButton
+                        open={calculatorOpen}
+                        floating={floatingCalculator}
+                        onOpen={openCalculator}
+                      />
+                      <RouteLinks routes={settingsLinks} />
+                    </div>
                   </div>
-                  <div className="shell-search-trigger-wrap">
-                    <button
-                      type="button"
-                      onClick={(event) => openSearch(event.currentTarget)}
-                      aria-label="Search"
-                      title="Search (Ctrl or Cmd + K)"
-                      className="shell-search-trigger"
-                    >
-                      <Search aria-hidden />
-                      <span>Search</span>
-                      <kbd>Ctrl K</kbd>
-                    </button>
-                  </div>
-                  <Navigation id="desktop-navigation" />
-                  <div className="shell-sidebar-footer">
-                    <CalculatorSidebarButton
-                      open={calculatorOpen}
-                      floating={floatingCalculator}
-                      onOpen={openCalculator}
-                    />
-                    <RouteLinks routes={settingsLinks} />
-                  </div>
-                </div>
+                )}
               </aside>
               <Drawer.Indent
                 ref={pageRef}
@@ -845,7 +860,7 @@ function Shell({
                         aria-controls="desktop-sidebar"
                         onClick={() => toggleWideSidebar(true)}
                       >
-                        <PanelLeft aria-hidden />
+                        <PanelLeftOpen aria-hidden />
                       </Button>
                     )}
                     {tabbed && (

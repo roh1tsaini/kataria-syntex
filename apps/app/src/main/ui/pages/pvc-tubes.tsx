@@ -1,7 +1,13 @@
 import { useLiveSearchParams } from "@/ui/hooks/use-live-search-params";
 import { useDeferredValue, useId, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { FileQuestion, Layers, PencilLine, Plus, Undo2 } from "lucide-react";
+import {
+  Cylinder,
+  FileQuestionMark,
+  Layers,
+  PencilLine,
+  Plus,
+} from "lucide-react";
 import {
   PVC_DIRECTION_LABELS,
   PVC_LEDGER_DIRECTIONS,
@@ -57,6 +63,7 @@ import {
 } from "@/ui/components/register-card";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import {
+  REGISTER_NO_MATCH_SEARCH,
   RegisterNoMatches,
   RegisterRevealEnd,
   RegisterToolbar,
@@ -474,7 +481,7 @@ export function PvcTubesPage() {
                 <Empty className="m-3 border-0 md:m-4">
                   <EmptyHeader>
                     <EmptyMedia variant="icon">
-                      <Layers aria-hidden />
+                      <Cylinder aria-hidden />
                     </EmptyMedia>
                     <EmptyTitle>No tube items yet</EmptyTitle>
                     <EmptyDescription>
@@ -485,7 +492,10 @@ export function PvcTubesPage() {
                   </EmptyHeader>
                 </Empty>
               ) : filtered.length === 0 ? (
-                <RegisterNoMatches onClear={() => setSearch("")} />
+                <RegisterNoMatches
+                  description={REGISTER_NO_MATCH_SEARCH}
+                  onClear={() => setSearch("")}
+                />
               ) : phone ? (
                 <>
                   <ul
@@ -793,7 +803,7 @@ function PvcItemLookupState({
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
-            <FileQuestion aria-hidden />
+            <FileQuestionMark aria-hidden />
           </EmptyMedia>
           <EmptyTitle>Tube item not found</EmptyTitle>
           <EmptyDescription>
@@ -1449,7 +1459,6 @@ function PvcLedgerPage({
                   size="sm"
                   onClick={resetForm}
                 >
-                  <Undo2 aria-hidden />
                   Cancel
                 </Button>
               )}

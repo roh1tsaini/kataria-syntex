@@ -48,11 +48,18 @@ test("staff sign-in preserves a rejected code without creating another request",
   await page.getByLabel("Username, mobile or email").fill("operator");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   await expect(page.getByText("private-ticket")).toHaveCount(0);
+  await expect(
+    page.getByText("Ask the owner for your 8-digit sign-in code.", {
+      exact: true,
+    }),
+  ).toBeVisible();
   const code = page.getByLabel("Sign-in code", { exact: true });
   await code.fill("12345678");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(
-    page.getByText("Wrong code. Try again.", { exact: true }),
+    page.getByText("That code was not accepted. Check it and try again.", {
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(code).toHaveValue("12345678");
   expect(starts).toBe(1);
@@ -146,7 +153,7 @@ test("a throttled stock save preserves the form and does not replay the write", 
   const form = await newReceipt(page, "THROTTLED-LOT");
   await form.getByRole("button", { name: "Save receipt", exact: true }).click();
   await expect(
-    page.getByText("Too many requests. Wait a moment and try again.", {
+    page.getByText("Too many attempts. Wait a moment and try again.", {
       exact: true,
     }),
   ).toBeVisible();
