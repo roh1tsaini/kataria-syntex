@@ -139,6 +139,27 @@
   line-height: var(--leading-body);
 }
 
+/* A notice says something just changed, so it settles into place once instead
+   of blinking in. Opacity and transform only, on the shared enter timing, and
+   the animation ends at the element's resting style. */
+@media (prefers-reduced-motion: no-preference) {
+  .screen-notice {
+    animation: screen-notice-enter var(--duration-morph-open) var(--ease-morph)
+      backwards;
+  }
+}
+
+@keyframes screen-notice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--space-1)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .screen-notice-error,
 .screen-notice[data-tone="error"] {
   border-color: color-mix(
@@ -1141,6 +1162,12 @@
 .table-sort-button:hover {
   background: var(--muted);
   color: var(--foreground);
+}
+
+/* The header has no press state of its own, so a press on it fills one step
+   deeper than its hover and the click registers before the rows reorder. */
+.table-sort-button:active {
+  background: color-mix(in srgb, var(--muted), var(--foreground) 6%);
 }
 
 /* Only the sorted column shows its chevron. The others reveal a faint one on

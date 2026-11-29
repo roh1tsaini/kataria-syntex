@@ -190,10 +190,20 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-inner);
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
 }
 
 .draft-pick-row:hover {
   border-color: var(--ring);
+}
+
+/* A draft row opens like any other tappable row: it fills while pressed. The
+   box's own input takes the press too, so follow both. */
+.draft-pick-row:is(:active, :has(input:active)) {
+  border-color: var(--ring);
+  background: var(--surface-active);
 }
 
 .draft-pick-text {

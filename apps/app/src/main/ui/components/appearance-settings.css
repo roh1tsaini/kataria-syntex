@@ -606,10 +606,22 @@ legend.contrast-group-title + * {
   font-size: var(--text-meta);
   font-weight: 500;
   cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 .contrast-color-option:hover {
   border-color: var(--input);
   color: var(--foreground);
+}
+/* A swatch chip is pressed like every other chip in the app. The radio takes
+   the press, so follow it as well as the label. */
+@media (prefers-reduced-motion: no-preference) {
+  .contrast-color-option:is(:active, :has(input:active)) {
+    transform: scale(0.975);
+  }
 }
 .contrast-color-option:has(input:checked) {
   border-color: var(--primary);

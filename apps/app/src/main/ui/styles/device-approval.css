@@ -213,6 +213,43 @@
   margin-top: var(--space-inline);
 }
 
+/* Approving a device is the one moment this form ends in a result, so the
+   confirmation and its mark arrive together on the shared enter timing; the
+   mark also grows from 0.8. Reduced motion shows both at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .device-approval-success {
+    animation: device-approval-success-enter var(--duration-morph-open)
+      var(--ease-morph) backwards;
+  }
+
+  .device-approval-success-icon {
+    animation: device-approval-icon-enter var(--duration-morph-open)
+      var(--ease-morph) backwards;
+  }
+}
+
+@keyframes device-approval-success-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--space-1));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes device-approval-icon-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 @media (width < 768px) {
   .device-approval-body {
     padding: var(--space-grid);
