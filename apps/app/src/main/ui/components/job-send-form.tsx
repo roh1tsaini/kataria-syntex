@@ -40,6 +40,10 @@ import { PickerField, type PickerOption } from "./ui/picker";
 import { focusFirstInvalid } from "./ui/row-sheet";
 import { DateField, todayIso } from "./ui/date-field";
 import { Button } from "./ui/button";
+import {
+  SlidingChoiceGroup,
+  SlidingChoiceIndicator,
+} from "./ui/sliding-choice";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { Input } from "./ui/input";
 import { ScreenNotice } from "./screen-notice";
@@ -164,6 +168,7 @@ export function JobSendForm({
   const canManageMasters = canWork(user, "masters.manage");
   const recentWorkers = useJobWorkPicks((state) => state.recentWorkers);
   const bagsId = useId();
+  const weightsId = useId();
   const [requestId, setRequestId] = useState(() => randomId());
   const [sourceId, setSourceId] = useState<string | null>(
     initialSourceId ?? null,
@@ -295,6 +300,9 @@ export function JobSendForm({
     1000;
   const lessKg = manualLess ? (jobNumber(less) ?? 0) / factor : autoLess;
   const netKg = roundJobKg(grossKg - lessKg);
+  // Nothing is weighed until gross is typed, so the live net stays unknown and
+  // reads as a quiet dash instead of a zero that looks measured.
+  const netSentKg = gross.trim() ? netKg : null;
   const allowanceKg = allowance.trim() ? jobNumber(allowance) : null;
   const {
     colorOptions,
@@ -837,28 +845,52 @@ export function JobSendForm({
                 value={material}
                 onChange={changeMaterial}
                 options={[
-                  { value: "raw", label: "Raw yarn · kg only" },
-                  { value: "soft", label: "Soft yarn · known cones" },
+                  { value: "raw", label: "Raw yarn" },
+                  { value: "soft", label: "Soft yarn (cones)" },
                 ]}
               />
-              <section className="job-batch" aria-label="Weight sent">
-                <h2 className="form-section-title">Weight sent</h2>
-                {material === "soft" && (
-                  <RegisterFilterField
-                    label="Weight unit"
-                    value={unit}
-                    onChange={(next) => {
-                      const scale = next === "g" ? 1000 : 0.001;
-                      if (gross.trim()) setGross(String(Number(gross) * scale));
-                      if (less.trim()) setLess(String(Number(less) * scale));
-                      setUnit(next);
-                    }}
-                    options={[
-                      { value: "kg", label: "Kilograms (kg)" },
-                      { value: "g", label: "Grams (g)" },
-                    ]}
-                  />
-                )}
+              <section
+                className="receipt-weights-plain"
+                aria-labelledby={weightsId}
+              >
+                <div className="receipt-weights-head">
+                  <h2 id={weightsId} className="job-detail-title">
+                    Weight sent
+                  </h2>
+                  {material === "soft" && (
+                    <SlidingChoiceGroup
+                      role="group"
+                      aria-label="Weight unit"
+                      className="receipt-unit-switch"
+                    >
+                      {(["kg", "g"] as const).map((option) => {
+                        const active = unit === option;
+                        return (
+                          <Button
+                            key={option}
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            aria-pressed={active}
+                            data-choice-item=""
+                            onClick={() => {
+                              if (option === unit) return;
+                              const scale = option === "g" ? 1000 : 0.001;
+                              if (gross.trim())
+                                setGross(String(Number(gross) * scale));
+                              if (less.trim())
+                                setLess(String(Number(less) * scale));
+                              setUnit(option);
+                            }}
+                          >
+                            <SlidingChoiceIndicator active={active} />
+                            {option}
+                          </Button>
+                        );
+                      })}
+                    </SlidingChoiceGroup>
+                  )}
+                </div>
                 <JobField
                   label="Gross weight"
                   weight={activeUnit === "g" ? "g" : "kg"}
@@ -876,8 +908,8 @@ export function JobSendForm({
                   </span>
                   <span>
                     Net sent{" "}
-                    <strong>
-                      {Number.isFinite(netKg) ? fmtKg(netKg) : "—"} kg
+                    <strong data-empty={netSentKg === null ? "" : undefined}>
+                      {netSentKg === null ? "—" : `${fmtKg(netSentKg)} kg`}
                     </strong>
                   </span>
                 </div>
@@ -934,7 +966,6 @@ export function JobSendForm({
                         onChange={(event) => setBags(event.target.value)}
                         enterKeyHint="next"
                         inputMode="numeric"
-                        placeholder="0"
                         className="tabular-nums"
                         aria-invalid={Boolean(errors.bags)}
                         aria-describedby={

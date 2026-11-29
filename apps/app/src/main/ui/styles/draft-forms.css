@@ -125,29 +125,15 @@
   line-height: var(--leading-body);
 }
 
-.ui-input[data-readonly],
-.ui-input-group:has(> [data-readonly]) {
-  min-height: var(--control-h);
-  border-color: transparent;
-  background: var(--muted);
-  color: var(--foreground);
-  font-size: var(--text-body);
-  font-weight: 400;
-  font-variant-numeric: tabular-nums;
-}
-
-.ui-input[data-readonly]:hover,
-.ui-input-group:has(> [data-readonly]):hover {
-  border-color: transparent;
-}
+/* A read-only field holding a derived value shares the muted, borderless
+   `.ui-input[data-readonly]` look owned by job-work.css, so receipts and
+   worker arrivals use the same result styling as these forms. */
 
 .draft-derived-value[data-placeholder] {
   color: var(--muted-foreground);
 }
 
-.draft-derived-value[data-invalid],
-.ui-input[data-readonly][aria-invalid="true"],
-.ui-input-group:has(> [data-readonly][aria-invalid="true"]) {
+.draft-derived-value[data-invalid] {
   border-color: var(--destructive);
   background: var(--destructive-soft);
   color: var(--destructive);
@@ -395,9 +381,19 @@
 
 @media (forced-colors: active) {
   .draft-derived-value,
-  .ui-input[data-readonly],
-  .ui-input-group:has(> [data-readonly]),
   .draft-totals-bar {
     border-color: CanvasText;
+  }
+}
+
+/* Packing's two save actions keep one phone row: tighten their inline padding
+   and the gap between label and icon, so Save & print stickers fits beside
+   Save packing at 390px without changing the shared bar rule. */
+@media (width < 768px) {
+  [data-work-page="packing-form"]
+    .work-page-actions
+    > [data-slot="button"]:not([data-shape="circle"], [data-size^="icon"]) {
+    padding-inline: var(--space-inline);
+    gap: var(--space-stack);
   }
 }

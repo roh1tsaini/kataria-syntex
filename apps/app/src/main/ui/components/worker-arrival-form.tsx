@@ -297,6 +297,8 @@ function ArrivalField({
           onChange={onChange}
           maxLength={maxLength}
           readOnly={readOnly}
+          // A calculated weight reads as a result, not an editable field.
+          data-readonly={readOnly ? "" : undefined}
           data-arrival-net={dataArrivalNet ? "true" : undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
@@ -311,6 +313,7 @@ function ArrivalField({
           inputMode={integer ? "numeric" : numeric ? "decimal" : undefined}
           maxLength={maxLength}
           readOnly={readOnly}
+          data-readonly={readOnly ? "" : undefined}
           className={numeric || integer ? "tabular-nums" : undefined}
           aria-invalid={Boolean(error)}
           aria-describedby={describedBy}
@@ -597,29 +600,30 @@ function PortionInputs({
         </FieldError>
       )}
       <ArrivalNetField {...measurementProps} focusOnReset={focusOnReset} />
-      <fieldset
-        disabled={!hasWorker || (!firstLink && linkLimitReached)}
-        className="min-w-0"
-      >
-        <PickerField
-          label="Original send"
-          optional={portion.links.length <= 1}
-          required={portion.links.length > 1}
-          clearLabel="Original send not known"
-          value={firstLink?.sendId ?? null}
-          onChange={setFirstSend}
-          options={sendOptions}
-          placeholder={
-            hasWorker ? "Choose original send" : "Choose a worker first"
-          }
-          description={
-            hasWorker && !firstLink
-              ? "This portion stays held until its original send is matched."
-              : undefined
-          }
-          error={errors[`${path}.sourceLinks.0.sendId`]}
-        />
-      </fieldset>
+      {hasWorker ? (
+        <fieldset disabled={!firstLink && linkLimitReached} className="min-w-0">
+          <PickerField
+            label="Original send"
+            optional={portion.links.length <= 1}
+            required={portion.links.length > 1}
+            clearLabel="Original send not known"
+            value={firstLink?.sendId ?? null}
+            onChange={setFirstSend}
+            options={sendOptions}
+            placeholder="Choose original send"
+            description={
+              firstLink
+                ? undefined
+                : "This portion stays held until its original send is matched."
+            }
+            error={errors[`${path}.sourceLinks.0.sendId`]}
+          />
+        </fieldset>
+      ) : (
+        // No worker yet, so there is no send list to show: name the next step
+        // instead of a disabled field.
+        <p className="job-field-hint">Pick a worker first to match a send.</p>
+      )}
       <DisclosureGroup key={disclosureResetKey}>
         <DisclosureRow
           summary={`Quality check (QC) · ${QUALITY_OPTIONS.find((item) => item.value === portion.qc)?.label ?? "Not recorded"}`}
@@ -1457,7 +1461,7 @@ export function WorkerArrivalForm({
                   label="Worker"
                   value={workerId}
                   options={recentWorkerOptions}
-                  placeholder="Choose a worker"
+                  placeholder="Choose worker"
                   onChange={(worker) => {
                     setErrors(NO_ERRORS);
                     setError(null);
@@ -1494,6 +1498,9 @@ export function WorkerArrivalForm({
                 />
               </fieldset>
             </div>
+            {/* The first portion's weights sit under the same heading the
+                receipt form uses, so both entry forms read the same way. */}
+            <h2 className="job-detail-title">Weights</h2>
             {portions[0] && (
               <ArrivalPortionFields
                 key={portions[0].id}

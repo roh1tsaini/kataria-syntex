@@ -65,7 +65,7 @@ import {
   RowSheetDialog,
   RowSummaryCard,
 } from "@/ui/components/ui/row-sheet";
-import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
 import { WorkPage } from "@/ui/components/work-page";
 import { UnitSuffixInput } from "@/ui/components/suffix-input";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -257,7 +257,7 @@ function OrderLineInputs({
         onAdd={onAddColor}
       />
       <OrderSuffixField
-        label="Target weight (approx.)"
+        label="Target weight"
         suffix="kg"
         inputMode="decimal"
         value={line.kg}
@@ -1035,69 +1035,71 @@ export function OrderForm({
                 )}
               </RowSheetDialog>
             )}
-            <DisclosureRow
-              summary="Order details"
-              defaultOpen={orderDetailsFilled}
-              openWhen={orderDetailsFilled || orderDetailsInvalid}
-            >
-              <div className="job-field-grid">
-                <Field>
-                  <FieldLabel id={orderTypeLabelId}>Order type</FieldLabel>
-                  <Select
-                    items={ORDER_TYPE_ITEMS}
-                    value={type || "unspecified"}
-                    onValueChange={(value) => {
-                      if (value === "unspecified") setType("");
-                      else if (value === "own_yarn" || value === "party_yarn")
-                        setType(value);
-                    }}
-                    sheetTitle="Order type"
-                  >
-                    <SelectTrigger
-                      aria-labelledby={orderTypeLabelId}
-                      layout="field"
+            <DisclosureGroup>
+              <DisclosureRow
+                summary="Order details"
+                defaultOpen={orderDetailsFilled}
+                openWhen={orderDetailsFilled || orderDetailsInvalid}
+              >
+                <div className="job-field-grid">
+                  <Field>
+                    <FieldLabel id={orderTypeLabelId}>Order type</FieldLabel>
+                    <Select
+                      items={ORDER_TYPE_ITEMS}
+                      value={type || "unspecified"}
+                      onValueChange={(value) => {
+                        if (value === "unspecified") setType("");
+                        else if (value === "own_yarn" || value === "party_yarn")
+                          setType(value);
+                      }}
+                      sheetTitle="Order type"
                     >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ORDER_TYPE_ITEMS.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <OrderTextField
-                  label="Party reference / PO"
-                  value={reference}
-                  onChange={setReference}
-                  error={errors.partyReference}
-                  maxLength={60}
-                />
-                <Field
-                  className="md:col-span-2"
-                  data-invalid={errors.notes ? true : undefined}
-                >
-                  <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
-                  <Textarea
-                    id={notesId}
-                    value={notes}
-                    maxLength={1000}
-                    aria-invalid={errors.notes ? true : undefined}
-                    aria-describedby={
-                      errors.notes ? `${notesId}-error` : undefined
-                    }
-                    onChange={(event) => setNotes(event.target.value)}
+                      <SelectTrigger
+                        aria-labelledby={orderTypeLabelId}
+                        layout="field"
+                      >
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ORDER_TYPE_ITEMS.map((item) => (
+                          <SelectItem key={item.value} value={item.value}>
+                            {item.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </Field>
+                  <OrderTextField
+                    label="Party reference / PO"
+                    value={reference}
+                    onChange={setReference}
+                    error={errors.partyReference}
+                    maxLength={60}
                   />
-                  {errors.notes && (
-                    <FieldError id={`${notesId}-error`}>
-                      {errors.notes}
-                    </FieldError>
-                  )}
-                </Field>
-              </div>
-            </DisclosureRow>
+                  <Field
+                    className="md:col-span-2"
+                    data-invalid={errors.notes ? true : undefined}
+                  >
+                    <FieldLabel htmlFor={notesId}>Notes</FieldLabel>
+                    <Textarea
+                      id={notesId}
+                      value={notes}
+                      maxLength={1000}
+                      aria-invalid={errors.notes ? true : undefined}
+                      aria-describedby={
+                        errors.notes ? `${notesId}-error` : undefined
+                      }
+                      onChange={(event) => setNotes(event.target.value)}
+                    />
+                    {errors.notes && (
+                      <FieldError id={`${notesId}-error`}>
+                        {errors.notes}
+                      </FieldError>
+                    )}
+                  </Field>
+                </div>
+              </DisclosureRow>
+            </DisclosureGroup>
           </div>
         </fieldset>
       </form>

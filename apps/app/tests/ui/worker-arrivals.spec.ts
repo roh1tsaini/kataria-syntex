@@ -376,6 +376,10 @@ for (const theme of ["light", "dark"] as const) {
     await expect(
       weighed.getByLabel("Portion 1 net kg", { exact: true }),
     ).toHaveValue("40");
+    // The calculated value reads as a result, not an editable field.
+    await expect(
+      weighed.getByLabel("Portion 1 net kg", { exact: true }),
+    ).toHaveAttribute("data-readonly", "");
     await edit
       .getByRole("button", { name: "Save changes", exact: true })
       .click();
@@ -657,6 +661,10 @@ test("Save & add another keeps date and worker with a fresh operation id, and ar
     .click();
   const form = page.locator('[data-work-page="worker-arrival"]');
   await expect(form).toBeVisible();
+  // No worker yet: the send slot names the next step instead of a dead field.
+  await expect(
+    form.getByText("Pick a worker first to match a send.", { exact: true }),
+  ).toBeVisible();
 
   // Picking a worker with one open send pre-selects it with lot, denier and color.
   await choose(page, "Worker", "Surat Dye Works");
@@ -736,9 +744,10 @@ test("Save & add another keeps date and worker with a fresh operation id, and ar
   await expect(
     form.getByLabel("Portion 1 lot number", { exact: true }),
   ).toHaveValue("USER-LOT");
+  // With no color the optional field reads its recorded default, not a hint.
   await expect(
     form.getByRole("combobox", { name: "Color", exact: true }),
-  ).toHaveValue("");
+  ).toHaveValue("Color not recorded");
 
   // Extra portion inherits Portion 1's first send.
   await form

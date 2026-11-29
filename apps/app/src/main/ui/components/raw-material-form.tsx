@@ -25,7 +25,7 @@ import {
   type RawEntryInput,
 } from "@/lib/business-api";
 import { useMasters } from "@/store/masters";
-import { DisclosureRow } from "@/ui/components/disclosure-row";
+import { DisclosureGroup, DisclosureRow } from "@/ui/components/disclosure-row";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { nearestScrollContainer, WorkPage } from "@/ui/components/work-page";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
@@ -160,6 +160,8 @@ export function ReceiptWeightField({
         showUnit
         value={value}
         readOnly={readOnly}
+        // A calculated weight reads as a result, not an editable field.
+        data-readonly={readOnly ? "" : undefined}
         disabled={disabled}
         onChange={onChange}
         data-receipt-net={dataReceiptNet ? "true" : undefined}
@@ -955,7 +957,7 @@ export function RawMaterialFormPage({
                 onChange={(id) => {
                   setSupplierId(id);
                 }}
-                placeholder="Choose or type a sender"
+                placeholder="Choose sender"
                 addLabel="Add sender"
                 onAdd={
                   canWork(authUser, "masters.manage")
@@ -974,7 +976,7 @@ export function RawMaterialFormPage({
                 setOwnerId(id);
                 clearError("owner");
               }}
-              placeholder="Choose or search owners"
+              placeholder="Choose owner"
               error={errors.owner}
               required
             />
@@ -1058,192 +1060,197 @@ export function RawMaterialFormPage({
           </section>
         </fieldset>
 
-        <DisclosureRow
-          key={detailsReset}
-          summary="More details"
-          defaultOpen={Boolean(
-            lotNo ||
-            denier ||
-            doNo ||
-            challanNo ||
-            invoiceNo ||
-            notes ||
-            bagsText ||
-            eachBagText ||
-            conesText ||
-            boxesText ||
-            creditNoteWithStock,
-          )}
-          openWhen={Boolean(
-            errors.bags || errors.eachBagKg || errors.cones || errors.boxes,
-          )}
-        >
-          <fieldset
-            disabled={fieldsDisabled}
-            data-save-locked={(formLocked && canManage) || undefined}
-            className="work-page-form"
+        <DisclosureGroup>
+          <DisclosureRow
+            key={detailsReset}
+            summary="More details"
+            defaultOpen={Boolean(
+              lotNo ||
+              denier ||
+              doNo ||
+              challanNo ||
+              invoiceNo ||
+              notes ||
+              bagsText ||
+              eachBagText ||
+              conesText ||
+              boxesText ||
+              creditNoteWithStock,
+            )}
+            openWhen={Boolean(
+              errors.bags || errors.eachBagKg || errors.cones || errors.boxes,
+            )}
           >
-            <div className="grid gap-(--space-grid) md:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor={`${formId}-lot`}>Lot number</FieldLabel>
-                <Input
-                  id={`${formId}-lot`}
-                  value={lotNo}
-                  onChange={(e) => {
-                    setLotNo(e.target.value);
+            <fieldset
+              disabled={fieldsDisabled}
+              data-save-locked={(formLocked && canManage) || undefined}
+              className="work-page-form"
+            >
+              <div className="grid gap-(--space-grid) md:grid-cols-2">
+                <Field>
+                  <FieldLabel htmlFor={`${formId}-lot`}>Lot number</FieldLabel>
+                  <Input
+                    id={`${formId}-lot`}
+                    value={lotNo}
+                    onChange={(e) => {
+                      setLotNo(e.target.value);
+                    }}
+                    maxLength={40}
+                    autoComplete="off"
+                    enterKeyHint="next"
+                  />
+                </Field>
+                <PickerField
+                  label="Denier / quality"
+                  value={denier}
+                  options={qualityOptions}
+                  onChange={(value) => {
+                    setDenier(value);
                   }}
-                  maxLength={40}
+                  placeholder="Choose denier"
+                  addLabel="Add denier"
+                  onAdd={
+                    canWork(authUser, "masters.manage")
+                      ? async (name) => (await addQuality(name)).name
+                      : undefined
+                  }
+                  optional
+                  clearLabel="No denier"
+                />
+              </div>
+              {!isOpeningStock && (
+                <div className="receipt-reference-grid">
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-do`}>DO no</FieldLabel>
+                    <Input
+                      id={`${formId}-do`}
+                      value={doNo}
+                      onChange={(e) => {
+                        setDoNo(e.target.value);
+                      }}
+                      maxLength={60}
+                      autoComplete="off"
+                      enterKeyHint="next"
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-challan`}>
+                      Godown challan no
+                    </FieldLabel>
+                    <Input
+                      id={`${formId}-challan`}
+                      value={challanNo}
+                      onChange={(e) => {
+                        setChallanNo(e.target.value);
+                      }}
+                      maxLength={60}
+                      autoComplete="off"
+                      enterKeyHint="next"
+                    />
+                    {dupDate && (
+                      <p
+                        role="status"
+                        className="flex items-center gap-1.5 text-(length:--text-meta) text-warning"
+                      >
+                        <CircleAlert
+                          className="size-3.5 shrink-0"
+                          aria-hidden
+                        />
+                        Already entered on {fmtDay(dupDate)}.
+                      </p>
+                    )}
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor={`${formId}-invoice`}>
+                      Supplier invoice no
+                    </FieldLabel>
+                    <Input
+                      id={`${formId}-invoice`}
+                      value={invoiceNo}
+                      onChange={(e) => {
+                        setInvoiceNo(e.target.value);
+                      }}
+                      maxLength={60}
+                      autoComplete="off"
+                      enterKeyHint="next"
+                    />
+                  </Field>
+                </div>
+              )}
+              <div className="grid gap-(--space-grid) md:grid-cols-2">
+                <CountField
+                  label="Bags"
+                  value={bagsText}
+                  onChange={(value) => {
+                    setBagsText(value);
+                    clearError("bags", "eachBagKg");
+                    syncBagWeightToNet(value, eachBagText);
+                  }}
+                  error={errors.bags}
+                />
+                <ReceiptWeightField
+                  label="Each bag weight"
+                  value={eachBagText}
+                  onChange={(value) => {
+                    setEachBagText(value);
+                    clearError("eachBagKg");
+                    syncBagWeightToNet(bagsText, value);
+                  }}
+                  unit={unit}
+                  error={errors.eachBagKg}
+                  hint={
+                    derivedBagsTotalKg !== null
+                      ? `${parsedBags?.toLocaleString("en-IN")} × ${fmtKg(eachBagKg ?? 0)} kg = ${fmtKg(derivedBagsTotalKg)} kg (fills Net weight)`
+                      : "Fills Net weight from bags × each bag."
+                  }
+                  disabled={fieldsDisabled}
+                />
+              </div>
+              <div className="grid gap-(--space-grid) md:grid-cols-2">
+                <CountField
+                  label="Cones"
+                  value={conesText}
+                  onChange={(value) => {
+                    setConesText(value);
+                    clearError("cones");
+                  }}
+                  error={errors.cones}
+                />
+                <CountField
+                  label="Boxes"
+                  value={boxesText}
+                  onChange={(value) => {
+                    setBoxesText(value);
+                    clearError("boxes");
+                  }}
+                  error={errors.boxes}
+                />
+              </div>
+              <Field>
+                <FieldLabel htmlFor={`${formId}-notes`}>Notes</FieldLabel>
+                <Textarea
+                  id={`${formId}-notes`}
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  maxLength={1000}
+                  rows={3}
                   autoComplete="off"
-                  enterKeyHint="next"
                 />
               </Field>
-              <PickerField
-                label="Denier / quality"
-                value={denier}
-                options={qualityOptions}
-                onChange={(value) => {
-                  setDenier(value);
-                }}
-                placeholder="Choose or type denier"
-                addLabel="Add denier"
-                onAdd={
-                  canWork(authUser, "masters.manage")
-                    ? async (name) => (await addQuality(name)).name
-                    : undefined
-                }
-                optional
-                clearLabel="No denier"
-              />
-            </div>
-            {!isOpeningStock && (
-              <div className="receipt-reference-grid">
-                <Field>
-                  <FieldLabel htmlFor={`${formId}-do`}>DO no</FieldLabel>
-                  <Input
-                    id={`${formId}-do`}
-                    value={doNo}
-                    onChange={(e) => {
-                      setDoNo(e.target.value);
-                    }}
-                    maxLength={60}
-                    autoComplete="off"
-                    enterKeyHint="next"
+              {!isOpeningStock && (
+                <label className="job-check">
+                  <Checkbox
+                    checked={creditNoteWithStock}
+                    onChange={(event) =>
+                      setCreditNoteWithStock(event.target.checked)
+                    }
                   />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={`${formId}-challan`}>
-                    Godown challan no
-                  </FieldLabel>
-                  <Input
-                    id={`${formId}-challan`}
-                    value={challanNo}
-                    onChange={(e) => {
-                      setChallanNo(e.target.value);
-                    }}
-                    maxLength={60}
-                    autoComplete="off"
-                    enterKeyHint="next"
-                  />
-                  {dupDate && (
-                    <p
-                      role="status"
-                      className="flex items-center gap-1.5 text-(length:--text-meta) text-warning"
-                    >
-                      <CircleAlert className="size-3.5 shrink-0" aria-hidden />
-                      Already entered on {fmtDay(dupDate)}.
-                    </p>
-                  )}
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={`${formId}-invoice`}>
-                    Supplier invoice no
-                  </FieldLabel>
-                  <Input
-                    id={`${formId}-invoice`}
-                    value={invoiceNo}
-                    onChange={(e) => {
-                      setInvoiceNo(e.target.value);
-                    }}
-                    maxLength={60}
-                    autoComplete="off"
-                    enterKeyHint="next"
-                  />
-                </Field>
-              </div>
-            )}
-            <div className="grid gap-(--space-grid) md:grid-cols-2">
-              <CountField
-                label="Bags"
-                value={bagsText}
-                onChange={(value) => {
-                  setBagsText(value);
-                  clearError("bags", "eachBagKg");
-                  syncBagWeightToNet(value, eachBagText);
-                }}
-                error={errors.bags}
-              />
-              <ReceiptWeightField
-                label="Each bag weight"
-                value={eachBagText}
-                onChange={(value) => {
-                  setEachBagText(value);
-                  clearError("eachBagKg");
-                  syncBagWeightToNet(bagsText, value);
-                }}
-                unit={unit}
-                error={errors.eachBagKg}
-                hint={
-                  derivedBagsTotalKg !== null
-                    ? `${parsedBags?.toLocaleString("en-IN")} × ${fmtKg(eachBagKg ?? 0)} kg = ${fmtKg(derivedBagsTotalKg)} kg (fills Net weight)`
-                    : "Fills Net weight from bags × each bag."
-                }
-                disabled={fieldsDisabled}
-              />
-            </div>
-            <div className="grid gap-(--space-grid) md:grid-cols-2">
-              <CountField
-                label="Cones"
-                value={conesText}
-                onChange={(value) => {
-                  setConesText(value);
-                  clearError("cones");
-                }}
-                error={errors.cones}
-              />
-              <CountField
-                label="Boxes"
-                value={boxesText}
-                onChange={(value) => {
-                  setBoxesText(value);
-                  clearError("boxes");
-                }}
-                error={errors.boxes}
-              />
-            </div>
-            <Field>
-              <FieldLabel htmlFor={`${formId}-notes`}>Notes</FieldLabel>
-              <Textarea
-                id={`${formId}-notes`}
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                maxLength={1000}
-                rows={3}
-                autoComplete="off"
-              />
-            </Field>
-            {!isOpeningStock && (
-              <label className="job-check">
-                <Checkbox
-                  checked={creditNoteWithStock}
-                  onChange={(event) =>
-                    setCreditNoteWithStock(event.target.checked)
-                  }
-                />
-                Credit note with stock (sales return)
-              </label>
-            )}
-          </fieldset>
-        </DisclosureRow>
+                  Credit note with stock (sales return)
+                </label>
+              )}
+            </fieldset>
+          </DisclosureRow>
+        </DisclosureGroup>
       </form>
 
       <div className="work-page-actions">

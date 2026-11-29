@@ -668,6 +668,15 @@ export function PickerField({
         ? clearLabel
         : (optionIndex.byId.get(id)?.name ?? "");
   const pickedValue = value ?? (optional ? NONE_ID : null);
+  // An optional field whose clear label names a real default (an undyed color,
+  // say) reads as filled rather than as an empty prompt. The sheet trigger
+  // already shows that label as its value; the inline input shows it in the
+  // foreground instead of the muted placeholder colour. A genuine "Choose …"
+  // prompt keeps the muted look.
+  const defaultLabel =
+    optional && value === null && !selected && placeholder === clearLabel
+      ? clearLabel
+      : null;
 
   if (sheet) {
     return (
@@ -809,7 +818,7 @@ export function PickerField({
           }
           handleOpenChange(next);
         }}
-        inputValue={query ?? selected?.name ?? ""}
+        inputValue={query ?? selected?.name ?? defaultLabel ?? ""}
         onInputValueChange={(text, details) => {
           if (
             details.reason !== "input-change" &&

@@ -212,7 +212,9 @@ for (const theme of ["light", "dark"] as const) {
 
     await form.getByLabel("Tare weight", { exact: false }).fill("0");
     await expect(net).toHaveValue("13");
+    // The calculated value reads as a result, not an editable field.
     await expect(net).toHaveAttribute("readonly", "");
+    await expect(net).toHaveAttribute("data-readonly", "");
 
     const saved = page.waitForRequest(
       (request) =>

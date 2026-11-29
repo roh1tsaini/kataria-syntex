@@ -104,9 +104,7 @@ for (const theme of ["light", "dark"] as const) {
           exact: true,
         }),
       ).toBeVisible();
-      await expect(
-        firstItem.getByLabel("Target weight (approx.)"),
-      ).toBeVisible();
+      await expect(firstItem.getByLabel("Target weight")).toBeVisible();
       // Cancel discards a new item instead of leaving a blank one behind.
       let sheet = await openRowSheet(
         page,
@@ -292,11 +290,9 @@ test("creates an order with two lines in the entered order", async ({
     .getByRole("option", { name: /Maroon/ })
     .first()
     .click();
-  await first.getByLabel("Target weight (approx.)").first().fill("100");
+  await first.getByLabel("Target weight").first().fill("100");
   await first.getByLabel("Target cones").first().fill("60");
-  await expect(first.getByLabel("Target weight (approx.)").first()).toHaveValue(
-    "100",
-  );
+  await expect(first.getByLabel("Target weight").first()).toHaveValue("100");
   const second = isMobile
     ? await openRowSheet(
         page,

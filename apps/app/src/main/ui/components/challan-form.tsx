@@ -267,6 +267,9 @@ function ChallanRowInputs({
   const metrics = computeRowMetrics(row, unit);
   const pickedStock = stock?.find((item) => item.id === row.sourceBatchId);
   const isDelivery = Boolean(stock);
+  // A delivery item reads box, lot, denier and colour from the stock source it
+  // picks, so those four rows wait until one is chosen.
+  const showsStockDetails = !isDelivery || Boolean(row.sourceBatchId);
   const isPackedRow =
     isDelivery && (Boolean(pickedStock?.box) || Boolean(row.boxNo.trim()));
   const selectedColorName = row.colorId
@@ -350,122 +353,124 @@ function ChallanRowInputs({
           }}
         />
       )}
-      <div className="job-field-grid">
-        {isDelivery ? (
-          <Field>
-            <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-            <output
-              id={boxNoId}
-              className="draft-derived-value"
-              data-placeholder={!row.boxNo ? "" : undefined}
-            >
-              <span>
-                {row.boxNo || (row.sourceBatchId ? "Loose lot" : "—")}
-              </span>
-            </output>
-          </Field>
-        ) : (
-          <Field>
-            <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
-            <Input
-              id={boxNoId}
-              value={row.boxNo}
-              enterKeyHint="next"
-              maxLength={32}
-              placeholder="Blank for loose lot"
-              className="tabular-nums"
-              onChange={(event) => onChange({ boxNo: event.target.value })}
+      {showsStockDetails && (
+        <div className="job-field-grid">
+          {isDelivery ? (
+            <Field>
+              <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
+              <output
+                id={boxNoId}
+                className="draft-derived-value"
+                data-placeholder={!row.boxNo ? "" : undefined}
+              >
+                <span>
+                  {row.boxNo || (row.sourceBatchId ? "Loose lot" : "—")}
+                </span>
+              </output>
+            </Field>
+          ) : (
+            <Field>
+              <FieldLabel htmlFor={boxNoId}>Box number</FieldLabel>
+              <Input
+                id={boxNoId}
+                value={row.boxNo}
+                enterKeyHint="next"
+                maxLength={32}
+                placeholder="Blank for loose lot"
+                className="tabular-nums"
+                onChange={(event) => onChange({ boxNo: event.target.value })}
+              />
+            </Field>
+          )}
+          {isDelivery ? (
+            <Field>
+              <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
+              <output
+                id={lotNoId}
+                className="draft-derived-value"
+                data-placeholder={!row.lotNo ? "" : undefined}
+              >
+                <span>{row.lotNo || "—"}</span>
+              </output>
+            </Field>
+          ) : (
+            <Field data-invalid={Boolean(errors.lotNo) || undefined}>
+              <FieldLabel htmlFor={lotNoId} required={!row.boxNo.trim()}>
+                Lot number
+              </FieldLabel>
+              <Input
+                id={lotNoId}
+                value={row.lotNo}
+                required={!row.boxNo.trim()}
+                enterKeyHint="next"
+                maxLength={60}
+                placeholder="e.g. KS-1048"
+                className="tabular-nums"
+                aria-invalid={Boolean(errors.lotNo) || undefined}
+                aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
+                onChange={(event) => onChange({ lotNo: event.target.value })}
+              />
+              {errors.lotNo && (
+                <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
+              )}
+            </Field>
+          )}
+          {isDelivery ? (
+            <Field>
+              <FieldLabel htmlFor={denierId}>Denier / quality</FieldLabel>
+              <output
+                id={denierId}
+                className="draft-derived-value"
+                data-placeholder={!row.denier ? "" : undefined}
+              >
+                <span>{row.denier || "Not specified"}</span>
+              </output>
+            </Field>
+          ) : (
+            <PickerField
+              label="Denier / quality"
+              value={row.denier || null}
+              options={qualityOptions}
+              placeholder="Choose denier"
+              error={errors.denier}
+              required
+              onChange={(denier) => onChange({ denier: denier ?? "" })}
             />
-          </Field>
-        )}
-        {isDelivery ? (
-          <Field>
-            <FieldLabel htmlFor={lotNoId}>Lot number</FieldLabel>
-            <output
-              id={lotNoId}
-              className="draft-derived-value"
-              data-placeholder={!row.lotNo ? "" : undefined}
-            >
-              <span>{row.lotNo || "—"}</span>
-            </output>
-          </Field>
-        ) : (
-          <Field data-invalid={Boolean(errors.lotNo) || undefined}>
-            <FieldLabel htmlFor={lotNoId} required={!row.boxNo.trim()}>
-              Lot number
-            </FieldLabel>
-            <Input
-              id={lotNoId}
-              value={row.lotNo}
-              required={!row.boxNo.trim()}
-              enterKeyHint="next"
-              maxLength={60}
-              placeholder="e.g. KS-1048"
-              className="tabular-nums"
-              aria-invalid={Boolean(errors.lotNo) || undefined}
-              aria-describedby={errors.lotNo ? `${lotNoId}-error` : undefined}
-              onChange={(event) => onChange({ lotNo: event.target.value })}
-            />
-            {errors.lotNo && (
-              <FieldError id={`${lotNoId}-error`}>{errors.lotNo}</FieldError>
-            )}
-          </Field>
-        )}
-        {isDelivery ? (
-          <Field>
-            <FieldLabel htmlFor={denierId}>Denier / quality</FieldLabel>
-            <output
-              id={denierId}
-              className="draft-derived-value"
-              data-placeholder={!row.denier ? "" : undefined}
-            >
-              <span>{row.denier || "Not specified"}</span>
-            </output>
-          </Field>
-        ) : (
-          <PickerField
-            label="Denier / quality"
-            value={row.denier || null}
-            options={qualityOptions}
-            placeholder="Choose denier"
-            error={errors.denier}
-            required
-            onChange={(denier) => onChange({ denier: denier ?? "" })}
-          />
-        )}
-        {isDelivery ? (
-          <Field>
-            <FieldLabel htmlFor={colorId}>Color</FieldLabel>
-            <output
-              id={colorId}
-              className="draft-derived-value"
-              data-placeholder={
-                !row.colorId && !row.colorLabel ? "" : undefined
+          )}
+          {isDelivery ? (
+            <Field>
+              <FieldLabel htmlFor={colorId}>Color</FieldLabel>
+              <output
+                id={colorId}
+                className="draft-derived-value"
+                data-placeholder={
+                  !row.colorId && !row.colorLabel ? "" : undefined
+                }
+              >
+                <span>{selectedColorName}</span>
+              </output>
+            </Field>
+          ) : (
+            <PickerField
+              label="Color"
+              value={row.colorId}
+              options={colorOptions}
+              placeholder="Undyed / Raw"
+              optional
+              clearLabel="Undyed / Raw"
+              onChange={(colorId) =>
+                onChange({
+                  colorId,
+                  colorLabel: colorId
+                    ? (colorOptions.find((option) => option.id === colorId)
+                        ?.name ?? "")
+                    : "",
+                })
               }
-            >
-              <span>{selectedColorName}</span>
-            </output>
-          </Field>
-        ) : (
-          <PickerField
-            label="Color"
-            value={row.colorId}
-            options={colorOptions}
-            placeholder="Undyed / Raw"
-            optional
-            clearLabel="Undyed / Raw"
-            onChange={(colorId) =>
-              onChange({
-                colorId,
-                colorLabel: colorId
-                  ? (colorOptions.find((option) => option.id === colorId)
-                      ?.name ?? "")
-                  : "",
-              })
-            }
-          />
-        )}
-      </div>
+            />
+          )}
+        </div>
+      )}
 
       <div className="draft-field-grid-3">
         <Field data-invalid={Boolean(errors.grossKg) || undefined}>
@@ -481,7 +486,6 @@ function ChallanRowInputs({
             data-readonly={isPackedRow ? "" : undefined}
             required
             value={row.grossKg}
-            placeholder={unit === "kg" ? "0.000" : "0"}
             aria-invalid={Boolean(errors.grossKg) || undefined}
             aria-describedby={errors.grossKg ? `${grossId}-error` : undefined}
             onChange={(grossKg) => onChange({ grossKg })}
@@ -499,7 +503,6 @@ function ChallanRowInputs({
             readOnly={isPackedRow}
             data-readonly={isPackedRow ? "" : undefined}
             value={row.lessKg}
-            placeholder={unit === "kg" ? "0.000" : "0"}
             aria-invalid={lessInvalid || undefined}
             aria-describedby={lessDescribedBy}
             onChange={(lessKg) => onChange({ lessKg })}
@@ -1484,7 +1487,7 @@ export function ChallanForm({
           handleSubmit();
         }}
       >
-        <div className="job-field-grid">
+        <div className="receipt-details-grid">
           <DateField
             label="Challan date"
             value={date}
@@ -1544,84 +1547,6 @@ export function ChallanForm({
             </FieldDescription>
           </Field>
 
-          {challanType === "custom" && (
-            <>
-              <Field
-                data-invalid={Boolean(headerErrors.customHeading) || undefined}
-              >
-                <FieldLabel htmlFor={headingId} required>
-                  Custom heading
-                </FieldLabel>
-                <Input
-                  id={headingId}
-                  value={customHeading}
-                  enterKeyHint="next"
-                  maxLength={80}
-                  required
-                  placeholder="Sample dispatch challan"
-                  aria-invalid={
-                    Boolean(headerErrors.customHeading) || undefined
-                  }
-                  aria-describedby={
-                    headerErrors.customHeading
-                      ? `${headingId}-error`
-                      : undefined
-                  }
-                  onChange={(event) => {
-                    setCustomHeading(event.target.value);
-                    setHeaderErrors((current) => ({
-                      ...current,
-                      customHeading: undefined,
-                    }));
-                  }}
-                />
-                {headerErrors.customHeading && (
-                  <FieldError id={`${headingId}-error`}>
-                    {headerErrors.customHeading}
-                  </FieldError>
-                )}
-              </Field>
-              <Field
-                data-invalid={Boolean(headerErrors.customSeries) || undefined}
-              >
-                <FieldLabel htmlFor={seriesId} required>
-                  Series code
-                </FieldLabel>
-                <Input
-                  id={seriesId}
-                  value={customSeries}
-                  readOnly={Boolean(initialDraft)}
-                  data-readonly={initialDraft ? "" : undefined}
-                  required
-                  enterKeyHint="next"
-                  maxLength={16}
-                  placeholder="e.g. SMP/26"
-                  className="tabular-nums"
-                  aria-invalid={Boolean(headerErrors.customSeries) || undefined}
-                  aria-describedby={
-                    headerErrors.customSeries ? `${seriesId}-error` : undefined
-                  }
-                  onChange={(event) => {
-                    setCustomSeries(event.target.value.toUpperCase());
-                    setHeaderErrors((current) => ({
-                      ...current,
-                      customSeries: undefined,
-                    }));
-                  }}
-                />
-                {headerErrors.customSeries ? (
-                  <FieldError id={`${seriesId}-error`}>
-                    {headerErrors.customSeries}
-                  </FieldError>
-                ) : (
-                  <FieldDescription>
-                    Up to 16 letters, digits, slash or hyphen.
-                  </FieldDescription>
-                )}
-              </Field>
-            </>
-          )}
-
           <PickerField
             label="Party"
             value={partyId}
@@ -1664,9 +1589,83 @@ export function ChallanForm({
           />
         </div>
 
+        {challanType === "custom" && (
+          <div className="job-field-grid">
+            <Field
+              data-invalid={Boolean(headerErrors.customHeading) || undefined}
+            >
+              <FieldLabel htmlFor={headingId} required>
+                Custom heading
+              </FieldLabel>
+              <Input
+                id={headingId}
+                value={customHeading}
+                enterKeyHint="next"
+                maxLength={80}
+                required
+                placeholder="Sample dispatch challan"
+                aria-invalid={Boolean(headerErrors.customHeading) || undefined}
+                aria-describedby={
+                  headerErrors.customHeading ? `${headingId}-error` : undefined
+                }
+                onChange={(event) => {
+                  setCustomHeading(event.target.value);
+                  setHeaderErrors((current) => ({
+                    ...current,
+                    customHeading: undefined,
+                  }));
+                }}
+              />
+              {headerErrors.customHeading && (
+                <FieldError id={`${headingId}-error`}>
+                  {headerErrors.customHeading}
+                </FieldError>
+              )}
+            </Field>
+            <Field
+              data-invalid={Boolean(headerErrors.customSeries) || undefined}
+            >
+              <FieldLabel htmlFor={seriesId} required>
+                Series code
+              </FieldLabel>
+              <Input
+                id={seriesId}
+                value={customSeries}
+                readOnly={Boolean(initialDraft)}
+                data-readonly={initialDraft ? "" : undefined}
+                required
+                enterKeyHint="next"
+                maxLength={16}
+                placeholder="e.g. SMP/26"
+                className="tabular-nums"
+                aria-invalid={Boolean(headerErrors.customSeries) || undefined}
+                aria-describedby={
+                  headerErrors.customSeries ? `${seriesId}-error` : undefined
+                }
+                onChange={(event) => {
+                  setCustomSeries(event.target.value.toUpperCase());
+                  setHeaderErrors((current) => ({
+                    ...current,
+                    customSeries: undefined,
+                  }));
+                }}
+              />
+              {headerErrors.customSeries ? (
+                <FieldError id={`${seriesId}-error`}>
+                  {headerErrors.customSeries}
+                </FieldError>
+              ) : (
+                <FieldDescription>
+                  Up to 16 letters, digits, slash or hyphen.
+                </FieldDescription>
+              )}
+            </Field>
+          </div>
+        )}
+
         {partyLocations.length > 0 && (
           <Field>
-            <FieldLabel id={locationLabelId}>Deliver at</FieldLabel>
+            <FieldLabel id={locationLabelId}>Delivery location</FieldLabel>
             <Select
               items={locationSelectItems}
               value={activeLocationId}
@@ -1787,6 +1786,9 @@ export function ChallanForm({
                 const colorText = row.colorId
                   ? (colorNameById.get(row.colorId) ?? row.colorLabel)
                   : "Undyed / Raw";
+                // Until a delivery item picks its stock there is nothing to
+                // read box, lot, denier or colour from.
+                const readFromStock = !stock || Boolean(row.sourceBatchId);
                 const blank =
                   !row.boxNo.trim() &&
                   !row.lotNo.trim() &&
@@ -1806,10 +1808,14 @@ export function ChallanForm({
                       blank
                         ? []
                         : [
-                            row.boxNo.trim() && `Box ${row.boxNo.trim()}`,
-                            row.lotNo.trim() && `Lot ${row.lotNo.trim()}`,
-                            row.denier || "No denier",
-                            colorText,
+                            readFromStock &&
+                              row.boxNo.trim() &&
+                              `Box ${row.boxNo.trim()}`,
+                            readFromStock &&
+                              row.lotNo.trim() &&
+                              `Lot ${row.lotNo.trim()}`,
+                            readFromStock && (row.denier || "No denier"),
+                            readFromStock && colorText,
                             metrics.bags > 0 && `${metrics.bags} bags`,
                             metrics.cones > 0 && `${metrics.cones} cones`,
                           ]
@@ -2081,7 +2087,7 @@ export function ChallanForm({
                   value={hsnCode}
                   enterKeyHint="next"
                   maxLength={16}
-                  placeholder="5402"
+                  placeholder="e.g. 5402"
                   className="tabular-nums"
                   onChange={(event) => setHsnCode(event.target.value)}
                 />

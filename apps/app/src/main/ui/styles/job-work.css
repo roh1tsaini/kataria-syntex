@@ -77,6 +77,10 @@
   color: var(--foreground);
   overflow-wrap: anywhere;
 }
+/* A weight nothing has been typed for yet reads as a quiet dash. */
+.job-weight-summary strong[data-empty] {
+  color: var(--muted-foreground);
+}
 .job-tare-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -310,6 +314,15 @@
   border-top: var(--border-w) solid var(--border);
 }
 
+/* A field slot that waits on an earlier choice names the next step instead of
+   showing a disabled control. */
+.job-field-hint {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
 /* App-drawn disclosure row (replaces native <details>) */
 .disclosure-group {
   display: grid;
@@ -328,6 +341,23 @@
 }
 .disclosure-row:first-child {
   border-top: 0;
+}
+/* A disclosure that closes a work form already draws its own hairline, so the
+   actions bar below adds none: one rule, never two in parallel. The wrapper
+   depths cover every form shape, including packing and challans, whose markup
+   stays untouched; a lone trailing row gains the missing bottom edge here. */
+.work-page-form:has(
+    > :is(.disclosure-group, .disclosure-row):last-child,
+    > * > :is(.disclosure-group, .disclosure-row):last-child,
+    > * > * > :is(.disclosure-group, .disclosure-row):last-child
+  )
+  ~ .work-page-actions {
+  border-top: 0;
+}
+.work-page-form:has(~ .work-page-actions) > .disclosure-row:last-child,
+.work-page-form:has(~ .work-page-actions) > * > .disclosure-row:last-child,
+.work-page-form:has(~ .work-page-actions) > * > * > .disclosure-row:last-child {
+  border-bottom: var(--border-w) solid var(--border);
 }
 .disclosure-row-trigger {
   display: flex;
@@ -381,6 +411,36 @@
   padding-bottom: var(--space-grid);
 }
 
+/* A field that holds a derived value reads as a result, not as something to
+   type into: no field edge, muted surface, figures at body size. Packing,
+   challans, receipts and worker arrivals share this one rule. */
+.ui-input[data-readonly],
+.ui-input-group:has(> [data-readonly]) {
+  min-height: var(--control-h);
+  border-color: transparent;
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.ui-input[data-readonly]:hover,
+.ui-input-group:has(> [data-readonly]):hover {
+  border-color: transparent;
+}
+.ui-input[data-readonly][aria-invalid="true"],
+.ui-input-group:has(> [data-readonly][aria-invalid="true"]) {
+  border-color: var(--destructive);
+  background: var(--destructive-soft);
+  color: var(--destructive);
+}
+@media (forced-colors: active) {
+  .ui-input[data-readonly],
+  .ui-input-group:has(> [data-readonly]) {
+    border-color: CanvasText;
+  }
+}
+
 /* Receipt weights (Decision 12): plain section, Net first and larger, Gross & Tare below */
 .receipt-weights-plain {
   display: grid;
@@ -432,9 +492,19 @@
 .receipt-net-field [data-slot="input-group"] {
   min-height: var(--control-h-lg);
 }
-.receipt-net-input {
+.receipt-net-input,
+/* A calculated Net keeps its larger figure, so the read-only rule that
+   normalises other derived fields does not quieten it. */
+.receipt-net-field [data-readonly] {
   font-size: var(--text-section);
   font-weight: 600;
+}
+/* Net sits directly above the Gross column its calculation comes from, so the
+   weight block keeps one column width instead of spanning the whole form. */
+@media (width >= 768px) {
+  :root:not([data-text-large]) .receipt-net-field {
+    max-inline-size: calc((100% - var(--space-grid)) / 2);
+  }
 }
 .receipt-gt-grid {
   display: grid;

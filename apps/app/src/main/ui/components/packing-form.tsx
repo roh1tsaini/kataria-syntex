@@ -304,7 +304,6 @@ function PackingBoxInputs({
             data-readonly={locked ? "" : undefined}
             required
             value={box.gross}
-            placeholder={box.unit === "kg" ? "0.000" : "0"}
             aria-invalid={grossInvalid || undefined}
             aria-describedby={describe(
               Boolean(errors.gross) && `${grossId}-error`,
@@ -328,7 +327,6 @@ function PackingBoxInputs({
             data-readonly={locked ? "" : undefined}
             required
             value={box.cones}
-            placeholder="0"
             aria-invalid={Boolean(errors.cones) || undefined}
             aria-describedby={errors.cones ? `${conesId}-error` : undefined}
             onChange={(cones) => onChange({ cones })}
@@ -357,7 +355,6 @@ function PackingBoxInputs({
                 data-readonly={locked ? "" : undefined}
                 required
                 value={box.less}
-                placeholder="0"
                 aria-invalid={lessInvalid || undefined}
                 aria-describedby={describe(
                   Boolean(errors.less) && `${lessId}-error`,
@@ -759,9 +756,12 @@ export function PackingForm({
         colorId !== sourceDefaults.colorId ||
         (denier || null) !== sourceDefaults.denier));
   const anyDetailEmpty = !lotNo.trim() || !colorId || !denier;
+  // The lot, shade and denier sit in one disclosure from the start, so they
+  // never jump into it after a pick. They open by themselves when a picked
+  // source leaves one empty or changed, or when an error points inside.
   const autoOpenDetails =
-    Boolean(sourceBatchId) &&
-    (anyDetailEmpty || detailsChanged || Boolean(headerErrors.lotNo));
+    (Boolean(sourceBatchId) && (anyDetailEmpty || detailsChanged)) ||
+    Boolean(headerErrors.lotNo);
   const [detailsOpen, setDetailsOpen] = useState(() =>
     Boolean(
       initialDraft &&
@@ -849,6 +849,15 @@ export function PackingForm({
           box.rejectNote.trim() ||
           box.boxNo.trim(),
         ),
+      ),
+    [boxes],
+  );
+  // A blank starting box is not something to print stickers for: the action
+  // waits until a box that will be packed holds a weight or cones.
+  const canPrintStickers = useMemo(
+    () =>
+      boxes.some(
+        (box) => !box.isReject && Boolean(box.gross.trim() || box.cones.trim()),
       ),
     [boxes],
   );
@@ -1016,7 +1025,7 @@ export function PackingForm({
         requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       }
     };
-    if (nextHeader.lotNo && sourceBatchId) setDetailsOpen(true);
+    if (nextHeader.lotNo) setDetailsOpen(true);
     setHeaderErrors(nextHeader);
     setBoxErrors(nextBoxes);
     setBoxesError(nextBoxesError);
@@ -1025,9 +1034,7 @@ export function PackingForm({
       Object.keys(nextBoxes).length ||
       nextBoxesError
     ) {
-      focusInvalidAfterDisclosure(
-        Boolean(sourceBatchId && nextHeader.lotNo && !detailsOpen),
-      );
+      focusInvalidAfterDisclosure(Boolean(nextHeader.lotNo && !detailsOpen));
       return;
     }
     if (!sourceBatchId) return;
@@ -1119,16 +1126,13 @@ export function PackingForm({
         Object.keys(schemaHeader).length > 0 ||
         Object.keys(schemaBoxes).length > 0 ||
         Boolean(schemaBoxesError);
-      if (schemaHeader.lotNo && sourceBatchId) setDetailsOpen(true);
+      if (schemaHeader.lotNo) setDetailsOpen(true);
       setHeaderErrors(schemaHeader);
       setBoxErrors(schemaBoxes);
       setBoxesError(schemaBoxesError);
       if (hasFieldErrors) {
         focusInvalidAfterDisclosure(
-          Boolean(
-            (sourceBatchId && schemaHeader.lotNo && !detailsOpen) ||
-            schemaHeader.remarks,
-          ),
+          Boolean((schemaHeader.lotNo && !detailsOpen) || schemaHeader.remarks),
         );
       }
       if (hasUnmapped || !hasFieldErrors) {
@@ -1395,18 +1399,18 @@ export function PackingForm({
             }
             onChange={setCustomerId}
           />
-          {!sourceBatchId && sourceDetailFields}
-          {sourceBatchId && (
-            <DisclosureGroup className="md:col-span-2">
-              <DisclosureRow
-                summary={stockDetailsSummary}
-                open={detailsOpen}
-                onOpenChange={setDetailsOpen}
-              >
-                <div className="job-field-grid">{sourceDetailFields}</div>
-              </DisclosureRow>
-            </DisclosureGroup>
-          )}
+          <DisclosureGroup className="md:col-span-2">
+            <DisclosureRow
+              summary={
+                // Before a pick these fields only wait for the stock source.
+                sourceBatchId ? stockDetailsSummary : "Fills from stock source"
+              }
+              open={detailsOpen}
+              onOpenChange={setDetailsOpen}
+            >
+              <div className="job-field-grid">{sourceDetailFields}</div>
+            </DisclosureRow>
+          </DisclosureGroup>
           <div className="draft-pair-grid md:col-span-2">
             <Field>
               <FieldLabel id={tubeLabelId}>Tube tare</FieldLabel>
@@ -1739,7 +1743,7 @@ export function PackingForm({
         {canSave && <OperationSaveRecovery {...operationSave} />}
         {canSave && !recovery && (
           <>
-            {boxes.some((box) => !box.isReject) && (
+            {canPrintStickers && (
               <Button
                 type="button"
                 variant="outline"

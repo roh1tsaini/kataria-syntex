@@ -139,9 +139,16 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
   ).toHaveCount(0);
   await expect(packingForm.getByText("Assigned when saved")).toHaveCount(0);
   await expect(packingForm.getByLabel("Box number")).toHaveCount(0);
+  // Lot, shade and denier wait in one disclosure until a source is picked.
+  await expect(
+    packingForm.getByRole("button", {
+      name: "Fills from stock source",
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(
     packingForm.getByLabel("Lot number", { exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   if (isMobile && (page.viewportSize()?.width ?? 0) >= 360) {
     const [tubeBox, boxTareBox] = await Promise.all([
       packingForm
@@ -245,6 +252,8 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
       challanForm.getByRole("button", { name: "Edit item 1", exact: true }),
       "Edit item 1",
     );
+    // Box, lot, denier and colour read from the stock source, so they wait.
+    await expect(row1.getByText("Lot number", { exact: true })).toHaveCount(0);
     await pickOption(
       page,
       row1,
@@ -253,12 +262,14 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
       new RegExp(`BOX-.*${lotNo}`),
       isMobile,
     );
+    await expect(row1.getByText("Lot number", { exact: true })).toBeVisible();
     await expect(
       row1.getByLabel("Gross weight", { exact: true }),
     ).toHaveAttribute("readonly", "");
     await saveRowSheet(row1, "Save changes");
   } else {
     const row1 = challanForm.locator("section.job-batch").first();
+    await expect(row1.getByText("Lot number", { exact: true })).toHaveCount(0);
     await pickOption(
       page,
       row1,
@@ -267,6 +278,7 @@ test("packing, delivery challan packed-box lock, history, and recycle bin persis
       new RegExp(`BOX-.*${lotNo}`),
       isMobile,
     );
+    await expect(row1.getByText("Lot number", { exact: true })).toBeVisible();
     await expect(
       row1.getByLabel("Gross weight", { exact: true }),
     ).toHaveAttribute("readonly", "");
@@ -824,9 +836,16 @@ test("packing folds complete stock details into a summary disclosure and opens i
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
   await expect(packingForm).toBeVisible();
+  // Nothing is typed here yet: the row waits for the stock source.
+  await expect(
+    packingForm.getByRole("button", {
+      name: "Fills from stock source",
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(
     packingForm.getByLabel("Lot number", { exact: true }),
-  ).toBeVisible();
+  ).toHaveCount(0);
 
   await pickOption(
     page,
@@ -1025,6 +1044,10 @@ test("Save & print stickers opens the sticker popup and never prints by itself",
   await page.goto("/packing?task=new");
   const packingForm = page.locator('[data-work-page="packing-form"]');
   await expect(packingForm).toBeVisible();
+  // A blank starting box has nothing to print, so the action waits for it.
+  await expect(
+    page.getByRole("button", { name: "Save & print stickers", exact: true }),
+  ).toHaveCount(0);
   await pickOption(
     page,
     packingForm,

@@ -172,9 +172,14 @@ for (const theme of ["light", "dark"] as const) {
     await page.getByRole("button", { name: "Send yarn", exact: true }).click();
     const form = page.locator('[data-work-page="job-send"]');
     await expect(form).toBeVisible();
+    // Nothing is weighed yet, so the live net waits as a quiet dash.
+    await expect(form.getByText("Net sent —", { exact: true })).toBeVisible();
     await choose(page, "Worker", "Surat Dye Works");
     await choose(page, "Yarn source", /KS-1048/);
     await form.getByLabel("Gross weight", { exact: true }).fill("100");
+    await expect(
+      form.getByText(`Net sent ${fmtKg(100)} kg`, { exact: true }),
+    ).toBeVisible();
     await form.getByRole("button", { name: "Packaging tare and bags" }).click();
     await form.getByLabel("Enter tare manually").check();
     await form.getByLabel("Tare weight", { exact: true }).fill("0");
@@ -270,7 +275,7 @@ test("soft send validates availability, plans cone groups and preserves a failed
   await page.getByRole("button", { name: "Send yarn", exact: true }).click();
   await choose(page, "Worker", "Surat Dye Works");
   await choose(page, "Yarn source", /KS-1048/);
-  await choose(page, "Yarn being sent", "Soft yarn · known cones");
+  await choose(page, "Yarn being sent", "Soft yarn (cones)");
   const form = page.locator('[data-work-page="job-send"]');
   await expect(
     form.getByRole("button", { name: "Soft-cone count" }),
