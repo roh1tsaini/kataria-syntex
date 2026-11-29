@@ -130,20 +130,36 @@ const masterLayers = createWorkLayers<MasterLayer>(
       : `history:${layer.id}`,
 );
 
+/** The line under a master's name on both layouts. */
+type MasterDetail = {
+  text: string;
+  /** True when the record holds no fact yet and the line is only a stand-in,
+   * so a sentence never reads like recorded data. */
+  missing: boolean;
+};
+
+/** Joins the facts a record holds, or states that it holds none. */
+function facts(
+  parts: readonly (string | false | null | undefined)[],
+  fallback: string,
+): MasterDetail {
+  const text = parts.filter(Boolean).join(" · ");
+  return text ? { text, missing: false } : { text: fallback, missing: true };
+}
+
 function details(
   record: MasterRecord,
   partyNames: ReadonlyMap<string, string>,
   recipeCount: number,
-): string {
+): MasterDetail {
   switch (record.kind) {
     case "company":
-      return (
-        [record.mobile, record.gstin, record.address]
-          .filter(Boolean)
-          .join(" · ") || "Company details not filled in"
+      return facts(
+        [record.mobile, record.gstin, record.address],
+        "Company details not filled in",
       );
     case "party":
-      return (
+      return facts(
         [
           record.shortCode,
           record.tags.join(", "),
@@ -157,12 +173,11 @@ function details(
           record.jobWorker?.capacityCones
             ? `${record.jobWorker.capacityCones} cones per dye batch`
             : "",
-        ]
-          .filter(Boolean)
-          .join(" · ") || "Party details not filled in"
+        ],
+        "Party details not filled in",
       );
     case "color":
-      return (
+      return facts(
         [
           record.code ? colorDisplayName(record) : "",
           record.code ? SHADE_SYSTEM_LABELS[record.shadeSystem] : "",
@@ -171,30 +186,33 @@ function details(
           recipeCount
             ? `${recipeCount} recipe${recipeCount === 1 ? "" : "s"}`
             : "",
-        ]
-          .filter(Boolean)
-          .join(" · ") || "Color details not filled in"
+        ],
+        "Color details not filled in",
       );
     case "tare_item":
-      return [
-        record.material
-          ? `${TUBE_MATERIAL_LABELS[record.material]} ${TARE_TYPE_LABELS[record.type].toLowerCase()}`
-          : TARE_TYPE_LABELS[record.type],
-        record.grams === null
-          ? "Weight not filled in"
-          : `${Number((record.grams / 1000).toPrecision(12))} kg per piece`,
-        record.active ? "Active" : "Inactive",
-      ].join(" · ");
+      // A tare item always names its type and state, so its line is a fact
+      // line even while the weight is unrecorded.
+      return {
+        text: [
+          record.material
+            ? `${TUBE_MATERIAL_LABELS[record.material]} ${TARE_TYPE_LABELS[record.type].toLowerCase()}`
+            : TARE_TYPE_LABELS[record.type],
+          record.grams === null
+            ? "Weight not filled in"
+            : `${Number((record.grams / 1000).toPrecision(12))} kg per piece`,
+          record.active ? "Active" : "Inactive",
+        ].join(" · "),
+        missing: false,
+      };
     case "quality":
-      return (
+      return facts(
         [
           record.family ? QUALITY_FAMILY_LABELS[record.family] : "",
           record.hsnCode ? `HSN ${record.hsnCode}` : "",
           record.tubeColor ? `${record.tubeColor} tube nose` : "",
           record.aliases.length ? `Also ${record.aliases.join(", ")}` : "",
-        ]
-          .filter(Boolean)
-          .join(" · ") || "Quality details not filled in"
+        ],
+        "Quality details not filled in",
       );
   }
 }
@@ -214,7 +232,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
   start?: number;
   measure: (element: HTMLElement | null) => void;
   canManage: boolean;
-  info: string | undefined;
+  info: MasterDetail | undefined;
   startForm: (record: MasterRecord) => void;
   history: (record: MasterRecord) => void;
 }) {
@@ -236,7 +254,12 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
         >
           {record.name}
         </button>
-        <p className="master-card-info">{info}</p>
+        <p
+          className="master-card-info"
+          data-missing={info?.missing || undefined}
+        >
+          {info?.text}
+        </p>
         <RegisterCardActions>
           <Button
             {...REGISTER_ACTION}
@@ -263,8 +286,11 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
           {record.name}
         </button>
       </td>
-      <td className="text-(length:--text-dense) text-muted-foreground">
-        {info}
+      <td
+        className="text-(length:--text-dense) text-muted-foreground"
+        data-missing={info?.missing || undefined}
+      >
+        {info?.text}
       </td>
       <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
@@ -619,11 +645,6 @@ export function MastersPage() {
                 ))}
               </div>
             </nav>
-            <div className="master-section-heading">
-              <p className="text-(length:--text-meta) text-muted-foreground">
-                {list.description}
-              </p>
-            </div>
           </div>
           {error && (
             <ScreenNotice
@@ -649,10 +670,16 @@ export function MastersPage() {
             >
               {records === null ? (
                 // Masters has no filters, so only phone keeps a Sort button.
-                <RegisterToolbarSkeleton showFilters={false} />
+                <RegisterToolbarSkeleton
+                  showFilters={false}
+                  description={list.description}
+                />
               ) : (
                 <RegisterToolbar
                   title={list.label}
+                  // The list's scope belongs with its title and count, not in
+                  // a separate block under the list chips.
+                  description={list.description}
                   count={firstPage?.count}
                   total={firstPage?.total}
                   search={search}

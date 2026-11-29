@@ -127,8 +127,12 @@ export function RegisterServerEnd({
     version: shown,
   });
 
+  // Everything is loaded: a list of five records or fewer still states its
+  // count, but the footer band would be taller than the records it closes.
+  const compact = !active && total > 0 && shown >= total && total <= 5;
+
   return (
-    <div className="register-reveal-end">
+    <div className="register-reveal-end" data-compact={compact || undefined}>
       <div ref={sentinelRef} aria-hidden="true" />
       <p
         role="status"

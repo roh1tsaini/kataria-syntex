@@ -223,7 +223,8 @@
   padding: 0 var(--board-column-padding) var(--board-column-padding);
 }
 
-/* Board cards rest flat; hover changes only border. */
+/* Board cards rest flat; hover changes only border. Dark skins draw the same
+   faint top highlight the page's other cards take. */
 .register-board-card {
   position: relative;
   min-width: 0;
@@ -231,7 +232,7 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--board-card-radius);
   background: var(--card);
-  box-shadow: none;
+  box-shadow: var(--surface-edge);
   overflow-wrap: anywhere;
   transition:
     border-color var(--duration-fast) var(--ease-out),

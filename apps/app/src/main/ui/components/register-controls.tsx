@@ -122,6 +122,7 @@ export function RegisterFilterField<Value extends string>({
 
 export function RegisterToolbar<Key extends string>({
   title,
+  description,
   count,
   total,
   search,
@@ -138,6 +139,8 @@ export function RegisterToolbar<Key extends string>({
   children,
 }: {
   title: string;
+  /** One quiet scope line under the title, for a register that needs it. */
+  description?: string;
   count?: number;
   total?: number;
   search: string;
@@ -273,6 +276,9 @@ export function RegisterToolbar<Key extends string>({
             <CountPill>{countLabel}</CountPill>
             <span className="sr-only">matching records</span>
           </span>
+        )}
+        {description && (
+          <p className="register-heading-description">{description}</p>
         )}
       </div>
       {enabled && (

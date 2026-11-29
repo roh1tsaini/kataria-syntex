@@ -556,15 +556,10 @@ function MastersSkeleton() {
   return (
     <PageLayout role="status" aria-label="Loading Masters">
       <PageHeaderSkeleton actions={1} />
-      <div className="flex flex-col gap-2" aria-hidden>
-        <div className="flex flex-wrap gap-2">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-(--control-h) w-28 rounded-full" />
-          ))}
-        </div>
-        <div className="master-section-heading">
-          <Skeleton className="h-4 w-64 max-w-full" />
-        </div>
+      <div className="flex flex-wrap gap-2" aria-hidden>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <Skeleton key={i} className="h-(--control-h) w-28 rounded-full" />
+        ))}
       </div>
       <section className="register-section">
         <RegisterToolbarSkeleton showFilters={false} />

@@ -486,6 +486,11 @@
   --overlay-scrim: rgb(15 17 28 / 22%);
   /* Plain scrim once overlays drop their backdrop blur. */
   --overlay-scrim-solid: rgb(15 17 28 / 38%);
+  /* Flat in-page surfaces rest on their hairline alone in light mode, where
+     the edge already reads. Dark skins give them one faint highlight instead
+     (see the .dark block), because a dark hairline is too weak to carry depth
+     on its own. */
+  --surface-edge: none;
   /* Layered elevation: a tight contact shadow plus a soft ambient spread. */
   --shadow-surface: 0 1px 2px rgb(20 24 44 / 4%);
   --shadow-control: 0 1px 2px rgb(20 24 44 / 6%), 0 1px 1px rgb(20 24 44 / 2%);
@@ -569,6 +574,12 @@
     0 10px 20px -6px rgb(0 0 0 / 44%);
   --shadow-drag:
     0 8px 20px -4px rgb(0 0 0 / 48%), 0 28px 60px -10px rgb(0 0 0 / 68%);
+  /* A dark card separates from the page by a hairline the border token is too
+     dark to supply, so one faint top inner highlight draws the card's own
+     light edge before the resting surface shadow. */
+  --surface-edge:
+    inset 0 1px 0 color-mix(in srgb, var(--foreground) 4%, transparent),
+    var(--shadow-surface);
 }
 
 :root,
@@ -1056,13 +1067,15 @@
 
 @layer components {
   /* One flat in-page surface for grouped facts, panels and option lists.
-     Padding matches screen notices so stacked blocks line up. */
+     Padding matches screen notices so stacked blocks line up. The surface edge
+     is the dark skins' faint top highlight; light mode draws nothing. */
   .ui-surface {
     min-width: 0;
     padding: var(--surface-padding) var(--space-grid);
     border: var(--border-w) solid var(--border);
     border-radius: var(--radius-surface);
     background: var(--card);
+    box-shadow: var(--surface-edge);
   }
 }
 
@@ -1506,6 +1519,9 @@
   --popover-backdrop-filter: none;
   --overlay-popover-tint: 100%;
   --overlay-scrim: var(--overlay-scrim-solid);
+  /* The dark surface edge is depth decoration, not information: these
+     settings keep every card one flat fill with its own edge. */
+  --surface-edge: none;
 }
 /* OS high contrast is a floor above every skin palette and app contrast
    setting, in both light and dark modes. */
@@ -1532,6 +1548,17 @@
   }
   :root:not([data-contrast="max"]) {
     --status-edge-mix: 70%;
+  }
+}
+/* OS high contrast and forced colors flatten the dark surface edge too, in
+   the same scopes the dark palette is set on. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  :root,
+  [data-skin],
+  .dark,
+  .dark [data-skin],
+  [data-mode-preview][data-skin] {
+    --surface-edge: none;
   }
 }
 @media print {

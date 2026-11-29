@@ -112,6 +112,13 @@
   overflow-wrap: break-word;
 }
 
+/* A record with no facts yet carries a stand-in sentence instead of data, so
+   it reads as a note and never as something somebody entered. */
+.master-card-info[data-missing],
+.master-table td[data-missing] {
+  font-style: italic;
+}
+
 @media (width < 768px) {
   .master-field-grid,
   .master-ingredient {

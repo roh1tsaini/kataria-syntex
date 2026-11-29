@@ -172,14 +172,17 @@ export function RegisterBar({
 /**
  * Mirrors the loaded toolbar: the heading and count on every width, then
  * search beside one Filter button on phone, or search, Filters, sort and
- * List/Board on wide layouts.
+ * List/Board on wide layouts. A register that loads with a scope line keeps
+ * that line in place while the rows arrive.
  */
 export function RegisterToolbarSkeleton({
   showViewControl = false,
   showFilters = true,
+  description,
 }: {
   showViewControl?: boolean;
   showFilters?: boolean;
+  description?: string;
 } = {}) {
   const phone = useFormFactor();
   return (
@@ -187,6 +190,9 @@ export function RegisterToolbarSkeleton({
       <div className="register-heading">
         <Skeleton className="h-4 w-32" />
         <Skeleton className="h-5 w-7 rounded-full" />
+        {description && (
+          <p className="register-heading-description">{description}</p>
+        )}
       </div>
       <div className="register-toolbar">
         <Skeleton className="register-search h-(--control-h) rounded-full" />

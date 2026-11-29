@@ -15,7 +15,9 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
   FileQuestion,
+  History,
   Palette,
+  PencilLine,
   Plus,
   Trash2,
   Truck,
@@ -1490,6 +1492,7 @@ function ColourProgramDetails({
           {
             id: "edit-entry",
             label: "Edit entry",
+            icon: PencilLine,
             disabled: busy,
             onSelect: onEdit,
           },
@@ -1498,6 +1501,7 @@ function ColourProgramDetails({
     {
       id: "history",
       label: "Change history",
+      icon: History,
       disabled: busy,
       onSelect: onHistory,
     },

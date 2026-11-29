@@ -440,6 +440,21 @@
   min-width: 0;
   flex: 0 1 auto;
   flex-wrap: wrap;
+  /* Rows hold the title, its count and the scope line: the scope line reads
+   * as the title's own second line, at the shared record rhythm. */
+  column-gap: var(--space-inline);
+  row-gap: var(--space-unit);
+}
+
+/* A register that explains its list keeps that line with the heading it
+ * explains instead of stacking another block above the toolbar. */
+.register-heading-description {
+  max-width: 60ch;
+  flex-basis: 100%;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
+  overflow-wrap: anywhere;
 }
 
 .register-heading h2 {
@@ -762,6 +777,13 @@
   border-bottom: var(--border-w) solid var(--register-divider);
 }
 
+/* A completed list of five records or fewer keeps its count as one quiet row:
+   the footer band would be taller than the records it closes. */
+.register-reveal-end[data-compact] {
+  padding-block: var(--space-unit);
+  border-top: 0;
+}
+
 /* The last row or card divider already closes the list above its footer line. */
 .register-table-scroll .register-reveal-end,
 .receipt-cards ~ .register-reveal-end,
@@ -817,12 +839,18 @@
   line-height: var(--leading-body);
 }
 
-/* Wide tables sit in one quiet framed container with the summary's corners
- * and no shadow. The scroller inherits the radius so its focus ring follows. */
+/* Every register frame that paints a card surface takes the shared surface
+ * edge, which dark skins draw as a faint top highlight. Boards reset it and
+ * sit on the page background instead. */
+.ui-register {
+  box-shadow: var(--surface-edge);
+}
+
+/* Wide tables sit in one quiet framed container with the summary's corners.
+ * The scroller inherits the radius so its focus ring follows. */
 .ui-register:has(.register-table-scroll) {
   border-radius: var(--radius-surface);
   background: var(--card);
-  box-shadow: none;
 }
 
 /* The page scrolls the rows and the header sticks to the top of the page.
