@@ -1,19 +1,18 @@
 import { create } from "zustand";
 import { api, ApiError, setPermissionHandlers } from "../api";
-import {
-  parseAuthUser,
-  type AuthUser,
-  type AuthConfig,
-  type AuthSessionPayload,
-  type ConfirmOwnerEnrollment,
-  type OwnerEnrollment,
-  type OwnerEnrollmentProof,
-  type OwnerLoginProofResult,
-  type QrApproveOutcome,
-  type QrClaimResult,
-  type SignInRequest,
-  type StartSignIn,
-  type StaffLoginRequest,
+import { parseAuthUser, type AuthUser } from "@kataria-syntex/shared/auth-core";
+import type {
+  AuthConfig,
+  AuthSessionPayload,
+  ConfirmOwnerEnrollment,
+  OwnerEnrollment,
+  OwnerEnrollmentProof,
+  OwnerLoginProofResult,
+  QrApproveOutcome,
+  QrClaimResult,
+  SignInRequest,
+  StartSignIn,
+  StaffLoginRequest,
 } from "@kataria-syntex/shared";
 import { core } from "../adapter";
 import { cacheSession, clearSessionCache, readSession } from "../offline/core";

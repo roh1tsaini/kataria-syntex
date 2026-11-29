@@ -6,6 +6,26 @@
 
 export type OwnerType = "company" | "party";
 
+interface FirmDetails {
+  name: string;
+  tagline: string;
+  established: number;
+  location: string;
+  phone: string;
+  email: string;
+}
+
+/** The firm's own identity, kept here rather than in the barrel so shells and
+ * the website can read it without pulling schemas into their bundle. */
+export const COMPANY_DETAILS: FirmDetails = {
+  name: "Kataria Syntex",
+  tagline: "Yarn, sourced straight from Surat.",
+  established: 2004,
+  location: "Surat, Gujarat, India",
+  phone: "+91 93758 30760",
+  email: "katariasyntex@gmail.com",
+};
+
 export type RawEntryKind = "receipt" | "opening_stock";
 
 export type Company = {

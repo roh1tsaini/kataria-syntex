@@ -252,7 +252,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
     );
   }
   return (
-    <tr data-index={index} ref={measure}>
+    <tr data-index={index} ref={measure} data-opens-record="">
       <td>
         <button
           type="button"
@@ -266,7 +266,7 @@ const MasterRegisterRow = memo(function MasterRegisterRow({
       <td className="text-(length:--text-dense) text-muted-foreground">
         {info}
       </td>
-      <td className="register-col-actions text-right">
+      <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
           <Button
             {...REGISTER_ACTION}

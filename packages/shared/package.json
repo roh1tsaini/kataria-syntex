@@ -9,6 +9,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./auth-core": "./src/auth-core.ts",
+    "./business": "./src/business.ts",
     "./challan-view": "./src/challan-view.ts",
     "./cn": "./src/cn.ts",
     "./colour-program": "./src/colour-program.ts",

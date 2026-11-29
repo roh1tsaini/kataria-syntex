@@ -641,6 +641,7 @@ export function PackingPage() {
                             <tr
                               key={row.id}
                               data-index={virtualRow.index}
+                              data-opens-record=""
                               data-last={
                                 virtualRow.index === records.length - 1
                                   ? ""
@@ -701,7 +702,10 @@ export function PackingPage() {
                                   {fmtKg(row.totalLessKg)}
                                 </div>
                               </td>
-                              <td className="register-col-actions">
+                              <td
+                                className="register-col-actions"
+                                data-actions=""
+                              >
                                 <div className="register-row-actions">
                                   <RegisterActions
                                     record={packingTitle(row)}

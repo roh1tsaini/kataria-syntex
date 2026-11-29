@@ -11,7 +11,10 @@ import {
 } from "react";
 import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core";
-import { WORK_ROLE_PERMISSION_CATALOG, canWork } from "@kataria-syntex/shared";
+import {
+  WORK_ROLE_PERMISSION_CATALOG,
+  canWork,
+} from "@kataria-syntex/shared/work-role-core";
 import {
   SECTIONS,
   SETTINGS_LINKS,

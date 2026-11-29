@@ -408,7 +408,7 @@ export function WorkerResponsibilityPanel({
             </ScreenNotice>
           )}
           {page.cases.length === 0 && !mode && (
-            <p className="text-(length:--text-body) text-muted-foreground">
+            <p className="job-detail-empty">
               No missing yarn recorded for this send.
             </p>
           )}
@@ -715,7 +715,7 @@ export function WorkerResponsibilityPanel({
                 </div>
               )}
               {history?.events.length === 0 && (
-                <p className="text-(length:--text-body) text-muted-foreground">
+                <p className="job-detail-empty">
                   No responsibility changes recorded.
                 </p>
               )}

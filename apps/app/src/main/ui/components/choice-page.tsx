@@ -27,16 +27,16 @@ import {
   Settings,
   Plus,
 } from "lucide-react";
+import { fmtDay } from "@kataria-syntex/shared/format";
 import {
-  canWork,
-  fmtDay,
   SEARCH_CATEGORIES,
   SERVER_SEARCH_CATEGORIES,
   type SearchCategory,
   type SearchHit,
   type SearchResponse,
   type ServerSearchCategory,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/search-core";
+import { canWork } from "@kataria-syntex/shared/work-role-core";
 import { useAuth, randomId } from "@kataria-syntex/app-core";
 import { useMasters } from "@/store/masters";
 import { appQueryClient } from "@/lib/query";

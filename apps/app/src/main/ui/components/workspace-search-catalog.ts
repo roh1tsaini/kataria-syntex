@@ -1,10 +1,10 @@
 import { devicePermissions } from "@/lib/platform";
+import type { AuthUser } from "@kataria-syntex/shared/auth-core";
+import type { SearchHit } from "@kataria-syntex/shared/search-core";
 import {
   canWork,
-  type AuthUser,
-  type SearchHit,
   type WorkPermission,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/work-role-core";
 
 type CatalogEntry = SearchHit & {
   keywords: string;

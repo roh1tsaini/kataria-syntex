@@ -224,7 +224,7 @@ test("order viewers can inspect details and history without mutation controls", 
       0,
     );
   }
-  await openOrderAction(page, detail, "History");
+  await openOrderAction(page, detail, "Change history");
   await expect(page.locator('[data-work-page="order-history"]')).toBeVisible();
 });
 
@@ -310,9 +310,13 @@ test("creates an order with two lines in the entered order", async ({
   await form.getByRole("button", { name: "Save order", exact: true }).click();
   await expect(form).toHaveCount(0);
   const detail = page.locator('[data-work-page="order-details"]');
-  await expect(detail.getByLabel("Order summary")).toContainText(
-    "100 kg · 2 items",
-  );
+  const summary = detail.getByLabel("Order summary");
+  await expect(summary).toContainText("100 kg · 2 items");
+  // The target leads as the hero figure, with the count quieter beside it.
+  await expect(
+    summary.getByText("Order target", { exact: true }),
+  ).toBeVisible();
+  await expect(summary.locator(".job-summary-value")).toHaveText("100 kg");
   await expect(detail.locator(".job-batch").nth(0)).toContainText("150/48");
   await expect(detail.locator(".job-batch").nth(0)).toContainText("60 cones");
   await expect(detail.locator(".job-batch").nth(0)).not.toContainText("Status");
@@ -463,7 +467,7 @@ test("edit conflict reloads, then history restores and recycle bin restores the 
   await form.getByRole("button", { name: "Save changes" }).click();
   await expect(detail).toBeVisible();
   await expect(detail.locator(".job-remarks")).toContainText("Changed in test");
-  await openOrderAction(page, detail, "History");
+  await openOrderAction(page, detail, "Change history");
   const history = page.locator('[data-work-page="order-history"]');
   const edited = history.getByRole("listitem").filter({
     has: page.getByText("Version 2", { exact: true }),

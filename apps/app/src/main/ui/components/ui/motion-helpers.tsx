@@ -19,6 +19,23 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+/**
+ * Pages and views above this many elements are not copied for a transition.
+ * The snapshot is a synchronous deep clone of the outgoing subtree, so a big
+ * page skips it and the incoming page's own opacity enter carries the change.
+ * Phones get the tighter cap because the clone lands in the frame where the
+ * new page should paint; desktops keep the full sequenced fade far longer.
+ */
+const SMALL_VIEW_NODES_PHONE = 400;
+const SMALL_VIEW_NODES_WIDE = 1500;
+
+function isSmallTransitionTarget(element: HTMLElement): boolean {
+  const limit = isPhonePresentation()
+    ? SMALL_VIEW_NODES_PHONE
+    : SMALL_VIEW_NODES_WIDE;
+  return element.getElementsByTagName("*").length < limit;
+}
+
 /** Strips interactive identity from a decorative transition snapshot. */
 function prepareGhostClone(source: HTMLElement): HTMLElement {
   const clone = source.cloneNode(true) as HTMLElement;
@@ -79,7 +96,8 @@ type PageTransitionSnapshot =
   | {
       kind: "fade" | "push" | "pop";
       resetScroll: boolean;
-      clone: HTMLElement;
+      /** Null for a large outgoing page, which is not copied. */
+      clone: HTMLElement | null;
       prevTopOffset: number;
       prevLeftOffset: number;
       prevFrameWidth: number;
@@ -99,6 +117,9 @@ type PageTransitionStageProps = {
  * - Drawer/sidebar pathname change: sequenced fade (old out, new in with rise), never overlapping text.
  * - Phone `?task=` or Settings `?section=` depth change: iOS push/pop slide with underlay shift and dim.
  * - Wide `?task=` change: short fade-and-rise.
+ * - A page at or above the element cap (`SMALL_VIEW_NODES_PHONE` or
+ *   `SMALL_VIEW_NODES_WIDE`) is not copied: only the
+ *   incoming page fades in.
  * - Reduced motion: instant swap.
  */
 export class PageTransitionStage extends Component<PageTransitionStageProps> {
@@ -177,7 +198,7 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
     return {
       kind,
       resetScroll,
-      clone: prepareGhostClone(frame),
+      clone: isSmallTransitionTarget(frame) ? prepareGhostClone(frame) : null,
       prevTopOffset: scrollRect ? frameRect.top - scrollRect.top : 0,
       prevLeftOffset: scrollRect ? frameRect.left - scrollRect.left : 0,
       prevFrameWidth: frameRect.width,
@@ -216,6 +237,17 @@ export class PageTransitionStage extends Component<PageTransitionStageProps> {
         enter,
       );
       this.animations.push(anim);
+      return;
+    }
+
+    // A large outgoing page was not copied: the incoming page fades in on its
+    // own, with no ghost to slide or dim.
+    if (!snapshot.clone) {
+      const enter = getMotionTiming("enter");
+      if (enter.duration <= 0) return;
+      this.animations.push(
+        frame.animate([{ opacity: 0 }, { opacity: 1 }], enter),
+      );
       return;
     }
 
@@ -384,9 +416,6 @@ type ViewSwitchSnapshot = {
   animateHeight: boolean;
 };
 
-/** Views above this many elements only fade in instead of morphing height. */
-const SMALL_VIEW_NODES = 1500;
-
 /** The phone presentation applies below 768px, as CSS and `useFormFactor` do. */
 function isPhonePresentation(): boolean {
   if (typeof window === "undefined" || typeof window.matchMedia !== "function")
@@ -451,12 +480,13 @@ export class ViewSwitchTransition extends Component<ViewSwitchProps> {
     const content = this.contentRef.current;
     if (!host || !content || !content.getClientRects().length) return null;
     const scroll = host.closest<HTMLElement>(".shell-tab-pane, .shell-scroll");
-    // Phone sets the incoming height at once, so only a small wide view keeps
-    // its outgoing height held for the morph.
+    // Phone sets the incoming height at once, so only a small view keeps the
+    // crossfade clone, and only a small wide view also holds its outgoing
+    // height for the morph.
     const phone = isPhonePresentation();
-    const small = content.getElementsByTagName("*").length < SMALL_VIEW_NODES;
+    const small = isSmallTransitionTarget(content);
     return {
-      clone: phone || small ? prepareGhostClone(content) : null,
+      clone: small ? prepareGhostClone(content) : null,
       height: host.getBoundingClientRect().height,
       scrollTop: scroll ? scroll.scrollTop : null,
       animateHeight: !phone && small,

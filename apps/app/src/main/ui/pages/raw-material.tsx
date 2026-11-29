@@ -385,7 +385,12 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
     );
   }
   return (
-    <tr data-index={index} ref={measure} className="group/receipt">
+    <tr
+      data-index={index}
+      ref={measure}
+      className="group/receipt"
+      data-opens-record=""
+    >
       <td>
         <div className="min-w-0">
           <button
@@ -475,7 +480,7 @@ const ReceiptRegisterRow = memo(function ReceiptRegisterRow({
           />
         )}
       </td>
-      <td className="register-col-actions">
+      <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
           <RegisterActions
             record={rawName(entry)}

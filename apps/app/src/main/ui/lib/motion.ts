@@ -70,15 +70,57 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+// Resolved token numbers, kept per kind because the tokens only change with
+// the root element's appearance attributes. Reduced motion is not cached: it
+// is checked live on every call.
+const timingCache = new Map<MotionKind, MotionTiming>();
+let cacheObserver: MutationObserver | null = null;
+
+/** Root attributes the motion tokens resolve from. */
+const THEME_ATTRIBUTES = [
+  "class",
+  "data-skin",
+  "data-contrast",
+  "data-solid-surfaces",
+];
+
+/**
+ * Watches the root element's appearance attributes once, so a skin, contrast
+ * or surface change re-reads the tokens instead of serving a stale timing.
+ */
+function watchThemeAttributes() {
+  if (cacheObserver || typeof MutationObserver !== "function") return;
+  const root =
+    typeof document === "undefined" ? null : document.documentElement;
+  if (!root) return;
+  const observer = new MutationObserver(() => timingCache.clear());
+  try {
+    observer.observe(root, {
+      attributes: true,
+      attributeFilter: THEME_ATTRIBUTES,
+    });
+  } catch {
+    // A root without real attributes (a test stub) stays unwatched.
+    return;
+  }
+  cacheObserver = observer;
+}
+
 function readTiming(kind: MotionKind): MotionTiming {
+  watchThemeAttributes();
+  const cached = timingCache.get(kind);
+  if (cached) return cached;
   const tokens = MOTION_TOKENS[kind];
   const duration = parseDurationMs(token(tokens.duration));
   const easing = token(tokens.easing);
-  // Missing styles mean the render must not wait on an animation.
+  // Missing styles mean the render must not wait on an animation, and they are
+  // not worth remembering: the next call reads again.
   if (duration === null || easing === null) {
     return { duration: 0, easing: "linear" };
   }
-  return { duration, easing };
+  const timing = { duration, easing };
+  timingCache.set(kind, timing);
+  return timing;
 }
 
 export function getMotionTiming(kind: MotionKind): MotionTiming {

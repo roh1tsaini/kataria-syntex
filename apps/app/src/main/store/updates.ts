@@ -12,12 +12,9 @@
  *   can show the same plain retry guidance.
  */
 import { create } from "zustand";
-import {
-  compareSemver,
-  floorAppliesTo,
-  type ReleaseManifest,
-  type UpdateProgress,
-} from "@kataria-syntex/shared";
+import type { UpdateProgress } from "@kataria-syntex/shared/format";
+import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
+import { compareSemver, floorAppliesTo } from "@kataria-syntex/shared/semver";
 import { apiOrigin, setUpdateRequiredHandler } from "@kataria-syntex/app-core";
 import {
   androidResumeVersion,

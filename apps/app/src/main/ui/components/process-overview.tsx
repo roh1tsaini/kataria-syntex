@@ -910,6 +910,7 @@ export function ProcessOverview({
                             <tr
                               key={row.id}
                               data-index={item.index}
+                              data-opens-record=""
                               ref={table.measureElement}
                             >
                               <td>
@@ -954,7 +955,10 @@ export function ProcessOverview({
                                 </p>
                                 <StatusBadges chips={itemFacts.chips} />
                               </td>
-                              <td className="register-col-actions">
+                              <td
+                                className="register-col-actions"
+                                data-actions=""
+                              >
                                 <div className="register-row-actions">
                                   <RegisterActions
                                     record={recordName(row)}

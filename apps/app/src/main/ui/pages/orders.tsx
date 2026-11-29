@@ -272,7 +272,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
     );
   }
   return (
-    <tr data-index={index} ref={measure}>
+    <tr data-index={index} ref={measure} data-opens-record="">
       <td>
         {link(row)}
         <p className="table-secondary">
@@ -299,7 +299,7 @@ const OrderRegisterRow = memo(function OrderRegisterRow({
           <p className="table-secondary">{orderTypeLabel(row.orderType)}</p>
         )}
       </td>
-      <td className="register-col-actions">
+      <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
           <RegisterActions
             record={orderName(row)}

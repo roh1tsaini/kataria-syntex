@@ -3,13 +3,12 @@
  * The adapter supplies request credentials and can override fetch.
  */
 
+import { parseUserRole, type UserRole } from "@kataria-syntex/shared/auth-core";
+import { hasUpdateFloor } from "@kataria-syntex/shared/semver";
 import {
-  hasUpdateFloor,
   isStockOperationReference,
-  parseUserRole,
   type StockOperationReference,
-  type UserRole,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/stock-operation-core";
 import { core, type CoreStorage, type PlatformAdapter } from "./adapter";
 import { randomId } from "./id";
 

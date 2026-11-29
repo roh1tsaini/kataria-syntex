@@ -790,7 +790,10 @@ function QualityBalanceSection({
                       )}
                     </td>
                     {canSettle && (
-                      <td className="register-col-actions text-right">
+                      <td
+                        className="register-col-actions text-right"
+                        data-actions=""
+                      >
                         <div className="register-row-actions">
                           {settleButton(row)}
                         </div>
@@ -1354,7 +1357,10 @@ function SettlementsSection({
                         {kgText(item.kg)}
                       </td>
                       {canSettle && (
-                        <td className="register-col-actions text-right">
+                        <td
+                          className="register-col-actions text-right"
+                          data-actions=""
+                        >
                           <div className="register-row-actions">
                             {reverseButton(item)}
                           </div>

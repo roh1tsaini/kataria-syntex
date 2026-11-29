@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Printer } from "lucide-react";
+import { Copy, History, Link2Off, MessageCircle, Printer } from "lucide-react";
 import {
   canWork,
   fmtDay,
@@ -35,6 +35,7 @@ import { Badge } from "./ui/badge";
 import { ScreenNotice } from "./screen-notice";
 import { RegisterFilterField } from "./register-controls";
 import { LoadingButton } from "./loading-button";
+import { KgValue, MutedValue } from "./detail-values";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { DisclosureRow } from "./disclosure-row";
 import { Skeleton } from "./motion";
@@ -44,7 +45,7 @@ import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import "@/ui/styles/job-work.css";
 
 const kgOrUnknown = (kg: number | null) =>
-  kg === null ? "Unknown" : `${fmtKg(kg)} kg`;
+  kg === null ? <MutedValue>Unknown</MutedValue> : <KgValue kg={kg} />;
 
 /** Shared Opening / Out / Returned / Closing breakdown for mobile ledger cards. */
 function renderLedgerFacts(row: {
@@ -57,19 +58,27 @@ function renderLedgerFacts(row: {
     <dl className="job-facts">
       <div>
         <dt>Opening</dt>
-        <dd>{fmtKg(row.openingKg)} kg</dd>
+        <dd>
+          <KgValue kg={row.openingKg} />
+        </dd>
       </div>
       <div>
         <dt>Out</dt>
-        <dd>{fmtKg(row.outKg)} kg</dd>
+        <dd>
+          <KgValue kg={row.outKg} />
+        </dd>
       </div>
       <div>
         <dt>Returned</dt>
-        <dd>{fmtKg(row.returnedKg)} kg</dd>
+        <dd>
+          <KgValue kg={row.returnedKg} />
+        </dd>
       </div>
       <div>
         <dt>Closing</dt>
-        <dd className="font-semibold">{fmtKg(row.closingKg)} kg</dd>
+        <dd className="font-semibold">
+          <KgValue kg={row.closingKg} />
+        </dd>
       </div>
     </dl>
   );
@@ -268,6 +277,7 @@ export function JobWorkDetails({
         {
           id: "change-history",
           label: "Change history",
+          icon: History,
           onSelect: onHistory,
         },
       ]
@@ -356,9 +366,11 @@ export function JobWorkDetails({
           <div>
             <dt>{quantities.closed ? "Pending at worker" : "Weight sent"}</dt>
             <dd>
-              {quantities.closed
-                ? kgOrUnknown(quantities.pendingKg)
-                : `${fmtKg(send.netKg)} kg`}
+              {quantities.closed ? (
+                kgOrUnknown(quantities.pendingKg)
+              ) : (
+                <KgValue kg={send.netKg} />
+              )}
             </dd>
           </div>
           <div>
@@ -366,7 +378,7 @@ export function JobWorkDetails({
             <dd>{kgOrUnknown(quantities.receivedKg)}</dd>
             {quantities.unknownReturnCount > 0 && (
               <p className="job-fact-note">
-                {fmtKg(quantities.receivedKnownNetKg)} kg weighed ·{" "}
+                <KgValue kg={quantities.receivedKnownNetKg} /> weighed ·{" "}
                 {quantities.unknownReturnCount} not weighed
               </p>
             )}
@@ -374,15 +386,17 @@ export function JobWorkDetails({
           <div>
             <dt>Yarn source</dt>
             <dd>
-              {send.lotNo ?? "No lot"} · {send.denier ?? "No denier"}
+              {send.lotNo ?? <MutedValue>No lot</MutedValue>} ·{" "}
+              {send.denier ?? <MutedValue>No denier</MutedValue>}
             </dd>
           </div>
           {send.allowanceKg != null && send.allowanceKg > 0 && (
             <div>
               <dt>Expected return (+{fmtKg(send.allowanceKg)} kg allowance)</dt>
               <dd>
-                {fmtKg(jobSendExpectedReturnKg(send.netKg, send.allowanceKg))}{" "}
-                kg
+                <KgValue
+                  kg={jobSendExpectedReturnKg(send.netKg, send.allowanceKg)}
+                />
               </dd>
             </div>
           )}
@@ -390,11 +404,14 @@ export function JobWorkDetails({
             <div>
               <dt>Return difference</dt>
               <dd>
-                {quantities.varianceKg === null
-                  ? "Unknown"
-                  : (quantities.varianceKg > 0 ? "+" : "") +
-                    fmtKg(quantities.varianceKg) +
-                    " kg"}
+                {quantities.varianceKg === null ? (
+                  <MutedValue>Unknown</MutedValue>
+                ) : (
+                  <>
+                    {quantities.varianceKg > 0 ? "+" : ""}
+                    <KgValue kg={quantities.varianceKg} />
+                  </>
+                )}
                 {quantities.varianceKg !== null &&
                   send.allowanceKg != null &&
                   send.allowanceKg > 0 && (
@@ -443,19 +460,28 @@ export function JobWorkDetails({
             <div>
               <dt>Gross and tare</dt>
               <dd>
-                {fmtKg(send.grossKg)} kg gross · {fmtKg(send.lessKg)} kg tare
+                <KgValue kg={send.grossKg} /> gross ·{" "}
+                <KgValue kg={send.lessKg} /> tare
               </dd>
             </div>
             <div>
               <dt>Cones and bags sent</dt>
               <dd>
-                {send.cones === null ? "Unknown cones" : `${send.cones} cones`}{" "}
+                {send.cones === null ? (
+                  <MutedValue>Unknown cones</MutedValue>
+                ) : (
+                  `${send.cones} cones`
+                )}{" "}
                 · {send.bags} bags
               </dd>
             </div>
             <div>
               <dt>Pending cones</dt>
-              <dd>{balance.coneBalance.pendingCones ?? "Not comparable"}</dd>
+              <dd>
+                {balance.coneBalance.pendingCones ?? (
+                  <MutedValue>Not comparable</MutedValue>
+                )}
+              </dd>
             </div>
           </dl>
         </DisclosureRow>
@@ -494,9 +520,13 @@ export function JobWorkDetails({
           </Button>
         </div>
         <p className="job-detail-line">
-          {quantities.receivedKg === null
-            ? "Received weight unknown"
-            : `${fmtKg(quantities.receivedKg)} kg received`}
+          {quantities.receivedKg === null ? (
+            <MutedValue>Received weight unknown</MutedValue>
+          ) : (
+            <>
+              <KgValue kg={quantities.receivedKg} /> received
+            </>
+          )}
         </p>
       </section>
 
@@ -542,7 +572,7 @@ export function JobWorkDetails({
               void print();
             }}
           >
-            <Printer aria-hidden />
+            <Printer aria-hidden="true" />
             Print challan
           </LoadingButton>
           {shareOnWhatsApp && (
@@ -553,6 +583,7 @@ export function JobWorkDetails({
                 void share();
               }}
             >
+              <MessageCircle aria-hidden="true" />
               Share on WhatsApp
             </LoadingButton>
           )}
@@ -564,10 +595,14 @@ export function JobWorkDetails({
                 void copyLink();
               }}
             >
+              <Copy aria-hidden="true" />
               Copy link
             </LoadingButton>
           )}
-          {canManage && (
+        </div>
+        {printError && <ScreenNotice tone="error">{printError}</ScreenNotice>}
+        {canManage && (
+          <div className="job-detail-danger-row">
             <Button
               variant="destructive-outline"
               disabled={confirmingLink}
@@ -575,11 +610,14 @@ export function JobWorkDetails({
                 void turnOffLink();
               }}
             >
+              <Link2Off aria-hidden="true" />
               Turn off link
             </Button>
-          )}
-        </div>
-        {printError && <ScreenNotice tone="error">{printError}</ScreenNotice>}
+            <p className="job-detail-danger-note">
+              Stops the printed QR code and the shared link from opening.
+            </p>
+          </div>
+        )}
       </section>
 
       <section

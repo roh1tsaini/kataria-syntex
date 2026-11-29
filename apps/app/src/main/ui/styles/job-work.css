@@ -10,6 +10,14 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-grid) var(--space-group);
 }
+/* Two or four facts fill their row with two columns instead of leaving a
+ * blank third column, or an orphan on the second row. */
+@media (width >= 768px) {
+  .job-facts:has(> :last-child:nth-child(2)),
+  .job-facts:has(> :last-child:nth-child(4)) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .job-field-grid > *,
 .job-facts > * {
   min-width: 0;
@@ -171,9 +179,19 @@
   align-items: baseline;
   gap: var(--space-unit) var(--space-inline);
 }
-/* The markup writes the space before the unit, so the quiet unit adds none. */
-.job-summary-lead .receipt-weight-unit {
+/* The markup writes the space before the unit, so in the detail surfaces the
+ * quiet unit adds none. */
+.job-summary-lead .receipt-weight-unit,
+.job-facts .receipt-weight-unit,
+.job-fact-note .receipt-weight-unit,
+.job-detail-line .receipt-weight-unit {
   margin-inline-start: 0;
+}
+/* A count beside the lead figure reads one step back from it. */
+.job-summary-tail {
+  color: var(--muted-foreground);
+  font-size: var(--text-body);
+  font-variant-numeric: tabular-nums;
 }
 .job-summary-actions {
   display: flex;
@@ -312,6 +330,35 @@
   justify-content: flex-start;
   padding-top: var(--space-grid);
   border-top: var(--border-w) solid var(--border);
+}
+/* The page-end action sits on the page background, so its card fill would
+ * read as a dark block in dark mode; the destructive edge and ink carry it. */
+.job-detail-danger [data-variant="destructive-outline"] {
+  background-color: transparent;
+}
+.job-detail-danger [data-variant="destructive-outline"]:hover {
+  background-color: var(--destructive-soft);
+}
+.job-detail-danger [data-variant="destructive-outline"]:active {
+  background-color: var(--destructive-hover);
+}
+/* A destructive action that belongs inside a card keeps its own hairline row
+ * with one quiet line saying what turning it off changes. */
+.job-detail-danger-row {
+  display: grid;
+  gap: var(--space-inline);
+  padding-top: var(--surface-padding);
+  border-top: var(--border-w) solid var(--border);
+}
+.job-detail-danger-row > [data-slot="button"] {
+  justify-self: start;
+}
+/* The one-line effect of that action, so it never reads as a bare control. */
+.job-detail-danger-note {
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  line-height: var(--leading-body);
 }
 
 /* A field slot that waits on an earlier choice names the next step instead of
@@ -574,9 +621,6 @@
 }
 
 @media (width < 768px) {
-  .job-detail-title {
-    font-size: var(--text-title);
-  }
   .job-field-grid,
   .job-tare-pair {
     grid-template-columns: minmax(0, 1fr);
@@ -591,6 +635,10 @@
   /* An odd count of facts spans the last row instead of leaving a blank half. */
   .job-facts > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
+  }
+  /* Keep the page-end destructive action clear of the pinned footer. */
+  .job-detail-danger {
+    padding-block-end: var(--space-grid);
   }
 }
 

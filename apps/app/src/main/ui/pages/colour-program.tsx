@@ -1787,7 +1787,12 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
     );
   }
   return (
-    <tr data-index={index} data-last={isLast ? "" : undefined} ref={measure}>
+    <tr
+      data-index={index}
+      data-last={isLast ? "" : undefined}
+      ref={measure}
+      data-opens-record=""
+    >
       <td>
         <div className="min-w-0">
           <button
@@ -1830,7 +1835,7 @@ const ColourProgramRegisterRow = memo(function ColourProgramRegisterRow({
         {fmtKg(entry.pendingKg)}
       </td>
       {canManage && (
-        <td className="register-col-actions text-right">
+        <td className="register-col-actions text-right" data-actions="">
           <div className="register-row-actions">
             <RegisterActions
               record={`${shadeDisplay(entry)} ${entry.id}`}

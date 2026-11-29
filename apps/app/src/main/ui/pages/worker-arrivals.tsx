@@ -484,7 +484,7 @@ const ArrivalRegisterRow = memo(function ArrivalRegisterRow({
     );
   }
   return (
-    <tr data-index={index} ref={measure}>
+    <tr data-index={index} ref={measure} data-opens-record="">
       <td>
         <div className="min-w-0">
           <button
@@ -516,7 +516,7 @@ const ArrivalRegisterRow = memo(function ArrivalRegisterRow({
         {row.netKg === null ? "Unknown" : `${fmtKg(row.netKg)} kg`}
       </td>
       <td>{status(row)}</td>
-      <td className="register-col-actions text-right">
+      <td className="register-col-actions text-right" data-actions="">
         <div className="register-row-actions">
           <RegisterActions record={recordName} actions={actions} layout="row" />
         </div>

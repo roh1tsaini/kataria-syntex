@@ -901,31 +901,52 @@
 }
 
 /* The first column is the record's identity: it stays put while the table
- * scrolls sideways, and shows its vertical divider and a soft outward shadow
- * only while scrolled. The resting shadow keeps the same geometry with no
- * tint, so the shade fades in and out instead of appearing. */
+ * scrolls sideways, and its vertical divider appears once scrolled. */
 .data-table :is(th, td):first-child {
   border-inline-end: var(--border-w) solid transparent;
-  box-shadow: var(--space-1-5) 0 var(--space-3) calc(var(--space-1) * -2)
-    transparent;
   transition:
     border-color var(--duration-fast) var(--ease-out),
-    background-color var(--duration-fast) var(--ease-out),
-    box-shadow var(--duration-fast) var(--ease-out);
+    background-color var(--duration-fast) var(--ease-out);
 }
 
 .register-table-scroll[data-scrolled] .data-table :is(th, td):first-child {
   border-inline-end-color: var(--border);
-  box-shadow: var(--space-1-5) 0 var(--space-3) calc(var(--space-1) * -2)
-    color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+/* One shade for the whole table instead of a blurred shadow on every sticky
+ * cell: a single gradient strip pinned at the identity column's right edge,
+ * faded in and out on the shared fast timing. RegisterTable measures the
+ * column width and the table height into these variables. */
+.register-table-scroll::before {
+  content: "";
+  position: sticky;
+  inset-block-start: 0;
+  inset-inline-start: var(--register-identity-width, 0px);
+  z-index: 1;
+  display: block;
+  inline-size: var(--space-3);
+  block-size: var(--register-identity-height, 0px);
+  margin-block-end: calc(-1 * var(--register-identity-height, 0px));
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--foreground) 8%, transparent),
+    transparent
+  );
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.register-table-scroll[data-scrolled]::before {
+  opacity: 1;
 }
 
 /* Readers who ask for more contrast keep the divider as the only edge cue,
  * and forced-colors and the app's High, Maximum and Solid surfaces settings
- * draw no shadow. */
+ * draw no shade. */
 @media (prefers-contrast: more), (forced-colors: active) {
-  .register-table-scroll[data-scrolled] .data-table :is(th, td):first-child {
-    box-shadow: none;
+  .register-table-scroll::before {
+    display: none;
   }
 }
 
@@ -934,10 +955,8 @@
     [data-contrast="high"],
     [data-contrast="max"]
   )
-  .register-table-scroll[data-scrolled]
-  .data-table
-  :is(th, td):first-child {
-  box-shadow: none;
+  .register-table-scroll::before {
+  display: none;
 }
 
 .register-table-scroll :is(th, td):first-child {
@@ -1121,8 +1140,10 @@
   transition: background-color var(--duration-fast) var(--ease-out);
 }
 
-/* A row whose record name opens details opens them from anywhere on it. */
-.register-table-scroll tbody tr:has(.record-link) {
+/* A row whose record name opens details opens them from anywhere on it. Rows
+ * say so themselves, so no per-row :has() lookup runs while virtualized
+ * tables re-render. */
+.register-table-scroll tbody tr[data-opens-record] {
   cursor: pointer;
 }
 
@@ -1135,17 +1156,20 @@
  * Pressing one of the row's own action buttons leaves the row alone. */
 .register-table-scroll
   tbody
-  tr:has(.record-link):active:not(:has(:is(button, a):not(.record-link):active))
+  tr[data-opens-record]:active:not(
+    :has(:is(button, a):not(.record-link):active)
+  )
   td {
   background: var(--surface-active);
 }
 
-/* Action buttons carry their own 8px padding, so the last cell gives up that
- * much and the labels line up with the column's text edge. The heading gives
- * up the same edge, so Actions ends over the last button instead of 8px
+/* Action buttons carry their own 8px padding, so the actions cell gives up
+ * that much and the labels line up with the column's text edge. The heading
+ * gives up the same edge, so Actions ends over the last button instead of 8px
  * inside it. A clear gap before the group keeps a column of figures from
- * crowding the first action. */
-.data-table td:has(> .register-row-actions),
+ * crowding the first action. The cell names itself instead of being found
+ * with :has(). */
+.data-table td[data-actions],
 .data-table th.register-col-actions {
   padding-inline-start: var(--space-6);
   padding-inline-end: calc(var(--table-px) - var(--space-2));

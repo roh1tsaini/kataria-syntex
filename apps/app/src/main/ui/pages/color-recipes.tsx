@@ -569,6 +569,7 @@ export function ColorRecipesPage() {
                             <tr
                               key={color.id}
                               data-index={virtualRow.index}
+                              data-opens-record=""
                               data-last={
                                 virtualRow.index === reveal.rows.length - 1
                                   ? ""
@@ -641,7 +642,10 @@ export function ColorRecipesPage() {
                                   </span>
                                 )}
                               </td>
-                              <td className="register-col-actions">
+                              <td
+                                className="register-col-actions"
+                                data-actions=""
+                              >
                                 <div className="register-row-actions">
                                   <RegisterActions
                                     record={color.name}

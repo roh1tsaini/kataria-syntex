@@ -3,7 +3,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core";
 import { Skeleton } from "@/ui/components/motion";
 import { ShellBootSkeleton } from "@/ui/components/page-skeletons";
-import { safeNextPath } from "@kataria-syntex/shared";
+import { safeNextPath } from "@kataria-syntex/shared/next-path";
 
 function Splash() {
   return (

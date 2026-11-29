@@ -95,6 +95,7 @@ export function HomePage() {
   const companyId = useMasters((state) => state.activeCompanyId);
   const companies = useMasters((state) => state.companies);
   const loaded = useMasters((state) => state.loaded);
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
   const addCompany = useMasters((state) => state.addCompany);
   const scope = `${user?.id ?? ""}:${companyId ?? ""}:${user?.role ?? ""}:${user?.permissionVersion ?? ""}:${user?.workRole?.id ?? ""}:${user?.workRole?.version ?? ""}`;
   const rawAllowed =
@@ -180,7 +181,9 @@ export function HomePage() {
 
   const initialQuery = useQuery({
     ...overviewInitialQuery(accountKey, companyId, deferredSearch),
-    enabled: Boolean(user?.id && companyId && loaded),
+    // The overview only needs the company list and its active company, not
+    // the parties and qualities that load after them.
+    enabled: Boolean(user?.id && companyId && companiesLoaded),
     placeholderData: (previous, query) =>
       query?.queryKey[2] === companyId ? previous : undefined,
   });

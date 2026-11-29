@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { FileQuestion } from "lucide-react";
+import {
+  Ban,
+  Check,
+  FileQuestion,
+  History,
+  PencilLine,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { ApiError, fmtDateTime, friendlyError } from "@kataria-syntex/app-core";
 import {
   fmtDay,
@@ -522,10 +530,9 @@ export function OrderDetailsPage({
       0,
     ) / 1000;
   const itemCountText = `${lines.length} ${lines.length === 1 ? "item" : "items"}`;
-  const targetSummary =
-    targetLines.length > 0
-      ? `${fmtKg(totalTargetKg)} kg · ${itemCountText}`
-      : itemCountText;
+  // The lead figure is the whole order's target; the item count reads quieter
+  // beside it and becomes the figure itself when no line has a kg target.
+  const hasTarget = targetLines.length > 0;
   const latestLineChange = lines.reduce<{
     at: string;
     reason: string | null;
@@ -609,6 +616,7 @@ export function OrderDetailsPage({
           {
             id: "complete-order",
             label: "Complete order",
+            icon: Check,
             disabled,
             onSelect: () => {
               void completeOrderNow();
@@ -621,6 +629,7 @@ export function OrderDetailsPage({
           {
             id: "reopen-order",
             label: "Reopen order",
+            icon: RotateCcw,
             disabled,
             onSelect: () =>
               void change({
@@ -637,6 +646,7 @@ export function OrderDetailsPage({
           {
             id: "edit-order",
             label: "Edit order",
+            icon: PencilLine,
             disabled,
             onSelect: onEdit,
           },
@@ -644,7 +654,8 @@ export function OrderDetailsPage({
       : []),
     {
       id: "history",
-      label: "History",
+      label: "Change history",
+      icon: History,
       disabled: busy,
       onSelect: onHistory,
     },
@@ -654,6 +665,7 @@ export function OrderDetailsPage({
             {
               id: "cancel-remaining",
               label: "Cancel remaining lines",
+              icon: Ban,
               destructive: true,
               disabled,
               onSelect: () =>
@@ -667,6 +679,7 @@ export function OrderDetailsPage({
             {
               id: "cancel-all",
               label: "Cancel entire order",
+              icon: Ban,
               destructive: true,
               disabled,
               onSelect: () =>
@@ -682,6 +695,7 @@ export function OrderDetailsPage({
             {
               id: "cancel-order",
               label: "Cancel order",
+              icon: Ban,
               destructive: true,
               disabled,
               onSelect: () =>
@@ -732,8 +746,21 @@ export function OrderDetailsPage({
       <section className="ui-surface job-summary" aria-label="Order summary">
         <div className="job-summary-head">
           <div className="job-summary-lead">
-            <span className="job-summary-label">Status</span>
-            <div className="flex flex-wrap items-center gap-2">
+            <span className="job-summary-label">Order target</span>
+            <div className="job-summary-figure">
+              <span className="job-summary-value">
+                {hasTarget ? (
+                  <>
+                    {fmtKg(totalTargetKg)}{" "}
+                    <span className="receipt-weight-unit">kg</span>
+                  </>
+                ) : (
+                  itemCountText
+                )}
+              </span>
+              {hasTarget && (
+                <span className="job-summary-tail"> · {itemCountText}</span>
+              )}
               <Badge
                 variant={orderStatusBadgeVariant(order.status)}
                 className="status-badge"
@@ -746,9 +773,6 @@ export function OrderDetailsPage({
                   Overdue
                 </Badge>
               )}
-              <span className="text-(length:--text-body) font-medium tabular-nums">
-                {targetSummary}
-              </span>
             </div>
             {statusChangedAt && (
               <p className="text-(length:--text-meta) text-muted-foreground wrap-anywhere">
@@ -1006,6 +1030,7 @@ export function OrderDetailsPage({
             disabled={disabled}
             onClick={() => void remove()}
           >
+            <Trash2 aria-hidden="true" />
             Delete order
           </Button>
         </div>

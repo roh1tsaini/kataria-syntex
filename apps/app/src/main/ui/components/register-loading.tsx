@@ -182,6 +182,7 @@ export function RegisterRowsSkeleton({
                         column === "Actions" && "register-col-actions",
                         numericClass(column),
                       )}
+                      data-actions={column === "Actions" ? "" : undefined}
                     >
                       {column === "Actions" ? (
                         <div className="register-row-actions">

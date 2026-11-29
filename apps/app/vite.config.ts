@@ -30,6 +30,31 @@ function appOrigin(): Plugin {
   };
 }
 
+// Inter carries the body text, and its latin face is the only font the first
+// paint needs. Preloading that one emitted asset keeps the swap off the
+// critical path; Geist and the latin-ext subsets stay discovered from CSS.
+// Dev is untouched: the hashed name only exists in a build.
+const INTER_LATIN_ASSET = /^assets\/inter-latin-wght-normal-[\w-]+\.woff2$/;
+
+function fontPreload(): Plugin {
+  return {
+    name: "kataria-font-preload",
+    apply: "build",
+    transformIndexHtml: {
+      order: "post",
+      handler(html, ctx) {
+        if (ctx.path.split("/").pop() !== "index.html") return html;
+        const font = Object.keys(ctx.bundle ?? {}).find((fileName) =>
+          INTER_LATIN_ASSET.test(fileName),
+        );
+        if (!font) return html;
+        const tag = `<link rel="preload" as="font" type="font/woff2" href="/${font}" crossorigin />`;
+        return html.replace("</head>", `  ${tag}\n  </head>`);
+      },
+    },
+  };
+}
+
 // Web build — served same-origin by the Hono server in production.
 // Electron packages the same renderer output (see electron/build.ts for
 // main/preload).
@@ -51,7 +76,13 @@ export default defineConfig(async ({ command, mode, isPreview }) => {
       __APP_VERSION__: JSON.stringify(APP_VERSION),
       ...(demo ? { "import.meta.env.VITE_API_URL": JSON.stringify("") } : {}),
     },
-    plugins: [...demoPlugins, appOrigin(), react(), tailwindcss()],
+    plugins: [
+      ...demoPlugins,
+      appOrigin(),
+      fontPreload(),
+      react(),
+      tailwindcss(),
+    ],
     resolve: {
       alias: [
         // Browser tests script the scale reader; real builds never see this.

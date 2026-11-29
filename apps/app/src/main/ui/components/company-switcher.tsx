@@ -2,7 +2,7 @@ import { lazy, memo, Suspense, useMemo, useState } from "react";
 import { Building2, ChevronDown, Plus } from "lucide-react";
 import { Select as SelectPrimitive } from "@base-ui/react/select";
 
-import { COMPANY_DETAILS } from "@kataria-syntex/shared";
+import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";

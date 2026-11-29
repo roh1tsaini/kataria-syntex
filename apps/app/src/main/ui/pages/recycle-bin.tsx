@@ -207,7 +207,7 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
           ? "Retained for stock history"
           : fmtDay(item.purgeAt)}
       </td>
-      <td className="register-col-actions">
+      <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
           <LoadingButton
             {...REGISTER_ACTION}

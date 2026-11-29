@@ -211,8 +211,12 @@ export function RegisterTable({
     // Hidden work pages can lose their native sideways offset before they
     // reopen, so it is remembered while visible and restored on reveal.
     let visible = false;
+    // The scroll handler reads no layout: the observer caches the widths it
+    // needs so a sideways scroll only touches scrollLeft.
+    let width = 0;
+    let identityWidth = 0;
     const sync = () => {
-      const width = element.clientWidth;
+      width = element.clientWidth;
       if (!width) {
         visible = false;
         return;
@@ -223,14 +227,35 @@ export function RegisterTable({
       const overflow = table.getBoundingClientRect().width > width + 0.5;
       const mode = overflow ? "scroll" : "fit";
       const currentMode = element.dataset.overflow;
+      const tableHeight = table.offsetHeight;
       const travel = overflow
-        ? `${Math.max(0, table.offsetHeight - (table.tHead?.offsetHeight ?? 0))}px`
+        ? `${Math.max(0, tableHeight - (table.tHead?.offsetHeight ?? 0))}px`
         : "";
+      // The scrolled shade is one strip at the sticky first column's edge, so
+      // it needs that column's width and the table's height.
+      const identityCell = table.tHead?.rows[0]?.cells[0] ?? null;
+      const nextIdentityWidth = identityCell
+        ? identityCell.getBoundingClientRect().width
+        : 0;
       // Read geometry before changing the overflow mode or header timeline.
       const left = visible && mode === currentMode ? element.scrollLeft : null;
       if (mode !== currentMode) element.dataset.overflow = mode;
       if (element.style.getPropertyValue("--register-head-travel") !== travel) {
         element.style.setProperty("--register-head-travel", travel);
+      }
+      if (identityWidth !== nextIdentityWidth) {
+        identityWidth = nextIdentityWidth;
+        element.style.setProperty(
+          "--register-identity-width",
+          `${identityWidth}px`,
+        );
+      }
+      const identityHeight = `${tableHeight}px`;
+      if (
+        element.style.getPropertyValue("--register-identity-height") !==
+        identityHeight
+      ) {
+        element.style.setProperty("--register-identity-height", identityHeight);
       }
       if (!visible) {
         if (scrollLeft.current) element.scrollLeft = scrollLeft.current;
@@ -242,7 +267,7 @@ export function RegisterTable({
       );
     };
     const remember = () => {
-      if (visible && element.clientWidth) {
+      if (visible && width) {
         scrollLeft.current = element.scrollLeft;
         element.toggleAttribute("data-scrolled", element.scrollLeft > 0.5);
       }

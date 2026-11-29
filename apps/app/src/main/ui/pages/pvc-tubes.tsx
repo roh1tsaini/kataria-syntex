@@ -606,6 +606,7 @@ export function PvcTubesPage() {
                             <tr
                               key={item.id}
                               data-index={virtualRow.index}
+                              data-opens-record=""
                               data-last={
                                 virtualRow.index === reveal.rows.length - 1
                                   ? ""
@@ -650,7 +651,10 @@ export function PvcTubesPage() {
                               <td className="numeric font-semibold text-foreground">
                                 {fmtKg(item.totals.balanceKg)}
                               </td>
-                              <td className="register-col-actions">
+                              <td
+                                className="register-col-actions"
+                                data-actions=""
+                              >
                                 <div className="register-row-actions">
                                   <RegisterActions
                                     record={`${item.supplierName} ${item.size}`}

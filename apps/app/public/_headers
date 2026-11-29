@@ -13,9 +13,11 @@
 # this file. Keep Permissions-Policy aligned with src/permissions-policy.ts.
 #
 # The policy:
-# - HTML and unhashed files (icons, theme-init.js, fonts): never cached
-#   without revalidation. There is no service worker — this is what makes
-#   every deploy reach users on their next load, reload, or reopen.
+# - HTML and unhashed files (icons, theme-init.js): never cached without
+#   revalidation. There is no service worker — this is what makes every
+#   deploy reach users on their next load, reload, or reopen. Fonts are
+#   content-hashed assets under /assets/, so the immutable rule below covers
+#   them.
 # - Vite content-hashed assets: immutable for a year. New content always
 #   ships under a new URL, so a long TTL is safe and free of staleness.
 #   Only content-hashed URLs may be immutable — never index.html.

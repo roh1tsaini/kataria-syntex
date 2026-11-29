@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { History, PencilLine, Scale, Trash2 } from "lucide-react";
 import {
   fmtDay,
   fmtKg,
@@ -7,6 +8,7 @@ import {
 } from "@kataria-syntex/shared";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
+import { KgValue } from "./detail-values";
 import { LoadingButton } from "./loading-button";
 import { MoreMenu, type MoreMenuItem } from "./more-menu";
 import { RawStockStatus } from "./raw-stock-facts";
@@ -133,13 +135,21 @@ export function RawMaterialDetailsPage({
     {
       id: "edit-receipt",
       label: "Edit receipt",
+      icon: PencilLine,
       disabled: deleting,
       onSelect: onEdit,
     },
-    { id: "stock", label: "Stock", disabled: deleting, onSelect: onStock },
+    {
+      id: "stock",
+      label: "Stock",
+      icon: Scale,
+      disabled: deleting,
+      onSelect: onStock,
+    },
     {
       id: "change-history",
       label: "Change history",
+      icon: History,
       disabled: deleting,
       onSelect: onHistory,
     },
@@ -198,14 +208,7 @@ export function RawMaterialDetailsPage({
             </div>
             <p className="text-(length:--text-meta) text-muted-foreground">
               Received net{" "}
-              {entry.netKg === null ? (
-                "Unknown"
-              ) : (
-                <>
-                  {fmtKg(entry.netKg)}{" "}
-                  <span className="receipt-weight-unit">kg</span>
-                </>
-              )}
+              {entry.netKg === null ? "Unknown" : <KgValue kg={entry.netKg} />}
             </p>
           </div>
           {!phone && <div className="job-summary-actions">{actions}</div>}
@@ -232,6 +235,7 @@ export function RawMaterialDetailsPage({
             loading={deleting}
             onClick={() => onDelete(entry)}
           >
+            <Trash2 aria-hidden="true" />
             {openingStock ? "Delete opening stock" : "Delete receipt"}
           </LoadingButton>
         </div>

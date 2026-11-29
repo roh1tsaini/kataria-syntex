@@ -13,11 +13,11 @@ import {
   ArrowUpFromLine,
   type LucideIcon,
 } from "lucide-react";
+import type { AuthUser } from "@kataria-syntex/shared/auth-core";
 import {
   canWork,
-  type AuthUser,
   type WorkPermission,
-} from "@kataria-syntex/shared";
+} from "@kataria-syntex/shared/work-role-core";
 
 export type NavItem = {
   to: string;

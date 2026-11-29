@@ -1117,6 +1117,7 @@ export function JobWorkPage() {
                                           <tr
                                             key={send.id}
                                             data-index={virtualRow.index}
+                                            data-opens-record=""
                                             ref={tableWindow.measureElement}
                                           >
                                             <td>
@@ -1166,7 +1167,10 @@ export function JobWorkPage() {
                                                 ? "Unknown"
                                                 : fmtKg(pendingKg(send) ?? 0)}
                                             </td>
-                                            <td className="register-col-actions text-right">
+                                            <td
+                                              className="register-col-actions text-right"
+                                              data-actions=""
+                                            >
                                               <div className="register-row-actions">
                                                 <RegisterActions
                                                   record={sendName(send)}

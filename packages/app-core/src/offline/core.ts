@@ -5,7 +5,7 @@
  */
 
 import { core } from "../adapter";
-import { parseAuthUser, type AuthUser } from "@kataria-syntex/shared";
+import { parseAuthUser, type AuthUser } from "@kataria-syntex/shared/auth-core";
 
 const K_SESSION = "offline.session.v1";
 

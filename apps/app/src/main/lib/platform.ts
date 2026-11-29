@@ -17,7 +17,8 @@ import {
   type Host,
   type PlatformAdapter,
 } from "@kataria-syntex/app-core";
-import { DEVICE_LABELS, type ReleaseManifest } from "@kataria-syntex/shared";
+import { DEVICE_LABELS } from "@kataria-syntex/shared/devices";
+import type { ReleaseManifest } from "@kataria-syntex/shared/releases";
 import type { PrintPaper } from "@kataria-syntex/shared/print-paper";
 import type { DesktopBridge } from "../../../electron/preload";
 import type {
