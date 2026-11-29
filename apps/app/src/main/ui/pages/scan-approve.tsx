@@ -175,7 +175,7 @@ export function ScanApprovePage() {
                       onClick={retryInfo}
                       className="w-full"
                     >
-                      <RefreshCw className="size-4" aria-hidden />
+                      <RefreshCw aria-hidden />
                       Try again
                     </Button>
                   </>

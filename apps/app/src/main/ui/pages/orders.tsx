@@ -905,6 +905,7 @@ export function OrdersPage() {
                 className="register-summary"
                 label="Order summary"
                 filtered={hasFilterCriteria}
+                pending={register.isPlaceholderData}
                 metrics={[
                   {
                     label: "Open",

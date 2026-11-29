@@ -2400,6 +2400,7 @@ export function ColourProgramPage() {
                     className="register-summary"
                     label="Color program summary"
                     filtered={filtered}
+                    pending={refreshing}
                     metrics={summaryMetrics(summary)}
                   />
                 </div>

@@ -1329,6 +1329,7 @@ export function RawMaterialPage() {
                 <MetricStrip
                   className="register-summary"
                   filtered={Boolean(searchQuery.trim() || activeFilters.length)}
+                  pending={register.isPlaceholderData}
                   metrics={[
                     {
                       label: weights.unweighedCount

@@ -531,6 +531,7 @@ export function HomePage() {
                   className="register-summary"
                   label="Company raw material summary"
                   caption="Raw material receipts"
+                  pending={initialQuery.isPlaceholderData}
                   metrics={[
                     {
                       label: rawSummary?.unweighedCount

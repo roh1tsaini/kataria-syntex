@@ -97,7 +97,7 @@ export const CompanySwitcher = memo(function CompanySwitcher({
                   setThinOpen(true);
                 }}
               >
-                <Plus className="size-4" aria-hidden />
+                <Plus aria-hidden />
                 Add company
               </Button>
             </div>

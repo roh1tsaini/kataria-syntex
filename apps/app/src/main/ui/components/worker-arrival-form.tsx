@@ -1617,7 +1617,7 @@ export function WorkerArrivalForm({
                       setPortions((current) => [...current, nextPortion]);
                     }}
                   >
-                    <Plus className="size-4" aria-hidden />
+                    <Plus aria-hidden />
                     Add separate portion
                   </Button>
                 )}

@@ -25,6 +25,7 @@ export function MetricStrip({
   label = "Register summary",
   caption,
   filtered = false,
+  pending = false,
   className,
 }: {
   metrics: Metric[];
@@ -32,6 +33,8 @@ export function MetricStrip({
   /** Visible caption naming what the figures cover; omitted when obvious. */
   caption?: string;
   filtered?: boolean;
+  /** A refetch is running, so the figures still describe the last criteria. */
+  pending?: boolean;
   className?: string;
 }) {
   const accessibleLabel = filtered ? `Matching ${label.toLowerCase()}` : label;
@@ -46,6 +49,8 @@ export function MetricStrip({
       className={cn("metric-strip", className)}
       data-filtered={filtered ? "" : undefined}
       data-count={metrics.length}
+      data-stale={pending ? "" : undefined}
+      aria-busy={pending || undefined}
     >
       {captionText && <p className="metric-strip-caption">{captionText}</p>}
       <dl aria-label={accessibleLabel} className="metric-strip-grid">

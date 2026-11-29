@@ -836,6 +836,7 @@ export function JobWorkPage() {
                     className="register-summary"
                     label="Job-work summary"
                     filtered={Boolean(search.trim() || chips.length)}
+                    pending={register.isPlaceholderData}
                     metrics={[
                       {
                         label:

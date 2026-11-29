@@ -385,6 +385,7 @@ export function PackingPage() {
           <MetricStrip
             className="register-summary"
             label="Packing summary"
+            pending={recordsQuery.isPlaceholderData}
             metrics={[
               {
                 label: "Total net",

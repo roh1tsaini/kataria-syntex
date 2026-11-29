@@ -509,6 +509,7 @@ export function ChallansPage() {
           <MetricStrip
             className="register-summary"
             label="Challan summary"
+            pending={recordsQuery.isPlaceholderData}
             metrics={[
               {
                 label: "Total net",

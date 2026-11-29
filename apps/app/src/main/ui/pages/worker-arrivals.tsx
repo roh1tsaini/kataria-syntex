@@ -1141,6 +1141,7 @@ export function WorkerArrivalsPage() {
               className="register-summary"
               label="Received summary"
               filtered={Boolean(search.trim())}
+              pending={register.isPlaceholderData}
               metrics={[
                 {
                   label:

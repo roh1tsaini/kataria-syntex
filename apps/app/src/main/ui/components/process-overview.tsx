@@ -721,7 +721,7 @@ export function ProcessOverview({
       <div className="register-toolbar process-toolbar">
         <InputGroup className="register-search" role="search">
           <InputGroupAddon align="inline-start">
-            <Search aria-hidden className="size-4" />
+            <Search aria-hidden />
           </InputGroupAddon>
           <InputGroupInput
             type="search"

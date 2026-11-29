@@ -2869,6 +2869,7 @@ export default function JobReconciliationPage() {
                       <MetricStrip
                         className="register-summary job-reconciliation-summary"
                         label={`Monthly summary for ${statement.workerName} (${statement.monthLabel})`}
+                        pending={refreshing}
                         metrics={summaryMetrics(statement)}
                       />
                     </section>

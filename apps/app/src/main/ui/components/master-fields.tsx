@@ -708,7 +708,7 @@ function RecipeInputs({
           })
         }
       >
-        <Plus className="size-4" aria-hidden />
+        <Plus aria-hidden />
         Add chemical
       </Button>
       <TextField
@@ -1231,7 +1231,7 @@ export function MasterFields({
                     });
                 }}
               >
-                <Plus className="size-4" aria-hidden />
+                <Plus aria-hidden />
                 Add location
               </Button>
             </div>
@@ -1538,7 +1538,7 @@ export function MasterFields({
                     onChange({ ...value, recipes: [...value.recipes, recipe] });
                 }}
               >
-                <Plus className="size-4" aria-hidden />
+                <Plus aria-hidden />
                 Add recipe
               </Button>
             </div>

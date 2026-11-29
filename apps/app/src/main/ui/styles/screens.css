@@ -31,6 +31,19 @@
   display: none;
 }
 
+/* A pending refetch keeps the figures that are already on screen, dimmed, so
+ * they never read as the answer for the new criteria. Reduced motion removes
+ * the fade through the global motion reset. */
+.metric-strip .metric-strip-grid,
+.metric-strip .metric-strip-notes {
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+.metric-strip[data-stale] .metric-strip-grid,
+.metric-strip[data-stale] .metric-strip-notes {
+  opacity: 0.6;
+}
+
 .register-summary .metric-strip-caption {
   padding: var(--space-1-5) var(--space-4);
   border-bottom: var(--border-w) solid var(--border);
@@ -870,16 +883,43 @@
 }
 
 /* The first column is the record's identity: it stays put while the table
- * scrolls sideways, and shows its vertical divider only while scrolled. */
+ * scrolls sideways, and shows its vertical divider and a soft outward shadow
+ * only while scrolled. The resting shadow keeps the same geometry with no
+ * tint, so the shade fades in and out instead of appearing. */
 .data-table :is(th, td):first-child {
   border-inline-end: var(--border-w) solid transparent;
+  box-shadow: var(--space-1-5) 0 var(--space-3) calc(var(--space-1) * -2)
+    transparent;
   transition:
     border-color var(--duration-fast) var(--ease-out),
-    background-color var(--duration-fast) var(--ease-out);
+    background-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
 }
 
 .register-table-scroll[data-scrolled] .data-table :is(th, td):first-child {
   border-inline-end-color: var(--border);
+  box-shadow: var(--space-1-5) 0 var(--space-3) calc(var(--space-1) * -2)
+    color-mix(in srgb, var(--foreground) 8%, transparent);
+}
+
+/* Readers who ask for more contrast keep the divider as the only edge cue,
+ * and forced-colors and the app's High, Maximum and Solid surfaces settings
+ * draw no shadow. */
+@media (prefers-contrast: more), (forced-colors: active) {
+  .register-table-scroll[data-scrolled] .data-table :is(th, td):first-child {
+    box-shadow: none;
+  }
+}
+
+:root:is(
+    [data-solid-surfaces="true"],
+    [data-contrast="high"],
+    [data-contrast="max"]
+  )
+  .register-table-scroll[data-scrolled]
+  .data-table
+  :is(th, td):first-child {
+  box-shadow: none;
 }
 
 .register-table-scroll :is(th, td):first-child {

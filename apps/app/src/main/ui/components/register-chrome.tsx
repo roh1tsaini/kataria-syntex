@@ -121,7 +121,7 @@ export function RegisterCard({
 
 export function CountPill({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex min-h-5 items-center rounded-(--radius-full) bg-muted px-2 py-0.5 text-(length:--text-meta) font-medium tabular-nums text-muted-foreground">
+    <span className="inline-flex min-h-(--space-5) items-center rounded-(--radius-full) bg-muted px-(--space-2) py-(--space-0-5) text-(length:--text-meta) font-medium tabular-nums text-muted-foreground">
       {children}
     </span>
   );

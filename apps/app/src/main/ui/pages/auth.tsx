@@ -254,7 +254,7 @@ export function AuthPage() {
             variant="ghost"
             size="sm"
           >
-            <ArrowDownToLine className="size-4" aria-hidden />
+            <ArrowDownToLine aria-hidden />
             Get the desktop or Android app
           </Button>
         </footer>
