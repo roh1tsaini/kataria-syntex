@@ -128,7 +128,8 @@ test("text size quick sizes, Reset and double-click return to 100%", async ({
     name: "Reset text size to 100 percent",
   });
   const presets = page.getByRole("group", { name: "Quick text sizes" });
-  await expect(reset).toBeDisabled();
+  // Reset only exists once the size differs from 100%.
+  await expect(reset).toBeHidden();
   await expect(page.locator(".text-size-tick")).toHaveCount(13);
   await expect(page.locator(".text-size-tick[data-default]")).toHaveCount(1);
   await expect(presets.getByRole("button")).toHaveText([
@@ -156,7 +157,10 @@ test("text size quick sizes, Reset and double-click return to 100%", async ({
 
   await reset.click();
   await expect(slider(page)).toHaveValue("100");
-  await expect(reset).toBeDisabled();
+  // The button is still drawn while it holds focus, so it never vanishes from
+  // under the keyboard; it hides at 100% once focus moves on.
+  await page.keyboard.press("Tab");
+  await expect(reset).toBeHidden();
   expect(await stored(page, KEYS.textSize)).toBeNull();
 
   await presets.getByRole("button", { name: "90 percent" }).click();

@@ -13,6 +13,12 @@
 .appearance-reset[data-slot="button"] {
   flex-shrink: 0;
 }
+/* Reset appears only while the size differs from 100%. It keeps its box, so
+   the readout row never jumps, and it stays drawn while focused so pressing it
+   never pulls the button out from under the keyboard. */
+.appearance-reset[data-at-default]:not(:focus) {
+  visibility: hidden;
+}
 
 /* ── Text size ──────────────────────────────────────────────────────────── */
 

@@ -471,8 +471,6 @@
   --info-soft: color-mix(in srgb, var(--card), var(--info) 8%);
   --update: #6b46b5;
   --update-soft: color-mix(in srgb, var(--card), var(--update) 8%);
-  --sidebar-accent: var(--card);
-  --sidebar-accent-foreground: var(--primary);
   --sidebar-border: var(--border);
   /* Sidebar and phone navigation rows sit on the sidebar color, where the
      generic muted fill is too close to show hover or selection. */

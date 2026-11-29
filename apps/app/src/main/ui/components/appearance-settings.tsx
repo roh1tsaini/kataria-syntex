@@ -76,12 +76,16 @@ export function TextSizeControl() {
               {textSizeCaption(textSize)}
             </span>
           </div>
+          {/* The reset only exists once the size differs, so it never renders as
+              a dead greyed-out control; its box stays reserved to keep the
+              heading row still, and a focused button stays visible until focus
+              leaves it. */}
           <Button
             type="button"
             variant="ghost"
             size="sm"
             className="appearance-reset"
-            disabled={isDefault}
+            data-at-default={isDefault || undefined}
             onClick={resetTextSize}
             aria-label="Reset text size to 100 percent"
           >

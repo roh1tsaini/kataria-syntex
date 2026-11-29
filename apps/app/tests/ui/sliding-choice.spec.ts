@@ -61,11 +61,15 @@ test("settings index links keep keyboard access at every width", async ({
     await page.getByRole("button", { name: "Back to Settings" }).click();
     await expect(page).toHaveURL(/\/settings$/);
   }
-  const index = page.locator(
-    isMobile
-      ? ".settings-page-navigation .settings-nav-list"
-      : ".settings-dialog-navigation .settings-nav-list",
-  );
+  // The phone index splits section rows and pages that leave Settings into
+  // two grouped cards; both keep plain link rows.
+  const index = page
+    .locator(
+      isMobile
+        ? ".settings-page-navigation .settings-nav-list"
+        : ".settings-dialog-navigation .settings-nav-list",
+    )
+    .first();
   await expect(index).toBeVisible();
   await expect(
     index.locator('[data-slot="sliding-choice-indicator"]'),

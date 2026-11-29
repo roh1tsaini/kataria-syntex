@@ -500,40 +500,44 @@ function SettingsLinks({ phone = false }: { phone?: boolean }) {
   const user = useAuth((state) => state.user);
   const links = SETTINGS_LINKS.filter((item) => canOpenNavItem(user, item));
   if (links.length === 0) return null;
+  const rows = links.map(({ to, label, icon: Icon, description }) => (
+    <Link key={to} to={to} className="settings-nav-item">
+      <Icon aria-hidden />
+      {phone ? (
+        <>
+          <span className="min-w-0 flex-1">
+            <span className="block">{label}</span>
+            <span
+              data-setting-description
+              className="block text-muted-foreground"
+            >
+              {description}
+            </span>
+          </span>
+          <ChevronRight
+            className="size-4 shrink-0 text-muted-foreground"
+            aria-hidden
+          />
+        </>
+      ) : (
+        <>
+          <span>{label}</span>
+          {/* Leaves Settings for its own page, unlike a section row. */}
+          <ChevronRight
+            className="settings-nav-leave size-4 shrink-0 text-muted-foreground"
+            aria-hidden
+          />
+        </>
+      )}
+    </Link>
+  ));
+  // These rows open their own page instead of a section, so the phone index
+  // keeps them in a second grouped card under the section rows.
+  if (phone) return <div className="settings-nav-list">{rows}</div>;
   return (
     <>
-      {!phone && <hr className="settings-nav-divider" />}
-      {links.map(({ to, label, icon: Icon, description }) => (
-        <Link key={to} to={to} className="settings-nav-item">
-          <Icon aria-hidden />
-          {phone ? (
-            <>
-              <span className="min-w-0 flex-1">
-                <span className="block">{label}</span>
-                <span
-                  data-setting-description
-                  className="block text-muted-foreground"
-                >
-                  {description}
-                </span>
-              </span>
-              <ChevronRight
-                className="size-4 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-            </>
-          ) : (
-            <>
-              <span>{label}</span>
-              {/* Leaves Settings for its own page, unlike a section row. */}
-              <ChevronRight
-                className="settings-nav-leave size-4 shrink-0 text-muted-foreground"
-                aria-hidden
-              />
-            </>
-          )}
-        </Link>
-      ))}
+      <hr className="settings-nav-divider" />
+      {rows}
     </>
   );
 }
@@ -672,11 +676,25 @@ function SettingsWindow() {
 
 function SettingsPage() {
   const [params] = useSearchParams();
+  const { skin, textSize } = useTheme();
+  const updateStatus = useUpdates((state) => state.status);
+  const updateVersion = useUpdates((state) => state.latestVersion);
   const isOwner = useAuth((state) => state.user?.role === "super_admin");
   const location = useLocation();
   const navigate = useNavigate();
   const sections = useSectionOrder();
   const active = sections.find((id) => id === params.get("section")) ?? null;
+  const skinLabel =
+    SKINS.find((option) => option.value === skin)?.label ?? skin;
+  // Current values already held in client state, so an index row says where it
+  // stands before it is opened.
+  const sectionValue: Partial<Record<SectionId, string>> = {
+    appearance: `${skinLabel} · ${textSize}%`,
+    updates:
+      updateVersion !== null && updateStatus === "ready"
+        ? "Update ready"
+        : `v${__APP_VERSION__}`,
+  };
   const childTaskOpen =
     active === "security" &&
     isOwner &&
@@ -773,6 +791,11 @@ function SettingsPage() {
                       {SECTION_META[id].description}
                     </span>
                   </span>
+                  {sectionValue[id] && (
+                    <span data-setting-value className="settings-nav-value">
+                      {sectionValue[id]}
+                    </span>
+                  )}
                   <ChevronRight
                     className="size-4 shrink-0 text-muted-foreground"
                     aria-hidden
@@ -780,8 +803,8 @@ function SettingsPage() {
                 </Link>
               );
             })}
-            <SettingsLinks phone />
           </div>
+          <SettingsLinks phone />
         </nav>
       )}
     </PageLayout>

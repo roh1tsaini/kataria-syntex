@@ -917,20 +917,46 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   border-right: var(--border-w) solid var(--border);
   background: var(--sidebar);
 }
+/* The wide rail is the main sidebar seen inside Settings, so it borrows the
+   sidebar row's own fills: the generic muted tone is too close to the sidebar
+   color to show hover or selection. */
 .settings-dialog-navigation .settings-nav-item {
   min-height: var(--control-h-lg);
   padding: var(--space-inline) var(--surface-padding);
   border: 0;
   border-radius: var(--radius-control);
   background: transparent;
+  color: var(--secondary-foreground);
 }
 .settings-dialog-navigation .settings-nav-item:hover {
-  background: var(--muted);
+  background: var(--sidebar-hover);
+  color: var(--foreground);
 }
-.settings-dialog-navigation .settings-nav-item[aria-current="page"] {
-  background: var(--sidebar-accent);
-  color: var(--sidebar-accent-foreground);
-  font-weight: 600;
+.settings-dialog-navigation .settings-nav-item:active {
+  background: var(--sidebar-pressed);
+  color: var(--foreground);
+}
+/* The current section matches an active sidebar row: the same fill and text,
+   a primary icon and the same medium weight. */
+.settings-dialog-navigation .settings-nav-item[aria-current="page"],
+.settings-dialog-navigation .settings-nav-item[aria-current="page"]:hover,
+.settings-dialog-navigation .settings-nav-item[aria-current="page"]:active {
+  background: var(--sidebar-active);
+  color: var(--sidebar-active-foreground);
+  font-weight: 500;
+}
+.settings-dialog-navigation
+  .settings-nav-item:hover:not([aria-current="page"])
+  > svg:first-child {
+  color: var(--foreground);
+}
+/* Forced colors replaces every fill with a system one, so the current section
+   keeps a system highlight edge instead of its tint. */
+@media (forced-colors: active) {
+  .settings-dialog-navigation .settings-nav-item[aria-current="page"] {
+    outline: var(--border-w) solid Highlight;
+    outline-offset: calc(-1 * var(--border-w));
+  }
 }
 .settings-dialog-navigation .settings-nav-item > span {
   min-width: 0;
@@ -1023,6 +1049,21 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   font-size: var(--text-meta);
   font-weight: 400;
   line-height: 1.5;
+}
+/* A quiet current value before the chevron, such as the active theme and text
+   size, so a row states where it stands without being opened. It gives way to
+   the row's own label and truncates rather than crowding it. */
+.settings-nav-value {
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
+  font-weight: 400;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .appearance-section {
   min-width: 0;
@@ -1726,13 +1767,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       background: var(--navigation-control-surface);
     }
   }
-  @supports not (
-    (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
-  ) {
-    .work-page-actions {
-      --phone-bar-surface: var(--background);
-    }
-  }
   .mobile-shell-header .shell-page-topic-label {
     display: block;
     max-width: 100%;
@@ -1787,8 +1821,9 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     justify-content: flex-start;
     margin-inline-start: 0;
   }
-  /* Long phone forms pin their save bar to the bottom edge with the same
-     frosted surface, blur and fallbacks as the top bar. */
+  /* Long phone forms pin their save bar to the bottom edge. The surface is
+     opaque, like the wide bar, so a form scrolling under it never ghosts
+     through; the hairline above it keeps the bar's own edge readable. */
   .work-page-actions {
     position: sticky;
     bottom: 0;
@@ -1803,7 +1838,7 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
       calc(var(--space-grid) + var(--safe-area-inset-bottom))
       max(var(--gutter), var(--safe-area-inset-left));
     border-top: var(--border-w) solid var(--border);
-    background: var(--phone-bar-surface);
+    background: var(--background);
   }
   /* One phone rule for every work page: labelled actions share the bar in
      equal parts, so a single save spans the width. Circles such as More keep
@@ -1812,12 +1847,6 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     > [data-slot="button"]:not([data-shape="circle"], [data-size^="icon"]) {
     min-inline-size: fit-content;
     flex: 1 1 0;
-  }
-  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .work-page-actions {
-      -webkit-backdrop-filter: var(--navigation-control-backdrop-filter);
-      backdrop-filter: var(--navigation-control-backdrop-filter);
-    }
   }
   /* The floating action leaves only its marker span in the header on phone, so
      the action cell must not reserve a row below the page title. */
@@ -2011,9 +2040,22 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     background: var(--card);
   }
   .settings-page-navigation .settings-nav-item {
+    min-height: var(--touch-min);
+    align-items: flex-start;
     border: 0;
     border-radius: var(--radius-none);
     background: transparent;
+  }
+  /* Rows carry a description line, so the icon, the current value and the
+     chevron line up with the first text line instead of the row's middle. */
+  .settings-page-navigation .settings-nav-item > svg:first-child {
+    margin-top: var(--space-0-5);
+  }
+  .settings-page-navigation .settings-nav-item > svg:last-child {
+    margin-top: var(--space-1);
+  }
+  .settings-page-navigation .settings-nav-item > [data-setting-value] {
+    margin-top: var(--space-0-5);
   }
   .settings-page-navigation .settings-nav-item + .settings-nav-item {
     border-top: var(--border-w) solid var(--border);
