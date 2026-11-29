@@ -221,11 +221,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Reference lines use proportional figures: Inter's tabular hyphen spreads
+ * "06-26" and "ORD-2" apart. */
 .register-record-secondary {
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: var(--leading-body);
-  font-variant-numeric: tabular-nums;
 }
 
 /* A line summary under the identity is the card's second level, not a second
@@ -235,7 +236,6 @@
   color: var(--muted-foreground);
   font-size: var(--text-dense);
   line-height: var(--leading-body);
-  font-variant-numeric: tabular-nums;
 }
 
 .register-badges {
@@ -970,7 +970,7 @@
 }
 
 .raw-material-table th:first-child {
-  width: 24%;
+  width: 22%;
   min-width: 11rem;
 }
 
@@ -979,8 +979,8 @@
 }
 
 .register-col-owner {
-  width: 16%;
-  min-width: 8.5rem;
+  width: 11%;
+  min-width: 8rem;
 }
 
 .register-col-date {

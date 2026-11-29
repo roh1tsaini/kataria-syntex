@@ -353,7 +353,8 @@
   overflow: hidden;
   color: var(--muted-foreground);
   font-size: var(--text-meta);
-  font-variant-numeric: tabular-nums;
+  /* Proportional figures: these lines mix references and dates, and Inter's
+   * tabular hyphen spreads "ORD-2" into "ORD - 2". */
   line-height: 1.4;
   overflow-wrap: break-word;
   -webkit-box-orient: vertical;
