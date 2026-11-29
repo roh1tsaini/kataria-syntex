@@ -654,6 +654,8 @@ test("phone search filters scroll inside the results panel without page overflow
     .click();
   const panel = page.locator(".phone-search-results");
   await expect(panel).toBeVisible();
+  // A touch open must not paint its first quick action as chosen.
+  await expect(panel.locator('[data-highlighted="true"]')).toHaveCount(0);
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("Missing viewport");
   const panelBox = await panel.boundingBox();

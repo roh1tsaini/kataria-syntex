@@ -187,6 +187,11 @@ const entries: CatalogEntry[] = [
     keywords: "pvc tube cone consumable supplier hisab",
     permission: "pvc.manage",
   },
+];
+
+/** Daily entry work comes first and administration last, so an owner who
+    opens search without typing still lands on the work of the day. */
+const adminActions: CatalogEntry[] = [
   {
     id: "new-staff",
     category: "actions",
@@ -209,6 +214,11 @@ const indexedEntries = entries.map((entry) => ({
   ...entry,
   haystack:
     `${entry.title} ${entry.subtitle ?? ""} ${entry.keywords}`.toLowerCase(),
+}));
+
+const indexedAdminActions = adminActions.map((entry) => ({
+  ...entry,
+  haystack: `${entry.title} ${entry.keywords}`.toLowerCase(),
 }));
 
 const pageHaystacks = new Map<string, string>();
@@ -369,6 +379,7 @@ export function workspaceSearchCatalog(
       ...entry,
       haystack: pageHaystack(entry),
     })),
+    ...indexedAdminActions,
     ...(needle
       ? pages.map((entry) => ({
           ...entry,

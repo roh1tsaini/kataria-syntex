@@ -314,7 +314,9 @@
   padding: var(--space-1-5) var(--space-2);
 }
 
-.page-launcher .choice-row-icon {
+/* Phone results and the wide palette share one bordered icon tile, so a quick
+   action names its area at a glance instead of repeating one bare plus. */
+:is(.page-launcher, .phone-search-results) .choice-row-icon {
   width: var(--space-8);
   height: var(--space-8);
   border: var(--border-w) solid var(--border);
@@ -325,9 +327,16 @@
     border-color var(--duration-fast) var(--ease-out);
 }
 
-.page-launcher .choice-option[data-highlighted="true"] .choice-row-icon {
+:is(.page-launcher, .phone-search-results)
+  .choice-option[data-highlighted="true"]
+  .choice-row-icon {
   border-color: color-mix(in srgb, var(--primary) 35%, var(--border));
   color: var(--primary);
+}
+
+.phone-search-results .choice-option {
+  gap: var(--space-3);
+  padding-inline: var(--space-2);
 }
 
 .page-launcher .search-badge {

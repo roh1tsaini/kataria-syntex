@@ -19,13 +19,24 @@ import {
   ShoppingBag,
   Package,
   PackageCheck,
+  PackageOpen,
   FileSpreadsheet,
   FlaskConical,
+  Cylinder,
+  ClipboardList,
+  ArrowUpFromLine,
+  BookOpen,
+  Home,
+  Palette,
+  Scale,
+  ShieldCheck,
+  Users,
   Send,
   Inbox,
   Boxes,
   Settings,
   Plus,
+  type LucideIcon,
 } from "lucide-react";
 import { fmtDay } from "@kataria-syntex/shared/format";
 import {
@@ -81,11 +92,21 @@ type SearchState = {
 
 type SearchPatch = Partial<Omit<SearchState, "id">>;
 
+/** No row carries the highlight: phone results wait for a key or a pointer. */
+const NO_HIGHLIGHT = -1;
+
 const EMPTY_SEARCH = {
   query: "",
   filter: "all",
   highlighted: 0,
 } satisfies Omit<SearchState, "id">;
+
+/** A touch open must not paint its first quick action as chosen, so phone
+    results start with no highlight; the wide keyboard palette opens with its
+    first row highlighted, ready for Enter. */
+function startingSearch(phone: boolean): Omit<SearchState, "id"> {
+  return phone ? { ...EMPTY_SEARCH, highlighted: NO_HIGHLIGHT } : EMPTY_SEARCH;
+}
 
 type SearchStateProps = Omit<SearchState, "id"> & {
   update: (patch: SearchPatch) => void;
@@ -408,6 +429,34 @@ const groups: {
   { category: "actions", label: "Quick actions", icon: Plus },
 ];
 
+/** Quick actions name the area they open with the same icon the sidebar gives
+    that area, so a list of actions never repeats one bare plus. Actions
+    without an entry fall back to the group icon. */
+const ACTION_ICONS: Record<string, LucideIcon> = {
+  "new-order": ClipboardList,
+  "new-receipt": PackageOpen,
+  "new-send": ArrowUpFromLine,
+  "new-arrival": Inbox,
+  "new-packing": PackageCheck,
+  "new-challan": FileSpreadsheet,
+  "new-pvc-tube": Cylinder,
+  "new-color-recipe": FlaskConical,
+  "new-staff": Users,
+  "new-role": ShieldCheck,
+  "open-home": Home,
+  "open-orders": ClipboardList,
+  "open-raw": PackageOpen,
+  "open-job-work": ArrowUpFromLine,
+  "open-received-yarn": Inbox,
+  "open-colour-program": Palette,
+  "open-job-work-reconciliation": Scale,
+  "open-packing": PackageCheck,
+  "open-challans": FileSpreadsheet,
+  "open-color-recipes": FlaskConical,
+  "open-pvc-tubes": Cylinder,
+  "open-masters": BookOpen,
+};
+
 const ALL_SEARCH_HINT =
   "Search by order, challan, lot, box, party, shade, or setting.";
 
@@ -533,7 +582,9 @@ export function PageLauncher() {
     throw new Error("PageLauncher must be inside a ChoiceScope");
   const { search, updateSearch } = searchContext;
   const saved =
-    search.id === displayed.id ? search : { id: displayed.id, ...EMPTY_SEARCH };
+    search.id === displayed.id
+      ? search
+      : { id: displayed.id, ...startingSearch(phone) };
   const state: SearchStateProps = {
     query: saved.query,
     filter: saved.filter,
@@ -615,6 +666,9 @@ function RouteSearchList({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
+  /** Where a fresh list starts: nothing highlighted on phone until a key or
+      pointer picks a row, the first row on wide so Enter always has a target. */
+  const firstRow = phone ? NO_HIGHLIGHT : 0;
   const setQuery = (value: string) => update({ query: value });
   const setFilter = (value: SearchFilterId) => update({ filter: value });
   const setHighlighted = (value: number) => update({ highlighted: value });
@@ -860,7 +914,12 @@ function RouteSearchList({
     () => groupedHits.flatMap((group) => group.hits),
     [groupedHits],
   );
-  const index = Math.min(highlighted, Math.max(0, rows.length - 1));
+  // A phone panel keeps nothing highlighted until a key or pointer picks a
+  // row, while the wide palette always has a target for Enter.
+  const index =
+    highlighted === NO_HIGHLIGHT && phone
+      ? NO_HIGHLIGHT
+      : Math.min(Math.max(highlighted, 0), Math.max(0, rows.length - 1));
   const choose = (hit: SearchHit | undefined) => {
     if (!hit || committed.current) return;
     request.onChoose(hit, (destination) => {
@@ -873,7 +932,7 @@ function RouteSearchList({
     setHits([]);
     setSettledKey("");
     setError(false);
-    setHighlighted(0);
+    setHighlighted(firstRow);
     inputRef.current?.focus({ preventScroll: true });
   };
   const settled = Boolean(trimmed) && !loading && !pending && !error;
@@ -883,13 +942,17 @@ function RouteSearchList({
       value={query}
       maxLength={100}
       onChange={(event) => {
-        setQuery(event.target.value);
-        if (event.target.value.trim() !== trimmed) {
+        const value = event.target.value;
+        const changed = value.trim() !== trimmed;
+        setQuery(value);
+        if (changed) {
           setHits([]);
           setSettledKey("");
           setError(false);
-          setHighlighted(0);
         }
+        // A new query returns the highlight to where a fresh list starts; a
+        // change that leaves the words alone, such as a space, keeps it.
+        setHighlighted(changed ? firstRow : highlighted);
       }}
       placeholder="Search"
       aria-label="Search"
@@ -928,7 +991,9 @@ function RouteSearchList({
             ?.scrollIntoView({ block: "nearest" });
         } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
           event.preventDefault();
-          choose(rows[index]);
+          // A phone panel has no highlight to open, so Enter takes the first
+          // match of a typed query and does nothing while the field is empty.
+          choose(index >= 0 ? rows[index] : trimmed ? rows[0] : undefined);
         }
       }}
     />
@@ -946,7 +1011,7 @@ function RouteSearchList({
             setHits([]);
             setLoading(false);
             setError(false);
-            setHighlighted(0);
+            setHighlighted(firstRow);
           }}
         >
           {item.label}
@@ -968,7 +1033,7 @@ function RouteSearchList({
       {groupedHits.map((group) => {
         const groupRows = group.hits;
         if (!groupRows.length) return null;
-        const Icon = group.icon;
+        const GroupIcon = group.icon;
         const headingId = `${inputId}-group-${group.category}`;
         return (
           <div key={group.category} role="group" aria-labelledby={headingId}>
@@ -981,6 +1046,10 @@ function RouteSearchList({
             </p>
             {groupRows.map((hit) => {
               const position = rows.indexOf(hit);
+              const Icon =
+                (hit.category === "actions"
+                  ? ACTION_ICONS[hit.id]
+                  : undefined) ?? GroupIcon;
               return (
                 <button
                   type="button"
@@ -1036,17 +1105,23 @@ function RouteSearchList({
       })}
     </div>
   );
+  // Before anything is typed, a chip either shows local rows it introduces
+  // (phone quick actions, settings links are complete without a query) or
+  // nothing at all, in which case the prompt keeps the panel from reading as
+  // a blank area.
+  const prompt =
+    !trimmed &&
+    (rows.length === 0 ||
+      (filter.id === "all" ? phone : filter.id !== "settings"));
   const statuses = (
     <>
-      {!trimmed &&
-        filter.id !== "settings" &&
-        (filter.id !== "all" || phone) && (
-          <p className="search-status">
-            {filter.id === "all"
-              ? ALL_SEARCH_HINT
-              : "Type to search this category."}
-          </p>
-        )}
+      {prompt && (
+        <p className="search-status">
+          {filter.id === "all"
+            ? ALL_SEARCH_HINT
+            : `Type to search ${filter.label.toLowerCase()}.`}
+        </p>
+      )}
       {trimmed && (loading || pending) && (
         <p className="search-status" role="status">
           Searching...

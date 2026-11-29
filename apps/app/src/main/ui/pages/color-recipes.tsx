@@ -36,6 +36,7 @@ import {
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
+  RegisterToolbarSkeleton,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import {
@@ -223,6 +224,11 @@ export function ColorRecipesPage() {
     () => colors.reduce((total, color) => total + color.recipes.length, 0),
     [colors],
   );
+  // The same shades the Needs recipe filter picks.
+  const missingRecipeCount = useMemo(
+    () => colors.filter((color) => color.recipes.length === 0).length,
+    [colors],
+  );
 
   const activeFilters = [
     ...(filters.recipeState
@@ -349,65 +355,69 @@ export function ColorRecipesPage() {
                     ? undefined
                     : savedRecipeCount.toLocaleString("en-IN"),
               },
+              {
+                label: "Needs recipe",
+                value:
+                  colorsQuery.isPending || colorsQuery.isError
+                    ? undefined
+                    : missingRecipeCount.toLocaleString("en-IN"),
+              },
             ]}
           />
 
           <section ref={registerSectionRef} className="register-section">
-            <RegisterToolbar
-              title="Color book shades"
-              count={
-                colorsQuery.isPending || colorsQuery.isError
-                  ? undefined
-                  : filtered.length
-              }
-              total={
-                colorsQuery.isPending || colorsQuery.isError
-                  ? undefined
-                  : colors.length
-              }
-              search={search}
-              onSearchChange={setSearch}
-              searchLabel="Search color recipes"
-              placeholder="Search shades"
-              sort={sort}
-              sortOptions={SORT_OPTIONS}
-              onSortChange={setSort}
-              filters={activeFilters}
-              onClearFilters={() => setFilters(EMPTY_FILTERS)}
-              onClearAll={clearAll}
-            >
-              <RegisterFilterField
-                label="Recipes"
-                value={filters.recipeState}
-                options={[
-                  { value: "", label: "All shades" },
-                  { value: "saved", label: "Has saved recipes" },
-                  { value: "none", label: "Needs recipe" },
-                ]}
-                onChange={(value) =>
-                  setFilters((current) => ({
-                    ...current,
-                    recipeState:
-                      value === "saved" || value === "none" ? value : "",
-                  }))
-                }
-              />
-              <RegisterFilterField
-                label="Shade tone"
-                value={filters.tone}
-                options={[
-                  { value: "", label: "All tones" },
-                  { value: "dark", label: "Dark shades" },
-                  { value: "standard", label: "Standard shades" },
-                ]}
-                onChange={(value) =>
-                  setFilters((current) => ({
-                    ...current,
-                    tone: value === "dark" || value === "standard" ? value : "",
-                  }))
-                }
-              />
-            </RegisterToolbar>
+            {colorsQuery.isPending ? (
+              <RegisterToolbarSkeleton />
+            ) : (
+              <RegisterToolbar
+                title="Color book shades"
+                count={colorsQuery.isError ? undefined : filtered.length}
+                total={colorsQuery.isError ? undefined : colors.length}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel="Search color recipes"
+                placeholder="Search shades"
+                sort={sort}
+                sortOptions={SORT_OPTIONS}
+                onSortChange={setSort}
+                filters={activeFilters}
+                onClearFilters={() => setFilters(EMPTY_FILTERS)}
+                onClearAll={clearAll}
+              >
+                <RegisterFilterField
+                  label="Recipes"
+                  value={filters.recipeState}
+                  options={[
+                    { value: "", label: "All shades" },
+                    { value: "saved", label: "Has saved recipes" },
+                    { value: "none", label: "Needs recipe" },
+                  ]}
+                  onChange={(value) =>
+                    setFilters((current) => ({
+                      ...current,
+                      recipeState:
+                        value === "saved" || value === "none" ? value : "",
+                    }))
+                  }
+                />
+                <RegisterFilterField
+                  label="Shade tone"
+                  value={filters.tone}
+                  options={[
+                    { value: "", label: "All tones" },
+                    { value: "dark", label: "Dark shades" },
+                    { value: "standard", label: "Standard shades" },
+                  ]}
+                  onChange={(value) =>
+                    setFilters((current) => ({
+                      ...current,
+                      tone:
+                        value === "dark" || value === "standard" ? value : "",
+                    }))
+                  }
+                />
+              </RegisterToolbar>
+            )}
 
             <RegisterCard>
               {colorsQuery.isError ? (
@@ -431,7 +441,7 @@ export function ColorRecipesPage() {
               ) : colorsQuery.isPending ? (
                 <DelayedSkeleton>
                   <RegisterRowsSkeleton
-                    kind="masters"
+                    kind="colorRecipes"
                     rows={3}
                     label="Loading Color book shades"
                   />
@@ -479,19 +489,29 @@ export function ColorRecipesPage() {
                           }}
                         >
                           <RegisterCardHeader>
-                            <button
-                              type="button"
-                              className="receipt-title text-left"
-                              onClick={() =>
-                                appendLayer({
-                                  kind: "color",
-                                  colorId: color.id,
-                                  recipeId: first?.id,
-                                })
-                              }
-                            >
-                              {colorDisplayName(color)}
-                            </button>
+                            <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
+                              <button
+                                type="button"
+                                className="receipt-title min-w-0 text-left"
+                                onClick={() =>
+                                  appendLayer({
+                                    kind: "color",
+                                    colorId: color.id,
+                                    recipeId: first?.id,
+                                  })
+                                }
+                              >
+                                {colorDisplayName(color)}
+                              </button>
+                              {color.isDark && (
+                                <Badge
+                                  variant="info"
+                                  className="status-badge shade-tone-badge"
+                                >
+                                  Dark
+                                </Badge>
+                              )}
+                            </div>
                           </RegisterCardHeader>
                           <RegisterCardFacts
                             facts={[
@@ -502,15 +522,7 @@ export function ColorRecipesPage() {
                               first ? first.yarnName : null,
                             ]}
                           />
-                          <RegisterCardActions
-                            status={
-                              color.isDark ? (
-                                <Badge variant="info" className="status-badge">
-                                  Dark
-                                </Badge>
-                              ) : undefined
-                            }
-                          >
+                          <RegisterCardActions>
                             <RegisterActions
                               record={color.name}
                               actions={colorActionsFor(color)}
@@ -578,10 +590,10 @@ export function ColorRecipesPage() {
                               ref={tableWindow.measureElement}
                             >
                               <td>
-                                <div className="min-w-0">
+                                <div className="flex min-w-0 flex-wrap items-center gap-(--space-inline)">
                                   <button
                                     type="button"
-                                    className="record-link"
+                                    className="record-link min-w-0"
                                     onClick={() =>
                                       appendLayer({
                                         kind: "color",
@@ -593,24 +605,22 @@ export function ColorRecipesPage() {
                                     {colorDisplayName(color)}
                                   </button>
                                   {color.isDark && (
-                                    <div className="mt-1">
-                                      <Badge
-                                        variant="info"
-                                        className="status-badge"
-                                      >
-                                        Dark
-                                      </Badge>
-                                    </div>
+                                    <Badge
+                                      variant="info"
+                                      className="status-badge shade-tone-badge"
+                                    >
+                                      Dark
+                                    </Badge>
                                   )}
                                 </div>
                               </td>
-                              <td className="text-muted-foreground">
+                              <td className="text-foreground">
                                 {party ?? "Shared shade"}
                               </td>
                               <td>
                                 {color.recipes.length > 0 ? (
                                   <>
-                                    <div className="tabular-nums">
+                                    <div className="tabular-nums text-foreground">
                                       {color.recipes.length}{" "}
                                       {color.recipes.length === 1
                                         ? "recipe"
@@ -635,10 +645,7 @@ export function ColorRecipesPage() {
                                   </>
                                 ) : (
                                   <span className="text-muted-foreground">
-                                    <span aria-hidden>—</span>
-                                    <span className="sr-only">
-                                      No recipe saved
-                                    </span>
+                                    No recipe yet
                                   </span>
                                 )}
                               </td>

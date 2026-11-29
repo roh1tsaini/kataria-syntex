@@ -481,13 +481,14 @@ function ColorRecipesSkeleton() {
         metrics={[
           { label: "Saved colors", singular: "Saved color", value: undefined },
           { label: "Recipes", singular: "Recipe", value: undefined },
+          { label: "Needs recipe", value: undefined },
         ]}
       />
       <section className="register-section">
-        <RegisterBar title={<Skeleton className="h-4 w-44" />} />
+        <RegisterToolbarSkeleton />
         <RegisterCard>
           <RegisterRowsSkeleton
-            kind="masters"
+            kind="colorRecipes"
             rows={3}
             label="Loading Color book shades"
           />

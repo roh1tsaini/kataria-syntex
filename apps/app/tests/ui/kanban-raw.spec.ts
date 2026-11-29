@@ -491,6 +491,11 @@ test("phone board uses column tabs with counts, shows one column at a time, and 
   const availableTab = tablist.getByRole("tab", { name: /^Available\b/ });
   await expect(availableTab).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".register-board-column")).toHaveCount(1);
+  // The selected tab already names the column and its count, and this register
+  // has no See all, so the column carries no heading of its own.
+  await expect(
+    page.locator(".register-board-heading:not(.sr-only)"),
+  ).toHaveCount(0);
   await expect(page.locator(".register-board-grip:visible")).toHaveCount(0);
   const emptyTab = tablist.getByRole("tab", {
     name: /^No remaining stock\b/,

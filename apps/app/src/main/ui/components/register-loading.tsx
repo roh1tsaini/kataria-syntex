@@ -20,6 +20,7 @@ export type RegisterKind =
   | "sends"
   | "arrivals"
   | "masters"
+  | "colorRecipes"
   | "recycle"
   | "pvc";
 
@@ -43,6 +44,7 @@ const COLUMNS: Record<RegisterKind, readonly string[]> = {
     "Actions",
   ],
   masters: ["Name", "Details", "Actions"],
+  colorRecipes: ["Color / shade", "Party", "Saved recipes", "Actions"],
   recycle: ["Record", "Deleted", "Restore until", "Actions"],
   pvc: [
     "Supplier",
@@ -90,7 +92,11 @@ export function RegisterRowsSkeleton({
   const phone = useFormFactor();
   const columns = COLUMNS[kind];
   const actionCount =
-    kind === "raw" ? 3 : kind === "sends" || kind === "pvc" ? 2 : 1;
+    kind === "raw"
+      ? 3
+      : kind === "sends" || kind === "pvc" || kind === "colorRecipes"
+        ? 2
+        : 1;
   const hasWeight =
     kind === "raw" || kind === "sends" || kind === "arrivals" || kind === "pvc";
   return (

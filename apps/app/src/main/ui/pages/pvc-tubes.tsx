@@ -52,6 +52,7 @@ import {
   RegisterCardFacts,
   RegisterCardHeader,
   RegisterTable,
+  RegisterToolbarSkeleton,
   type RegisterAction,
 } from "@/ui/components/register-card";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
@@ -317,8 +318,9 @@ export function PvcTubesPage() {
           inKg: sum.inKg + item.totals.inKg,
           netOutKg: sum.netOutKg + item.totals.netOutKg,
           balanceKg: sum.balanceKg + item.totals.balanceKg,
+          openingKg: sum.openingKg + item.totals.openingKg,
         }),
-        { inKg: 0, netOutKg: 0, balanceKg: 0 },
+        { inKg: 0, netOutKg: 0, balanceKg: 0, openingKg: 0 },
       ),
     [items],
   );
@@ -409,28 +411,37 @@ export function PvcTubesPage() {
                 label: "Balance",
                 value: loading ? undefined : fmtKg(totals.balanceKg),
                 unit: "kg",
-                detail: "Opening plus in and returned, minus out",
-                explain: true,
+                // A factual note, so phone keeps it: inward minus outward
+                // alone never adds up to the balance once a year starts on
+                // stock that is already held.
+                detail:
+                  !loading && totals.openingKg > 0
+                    ? `Includes ${fmtKg(totals.openingKg)} kg opening`
+                    : undefined,
               },
             ]}
           />
 
           <section className="register-section">
-            <RegisterToolbar
-              title="Tube items"
-              count={loading ? undefined : filtered.length}
-              total={loading ? undefined : items.length}
-              search={search}
-              onSearchChange={setSearch}
-              searchLabel="Search PVC tubes"
-              placeholder="Search tubes"
-              sort={sort}
-              sortOptions={SORT_OPTIONS}
-              onSortChange={setSort}
-              filters={[]}
-              onClearFilters={() => undefined}
-              onClearAll={() => setSearch("")}
-            />
+            {itemsQuery.isPending ? (
+              <RegisterToolbarSkeleton showFilters={false} />
+            ) : (
+              <RegisterToolbar
+                title="Tube items"
+                count={loading ? undefined : filtered.length}
+                total={loading ? undefined : items.length}
+                search={search}
+                onSearchChange={setSearch}
+                searchLabel="Search PVC tubes"
+                placeholder="Search tubes"
+                sort={sort}
+                sortOptions={SORT_OPTIONS}
+                onSortChange={setSort}
+                filters={[]}
+                onClearFilters={() => undefined}
+                onClearAll={() => setSearch("")}
+              />
+            )}
 
             <RegisterCard>
               {itemsQuery.isError ? (
@@ -527,6 +538,10 @@ export function PvcTubesPage() {
                           </RegisterCardHeader>
                           <RegisterCardFacts
                             facts={[
+                              // The same first fact the wide row puts under
+                              // the supplier, so both layouts say where the
+                              // balance starts.
+                              `Opening ${kgLabel(item.totals.openingKg)} · ${item.openingYear}`,
                               item.size,
                               `${item.piecesPerBag.toLocaleString("en-IN")} pieces per bag`,
                               item.totals.weightPerPieceKg === null
@@ -634,16 +649,20 @@ export function PvcTubesPage() {
                                   </div>
                                 </div>
                               </td>
-                              <td>{item.size}</td>
-                              <td className="numeric">
+                              <td className="text-foreground">{item.size}</td>
+                              <td className="numeric text-foreground">
                                 {item.piecesPerBag.toLocaleString("en-IN")}
                               </td>
-                              <td className="numeric">
-                                {item.totals.weightPerPieceKg === null
-                                  ? "Not counted"
-                                  : formatPvcPieceWeight(
-                                      item.totals.weightPerPieceKg,
-                                    )}
+                              <td className="numeric text-foreground">
+                                {item.totals.weightPerPieceKg === null ? (
+                                  <span className="text-muted-foreground">
+                                    Not counted
+                                  </span>
+                                ) : (
+                                  formatPvcPieceWeight(
+                                    item.totals.weightPerPieceKg,
+                                  )
+                                )}
                               </td>
                               <td className="numeric">
                                 {allowanceLabel(item.lossPercent)}

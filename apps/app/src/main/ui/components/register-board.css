@@ -519,6 +519,18 @@
     flex: 1 1 100%;
   }
 
+  /* A phone column without a heading starts its cards at the inset the heading
+   * would have taken, so the first card never touches the column edge. */
+  .register-board-column:not(:has(> .register-board-heading:not(.sr-only))) {
+    padding-block-start: var(--board-column-padding);
+  }
+
+  /* A phone card leads with its record name, one type step above the quantity
+   * it reports, because both share the full card width here. */
+  .register-board-card .register-board-name {
+    font-size: var(--text-section);
+  }
+
   /* Tapping anywhere on a phone board card activates its title link/button;
    * card actions sit above the stretched overlay. */
   .register-board-card .register-board-name .record-link {
@@ -543,7 +555,9 @@
     min-height: var(--touch-min);
     height: auto;
     gap: var(--space-1);
-    padding: var(--space-1-5) var(--space-2-5);
+    /* The same inline padding a phone list card gives its action, so Send
+     * reads as one pill in both places. */
+    padding: var(--space-1-5) var(--space-3);
     background: var(--secondary);
     color: var(--foreground);
     font-size: var(--text-meta);

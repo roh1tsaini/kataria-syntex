@@ -1,3 +1,4 @@
+import { cn } from "@/ui/lib/cn";
 import {
   memo,
   useCallback,
@@ -362,7 +363,14 @@ export function RegisterBoard<T extends { id: string }>({
               move && hoveredDropTarget === column.id ? "" : undefined
             }
           >
-            <div className="register-board-heading">
+            {/* The selected phone tab already shows the column and its count,
+                so without See all the heading stays for screen readers only. */}
+            <div
+              className={cn(
+                "register-board-heading",
+                phone && !column.seeAllTo && "sr-only",
+              )}
+            >
               <h3 className="register-board-heading-main">
                 <span className="register-board-title">{column.label}</span>
                 {!isLoading && (
@@ -575,7 +583,11 @@ function BoardColumn<T extends { id: string }>({
     if (register) observer.observe(register);
     const section = register?.closest(".register-section");
     if (section && section !== register) observer.observe(section);
-    const heading = list.parentElement?.firstElementChild;
+    // Only the heading moves the list down (a screen-reader-only phone
+    // heading takes no space, so observing it costs nothing).
+    const heading = list.parentElement?.querySelector(
+      ":scope > .register-board-heading",
+    );
     if (heading) observer.observe(heading);
     return () => observer.disconnect();
   }, [showEmpty]);

@@ -162,17 +162,21 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
         </RegisterCardHeader>
         <RegisterCardFacts
           facts={[
+            // The timestamp leads the facts line: it is what the bin is read
+            // for, and the two-line clamp then never cuts it.
+            deletedFact(deletedLabel),
             entityLabels[item.entity],
             item.companyName,
             item.description,
-            deletedFact(deletedLabel),
           ]}
         />
         <RegisterCardActions
           status={
-            <span className="whitespace-nowrap tabular-nums text-(length:--text-meta) text-muted-foreground">
+            // Wraps under enlarged text instead of pushing the Restore pill
+            // out of the footer.
+            <span className="tabular-nums text-(length:--text-meta) text-muted-foreground">
               {item.purgeAt === null
-                ? "Retained for stock history"
+                ? "Retained for stock evidence"
                 : `Restore until ${fmtDay(item.purgeAt)}`}
             </span>
           }
@@ -193,19 +197,25 @@ const RecycleRegisterRow = memo(function RecycleRegisterRow({
   }
   return (
     <tr data-index={index} ref={measure} className="group/deleted-record">
-      <td className="w-full max-w-0">
+      {/* Columns share the spare width the way Orders does, so the record
+          column does not leave a gap before Deleted. */}
+      <td>
         <p className="record-owner-name font-medium text-foreground">
           {item.title}
         </p>
         <p className="record-owner-name table-secondary">{rowMeta(item)}</p>
       </td>
-      <td className="text-(length:--text-dense) whitespace-nowrap text-muted-foreground">
+      <td className="text-(length:--text-dense) whitespace-nowrap text-foreground">
         {deletedLabel}
       </td>
-      <td className="text-(length:--text-dense) whitespace-nowrap tabular-nums text-muted-foreground">
-        {item.purgeAt === null
-          ? "Retained for stock history"
-          : fmtDay(item.purgeAt)}
+      <td className="text-(length:--text-dense) whitespace-nowrap tabular-nums text-foreground">
+        {item.purgeAt === null ? (
+          <span className="text-muted-foreground">
+            Retained for stock evidence
+          </span>
+        ) : (
+          fmtDay(item.purgeAt)
+        )}
       </td>
       <td className="register-col-actions" data-actions="">
         <div className="register-row-actions">
@@ -451,14 +461,18 @@ export function RecycleBinPage() {
                   }
                 />
               </RegisterToolbar>
-              <div className="register-note" role="note">
-                <Info aria-hidden />
-                <p>
-                  Deleted records stay here for 30 days. Receipts used in a
-                  stock check or job-work send stay until that stock check or
-                  send is removed.
-                </p>
-              </div>
+              {/* An empty bin already explains the 30-day rule in its empty
+                  state, so the note waits for the first record. */}
+              {(summary?.total ?? 0) > 0 && (
+                <div className="register-note" role="note">
+                  <Info aria-hidden />
+                  <p>
+                    Deleted records stay here for 30 days. Receipts used in a
+                    stock check or job-work send stay until that stock check or
+                    send is removed.
+                  </p>
+                </div>
+              )}
               <RegisterCard>
                 {(summary?.total ?? 0) === 0 ? (
                   <Empty className="m-3 border-0 md:m-4">

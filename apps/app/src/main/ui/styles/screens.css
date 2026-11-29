@@ -7,6 +7,10 @@
   border: var(--border-w) solid var(--border);
   border-radius: var(--radius-surface);
   background: var(--card);
+  /* Carries the same surface edge as its register card. Dark skins reset the
+   * token to one faint top highlight, and the contrast, solid-surface and
+   * forced-colors settings set it to none. */
+  box-shadow: var(--surface-edge);
 }
 
 .register-summary .metric-strip-grid {
@@ -173,13 +177,14 @@
 }
 
 /* Quiet register notes, such as partial-load or coverage explanations, sit
- * between the toolbar and the records without a competing surface. */
+ * between the toolbar and the records without a competing surface. The note
+ * shares the search field's and the card's inline edge, so the text and its
+ * icon line up with the controls above them. */
 .register-note {
   display: flex;
   min-width: 0;
   align-items: flex-start;
   gap: var(--space-inline);
-  padding-inline: var(--space-unit);
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: var(--leading-body);
@@ -266,6 +271,13 @@
 
 .status-badge[data-status="cancelled"] {
   color: var(--muted-foreground);
+}
+
+/* A shade's Dark marker says what the colour is, not where a record stands,
+ * so it takes the info pair instead of the muted fill that reads as a count. */
+.shade-tone-badge {
+  background: var(--info-soft);
+  color: var(--info);
 }
 
 .record-id {
@@ -1869,6 +1881,8 @@ button.receipt-title:hover {
     border: 0;
     border-radius: 0;
     background: transparent;
+    /* No card here, so no card edge either. */
+    box-shadow: none;
   }
   .register-summary .metric-strip-caption {
     padding: 0;

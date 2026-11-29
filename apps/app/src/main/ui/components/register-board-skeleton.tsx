@@ -23,12 +23,16 @@ export function RegisterBoardSkeleton({
       </div>
       <div className="register-loading-board">
         <div className="register-board-column register-loading-column">
-          <div className="register-board-heading">
-            <div className="register-board-heading-main">
-              <Skeleton className="h-[1lh] w-32 max-w-full" />
-              <Skeleton className="h-4 w-6 shrink-0" />
+          {/* Home keeps its column heading for See all; every other phone
+              board starts at the cards, as its loaded column does. */}
+          {kind === "overview" && (
+            <div className="register-board-heading">
+              <div className="register-board-heading-main">
+                <Skeleton className="h-[1lh] w-32 max-w-full" />
+                <Skeleton className="h-4 w-6 shrink-0" />
+              </div>
             </div>
-          </div>
+          )}
           {[0, 1].map((row) => (
             <div key={row} className="register-board-item">
               <div className="register-board-card">
