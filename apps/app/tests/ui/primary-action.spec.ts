@@ -688,24 +688,23 @@ test.describe("phone floating primary action", () => {
     ).toBeLessThan(2);
     expect(action.x).toBeGreaterThan(title.x + title.width);
 
-    // N is ignored while an input has focus or modifiers are held.
-    const search = page.getByRole("searchbox", {
-      name: "Search packing entries",
-    });
+    // N is ignored while an input has focus or modifiers are held. An empty
+    // register hides its search, so the keyboard checks use Orders.
+    await page.goto("/orders");
+    await expect(
+      page.getByRole("button", { name: "New order", exact: true }),
+    ).toBeVisible();
+    const form = page.locator('[data-work-page="order-form"]');
+    const search = page.getByRole("searchbox", { name: "Search orders" });
     await search.focus();
     await page.keyboard.press("n");
-    await expect(page.locator('[data-work-page="packing-form"]')).toHaveCount(
-      0,
-    );
+    await expect(form).toHaveCount(0);
     await search.blur();
     await page.keyboard.press("Shift+N");
-    await expect(page.locator('[data-work-page="packing-form"]')).toHaveCount(
-      0,
-    );
+    await expect(form).toHaveCount(0);
 
     // Unmodified N triggers the primary action and does not re-trigger on a work page.
     await page.keyboard.press("n");
-    const form = page.locator('[data-work-page="packing-form"]');
     await expect(form).toBeVisible();
     await page.keyboard.press("n");
     await expect(form).toBeVisible();

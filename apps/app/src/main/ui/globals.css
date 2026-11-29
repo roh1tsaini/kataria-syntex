@@ -1210,8 +1210,11 @@
     transition: none !important;
     scroll-behavior: auto !important;
   }
+  /* Loading indicators are functional, not decorative: a slow fade keeps
+   * "still working" visible so a frozen grey page never reads as hung. */
   [data-slot="spinner"],
-  .animate-spin {
+  .animate-spin,
+  .ui-skeleton {
     animation: reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite !important;
   }

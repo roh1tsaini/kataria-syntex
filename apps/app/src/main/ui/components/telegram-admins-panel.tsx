@@ -17,6 +17,7 @@ import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
 import type { ExecuteOwnerSecurityAction } from "./owner-security-action";
+import { SettingsRowsSkeleton } from "./settings-rows-skeleton";
 
 export function TelegramAdminsPanel({
   ownerId,
@@ -131,7 +132,10 @@ export function TelegramAdminsPanel({
       </form>
       {error && <FieldError id="telegram-admin-error">{error}</FieldError>}
       {admins.isPending && (
-        <p role="status">Loading Telegram administrators…</p>
+        <SettingsRowsSkeleton
+          label="Loading Telegram administrators"
+          rows={2}
+        />
       )}
       {admins.isError && !admins.isFetchNextPageError && (
         <div className="flex flex-col items-start gap-2">

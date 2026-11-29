@@ -688,6 +688,8 @@ test("Save & add another keeps date and worker with a fresh operation id, and ar
 
   // Give Surat Dye Works a second open send and verify multi-send + typed preservation.
   const secondSend = await send(demoApi);
+  // The send was created outside this page, so reload to list it.
+  await page.reload();
   const posts: {
     opId: string | undefined;
     body: ReturnType<typeof workerArrivalCreateSchema.parse>;

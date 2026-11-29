@@ -103,7 +103,9 @@ export async function searchAndSettle(
  */
 export async function openJobSend(page: Page, number: string) {
   await registerRows(page)
-    .filter({ hasText: new RegExp(`\\b${number}\\b`) })
+    // Row text runs together ("Surat Dye WorksJW1-14 days pending"), so match
+    // the element that shows the send number on its own.
+    .filter({ has: page.getByText(number, { exact: true }) })
     .first()
     .getByRole("button")
     .first()

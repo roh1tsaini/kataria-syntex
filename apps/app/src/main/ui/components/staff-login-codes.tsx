@@ -4,6 +4,7 @@ import type { ActiveStaffCode } from "@kataria-syntex/shared";
 import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
 import { FieldError } from "./ui/field";
+import { SettingsRowsSkeleton } from "./settings-rows-skeleton";
 
 export function StaffLoginCodes() {
   const ownerId = useAuth((s) => s.user?.id);
@@ -47,7 +48,7 @@ export function StaffLoginCodes() {
           Refresh codes
         </LoadingButton>
       </div>
-      {codes.isPending && <p role="status">Loading codes…</p>}
+      {codes.isPending && <SettingsRowsSkeleton label="Loading codes" />}
       {codes.isError && <FieldError>{friendlyError(codes.error)}</FieldError>}
       {!codes.isError && visible && visible.length > 0 && (
         <div className="settings-list">

@@ -7,6 +7,7 @@ import {
 import { Button } from "./ui/button";
 import { FieldError } from "./ui/field";
 import { QueryMore } from "./query-more";
+import { SettingsRowsSkeleton } from "./settings-rows-skeleton";
 
 export function ManagementEventsPanel({
   ownerId,
@@ -51,7 +52,9 @@ export function ManagementEventsPanel({
           and confirmation details are not included.
         </p>
       </div>
-      {events.isPending && <p role="status">Loading management history…</p>}
+      {events.isPending && (
+        <SettingsRowsSkeleton label="Loading management history" />
+      )}
       {events.isError && !events.isFetchNextPageError && (
         <div className="flex flex-col items-start gap-2">
           <FieldError>{friendlyError(events.error)}</FieldError>

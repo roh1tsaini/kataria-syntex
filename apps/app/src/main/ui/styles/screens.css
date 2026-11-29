@@ -1025,6 +1025,13 @@
   opacity: 0.55;
 }
 
+/* Touch screens have no hover, so idle chevrons stay faintly visible there. */
+@media (hover: none) {
+  .table-sort-button .sort-icon[data-idle] {
+    opacity: 0.55;
+  }
+}
+
 .data-table td {
   height: var(--row-h-data);
   padding: var(--table-row-padding) var(--table-px);
@@ -1045,6 +1052,15 @@
 .data-table tbody tr:hover td,
 .data-table tbody tr:focus-within td {
   background: var(--surface-hover);
+}
+
+/* Pressing a row that opens details confirms the press before the page paints.
+ * Pressing one of the row's own action buttons leaves the row alone. */
+.register-table-scroll
+  tbody
+  tr:has(.record-link):active:not(:has(:is(button, a):not(.record-link):active))
+  td {
+  background: var(--surface-active);
 }
 
 /* Action buttons carry their own 8px padding, so the last cell gives up that
@@ -1192,6 +1208,14 @@ button.receipt-title:hover {
 .receipt-card:hover,
 .receipt-card:focus-within {
   background: var(--surface-hover);
+}
+
+/* A tap anywhere on the card presses its stretched title, so the card shows
+ * the press; tapping a card action does not. */
+.receipt-card:has(
+  :is(button.receipt-title, a.record-link, button.record-link):active
+) {
+  background: var(--surface-active);
 }
 
 .receipt-summary {

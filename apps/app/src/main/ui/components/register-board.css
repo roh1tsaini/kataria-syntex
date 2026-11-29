@@ -233,7 +233,9 @@
   background: var(--card);
   box-shadow: none;
   overflow-wrap: anywhere;
-  transition: border-color var(--duration-fast) var(--ease-out);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
 }
 
 @media (hover: hover) {
@@ -252,6 +254,13 @@
 
 .register-board-card[data-tappable] {
   cursor: pointer;
+}
+
+/* A tapped card confirms the press; its own buttons and links keep theirs. */
+.register-board-card[data-tappable]:active:not([data-drag-source]):not(
+    :has(:is(button, a):active)
+  ) {
+  background: var(--surface-active);
 }
 
 .register-board-card[data-drag-source] {
