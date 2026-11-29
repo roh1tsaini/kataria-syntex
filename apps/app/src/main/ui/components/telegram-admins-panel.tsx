@@ -16,8 +16,10 @@ import { Field, FieldError, FieldLabel } from "./ui/field";
 import { useConfirm } from "./confirm-dialog";
 import { LoadingButton } from "./loading-button";
 import { QueryMore } from "./query-more";
+import { ScreenNotice } from "./screen-notice";
 import type { ExecuteOwnerSecurityAction } from "./owner-security-action";
 import { SettingsRowsSkeleton } from "./settings-rows-skeleton";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 
 export function TelegramAdminsPanel({
   ownerId,
@@ -108,9 +110,9 @@ export function TelegramAdminsPanel({
           grant access.
         </p>
       </div>
-      <form onSubmit={submit} className="settings-section-form">
+      <form onSubmit={submit} noValidate className="settings-section-form">
         <Field>
-          <FieldLabel htmlFor="telegram-admin-id">
+          <FieldLabel htmlFor="telegram-admin-id" required>
             Telegram numeric user ID
           </FieldLabel>
           <Input
@@ -119,7 +121,7 @@ export function TelegramAdminsPanel({
             autoComplete="off"
             maxLength={16}
             required
-            className="font-mono tabular-nums"
+            className="tabular-nums"
             value={telegramId}
             onChange={(event) => setTelegramId(event.target.value)}
             disabled={busy || !primaryOwnerId}
@@ -132,22 +134,29 @@ export function TelegramAdminsPanel({
       </form>
       {error && <FieldError id="telegram-admin-error">{error}</FieldError>}
       {admins.isPending && (
-        <SettingsRowsSkeleton
-          label="Loading Telegram administrators"
-          rows={2}
-        />
+        <DelayedSkeleton>
+          <SettingsRowsSkeleton
+            label="Loading Telegram administrators"
+            rows={2}
+          />
+        </DelayedSkeleton>
       )}
       {admins.isError && !admins.isFetchNextPageError && (
-        <div className="flex flex-col items-start gap-2">
-          <FieldError>{friendlyError(admins.error)}</FieldError>
-          <Button
-            variant="outline"
-            disabled={admins.isFetching}
-            onClick={() => void admins.refetch()}
-          >
-            Try again
-          </Button>
-        </div>
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={admins.isFetching}
+              onClick={() => void admins.refetch()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {friendlyError(admins.error)}
+        </ScreenNotice>
       )}
       {(primaryOwnerId || admins.data) && (
         <div className="settings-list">
@@ -155,7 +164,7 @@ export function TelegramAdminsPanel({
             <div className="settings-list-row">
               <div className="settings-list-main">
                 <p className="settings-list-title">Primary owner · fixed</p>
-                <p className="break-all font-mono text-(length:--text-body) tabular-nums">
+                <p className="break-all text-(length:--text-body) tabular-nums">
                   {primaryOwnerId}
                 </p>
                 <p className="settings-list-meta">
@@ -167,7 +176,7 @@ export function TelegramAdminsPanel({
           {rows.map((row) => (
             <div key={row.telegramId} className="settings-list-row">
               <div className="settings-list-main">
-                <p className="settings-list-title break-all font-mono tabular-nums">
+                <p className="settings-list-title break-all tabular-nums">
                   {row.telegramId}
                 </p>
                 <p className="settings-list-meta">
@@ -196,16 +205,21 @@ export function TelegramAdminsPanel({
         </div>
       )}
       {admins.isFetchNextPageError && (
-        <div className="flex flex-col items-start gap-2">
-          <FieldError>{friendlyError(admins.error)}</FieldError>
-          <Button
-            variant="outline"
-            disabled={admins.isFetchingNextPage}
-            onClick={() => void admins.fetchNextPage()}
-          >
-            Try again
-          </Button>
-        </div>
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={admins.isFetchingNextPage}
+              onClick={() => void admins.fetchNextPage()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {friendlyError(admins.error)}
+        </ScreenNotice>
       )}
       {admins.hasNextPage && (
         <QueryMore

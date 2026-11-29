@@ -174,3 +174,15 @@
     display: none;
   }
 }
+
+/* Windows High Contrast: the facts box and the platform icon tile keep
+   system edges over their fills. */
+@media (forced-colors: active) {
+  .device-popup-facts {
+    border-color: CanvasText;
+  }
+
+  .device-popup-tile {
+    border: var(--border-w) solid CanvasText;
+  }
+}

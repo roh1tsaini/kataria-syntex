@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps } from "react";
 import { ChevronDown, RotateCcw } from "lucide-react";
 import { fmtRelativeTime } from "@kataria-syntex/app-core";
 import type { HistoryKind } from "@kataria-syntex/shared";
@@ -49,6 +49,10 @@ function HistoryTimestamp({ at }: { at: string }) {
     startPos.current = null;
   };
 
+  // A pending long press never fires once the row leaves the page or the
+  // control loses focus.
+  useEffect(() => clearTimer, []);
+
   return (
     <button
       type="button"
@@ -56,6 +60,7 @@ function HistoryTimestamp({ at }: { at: string }) {
       title={exact}
       aria-label={`${relative}, ${exact}`}
       aria-pressed={showExact}
+      onBlur={clearTimer}
       onPointerDown={(event) => {
         if (event.pointerType === "mouse") return;
         longPressed.current = false;
@@ -149,7 +154,7 @@ export function HistoryVersionCard({
           >
             <span>{open ? "Hide details" : "Show details"}</span>
             <ChevronDown
-              className="history-version-chevron size-(--icon-size)"
+              className="history-version-chevron"
               data-open={open || undefined}
               aria-hidden
             />

@@ -715,8 +715,12 @@
   font-weight: 600;
 }
 
-.ui-calendar .calendar-day[data-selected]:hover {
-  background: var(--primary-hover);
+/* Hover only exists where a pointer can leave; touch never sticks a
+   selected day on the hover color. */
+@media (hover: hover) {
+  .ui-calendar .calendar-day[data-selected]:hover {
+    background: var(--primary-hover);
+  }
 }
 
 /* A pressed selected day must not stay on the hover color under the finger. */
@@ -870,8 +874,10 @@
   font-weight: 600;
 }
 
-.month-picker .month-picker-cell[data-selected]:hover {
-  background: var(--primary-hover);
+@media (hover: hover) {
+  .month-picker .month-picker-cell[data-selected]:hover {
+    background: var(--primary-hover);
+  }
 }
 
 /* A pressed selected month must not stay on the hover color under the finger. */
@@ -1164,6 +1170,70 @@
   margin-inline: 0;
 }
 
+/* One quiet grabber pill rides the top edge of a drag-dismissable sheet. It
+   never takes pointer events, so taps and drags read the surface beneath. */
+.ui-sheet-grabber {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  z-index: 2;
+  display: grid;
+  block-size: var(--space-4);
+  place-items: center;
+  pointer-events: none;
+}
+
+.ui-sheet-grabber-pill {
+  width: var(--space-10);
+  height: var(--space-1);
+  border-radius: var(--radius-full);
+  background: color-mix(in srgb, var(--foreground) 22%, transparent);
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+
+/* While a phone sheet follows the finger the island is pinned to the drag
+   (no transition), and its scrim eases toward the exit opacity. Releasing
+   clears the dragging state, so each surface takes back its own
+   transition: a refused drag springs back to rest and a committed close
+   slides out from the dragged offset with the same continuous fade. */
+@media (width < 768px) {
+  :is(
+    .ui-form-dialog,
+    .ui-field-sheet,
+    .ui-alert-dialog
+  )[data-sheet-dragging="true"] {
+    transition: none !important;
+    transform: translate3d(0, var(--sheet-drag-y, 0px), 0);
+    /* The drag owns the gesture once claimed: the compositor must not turn
+       it into a scroll and a pointercancel. */
+    touch-action: none;
+  }
+
+  :is(
+    [data-slot="dialog-overlay"],
+    [data-slot="field-action-sheet-overlay"],
+    [data-slot="alert-dialog-overlay"]
+  )[data-sheet-dragging="true"] {
+    transition: none !important;
+    opacity: calc(1 - var(--sheet-drag-progress, 0) * 0.85);
+  }
+
+  [data-sheet-dragging="true"] .ui-sheet-grabber-pill {
+    opacity: 0.55;
+  }
+}
+
+@media (forced-colors: active) {
+  .ui-sheet-grabber-pill {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+
+  :is(.ui-form-dialog, .ui-field-sheet, .ui-alert-dialog) {
+    border-color: CanvasText;
+  }
+}
+
 .row-sheet {
   --row-sheet-scroll-room: var(--overlay-padding);
   /* The bar's own padding spaces the fields from its hairline. */
@@ -1345,10 +1415,12 @@
   border-radius: var(--radius-full);
 }
 
-:is(label:hover, .ui-check:hover)
-  .ui-check-input:not(:disabled, :checked)
-  + .ui-check-box {
-  border-color: color-mix(in srgb, var(--input-hover), var(--foreground) 20%);
+@media (hover: hover) {
+  :is(label:hover, .ui-check:hover)
+    .ui-check-input:not(:disabled, :checked)
+    + .ui-check-box {
+    border-color: color-mix(in srgb, var(--input-hover), var(--foreground) 20%);
+  }
 }
 
 .ui-check-input:checked + .ui-check-box {
@@ -1356,11 +1428,13 @@
   background: var(--primary);
 }
 
-:is(label:hover, .ui-check:hover)
-  .ui-check-input:checked:not(:disabled)
-  + .ui-check-box {
-  border-color: var(--primary-hover);
-  background: var(--primary-hover);
+@media (hover: hover) {
+  :is(label:hover, .ui-check:hover)
+    .ui-check-input:checked:not(:disabled)
+    + .ui-check-box {
+    border-color: var(--primary-hover);
+    background: var(--primary-hover);
+  }
 }
 
 .ui-check-input[aria-invalid="true"]:not(:checked) + .ui-check-box {

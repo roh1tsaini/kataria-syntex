@@ -213,6 +213,23 @@
   margin-top: var(--space-inline);
 }
 
+/* Windows High Contrast: the method choice cards keep system edges and
+   turn to the system highlight while pointed at or focused, and the
+   approval mark takes the highlight so it stays a mark. */
+@media (forced-colors: active) {
+  .device-approval-choice[data-slot="button"] {
+    border-color: ButtonText;
+  }
+
+  .device-approval-choice[data-slot="button"]:is(:hover, :focus-visible) {
+    border-color: Highlight;
+  }
+
+  .device-approval-success-icon {
+    color: Highlight;
+  }
+}
+
 /* Approving a device is the one moment this form ends in a result, so the
    confirmation and its mark arrive together on the shared enter timing; the
    mark also grows from 0.8. Reduced motion shows both at once. */

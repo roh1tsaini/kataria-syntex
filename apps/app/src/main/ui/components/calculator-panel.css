@@ -84,8 +84,10 @@
   background: var(--secondary-active);
 }
 
-.calculator-panel-move:hover:not(:active) {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .calculator-panel-move:hover:not(:active) {
+    background: var(--surface-hover);
+  }
 }
 
 .calculator-panel-move > svg {
@@ -98,4 +100,16 @@
 .calculator-panel .calculator-surface {
   flex: 1;
   padding: var(--space-4);
+}
+
+/* Windows High Contrast: the floating panel and its header divider keep
+   system edges over the popover surface. */
+@media (forced-colors: active) {
+  .calculator-panel {
+    border-color: CanvasText;
+  }
+
+  .calculator-panel-header {
+    border-block-end-color: CanvasText;
+  }
 }

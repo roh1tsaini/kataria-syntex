@@ -402,14 +402,26 @@
     transform var(--duration-fast) var(--ease-out);
 }
 
-.data-table tr:is(:hover, :focus-within) .register-row-actions > .ui-button {
+.data-table tr:focus-within .register-row-actions > .ui-button {
   color: var(--foreground);
 }
 
-.data-table .register-row-actions > .ui-button:hover,
+@media (hover: hover) {
+  .data-table tr:hover .register-row-actions > .ui-button {
+    color: var(--foreground);
+  }
+}
+
 .data-table .register-row-actions > .ui-button:focus-visible {
   background: var(--muted);
   color: var(--foreground);
+}
+
+@media (hover: hover) {
+  .data-table .register-row-actions > .ui-button:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
 }
 
 /* Pressing matches Button variant="ghost". */
@@ -552,8 +564,14 @@
   overflow-wrap: anywhere;
 }
 
-.segmented-choice > [data-choice-item]:is(:hover, [aria-pressed="true"]) {
+.segmented-choice > [data-choice-item][aria-pressed="true"] {
   color: var(--foreground);
+}
+
+@media (hover: hover) {
+  .segmented-choice > [data-choice-item]:hover {
+    color: var(--foreground);
+  }
 }
 
 /* Inset the visible pill while keeping the entire segment clickable. */
@@ -733,7 +751,12 @@
   text-overflow: ellipsis;
 }
 
-.register-search input::-webkit-search-cancel-button {
+/* WebKit draws its own cancel button inside a search input, which would sit
+ * beside the app-drawn .ui-search-clear and read as a second X. The native one
+ * stays hidden wherever a field offers the shared clear button, including
+ * search fields outside the register toolbars (Stock by quality). */
+.register-search input::-webkit-search-cancel-button,
+.ui-input-group:has(.ui-search-clear) input::-webkit-search-cancel-button {
   display: none;
 }
 
@@ -1194,9 +1217,11 @@
 
 /* The header sits on its own tint now, so hover steps to the muted fill
  * instead of the card-based surface hover, which would read as no change. */
-.table-sort-button:hover {
-  background: var(--muted);
-  color: var(--foreground);
+@media (hover: hover) {
+  .table-sort-button:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
 }
 
 /* The header has no press state of its own, so a press on it fills one step
@@ -1219,8 +1244,14 @@
   opacity: 0;
 }
 
-.table-sort-button:is(:hover, :focus-visible) .sort-icon[data-idle] {
+.table-sort-button:focus-visible .sort-icon[data-idle] {
   opacity: 0.55;
+}
+
+@media (hover: hover) {
+  .table-sort-button:hover .sort-icon[data-idle] {
+    opacity: 0.55;
+  }
 }
 
 /* Touch screens have no hover, so idle chevrons stay faintly visible there. */
@@ -1249,9 +1280,14 @@
   cursor: pointer;
 }
 
-.data-table tbody tr:hover td,
 .data-table tbody tr:focus-within td {
   background: var(--surface-hover);
+}
+
+@media (hover: hover) {
+  .data-table tbody tr:hover td {
+    background: var(--surface-hover);
+  }
 }
 
 /* Pressing a row that opens details confirms the press before the page paints.
@@ -1373,9 +1409,11 @@ button.receipt-title {
   overflow-wrap: anywhere;
 }
 
-.record-link:hover,
-button.receipt-title:hover {
-  color: var(--primary);
+@media (hover: hover) {
+  .record-link:hover,
+  button.receipt-title:hover {
+    color: var(--primary);
+  }
 }
 
 .record-link-muted,
@@ -1413,9 +1451,14 @@ button.receipt-title:hover {
   z-index: 2;
 }
 
-.receipt-card:hover,
 .receipt-card:focus-within {
   background: var(--surface-hover);
+}
+
+@media (hover: hover) {
+  .receipt-card:hover {
+    background: var(--surface-hover);
+  }
 }
 
 /* A tap anywhere on the card presses its stretched title, so the card shows
@@ -1842,9 +1885,14 @@ button.receipt-title:hover {
     border-color var(--duration-fast) var(--ease-out);
 }
 
-.device-open:hover,
 .device-open:focus-visible {
   background: var(--surface-hover);
+}
+
+@media (hover: hover) {
+  .device-open:hover {
+    background: var(--surface-hover);
+  }
 }
 
 .device-open:active {

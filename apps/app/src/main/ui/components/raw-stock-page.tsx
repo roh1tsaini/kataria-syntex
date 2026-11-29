@@ -38,6 +38,7 @@ import { useRegisterWindow } from "./register-controls";
 import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field";
+import { focusFirstInvalid } from "./ui/row-sheet";
 import { WeightInput } from "./weight-input";
 import { Textarea } from "./ui/textarea";
 import "@/ui/styles/job-work.css";
@@ -387,6 +388,7 @@ export function RawStockPage({
         errors.remainingKg =
           "Enter the actual remaining net weight, including 0 if none remains.";
       setFieldErrors(errors);
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
     if (
@@ -396,6 +398,7 @@ export function RawStockPage({
       parsed.data.tareKg === page.measurements.tareKg
     ) {
       setFieldErrors({ netKg: "The measurements are unchanged." });
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
       return;
     }
     setFieldErrors({});
@@ -548,12 +551,15 @@ export function RawStockPage({
             >
               {mode === "physical-check" ? (
                 <Field data-invalid={Boolean(fieldErrors.remainingKg)}>
-                  <FieldLabel htmlFor={`${formId}-remaining`}>
-                    Remaining net weight (kg)
+                  <FieldLabel htmlFor={`${formId}-remaining`} required>
+                    Remaining net weight
                   </FieldLabel>
                   <WeightInput
                     id={`${formId}-remaining`}
-                    label="Remaining net weight (kg)"
+                    label="Remaining net weight"
+                    unit="kg"
+                    showUnit
+                    required
                     value={remaining}
                     disabled={fieldsDisabled}
                     onChange={(value) => {
@@ -648,7 +654,7 @@ export function RawStockPage({
                     </div>
                   </section>
                   <Field data-invalid={Boolean(fieldErrors.reason)}>
-                    <FieldLabel htmlFor={`${formId}-reason`}>
+                    <FieldLabel htmlFor={`${formId}-reason`} required>
                       Reason for correction
                     </FieldLabel>
                     <Textarea
@@ -663,6 +669,7 @@ export function RawStockPage({
                       }}
                       maxLength={1000}
                       rows={2}
+                      aria-required="true"
                       aria-invalid={Boolean(fieldErrors.reason)}
                       aria-describedby={
                         fieldErrors.reason
@@ -682,14 +689,8 @@ export function RawStockPage({
           </form>
         )}
         {(save.status === "uncertain" || save.status === "rejected") && (
-          <div
-            ref={recoveryRef}
-            role="status"
-            aria-live="polite"
-            tabIndex={-1}
-            className="ui-surface space-y-3"
-          >
-            <p className="text-(length:--text-body)">{save.error.message}</p>
+          <div ref={recoveryRef} tabIndex={-1} className="space-y-3">
+            <ScreenNotice tone="error">{save.error.message}</ScreenNotice>
             {stale && mode !== "view" && (
               <Button type="button" variant="outline" onClick={reloadForm}>
                 Reload stock and re-enter

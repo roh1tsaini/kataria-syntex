@@ -31,6 +31,8 @@ export function CalculatorDialog({
         showCloseButton={false}
         initialFocus={title}
         finalFocus={returnFocus}
+        // The keypad owns every tap on this surface.
+        dragDismiss={false}
         // Keys typed while the title or Close has focus still reach the keypad.
         data-calculator-scope
       >

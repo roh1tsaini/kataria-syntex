@@ -162,19 +162,37 @@
       transform var(--duration-fast) var(--ease-out);
   }
 
-  .pvc-movement:hover .pvc-movement-actions > .ui-button,
   .pvc-movement:focus-within .pvc-movement-actions > .ui-button {
     color: var(--foreground);
   }
 
-  .pvc-movement-actions > .ui-button:hover,
   .pvc-movement-actions > .ui-button:focus-visible {
     background: var(--muted);
     color: var(--foreground);
   }
 
+  @media (hover: hover) {
+    .pvc-movement:hover .pvc-movement-actions > .ui-button {
+      color: var(--foreground);
+    }
+
+    .pvc-movement-actions > .ui-button:hover {
+      background: var(--muted);
+      color: var(--foreground);
+    }
+  }
+
   .pvc-movement-actions > .ui-button:active {
     background: var(--secondary-hover);
     color: var(--foreground);
+  }
+}
+
+/* Windows High Contrast: the ledger's hairlines take the system text
+   colour, so the movement rows and the form's closing edge stay drawn. */
+@media (forced-colors: active) {
+  .pvc-movement,
+  .work-page-actions.pvc-ledger-actions {
+    border-top-color: CanvasText;
   }
 }

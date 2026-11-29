@@ -7,7 +7,6 @@
   align-items: center;
   min-height: var(--touch-min);
   padding-inline: var(--space-1);
-  margin-block: calc((var(--touch-min) - 1.25em) / -2);
   border: var(--border-w) solid transparent;
   border-radius: var(--shape-sm);
   background: transparent;
@@ -21,8 +20,10 @@
     border-color var(--duration-fast) var(--ease-out);
 }
 
-.history-time-trigger:hover {
-  color: var(--foreground);
+@media (hover: hover) {
+  .history-time-trigger:hover {
+    color: var(--foreground);
+  }
 }
 
 .history-time-trigger:focus-visible {
@@ -124,6 +125,12 @@
   font-weight: 400;
 }
 
+/* "Not recorded" is an empty prior value, not deleted text, so it keeps
+   no strike-through. */
+.history-diff-before.history-diff-empty {
+  text-decoration: none;
+}
+
 .history-diff-note {
   margin: 0;
   font-size: var(--text-meta);
@@ -133,5 +140,17 @@
 @media (prefers-reduced-motion: reduce) {
   .history-version-chevron {
     transition: none;
+  }
+}
+
+/* Windows High Contrast: the version card and its timestamp trigger take
+   system colors, with the trigger's ring in the system highlight. */
+@media (forced-colors: active) {
+  .history-version {
+    border-color: CanvasText;
+  }
+
+  .history-time-trigger:focus-visible {
+    outline-color: Highlight;
   }
 }

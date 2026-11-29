@@ -240,7 +240,7 @@ test("a held receipt opens the physical check without writing", async ({
   await expect(
     check.getByRole("heading", { name: "Count what's left" }),
   ).toBeVisible();
-  await expect(check.getByLabel("Remaining net weight (kg)")).toBeVisible();
+  await expect(check.getByLabel("Remaining net weight")).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
   expect(writes).toBe(0);
 });

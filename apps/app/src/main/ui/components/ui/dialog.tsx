@@ -12,34 +12,81 @@ import {
 
 import { CloseButton } from "@/ui/components/icon-button";
 import { SheetTopBar } from "@/ui/components/ui/sheet-top-bar";
+import { useSheetDragDismiss } from "@/ui/hooks/use-sheet-drag-dismiss";
 
 /** Closes the choice shown inside an open phone form island, if any. */
 const DialogChoiceCloseContext = React.createContext<React.RefObject<
   (() => void) | null
 > | null>(null);
 
-function Dialog({ onOpenChange, ...props }: DialogPrimitive.Root.Props) {
+/** The hidden close the Dialog wrapper owns, outside the portal. */
+const DialogCloseRefContext =
+  React.createContext<React.RefObject<HTMLButtonElement | null> | null>(null);
+
+/** The wrapper's hidden close ahead of the caller's children, keeping the
+ *  payload render-function contract Root itself applies to children. */
+function withHiddenClose(
+  children: DialogPrimitive.Root.Props["children"],
+  close: React.ReactNode,
+): DialogPrimitive.Root.Props["children"] {
+  return typeof children === "function" ? (
+    (props) => (
+      <>
+        {close}
+        {children(props)}
+      </>
+    )
+  ) : (
+    <>
+      {close}
+      {children}
+    </>
+  );
+}
+
+function Dialog({
+  onOpenChange,
+  children,
+  ...props
+}: DialogPrimitive.Root.Props) {
   const closeChoice = React.useRef<(() => void) | null>(null);
+  const closeRef = React.useRef<HTMLButtonElement | null>(null);
   return (
     <DialogChoiceCloseContext.Provider value={closeChoice}>
-      <DialogPrimitive.Root
-        data-slot="dialog"
-        onOpenChange={(open, details) => {
-          // A tap on the backdrop while a field choice fills the island only
-          // goes back to the form; the form's draft stays.
-          if (
-            !open &&
-            details.reason === "outside-press" &&
-            closeChoice.current
-          ) {
-            details.cancel();
-            closeChoice.current();
-            return;
-          }
-          onOpenChange?.(open, details);
-        }}
-        {...props}
-      />
+      <DialogCloseRefContext.Provider value={closeRef}>
+        <DialogPrimitive.Root
+          data-slot="dialog"
+          onOpenChange={(open, details) => {
+            // A tap on the backdrop while a field choice fills the island only
+            // goes back to the form; the form's draft stays.
+            if (
+              !open &&
+              details.reason === "outside-press" &&
+              closeChoice.current
+            ) {
+              details.cancel();
+              closeChoice.current();
+              return;
+            }
+            onOpenChange?.(open, details);
+          }}
+          {...props}
+        >
+          {/* A phone drag-to-dismiss closes through the genuine close event,
+              so every busy/pending guard keeps working. It lives outside
+              the portal and the a11y tree: the popup's own close queries
+              and `[data-has-close]` styling never see it. */}
+          {withHiddenClose(
+            children,
+            <DialogPrimitive.Close
+              ref={closeRef}
+              className="sr-only"
+              aria-hidden="true"
+              tabIndex={-1}
+            />,
+          )}
+        </DialogPrimitive.Root>
+      </DialogCloseRefContext.Provider>
     </DialogChoiceCloseContext.Provider>
   );
 }
@@ -75,6 +122,7 @@ function DialogContent({
   presentation = "dialog",
   overlayClassName,
   keepMounted = false,
+  dragDismiss,
   onKeyDownCapture,
   ...props
 }: DialogPrimitive.Popup.Props & {
@@ -82,11 +130,32 @@ function DialogContent({
   presentation?: "dialog" | "form" | "fullscreen";
   overlayClassName?: string;
   keepMounted?: boolean;
+  /** `false` keeps the phone island pinned; a function dismisses it its
+   *  own way instead of the dialog's close event. */
+  dragDismiss?: boolean | (() => void);
 }) {
   const phone = useFormFactor();
   const sheet = phone && presentation === "form";
   const sheetRef = useSheetResizeMotion(sheet);
   const { choice, slot, context } = useSheetChoiceHost(sheet);
+  const closeRef = React.useContext(DialogCloseRefContext);
+  const dragEnabled = sheet && dragDismiss !== false;
+  const dragDismissRef = useSheetDragDismiss({
+    enabled: dragEnabled,
+    onDismiss: () => {
+      // A choice filling the island steps back to the form; the draft stays.
+      if (sheet && choice) choice.close();
+      else if (typeof dragDismiss === "function") dragDismiss();
+      else closeRef?.current?.click();
+    },
+  });
+  const popupRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      sheetRef(node);
+      dragDismissRef(node);
+    },
+    [sheetRef, dragDismissRef],
+  );
   const choiceTitleId = React.useId();
   const closeChoice = React.useContext(DialogChoiceCloseContext);
   React.useLayoutEffect(() => {
@@ -105,7 +174,7 @@ function DialogContent({
         className={overlayClassName}
       />
       <DialogPrimitive.Popup
-        ref={sheetRef}
+        ref={popupRef}
         data-slot="dialog-content"
         data-presentation={presentation}
         data-has-close={showCloseButton ? "true" : undefined}
@@ -130,6 +199,11 @@ function DialogContent({
         )}
         {...props}
       >
+        {dragEnabled && (
+          <span className="ui-sheet-grabber" aria-hidden="true">
+            <span className="ui-sheet-grabber-pill" />
+          </span>
+        )}
         <SheetHostContext.Provider value={sheet ? context : null}>
           {children}
           {showCloseButton && (

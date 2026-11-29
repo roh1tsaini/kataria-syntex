@@ -114,9 +114,7 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "Count what's left", exact: true })
       .click();
     const check = page.locator(`[data-work-page="receipt-stock"]`);
-    await check
-      .getByLabel("Remaining net weight (kg)", { exact: true })
-      .fill("20");
+    await check.getByLabel("Remaining net weight", { exact: true }).fill("20");
     await check
       .getByRole("button", { name: "Save stock check", exact: true })
       .click();
@@ -173,7 +171,7 @@ test("a stale stock check discards its old quantity before a fresh reading", asy
     .getByRole("button", { name: "Count what's left", exact: true })
     .click();
   const check = page.locator(`[data-work-page="receipt-stock"]`);
-  const weight = check.getByLabel("Remaining net weight (kg)", { exact: true });
+  const weight = check.getByLabel("Remaining net weight", { exact: true });
   await weight.fill("100");
   await measuredSend(demoApi, entry, 5);
   await check
@@ -226,9 +224,7 @@ test("a lost check reply is reconciled without refilling later-moved stock", asy
     .getByRole("button", { name: "Count what's left", exact: true })
     .click();
   const check = page.locator(`[data-work-page="receipt-stock"]`);
-  await check
-    .getByLabel("Remaining net weight (kg)", { exact: true })
-    .fill("20");
+  await check.getByLabel("Remaining net weight", { exact: true }).fill("20");
   await check
     .getByRole("button", { name: "Save stock check", exact: true })
     .click();
@@ -332,7 +328,7 @@ test("physical check rejects invalid input in plain English and accepts zero rem
     ),
   ).toBeVisible();
 
-  const remaining = stock.getByLabel("Remaining net weight (kg)", {
+  const remaining = stock.getByLabel("Remaining net weight", {
     exact: true,
   });
   await remaining.fill("-2");

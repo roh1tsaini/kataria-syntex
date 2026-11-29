@@ -19,6 +19,7 @@ import {
   useSheetChoiceHost,
   useSheetResizeMotion,
 } from "./sheet-morph";
+import { useSheetDragDismiss } from "@/ui/hooks/use-sheet-drag-dismiss";
 import { useCloseOnChoiceOpen } from "@/ui/components/choice-page";
 
 export function useSmallScreen() {
@@ -46,8 +47,26 @@ export function FieldActionSheet({
 }) {
   const parent = useContext(SheetHostContext);
   const id = useId();
+  const phone = useFormFactor();
   const { choice, slot, context } = useSheetChoiceHost(open);
   const popup = useSheetResizeMotion(!parent && open);
+  // Only the standalone island drags: a choice shown through a parent host
+  // is passive content inside that host's own drag surface.
+  const dragDismissRef = useSheetDragDismiss({
+    enabled: phone && !parent,
+    onDismiss: () => {
+      // A choice filling the island steps back; the sheet's draft stays.
+      if (choice) choice.close();
+      else onOpenChange(false);
+    },
+  });
+  const popupRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      popup(node);
+      dragDismissRef(node);
+    },
+    [popup, dragDismissRef],
+  );
   // Only the page launcher should hold focus when it opens.
   const closeOnChoice = useCallback(() => onOpenChange(false), [onOpenChange]);
   useCloseOnChoiceOpen(closeOnChoice, open);
@@ -189,13 +208,18 @@ export function FieldActionSheet({
           className="w-screen"
         />
         <DialogPrimitive.Popup
-          ref={popup}
+          ref={popupRef}
           initialFocus={initialFocus ?? startAtFirstField}
           finalFocus={returnFocusRef}
           data-slot="field-action-sheet-content"
           data-choosing={choice ? "true" : undefined}
           className="ui-field-sheet fixed z-50 flex flex-col overflow-hidden border border-border bg-popover text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none"
         >
+          {phone && !parent && (
+            <span className="ui-sheet-grabber" aria-hidden="true">
+              <span className="ui-sheet-grabber-pill" />
+            </span>
+          )}
           <SheetTopBar
             className="field-sheet-top-bar"
             title={choice?.title ?? title}

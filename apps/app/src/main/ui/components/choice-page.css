@@ -112,10 +112,12 @@
     transform: scale(0.975);
   }
 }
-.search-chips button:hover {
-  border-color: var(--input-hover);
-  background: var(--surface-hover);
-  color: var(--foreground);
+@media (hover: hover) {
+  .search-chips button:hover {
+    border-color: var(--input-hover);
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
 }
 .search-chips button:active {
   border-color: var(--input-hover);
@@ -437,9 +439,11 @@
   }
 }
 
-.command-palette-close:hover {
-  background: var(--surface-hover);
-  color: var(--foreground);
+@media (hover: hover) {
+  .command-palette-close:hover {
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
 }
 
 .command-palette-close:active {

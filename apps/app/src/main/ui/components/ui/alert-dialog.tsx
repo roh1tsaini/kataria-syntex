@@ -1,12 +1,58 @@
 import * as React from "react";
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog";
 import { cn } from "@/ui/lib/utils";
+import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { useSheetDragDismiss } from "@/ui/hooks/use-sheet-drag-dismiss";
 import "./primitives.css";
 
 import { Button } from "@/ui/components/ui/button";
 
-function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />;
+/** The hidden close the AlertDialog wrapper owns, outside the portal. */
+const AlertDialogCloseRefContext =
+  React.createContext<React.RefObject<HTMLButtonElement | null> | null>(null);
+
+/** The wrapper's hidden close ahead of the caller's children, keeping the
+ *  payload render-function contract Root itself applies to children. */
+function withHiddenClose(
+  children: AlertDialogPrimitive.Root.Props["children"],
+  close: React.ReactNode,
+): AlertDialogPrimitive.Root.Props["children"] {
+  return typeof children === "function" ? (
+    (props) => (
+      <>
+        {close}
+        {children(props)}
+      </>
+    )
+  ) : (
+    <>
+      {close}
+      {children}
+    </>
+  );
+}
+
+function AlertDialog({ children, ...props }: AlertDialogPrimitive.Root.Props) {
+  const closeRef = React.useRef<HTMLButtonElement | null>(null);
+  return (
+    <AlertDialogCloseRefContext.Provider value={closeRef}>
+      <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props}>
+        {/* A phone drag-to-dismiss closes through the genuine close event,
+            so confirmations keep their pending guard working. It lives
+            outside the portal and the a11y tree: the popup's own cancel
+            queries never see it. */}
+        {withHiddenClose(
+          children,
+          <AlertDialogPrimitive.Close
+            ref={closeRef}
+            className="sr-only"
+            aria-hidden="true"
+            tabIndex={-1}
+          />,
+        )}
+      </AlertDialogPrimitive.Root>
+    </AlertDialogCloseRefContext.Provider>
+  );
 }
 
 function AlertDialogPortal({ ...props }: AlertDialogPrimitive.Portal.Props) {
@@ -33,19 +79,54 @@ function AlertDialogOverlay({
 
 function AlertDialogContent({
   className,
+  children,
+  dragDismiss,
+  ref,
   ...props
-}: AlertDialogPrimitive.Popup.Props) {
+}: AlertDialogPrimitive.Popup.Props & {
+  /** `false` keeps the phone alert pinned; a function dismisses it its
+   *  own way instead of the dialog's close event. */
+  dragDismiss?: boolean | (() => void);
+}) {
+  const phone = useFormFactor();
+  const closeRef = React.useContext(AlertDialogCloseRefContext);
+  const dragEnabled = phone && dragDismiss !== false;
+  const dragDismissRef = useSheetDragDismiss({
+    enabled: dragEnabled,
+    onDismiss: () => {
+      if (typeof dragDismiss === "function") dragDismiss();
+      else closeRef?.current?.click();
+    },
+  });
+  // The drag hook and any caller-supplied ref share the node: a plain
+  // ref={dragDismissRef} would let the props spread clobber the hook's ref.
+  const popupRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      dragDismissRef(node);
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [dragDismissRef, ref],
+  );
   return (
     <AlertDialogPortal>
       <AlertDialogOverlay />
       <AlertDialogPrimitive.Popup
+        ref={popupRef}
         data-slot="alert-dialog-content"
         className={cn(
           "ui-dialog ui-alert-dialog group/alert-dialog-content fixed z-50 grid gap-5 overflow-y-auto overscroll-contain rounded-(--radius-overlay) border border-border bg-popover p-(--overlay-padding) text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none",
           className,
         )}
         {...props}
-      />
+      >
+        {dragEnabled && (
+          <span className="ui-sheet-grabber" aria-hidden="true">
+            <span className="ui-sheet-grabber-pill" />
+          </span>
+        )}
+        {children}
+      </AlertDialogPrimitive.Popup>
     </AlertDialogPortal>
   );
 }

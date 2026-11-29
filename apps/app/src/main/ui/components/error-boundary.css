@@ -70,8 +70,10 @@
   cursor: pointer;
 }
 
-.error-fallback-details > summary:hover {
-  color: var(--foreground);
+@media (hover: hover) {
+  .error-fallback-details > summary:hover {
+    color: var(--foreground);
+  }
 }
 
 .error-fallback-details > summary:focus-visible {

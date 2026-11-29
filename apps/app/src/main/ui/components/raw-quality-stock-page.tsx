@@ -1,6 +1,6 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Layers } from "lucide-react";
+import { Scale, Search, X } from "lucide-react";
 import { fmtDay, fmtKg } from "@kataria-syntex/shared";
 import { friendlyError, useAuth } from "@kataria-syntex/app-core";
 import { registerAccountKey } from "@/lib/query";
@@ -10,12 +10,18 @@ import { MetricStrip } from "@/ui/components/metric-strip";
 import { Skeleton } from "@/ui/components/motion";
 import { RegisterNoMatches } from "@/ui/components/register-controls";
 import { ScreenNotice } from "@/ui/components/screen-notice";
+import { KgValue } from "@/ui/components/detail-values";
 import { RawStockStatus } from "@/ui/components/raw-stock-facts";
 import { WorkPage } from "@/ui/components/work-page";
 import { Badge } from "@/ui/components/ui/badge";
 import { Button } from "@/ui/components/ui/button";
 import { Field, FieldLabel } from "@/ui/components/ui/field";
-import { Input } from "@/ui/components/ui/input";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/ui/components/ui/input-group";
 import {
   SlidingChoiceGroup,
   SlidingChoiceIndicator,
@@ -187,14 +193,31 @@ export function RawQualityStockPage({
             <FieldLabel htmlFor="quality-stock-search">
               Search quality, owner or reference
             </FieldLabel>
-            <Input
-              id="quality-stock-search"
-              type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Denier, owner, lot, DO or challan"
-              autoComplete="off"
-            />
+            <InputGroup>
+              <InputGroupAddon align="inline-start">
+                <Search aria-hidden />
+              </InputGroupAddon>
+              <InputGroupInput
+                id="quality-stock-search"
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Denier, owner, lot, DO or challan"
+                autoComplete="off"
+                spellCheck={false}
+              />
+              {search.length > 0 && (
+                <InputGroupButton
+                  size="icon-sm"
+                  shape="circle"
+                  className="ui-search-clear"
+                  aria-label="Clear search"
+                  onClick={() => setSearch("")}
+                >
+                  <X aria-hidden />
+                </InputGroupButton>
+              )}
+            </InputGroup>
           </Field>
           <SlidingChoiceGroup
             role="group"
@@ -261,7 +284,7 @@ export function RawQualityStockPage({
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon">
-                <Layers aria-hidden />
+                <Scale aria-hidden />
               </EmptyMedia>
               <EmptyTitle>No stock by quality yet</EmptyTitle>
               <EmptyDescription>
@@ -333,19 +356,19 @@ export function RawQualityStockPage({
                 <div className="min-w-0">
                   <dt>On receipt</dt>
                   <dd className="tabular-nums">
-                    {fmtKg(group.knownReceiptKg)} kg
+                    <KgValue kg={group.knownReceiptKg} />
                   </dd>
                 </div>
                 <div className="min-w-0">
                   <dt>Already moved</dt>
                   <dd className="tabular-nums">
-                    {fmtKg(group.allocatedKg)} kg
+                    <KgValue kg={group.allocatedKg} />
                   </dd>
                 </div>
                 <div className="min-w-0">
                   <dt>Expected available</dt>
                   <dd className="tabular-nums font-semibold">
-                    {fmtKg(group.availableKg)} kg
+                    <KgValue kg={group.availableKg} />
                   </dd>
                 </div>
                 {group.differenceKg !== 0 && (
@@ -353,7 +376,7 @@ export function RawQualityStockPage({
                     <dt>Check vs paper</dt>
                     <dd className="tabular-nums">
                       {group.differenceKg > 0 ? "+" : ""}
-                      {fmtKg(group.differenceKg)} kg
+                      <KgValue kg={group.differenceKg} />
                     </dd>
                   </div>
                 )}
@@ -431,7 +454,7 @@ export function RawQualityStockPage({
                           <RawStockStatus stock={source.stock} />
                           <Button
                             type="button"
-                            variant="outline"
+                            variant="secondary"
                             size="sm"
                             onClick={() => onOpenStock(source.entryId)}
                           >

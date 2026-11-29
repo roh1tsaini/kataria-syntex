@@ -40,7 +40,7 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { DateField, todayIso } from "./ui/date-field";
-import { DisclosureRow } from "./disclosure-row";
+import { DisclosureGroup, DisclosureRow } from "./disclosure-row";
 import "@/ui/styles/job-work.css";
 
 type Page = Awaited<ReturnType<typeof listWorkerResponsibility>>;
@@ -485,7 +485,7 @@ export function WorkerResponsibilityPanel({
                     void more();
                   }}
                 >
-                  Retry cases
+                  Try again
                 </Button>
               }
             >
@@ -720,7 +720,7 @@ export function WorkerResponsibilityPanel({
                 </p>
               )}
               {history && history.events.length > 0 && (
-                <div className="job-rows">
+                <DisclosureGroup className="job-rows">
                   {history.events.map((event) => (
                     <DisclosureRow
                       key={event.id}
@@ -756,7 +756,7 @@ export function WorkerResponsibilityPanel({
                       )}
                     </DisclosureRow>
                   ))}
-                </div>
+                </DisclosureGroup>
               )}
               {historyError && (
                 <ScreenNotice
@@ -769,7 +769,7 @@ export function WorkerResponsibilityPanel({
                         void loadHistory(Boolean(history));
                       }}
                     >
-                      Retry history
+                      Try again
                     </Button>
                   }
                 >

@@ -149,6 +149,26 @@
   }
 }
 
+/* Windows High Contrast: the public page's panel keeps a system edge, the
+   app mark keeps its own two system tones over it, and the waiting dot
+   takes the system highlight so the wait still reads as alive. */
+@media (forced-colors: active) {
+  .auth-card {
+    border-color: CanvasText;
+  }
+
+  .public-page-header .brand-mark {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+
+  .auth-waiting-dot {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
+}
+
 .public-page-footer {
   display: flex;
   align-items: center;

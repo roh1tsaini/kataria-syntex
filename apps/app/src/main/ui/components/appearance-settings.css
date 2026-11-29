@@ -141,15 +141,17 @@
   background: radial-gradient(circle, var(--primary) 0 3px, var(--card) 3.5px);
   box-shadow: var(--shadow-control);
 }
-.text-size-range:hover::-webkit-slider-thumb {
-  box-shadow:
-    var(--shadow-control),
-    0 0 0 6px var(--text-thumb-halo);
-}
-.text-size-range:hover::-moz-range-thumb {
-  box-shadow:
-    var(--shadow-control),
-    0 0 0 6px var(--text-thumb-halo);
+@media (hover: hover) {
+  .text-size-range:hover::-webkit-slider-thumb {
+    box-shadow:
+      var(--shadow-control),
+      0 0 0 6px var(--text-thumb-halo);
+  }
+  .text-size-range:hover::-moz-range-thumb {
+    box-shadow:
+      var(--shadow-control),
+      0 0 0 6px var(--text-thumb-halo);
+  }
 }
 .text-size-range:active::-webkit-slider-thumb {
   box-shadow:
@@ -260,10 +262,12 @@
     transform: scale(0.975);
   }
 }
-.text-size-preset:hover {
-  border-color: var(--input);
-  background: var(--surface-hover);
-  color: var(--foreground);
+@media (hover: hover) {
+  .text-size-preset:hover {
+    border-color: var(--input);
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
 }
 .text-size-preset:active {
   background: var(--surface-active);
@@ -491,9 +495,11 @@ legend.contrast-group-title + * {
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
 }
-.contrast-choice:hover {
-  border-color: var(--input);
-  color: var(--foreground);
+@media (hover: hover) {
+  .contrast-choice:hover {
+    border-color: var(--input);
+    color: var(--foreground);
+  }
 }
 .contrast-choice:has(input:checked) {
   border-color: var(--primary);
@@ -612,9 +618,11 @@ legend.contrast-group-title + * {
     color var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
 }
-.contrast-color-option:hover {
-  border-color: var(--input);
-  color: var(--foreground);
+@media (hover: hover) {
+  .contrast-color-option:hover {
+    border-color: var(--input);
+    color: var(--foreground);
+  }
 }
 /* A swatch chip is pressed like every other chip in the app. The radio takes
    the press, so follow it as well as the label. */

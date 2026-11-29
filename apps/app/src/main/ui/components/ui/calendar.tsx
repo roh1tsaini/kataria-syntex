@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/ui/lib/cn";
+import { getMotionTiming } from "@/ui/lib/motion";
 import { Button } from "@/ui/components/ui/button";
 
 type CalendarProps = {
@@ -44,6 +45,11 @@ function Calendar({
   const grid = useRef<HTMLDivElement>(null);
   const year = month.getFullYear();
   const monthIndex = month.getMonth();
+  // Which way the week rows travel on the next month change; 0 means the
+  // month moved without a user step, so the rows stay still.
+  const monthKey = year * 12 + monthIndex;
+  const slideDirection = useRef<-1 | 0 | 1>(0);
+  const monthSlide = useRef<Animation[]>([]);
   const first = localDate(year, monthIndex, 1).getDay();
   const activeDate =
     focused.getFullYear() === year && focused.getMonth() === monthIndex
@@ -59,6 +65,52 @@ function Calendar({
       focusPending.current = false;
     }
   }, [focused, month]);
+
+  // A month step slides the six week rows in from the side the calendar
+  // travelled, so the next month reads as new. Only a user's own step carries
+  // a direction: a reopened picker that resets to the selected month, or a
+  // value changed while closed, renders still. Reduced motion skips the slide.
+  useEffect(() => {
+    const direction = slideDirection.current;
+    slideDirection.current = 0;
+    if (direction === 0) return;
+    const rows = Array.from(
+      grid.current?.querySelectorAll<HTMLElement>(
+        ".calendar-week:not(.calendar-weekdays)",
+      ) ?? [],
+    );
+    if (rows.length === 0 || typeof rows[0].animate !== "function") return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+    if (reduced?.matches) return;
+    const { duration, easing } = getMotionTiming("enter");
+    if (duration === 0) return;
+    const shift =
+      getComputedStyle(document.documentElement)
+        .getPropertyValue("--space-2")
+        .trim() || "0px";
+    for (const animation of monthSlide.current) animation.cancel();
+    monthSlide.current = rows.map((row) =>
+      row.animate(
+        [
+          {
+            opacity: 0.4,
+            transform: `translateX(${direction > 0 ? shift : `-${shift}`})`,
+          },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration, easing },
+      ),
+    );
+  }, [monthKey]);
+
+  // A mid-flight slide outlives nothing: a rapid month click replaces it
+  // above, and an unmount cancels it outright.
+  useEffect(
+    () => () => {
+      for (const animation of monthSlide.current) animation.cancel();
+    },
+    [],
+  );
   const move = (event: KeyboardEvent<HTMLButtonElement>, date: Date) => {
     let next = new Date(date);
     switch (event.key) {
@@ -92,8 +144,13 @@ function Calendar({
     event.preventDefault();
     focusPending.current = true;
     setFocused(next);
-    if (next.getMonth() !== monthIndex || next.getFullYear() !== year)
+    if (next.getMonth() !== monthIndex || next.getFullYear() !== year) {
+      slideDirection.current =
+        (next.getFullYear() - year) * 12 + (next.getMonth() - monthIndex) > 0
+          ? 1
+          : -1;
       onMonthChange(next);
+    }
   };
   const label = month.toLocaleDateString("en-IN", {
     month: "long",
@@ -113,7 +170,10 @@ function Calendar({
           shape="circle"
           className="calendar-navigation"
           aria-label="Previous month"
-          onClick={() => onMonthChange(localDate(year, monthIndex - 1, 1))}
+          onClick={() => {
+            slideDirection.current = -1;
+            onMonthChange(localDate(year, monthIndex - 1, 1));
+          }}
         >
           <ChevronLeft />
         </Button>
@@ -133,7 +193,10 @@ function Calendar({
           shape="circle"
           className="calendar-navigation"
           aria-label="Next month"
-          onClick={() => onMonthChange(localDate(year, monthIndex + 1, 1))}
+          onClick={() => {
+            slideDirection.current = 1;
+            onMonthChange(localDate(year, monthIndex + 1, 1));
+          }}
         >
           <ChevronRight />
         </Button>

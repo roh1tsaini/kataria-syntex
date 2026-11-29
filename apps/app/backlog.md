@@ -114,7 +114,7 @@ Discussion checklist only, not an approved stock model. Revisit each open item a
 
 **Register loading, UI and shell polish**
 
-- **Shared UI and work pages:** finish shared UI polish and work-page migration and verification under [design.md](design.md) and [spec.md](spec.md#page-workflows-and-small-popups). Add bottom-sheet drag-to-dismiss with an explicit close action.
+- **Shared UI and work pages:** finish shared UI polish and work-page migration and verification under [design.md](design.md) and [spec.md](spec.md#page-workflows-and-small-popups).
 - **Staff work permissions:** establish future action grants alongside each confirmed workflow and verify the reusable-role boundary and Settings staff management in packaged shells.
 
 **Tests, tooling and release preparation**

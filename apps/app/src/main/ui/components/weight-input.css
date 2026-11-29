@@ -60,6 +60,24 @@
   outline-offset: var(--focus-outline-offset);
 }
 
+/* Windows High Contrast: the floating scan pill keeps a system edge and a
+   solid canvas fill; pressing or focusing turns the edge to the highlight. */
+@media (forced-colors: active) {
+  .weight-scan-pill {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .weight-scan-pill:active,
+  .weight-scan-pill[data-pressed] {
+    border-color: Highlight;
+  }
+
+  .weight-scan-pill:focus-visible {
+    outline-color: Highlight;
+  }
+}
+
 @keyframes weight-scan-pill-in {
   from {
     opacity: 0;

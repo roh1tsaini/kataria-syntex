@@ -32,8 +32,10 @@
   content: "";
 }
 
-.process-why-trigger:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .process-why-trigger:hover {
+    text-decoration: underline;
+  }
 }
 
 .process-why-trigger:focus-visible {

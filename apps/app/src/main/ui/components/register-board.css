@@ -201,8 +201,10 @@
   content: "";
 }
 
-.register-board-see-all:hover {
-  text-decoration: underline;
+@media (hover: hover) {
+  .register-board-see-all:hover {
+    text-decoration: underline;
+  }
 }
 
 .register-board-see-all:focus-visible {
@@ -304,9 +306,15 @@
 
 /* The grip appears on fine pointers when hovered or focused, and stays hidden
  * on touch screens. */
-.register-board-card:is(:hover, :focus-within) .register-board-grip,
+.register-board-card:focus-within .register-board-grip,
 .register-board-drag-preview .register-board-grip {
   opacity: 0.8;
+}
+
+@media (hover: hover) {
+  .register-board-card:hover .register-board-grip {
+    opacity: 0.8;
+  }
 }
 
 @media (hover: none), (pointer: coarse) {
@@ -491,17 +499,24 @@
 /* Wide only: quiet actions light up on the accent. Phone pills keep the
    secondary steps below, so a tap or keyboard focus never flashes accent. */
 @media (width >= 768px) {
-  .register-board-card:is(:hover, :focus-within)
-    .register-board-actions
-    > .ui-button {
+  .register-board-card:focus-within .register-board-actions > .ui-button {
     color: var(--foreground);
   }
 
-  .register-board-card
-    .register-board-actions
-    > .ui-button:is(:hover, :focus-visible) {
+  .register-board-card .register-board-actions > .ui-button:focus-visible {
     background: var(--accent);
     color: var(--accent-foreground);
+  }
+
+  @media (hover: hover) {
+    .register-board-card:hover .register-board-actions > .ui-button {
+      color: var(--foreground);
+    }
+
+    .register-board-card .register-board-actions > .ui-button:hover {
+      background: var(--accent);
+      color: var(--accent-foreground);
+    }
   }
 
   .register-board-card .register-board-actions > .ui-button:active {
@@ -596,5 +611,40 @@
   .register-board-see-all,
   .register-board-card .register-board-actions > .ui-button {
     transition: none;
+  }
+}
+
+/* Windows High Contrast: the trays and cards keep system edges (the tray
+   edge was an inset shadow, which forced colors removes), the drop cues
+   take the system highlight, and the count pill keeps an edge over its
+   faint fill. */
+@media (forced-colors: active) {
+  .register-board-column {
+    box-shadow: none;
+    border: var(--border-w) solid CanvasText;
+  }
+
+  .register-board-column[data-drop-available] {
+    outline: var(--focus-outline-w) solid Highlight;
+  }
+
+  .register-board-column[data-drop-over] {
+    outline-color: Highlight;
+  }
+
+  .register-board-count {
+    border: var(--border-w) solid CanvasText;
+  }
+
+  .register-board-card {
+    border-color: CanvasText;
+  }
+
+  .register-board-card[data-drag-source] {
+    border-color: Highlight;
+  }
+
+  .register-board-card:focus-within {
+    border-color: Highlight;
   }
 }

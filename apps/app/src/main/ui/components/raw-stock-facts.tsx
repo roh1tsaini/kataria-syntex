@@ -1,8 +1,8 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { fmtKg, type RawStockSummary } from "@kataria-syntex/shared";
-import { formatReceiptWeight } from "@kataria-syntex/app-core";
 import { cn } from "@/ui/lib/cn";
 import { Badge } from "./ui/badge";
+import { KgValue, MutedValue } from "./detail-values";
 import { ScreenNotice } from "./screen-notice";
 import { MetricStrip } from "./metric-strip";
 import "@/ui/styles/job-work.css";
@@ -59,20 +59,25 @@ export const RawStockFacts = memo(function RawStockFacts({
 }: {
   stock: RawStockSummary;
 }) {
-  const facts = [
+  const facts: { label: string; value: ReactNode }[] = [
     ...(paperBalanceRepeatsLeftHere(stock)
       ? []
       : [
           {
             label: "Paper balance",
-            value: formatReceiptWeight(stock.receiptRemainingKg),
+            value:
+              stock.receiptRemainingKg === null ? (
+                <MutedValue>Weight unknown</MutedValue>
+              ) : (
+                <KgValue kg={stock.receiptRemainingKg} />
+              ),
           },
         ]),
     ...(stock.latestCheck
       ? [
           {
             label: "At last physical check",
-            value: `${fmtKg(stock.latestCheck.remainingKg)} kg`,
+            value: <KgValue kg={stock.latestCheck.remainingKg} />,
           },
         ]
       : []),
@@ -81,7 +86,12 @@ export const RawStockFacts = memo(function RawStockFacts({
       : [
           {
             label: "Difference from paper",
-            value: `${stock.differenceKg > 0 ? "+" : ""}${fmtKg(stock.differenceKg)} kg`,
+            value: (
+              <>
+                {stock.differenceKg > 0 ? "+" : ""}
+                <KgValue kg={stock.differenceKg} />
+              </>
+            ),
           },
         ]),
   ];

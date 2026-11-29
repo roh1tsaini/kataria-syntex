@@ -348,8 +348,10 @@
 .job-detail-danger [data-variant="destructive-outline"] {
   background-color: transparent;
 }
-.job-detail-danger [data-variant="destructive-outline"]:hover {
-  background-color: var(--destructive-soft);
+@media (hover: hover) {
+  .job-detail-danger [data-variant="destructive-outline"]:hover {
+    background-color: var(--destructive-soft);
+  }
 }
 .job-detail-danger [data-variant="destructive-outline"]:active {
   background-color: var(--destructive-hover);
@@ -441,8 +443,10 @@
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
 }
-.disclosure-row-trigger:hover {
-  color: var(--primary);
+@media (hover: hover) {
+  .disclosure-row-trigger:hover {
+    color: var(--primary);
+  }
 }
 .disclosure-row-trigger:focus-visible {
   outline: var(--focus-outline-w) solid var(--ring);
@@ -483,9 +487,13 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-.ui-input[data-readonly]:hover,
-.ui-input-group:has(> [data-readonly]):hover {
-  border-color: transparent;
+/* The hover step only cancels the shared field edge on pointers that can
+   hover; a touch screen's sticky hover never lifts the result's calm edge. */
+@media (hover: hover) {
+  .ui-input[data-readonly]:hover,
+  .ui-input-group:has(> [data-readonly]):hover {
+    border-color: transparent;
+  }
 }
 .ui-input[data-readonly][aria-invalid="true"],
 .ui-input-group:has(> [data-readonly][aria-invalid="true"]) {
@@ -534,8 +542,14 @@
   font-size: var(--text-dense);
   font-weight: 500;
 }
-.receipt-unit-switch > [data-choice-item]:is(:hover, [aria-pressed="true"]) {
+.receipt-unit-switch > [data-choice-item][aria-pressed="true"] {
   color: var(--foreground);
+}
+
+@media (hover: hover) {
+  .receipt-unit-switch > [data-choice-item]:hover {
+    color: var(--foreground);
+  }
 }
 /* The visible pill keeps its inset while the button grows around it. */
 .receipt-unit-switch [data-slot="sliding-choice-indicator"] {

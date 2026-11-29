@@ -25,6 +25,7 @@ import {
 } from "./ui/dialog";
 import { SheetTopBar } from "./ui/sheet-top-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 
 /**
  * Per-company challan series settings: allows enabling 1 April financial-year
@@ -112,7 +113,7 @@ export function ChallanSeriesDialog({
             hint={rows[0]?.financialYear}
             back={{ label: "Close", onClick: onClose, disabled: saving }}
             action={{
-              label: "Save",
+              label: "Save settings",
               onClick: () => void save(),
               loading: saving,
               disabled: settingsQuery.isPending || rows.length === 0,
@@ -148,25 +149,27 @@ export function ChallanSeriesDialog({
         )}
         {saveError && <ScreenNotice tone="error">{saveError}</ScreenNotice>}
         {settingsQuery.isPending ? (
-          <div
-            role="status"
-            aria-label="Loading series"
-            className="flex flex-col gap-(--space-2-5)"
-          >
-            {Array.from({ length: 3 }, (_, row) => (
-              <div
-                key={row}
-                aria-hidden
-                className="flex items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
-              >
-                <div className="min-w-0 flex-1 space-y-2">
-                  <Skeleton className="h-4 w-40 max-w-full" />
-                  <Skeleton className="h-3 w-56 max-w-full" />
+          <DelayedSkeleton>
+            <div
+              role="status"
+              aria-label="Loading series"
+              className="flex flex-col gap-(--space-2-5)"
+            >
+              {Array.from({ length: 3 }, (_, row) => (
+                <div
+                  key={row}
+                  aria-hidden
+                  className="flex items-start justify-between gap-(--space-3) rounded-(--radius-overlay-inner) border border-border bg-card p-(--surface-padding)"
+                >
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <Skeleton className="h-4 w-40 max-w-full" />
+                    <Skeleton className="h-3 w-56 max-w-full" />
+                  </div>
+                  <Skeleton className="size-5 rounded-(--shape-sm)" />
                 </div>
-                <Skeleton className="size-5 rounded-(--shape-sm)" />
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          </DelayedSkeleton>
         ) : (
           <div className="flex flex-col gap-(--space-2-5)">
             {rows.map((row) => {
@@ -178,7 +181,7 @@ export function ChallanSeriesDialog({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-(length:--text-body) font-semibold text-foreground">
+                      <span className="text-(length:--text-body) font-semibold text-foreground tabular-nums">
                         {row.series}
                       </span>
                       <span className="text-(length:--text-body) text-foreground">

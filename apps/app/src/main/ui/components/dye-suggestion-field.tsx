@@ -207,7 +207,10 @@ export function DyeSuggestionField({
                   type="button"
                   className={cn(
                     OPTION_CLASS,
-                    "picker-create-option relative w-full shrink-0",
+                    // The island's own list clips an outside outline, so the
+                    // create row draws its focus ring inside its edge and
+                    // answers a touch with the shared press fill.
+                    "picker-create-option relative w-full shrink-0 focus-visible:outline-solid focus-visible:outline-(length:--focus-outline-w) focus-visible:-outline-offset-(length:--focus-outline-w) focus-visible:outline-ring active:bg-(--surface-active)",
                   )}
                   data-only-option={items.length === 0 || undefined}
                   onClick={() => pick(typed)}

@@ -137,17 +137,16 @@
     background: color-mix(in srgb, var(--card) 55%, var(--background));
   }
 }
-.work-tab[data-active="true"],
-.work-tab[data-active="true"]:hover {
+.work-tab[data-active="true"] {
   background: var(--card);
   border-color: var(--border);
   color: var(--foreground);
   font-weight: 500;
   box-shadow: var(--shadow-control);
 }
+
 /* Position follows the pointer every frame; the lift itself eases in. */
-.work-tab[data-dragging="true"],
-.work-tab[data-dragging="true"]:hover {
+.work-tab[data-dragging="true"] {
   --tab-slide-duration: 0s;
   z-index: 3;
   border-color: var(--input);
@@ -470,15 +469,18 @@
   border-radius: var(--radius-full);
   color: var(--muted-foreground);
 }
-.whatsapp-account-pill:not(:disabled):hover,
-.whatsapp-toolbar-icon:not(:disabled):hover {
-  border-color: var(--input);
-  background: var(--surface-hover);
-  color: var(--foreground);
-}
-.dark .whatsapp-account-pill:not(:disabled):hover,
-.dark .whatsapp-toolbar-icon:not(:disabled):hover {
-  border-color: var(--input-hover);
+@media (hover: hover) {
+  .whatsapp-account-pill:not(:disabled):hover,
+  .whatsapp-toolbar-icon:not(:disabled):hover {
+    border-color: var(--input);
+    background: var(--surface-hover);
+    color: var(--foreground);
+  }
+
+  .dark .whatsapp-account-pill:not(:disabled):hover,
+  .dark .whatsapp-toolbar-icon:not(:disabled):hover {
+    border-color: var(--input-hover);
+  }
 }
 .whatsapp-account-pill:not(:disabled):active,
 .whatsapp-toolbar-icon:not(:disabled):active {
@@ -543,9 +545,11 @@
     border-color var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out);
 }
-.whatsapp-waiting-switch:not(:disabled):hover {
-  border-color: var(--input);
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .whatsapp-waiting-switch:not(:disabled):hover {
+    border-color: var(--input);
+    background: var(--surface-hover);
+  }
 }
 .whatsapp-waiting-switch:not(:disabled):active {
   background: var(--surface-active);

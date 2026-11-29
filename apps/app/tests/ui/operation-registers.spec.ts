@@ -534,7 +534,7 @@ test("packing customer defaults stickers, challan transport and references persi
   await expect(dcReset).toBeChecked();
   await seriesDialog
     .getByRole("button", {
-      name: isMobile ? "Save" : "Save settings",
+      name: "Save settings",
       exact: true,
     })
     .click();

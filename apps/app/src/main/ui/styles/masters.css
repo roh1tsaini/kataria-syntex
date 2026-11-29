@@ -55,11 +55,20 @@
   min-width: 0;
 }
 
-.master-role-chip[aria-pressed="true"],
-.master-role-chip[aria-pressed="true"]:hover {
+.master-role-chip[aria-pressed="true"] {
   border-color: var(--primary);
   background: var(--accent);
   color: var(--primary);
+}
+
+/* A selected role keeps its selected colors under the pointer, so hovering an
+   enabled chip never repaints it as an unselected one. */
+@media (hover: hover) {
+  .master-role-chip[aria-pressed="true"]:hover {
+    border-color: var(--primary);
+    background: var(--accent);
+    color: var(--primary);
+  }
 }
 
 @media (forced-colors: active) {

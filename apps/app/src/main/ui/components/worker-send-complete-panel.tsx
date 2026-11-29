@@ -52,6 +52,7 @@ export function WorkerSendCompletePanel({
   ) => {
     const controller = getController();
     try {
+      setError(null);
       const pending = action(controller);
       setState(controller.getState());
       await pending;
@@ -77,6 +78,13 @@ export function WorkerSendCompletePanel({
     state.status === "saving" ||
     state.status === "checking" ||
     state.status === "uncertain";
+  // One notice: a save the panel refused and a save it could not confirm say
+  // the same thing, so they never stack two error banners.
+  const notice =
+    error ??
+    (state.status === "uncertain" || state.status === "rejected"
+      ? state.error.message
+      : null);
   useEffect(() => {
     onPendingChange(unresolved);
     return () => onPendingChange(false);
@@ -98,10 +106,7 @@ export function WorkerSendCompletePanel({
               ? "Returned weight unknown"
               : `Received ${fmtKg(balance.quantities.receivedKg)} kg`}
           </p>
-          {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
-          {(state.status === "uncertain" || state.status === "rejected") && (
-            <ScreenNotice tone="error">{state.error.message}</ScreenNotice>
-          )}
+          {notice && <ScreenNotice tone="error">{notice}</ScreenNotice>}
           <div className="job-inline-actions">
             {state.status === "uncertain" ? (
               <>

@@ -116,8 +116,10 @@ html[data-surface="overlay"] #surface {
   color: var(--secondary-foreground);
   cursor: pointer;
 }
-.wa-card-dismiss:hover {
-  background: var(--secondary-hover);
+@media (hover: hover) {
+  .wa-card-dismiss:hover {
+    background: var(--secondary-hover);
+  }
 }
 .wa-card-dismiss:active {
   background: var(--secondary-active);
@@ -199,8 +201,10 @@ html[data-surface="overlay"] #surface {
   color: var(--primary-foreground);
   box-shadow: var(--shadow-primary);
 }
-.wa-card-attach:hover {
-  background: var(--primary-hover);
+@media (hover: hover) {
+  .wa-card-attach:hover {
+    background: var(--primary-hover);
+  }
 }
 .wa-card-attach:active {
   background: var(--primary-active);
@@ -220,12 +224,14 @@ html[data-surface="overlay"] #surface {
   background: var(--card);
   color: var(--foreground);
 }
-.wa-card-secondary:hover,
 .wa-card-secondary:active {
   border-color: var(--input-hover);
 }
-.wa-card-secondary:hover {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .wa-card-secondary:hover {
+    border-color: var(--input-hover);
+    background: var(--surface-hover);
+  }
 }
 .wa-card-secondary:active {
   background: var(--surface-active);

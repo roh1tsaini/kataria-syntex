@@ -11,6 +11,7 @@ import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { WorkPage } from "./work-page";
 import { Button } from "./ui/button";
 import { Badge } from "./ui/badge";
+import { KgValue, MutedValue } from "./detail-values";
 import "@/ui/styles/job-work.css";
 
 export const arrivalMatchingLabel = (
@@ -76,6 +77,8 @@ export function WorkerArrivalDetails({
     arrival.outputs.map((output) => output.measurements.netKg),
   );
   const edited = fmtRelativeTime(record.updatedAt, { freshLabel: "just now" });
+  const portionCount = arrival.outputs.length;
+  const portionCountText = `${portionCount} ${portionCount === 1 ? "portion" : "portions"}`;
   const matchingVariant =
     record.matchingStatus === "matched"
       ? ("success" as const)
@@ -111,14 +114,9 @@ export function WorkerArrivalDetails({
                     : "job-summary-value"
                 }
               >
-                {net === null ? (
-                  "Unknown"
-                ) : (
-                  <>
-                    {fmtKg(net)} <span className="receipt-weight-unit">kg</span>
-                  </>
-                )}
+                {net === null ? "Unknown" : <KgValue kg={net} />}
               </span>
+              <span className="job-summary-tail"> · {portionCountText}</span>
               <Badge variant={matchingVariant} className="status-badge">
                 {arrivalMatchingLabel(record.matchingStatus)}
               </Badge>
@@ -135,17 +133,13 @@ export function WorkerArrivalDetails({
           </div>
           <div>
             <dt>Worker challan</dt>
-            <dd
-              className={
-                arrival.challanNo ? undefined : "text-muted-foreground"
-              }
-            >
-              {arrival.challanNo || "No challan"}
+            <dd>
+              {arrival.challanNo ? (
+                arrival.challanNo
+              ) : (
+                <MutedValue>No challan</MutedValue>
+              )}
             </dd>
-          </div>
-          <div>
-            <dt>Portions</dt>
-            <dd>{arrival.outputs.length}</dd>
           </div>
           {arrival.workerInvoiceNo && (
             <div>
@@ -192,48 +186,48 @@ export function WorkerArrivalDetails({
           <dl className="job-facts">
             <div>
               <dt>Actual portion net</dt>
-              <dd
-                className={
-                  output.measurements.netKg === null
-                    ? "text-muted-foreground"
-                    : undefined
-                }
-              >
-                {output.measurements.netKg === null
-                  ? "Unknown"
-                  : `${fmtKg(output.measurements.netKg)} kg`}
+              <dd className="tabular-nums">
+                {output.measurements.netKg === null ? (
+                  <MutedValue>Unknown</MutedValue>
+                ) : (
+                  <KgValue kg={output.measurements.netKg} />
+                )}
               </dd>
             </div>
             <div>
               <dt>Cones</dt>
-              <dd
-                className={
-                  output.cones === null ? "text-muted-foreground" : undefined
-                }
-              >
-                {output.cones === null ? "Unknown" : output.cones}
+              <dd className="tabular-nums">
+                {output.cones === null ? (
+                  <MutedValue>Unknown</MutedValue>
+                ) : (
+                  output.cones
+                )}
               </dd>
             </div>
             <div>
               <dt>Bags</dt>
-              <dd
-                className={
-                  output.bags === null ? "text-muted-foreground" : undefined
-                }
-              >
-                {output.bags === null ? "Unknown" : output.bags}
+              <dd className="tabular-nums">
+                {output.bags === null ? (
+                  <MutedValue>Unknown</MutedValue>
+                ) : (
+                  output.bags
+                )}
               </dd>
             </div>
             {output.measurements.grossKg !== null && (
               <div>
                 <dt>Gross</dt>
-                <dd>{fmtKg(output.measurements.grossKg)} kg</dd>
+                <dd className="tabular-nums">
+                  <KgValue kg={output.measurements.grossKg} />
+                </dd>
               </div>
             )}
             {output.measurements.tareKg !== null && (
               <div>
                 <dt>Tare</dt>
-                <dd>{fmtKg(output.measurements.tareKg)} kg</dd>
+                <dd className="tabular-nums">
+                  <KgValue kg={output.measurements.tareKg} />
+                </dd>
               </div>
             )}
             {output.lotNo && (

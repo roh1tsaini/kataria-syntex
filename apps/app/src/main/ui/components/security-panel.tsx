@@ -32,6 +32,7 @@ import {
   type WorkRoleInput,
 } from "@kataria-syntex/shared";
 import { LoadingButton } from "./loading-button";
+import { ScreenNotice } from "./screen-notice";
 import { Button } from "./ui/button";
 import { Field, FieldError, FieldLabel } from "./ui/field";
 import { CodeInput } from "./code-input";
@@ -633,7 +634,7 @@ export function SecurityPanel({
               Sign out
             </LoadingButton>
           </div>
-          {error && <FieldError>{error}</FieldError>}
+          {error && <ScreenNotice tone="error">{error}</ScreenNotice>}
           {user.role === "super_admin" && (
             <>
               <StaffLoginCodes />
@@ -816,9 +817,13 @@ export function SecurityPanel({
                 onChange={(e) => setCode(e.target.value)}
                 required
                 disabled={busy}
+                aria-invalid={Boolean(proofError)}
+                aria-describedby={proofError ? "owner-proof-error" : undefined}
               />
             </Field>
-            {proofError && <FieldError>{proofError}</FieldError>}
+            {proofError && (
+              <FieldError id="owner-proof-error">{proofError}</FieldError>
+            )}
             {!phone && (
               <DialogFooter>
                 <LoadingButton type="submit" loading={busy}>

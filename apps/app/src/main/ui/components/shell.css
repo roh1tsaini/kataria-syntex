@@ -263,16 +263,25 @@
 .shell-nav-link:active {
   background: var(--sidebar-pressed);
 }
+/* The current page keeps its own fill and primary icon while hovered or
+   pressed, so the pointer never repaints it as a plain link. */
 .shell-nav-link-active,
-.shell-nav-link-active:hover,
 .shell-nav-link-active:active {
   background: var(--sidebar-active);
   color: var(--sidebar-active-foreground);
   font-weight: 500;
 }
-.shell-nav-link-active svg,
-.shell-nav-link-active:hover svg {
+.shell-nav-link-active svg {
   color: var(--primary);
+}
+@media (hover: hover) {
+  .shell-nav-link-active:hover {
+    background: var(--sidebar-active);
+    color: var(--sidebar-active-foreground);
+  }
+  .shell-nav-link-active:hover svg {
+    color: var(--primary);
+  }
 }
 .shell-sidebar-footer {
   display: flex;
@@ -967,9 +976,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   background: transparent;
   color: var(--secondary-foreground);
 }
-.settings-dialog-navigation .settings-nav-item:hover {
-  background: var(--sidebar-hover);
-  color: var(--foreground);
+@media (hover: hover) {
+  .settings-dialog-navigation .settings-nav-item:hover {
+    background: var(--sidebar-hover);
+    color: var(--foreground);
+  }
 }
 .settings-dialog-navigation .settings-nav-item:active {
   background: var(--sidebar-pressed);
@@ -977,17 +988,17 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 }
 /* The current section matches an active sidebar row: the same fill and text,
    a primary icon and the same medium weight. */
-.settings-dialog-navigation .settings-nav-item[aria-current="page"],
-.settings-dialog-navigation .settings-nav-item[aria-current="page"]:hover,
-.settings-dialog-navigation .settings-nav-item[aria-current="page"]:active {
+.settings-dialog-navigation .settings-nav-item[aria-current="page"] {
   background: var(--sidebar-active);
   color: var(--sidebar-active-foreground);
   font-weight: 500;
 }
-.settings-dialog-navigation
-  .settings-nav-item:hover:not([aria-current="page"])
-  > svg:first-child {
-  color: var(--foreground);
+@media (hover: hover) {
+  .settings-dialog-navigation
+    .settings-nav-item:hover:not([aria-current="page"])
+    > svg:first-child {
+    color: var(--foreground);
+  }
 }
 /* Forced colors replaces every fill with a system one, so the current section
    keeps a system highlight edge instead of its tint. */
@@ -1068,9 +1079,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     border-color var(--duration-fast) var(--ease-out),
     color var(--duration-fast) var(--ease-out);
 }
-.settings-nav-item:hover {
-  background: var(--muted);
-  color: var(--foreground);
+@media (hover: hover) {
+  .settings-nav-item:hover {
+    background: var(--muted);
+    color: var(--foreground);
+  }
 }
 /* Row icons stay neutral like the sidebar; the accent marks only the
  * selected section. */
@@ -1148,8 +1161,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   font-size: var(--text-meta);
   cursor: pointer;
 }
-.mode-option:hover {
-  border-color: var(--input);
+@media (hover: hover) {
+  .mode-option:hover {
+    border-color: var(--input);
+  }
 }
 .mode-option:has(input:checked) {
   border-color: var(--primary);
@@ -1337,8 +1352,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   background: var(--card);
   cursor: pointer;
 }
-.skin-option:hover {
-  border-color: var(--input);
+@media (hover: hover) {
+  .skin-option:hover {
+    border-color: var(--input);
+  }
 }
 .skin-option:has(input:checked) {
   border-color: var(--primary);
@@ -1632,8 +1649,10 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
 .work-role-permission:has(input:enabled) {
   cursor: pointer;
 }
-.work-role-permission:has(input:enabled):hover {
-  background: var(--surface-hover);
+@media (hover: hover) {
+  .work-role-permission:has(input:enabled):hover {
+    background: var(--surface-hover);
+  }
 }
 /* Permission groups divide the list without adding another card. */
 .work-role-group {
@@ -2107,8 +2126,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     border-end-start-radius: calc(var(--radius-surface) - var(--border-w));
     border-end-end-radius: calc(var(--radius-surface) - var(--border-w));
   }
-  .settings-page-navigation .settings-nav-item:hover {
-    background: var(--surface-hover);
+  /* Touch screens keep the press and focus steps without a hover fill. */
+  @media (hover: hover) {
+    .settings-page-navigation .settings-nav-item:hover {
+      background: var(--surface-hover);
+    }
   }
   .settings-page-navigation .settings-nav-item:active {
     background: var(--surface-active);

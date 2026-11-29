@@ -5,9 +5,10 @@ import {
   managementEventsPageSchema,
 } from "@kataria-syntex/shared";
 import { Button } from "./ui/button";
-import { FieldError } from "./ui/field";
 import { QueryMore } from "./query-more";
+import { ScreenNotice } from "./screen-notice";
 import { SettingsRowsSkeleton } from "./settings-rows-skeleton";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 
 export function ManagementEventsPanel({
   ownerId,
@@ -53,19 +54,26 @@ export function ManagementEventsPanel({
         </p>
       </div>
       {events.isPending && (
-        <SettingsRowsSkeleton label="Loading management history" />
+        <DelayedSkeleton>
+          <SettingsRowsSkeleton label="Loading management history" />
+        </DelayedSkeleton>
       )}
       {events.isError && !events.isFetchNextPageError && (
-        <div className="flex flex-col items-start gap-2">
-          <FieldError>{friendlyError(events.error)}</FieldError>
-          <Button
-            variant="outline"
-            disabled={events.isFetching}
-            onClick={() => void events.refetch()}
-          >
-            Try again
-          </Button>
-        </div>
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={events.isFetching}
+              onClick={() => void events.refetch()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {friendlyError(events.error)}
+        </ScreenNotice>
       )}
       {events.data && (
         <div className="settings-list">
@@ -76,10 +84,7 @@ export function ManagementEventsPanel({
                   {MANAGEMENT_ACTION_LABELS[event.action]}
                 </p>
                 <p className="break-all text-(length:--text-dense)">
-                  Target{" "}
-                  <span className="font-mono tabular-nums">
-                    {event.subjectId}
-                  </span>
+                  Target <span className="tabular-nums">{event.subjectId}</span>
                 </p>
                 <p className="settings-list-meta">
                   <time dateTime={event.at}>{fmtDateTime(event.at)}</time>
@@ -101,16 +106,21 @@ export function ManagementEventsPanel({
         </div>
       )}
       {events.isFetchNextPageError && (
-        <div className="flex flex-col items-start gap-2">
-          <FieldError>{friendlyError(events.error)}</FieldError>
-          <Button
-            variant="outline"
-            disabled={events.isFetchingNextPage}
-            onClick={() => void events.fetchNextPage()}
-          >
-            Try again
-          </Button>
-        </div>
+        <ScreenNotice
+          tone="error"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={events.isFetchingNextPage}
+              onClick={() => void events.fetchNextPage()}
+            >
+              Try again
+            </Button>
+          }
+        >
+          {friendlyError(events.error)}
+        </ScreenNotice>
       )}
       {events.hasNextPage && (
         <QueryMore
