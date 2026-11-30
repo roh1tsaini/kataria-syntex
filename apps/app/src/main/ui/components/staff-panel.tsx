@@ -24,6 +24,7 @@ import {
 } from "./ui/select";
 import { WorkPage } from "./work-page";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { useDiscardGuard } from "@/ui/hooks/use-discard-guard";
 import { usePendingSaveGuard } from "@/ui/hooks/use-pending-save-guard";
 import { LoadingButton } from "./loading-button";
@@ -181,7 +182,11 @@ export function StaffSections({
             Add staff
           </Button>
         </div>
-        {staff.isPending && <SettingsRowsSkeleton label="Loading staff" />}
+        {staff.isPending && (
+          <DelayedSkeleton>
+            <SettingsRowsSkeleton label="Loading staff" twoLine />
+          </DelayedSkeleton>
+        )}
         {staff.isError && !staff.isFetchNextPageError && (
           <LoadErrorNotice
             error={staff.error}
@@ -249,7 +254,9 @@ export function StaffSections({
           </Button>
         </div>
         {roles.isPending && (
-          <SettingsRowsSkeleton label="Loading work roles" rows={2} action />
+          <DelayedSkeleton>
+            <SettingsRowsSkeleton label="Loading work roles" rows={2} action />
+          </DelayedSkeleton>
         )}
         {roles.data && (
           <div className="settings-list">
@@ -347,7 +354,7 @@ export function StaffDetailPage({
         <div
           role="status"
           aria-label="Loading staff"
-          className="flex w-full max-w-(--content-max-form) flex-col gap-(--space-group)"
+          className="flex w-full flex-col gap-(--space-group)"
         >
           <span className="sr-only">Loading staff</span>
           <div className="ui-surface" aria-hidden>
@@ -641,7 +648,9 @@ export function StaffDevicesPage({
       backDisabled={busy}
     >
       {(!person || devices.isPending) && (
-        <SettingsRowsSkeleton label="Loading devices" action />
+        <DelayedSkeleton>
+          <SettingsRowsSkeleton label="Loading devices" action twoLine />
+        </DelayedSkeleton>
       )}
       {devices.isError && !devices.isFetchNextPageError && (
         <LoadErrorNotice

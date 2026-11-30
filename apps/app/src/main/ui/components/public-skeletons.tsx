@@ -110,17 +110,21 @@ export function DownloadSkeleton() {
       <div className="download-content" aria-hidden>
         <div className="download-heading">
           <div className="min-w-0 space-y-3">
+            {/* The heading holds the title and the version line, one line
+             * each, like the loaded page's own heading. */}
             <Skeleton className="h-10 w-56 max-w-full" />
-            <Skeleton className="h-4 w-80 max-w-full" />
-            <Skeleton className="h-4 w-28 max-w-full" />
+            <Skeleton className="h-4 w-36 max-w-full" />
           </div>
           <Skeleton
             shape="pill"
             className="h-(--control-h-lg) w-40 max-md:w-full"
           />
         </div>
+        {/* One section per platform in the page's declared order — macOS
+         * one build, Windows and Linux two each, Android one APK — with
+         * each row's action pill sized like the waiting download button. */}
         <div className="download-grid">
-          {[2, 2, 1].map((targets, platform) => (
+          {[1, 2, 2, 1].map((targets, platform) => (
             <div key={platform} className="download-platform">
               <div className="flex items-center gap-3">
                 <Skeleton className="size-6" />
@@ -134,7 +138,7 @@ export function DownloadSkeleton() {
                     </div>
                     <Skeleton
                       shape="pill"
-                      className="h-(--control-h) w-28 max-w-full"
+                      className="h-(--control-h-sm) min-h-(--touch-min) w-24 shrink-0"
                     />
                   </li>
                 ))}

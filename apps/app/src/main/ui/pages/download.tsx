@@ -388,7 +388,7 @@ export function DownloadPage() {
                 aria-live="polite"
               >
                 {loading ? (
-                  <Skeleton className="mt-1 h-4 w-36 rounded-(--radius-control)" />
+                  <Skeleton className="mt-1 h-4 w-36" />
                 ) : (
                   `Version ${release?.version}`
                 )}

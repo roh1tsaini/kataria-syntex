@@ -37,11 +37,11 @@ import {
   UPDATE_FAILURE_COPY,
   useUpdates,
 } from "@/store/updates";
-import { Skeleton } from "@/ui/components/motion";
 import { LoadingButton } from "@/ui/components/loading-button";
 import { ProgressBar } from "@/ui/components/progress-bar";
 import { PageHeader } from "@/ui/components/page-header";
 import { PageLayout } from "@/ui/components/page-layout";
+import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
 import { nearestScrollContainer } from "@/ui/components/work-page";
 import {
   Dialog,
@@ -51,6 +51,7 @@ import {
 } from "@/ui/components/ui/dialog";
 import { noDragStyle } from "@/ui/components/title-bar";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import { DelayedSkeleton } from "@/ui/hooks/use-loading-delay";
 import { SettingsReturnContext } from "@/ui/hooks/use-settings-navigation";
 import { hasPendingSave } from "@/ui/lib/save-guard";
 import { THEME_OPTIONS } from "@/ui/components/ui/theme-select";
@@ -74,11 +75,16 @@ const PermissionsPane = lazy(() =>
     default: m.PermissionsPane,
   })),
 );
-const PermissionPromptSheet = lazy(() =>
+const loadPermissionPromptSheet = () =>
   import("@/ui/components/android-permissions").then((m) => ({
     default: m.PermissionPromptSheet,
-  })),
-);
+  }));
+const PermissionPromptSheet = lazy(loadPermissionPromptSheet);
+// Warming the sheet's chunk on hover or focus of the install action keeps an
+// Android permission ask from opening to a blank stall.
+const prefetchPermissionPromptSheet = () => {
+  void loadPermissionPromptSheet().catch(() => {});
+};
 
 const SecurityPanel = lazy(() =>
   import("@/ui/components/security-panel").then((m) => ({
@@ -394,7 +400,13 @@ function UpdateRow() {
             </span>
           ) : null}
           {showAction ? (
-            <LoadingButton size="sm" onClick={install} loading={busy}>
+            <LoadingButton
+              size="sm"
+              onClick={install}
+              loading={busy}
+              onPointerEnter={prefetchPermissionPromptSheet}
+              onFocus={prefetchPermissionPromptSheet}
+            >
               {UPDATE_ACTION_COPY[action].cta}
             </LoadingButton>
           ) : (
@@ -462,20 +474,15 @@ function SecurityPane({
   renderIndex?: (index: ReactNode) => ReactNode;
 }) {
   return (
-    <Suspense fallback={<FormSkeleton />}>
+    <Suspense
+      fallback={
+        <DelayedSkeleton>
+          <SettingsRowsSkeleton rows={5} twoLine label="Loading security" />
+        </DelayedSkeleton>
+      }
+    >
       <SecurityPanel renderIndex={renderIndex} />
     </Suspense>
-  );
-}
-
-/** Form-shaped placeholder while the security panel chunk arrives. */
-function FormSkeleton() {
-  return (
-    <div aria-hidden className="flex flex-col gap-3 pt-3">
-      <Skeleton className="h-8 w-full rounded-(--radius-inner)" />
-      <Skeleton className="h-8 w-full rounded-(--radius-inner)" />
-      <Skeleton className="h-8 w-32 rounded-(--radius-inner)" />
-    </div>
   );
 }
 
@@ -487,7 +494,17 @@ function PaneBody({ id }: { id: SectionId }) {
       return <UpdatesPane />;
     case "permissions":
       return (
-        <Suspense fallback={<FormSkeleton />}>
+        <Suspense
+          fallback={
+            <DelayedSkeleton>
+              <SettingsRowsSkeleton
+                rows={4}
+                twoLine
+                label="Loading permissions"
+              />
+            </DelayedSkeleton>
+          }
+        >
           <PermissionsPane />
         </Suspense>
       );

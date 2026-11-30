@@ -44,12 +44,16 @@ export function MetricStrip({
   const phoneNotes = metrics.flatMap(({ detail, explain }) =>
     detail && !explain ? [detail] : [],
   );
+  // The stale dim explains figures that are already on screen; a strip still
+  // filling with skeleton bars has nothing to dim, and dimming it would read
+  // as a darker placeholder than every other skeleton on the page.
+  const stale = pending && metrics.some((metric) => metric.value !== undefined);
   return (
     <div
       className={cn("metric-strip", className)}
       data-filtered={filtered ? "" : undefined}
       data-count={metrics.length}
-      data-stale={pending ? "" : undefined}
+      data-stale={stale ? "" : undefined}
       aria-busy={pending || undefined}
     >
       {captionText && <p className="metric-strip-caption">{captionText}</p>}

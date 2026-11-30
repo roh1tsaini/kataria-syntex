@@ -1,24 +1,9 @@
 import { type ReactNode } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@kataria-syntex/app-core";
-import { Skeleton } from "@/ui/components/motion";
 import { ShellBootSkeleton } from "@/ui/components/page-skeletons";
+import { AuthSkeleton } from "@/ui/components/public-skeletons";
 import { safeNextPath } from "@kataria-syntex/shared/next-path";
-
-function Splash() {
-  return (
-    <div
-      role="status"
-      aria-label="Loading app"
-      // Starts below the desktop title-bar controls.
-      className="mx-auto flex min-h-dvh max-w-(--content-max) flex-col gap-6 p-(--gutter) pt-[calc(var(--gutter)+max(var(--safe-area-inset-top),var(--chrome-top-inset)))]"
-    >
-      <Skeleton className="h-(--app-bar-h) w-full" />
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-64 w-full" />
-    </div>
-  );
-}
 
 export function ProtectedRoute({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
@@ -36,8 +21,10 @@ export function GuestRoute({ children }: { children: ReactNode }) {
   const status = useAuth((s) => s.status);
   const [params] = useSearchParams();
   const role = useAuth((s) => s.user?.role);
+  // The sign-in skeleton mirrors the page's own first frame, matching the
+  // /auth Suspense fallback this route renders inside.
   if (status === "loading") {
-    return <Splash />;
+    return <AuthSkeleton />;
   }
   if (
     status === "authed" &&

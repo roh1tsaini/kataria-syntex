@@ -553,15 +553,16 @@ function StatementLoading({
       />
       <section className="register-section" aria-busy="true">
         <RegisterBar title={<Skeleton className="h-[1lh] w-44" />} />
-        {/* The statement's weights note is constant copy, so its
-            placeholder rides the loading state: the quality card keeps
-            its place and the loaded note never pushes it down. */}
+        {/* The statement's weights note is constant copy, so the note
+            itself rides the loading state: it wraps to the exact lines the
+            loaded one does on every viewport, keeping the quality card in
+            its place until the statement replaces it. */}
         <div className="register-note" aria-hidden>
-          <Skeleton className="size-(--icon-size) shrink-0" />
-          <div className="min-w-0 flex-1">
-            <Skeleton className="h-[1lh] w-full" />
-            <Skeleton className="h-[1lh] w-56 max-w-full" />
-          </div>
+          <Info aria-hidden />
+          <p>
+            Weights only, no prices. Closing tracks opening stock plus yarn sent
+            and gain, minus returns and settlements.
+          </p>
         </div>
         <RegisterCard>
           <div

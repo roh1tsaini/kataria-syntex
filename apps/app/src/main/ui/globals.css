@@ -904,6 +904,18 @@
   }
 }
 
+/* Every skeleton joins the shared pulse at the wall clock's phase instead of
+   restarting at t = 0: the Skeleton component writes --skeleton-phase once
+   per mount, so a remounted skeleton (boot -> route -> in-page handoff)
+   continues the cycle the on-screen skeletons are already sweeping and never
+   jumps in brightness. This rule is unlayered on purpose: a layered copy
+   would lose the utilities-layer `animate-pulse` shorthand, which resets
+   the delay back to zero. The sheen's matching delay lives in
+   primitives.css beside its own animation. */
+.ui-skeleton {
+  animation-delay: var(--skeleton-phase, 0ms);
+}
+
 @utility rounded-full {
   border-radius: var(--radius-full);
 }
@@ -1279,6 +1291,12 @@
   .ui-skeleton {
     animation: reduced-spinner-pulse var(--duration-skeleton) var(--ease-pulse)
       infinite !important;
+  }
+  /* The animation shorthand above resets the delay, so the shared phase is
+   * restated here: the reduced-motion pulse keeps the same mid-cycle phase
+   * continuity across skeleton handoffs as the full one. */
+  .ui-skeleton {
+    animation-delay: var(--skeleton-phase, 0ms) !important;
   }
   /* The sheen sweep is dropped, not paused: the calm opacity pulse above is
    * the whole skeleton under reduced motion. */

@@ -116,6 +116,48 @@ test("the Skeleton component wears app classes, never a muted background", () =>
   expect(source).toContain('shape = "text"');
 });
 
+test("loading sources stay on the shared skeleton contract", () => {
+  // View switches crossfade in place, so a leftover enter keyframe in
+  // primitives.css would start a second, conflicting entrance.
+  expect(readSource("ui", "primitives.css")).not.toContain(
+    "ui-view-switch-enter",
+  );
+
+  // The protected routes boot straight into the shared skeletons; no route
+  // defines its own splash screen.
+  const protectedRoute = readSource("protected-route.tsx");
+  expect(protectedRoute).not.toContain("Splash");
+  expect(protectedRoute).toContain("AuthSkeleton");
+
+  // The Skeleton component's cycle and the CSS pulse are one value: a phase
+  // computed against a stale cycle desynchronizes every remounted skeleton.
+  const cycle = readSource("motion.tsx").match(/SKELETON_CYCLE_MS = (\d+)/);
+  const duration = readSource("..", "globals.css").match(
+    /--duration-skeleton: (\d+)ms/,
+  );
+  expect(cycle, "motion.tsx states the skeleton cycle in ms").not.toBeNull();
+  expect(duration, "globals.css states the skeleton duration").not.toBeNull();
+  if (!cycle || !duration) return;
+  expect(Number(cycle[1])).toBe(Number(duration[1]));
+
+  // The Settings section skeleton mirrors the loaded panes' own
+  // placeholders: Security and Permissions both load a chunk with two-line
+  // rows, and their counts must not drift from the panes' fallbacks.
+  const skeletons = readSource("page-skeletons.tsx");
+  const start = skeletons.indexOf("function SettingsSectionRowsSkeleton");
+  expect(start).toBeGreaterThanOrEqual(0);
+  const sectionRows = skeletons.slice(
+    start,
+    skeletons.indexOf("function SettingsWindowSkeleton", start),
+  );
+  expect(sectionRows).toContain(
+    '<SettingsRowsSkeleton rows={5} twoLine label="Loading security" />',
+  );
+  expect(sectionRows).toContain(
+    '<SettingsRowsSkeleton rows={4} twoLine label="Loading permissions" />',
+  );
+});
+
 test("page transitions never start a visible frame from transparent", () => {
   const source = readSource("ui", "motion-helpers.tsx");
   // `fill: "backwards"` plus a delay paints the first keyframe — opacity 0 —

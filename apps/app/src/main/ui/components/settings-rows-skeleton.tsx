@@ -5,10 +5,16 @@ export function SettingsRowsSkeleton({
   label,
   rows = 3,
   action = false,
+  twoLine = false,
 }: {
   label: string;
   rows?: number;
   action?: boolean;
+  /**
+   * Two-line rows (staff, devices, permissions, security) carry a meta line
+   * under the title, so the placeholder holds the row's loaded height.
+   */
+  twoLine?: boolean;
 }) {
   return (
     <div role="status" aria-label={label} className="settings-list">
@@ -16,11 +22,12 @@ export function SettingsRowsSkeleton({
         <div key={row} className="settings-list-row" aria-hidden>
           <div className="settings-list-main">
             <Skeleton className="h-4 w-40 max-w-full" />
+            {twoLine && <Skeleton className="h-3 w-56 max-w-full" />}
           </div>
           {action ? (
             <Skeleton className="h-(--control-h-sm) w-20 rounded-full" />
           ) : (
-            <Skeleton className="h-5 w-16 rounded-(--shape-sm)" />
+            <Skeleton className="h-5 w-16" />
           )}
         </div>
       ))}

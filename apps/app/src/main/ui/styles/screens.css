@@ -2237,12 +2237,13 @@ button.receipt-title {
   .register-reveal-end {
     padding: var(--space-grid);
     /* The floating action pill rides the viewport's bottom corner, where a
-       short register can place this row right beside it: the count reads
-       from the start edge and the pill keeps its own inline room, so the
-       label never sits under the capsule. */
+       short register can place this row right beside it. The reserve matches
+       the pill's expanded labelled width (not just the folded circle), so
+       the count reads from the start edge and wraps, staying completely
+       clear of the capsule on 360px phones. */
     justify-content: flex-start;
     text-align: start;
-    padding-inline-end: calc(var(--control-h-lg) + var(--space-6));
+    padding-inline-end: calc(var(--control-h-lg) + var(--space-6) + 6.5rem);
   }
   /* The phone cards sit inside the view panel wrapper, so the sibling rule
      above never reaches them. A virtual card list keeps the divider under its
@@ -2339,8 +2340,12 @@ button.receipt-title {
     white-space: nowrap;
   }
   @media (prefers-reduced-motion: no-preference) {
+    /* Only a page that had no floating action enters through the animation:
+       a route-to-route swap marks the incoming capsule with
+       data-fab-handoff (page-primary-action.tsx), so the outgoing pill
+       disappears and this one is already there at full opacity. */
     .mobile-primary-action-host:not([data-search-open="true"])
-      > .page-primary-action {
+      > .page-primary-action:not([data-fab-handoff]) {
       animation: page-primary-action-enter var(--duration-morph-open)
         var(--ease-morph) backwards;
     }
@@ -2424,6 +2429,10 @@ button.receipt-title {
       "activity action";
     gap: var(--space-inline);
     padding: var(--space-grid);
+    /* The real row is a 16px session cell around an 8px button: matching
+       both paddings holds the loaded row's height, so the placeholder list
+       never shrinks when the real sessions swap in. */
+    padding-block: calc(var(--space-grid) + var(--space-inline));
   }
   .device-session-skeleton .device-identity {
     grid-area: identity;

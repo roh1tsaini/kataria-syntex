@@ -92,6 +92,34 @@ function useAnchorVisible(
 }
 
 /**
+ * Phone FAB handoff. A sibling route swap unmounts one page's action and
+ * mounts the next one into the same host in the same commit, so the incoming
+ * action must take over in place instead of replaying its entrance, or the
+ * capsule blinks out and fades back in on every navigation between two pages
+ * that both hold one. Tracking is per host: a layered page's action never
+ * reads another host's unmount as its own handoff.
+ */
+type FabHostState = {
+  /** The owners currently mounted into this host. */
+  active: Set<symbol>;
+  /** The owner that most recently unmounted from this host. */
+  lastOwner: symbol | null;
+  lastUnmountedAt: number;
+};
+
+const fabHosts = new WeakMap<Element, FabHostState>();
+const FAB_HANDOFF_MS = 120;
+
+function fabHostState(host: Element): FabHostState {
+  let state = fabHosts.get(host);
+  if (!state) {
+    state = { active: new Set(), lastOwner: null, lastUnmountedAt: -Infinity };
+    fabHosts.set(host, state);
+  }
+  return state;
+}
+
+/**
  * The one primary action of a page.
  *
  * Wide layouts keep the labelled capsule beside the page heading. On phone it
@@ -113,8 +141,39 @@ export function PagePrimaryAction({
   const anchorRef = useRef<HTMLSpanElement | null>(null);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const labelRef = useRef<HTMLSpanElement | null>(null);
+  // One symbol per component instance, shared across StrictMode's synthetic
+  // cleanup and remount, so that remount is never mistaken for a handoff.
+  const instanceRef = useRef<symbol>(Symbol("fab"));
   const portaled = phone && host !== null;
   const visible = useAnchorVisible(anchorRef, portaled);
+  const [handoff, setHandoff] = useState(false);
+
+  // The outgoing page's action cleans up before this mount effect runs in
+  // the same commit, so the handoff check reads the host's tracker at a
+  // moment no render-time initial state could see yet. This mount takes over
+  // in place when another distinct owner is already active on the host, or a
+  // different owner just left it inside the handoff window; StrictMode's
+  // remount shares this instance's own symbol, so `lastOwner === id` and a
+  // first mount never reads as a handoff. The capsule only portals after the
+  // anchor visibility pass above re-renders, still before the first paint, so
+  // the gating attribute is in place before the capsule ever paints.
+  useLayoutEffect(() => {
+    if (!portaled || !host) return;
+    const state = fabHostState(host);
+    const id = instanceRef.current;
+    const tookOver =
+      [...state.active].some((owner) => owner !== id) ||
+      (state.lastOwner !== null &&
+        state.lastOwner !== id &&
+        performance.now() - state.lastUnmountedAt < FAB_HANDOFF_MS);
+    setHandoff(tookOver);
+    state.active.add(id);
+    return () => {
+      state.active.delete(id);
+      state.lastOwner = id;
+      state.lastUnmountedAt = performance.now();
+    };
+  }, [portaled, host]);
 
   useEffect(() => {
     if (phone) return;
@@ -235,6 +294,7 @@ export function PagePrimaryAction({
       className={cn("page-primary-action", className)}
       aria-label={ariaLabel ?? label}
       title={resolvedTitle}
+      data-fab-handoff={handoff ? "true" : undefined}
       {...props}
     >
       {icon}

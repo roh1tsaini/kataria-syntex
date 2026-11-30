@@ -36,11 +36,16 @@ import {
   type RegisterSort,
 } from "@kataria-syntex/app-core";
 
-const ChallanSeriesDialog = lazy(() =>
+const loadChallanSeriesDialog = () =>
   import("@/ui/components/challan-series-dialog").then((module) => ({
     default: module.ChallanSeriesDialog,
-  })),
-);
+  }));
+const ChallanSeriesDialog = lazy(loadChallanSeriesDialog);
+// The series dialog opens from the header menu, so the chunk warms on the
+// menu trigger's hover instead of the tap that opens it.
+const prefetchChallanSeriesDialog = () => {
+  void loadChallanSeriesDialog().catch(() => {});
+};
 import {
   createOperationChallanLink,
   revokeOperationChallanLink,
@@ -484,30 +489,40 @@ export function ChallansPage() {
             title="Challans"
             action={
               <>
-                <MoreMenu
-                  label="More challan actions"
-                  items={[
-                    ...(canSave
-                      ? [
-                          {
-                            id: "series-settings",
-                            label: "Series settings",
-                            icon: Settings,
-                            disabled: !companyId,
-                            onSelect: () => setSeriesDialogOpen(true),
-                          },
-                        ]
-                      : []),
-                    {
-                      id: "sales-report",
-                      label: "Sales report",
-                      icon: Printer,
-                      disabled:
-                        !companyId || totalSaved === 0 || reportPrinting,
-                      onSelect: printReport,
-                    },
-                  ]}
-                />
+                {/* Hover intent on the menu trigger warms the series dialog's
+                 * chunk. A focus handler would trip the accessibility rule
+                 * for static elements, so the span tracks the pointer only.
+                 * `contents` keeps the span out of the flex geometry, so the
+                 * header action's child rules see the same shapes as before. */}
+                <span
+                  className="contents"
+                  onPointerEnter={prefetchChallanSeriesDialog}
+                >
+                  <MoreMenu
+                    label="More challan actions"
+                    items={[
+                      ...(canSave
+                        ? [
+                            {
+                              id: "series-settings",
+                              label: "Series settings",
+                              icon: Settings,
+                              disabled: !companyId,
+                              onSelect: () => setSeriesDialogOpen(true),
+                            },
+                          ]
+                        : []),
+                      {
+                        id: "sales-report",
+                        label: "Sales report",
+                        icon: Printer,
+                        disabled:
+                          !companyId || totalSaved === 0 || reportPrinting,
+                        onSelect: printReport,
+                      },
+                    ]}
+                  />
+                </span>
                 {canSave && (
                   <PagePrimaryAction
                     disabled={!companyId}
@@ -915,6 +930,8 @@ export function ChallansPage() {
                 company={companyId}
                 id={layer.id}
                 onBack={back}
+                skeletonWidth="compact"
+                skeletonHasDescription
               >
                 {(record) => (
                   <ChallanDetailsPage

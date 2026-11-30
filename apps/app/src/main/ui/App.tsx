@@ -425,6 +425,21 @@ export function App() {
         .catch(() => undefined);
   }, [status]);
 
+  // An unknown URL lands on the lazy NotFoundPage inside the shell. Its
+  // chunk shares nothing with first paint, so it is not part of boot — but
+  // once the session is live, idle-preload it so a stale bookmark or typo
+  // paints the 404 screen instead of flashing the boot skeleton behind it.
+  useEffect(() => {
+    if (status !== "authed") return;
+    const preloadNotFound = () => void NotFoundPage.preload().catch(() => {});
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preloadNotFound);
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(preloadNotFound, 1000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: 0, behavior: "instant" });
   }, [location.pathname]);
@@ -434,7 +449,10 @@ export function App() {
       <ChromeDragStrip />
       {isNative() && <RequiredUpdate />}
       <div ref={scrollRef} className="app-scroll">
-        <Suspense fallback={null}>
+        {/* Defensive guard: every route owns its own fallback, so this
+            boundary only catches a suspension nothing below it claimed —
+            a blank viewport there would instead hold the shell frame. */}
+        <Suspense fallback={<ShellBootSkeleton />}>
           <Routes location={location}>
             <Route
               path="/downloads"

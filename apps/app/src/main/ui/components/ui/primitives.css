@@ -35,6 +35,10 @@
     transform: translateX(-100%);
     animation: skeleton-shimmer var(--duration-skeleton) var(--ease-pulse)
       infinite;
+    /* The sweep joins the wall clock's phase (`--skeleton-phase`, written by
+       the Skeleton component), so every sheen on screen runs one unbroken
+       cycle; the element's own delay lives in globals.css. */
+    animation-delay: var(--skeleton-phase, 0ms);
   }
 
   /* The sweep is the decorative half of the skeleton: reduced motion and
@@ -1563,25 +1567,6 @@
   overflow: hidden;
   pointer-events: none;
   transform-origin: center top;
-}
-
-@keyframes ui-view-switch-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ui-view-switch-enter {
-    transform-origin: center top;
-    animation: ui-view-switch-enter var(--duration-morph-open) var(--ease-morph)
-      both;
-  }
 }
 
 .ui-expand {

@@ -1,10 +1,14 @@
-import { useLocation } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
+import { Building2, Info } from "lucide-react";
 
 import { useAuth } from "@kataria-syntex/app-core";
+import { MASTER_LISTS } from "@kataria-syntex/shared";
 import {
   canWork,
   type WorkPermission,
 } from "@kataria-syntex/shared/work-role-core";
+import { useMasters } from "@/store/masters";
+import { workTabPath } from "@/lib/work-route";
 import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
 import { useDevicePermissions } from "@/lib/device-permissions";
 import { dragStyle } from "@/ui/components/title-bar";
@@ -20,6 +24,20 @@ import {
   RegisterToolbarSkeleton,
 } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
+import {
+  SECTIONS,
+  SETTINGS_LINKS,
+  canOpenNavItem,
+} from "@/ui/components/nav-config";
+import { SettingsRowsSkeleton } from "@/ui/components/settings-rows-skeleton";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/ui/components/ui/empty";
 import { useRegisterView } from "@/ui/hooks/use-register-view";
 import { useSkeletonPresence } from "@/ui/hooks/use-loading-delay";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
@@ -44,6 +62,33 @@ export {
  * Each skeleton copies the loaded screen's first frame — its real wrappers,
  * headings and control shapes — so the handoff never shifts geometry.
  */
+
+/** The sidebar's sections with Settings stripped, exactly as the shell's
+ *  navigation builds them: Settings opens from the footer, not a section. */
+const NAV_SECTIONS = SECTIONS.map((section) => ({
+  ...section,
+  items: section.items.filter((item) => item.to !== "/settings"),
+}));
+
+/** Every address that can hold a work tab, the same list `app-shell`'s tab
+ *  route check reads: the sections' items plus the Settings footer links,
+ *  with Settings itself excluded. */
+const TAB_ROUTE_ITEMS = [
+  ...SECTIONS.flatMap((section) => section.items),
+  ...SETTINGS_LINKS,
+];
+
+/** The Settings section ids the URL may deep-link to, in the loaded page's
+ *  own section order. Permissions exists only where the device exposes
+ *  permission bridges. */
+const SETTINGS_SECTION_IDS = [
+  "appearance",
+  "updates",
+  "permissions",
+  "security",
+] as const;
+
+type SettingsSectionId = (typeof SETTINGS_SECTION_IDS)[number];
 
 /** PageHeader shape: title on the left, action on the right. */
 function PageHeaderSkeleton({ actions = 1 }: { actions?: 0 | 1 | 2 }) {
@@ -234,11 +279,15 @@ function DevicesSkeleton() {
     <PageLayout role="status" aria-label="Loading devices">
       <PageHeaderSkeleton actions={isOwner ? 1 : 0} />
       <section className="register-section" aria-hidden>
-        <RegisterBar
-          title={
+        {/* The heading bar mirrors the loaded panel's RegisterBar, count
+         * pill included: devices hydrate with the sign-in session, so the
+         * loaded bar counts its sessions from its first frame. */}
+        <div className="register-bar">
+          <div className="register-heading font-heading text-(length:--text-section) font-semibold tracking-(--tracking-heading) text-foreground">
             <Skeleton className="h-[1lh] w-36 leading-(--leading-heading)" />
-          }
-        />
+            <CountPillSkeleton />
+          </div>
+        </div>
         <RegisterCard className="devices-register">
           {phone ? (
             <div>
@@ -276,15 +325,160 @@ function SettingsNavItemSkeleton({ value = false }: { value?: boolean }) {
   );
 }
 
+/**
+ * One Settings section's list while its pane loads, mirroring the loaded
+ * pane's own placeholder: Security and Permissions still load a chunk with
+ * two-line rows, while the panes that paint at once keep the modest list
+ * that holds the page's height.
+ */
+function SettingsSectionRowsSkeleton({
+  section,
+}: {
+  section: SettingsSectionId;
+}) {
+  return (
+    <div aria-hidden>
+      {section === "security" ? (
+        <SettingsRowsSkeleton rows={5} twoLine label="Loading security" />
+      ) : section === "permissions" ? (
+        <SettingsRowsSkeleton rows={4} twoLine label="Loading permissions" />
+      ) : (
+        <SettingsRowsSkeleton rows={3} label="Loading settings" />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Wide Settings opens the centered SettingsWindow dialog, not a page: the
+ * scrim, the window's header (title plus Close circle), the section rail
+ * and the selected section's pane, all wearing the loaded dialog's own
+ * classes so the dialog that replaces this placeholder lands in the same
+ * box at the same place.
+ */
+function SettingsWindowSkeleton({
+  sections,
+  selected,
+  showRecycleBin,
+}: {
+  sections: SettingsSectionId[];
+  selected: SettingsSectionId;
+  showRecycleBin: boolean;
+}) {
+  return (
+    <>
+      <div
+        className="fixed inset-0 isolate z-50 bg-(--overlay-scrim)"
+        aria-hidden
+      />
+      <div
+        className="ui-dialog settings-dialog fixed z-50 rounded-(--radius-overlay) border border-border bg-popover text-(length:--text-body) text-popover-foreground shadow-(--shadow-float) outline-none"
+        aria-hidden
+      >
+        <header className="settings-dialog-header">
+          <Skeleton className="h-[1lh] w-24 max-w-full font-heading text-(length:--text-title) leading-snug font-semibold tracking-(--tracking-heading)" />
+          <Skeleton shape="circle" className="size-(--control-h-sm) shrink-0" />
+        </header>
+        <div className="settings-dialog-body">
+          <nav className="settings-dialog-navigation">
+            <div className="settings-nav-list">
+              {sections.map((id) => (
+                <div
+                  key={id}
+                  className="settings-nav-item"
+                  aria-current={id === selected ? "page" : undefined}
+                >
+                  <Skeleton className="size-(--icon-size) shrink-0" />
+                  <Skeleton className="h-[1lh] w-20 max-w-full" />
+                </div>
+              ))}
+              <hr className="settings-nav-divider" />
+              {/* The rows that leave Settings for their own pages. */}
+              <div className="settings-nav-item">
+                <Skeleton className="size-(--icon-size) shrink-0" />
+                <Skeleton className="h-[1lh] w-28 max-w-full" />
+                <Skeleton className="settings-nav-leave size-(--icon-size-sm) shrink-0" />
+              </div>
+              {showRecycleBin && (
+                <div className="settings-nav-item">
+                  <Skeleton className="size-(--icon-size) shrink-0" />
+                  <Skeleton className="h-[1lh] w-24 max-w-full" />
+                  <Skeleton className="settings-nav-leave size-(--icon-size-sm) shrink-0" />
+                </div>
+              )}
+            </div>
+          </nav>
+          <section className="settings-dialog-pane">
+            <div className="settings-dialog-pane-heading">
+              <Skeleton className="h-[1lh] w-32 max-w-full font-heading text-(length:--text-title) leading-(--leading-heading) font-semibold tracking-(--tracking-heading)" />
+            </div>
+            <SettingsSectionRowsSkeleton section={selected} />
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/**
+ * A phone Settings section page (`?section=`): the heading with its Back
+ * topline — hidden on phone exactly as the loaded page hides it — above
+ * the section's list rows.
+ */
+function SettingsSectionPageSkeleton({
+  section,
+}: {
+  section: SettingsSectionId;
+}) {
+  return (
+    <PageLayout
+      width="compact"
+      className="settings-page"
+      role="status"
+      aria-label="Loading Settings section"
+    >
+      <div className="settings-page-heading" aria-hidden>
+        <nav className="work-page-topline settings-back-wide">
+          <Skeleton
+            shape="circle"
+            className="work-page-back size-(--control-h) shrink-0"
+          />
+        </nav>
+        <PageHeaderSkeleton actions={0} />
+      </div>
+      <SettingsSectionRowsSkeleton section={section} />
+    </PageLayout>
+  );
+}
+
 function SettingsSkeleton() {
+  const phone = useFormFactor();
   const permissions = useDevicePermissions();
   const user = useAuth((state) => state.user);
+  const [params] = useSearchParams();
   // Settings opens the same sections the shell reports: the Android permission
   // section exists only where the device exposes permission bridges.
-  const sectionCount = permissions.supported ? 4 : 3;
+  const sections = SETTINGS_SECTION_IDS.filter(
+    (id) => id !== "permissions" || permissions.supported,
+  );
   // The index also lists the pages that leave Settings; the recycle bin stays
   // listed only for roles that may restore history.
   const showRecycleBin = user ? canWork(user, "history.restore") : true;
+  // A deep link names one section; an unknown id resolves exactly as the
+  // loaded page does — wide keeps Appearance selected, phone shows the index.
+  const active = sections.find((id) => id === params.get("section")) ?? null;
+  if (!phone) {
+    return (
+      <div role="status" aria-label="Loading Settings">
+        <SettingsWindowSkeleton
+          sections={sections}
+          selected={active ?? "appearance"}
+          showRecycleBin={showRecycleBin}
+        />
+      </div>
+    );
+  }
+  if (active) return <SettingsSectionPageSkeleton section={active} />;
   return (
     <PageLayout
       width="compact"
@@ -297,7 +491,7 @@ function SettingsSkeleton() {
       </div>
       <nav className="settings-page-navigation" aria-hidden>
         <div className="settings-nav-list">
-          {Array.from({ length: sectionCount }, (_, index) => (
+          {Array.from({ length: sections.length }, (_, index) => (
             // Appearance and Updates state their current value; the two
             // access sections do not.
             <SettingsNavItemSkeleton key={index} value={index < 2} />
@@ -349,14 +543,17 @@ function RecycleBinSkeleton() {
       <PageHeaderSkeleton actions={0} />
       <section className="register-section" aria-hidden>
         <RegisterToolbarSkeleton />
-        {/* The retention note rides while the bin loads, exactly where the
-         * page renders it, so the card keeps its place when data lands. */}
+        {/* The retention note is constant policy copy, so it rides the
+         * loading state as real text: the note wraps to the exact lines the
+         * loaded one does on every viewport, and the card keeps its place
+         * when data lands. */}
         <div className="register-note">
-          <Skeleton className="size-(--icon-size) shrink-0" />
-          <div className="min-w-0 flex-1">
-            <Skeleton className="h-[1lh] w-full" />
-            <Skeleton className="h-[1lh] w-56 max-w-full" />
-          </div>
+          <Info aria-hidden />
+          <p>
+            Deleted records stay here for 30 days. Receipts used in a stock
+            check or job-work send stay until that stock check or send is
+            removed.
+          </p>
         </div>
         <RegisterCard>
           <RegisterRowsSkeleton
@@ -380,7 +577,28 @@ export function ShellBootSkeleton() {
   const phone = useFormFactor();
   const sidebarOpen = useSidebarOpen();
   const { pathname } = useLocation();
-  const tabbed = !phone && supportsWorkTabs();
+  const user = useAuth((state) => state.user);
+  // The sidebar draws one row per section entry the role can really open,
+  // with Settings stripped exactly as the shell's navigation strips it.
+  // While auth is still resolving the optimistic owner counts hold, so the
+  // boot frame matches the usual owner boot.
+  const navRowCounts = NAV_SECTIONS.map(
+    (section) =>
+      section.items.filter((item) => (user ? canOpenNavItem(user, item) : true))
+        .length,
+  );
+  // Mirrors the shell's own top bar: Settings' wide overlay is tabbed, and
+  // every other tabbed route needs one the role can open, so restricted
+  // roles never boot under a phantom tab strip. The resolving boot stays
+  // optimistic, like the owner.
+  const tabRoute = TAB_ROUTE_ITEMS.find(
+    (item) => item.to === workTabPath(pathname) && item.to !== "/settings",
+  );
+  const tabbed =
+    !phone &&
+    supportsWorkTabs() &&
+    (pathname === "/settings" ||
+      Boolean(tabRoute && (user ? canOpenNavItem(user, tabRoute) : true)));
   // The wide top bar appears exactly when the shell renders one: work-tab
   // layouts, the desktop window's drag strip, or a closed sidebar needing
   // its open control. Wide Android keeps its sidebar and has no work tabs,
@@ -416,15 +634,14 @@ export function ShellBootSkeleton() {
                 <Skeleton shape="control" className="h-(--control-h) w-full" />
               </div>
               <div className="shell-navigation">
-                {[0, 1].map((section) => (
-                  <div key={section} className="shell-nav-section">
+                {NAV_SECTIONS.map((section, index) => (
+                  <div key={section.title} className="shell-nav-section">
                     <Skeleton className="shell-section-label h-[1lh] w-20" />
                     <div className="shell-nav-list">
-                      {Array.from(
-                        { length: section === 0 ? 5 : 3 },
-                        (_, index) => (
+                      {Array.from({ length: navRowCounts[index] ?? 0 }).map(
+                        (_, row) => (
                           <Skeleton
-                            key={index}
+                            key={row}
                             shape="control"
                             className="h-(--row-h-menu) w-full"
                           />
@@ -756,38 +973,72 @@ function PvcTubesSkeleton() {
 
 function ColourProgramSkeleton() {
   const canManage = useActionAllowed("job_work.manage");
+  const canAddMasters = useActionAllowed("masters.manage");
+  const companyId = useMasters((state) => state.activeCompanyId);
+  const companiesLoaded = useMasters((state) => state.companiesLoaded);
+  // Mirror the loaded page's company gate: once companies are known and
+  // none is active, the page drops its header action and shows the
+  // no-company empty state instead of the register. While companies are
+  // still loading the action stays optimistic, like the owner boot.
+  const noCompany = companiesLoaded && !companyId;
   return (
     <PageLayout role="status" aria-label="Loading color program">
-      <PageHeaderSkeleton actions={canManage ? 1 : 0} />
+      <PageHeaderSkeleton actions={canManage && !noCompany ? 1 : 0} />
       <JobWorkTabsSkeleton />
-      <MetricStrip
-        className="register-summary"
-        label="Color program summary"
-        metrics={[
-          { label: "Planned", value: undefined, unit: "kg" },
-          { label: "Delivered", value: undefined, unit: "kg" },
-          { label: "Pending", value: undefined, unit: "kg" },
-        ]}
-      />
-      <section className="register-section" aria-hidden>
-        <RegisterToolbarSkeleton
-          showFilters
-          description="Planned weight against deliveries per shade, delivery party and broker."
-        />
+      {noCompany ? (
         <RegisterCard>
-          <RegisterRowsSkeleton
-            kind="colorProgram"
-            rows={3}
-            label="Loading color program"
-          />
+          <Empty className="m-3 border-0 md:m-4" aria-hidden>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Building2 aria-hidden />
+              </EmptyMedia>
+              <EmptyTitle>Add a company first</EmptyTitle>
+              <EmptyDescription>
+                Color program entries belong to a company.
+              </EmptyDescription>
+            </EmptyHeader>
+            {canAddMasters && (
+              <EmptyContent>
+                <Skeleton
+                  shape="pill"
+                  className="h-(--control-h) w-32 max-w-full"
+                />
+              </EmptyContent>
+            )}
+          </Empty>
         </RegisterCard>
-      </section>
+      ) : (
+        <>
+          <MetricStrip
+            className="register-summary"
+            label="Color program summary"
+            metrics={[
+              { label: "Planned", value: undefined, unit: "kg" },
+              { label: "Delivered", value: undefined, unit: "kg" },
+              { label: "Pending", value: undefined, unit: "kg" },
+            ]}
+          />
+          <section className="register-section" aria-hidden>
+            <RegisterToolbarSkeleton
+              showFilters
+              description="Planned weight against deliveries per shade, delivery party and broker."
+            />
+            <RegisterCard>
+              <RegisterRowsSkeleton
+                kind="colorProgram"
+                rows={3}
+                label="Loading color program"
+              />
+            </RegisterCard>
+          </section>
+        </>
+      )}
     </PageLayout>
   );
 }
 
 /** The reconciliation statement's quality cards, as the phone renders them. */
-function ReconciliationCardsSkeleton() {
+function ReconciliationCardsSkeleton({ canSettle }: { canSettle: boolean }) {
   return (
     <ul className="receipt-cards" aria-hidden>
       {[0, 1].map((card) => (
@@ -814,12 +1065,16 @@ function ReconciliationCardsSkeleton() {
               </div>
             ))}
           </dl>
-          <RegisterCardActions>
-            <Skeleton
-              shape="pill"
-              className="h-(--control-h-sm) min-h-(--touch-min) w-16"
-            />
-          </RegisterCardActions>
+          {/* Only a role that may settle sees the card's action row, exactly
+           * as the loaded quality card gates it. */}
+          {canSettle && (
+            <RegisterCardActions>
+              <Skeleton
+                shape="pill"
+                className="h-(--control-h-sm) min-h-(--touch-min) w-16"
+              />
+            </RegisterCardActions>
+          )}
         </li>
       ))}
     </ul>
@@ -961,19 +1216,20 @@ function ReconciliationSkeleton() {
             <Skeleton className="h-[1lh] w-44 leading-(--leading-heading)" />
           }
         />
-        {/* The statement's weights note rides while the statement loads,
-         * exactly where the loaded section renders it, so the quality card
-         * keeps its place across the handoff. */}
+        {/* The statement's weights note is constant copy, so it rides the
+         * loading state as real text: the note wraps to the exact lines the
+         * loaded one does on every viewport, so the quality card keeps its
+         * place across the handoff. */}
         <div className="register-note">
-          <Skeleton className="size-(--icon-size) shrink-0" />
-          <div className="min-w-0 flex-1">
-            <Skeleton className="h-[1lh] w-full" />
-            <Skeleton className="h-[1lh] w-56 max-w-full" />
-          </div>
+          <Info aria-hidden />
+          <p>
+            Weights only, no prices. Closing tracks opening stock plus yarn sent
+            and gain, minus returns and settlements.
+          </p>
         </div>
         <RegisterCard>
           {phone ? (
-            <ReconciliationCardsSkeleton />
+            <ReconciliationCardsSkeleton canSettle={canSettle} />
           ) : (
             <ReconciliationTableSkeleton canSettle={canSettle} />
           )}
@@ -985,6 +1241,13 @@ function ReconciliationSkeleton() {
 
 function MastersSkeleton() {
   const canManage = useActionAllowed("masters.manage");
+  const [params] = useSearchParams();
+  // The list the address points at owns the toolbar's scope line; an absent
+  // or unknown list opens Companies, exactly as the loaded page resolves it,
+  // so a deep link's description wraps to the loaded list's own lines.
+  const list =
+    MASTER_LISTS.find((item) => item.kind === params.get("list")) ??
+    MASTER_LISTS[0];
   return (
     <PageLayout role="status" aria-label="Loading Masters">
       <PageHeaderSkeleton actions={canManage ? 1 : 0} />
@@ -1000,7 +1263,7 @@ function MastersSkeleton() {
       <section className="register-section" aria-hidden>
         <RegisterToolbarSkeleton
           showFilters={false}
-          description="Your company details and challan terms."
+          description={list.description}
         />
         <RegisterCard className="master-register">
           <RegisterRowsSkeleton kind="masters" label="Loading Masters" />

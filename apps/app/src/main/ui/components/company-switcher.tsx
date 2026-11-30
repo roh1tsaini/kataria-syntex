@@ -7,11 +7,16 @@ import { COMPANY_DETAILS } from "@kataria-syntex/shared/business";
 import { useMasters } from "@/store/masters";
 import { Button } from "@/ui/components/ui/button";
 import { Select, SelectContent, SelectItem } from "@/ui/components/ui/select";
-const ThinCreateDialog = lazy(() =>
+const loadThinCreateDialog = () =>
   import("@/ui/components/ui/picker").then((m) => ({
     default: m.ThinCreateDialog,
-  })),
-);
+  }));
+const ThinCreateDialog = lazy(loadThinCreateDialog);
+// The company form opens from the list's footer, so its chunk warms on the
+// hover or focus that precedes the tap.
+const prefetchThinCreateDialog = () => {
+  void loadThinCreateDialog().catch(() => {});
+};
 import { cn } from "@/ui/lib/cn";
 import { blockWorkNavigation } from "@/ui/lib/save-guard";
 
@@ -89,6 +94,8 @@ export const CompanySwitcher = memo(function CompanySwitcher({
                 variant="ghost"
                 shape="control"
                 className="w-full justify-start gap-2 rounded-(--radius-menu-item) px-3 font-medium text-foreground"
+                onPointerEnter={prefetchThinCreateDialog}
+                onFocus={prefetchThinCreateDialog}
                 onClick={() => {
                   // A newly created company becomes the active one; keep
                   // unfinished work from losing its context with this switch.

@@ -11,11 +11,16 @@ import {
 } from "lucide-react";
 import { api, friendlyError, useAuth } from "@kataria-syntex/app-core";
 import type { QrLoginInfo } from "@kataria-syntex/shared";
-const QrScannerDialog = lazy(() =>
+const loadQrScannerDialog = () =>
   import("@/ui/components/qr-scanner-dialog").then((m) => ({
     default: m.QrScannerDialog,
-  })),
-);
+  }));
+const QrScannerDialog = lazy(loadQrScannerDialog);
+// The scanner opens on the first scan tap, so its chunk warms on the intent
+// signals before it.
+const prefetchQrScannerDialog = () => {
+  void loadQrScannerDialog().catch(() => {});
+};
 import { SuffixInput } from "@/ui/components/suffix-input";
 import { Button } from "@/ui/components/ui/button";
 import { LoadingButton } from "@/ui/components/loading-button";
@@ -210,6 +215,8 @@ export function CodeEntryForm({
             variant="outline"
             className="device-approval-choice"
             onClick={startScan}
+            onPointerEnter={prefetchQrScannerDialog}
+            onFocus={prefetchQrScannerDialog}
           >
             <span className="device-approval-choice-icon">
               <ScanLine aria-hidden />
@@ -278,7 +285,12 @@ export function CodeEntryForm({
                   <p>
                     Show a fresh QR code on the other device and scan it again.
                   </p>
-                  <Button variant="outline" onClick={startScan}>
+                  <Button
+                    variant="outline"
+                    onClick={startScan}
+                    onPointerEnter={prefetchQrScannerDialog}
+                    onFocus={prefetchQrScannerDialog}
+                  >
                     <ScanLine aria-hidden />
                     Scan again
                   </Button>
@@ -447,6 +459,8 @@ export function CodeEntryForm({
               size="lg"
               disabled={busy}
               onClick={startScan}
+              onPointerEnter={prefetchQrScannerDialog}
+              onFocus={prefetchQrScannerDialog}
             >
               <ScanLine aria-hidden />
               Scan QR code instead

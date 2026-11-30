@@ -16,6 +16,7 @@ import {
   RegisterCard,
   RegisterTable,
 } from "@/ui/components/register-card";
+import { CountPillSkeleton } from "@/ui/components/register-chrome";
 import { RegisterRowsSkeleton } from "@/ui/components/register-loading";
 import { ScreenNotice } from "@/ui/components/screen-notice";
 import {
@@ -333,9 +334,15 @@ export function DevicesPanel() {
       <section className="register-section" ref={sectionRef}>
         <RegisterBar
           title={
-            <h2 tabIndex={-1} data-devices-heading>
-              Signed-in sessions
-            </h2>
+            <>
+              <h2 tabIndex={-1} data-devices-heading>
+                Signed-in sessions
+              </h2>
+              {/* RegisterBar renders a counted pill only, so the loading pill
+               * rides in the title slot, the same flex position the count
+               * takes once the rows land. */}
+              {showSkeleton && <CountPillSkeleton />}
+            </>
           }
           count={
             pendingFirstLoad || (loadError && ordered.length === 0)

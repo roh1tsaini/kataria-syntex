@@ -33,11 +33,16 @@ import {
 } from "@kataria-syntex/app-core";
 
 type RegisterPeriod = Parameters<typeof registerPeriodBounds>[0];
-const StickerPrintDialog = lazy(() =>
+const loadStickerPrintDialog = () =>
   import("@/ui/components/sticker-print-dialog").then((module) => ({
     default: module.StickerPrintDialog,
-  })),
-);
+  }));
+const StickerPrintDialog = lazy(loadStickerPrintDialog);
+// Stickers open from a row action or the entry's page, so the chunk loads the
+// moment a row signals intent instead of on the first cold tap.
+const prefetchStickerPrintDialog = () => {
+  void loadStickerPrintDialog().catch(() => {});
+};
 import {
   invalidateOperations,
   useOperationRegister,
@@ -556,6 +561,7 @@ export function PackingPage() {
                           style={{
                             transform: `translateY(${virtualRow.start}px)`,
                           }}
+                          onPointerEnter={prefetchStickerPrintDialog}
                         >
                           <RegisterCardHeader
                             quantity={
@@ -579,6 +585,7 @@ export function PackingPage() {
                               onClick={() =>
                                 appendLayer({ kind: "view", id: row.id })
                               }
+                              onFocus={prefetchStickerPrintDialog}
                             >
                               {packingTitle(row)}
                             </button>
@@ -681,6 +688,7 @@ export function PackingPage() {
                                   : undefined
                               }
                               ref={tableWindow.measureElement}
+                              onPointerEnter={prefetchStickerPrintDialog}
                             >
                               <td>
                                 <div className="min-w-0">
@@ -690,6 +698,7 @@ export function PackingPage() {
                                     onClick={() =>
                                       appendLayer({ kind: "view", id: row.id })
                                     }
+                                    onFocus={prefetchStickerPrintDialog}
                                   >
                                     {packingTitle(row)}
                                   </button>
@@ -804,6 +813,8 @@ export function PackingPage() {
                 company={companyId}
                 id={layer.id}
                 onBack={back}
+                skeletonWidth="compact"
+                skeletonHasDescription
               >
                 {(record, lockedBoxIds) => (
                   <PackingDetailsPage

@@ -24,12 +24,21 @@ export function OperationRecordPage<K extends OperationKind>({
   company,
   id,
   onBack,
+  skeletonWidth = "form",
+  skeletonHasDescription = false,
   children,
 }: {
   kind: K;
   company: string;
   id: string;
   onBack: () => void;
+  /**
+   * The loaded page's work width: detail pages are compact, editors are
+   * forms, so the placeholder holds the column the record will occupy.
+   */
+  skeletonWidth?: "form" | "compact";
+  /** Detail pages explain the entry under their title; editors do not. */
+  skeletonHasDescription?: boolean;
   children: (
     record: OperationRecords[K],
     lockedBoxIds: readonly string[],
@@ -39,7 +48,14 @@ export function OperationRecordPage<K extends OperationKind>({
   if (query.data) {
     return children(query.data.record, query.data.lockedBoxIds ?? []);
   }
-  if (!query.isError) return <WorkLayerSkeleton width="form" onBack={onBack} />;
+  if (!query.isError)
+    return (
+      <WorkLayerSkeleton
+        width={skeletonWidth}
+        hasDescription={skeletonHasDescription}
+        onBack={onBack}
+      />
+    );
   // A missing entry never loads on a second try, so it gets a calm empty
   // state instead of a retry that fails every time.
   const missing =

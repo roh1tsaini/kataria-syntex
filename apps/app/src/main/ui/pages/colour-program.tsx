@@ -2342,14 +2342,19 @@ export function ColourProgramPage() {
             title="Job work"
             titleRef={registerTitleRef}
             action={
-              canManage &&
-              companyId && (
+              /* The action mounts from its first frame: withholding it
+                 until a company arrives shifted the wide header. The
+                 button waits for the active company instead, and once
+                 companies are known with none active the empty state
+                 owns the page without an action. */
+              canManage && (companyId || !companiesLoaded) ? (
                 <PagePrimaryAction
+                  disabled={!companyId}
                   icon={<Plus aria-hidden />}
                   label="Plan shade"
                   onClick={() => appendLayer({ kind: "new" })}
                 />
-              )
+              ) : undefined
             }
           />
           <JobWorkTabs active="Color program" />
