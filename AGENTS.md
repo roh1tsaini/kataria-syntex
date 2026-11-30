@@ -67,12 +67,12 @@
 - Prefer app-owned UI with minimal component dependencies; implementation: `apps/app/design.md` Section 3.
 - Phone navigation can follow iOS visual patterns; the iOS platform stays excluded.
 - UI, UX, code structure, naming and tooling choices are delegated.
-- For whole-app UI polish, make minor consistency fixes directly, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and labelled table actions are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
+- For whole-app UI polish, proceed with minor consistency fixes without asking first, but ask Rohit before major layout, design or behavior replacements. Compact register summaries/toolbars and labelled table actions are approved. Preserve the sliding phone sidebar; modern motion and page-flicker fixes are delegated.
 - Use grouped, numbered multiple-choice questions with a recommended option and a short tradeoff. Record confirmed answers; never treat a recommendation or silence as agreement. Note separate topics and ask their related questions in sequence without losing the active discussion.
 - Keep staff sign-in simple under `apps/app/spec.md` Confirmed rebuild requirements. Do not introduce shared/personal device categories, Windows-profile requirements or repeat questions about the settled persistent sign-in policy.
-- Read `AI-MODELS.md` before delegating work; it owns model selection, concurrency limits and per-task thinking levels.
+- Read `AI-MODELS.md` before delegating work; it owns coordinator and sub-agent roles, model selection, concurrency limits, heavy-compute scheduling and per-task thinking levels.
 - Divide work into small, independent assignments with self-contained briefs.
-- Do the work directly when that is quickest; delegate when parallel sub-agents help. Brief sub-agents to act with full agency and carry their piece to done, rather than asking the controller at every step.
+- Brief sub-agents to act with full agency and carry their piece to done, rather than asking the controller at every step.
 - Substantial forms and detail tasks use dedicated pages. Quick filters and ordinary choices stay in context on phone and wide layouts. Presentation and consistent action placement are owned by `apps/app/design.md`; workflow and return behavior are owned by `apps/app/spec.md` Page workflows and small popups.
 - Fix doc rules that cause stalling, start questions or poor UI.
 
@@ -148,6 +148,7 @@
 - For business changes, verify shared logic and behavior in affected shells.
 - Review `git diff` against the owning spec and fix issues found.
 - Run full root gates (`bun run typecheck`, `bun run lint`, `bun run build`, `bun run format:check`) for releases or broad changes.
+- Schedule builds, browser tests and other heavy checks under the concurrency rule in `AI-MODELS.md`.
 - Check changed-file formatting with `bunx prettier --check`; report unrelated failures.
 - Android sync and APK builds (`apps/android`), Electron packaging (`electron:package`), and Playwright browser suites (`test:e2e`, `test:ui`, `test:all`) run on GitHub Actions CI only; never install Android SDK or Playwright browsers, package Electron installers, or run Android sync, Gradle APK, or Playwright suites locally.
 - When Electron or Android shells are affected, run local `typecheck`, `lint`, and `apps/app` `build:electron` (for Electron main and preload bundles) and rely on CI for packaging, Android sync and APK assembly, and Playwright browser tests.
@@ -266,18 +267,18 @@
 
 **5. Working agreement and doc ownership**
 
-| File                  | Owns                                                       |
-| --------------------- | ---------------------------------------------------------- |
-| `AGENTS.md`           | Agent rules and business context                           |
-| `AI-MODELS.md`        | Delegated model selection, concurrency and thinking levels |
-| `README.md`           | Workspace map and doc index                                |
-| `apps/app/spec.md`    | Business contract and technical behavior                   |
-| `apps/app/design.md`  | Business-app UI values and screen recipes                  |
-| `apps/app/backlog.md` | Planned work and open decisions                            |
-| `apps/web/APP.md`     | Website routes, content, inquiry flow and SEO              |
-| `apps/web/design.md`  | Website UI values and identity                             |
-| `apps/docs/APP.md`    | Shared-document site routes and headers                    |
-| `DEPLOY.md`           | Operations, CI, secrets setup and backups                  |
+| File                  | Owns                                                                              |
+| --------------------- | --------------------------------------------------------------------------------- |
+| `AGENTS.md`           | Agent rules and business context                                                  |
+| `AI-MODELS.md`        | Coordinator and sub-agent roles, model selection, concurrency and thinking levels |
+| `README.md`           | Workspace map and doc index                                                       |
+| `apps/app/spec.md`    | Business contract and technical behavior                                          |
+| `apps/app/design.md`  | Business-app UI values and screen recipes                                         |
+| `apps/app/backlog.md` | Planned work and open decisions                                                   |
+| `apps/web/APP.md`     | Website routes, content, inquiry flow and SEO                                     |
+| `apps/web/design.md`  | Website UI values and identity                                                    |
+| `apps/docs/APP.md`    | Shared-document site routes and headers                                           |
+| `DEPLOY.md`           | Operations, CI, secrets setup and backups                                         |
 
 - Finish each task before starting dependent work. Keep docs and behavior aligned.
 - Never read, open, echo, copy or commit `.env*` or `.dev.vars` files.
