@@ -24,11 +24,13 @@
     position: absolute;
     inset: 0;
     pointer-events: none;
+    /* An angled, tight-edged band reads as one glint crossing the box; the
+       wider transparent shoulders keep it from washing the whole surface. */
     background: linear-gradient(
-      90deg,
-      transparent 0%,
+      105deg,
+      transparent 20%,
       var(--skeleton-sheen) 50%,
-      transparent 100%
+      transparent 80%
     );
     transform: translateX(-100%);
     animation: skeleton-shimmer var(--duration-skeleton) var(--ease-pulse)

@@ -35,6 +35,12 @@
   display: none;
 }
 
+/* The reserved notes slot exists only inside phone register summaries, so it
+ * stays hidden on wide and everywhere else. */
+.metric-strip-notes-empty {
+  display: none;
+}
+
 /* A pending refetch keeps the figures that are already on screen, dimmed, so
  * they never read as the answer for the new criteria. Reduced motion removes
  * the fade through the global motion reset. */
@@ -110,7 +116,12 @@
   color: var(--muted-foreground);
   font-size: var(--text-meta);
   line-height: var(--leading-body);
-  overflow-wrap: anywhere;
+  /* Wide keeps every tile's note at one line, so a long note at the 768px
+     step never wraps the tile taller than its neighbours; the full text
+     stays on hover through the title attribute. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Wide strips keep one note line even when no tile has a note, so every
@@ -2035,16 +2046,23 @@ button.receipt-title {
   .register-summary[data-filtered] .metric-strip-caption {
     display: none;
   }
+  /* A fixed two-column grid gives every count the same row layout at every
+     phone width: three metrics read 2 + 1 and six read 2 + 2 + 2, in the
+     skeleton and the loaded strip alike, so pairs never flip between wrap
+     and fit as figures arrive. */
   .register-summary .metric-strip-grid,
   .register-summary[data-count] .metric-strip-grid {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: var(--space-1);
     column-gap: var(--space-3);
   }
+  .register-summary[data-count="1"] .metric-strip-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .register-summary .metric {
-    display: inline-flex;
+    display: flex;
+    min-width: 0;
     flex-direction: row;
     flex-wrap: nowrap;
     align-items: baseline;
@@ -2058,8 +2076,11 @@ button.receipt-title {
   }
   .register-summary .metric-value {
     order: 1;
+    display: inline-flex;
     min-height: 1lh;
+    flex-shrink: 0;
     flex-wrap: nowrap;
+    align-items: baseline;
     gap: var(--space-1);
     margin-top: 0;
     color: var(--foreground);
@@ -2071,11 +2092,15 @@ button.receipt-title {
      MetricStrip keeps the same compact geometry, not just register
      summaries. The wide skeleton already rides its 1lh utility class. */
   .metric-strip .metric-value .ui-skeleton {
-    width: 2.75rem;
+    width: 3.75rem;
     height: 1em;
   }
   .register-summary .metric-label {
     order: 2;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: var(--text-meta);
     font-weight: 400;
     line-height: var(--leading-body);
@@ -2092,6 +2117,12 @@ button.receipt-title {
     color: var(--muted-foreground);
     font-size: var(--text-meta);
     line-height: var(--leading-body);
+  }
+  /* A summary whose figures carry no note still reserves the same line, so
+     the toolbar under it starts at one fixed height whether notes arrive
+     with the data or not. The placeholder is invisible and aria-hidden. */
+  .register-summary .metric-strip-notes-empty {
+    visibility: hidden;
   }
   :root[data-text-large] .register-summary .metric-label {
     white-space: normal;
@@ -2205,6 +2236,13 @@ button.receipt-title {
   }
   .register-reveal-end {
     padding: var(--space-grid);
+    /* The floating action pill rides the viewport's bottom corner, where a
+       short register can place this row right beside it: the count reads
+       from the start edge and the pill keeps its own inline room, so the
+       label never sits under the capsule. */
+    justify-content: flex-start;
+    text-align: start;
+    padding-inline-end: calc(var(--control-h-lg) + var(--space-6));
   }
   /* The phone cards sit inside the view panel wrapper, so the sibling rule
      above never reaches them. A virtual card list keeps the divider under its
@@ -2226,6 +2264,12 @@ button.receipt-title {
   }
   .receipt-card:last-child {
     border-bottom: 0;
+  }
+  /* Skeleton cards share the loaded card's 12px padding, so each placeholder
+     row holds the loaded row's exact height and the swap never shrinks the
+     list by a card's worth of padding. */
+  .register-loading-card {
+    padding: var(--surface-padding);
   }
   .ui-register [data-slot="empty"] {
     padding-block: var(--space-8);

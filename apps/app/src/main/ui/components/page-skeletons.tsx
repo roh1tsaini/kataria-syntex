@@ -5,7 +5,7 @@ import {
   canWork,
   type WorkPermission,
 } from "@kataria-syntex/shared/work-role-core";
-import { supportsWorkTabs } from "@/lib/platform";
+import { desktopWindow, supportsWorkTabs } from "@/lib/platform";
 import { useDevicePermissions } from "@/lib/device-permissions";
 import { dragStyle } from "@/ui/components/title-bar";
 import { Skeleton } from "@/ui/components/motion";
@@ -24,6 +24,13 @@ import { useRegisterView } from "@/ui/hooks/use-register-view";
 import { useSkeletonPresence } from "@/ui/hooks/use-loading-delay";
 import { useFormFactor, useSidebarOpen } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
+// The skeleton's classes live in the shell's own stylesheets, which load
+// with the lazy app-shell and page chunks. Self-importing them keeps the
+// boot skeleton styled from its first paint instead of flashing unstyled.
+import "@/ui/components/shell.css";
+import "@/ui/components/work-tabs.css";
+import "@/ui/components/process-overview.css";
+import "@/ui/styles/job-work.css";
 export {
   AuthSkeleton,
   DownloadSkeleton,
@@ -44,8 +51,10 @@ function PageHeaderSkeleton({ actions = 1 }: { actions?: 0 | 1 | 2 }) {
     <div className="page-header" aria-hidden>
       <div className="page-header-main">
         {/* The heading bar wears the real title's own typography, so its
-         * height is the loaded `.page-title` line box on phone and wide. */}
-        <Skeleton className="page-title h-[1lh] w-40 max-w-full md:w-56" />
+         * height is the loaded `.page-title` line box on phone and wide.
+         * The size and leading repeat the class's own values, so even a
+         * late style chunk cannot change the bar's height. */}
+        <Skeleton className="page-title h-[1lh] w-40 max-w-full text-(length:--text-page) leading-[1.15] md:w-56" />
         {actions > 0 && (
           <div className="page-header-action hidden md:flex">
             {actions === 2 && (
@@ -340,6 +349,15 @@ function RecycleBinSkeleton() {
       <PageHeaderSkeleton actions={0} />
       <section className="register-section" aria-hidden>
         <RegisterToolbarSkeleton />
+        {/* The retention note rides while the bin loads, exactly where the
+         * page renders it, so the card keeps its place when data lands. */}
+        <div className="register-note">
+          <Skeleton className="size-(--icon-size) shrink-0" />
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-[1lh] w-full" />
+            <Skeleton className="h-[1lh] w-56 max-w-full" />
+          </div>
+        </div>
         <RegisterCard>
           <RegisterRowsSkeleton
             kind="recycle"
@@ -363,6 +381,11 @@ export function ShellBootSkeleton() {
   const sidebarOpen = useSidebarOpen();
   const { pathname } = useLocation();
   const tabbed = !phone && supportsWorkTabs();
+  // The wide top bar appears exactly when the shell renders one: work-tab
+  // layouts, the desktop window's drag strip, or a closed sidebar needing
+  // its open control. Wide Android keeps its sidebar and has no work tabs,
+  // so its column starts at the page surface like the shell's does.
+  const topbar = tabbed || desktopWindow() !== null || !sidebarOpen;
   useSkeletonPresence(true);
 
   return (
@@ -374,40 +397,45 @@ export function ShellBootSkeleton() {
     >
       <div className="shell-body">
         <aside className="shell-sidebar" aria-hidden>
-          <div className="shell-sidebar-panel">
-            <div className="shell-brand-row" style={dragStyle}>
-              <div className="flex min-w-0 flex-1 items-center gap-3 px-2">
-                <Skeleton shape="control" className="size-7 shrink-0" />
-                <Skeleton className="h-3.5 w-28 max-w-full" />
-              </div>
-              <Skeleton
-                shape="circle"
-                className="size-(--control-h) shrink-0"
-              />
-            </div>
-            <div className="shell-search-trigger-wrap">
-              <Skeleton shape="control" className="h-(--control-h) w-full" />
-            </div>
-            <div className="shell-navigation">
-              {[0, 1].map((section) => (
-                <div key={section} className="shell-nav-section">
-                  <Skeleton className="shell-section-label h-[1lh] w-20" />
-                  <div className="shell-nav-list">
-                    {Array.from(
-                      { length: section === 0 ? 5 : 3 },
-                      (_, index) => (
-                        <Skeleton
-                          key={index}
-                          shape="control"
-                          className="h-(--row-h-menu) w-full"
-                        />
-                      ),
-                    )}
-                  </div>
+          {/* Phone never mounts the wide sidebar's panel, exactly as the
+           * shell does: the drawer owns phone navigation, so the boot
+           * phone DOM holds no desktop bars. */}
+          {!phone && (
+            <div className="shell-sidebar-panel">
+              <div className="shell-brand-row" style={dragStyle}>
+                <div className="flex min-w-0 flex-1 items-center gap-3 px-2">
+                  <Skeleton shape="control" className="size-7 shrink-0" />
+                  <Skeleton className="h-3.5 w-28 max-w-full" />
                 </div>
-              ))}
+                <Skeleton
+                  shape="circle"
+                  className="size-(--control-h) shrink-0"
+                />
+              </div>
+              <div className="shell-search-trigger-wrap">
+                <Skeleton shape="control" className="h-(--control-h) w-full" />
+              </div>
+              <div className="shell-navigation">
+                {[0, 1].map((section) => (
+                  <div key={section} className="shell-nav-section">
+                    <Skeleton className="shell-section-label h-[1lh] w-20" />
+                    <div className="shell-nav-list">
+                      {Array.from(
+                        { length: section === 0 ? 5 : 3 },
+                        (_, index) => (
+                          <Skeleton
+                            key={index}
+                            shape="control"
+                            className="h-(--row-h-menu) w-full"
+                          />
+                        ),
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
         </aside>
         <div className="app-shell-col">
           {phone ? (
@@ -418,7 +446,7 @@ export function ShellBootSkeleton() {
                 <Skeleton shape="circle" className="size-(--control-h)" />
               </div>
             </header>
-          ) : (
+          ) : topbar ? (
             <header
               className={
                 tabbed ? "shell-topbar shell-topbar-tabbed" : "shell-topbar"
@@ -440,10 +468,17 @@ export function ShellBootSkeleton() {
                 />
               )}
             </header>
-          )}
+          ) : null}
           <div className="shell-scroll">
-            <main className="shell-main">
-              <div className="shell-page-stage" aria-hidden>
+            {/* The loaded tabbed shell zeroes `.shell-main`'s own padding
+             * and moves it onto the tab page (16px top, gutter inline), so
+             * the boot frame wears the same pair and the wide page holds
+             * its boxes through the handoff. */}
+            <main className={cn("shell-main", tabbed && "shell-main-tabbed")}>
+              <div
+                className={cn("shell-page-stage", tabbed && "shell-tab-page")}
+                aria-hidden
+              >
                 {routeSkeleton(pathname) ?? <HomeSkeleton />}
               </div>
             </main>
@@ -926,6 +961,16 @@ function ReconciliationSkeleton() {
             <Skeleton className="h-[1lh] w-44 leading-(--leading-heading)" />
           }
         />
+        {/* The statement's weights note rides while the statement loads,
+         * exactly where the loaded section renders it, so the quality card
+         * keeps its place across the handoff. */}
+        <div className="register-note">
+          <Skeleton className="size-(--icon-size) shrink-0" />
+          <div className="min-w-0 flex-1">
+            <Skeleton className="h-[1lh] w-full" />
+            <Skeleton className="h-[1lh] w-56 max-w-full" />
+          </div>
+        </div>
         <RegisterCard>
           {phone ? (
             <ReconciliationCardsSkeleton />

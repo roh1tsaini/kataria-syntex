@@ -448,9 +448,11 @@ export function RecycleBinPage() {
               }
             />
           </RegisterToolbar>
-          {/* An empty bin already explains the 30-day rule in its empty
-              state, so the note waits for the first record. */}
-          {(summary?.total ?? 0) > 0 && (
+          {/* The note is static policy copy, so it rides the loading state
+              too: the card keeps its place when data lands, and an empty
+              bin hides the note because its empty state already explains
+              the rule. */}
+          {(query.isPending || (summary?.total ?? 0) > 0) && (
             <div className="register-note" role="note">
               <Info aria-hidden />
               <p>

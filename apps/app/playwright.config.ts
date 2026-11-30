@@ -66,6 +66,18 @@ export default defineConfig({
         hasTouch: true,
       },
     },
+    // Rohit's Android phone is 360 CSS px wide. The cold-boot and
+    // loading-geometry suites also run at that exact width, so a boot or
+    // zero-shift fix that holds at 390 cannot regress at 360.
+    {
+      name: "phone-small",
+      use: {
+        viewport: { width: 360, height: 800 },
+        isMobile: true,
+        hasTouch: true,
+      },
+      testMatch: /(cold-boot|loading-consistency)\.spec\.ts/,
+    },
     // The anti-flicker suite also runs with real animations: reduced motion
     // hides exactly the opacity and clone behavior these tests watch, so
     // CI replays them on the wide and phone devices with motion enabled.

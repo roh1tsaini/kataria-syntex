@@ -5,6 +5,13 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { appQueryClient } from "@/lib/query";
 import { configureToasts, useAuth } from "@kataria-syntex/app-core";
 import { toast } from "@/ui/components/toast";
+import "@/ui/globals.css";
+// Part of the eager boot shell stylesheet set with globals.css: the shell
+// chunk that otherwise carries it loads after first paint, and the
+// ShellBootSkeleton and route skeletons draw from it. Both stay above the
+// App import so in dev mode the base styles evaluate before any component
+// CSS the app graph pulls in.
+import "@/ui/components/shell.css";
 import { App, prefetchRoute } from "@/ui/App";
 import { initTheme } from "@/ui/hooks/use-theme";
 import {
@@ -16,7 +23,6 @@ import {
 } from "@/lib/platform";
 import { reloadOnStaleChunk } from "@/lib/lazy-route";
 import { installWorkShortcuts } from "@/ui/lib/work-shortcuts";
-import "@/ui/globals.css";
 
 initTheme();
 // Shell shortcuts answer from the first paint: the shell mounts only after

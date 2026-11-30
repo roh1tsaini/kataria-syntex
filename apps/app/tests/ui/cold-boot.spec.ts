@@ -1,0 +1,166 @@
+import type { Page } from "@playwright/test";
+import { test, expect } from "./fixtures/app";
+
+/** One measured element box: its offset from the viewport top-left. */
+type Box = { top: number; left: number; height: number };
+type BootFrame = {
+  pageTitle: Box | null;
+  metricStrip: Box | null;
+  toolbar: Box | null;
+  register: Box | null;
+};
+
+/** Bounding box of the first node a selector paints. Retained work-tab
+ * panes and hidden layers keep extra matches in the DOM, so a hidden match
+ * must never shadow the visible page's chrome. */
+async function frameBoxes(page: Page): Promise<BootFrame> {
+  return page.evaluate(() => {
+    const box = (selector: string): Box | null => {
+      for (const node of document.querySelectorAll(selector)) {
+        if (!node.getClientRects().length) continue;
+        const rect = node.getBoundingClientRect();
+        return { top: rect.top, left: rect.left, height: rect.height };
+      }
+      return null;
+    };
+    return {
+      pageTitle: box(".page-title"),
+      metricStrip: box(".metric-strip"),
+      toolbar: box(".register-toolbar"),
+      register: box(".ui-register"),
+    };
+  });
+}
+
+function hold() {
+  let release = () => {};
+  const promise = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { promise, release };
+}
+
+/** The absolute drift of one measure between the boot frame and the loaded
+ * page. Both boxes must exist: a cold boot that loses chrome between the
+ * skeleton and the shell is a layout jump whatever the numbers say. */
+function drift(
+  name: string,
+  before: Box | null,
+  after: Box | null,
+  measure: "top" | "left" | "height",
+): number {
+  expect(
+    before,
+    `${name} paints while the boot skeleton is on screen`,
+  ).not.toBeNull();
+  expect(
+    after,
+    `${name} stays mounted once the register has loaded`,
+  ).not.toBeNull();
+  if (!before || !after) return Number.POSITIVE_INFINITY;
+  return Math.abs(after[measure] - before[measure]);
+}
+
+/**
+ * Cold boot holds its geometry. While the lazy app-shell chunk is in flight
+ * the `ShellBootSkeleton` paints, styled only by the eager stylesheets; the
+ * shell and register that replace it must land on the same boxes. The
+ * 47px PVC tubes phone jump lived exactly in that handoff, so the metric
+ * strip's height is measured straight across the swap: the boot skeleton's
+ * reserved strip (placeholder bars and its reserved notes line) against the
+ * loaded strip holding real figures and notes.
+ */
+for (const path of ["/pvc-tubes", "/raw-material"]) {
+  test(`cold boot on ${path} holds the boot frame until the loaded register`, async ({
+    page,
+  }) => {
+    const phone = (page.viewportSize()?.width ?? 0) < 768;
+    const chunk = hold();
+    // Holding the shell chunk keeps the Suspense fallback
+    // (`ShellBootSkeleton`) on screen, so the boot frame can be measured
+    // before the shell ever mounts. The demo API still answers auth, which
+    // is all the boot skeleton needs to show the signed-in shape.
+    await page.route("**/src/main/ui/components/app-shell*", async (route) => {
+      await chunk.promise;
+      await route.continue();
+    });
+
+    await page.goto(path);
+    const boot = page.locator('[role="status"][aria-label="Loading app"]');
+    await expect(boot).toBeVisible();
+
+    // `shell.css` is an eager import of main.tsx: the boot skeleton must
+    // paint with the shell's own flex column, not an unstyled stack of divs.
+    const bootDisplay = await page.evaluate(() => {
+      const root = document.querySelector(".app-shell-root");
+      return root === null ? null : getComputedStyle(root).display;
+    });
+    expect(bootDisplay, "the boot shell paints with the eager shell.css").toBe(
+      "flex",
+    );
+    if (phone) {
+      // Phone never mounts the wide sidebar's panel, exactly as the loaded
+      // shell does; a desktop sidebar in the boot frame would shift the
+      // whole page column when the real shell replaces it.
+      await expect(page.locator(".shell-sidebar-panel")).toHaveCount(0);
+    }
+
+    const bootBoxes = await frameBoxes(page);
+
+    chunk.release();
+    await expect(boot).toHaveCount(0);
+    await expect(page.locator(".register-loading")).toHaveCount(0);
+    // The register can mount before its figures land, so the strip's
+    // skeleton bars and the phone notes reserve must clear too: the boxes
+    // below are measured against a strip holding real figures and notes.
+    await expect(page.locator(".metric-strip .ui-skeleton")).toHaveCount(0);
+    await expect(page.locator(".register-loading-reserve")).toHaveCount(0);
+
+    const loadedBoxes = await frameBoxes(page);
+    expect(
+      drift(
+        ".page-title top",
+        bootBoxes.pageTitle,
+        loadedBoxes.pageTitle,
+        "top",
+      ),
+      "the loaded title lands on the boot skeleton's title",
+    ).toBeLessThanOrEqual(2);
+    expect(
+      drift(
+        ".page-title left",
+        bootBoxes.pageTitle,
+        loadedBoxes.pageTitle,
+        "left",
+      ),
+      "the loaded title keeps the boot skeleton's left edge",
+    ).toBeLessThanOrEqual(2);
+    expect(
+      drift(
+        ".metric-strip height",
+        bootBoxes.metricStrip,
+        loadedBoxes.metricStrip,
+        "height",
+      ),
+      "the loaded summary keeps the boot strip's height",
+    ).toBeLessThanOrEqual(2);
+    expect(
+      drift(
+        ".register-toolbar top",
+        bootBoxes.toolbar,
+        loadedBoxes.toolbar,
+        "top",
+      ),
+      "the loaded toolbar starts where the boot skeleton's did",
+    ).toBeLessThanOrEqual(2);
+    expect(
+      drift(
+        ".ui-register top",
+        bootBoxes.register,
+        loadedBoxes.register,
+        "top",
+      ),
+      "the loaded register card starts where the boot skeleton's did",
+    ).toBeLessThanOrEqual(2);
+  });
+}

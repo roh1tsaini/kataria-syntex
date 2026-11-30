@@ -1,5 +1,7 @@
 import * as React from "react";
 import { cn } from "@/ui/lib/utils";
+// Cards appear on public skeletons; their shared rules load with the component.
+import "./primitives.css";
 
 function Card({ className, ...props }: React.ComponentProps<"div">) {
   return (

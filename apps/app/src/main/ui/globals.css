@@ -209,8 +209,9 @@
   --skeleton-surface: color-mix(in srgb, var(--foreground) 9%, var(--card));
   /* The sheen band that sweeps a skeleton: card light in light modes, a
      faint foreground glint in dark ones. Both resolve per skin through the
-     semantic tokens. */
-  --skeleton-sheen: color-mix(in oklab, var(--card) 55%, transparent);
+     semantic tokens, and the band stays clearly lighter than the surface so
+     the sweep reads as a glint, not a dull grey wash. */
+  --skeleton-sheen: color-mix(in oklab, var(--card) 72%, transparent);
   --overlay-padding: var(--space-5);
   --control-px: var(--space-3);
   --radius-inner: max(
@@ -538,7 +539,7 @@
   --update: #c3a8f5;
   /* The dark sheen glints from the near-white foreground instead of the dark
      card, so the sweep reads against the muted surface. */
-  --skeleton-sheen: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --skeleton-sheen: color-mix(in oklab, var(--foreground) 18%, transparent);
   /* Dark soft fills carry more of the status ink than light ones so a badge
      reads as tinted on the darker cards; each keeps its ink readable on the
      fill. */

@@ -64,18 +64,31 @@ export function MetricStrip({
                 // One line tall, matching the loaded value's line box.
                 <Skeleton className="h-lh w-20 max-w-full md:w-28" />
               ) : (
-                <>
-                  <span>{value}</span>
-                  {unit && <span className="metric-unit">{unit}</span>}
-                </>
+                <span>{value}</span>
               )}
+              {/* The unit rides in both states, so the loaded figure never
+                  widens the line the placeholder left. */}
+              {unit && <span className="metric-unit">{unit}</span>}
             </dd>
-            {detail && <dd className="metric-detail">{detail}</dd>}
+            {detail && (
+              /* Wide clamps long notes to one line; the full text stays on
+                 hover. */
+              <dd className="metric-detail" title={detail}>
+                {detail}
+              </dd>
+            )}
           </div>
         ))}
       </dl>
-      {phoneNotes.length > 0 && (
+      {phoneNotes.length > 0 ? (
         <p className="metric-strip-notes">{phoneNotes.join(" · ")}</p>
+      ) : (
+        /* Phone reserves the notes line even when no metric carries a note,
+           so the toolbar keeps one fixed position while data loads. CSS
+           hides the placeholder outside phone register summaries. */
+        <p className="metric-strip-notes metric-strip-notes-empty" aria-hidden>
+          &nbsp;
+        </p>
       )}
     </div>
   );

@@ -1,4 +1,7 @@
 import { cn } from "@/ui/lib/cn";
+// The skeleton surface and its sheen ride with the component, so a Skeleton
+// never paints before its own CSS has loaded.
+import "@/ui/components/ui/primitives.css";
 
 /**
  * Rounding presets matched to what the placeholder stands in for. Text lines

@@ -3,6 +3,9 @@ import { PageLayout } from "@/ui/components/page-layout";
 import { Skeleton } from "@/ui/components/motion";
 import { useShellBackAction } from "@/ui/components/shell-back";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+// The work page geometry this placeholder borrows rides with it, so the page
+// header and body never paint unstyled while the route chunk loads.
+import "@/ui/components/shell.css";
 
 /** A working Back while the record loads, so a slow or stalled load never traps staff. */
 function SkeletonBack({ onBack }: { onBack: () => void }) {

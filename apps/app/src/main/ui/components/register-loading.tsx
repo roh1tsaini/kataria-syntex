@@ -6,6 +6,9 @@ import {
 import { RegisterBoardSkeleton } from "@/ui/components/register-board-skeleton";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { cn } from "@/ui/lib/cn";
+// The wide sends and arrivals placeholder renders the real `.job-table`, so
+// its column rules load with the skeleton instead of after the data swap.
+import "@/ui/styles/job-work.css";
 
 export type RegisterKind =
   | "orders"
@@ -163,7 +166,7 @@ export function RegisterRowsSkeleton({
                 <div className="flex h-[1lh] items-center">
                   <Skeleton className="h-2.5 w-2/3" />
                 </div>
-                {(kind === "raw" || kind === "sends") && (
+                {(kind === "raw" || kind === "sends" || kind === "pvc") && (
                   <div className="flex h-[1lh] items-center">
                     <Skeleton className="h-2.5 w-1/3" />
                   </div>

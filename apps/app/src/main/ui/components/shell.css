@@ -1859,12 +1859,14 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   }
   /* Keep the last row clear of the floating action. The portalled action is no
      longer inside `.shell-main`, so the clearance follows the shell column as
-     well as the inline fallback. */
+     well as the inline fallback. The loading placeholder holds the same
+     clearance, so the scroll extent never jumps when data replaces it. */
   .shell-main:has(.page-primary-action),
   .app-shell-col:has(.mobile-primary-action-host .page-primary-action)
     .shell-main,
   .shell-main:has(.register-board),
-  .shell-main:has(.receipt-cards) {
+  .shell-main:has(.receipt-cards),
+  .shell-main:has(.register-loading) {
     padding-bottom: calc(
       var(--control-h-lg) + var(--space-group) * 2 + var(--space-grid) +
         var(--safe-area-inset-bottom)
