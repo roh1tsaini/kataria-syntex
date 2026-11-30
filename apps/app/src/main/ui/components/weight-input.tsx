@@ -3,8 +3,10 @@ import {
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type ComponentProps,
   type RefObject,
 } from "react";
@@ -13,6 +15,10 @@ import { ScanLine } from "lucide-react";
 import { useCameraAvailability } from "@/ui/hooks/use-camera-available";
 import { useDevicePermissions } from "@/lib/device-permissions";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
+import {
+  getKeyboardInsetState,
+  subscribeKeyboardInsetState,
+} from "@/ui/lib/keyboard-inset";
 import {
   InputGroup,
   InputGroupAddon,
@@ -55,148 +61,76 @@ function loadScanDialog(): Promise<ScanDialog> {
   return scanDialog;
 }
 
-/** Gap between the pill and the keyboard, bottom bar or sheet. */
-const PILL_GAP = 12;
+/** Sheet cards that dock one shared Scan weight button in their bottom strip:
+ *  only a form dialog renders the strip the button portals into. */
+const SHEET_HOST_SELECTOR = '[data-slot="dialog-content"]';
 
-type BlurHandler = () => void;
+/** The strip a phone sheet keeps inside its card for the shared Scan button. */
+const SCAN_SLOT_SELECTOR = '[data-slot="sheet-scan-slot"]';
 
-const activePointers = new Set<number>();
-const pendingPointerBlurs = new Set<BlurHandler>();
-const sheetPillSpaces = new Map<symbol, number>();
-let pointerListenerCount = 0;
-let tapInFlight = false;
-let safetyTimer: number | null = null;
+type SheetScanEntry = {
+  input: HTMLInputElement;
+  label: string;
+  /** Opens this field's scanner, or its camera prompt first on Android. */
+  open: () => void;
+  /** This field's scanner chunk is still arriving after a tap. */
+  opening: boolean;
+  /** This field's scanner or camera prompt is open. */
+  overlayOpen: boolean;
+};
 
-/** A tap can deliver its click a task after it lifts; the collapse waits. */
-const SAFETY_FLUSH_MS = 500;
+type SheetScanRegistry = {
+  /** Bumped whenever the sheet's weight fields or their scan state change. */
+  version: number;
+  /** The sheet's editable weight fields in mount order; the first owns the button. */
+  entries: SheetScanEntry[];
+  /** The sheet's most recently focused editable weight field, if still mounted. */
+  lastFocused: SheetScanEntry | null;
+  /** The shared button element, set while its owner renders it. */
+  button: HTMLButtonElement | null;
+  listeners: Set<() => void>;
+};
 
-function syncSheetPillSpace() {
-  if (typeof document === "undefined") return;
-  const root = document.documentElement;
-  let maxSpace = 0;
-  for (const space of sheetPillSpaces.values()) {
-    if (space > maxSpace) maxSpace = space;
+const sheetRegistries = new WeakMap<Element, SheetScanRegistry>();
+
+function ensureSheetRegistry(sheet: Element): SheetScanRegistry {
+  let registry = sheetRegistries.get(sheet);
+  if (!registry) {
+    registry = {
+      version: 0,
+      entries: [],
+      lastFocused: null,
+      button: null,
+      listeners: new Set(),
+    };
+    sheetRegistries.set(sheet, registry);
   }
-  if (maxSpace > 0) {
-    root.style.setProperty("--weight-scan-pill-space", `${maxSpace}px`);
-  } else {
-    root.style.removeProperty("--weight-scan-pill-space");
-  }
+  return registry;
 }
 
-function clearSafetyFlush() {
-  if (safetyTimer === null) return;
-  window.clearTimeout(safetyTimer);
-  safetyTimer = null;
+function readSheetRegistry(sheet: Element): SheetScanRegistry | null {
+  return sheetRegistries.get(sheet) ?? null;
 }
 
-function flushPointerBlurs() {
-  clearSafetyFlush();
-  const handlers = [...pendingPointerBlurs];
-  pendingPointerBlurs.clear();
-  for (const handler of handlers) handler();
+function notifySheetScan(registry: SheetScanRegistry) {
+  registry.version += 1;
+  for (const listener of registry.listeners) listener();
 }
 
-/** Covers a tap that never turns into a click, such as a cancelled gesture. */
-function scheduleSafetyFlush() {
-  if (safetyTimer !== null) return;
-  safetyTimer = window.setTimeout(() => {
-    safetyTimer = null;
-    if (activePointers.size === 0) {
-      tapInFlight = false;
-      flushPointerBlurs();
-    }
-  }, SAFETY_FLUSH_MS);
-}
-
-function onWindowPointerDown(event: PointerEvent) {
-  clearSafetyFlush();
-  tapInFlight = true;
-  activePointers.add(event.pointerId);
-}
-
-function onWindowPointerUp(event: PointerEvent) {
-  activePointers.delete(event.pointerId);
-  if (activePointers.size === 0) {
-    scheduleSafetyFlush();
-  }
-}
-
-function onWindowPointerCancel(event: PointerEvent) {
-  activePointers.delete(event.pointerId);
-  // A cancelled gesture never produces a click, so nothing is waiting.
-  if (activePointers.size > 0) return;
-  tapInFlight = false;
-  flushPointerBlurs();
-}
-
-/**
- * The sheet gives up the pill's gap only once the tap has landed. Capture
- * marks the click as landed and queues a 0 ms fallback in case a handler stops
- * propagation; bubble flushes immediately once all click handlers finish.
- */
-function onWindowClickCapture() {
-  tapInFlight = false;
-  if (pendingPointerBlurs.size > 0) {
-    window.setTimeout(() => {
-      if (
-        !tapInFlight &&
-        activePointers.size === 0 &&
-        pendingPointerBlurs.size > 0
-      ) {
-        flushPointerBlurs();
-      }
-    }, 0);
-  }
-}
-
-function onWindowClick() {
-  tapInFlight = false;
-  if (pendingPointerBlurs.size > 0) flushPointerBlurs();
-}
-
-function onWindowKeyDown(event: KeyboardEvent) {
-  // Keyboard navigation supersedes any earlier tap that did not produce a click.
-  if (event.key === "Tab" && activePointers.size === 0) {
-    tapInFlight = false;
-  }
-}
-
-function onWindowBlur() {
-  activePointers.clear();
-  // Leaving the app can dismiss the sheet without a click; keep the gap for
-  // the moment a tap still needs it and collapse once nothing arrives.
-  if (pendingPointerBlurs.size > 0) scheduleSafetyFlush();
-}
-
-function retainPointerTracking() {
-  if (typeof window === "undefined") return () => {};
-  if (pointerListenerCount === 0) {
-    window.addEventListener("pointerdown", onWindowPointerDown, true);
-    window.addEventListener("pointerup", onWindowPointerUp, true);
-    window.addEventListener("pointercancel", onWindowPointerCancel, true);
-    window.addEventListener("click", onWindowClickCapture, true);
-    window.addEventListener("click", onWindowClick);
-    window.addEventListener("keydown", onWindowKeyDown, true);
-    window.addEventListener("blur", onWindowBlur);
-  }
-  pointerListenerCount += 1;
-  return () => {
-    pointerListenerCount -= 1;
-    if (pointerListenerCount === 0) {
-      window.removeEventListener("pointerdown", onWindowPointerDown, true);
-      window.removeEventListener("pointerup", onWindowPointerUp, true);
-      window.removeEventListener("pointercancel", onWindowPointerCancel, true);
-      window.removeEventListener("click", onWindowClickCapture, true);
-      window.removeEventListener("click", onWindowClick);
-      window.removeEventListener("keydown", onWindowKeyDown, true);
-      window.removeEventListener("blur", onWindowBlur);
-      clearSafetyFlush();
-      activePointers.clear();
-      tapInFlight = false;
-      pendingPointerBlurs.clear();
-    }
-  };
+/** Keeps every sheet weight field re-rendering with the shared button's state. */
+function useSheetScanVersion(registry: SheetScanRegistry | null) {
+  const subscribe = useCallback(
+    (listener: () => void) => {
+      if (!registry) return () => {};
+      registry.listeners.add(listener);
+      return () => {
+        registry.listeners.delete(listener);
+      };
+    },
+    [registry],
+  );
+  const getSnapshot = useCallback(() => registry?.version ?? 0, [registry]);
+  useSyncExternalStore(subscribe, getSnapshot, () => 0);
 }
 
 const TABBABLE_SELECTOR = [
@@ -244,9 +178,9 @@ function focusNextTabbableAfter(
 /**
  * The one input for every weight staff can put on a scale. Typing works as in
  * any field; where a camera exists, a Scan action reads the scale's display
- * and only fills the field. Phone shows it as a pill floating above the soft
- * keyboard while the field or pill has focus; wide keeps a small icon in the
- * field.
+ * and only fills the field. Phone docks one shared Scan weight button in a
+ * sheet's bottom strip, or floats a pill above the keyboard on full pages;
+ * wide keeps a small icon in the field.
  * Rules: spec.md "Weight scanning".
  */
 export function WeightInput({
@@ -277,7 +211,6 @@ export function WeightInput({
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const scanRef = useRef<HTMLButtonElement | null>(null);
-  const pendingBlurRef = useRef<BlurHandler | null>(null);
   const phone = useFormFactor();
   const [focused, setFocused] = useState(false);
   const noteId = useId();
@@ -304,52 +237,18 @@ export function WeightInput({
   const activeNote = note && note.value === value ? note.problem : null;
   const editable = !readOnly && !disabled;
   const canScan = cameraAvailable && editable;
-  const showPill = phone && canScan && focused && !open && !promptOpen;
+  // The phone sheet hosting this field, with the strip its card docks the
+  // shared Scan button in; null on full pages and on hosts without the strip.
+  const [scanSheet, setScanSheet] = useState<{
+    sheet: Element;
+    slot: Element;
+  } | null>(null);
+  // This field's entry in its sheet's registry, present while registered.
+  const [scanEntry, setScanEntry] = useState<SheetScanEntry | null>(null);
+  const showPill =
+    phone && canScan && focused && !open && !promptOpen && !scanSheet;
 
-  const clearPendingBlur = useCallback(() => {
-    if (!pendingBlurRef.current) return;
-    pendingPointerBlurs.delete(pendingBlurRef.current);
-    pendingBlurRef.current = null;
-  }, []);
-
-  useEffect(
-    () => (phone && canScan ? retainPointerTracking() : undefined),
-    [phone, canScan],
-  );
-  useEffect(() => clearPendingBlur, [clearPendingBlur]);
-
-  const scheduleBlur = (relatedTarget: EventTarget | null) => {
-    const isStillActive = () =>
-      document.activeElement === inputRef.current ||
-      document.activeElement === scanRef.current;
-    // Screen readers can move focus onto the pill before activating it.
-    if (relatedTarget === scanRef.current) return;
-    // A tap elsewhere can move focus before its click is dispatched; the sheet
-    // keeps the pill's gap until that click has landed.
-    if (tapInFlight || activePointers.size > 0) {
-      clearPendingBlur();
-      const finish = () => {
-        pendingBlurRef.current = null;
-        if (!isStillActive()) setFocused(false);
-      };
-      pendingBlurRef.current = finish;
-      pendingPointerBlurs.add(finish);
-      return;
-    }
-    // Moving focus between weight fields keeps the sheet space open across the handoff.
-    if (
-      relatedTarget instanceof HTMLElement &&
-      relatedTarget.dataset.weightInput === "true"
-    ) {
-      queueMicrotask(() => {
-        if (!isStillActive()) setFocused(false);
-      });
-      return;
-    }
-    setFocused(false);
-  };
-
-  const startScan = () => {
+  const startScan = useCallback(() => {
     if (opening) return;
     setOpening(true);
     loadScanDialog()
@@ -365,9 +264,9 @@ export function WeightInput({
           }),
       )
       .finally(() => setOpening(false));
-  };
+  }, [opening]);
 
-  const askForCamera = () => {
+  const askForCamera = useCallback(() => {
     void loadScanDialog().catch(() => {});
     loadPromptSheet().then(
       (component) => {
@@ -376,7 +275,7 @@ export function WeightInput({
       },
       () => startScan(),
     );
-  };
+  }, [startScan]);
 
   const use = (weight: FittedWeight) => {
     onChange(weight.value);
@@ -385,29 +284,139 @@ export function WeightInput({
     );
   };
 
+  // A phone field inside a sheet never floats: the sheet docks one shared
+  // Scan button in its own card instead. A host without the strip (a
+  // standalone action sheet or an alert) keeps scanSheet null, so the
+  // floating pill still serves the field. Layout timing puts the slot in
+  // state before the first paint, so the button portals in with the sheet
+  // instead of appearing one frame late.
+  useLayoutEffect(() => {
+    if (!phone) {
+      setScanSheet(null);
+      return;
+    }
+    const sheet = inputRef.current?.closest(SHEET_HOST_SELECTOR) ?? null;
+    const slot = sheet?.querySelector(SCAN_SLOT_SELECTOR) ?? null;
+    if (!sheet || !slot) {
+      setScanSheet(null);
+      return;
+    }
+    setScanSheet((current) =>
+      current?.sheet === sheet ? current : { sheet, slot },
+    );
+  }, [phone]);
+
+  // Register with the sheet's registry so its first mounted editable weight
+  // field can render the one shared Scan button; every field feeds it a
+  // target. Layout timing keeps the registry and the button in step with
+  // the sheet's own pre-paint mount.
+  useLayoutEffect(() => {
+    const sheet = scanSheet;
+    const input = inputRef.current;
+    if (!phone || !cameraAvailable || !editable || !sheet?.slot || !input) {
+      return;
+    }
+    const registry = ensureSheetRegistry(sheet.sheet);
+    const entry: SheetScanEntry = {
+      input,
+      label: "",
+      open: () => {},
+      opening: false,
+      overlayOpen: false,
+    };
+    registry.entries.push(entry);
+    if (registry.lastFocused === null && document.activeElement === input) {
+      registry.lastFocused = entry;
+    }
+    notifySheetScan(registry);
+    setScanEntry(entry);
+    // The sheet has a weight to scan, so its reader is worth prefetching.
+    void loadScanDialog().catch(() => {});
+    return () => {
+      registry.entries = registry.entries.filter(
+        (candidate) => candidate !== entry,
+      );
+      if (registry.lastFocused === entry) {
+        registry.lastFocused = registry.entries[0] ?? null;
+      }
+      notifySheetScan(registry);
+      setScanEntry(null);
+    };
+  }, [phone, cameraAvailable, editable, scanSheet]);
+
+  // Keep this field's registry entry live; the sheet's shared button reads
+  // it before painting, so its label and state never lag a frame behind.
+  useLayoutEffect(() => {
+    const sheet = scanSheet?.sheet;
+    if (!scanEntry || !sheet) return;
+    scanEntry.label = label;
+    scanEntry.open = needsCameraAccess ? askForCamera : startScan;
+    scanEntry.opening = opening;
+    scanEntry.overlayOpen = open || promptOpen;
+    notifySheetScan(ensureSheetRegistry(sheet));
+  }, [
+    scanEntry,
+    scanSheet,
+    label,
+    needsCameraAccess,
+    opening,
+    open,
+    promptOpen,
+    askForCamera,
+    startScan,
+  ]);
+
+  const scanRegistry =
+    scanSheet && scanEntry ? readSheetRegistry(scanSheet.sheet) : null;
+  useSheetScanVersion(scanRegistry);
+
+  // The scanner returns focus to whichever Scan control opened it: this
+  // field's own trigger or pill, or the sheet's shared button when another
+  // field owns it. Reading the element live keeps every case exact.
+  const scanControlRef = useMemo<RefObject<HTMLButtonElement | null>>(
+    () => ({
+      get current() {
+        const sheet = scanSheet?.sheet;
+        return sheet
+          ? (readSheetRegistry(sheet)?.button ?? null)
+          : scanRef.current;
+      },
+    }),
+    [scanSheet],
+  );
+
   return (
     <>
       <InputGroup>
         <InputGroupInput
           ref={inputRef}
-          data-weight-input="true"
           value={value}
           readOnly={readOnly}
           disabled={disabled}
           onChange={(event) => onChange(event.target.value)}
           onFocus={(event) => {
-            clearPendingBlur();
+            const sheet = scanSheet?.sheet;
+            if (scanEntry && sheet) {
+              const registry = readSheetRegistry(sheet);
+              if (registry && registry.lastFocused !== scanEntry) {
+                registry.lastFocused = scanEntry;
+                notifySheetScan(registry);
+              }
+            }
             if (phone && canScan) {
-              flushPointerBlurs();
-              // The phone pill is the only Scan control here, so start its
-              // code while staff type instead of on the tap that needs it.
+              // The Scan action is one tap away while staff type, so start
+              // its code now instead of on the tap that needs it.
               void loadScanDialog().catch(() => {});
             }
             setFocused(true);
             onFocus?.(event);
           }}
           onBlur={(event) => {
-            scheduleBlur(event.relatedTarget);
+            // The pill stays while focus moves straight onto it, which
+            // screen readers can do before activating it.
+            if (event.relatedTarget !== scanRef.current) {
+              setFocused(false);
+            }
             onBlur?.(event);
           }}
           onKeyDown={(event) => {
@@ -489,6 +498,11 @@ export function WeightInput({
           </span>
         )}
       </InputGroup>
+      {scanRegistry &&
+        scanRegistry.entries[0] === scanEntry &&
+        scanSheet?.slot && (
+          <SheetScanButton slot={scanSheet.slot} registry={scanRegistry} />
+        )}
       {showPill && (
         <ScanPill
           buttonRef={scanRef}
@@ -496,11 +510,8 @@ export function WeightInput({
           label={label}
           opening={opening}
           onScan={needsCameraAccess ? askForCamera : startScan}
-          onEnter={() => {
-            clearPendingBlur();
-            setFocused(true);
-          }}
-          onLeave={scheduleBlur}
+          onEnter={() => setFocused(true)}
+          onLeave={() => setFocused(false)}
         />
       )}
       {activeNote && (
@@ -526,7 +537,7 @@ export function WeightInput({
           unit={unit}
           onUse={use}
           returnFocus={inputRef}
-          dismissFocus={scanRef}
+          dismissFocus={scanControlRef}
         />
       )}
     </>
@@ -534,10 +545,74 @@ export function WeightInput({
 }
 
 /**
- * Phone Scan action: floats just above the soft keyboard (or above the page's
- * bottom action bar when the keyboard resizes the page) while its weight field
- * or the pill itself has focus. Inside a form sheet it opens a gap under the
- * sheet instead, so it never covers the sheet's fields or buttons.
+ * The one Scan weight button a phone sheet docks in its card. It targets the
+ * field staff focused last (or the sheet's first weight field), stays visible
+ * while any editable weight field remains, and hides only while a scanner or
+ * camera prompt is open. Only the sheet's first mounted weight field renders
+ * it; natural DOM order in the sheet's strip places it after the fields.
+ */
+function SheetScanButton({
+  slot,
+  registry,
+}: {
+  slot: Element;
+  registry: SheetScanRegistry;
+}) {
+  const buttonId = useId();
+  // The button cancels the pointerdown default to keep the field's focus and
+  // keyboard, which also suppresses `:active`, so the echo comes from state.
+  const [pressed, setPressed] = useState(false);
+  const target = registry.lastFocused ?? registry.entries[0] ?? null;
+  const overlayOpen = registry.entries.some((entry) => entry.overlayOpen);
+
+  useEffect(() => {
+    if (!pressed) return;
+    const release = () => setPressed(false);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+    return () => {
+      window.removeEventListener("pointerup", release);
+      window.removeEventListener("pointercancel", release);
+    };
+  }, [pressed]);
+
+  if (overlayOpen || !target) return null;
+
+  return createPortal(
+    <button
+      ref={(node) => {
+        registry.button = node;
+      }}
+      type="button"
+      className="weight-scan-sheet-button"
+      aria-describedby={buttonId}
+      aria-busy={target.opening || undefined}
+      data-pressed={pressed ? "" : undefined}
+      // Keep focus, and so the keyboard, on the weight field while tapping.
+      onPointerDown={(event) => {
+        event.preventDefault();
+        if (event.button === 0) setPressed(true);
+      }}
+      onPointerLeave={() => setPressed(false)}
+      onPointerEnter={() => void loadScanDialog().catch(() => {})}
+      onFocus={() => void loadScanDialog().catch(() => {})}
+      onClick={() => target.open()}
+    >
+      {target.opening ? <Spinner aria-hidden /> : <ScanLine aria-hidden />}
+      Scan weight
+      <span id={buttonId} hidden>
+        For {target.label}
+      </span>
+    </button>,
+    slot,
+  );
+}
+
+/**
+ * Phone Scan action for full pages: floats just above the soft keyboard, or
+ * above the page's bottom action bar while the keyboard is closed, for as
+ * long as its weight field or the pill itself has focus. Sheets dock their
+ * own in-card Scan button instead of floating one.
  */
 function ScanPill({
   buttonRef,
@@ -555,7 +630,7 @@ function ScanPill({
   opening: boolean;
   onScan: () => void;
   onEnter: () => void;
-  onLeave: (relatedTarget: EventTarget | null) => void;
+  onLeave: () => void;
 }) {
   const pillId = useId();
   // The pill cancels the pointerdown default to keep the keyboard up, which
@@ -576,34 +651,20 @@ function ScanPill({
   useLayoutEffect(() => {
     const pill = buttonRef.current;
     if (!pill) return;
-    const holderId = Symbol();
-    const inSheet = Boolean(
-      fieldRef.current?.closest('[data-slot="dialog-content"]'),
-    );
     const actions = fieldRef.current
       ?.closest("[data-work-page]")
       ?.querySelector(".work-page-actions");
-    const viewport = window.visualViewport;
     const place = () => {
-      // Pinch zoom also shrinks the visual viewport; only a keyboard counts.
-      const visibleBottom =
-        viewport && viewport.scale <= 1.01
-          ? viewport.offsetTop + viewport.height
-          : window.innerHeight;
+      // One shared keyboard store keeps the pill on the real keyboard edge in
+      // every shell, including the edge-to-edge Android APK.
+      const { inset, visibleBottom } = getKeyboardInsetState();
       let anchor = visibleBottom;
-      if (inSheet) {
-        sheetPillSpaces.set(holderId, pill.offsetHeight + PILL_GAP);
-        syncSheetPillSpace();
-      } else {
-        // A bottom bar still on screen (keyboard resized the page) stays clear.
-        const bar = actions?.getBoundingClientRect();
-        if (
-          bar &&
-          bar.height > 0 &&
-          bar.top < visibleBottom &&
-          bar.bottom > visibleBottom - pill.offsetHeight - PILL_GAP
-        )
-          anchor = bar.top;
+      // A bottom bar still on screen stays clear; with the keyboard up it
+      // may sit on the keyboard (a resized visual viewport) or behind it
+      // (the Android APK keeps the window full-height).
+      const bar = actions?.getBoundingClientRect();
+      if (bar && bar.height > 0 && bar.top < visibleBottom) {
+        anchor = inset > 0 ? Math.min(visibleBottom, bar.top) : bar.top;
       }
       pill.style.setProperty(
         "--weight-scan-pill-offset",
@@ -611,25 +672,13 @@ function ScanPill({
       );
     };
     place();
-    // The sheet just gained the pill's height; keep the focused field in view.
-    const reveal = inSheet
-      ? requestAnimationFrame(() =>
-          fieldRef.current?.scrollIntoView({ block: "nearest" }),
-        )
-      : 0;
-    viewport?.addEventListener("resize", place);
-    viewport?.addEventListener("scroll", place);
+    const unsubscribeKeyboard = subscribeKeyboardInsetState(place);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, { capture: true, passive: true });
     return () => {
-      cancelAnimationFrame(reveal);
-      viewport?.removeEventListener("resize", place);
-      viewport?.removeEventListener("scroll", place);
+      unsubscribeKeyboard();
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
-      if (sheetPillSpaces.delete(holderId)) {
-        queueMicrotask(syncSheetPillSpace);
-      }
     };
   }, [buttonRef, fieldRef]);
 
@@ -669,7 +718,7 @@ function ScanPill({
       }}
       onBlur={(event) => {
         if (event.relatedTarget !== fieldRef.current) {
-          onLeave(event.relatedTarget);
+          onLeave();
         }
       }}
     >

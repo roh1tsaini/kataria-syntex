@@ -3,6 +3,7 @@ import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog
 import { cn } from "@/ui/lib/utils";
 import { useFormFactor } from "@/ui/hooks/use-form-factor";
 import { useSheetDragDismiss } from "@/ui/hooks/use-sheet-drag-dismiss";
+import { useSheetResizeMotion } from "./sheet-morph";
 import "./primitives.css";
 
 import { Button } from "@/ui/components/ui/button";
@@ -90,6 +91,10 @@ function AlertDialogContent({
 }) {
   const phone = useFormFactor();
   const closeRef = React.useContext(AlertDialogCloseRefContext);
+  // The popup only mounts while the alert is open, so this is "phone and
+  // open": a phone alert opened over an active keyboard joins the same
+  // minimal-lift controller as the other islands.
+  const sheetRef = useSheetResizeMotion(phone);
   const dragEnabled = phone && dragDismiss !== false;
   const dragDismissRef = useSheetDragDismiss({
     enabled: dragEnabled,
@@ -98,15 +103,17 @@ function AlertDialogContent({
       else closeRef?.current?.click();
     },
   });
-  // The drag hook and any caller-supplied ref share the node: a plain
-  // ref={dragDismissRef} would let the props spread clobber the hook's ref.
+  // The drag hook, the sheet controller and any caller-supplied ref share
+  // the node: a plain ref={dragDismissRef} would let the props spread
+  // clobber the hooks' refs.
   const popupRef = React.useCallback(
     (node: HTMLDivElement | null) => {
+      sheetRef(node);
       dragDismissRef(node);
       if (typeof ref === "function") ref(node);
       else if (ref) ref.current = node;
     },
-    [dragDismissRef, ref],
+    [sheetRef, dragDismissRef, ref],
   );
   return (
     <AlertDialogPortal>

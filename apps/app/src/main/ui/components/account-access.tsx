@@ -22,7 +22,7 @@ export function AccountAccess() {
     }
   }
   return (
-    <main className="min-h-dvh px-(--gutter) pt-[calc(var(--space-section)+max(var(--safe-area-inset-top),var(--chrome-top-inset)))] pb-(--space-section)">
+    <main className="min-h-dvh px-(--gutter) pt-[calc(var(--space-section)+max(var(--safe-area-inset-top),var(--chrome-top-inset)))] pb-[calc(var(--space-section)+var(--keyboard-inset,0px))]">
       <PageLayout width="compact">
         <PageHeader
           title="Account access"

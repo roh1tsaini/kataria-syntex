@@ -21,6 +21,9 @@ class MainActivity : BridgeActivity() {
         registerPlugin(AppAppearancePlugin::class.java)
         registerPlugin(LocalCachePlugin::class.java)
         registerPlugin(PermissionsPlugin::class.java)
+        // IME height and safe areas for the page's keyboard handling: the
+        // window draws edge to edge and never resizes for the keyboard.
+        registerPlugin(KeyboardInsetsPlugin::class.java)
         super.onCreate(savedInstanceState)
 
         // Android 15 enforces this for the app's target SDK. Earlier versions

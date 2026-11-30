@@ -1848,13 +1848,16 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-scroll:has(.work-page-actions) {
     scroll-padding-bottom: calc(
       var(--control-h) + var(--surface-padding) * 2 + var(--space-grid) +
-        var(--safe-area-inset-bottom)
+        var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
     );
   }
   .shell-main {
     min-height: 0;
     padding: var(--gutter) max(var(--gutter), var(--safe-area-inset-right))
-      max(var(--space-7), var(--safe-area-inset-bottom))
+      calc(
+        max(var(--space-7), var(--safe-area-inset-bottom)) +
+          var(--keyboard-inset, 0px)
+      )
       max(var(--gutter), var(--safe-area-inset-left));
   }
   /* Keep the last row clear of the floating action. The portalled action is no
@@ -1869,13 +1872,16 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
   .shell-main:has(.register-loading) {
     padding-bottom: calc(
       var(--control-h-lg) + var(--space-group) * 2 + var(--space-grid) +
-        var(--safe-area-inset-bottom)
+        var(--safe-area-inset-bottom) + var(--keyboard-inset, 0px)
     );
   }
   /* A dedicated work page hides the background register's FAB, so cancel the
      FAB clearance even while a background register remains mounted. */
   .shell-main:has(.work-page-actions) {
-    padding-bottom: max(var(--space-7), var(--safe-area-inset-bottom));
+    padding-bottom: calc(
+      max(var(--space-7), var(--safe-area-inset-bottom)) +
+        var(--keyboard-inset, 0px)
+    );
   }
   .page-header-action {
     justify-content: flex-start;
@@ -1886,7 +1892,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
      through; the hairline above it keeps the bar's own edge readable. */
   .work-page-actions {
     position: sticky;
-    bottom: 0;
+    /* The bar rides above the soft keyboard instead of being covered by it:
+       edge-to-edge mode (setDecorFitsSystemWindows(false)) means the window
+       never resizes for the IME, and KeyboardInsetsPlugin exposes the occlusion
+       to the page through --keyboard-inset. */
+    bottom: var(--keyboard-inset, 0px);
     z-index: 20;
     margin-inline: calc(-1 * max(var(--gutter), var(--safe-area-inset-left)))
       calc(-1 * max(var(--gutter), var(--safe-area-inset-right)));
@@ -2340,7 +2350,11 @@ body:has(.shell-nav-drawer[data-swiping]) .app-shell-col {
     flex-direction: column;
     max-height: 100%;
     min-width: 0;
-    padding: var(--surface-padding);
+    /* The keyboard covers the overlay's lower end; the results box ends
+       above it so no row scrolls out of sight behind the keyboard. */
+    padding: var(--surface-padding) var(--surface-padding)
+      calc(var(--surface-padding) + var(--keyboard-inset, 0px))
+      var(--surface-padding);
     border: var(--border-w) solid var(--border);
     border-radius: var(--radius-overlay);
     background: var(--card);

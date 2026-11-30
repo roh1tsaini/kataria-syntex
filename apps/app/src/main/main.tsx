@@ -14,6 +14,7 @@ import "@/ui/globals.css";
 import "@/ui/components/shell.css";
 import { App, prefetchRoute } from "@/ui/App";
 import { initTheme } from "@/ui/hooks/use-theme";
+import { initKeyboardInset } from "@/ui/lib/keyboard-inset";
 import {
   configureWebCore,
   initializeDesktopChrome,
@@ -25,6 +26,9 @@ import { reloadOnStaleChunk } from "@/lib/lazy-route";
 import { installWorkShortcuts } from "@/ui/lib/work-shortcuts";
 
 initTheme();
+// One soft-keyboard subscription for every shell: page scrollers, sheets and
+// the scan pill read the same occlusion state (ui/lib/keyboard-inset.ts).
+initKeyboardInset();
 // Shell shortcuts answer from the first paint: the shell mounts only after
 // sign-in resolves, so a key pressed before that is queued, not dropped.
 installWorkShortcuts();

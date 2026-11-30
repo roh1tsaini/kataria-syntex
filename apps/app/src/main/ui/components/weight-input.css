@@ -3,8 +3,10 @@
   color: var(--warning);
 }
 
-/* Phone: the Scan action floats centered just above the soft keyboard while
-   a weight field has focus. Solid surface, so no backdrop blur to pay for. */
+/* Phone full pages: the Scan action floats centered just above the soft
+   keyboard, or above the page's bottom action bar, while a weight field has
+   focus. Solid surface, so no backdrop blur to pay for. Sheets dock their own
+   in-card Scan button instead of floating one. */
 .weight-scan-pill {
   position: fixed;
   z-index: 60;
@@ -82,6 +84,75 @@
   from {
     opacity: 0;
     transform: translateY(var(--space-2)) scale(0.95);
+  }
+}
+
+/* Phone sheets: the one shared Scan weight capsule docked in the sheet card's
+   bottom strip. It lives in the card's own flow, so it needs no fixed
+   positioning, float shadow or keyboard-gap machinery. */
+.weight-scan-sheet-button {
+  position: static;
+  display: inline-flex;
+  min-height: max(var(--control-h), var(--touch-min));
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-inline: auto;
+  padding-inline: var(--space-4) var(--space-5);
+  border: var(--border-w) solid var(--border);
+  border-radius: var(--radius-full);
+  background: var(--secondary);
+  color: var(--foreground);
+  font-size: var(--text-body);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    scale var(--duration-fast) var(--ease-out),
+    background-color var(--duration-fast) var(--ease-out);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.weight-scan-sheet-button > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  color: var(--primary);
+}
+
+/* The tap echo comes from state as well as `:active`, because the button
+   cancels the pointerdown default that would otherwise start it. */
+.weight-scan-sheet-button:active,
+.weight-scan-sheet-button[data-pressed] {
+  background: var(--surface-active);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .weight-scan-sheet-button:active,
+  .weight-scan-sheet-button[data-pressed] {
+    scale: 0.975;
+  }
+}
+
+.weight-scan-sheet-button:focus-visible {
+  outline: var(--focus-outline-w) solid var(--ring);
+  outline-offset: var(--focus-outline-offset);
+}
+
+/* Windows High Contrast: the docked scan capsule keeps a system edge and a
+   solid canvas fill; pressing or focusing turns the edge to the highlight. */
+@media (forced-colors: active) {
+  .weight-scan-sheet-button {
+    border-color: ButtonText;
+    background: Canvas;
+  }
+
+  .weight-scan-sheet-button:active,
+  .weight-scan-sheet-button[data-pressed] {
+    border-color: Highlight;
+  }
+
+  .weight-scan-sheet-button:focus-visible {
+    outline-color: Highlight;
   }
 }
 

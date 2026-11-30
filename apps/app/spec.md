@@ -297,8 +297,8 @@ flowchart LR
 
 Staff weigh cartons and yarn on digital platform scales with green or red seven-segment displays in kg (for example `18.400`). The camera can read that number into a weight field. Reading happens on the device; no picture leaves it.
 
-- **Confirmed: typing stays the default.** Every weight field types exactly as before. A **Scan** action is optional: a small icon in the field on wide layouts, and on phone a **Scan weight** pill that floats just above the keyboard while the field is being typed in.
-- **Confirmed: the sheet never moves under a finger.** The pill floats in a gap under a phone row sheet, and the sheet keeps that gap until the tap that leaves the weight field has landed, so its Tick is still where staff pressed it. Moving to another weight field keeps the pill and the gap; leaving the field from the keyboard or a screen reader hides the pill at once.
+- **Confirmed: typing stays the default.** Every weight field types exactly as before. A **Scan** action is optional: a small icon in the field on wide layouts, and on phone a **Scan weight** button inside a bottom strip of any floating sheet that holds weight fields, aimed at the weight field staff focused last (or the sheet's first weight field); full pages keep a floating **Scan weight** pill just above the keyboard.
+- **Confirmed: sheets stay steady while staff type.** A floating sheet stays in place while the field being typed in is already visible above the keyboard; it scrolls its own content first and lifts only the minimum needed to keep the active field clear of the keyboard. Tapping **Scan weight** keeps focus and the keyboard on the weight field, so nothing moves under a finger.
 - **Confirmed: a scan only fills the field.** Staff see the value in the field and can change it. Nothing saves by itself; the form's own save and checks apply as usual.
 - **Confirmed: wherever staff enter a weight from a scale.** Every such field uses the shared weight input, so a new weight field gets **Scan** by using it:
 
@@ -307,8 +307,10 @@ Staff weigh cartons and yarn on digital platform scales with green or red seven-
   | New and edit receipt      | Net, Gross, Tare (kg or g, as the form's unit)                     |
   | Receipt stock check       | Remaining net weight                                               |
   | Receipt weight correction | Net, Gross, Tare                                                   |
+  | Stock by quality          | Physical count (kg)                                                |
   | Send to job worker        | Gross and manual Tare (kg or g)                                    |
   | Receive from job worker   | Gross, Tare and Net for each portion and for combined measurements |
+  | Color program entry       | Delivered kg (New delivery)                                        |
   | Tare items (Masters)      | Weight per piece and Total measured weight (kg or g)               |
   | PVC tubes                 | Opening balance and movement weight (kg)                           |
 

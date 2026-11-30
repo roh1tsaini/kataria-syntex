@@ -153,6 +153,36 @@
   inherits: true;
   initial-value: #6b46b5;
 }
+/* The soft keyboard's covered height, kept as a registered length so theme
+   motion never tries to interpolate it and consumers read a real px value. */
+@property --keyboard-inset {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+/* The device safe areas, registered the same way: getComputedStyle()
+   resolves env() into real px on web browsers instead of the unparsed
+   env(...) token, so sheets read the geometry they actually rest on. */
+@property --safe-area-inset-top {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --safe-area-inset-right {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --safe-area-inset-bottom {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+@property --safe-area-inset-left {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
 
 /* Geometry and density belong to the system; skins only change color. */
 :root {
@@ -331,6 +361,9 @@
   --safe-area-inset-right: env(safe-area-inset-right, 0px);
   --safe-area-inset-bottom: env(safe-area-inset-bottom, 0px);
   --safe-area-inset-left: env(safe-area-inset-left, 0px);
+  /* The keyboard module owns this: 0 while no soft keyboard is covering the
+     page, otherwise the covered height in px. */
+  --keyboard-inset: 0px;
   --wc-w: 0px;
   --chrome-top-inset: 0px;
   --tl-inset: 0px;

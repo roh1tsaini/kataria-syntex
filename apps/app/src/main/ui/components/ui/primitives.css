@@ -470,18 +470,41 @@
   );
   inset-inline: max(var(--sheet-island-gap), var(--safe-area-inset-left))
     max(var(--sheet-island-gap), var(--safe-area-inset-right));
+  /* The keyboard lift moves only what the focused field needs; the island's
+     height never shrinks for the keyboard, so lower fields stay reachable
+     by scrolling. */
   bottom: calc(
-    max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) +
-      var(--sheet-keyboard-inset, 0px) + var(--weight-scan-pill-space, 0px)
+    max(
+        var(--sheet-island-gap),
+        var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+      ) +
+      var(--sheet-keyboard-lift, 0px)
   );
-  max-height: calc(
-    100dvh - var(--sheet-top-gap) - var(--sheet-island-gap) -
-      max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
-      max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) -
-      var(--sheet-keyboard-inset, 0px) - var(--weight-scan-pill-space, 0px)
+  /* Subtracting the lift keeps a lifted island's top bar at or below
+     minSheetTop even when inline errors or expanded sections grow the
+     card past its natural height. */
+  max-height: max(
+    0px,
+    calc(
+      100dvh - var(--sheet-top-gap) -
+        max(
+          var(--sheet-island-gap),
+          var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+        ) -
+        var(--safe-area-inset-top, env(safe-area-inset-top)) -
+        var(--sheet-keyboard-lift, 0px)
+    )
   );
   border-radius: var(--radius-overlay);
   transform-origin: center bottom;
+}
+
+/* The lift rides the island's own drawer curve unless the platform animates
+   the keyboard itself; then `bottom` follows the keyboard natively. The
+   keyboard module sets `data-keyboard-animated` to "false" only where the
+   platform delivers the inset in one step. */
+:root[data-keyboard-animated="false"] .ui-field-sheet {
+  transition-property: opacity, transform, bottom;
 }
 
 /* The current value under a top bar title. */
@@ -499,6 +522,14 @@
   padding: var(--space-grid)
     max(var(--space-grid), var(--safe-area-inset-right)) var(--space-grid)
     max(var(--space-grid), var(--safe-area-inset-left));
+}
+
+/* While the keyboard covers part of the island, the sheet controller pads
+   the scroller from below: lower options always stay reachable by
+   scrolling, and focus scrolling lands clear of the keys. */
+.ui-field-sheet-scroll {
+  padding-bottom: var(--sheet-keyboard-pad, 0px);
+  scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
 }
 
 .ui-popover {
@@ -652,6 +683,10 @@
   /* Scroll edge to edge so focus outlines and the scrollbar are never cut. */
   margin-inline: calc(-1 * var(--overlay-padding));
   padding-inline: var(--overlay-padding);
+  /* Keyboard scroll room, set by the sheet controller while the keyboard
+     covers part of the island. */
+  padding-bottom: var(--sheet-keyboard-pad, 0px);
+  scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
 }
 /* The island's own padding already closes the bottom edge. */
 .ui-form-sheet-choice .ui-field-sheet-body {
@@ -987,6 +1022,10 @@
   /* Room for the selected row's focus outline at the list edges. */
   margin: calc(-1 * var(--focus-room));
   padding: var(--focus-room);
+  /* Keyboard scroll room, set by the sheet controller while the keyboard
+     covers part of the island: the lowest options scroll clear of the keys. */
+  padding-bottom: calc(var(--focus-room) + var(--sheet-keyboard-pad, 0px));
+  scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
 }
 
 .picker-sheet .picker-sheet-empty {
@@ -1030,18 +1069,29 @@
     top: auto;
     right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
     left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
+    /* The keyboard lift moves only what the focused field needs; the
+       island's height never shrinks for the keyboard. */
     bottom: calc(
-      max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) +
-        var(--sheet-keyboard-inset, 0px) + var(--weight-scan-pill-space, 0px)
+      max(
+          var(--sheet-island-gap),
+          var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+        ) +
+        var(--sheet-keyboard-lift, 0px)
     );
     width: auto;
     translate: none;
     border-radius: var(--radius-overlay);
-    max-height: calc(
-      100dvh - var(--sheet-top-gap) -
-        max(var(--safe-area-inset-top), var(--chrome-top-inset)) -
-        max(var(--sheet-island-gap), var(--safe-area-inset-bottom)) -
-        var(--sheet-keyboard-inset, 0px) - var(--weight-scan-pill-space, 0px)
+    max-height: max(
+      0px,
+      calc(
+        100dvh - var(--sheet-top-gap) -
+          max(
+            var(--sheet-island-gap),
+            var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+          ) -
+          var(--safe-area-inset-top, env(safe-area-inset-top)) -
+          var(--sheet-keyboard-lift, 0px)
+      )
     );
     transform-origin: center bottom;
   }
@@ -1063,6 +1113,19 @@
   .ui-alert-dialog[data-slot="alert-dialog-content"] {
     transition-duration: var(--duration-navigation);
     transition-timing-function: var(--ease-drawer);
+  }
+
+  /* The keyboard lift rides the island's own drawer curve unless the
+     platform animates the keyboard itself; then `bottom` follows the
+     keyboard natively instead of lagging behind a transition. The keyboard
+     module sets `data-keyboard-animated` to "false" only where the inset
+     arrives in one step. */
+  :root[data-keyboard-animated="false"]
+    :is(
+      .ui-form-dialog[data-slot="dialog-content"],
+      .ui-alert-dialog[data-slot="alert-dialog-content"]
+    ) {
+    transition-property: opacity, transform, bottom;
   }
 
   .ui-form-dialog[data-slot="dialog-content"][data-ending-style],
@@ -1087,15 +1150,36 @@
     top: auto;
     right: max(var(--sheet-island-gap), var(--safe-area-inset-right));
     left: max(var(--sheet-island-gap), var(--safe-area-inset-left));
-    bottom: max(var(--sheet-island-gap), var(--safe-area-inset-bottom));
+    /* Same minimal keyboard lift as the other phone islands. */
+    bottom: calc(
+      max(
+          var(--sheet-island-gap),
+          var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+        ) +
+        var(--sheet-keyboard-lift, 0px)
+    );
     width: auto;
-    max-height: calc(
-      100dvh - var(--sheet-top-gap) - var(--alert-top-inset) -
-        max(var(--sheet-island-gap), var(--safe-area-inset-bottom))
+    max-height: max(
+      0px,
+      calc(
+        100dvh - var(--sheet-top-gap) -
+          max(
+            var(--sheet-island-gap),
+            var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+          ) -
+          var(--safe-area-inset-top, env(safe-area-inset-top)) -
+          var(--sheet-keyboard-lift, 0px)
+      )
     );
     translate: none;
     border-radius: var(--radius-overlay);
     transform-origin: center bottom;
+    /* The alert island scrolls itself; the controller pads it the same way
+       the other islands pad their scrollers while the keyboard is up. */
+    padding-bottom: calc(
+      var(--overlay-padding) + var(--sheet-keyboard-pad, 0px)
+    );
+    scroll-padding-bottom: var(--sheet-keyboard-pad, 0px);
   }
 
   /* One responsive footer for confirmations, compact sheets and other
@@ -1218,6 +1302,53 @@
   margin-inline: 0;
 }
 
+/* The in-card Scan weight bar along a phone form island's bottom edge: the
+   mirror of the top bar, edge to edge inside the card. It stays empty and
+   invisible on sheets with no weight inputs, and a nested choice view
+   replaces the whole form, bar included. While the keyboard covers the
+   card's lower edge, the sheet controller reports the covered height and
+   the bar translates up by exactly that, sitting on the keyboard while
+   remaining inside the white card. */
+.sheet-scan-slot:empty,
+[data-choosing="true"] .sheet-scan-slot {
+  display: none;
+}
+
+.sheet-scan-slot {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-shrink: 0;
+  justify-content: center;
+  margin-inline: calc(-1 * var(--overlay-padding));
+  margin-bottom: 0;
+  padding: var(--space-3) var(--overlay-padding);
+  background: var(--popover);
+  border-top: var(--border-w) solid var(--border);
+  transform: translateY(calc(-1 * var(--sheet-keyboard-covered, 0px)));
+}
+
+/* The bar keeps pace with the island's own drawer curve unless the platform
+   animates the keyboard itself; then it follows the covered height
+   natively instead of lagging behind a transition. The keyboard module
+   sets `data-keyboard-animated` to "false" only where the inset arrives
+   in one step. */
+:root[data-keyboard-animated="false"] .sheet-scan-slot {
+  transition: transform var(--duration-navigation) var(--ease-drawer);
+}
+
+/* Once the shared Scan button fills the slot, the island drops its own
+   bottom padding — the mirror of the top bar cancelling the island's top
+   padding — and the body stops pulling its bottom margin out, so the bar
+   keeps one seam-free strip flush at the card's edge. */
+.ui-form-dialog:has(> .sheet-scan-slot:not(:empty)) {
+  padding-block-end: 0;
+}
+
+.ui-form-dialog:has(> .sheet-scan-slot:not(:empty)) > .row-sheet-body {
+  margin-block-end: 0;
+}
+
 /* One quiet grabber pill rides the top edge of a drag-dismissable sheet. It
    never takes pointer events, so taps and drags read the surface beneath. */
 .ui-sheet-grabber {
@@ -1307,12 +1438,25 @@
   margin-block-end: calc(-1 * var(--overlay-padding));
   padding-block: var(--space-grid);
   padding-inline: var(--row-sheet-scroll-room);
+  /* Keyboard scroll room, set by the sheet controller: the lowest fields
+     can always scroll clear of the keys. */
+  padding-bottom: calc(var(--space-grid) + var(--sheet-keyboard-pad, 0px));
   scroll-padding-block: var(--space-grid);
+  scroll-padding-bottom: calc(
+    var(--space-grid) + var(--sheet-keyboard-pad, 0px)
+  );
 }
 
 @media (max-height: 640px) {
   .ui-form-dialog.row-sheet {
     overflow-y: auto;
+  }
+
+  /* While the island itself scrolls on a short screen, the Scan bar pins to
+     the bottom edge like the top bar pins to the top. */
+  .ui-form-dialog.row-sheet > .sheet-scan-slot {
+    position: sticky;
+    inset-block-end: 0;
   }
 }
 

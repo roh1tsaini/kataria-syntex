@@ -5,6 +5,11 @@ import {
   type Locator,
   type Page,
 } from "@playwright/test";
+import {
+  keyboardInset,
+  openSoftKeyboard,
+  sheetKeyboardState,
+} from "./fixtures/sheet-tap";
 
 /** Dispatches one touch drag through the browser's own input pipeline, so
  *  the page sees the same touch and pointer events a finger produces. */
@@ -353,4 +358,81 @@ test.describe("sheet drag motion handoff", () => {
       .poll(async () => (await sheet.boundingBox())?.y)
       .toBeCloseTo(resting.y, 0);
   });
+});
+
+test("a keyboard-lifted sheet still drags: a refused drag keeps its lift, a full drag dismisses", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone sheet drag");
+  await page.addInitScript(() => {
+    const devices = navigator.mediaDevices;
+    if (!devices) return;
+    devices.enumerateDevices = async () => [
+      {
+        deviceId: "test-camera",
+        groupId: "test",
+        kind: "videoinput",
+        label: "",
+        toJSON: () => ({}),
+      } as MediaDeviceInfo,
+    ];
+  });
+  await page.goto("/tests/ui/fixtures/overlays.html?kind=scan");
+  await page.getByTestId("toggle").click();
+  const sheet = page.locator('[data-slot="dialog-content"]');
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("textbox", { name: "Second weight" }).tap();
+
+  // The keyboard holds the island up: the drag must not fight that state.
+  await openSoftKeyboard(page, 320);
+  await expect.poll(() => keyboardInset(page)).toBe("320px");
+  const lift = async () => (await sheetKeyboardState(page)).lift;
+  await expect.poll(() => lift()).toMatch(/^[1-9]\d*px$/);
+  const heldLift = await lift();
+
+  const lifted = await settledBox(sheet);
+  const cdp = await page.context().newCDPSession(page);
+  // A short slow drag is refused: the island springs back onto its lift.
+  // The pull starts on the top bar — never inside the body scroller, whose
+  // scroll position could refuse the gesture — and it really engages: the
+  // island reports the drag while the finger still holds it.
+  const bar = await sheet.locator(".sheet-top-bar").boundingBox();
+  if (!bar) throw new Error("Missing the island's top bar");
+  const from = { x: bar.x + bar.width / 2, y: bar.y + bar.height / 2 };
+  const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
+    cdp.send("Input.dispatchTouchEvent", {
+      type,
+      touchPoints: type === "touchEnd" ? [] : [{ x: from.x, y }],
+    });
+  await touch("touchStart", from.y);
+  await touch("touchMove", from.y + 16);
+  await expect(sheet).toHaveAttribute("data-sheet-dragging", "true");
+  await page.waitForTimeout(120);
+  await touch("touchMove", from.y + 32);
+  await page.waitForTimeout(120);
+  await touch("touchEnd", from.y + 32);
+  await expect(sheet).toBeVisible();
+  await expect(sheet).not.toHaveAttribute("data-sheet-dragging", "true");
+  await expect
+    .poll(() => lift(), "The refused release restores the keyboard lift")
+    .toBe(heldLift);
+  await expect
+    .poll(async () => (await sheet.boundingBox())?.y)
+    .toBeCloseTo(lifted.y, 0);
+
+  // From the same lifted rest, the full drag distance still dismisses.
+  const rest = await settledBox(sheet);
+  await touchDrag(
+    page,
+    cdp,
+    { x: rest.x + rest.width / 2, y: rest.y + 8 },
+    dragDistance(page, { y: rest.y }),
+    { steps: 4 },
+  );
+  // The dismissed island left the DOM with all its keyboard state, so the
+  // state reads back as "" from a detached node: the island itself is the
+  // thing to assert on.
+  await expect(sheet).toBeHidden();
+  await expect(page.locator('[data-slot="dialog-content"]')).toHaveCount(0);
 });

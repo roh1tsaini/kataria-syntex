@@ -18,10 +18,14 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
 
-            <!-- The soft keyboard resizes the WebView instead of panning the
-                 window: Capacitor's SystemBars pads the window by the keyboard
-                 height, so the page's bottom edge always sits on top of it
-                 (apps/app/design.md "Soft keyboard"). -->
+            <!-- adjustResize lets Android dispatch the IME insets on API 24
+                 to 29 and WindowInsetsAnimationCompat progress on API 30 to
+                 36, while edge-to-edge setDecorFitsSystemWindows(false),
+                 SystemBars insetsHandling "disable" (capacitor.config.ts) and
+                 KeyboardInsetsPlugin keep the WebView full-height without
+                 resizing: the plugin publishes the IME height to the page,
+                 which keeps fields, sheets and the save bar above the
+                 keyboard itself (apps/app/design.md "Soft keyboard"). -->
 
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

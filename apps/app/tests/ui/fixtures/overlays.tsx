@@ -12,6 +12,7 @@ import {
 import { Button } from "@/ui/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/ui/components/ui/dialog";
 import { FieldActionSheet } from "@/ui/components/ui/action-sheet";
+import { RowSheetDialog } from "@/ui/components/ui/row-sheet";
 import {
   Popover,
   PopoverContent,
@@ -24,16 +25,29 @@ import {
   SelectContent,
   SelectItem,
 } from "@/ui/components/ui/select";
+import { Input } from "@/ui/components/ui/input";
+import { WeightInput } from "@/ui/components/weight-input";
+import { initKeyboardInset } from "@/ui/lib/keyboard-inset";
 import "@/ui/globals.css";
 
 if (!import.meta.env.DEV || import.meta.env.MODE !== "demo")
   throw new Error("Test fixtures require the local UI demo.");
 
+// The fixture pages never run main.tsx, so the shared keyboard state — the
+// thing the sheet keyboard tests stub through window.visualViewport — is
+// wired here exactly the way the app wires it.
+initKeyboardInset();
+
 function Overlays() {
   const [open, setOpen] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [unit, setUnit] = useState("kg");
-  const kind = new URLSearchParams(location.search).get("kind");
+  const [firstWeight, setFirstWeight] = useState("");
+  const [secondWeight, setSecondWeight] = useState("");
+  const [cones, setCones] = useState("");
+  const params = new URLSearchParams(location.search);
+  const kind = params.get("kind");
+  const rows = Math.max(0, Number.parseInt(params.get("rows") ?? "0", 10) || 0);
   return (
     <>
       {kind !== "popover" && kind !== "select" && (
@@ -45,6 +59,66 @@ function Overlays() {
         <FieldActionSheet open={open} onOpenChange={setOpen} title="Options">
           <button>Choose option</button>
         </FieldActionSheet>
+      ) : kind === "scan" ? (
+        <RowSheetDialog
+          open={open}
+          onOpenChange={setOpen}
+          title="Scan weight sheet"
+          description="One Scan button serves every weight field in the island."
+          submitLabel="Save changes"
+          onSubmit={() => true}
+        >
+          {Array.from({ length: rows }, (_, index) => (
+            <div key={index} className="grid gap-2">
+              <label htmlFor={`scan-row-${index}`}>Row field {index + 1}</label>
+              <Input id={`scan-row-${index}`} inputMode="decimal" />
+            </div>
+          ))}
+          <div className="grid gap-2">
+            <label htmlFor="scan-first">First weight</label>
+            <WeightInput
+              id="scan-first"
+              label="First weight"
+              value={firstWeight}
+              onChange={setFirstWeight}
+            />
+          </div>
+          <div className="grid gap-2">
+            <label htmlFor="scan-second">Second weight</label>
+            <WeightInput
+              id="scan-second"
+              label="Second weight"
+              value={secondWeight}
+              onChange={setSecondWeight}
+            />
+          </div>
+          <Select
+            value={unit}
+            items={[
+              { value: "kg", label: "Kilograms" },
+              { value: "g", label: "Grams" },
+            ]}
+            onValueChange={(value) => value && setUnit(value)}
+            sheetTitle="Weight unit"
+          >
+            <SelectTrigger aria-label="Weight unit" layout="field">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectItem value="kg">Kilograms</SelectItem>
+              <SelectItem value="g">Grams</SelectItem>
+            </SelectContent>
+          </Select>
+          <div className="grid gap-2">
+            <label htmlFor="scan-cones">Cones</label>
+            <Input
+              id="scan-cones"
+              inputMode="numeric"
+              value={cones}
+              onChange={(event) => setCones(event.target.value)}
+            />
+          </div>
+        </RowSheetDialog>
       ) : kind === "alert" ? (
         <AlertDialog open={open} onOpenChange={setOpen}>
           <AlertDialogContent>

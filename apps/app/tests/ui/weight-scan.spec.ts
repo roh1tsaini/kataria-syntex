@@ -83,8 +83,10 @@ const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
 
 /**
  * The scan affordance for one weight field: an icon button inside the field on
- * wide layouts, and the floating "Scan weight" pill that appears while the
- * field has focus on phone.
+ * wide layouts, and on phone a floating "Scan weight" pill above the keyboard
+ * on full pages (while the field has focus) or one persistent button docked
+ * inside a sheet's card. These flows run on full pages, so phone reaches the
+ * focus-anchored pill.
  */
 async function scanFrom(page: Page, field: Locator) {
   if (isPhone(page)) {

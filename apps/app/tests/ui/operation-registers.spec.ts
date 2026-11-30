@@ -752,20 +752,26 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   const gross = box1.getByLabel("Gross weight", { exact: true });
   await gross.tap();
   await gross.fill("12.5");
-  const pill = page.getByRole("button", {
+  // The Scan action is one persistent button docked inside the island card.
+  const scan = box1.getByRole("button", {
     name: "Scan weight",
     description: "For Gross weight",
   });
-  await expect(pill).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        getComputedStyle(document.documentElement).getPropertyValue(
-          "--weight-scan-pill-space",
-        ),
-      ),
-    )
-    .not.toBe("");
+  await expect(scan).toBeVisible();
+  const docked = await box1.evaluate((sheet) => {
+    const scanBox = sheet
+      .querySelector(".weight-scan-sheet-button")
+      ?.getBoundingClientRect();
+    if (!scanBox) return false;
+    const sheetBox = sheet.getBoundingClientRect();
+    return (
+      scanBox.top >= sheetBox.top &&
+      scanBox.bottom <= sheetBox.bottom &&
+      scanBox.left >= sheetBox.left &&
+      scanBox.right <= sheetBox.right
+    );
+  });
+  expect(docked, "The Scan button stays inside the sheet card").toBe(true);
 
   const tick = box1.getByRole("button", { name: "Save changes", exact: true });
   await tick.evaluate((button) => {
@@ -813,15 +819,8 @@ test("phone row sheet holds steady between pointerdown and click when tapping Ti
   expect(boxes?.click).toEqual(boxes?.pointerdown);
   await expect(packingForm.getByText(/10 cones/).first()).toBeVisible();
   await expect(packingForm.getByText(/Gross 12\.5/).first()).toBeVisible();
-  await expect
-    .poll(() =>
-      page.evaluate(() =>
-        getComputedStyle(document.documentElement)
-          .getPropertyValue("--weight-scan-pill-space")
-          .trim(),
-      ),
-    )
-    .toBe("");
+  // The docked button leaves with the island it belongs to.
+  await expect(scan).toBeHidden();
 });
 
 test("packing folds complete stock details into a summary disclosure and opens it on manual change or invalid save", async ({

@@ -4,8 +4,10 @@ import { test, expect, receiptPage } from "./fixtures/app";
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1440) < 768;
 
 /**
- * Wide places the scan button inside the field; phone shows a floating
- * "Scan weight" pill only while the weight input holds focus.
+ * Wide places the scan button inside the field. Phone floats a "Scan weight"
+ * pill above the keyboard on full pages, while a weight field holds focus, and
+ * docks one persistent button inside a sheet's card. These flows run on the
+ * full-page receipt form, so phone reaches the focus-anchored pill.
  */
 async function scanGrossWeight(page: Page, gross: Locator) {
   if (isPhone(page)) {

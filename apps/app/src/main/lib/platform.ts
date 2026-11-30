@@ -573,6 +573,139 @@ export function watchAndroidResume(onResume: () => void): () => void {
   );
 }
 
+// ── Keyboard insets (soft keyboard occlusion) ─────────────────────────────────
+
+/** One keyboard observation from the host: how much of the layout viewport
+ *  the soft keyboard covers, whether the platform already animates that
+ *  coverage frame by frame, and where the visible area ends in layout
+ *  viewport CSS px. Android also reports the system bar safe areas. */
+export type KeyboardInsetSample = {
+  inset: number;
+  animated: boolean;
+  visibleBottom: number;
+  safeInsets?: { top: number; right: number; bottom: number; left: number };
+};
+
+/** The state KeyboardInsetsPlugin (apps/android) reports: the IME occlusion
+ *  plus the safe areas, in CSS px. */
+type KeyboardInsetsState = {
+  inset: number;
+  animated: boolean;
+  safeTop: number;
+  safeRight: number;
+  safeBottom: number;
+  safeLeft: number;
+};
+
+type KeyboardInsetsPlugin = {
+  get(): Promise<KeyboardInsetsState>;
+  addListener(
+    event: "inset",
+    listener: (state: KeyboardInsetsState) => void,
+  ): Promise<NativeListenerHandle>;
+};
+
+const keyboardInsets = loadOnce(() =>
+  capacitorCore().then(({ registerPlugin }): KeyboardInsetsPlugin => {
+    const plugin = registerPlugin<KeyboardInsetsPlugin>("KeyboardInsets");
+    return {
+      get: () => plugin.get(),
+      addListener: (event, listener) => plugin.addListener(event, listener),
+    };
+  }),
+);
+
+/** Web and desktop source of truth: the visual viewport carries the keyboard
+ *  — it shrinks (and pans) while the layout viewport stays put. Pinch zoom
+ *  shrinks it too, so a zoomed page reads as "no keyboard". */
+function visualViewportKeyboardListener(
+  onChange: (sample: KeyboardInsetSample) => void,
+): () => void {
+  const sample = (): KeyboardInsetSample => {
+    const viewport = window.visualViewport;
+    if (!viewport || viewport.scale > 1.01) {
+      return { inset: 0, animated: false, visibleBottom: window.innerHeight };
+    }
+    return {
+      inset: Math.max(
+        0,
+        Math.round(window.innerHeight - viewport.height - viewport.offsetTop),
+      ),
+      animated: false,
+      visibleBottom: Math.round(viewport.offsetTop + viewport.height),
+    };
+  };
+  // Resize and scroll often fire together; one publish per frame is enough.
+  let frame = 0;
+  const publish = () => {
+    frame = 0;
+    onChange(sample());
+  };
+  const schedule = () => {
+    if (frame) return;
+    frame = requestAnimationFrame(publish);
+  };
+  window.addEventListener("resize", schedule);
+  window.visualViewport?.addEventListener("resize", schedule);
+  window.visualViewport?.addEventListener("scroll", schedule);
+  publish();
+  return () => {
+    if (frame) cancelAnimationFrame(frame);
+    window.removeEventListener("resize", schedule);
+    window.visualViewport?.removeEventListener("resize", schedule);
+    window.visualViewport?.removeEventListener("scroll", schedule);
+  };
+}
+
+/** Subscribes to soft keyboard occlusion on this host. Android reads the
+ *  native KeyboardInsets plugin; web and desktop read the visual viewport. */
+export function subscribeKeyboardInset(
+  onChange: (sample: KeyboardInsetSample) => void,
+): () => void {
+  if (detectHost() !== "android") {
+    return visualViewportKeyboardListener(onChange);
+  }
+  const sample = (state: KeyboardInsetsState): KeyboardInsetSample => ({
+    inset: state.inset,
+    animated: state.animated,
+    // The edge-to-edge window keeps its full size under adjustResize (the
+    // plugin hands the WebView zeroed insets), so the visible bottom is the
+    // layout viewport's bottom minus the reported occlusion.
+    visibleBottom: Math.max(0, window.innerHeight - state.inset),
+    safeInsets: {
+      top: state.safeTop,
+      right: state.safeRight,
+      bottom: state.safeBottom,
+      left: state.safeLeft,
+    },
+  });
+  // Unsubscribing must also cancel the late writes the async plugin calls
+  // below can still deliver.
+  let active = true;
+  const unsubscribe = nativeListener(
+    () =>
+      keyboardInsets().then(async (plugin) => {
+        const handle = await plugin.addListener("inset", (state) => {
+          if (active) onChange(sample(state));
+        });
+        // Sync the state the keyboard already had when the page (re)loaded;
+        // listener events cover every change from the subscription onward.
+        try {
+          const state = await plugin.get();
+          if (active) onChange(sample(state));
+        } catch {
+          // The listener above still reports every change.
+        }
+        return handle;
+      }),
+    () => visualViewportKeyboardListener(onChange),
+  );
+  return () => {
+    active = false;
+    unsubscribe();
+  };
+}
+
 export type DevicePermissionKey = "camera" | "install_packages";
 export type DevicePermissionStatus =
   "granted" | "prompt" | "denied" | "unavailable";

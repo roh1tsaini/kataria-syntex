@@ -1,4 +1,46 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  closeSoftKeyboard,
+  keyboardInset,
+  openSoftKeyboard,
+  sheetKeyboardState,
+} from "./fixtures/sheet-tap";
+
+/** The keyboard maths' room between the focused field and the covered edge. */
+const FIELD_CLEARANCE = 16;
+
+/**
+ * Opens the fixture row sheet that docks a Scan button and takes a `rows`
+ * count of extra fields: a short resting island by default, a tall one pinned
+ * at its maximum height with enough rows.
+ */
+async function openScanSheet(page: Page, rows = 0) {
+  await page.addInitScript(() => {
+    const devices = navigator.mediaDevices;
+    if (!devices) return;
+    devices.enumerateDevices = async () => [
+      {
+        deviceId: "test-camera",
+        groupId: "test",
+        kind: "videoinput",
+        label: "",
+        toJSON: () => ({}),
+      } as MediaDeviceInfo,
+    ];
+  });
+  await page.goto(
+    rows > 0
+      ? `/tests/ui/fixtures/overlays.html?kind=scan&rows=${rows}`
+      : "/tests/ui/fixtures/overlays.html?kind=scan",
+  );
+  await page.getByTestId("toggle").click();
+  const sheet = page.locator('[data-slot="dialog-content"]');
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+const liftOf = (page: Page) =>
+  sheetKeyboardState(page).then((state) => state.lift);
 
 for (const theme of ["light", "dark"] as const) {
   test(`${theme} phone sheets float, morph between content sizes and reuse the surface for choices`, async ({
@@ -223,4 +265,232 @@ test("nested filter options resize the same island in both directions", async ({
   expect(
     await sheet.evaluate((element) => element.getAnimations().length),
   ).toBe(0);
+});
+
+test("a field already clear of the keyboard lifts nothing", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone sheet presentation");
+  const sheet = await openScanSheet(page);
+  await sheet.getByRole("textbox", { name: "First weight" }).tap();
+  const before = await sheet.boundingBox();
+
+  await openSoftKeyboard(page, 220);
+  await expect.poll(() => keyboardInset(page)).toBe("220px");
+  // The controller ran and settled on zero lift for the clear field.
+  await expect.poll(() => liftOf(page)).toBe("0px");
+
+  const after = await sheet.boundingBox();
+  if (!before || !after) throw new Error("Missing sheet geometry");
+  expect(after.y).toBe(before.y);
+  expect(after.height).toBe(before.height);
+});
+
+test("a covered field on a short sheet lifts only the covered pixels", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone sheet presentation");
+  const sheet = await openScanSheet(page);
+  const field = sheet.getByRole("textbox", { name: "Second weight" });
+  await field.tap();
+  const before = await sheet.boundingBox();
+
+  // Resting geometry, read while the island still sits at lift 0: the
+  // same rects measured after the lift lands would already include it and
+  // collapse the deficit the lift is predicted from. The island's own
+  // tokens give the minimum top the controller clamps against.
+  const resting = await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    const island = document.querySelector('[data-slot="dialog-content"]');
+    const slot = island?.querySelector('[data-slot="sheet-scan-slot"]');
+    const focused = document.activeElement;
+    if (
+      !viewport ||
+      !(island instanceof HTMLElement) ||
+      !(focused instanceof HTMLElement)
+    )
+      throw new Error("Missing keyboard lift geometry");
+    const token = (name: string, fallback: number) => {
+      const value = Number.parseFloat(
+        getComputedStyle(island).getPropertyValue(name),
+      );
+      return Number.isFinite(value) ? value : fallback;
+    };
+    return {
+      fieldBottom: focused.getBoundingClientRect().bottom,
+      sheetTop: island.getBoundingClientRect().top,
+      minSheetTop:
+        token("--sheet-top-gap", 16) + token("--safe-area-inset-top", 0),
+      scanBarHeight: slot instanceof HTMLElement ? slot.offsetHeight : 0,
+      viewportBottom: viewport.offsetTop + viewport.height,
+    };
+  });
+  // The lift the controller should write from those resting numbers: the
+  // field's deficit under the covered edge, capped by the sheet's minimum top.
+  const expectedLift = Math.min(
+    Math.max(0, Math.round(resting.sheetTop - resting.minSheetTop)),
+    Math.max(
+      0,
+      Math.round(
+        resting.fieldBottom -
+          (resting.viewportBottom -
+            320 -
+            resting.scanBarHeight -
+            FIELD_CLEARANCE),
+      ),
+    ),
+  );
+
+  await openSoftKeyboard(page, 320);
+  await expect.poll(() => keyboardInset(page)).toBe("320px");
+  await expect.poll(() => liftOf(page)).toMatch(/^[1-9]\d*px$/);
+  const lift = Number.parseFloat((await sheetKeyboardState(page)).lift);
+  expect(Number.isFinite(lift)).toBe(true);
+  expect(Math.abs(lift - expectedLift)).toBeLessThanOrEqual(2);
+  // The minimum is well below the full keyboard height.
+  expect(lift).toBeGreaterThan(0);
+  expect(lift).toBeLessThan(320);
+
+  // A short resting island never grows by the keyboard height.
+  await expect
+    .poll(() => sheetKeyboardState(page).then((state) => state.pad))
+    .toBe("");
+  const after = await sheet.boundingBox();
+  if (!before || !after) throw new Error("Missing sheet geometry");
+  expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1);
+
+  // The live focused field itself now clears the scan strip's edge, not
+  // just the keyboard.
+  await expect(field).toBeFocused();
+  const clear = await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    const island = document.querySelector('[data-slot="dialog-content"]');
+    const slot = island?.querySelector('[data-slot="sheet-scan-slot"]');
+    const focused = document.activeElement;
+    if (
+      !viewport ||
+      !(slot instanceof HTMLElement) ||
+      !(focused instanceof HTMLElement)
+    )
+      throw new Error("Missing keyboard clear geometry");
+    return {
+      fieldBottom: focused.getBoundingClientRect().bottom,
+      scanBarHeight: slot.offsetHeight,
+      visibleBottom: viewport.offsetTop + viewport.height,
+    };
+  });
+  expect(clear.fieldBottom).toBeLessThanOrEqual(
+    clear.visibleBottom - clear.scanBarHeight,
+  );
+});
+
+test("a tall pinned sheet scrolls its body instead of lifting", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone sheet presentation");
+  const sheet = await openScanSheet(page, 30);
+  await sheet.getByRole("textbox", { name: "Cones", exact: true }).tap();
+
+  await openSoftKeyboard(page, 300);
+  await expect.poll(() => keyboardInset(page)).toBe("300px");
+  // The island is pinned at its maximum height, so it never lifts.
+  await expect.poll(() => liftOf(page)).toBe("0px");
+  // The body scroller carries the keyboard's scroll room and reveals the
+  // focused field itself.
+  await expect
+    .poll(() =>
+      sheet.evaluate(
+        (element) => element.querySelector(".row-sheet-body")?.scrollTop ?? 0,
+      ),
+    )
+    .toBeGreaterThan(0);
+  // A pinned island pads its scroller with the pixels its resting bottom
+  // edge sits behind the keyboard plus the scan strip that rides the
+  // keys, so read the exact value the controller derives from live
+  // geometry instead of assuming the raw keyboard inset.
+  const expectedPad = await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    const island = document.querySelector('[data-slot="dialog-content"]');
+    const slot = island?.querySelector('[data-slot="sheet-scan-slot"]');
+    if (!viewport || !(island instanceof HTMLElement))
+      throw new Error("Missing pinned pad geometry");
+    const token = (name: string, fallback: number) => {
+      const value = Number.parseFloat(
+        getComputedStyle(island).getPropertyValue(name),
+      );
+      return Number.isFinite(value) ? value : fallback;
+    };
+    const baseBottom = Math.max(
+      token("--sheet-island-gap", 12),
+      token("--safe-area-inset-bottom", 0),
+    );
+    const rawCovered = Math.max(
+      0,
+      Math.round(
+        window.innerHeight -
+          baseBottom -
+          (viewport.offsetTop + viewport.height),
+      ),
+    );
+    return `${
+      rawCovered + (slot instanceof HTMLElement ? slot.offsetHeight : 0)
+    }px`;
+  });
+  await expect
+    .poll(() => sheetKeyboardState(page).then((state) => state.pad))
+    .toBe(expectedPad);
+
+  const geo = await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    const sheetBox = document
+      .querySelector('[data-slot="dialog-content"]')
+      ?.getBoundingClientRect();
+    const field = document.activeElement;
+    if (!viewport || !sheetBox || !(field instanceof HTMLElement))
+      throw new Error("Missing pinned sheet geometry");
+    return {
+      sheetTop: sheetBox.top,
+      fieldBottom: field.getBoundingClientRect().bottom,
+      visibleBottom: viewport.offsetTop + viewport.height,
+    };
+  });
+  expect(geo.fieldBottom).toBeLessThanOrEqual(geo.visibleBottom + 1);
+  // The pinned top stays at the sheet's minimum top gap (16px, within a
+  // pixel of layout rounding) instead of lifting off-screen.
+  expect(geo.sheetTop).toBeGreaterThanOrEqual(15);
+});
+
+test("closing the keyboard clears every sheet keyboard adjustment", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phone sheet presentation");
+  const sheet = await openScanSheet(page);
+  await sheet.getByRole("textbox", { name: "Second weight" }).tap();
+  const before = await sheet.boundingBox();
+
+  await openSoftKeyboard(page, 320);
+  await expect.poll(() => liftOf(page)).not.toBe("0px");
+  await expect
+    .poll(() => sheetKeyboardState(page).then((state) => state.covered))
+    .not.toBe("0px");
+
+  await closeSoftKeyboard(page);
+  await expect.poll(() => keyboardInset(page)).toBe("0px");
+  // Lift, pad and covered all return to cleared.
+  await expect
+    .poll(() =>
+      sheetKeyboardState(page).then(
+        (state) => `${state.lift}|${state.pad}|${state.covered}`,
+      ),
+    )
+    .toBe("||");
+
+  const after = await sheet.boundingBox();
+  if (!before || !after) throw new Error("Missing sheet geometry");
+  expect(after.y).toBe(before.y);
+  expect(Math.abs(after.height - before.height)).toBeLessThanOrEqual(1);
 });
